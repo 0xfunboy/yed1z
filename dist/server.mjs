@@ -23,7 +23,7 @@ __export(local_telemetry_exports, {
 import { readFile, readdir, statfs } from "node:fs/promises";
 import { hostname, totalmem, freemem, networkInterfaces } from "node:os";
 import { join as join3 } from "node:path";
-import { execFile as execFile3 } from "node:child_process";
+import { execFile as execFile4 } from "node:child_process";
 import { promisify as promisify2 } from "node:util";
 async function value(file, divisor = 1) {
   try {
@@ -216,7 +216,7 @@ var exec, numeric;
 var init_local_telemetry = __esm({
   "src/adapters/local-telemetry.ts"() {
     "use strict";
-    exec = promisify2(execFile3);
+    exec = promisify2(execFile4);
     numeric = (value2, divisor = 1) => {
       const n = Number(value2.trim());
       return value2.trim() && Number.isFinite(n) && n >= 0 ? n / divisor : void 0;
@@ -947,6 +947,62 @@ function modelPresentation(route, provider, at = Date.now()) {
   return { tier, tags, label: config2?.label ?? route.label };
 }
 
+// src/shared/account-routing-policy.ts
+function subscriptionProvider(provider) {
+  return provider?.kind === "codex" || provider?.kind === "antigravity" || provider?.claudeSubscription === true;
+}
+function observedQuotaReservePercent(route, provider) {
+  return route.accountRouting?.reservePercent ?? (subscriptionProvider(provider) ? 10 : 0);
+}
+function quotaReserveDenial(signal, route, provider) {
+  if (!subscriptionProvider(provider) || !signal.blocked || signal.source !== "observed" || signal.unit !== "percent" || signal.remaining === void 0) return;
+  const reserve = observedQuotaReservePercent(route, provider);
+  if (!reserve || signal.remaining > reserve) return;
+  const remaining = signal.remaining.toLocaleString("it-IT", { maximumFractionDigits: 2 });
+  return `Riserva quota del ${reserve}% raggiunta. Residuo ${remaining}%.`;
+}
+function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOverage = false, provider } = {}) {
+  const quota = account.quota;
+  const observed = Date.parse(quota?.observedAt ?? "");
+  const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
+  const subscription = subscriptionProvider(provider);
+  const reserve = observedQuotaReservePercent(route, provider);
+  const manualReserve = route.accountRouting?.reservePercent ?? 0;
+  const amount = (remaining, unit, source2) => ({ source: source2, remaining, unit, blocked: remaining <= 0 || unit === "percent" && remaining <= (source2 === "observed" ? reserve : manualReserve) });
+  if (quota) {
+    const model = route.model ?? "";
+    const liveWindows = (quota.windows ?? []).filter((w) => (w.bucketId !== "antigravity-gemini" || /^gemini-/i.test(model)) && (w.bucketId !== "antigravity-third-party" || /^(?:claude|gpt)-/i.test(model)) && Date.parse(w.observedAt ?? quota.observedAt) <= at && !(allowCodexPlanOverage && reserve === 0 && w.scope === "codex-included" && w.usedPercent === 100) && w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+    const reportedWindows = liveWindows.filter((window) => {
+      const timestamp2 = Date.parse(window.observedAt ?? quota.observedAt);
+      return at - timestamp2 <= 3e5 || subscription && reserve > 0 && quota.observationSource === "official-runtime" && !!window.resetAt && 100 - window.usedPercent <= reserve;
+    });
+    const remainingPercent = liveWindows.some((w) => w.usedPercent === 100 && (reportedWindows.includes(w) || !!w.resetAt)) ? 0 : reportedWindows.length ? Math.min(...reportedWindows.map((w) => 100 - w.usedPercent)) : void 0;
+    if (subscription && reserve > 0 && remainingPercent !== void 0 && remainingPercent <= reserve)
+      return amount(remainingPercent, "percent", "observed");
+    if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
+    if (remainingPercent === 0) return amount(0, "percent", "observed");
+    const counters2 = [
+      { remaining: quota.remainingRequests, unit: "requests", reset: quota.requestResetAt ?? quota.resetAt },
+      { remaining: quota.remainingTokens, unit: "tokens", reset: quota.tokenResetAt ?? quota.resetAt },
+      { remaining: quota.remainingProjectTokens, unit: "tokens", reset: quota.projectTokenResetAt ?? quota.resetAt }
+    ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
+    for (const counter of counters2)
+      if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at)) return amount(0, counter.unit, "observed");
+    if (remainingPercent !== void 0) return amount(remainingPercent, "percent", "observed");
+    if (fresh) {
+      const requests = counters2.find((counter) => counter.unit === "requests");
+      if (requests) return amount(requests.remaining, "requests", "observed");
+      const tokens = counters2.filter((counter) => counter.unit === "tokens");
+      if (tokens.length) return amount(Math.min(...tokens.map((counter) => counter.remaining)), "tokens", "observed");
+    }
+  }
+  if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
+  const estimate = route.accountRouting?.estimate;
+  if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
+    return amount(estimate.remainingPercent, "percent", "manual");
+  return { source: "unknown", blocked: false };
+}
+
 // src/resource-quarantine.ts
 import path from "node:path";
 import os from "node:os";
@@ -1106,11 +1162,332 @@ function antigravityLoginCommand(connection, executable2 = "agy") {
   ].join(" ");
 }
 
-// src/adapters/claude-cli.ts
+// src/adapters/antigravity-usage.ts
+import { execFile as execFile2 } from "node:child_process";
+
+// src/adapters/antigravity-text.ts
+import { access, lstat, mkdir, mkdtemp, realpath as realpath3, rm, writeFile } from "node:fs/promises";
+import { constants as constants2 } from "node:fs";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdtemp, realpath as realpath3, rm, stat } from "node:fs/promises";
+import { promisify } from "node:util";
+import { connect, createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
+import path3 from "node:path";
+var endpoints = ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "jetski-webchannel.googleapis.com"];
+var inside = "/home/agent";
+var dataDir = inside + "/.gemini/antigravity-cli";
+var AntigravitySandboxUnavailable = class extends Error {
+  code = "ANTIGRAVITY_SANDBOX_UNAVAILABLE";
+  prerequisite;
+  constructor(prerequisite) {
+    super("Sessione testuale Antigravity non avviata: il sandbox Linux richiede Bubblewrap, namespace utente/rete/PID e socket Unix locali utilizzabili dal servizio. Verifica il prerequisito " + prerequisite + " sul coordinator oppure seleziona un orchestratore compatibile. Nessuna esecuzione senza isolamento.");
+    this.name = "AntigravitySandboxUnavailable";
+    this.prerequisite = prerequisite;
+  }
+};
+async function assertAntigravityTextSandbox(signal) {
+  signal.throwIfAborted();
+  if (process.platform !== "linux") throw new AntigravitySandboxUnavailable("platform");
+  try {
+    await promisify(execFile)(
+      "/usr/bin/bwrap",
+      [
+        "--die-with-parent",
+        "--unshare-all",
+        "--new-session",
+        "--clearenv",
+        "--ro-bind",
+        "/usr/lib",
+        "/usr/lib",
+        "--ro-bind",
+        "/usr/lib64",
+        "/usr/lib64",
+        "--symlink",
+        "usr/lib",
+        "/lib",
+        "--symlink",
+        "usr/lib64",
+        "/lib64",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--ro-bind",
+        process.execPath,
+        "/runtime/node",
+        "--",
+        "/runtime/node",
+        "-e",
+        "process.exit(0)"
+      ],
+      { signal, timeout: 5e3, maxBuffer: 8192 }
+    );
+  } catch {
+    signal.throwIfAborted();
+    throw new AntigravitySandboxUnavailable("namespaces");
+  }
+}
+var relay = `
+const net = process.getBuiltinModule('net');
+const { spawn } = process.getBuiltinModule('child_process');
+const hosts = process.argv[1].split(',');
+const proxy = process.getBuiltinModule('http').createServer((_, res) => { res.writeHead(403); res.end(); });
+proxy.on('connect', (req, client, head) => {
+  const index = hosts.findIndex(host => req.url === host + ':443');
+  if (index < 0) return client.destroy();
+  const peer = net.connect('/channels/' + index);
+  client.on('error', () => peer.destroy()); peer.on('error', () => client.destroy());
+  client.on('close', () => peer.destroy()); peer.on('close', () => client.destroy());
+  peer.once('connect', () => {
+    client.write('HTTP/1.1 200 Connection established\\r\\n\\r\\n');
+    if (head.length) peer.write(head);
+    client.pipe(peer).pipe(client);
+  });
+});
+proxy.listen(18189, '127.0.0.1', () => {
+  const child = spawn('/runtime/agy', process.argv.slice(2), {stdio: 'inherit'});
+  child.on('exit', code => process.exit(code ?? 1)); child.on('error', () => process.exit(1));
+});
+`;
+async function executable(command) {
+  if (path3.basename(command) !== "agy") throw new Error("Il profilo testuale richiede la CLI ufficiale agy.");
+  for (const file of path3.isAbsolute(command) ? [command] : (process.env.PATH ?? "").split(path3.delimiter).filter(path3.isAbsolute).map((dir) => path3.join(dir, command))) {
+    try {
+      await access(file, constants2.X_OK);
+      return await realpath3(file);
+    } catch {
+    }
+  }
+  throw new Error("CLI Antigravity non disponibile sul coordinator.");
+}
+async function withAntigravityText(connection, signal, run, action = "chat") {
+  if (process.platform !== "linux") throw new AntigravitySandboxUnavailable("platform");
+  signal.throwIfAborted();
+  const binary = await executable(connection.command ?? "agy");
+  const account = connection.isolatedProfilePath;
+  const profile2 = account ? path3.join(account, "gemini") : path3.join(homedir(), ".gemini");
+  const token = path3.join(profile2, "antigravity-cli/antigravity-oauth-token");
+  const info = await lstat(token);
+  if (!info.isFile() || await realpath3(token) !== token || info.uid !== process.getuid?.() || info.mode & 63)
+    throw new Error("Credenziale del profilo Antigravity assente o non privata.");
+  await assertAntigravityTextSandbox(signal);
+  const temp = await mkdtemp(path3.join(tmpdir(), "yed1z-text-"));
+  const channels = path3.join(temp, "channels"), cwd = path3.join(temp, "workspace");
+  const servers = [], sockets = /* @__PURE__ */ new Set();
+  const track = (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+    return socket;
+  };
+  try {
+    await mkdir(channels);
+    await mkdir(cwd);
+    const subscriptionFlags = [];
+    if (connection.includedUsageOnly) {
+      const settings = path3.join(temp, "subscription-settings.json");
+      await writeFile(settings, '{"useG1Credits":false}\n', { mode: 256 });
+      subscriptionFlags.push("--ro-bind", settings, dataDir + "/settings.json");
+    }
+    for (const [i, host2] of endpoints.entries()) {
+      const server = createServer((client) => {
+        track(client);
+        const remote = track(connect(443, host2));
+        client.on("error", () => remote.destroy());
+        remote.on("error", () => client.destroy());
+        client.once("close", () => remote.destroy());
+        remote.once("close", () => client.destroy());
+        client.pipe(remote).pipe(client);
+      });
+      server.maxConnections = 32;
+      servers.push(server);
+      try {
+        await new Promise((resolve, reject) => {
+          server.once("error", reject);
+          server.listen(path3.join(channels, String(i)), resolve);
+        });
+      } catch (error) {
+        signal.throwIfAborted();
+        if (["EPERM", "EACCES", "EAFNOSUPPORT"].includes(error.code ?? "")) throw new AntigravitySandboxUnavailable("channels");
+        throw error;
+      }
+    }
+    const args2 = [
+      "--die-with-parent",
+      "--unshare-all",
+      "--new-session",
+      "--clearenv",
+      "--setenv",
+      "AGY_CLI_DISABLE_AUTO_UPDATE",
+      "true",
+      "--setenv",
+      "HTTPS_PROXY",
+      "http://127.0.0.1:18189",
+      "--setenv",
+      "LANG",
+      "C.UTF-8",
+      "--setenv",
+      "HOME",
+      inside,
+      "--setenv",
+      "PATH",
+      "/runtime",
+      "--setenv",
+      "XDG_CONFIG_HOME",
+      inside + "/.config",
+      "--ro-bind",
+      "/usr/lib",
+      "/usr/lib",
+      "--ro-bind",
+      "/usr/lib64",
+      "/usr/lib64",
+      "--symlink",
+      "usr/lib",
+      "/lib",
+      "--symlink",
+      "usr/lib64",
+      "/lib64",
+      "--ro-bind",
+      "/etc/ssl/certs/ca-certificates.crt",
+      "/etc/ssl/certs/ca-certificates.crt",
+      "--proc",
+      "/proc",
+      "--dev",
+      "/dev",
+      "--tmpfs",
+      "/tmp",
+      "--tmpfs",
+      "/home",
+      "--dir",
+      dataDir,
+      "--dir",
+      inside + "/.config",
+      "--ro-bind",
+      token,
+      dataDir + "/antigravity-oauth-token",
+      ...subscriptionFlags,
+      "--ro-bind",
+      channels,
+      "/channels",
+      "--ro-bind",
+      process.execPath,
+      "/runtime/node",
+      "--ro-bind",
+      binary,
+      "/runtime/agy",
+      "--ro-bind",
+      cwd,
+      cwd,
+      "--chdir",
+      cwd,
+      "--",
+      "/runtime/node",
+      "-e",
+      relay,
+      endpoints.join(","),
+      ...action === "usage" ? ["usage", "--json"] : ["acp", "--sandbox", "--disable-telemetry", "--include-default-customizations=false", "--gemini-dir", inside + "/.gemini", "--app-data-dir", "antigravity-cli"]
+    ];
+    signal.throwIfAborted();
+    return await run({ command: "/usr/bin/bwrap", args: args2, cwd });
+  } finally {
+    for (const server of servers) server.close();
+    for (const socket of sockets) socket.destroy();
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+// src/adapters/antigravity-usage.ts
+var quotaGroups = {
+  gemini: { id: "antigravity-gemini", label: "Gemini" },
+  "3p": { id: "antigravity-third-party", label: "Claude / GPT" }
+};
+var periods = {
+  "5h": { name: "5h", windowMinutes: 300 },
+  weekly: { name: "weekly", windowMinutes: 10080 }
+};
+function antigravityGroupedQuota(bucketId) {
+  return bucketId === quotaGroups.gemini.id || bucketId === quotaGroups["3p"].id;
+}
+function parseAntigravityQuota(data) {
+  const result2 = record(data), command = record(result2.command);
+  const { groups } = record(command.data);
+  if (result2.status !== "SUCCESS" || command.name !== "usage" || !Array.isArray(groups)) return;
+  const observations = /* @__PURE__ */ new Map();
+  for (const rawGroup of groups.slice(0, 32)) {
+    const { buckets: buckets2 } = record(rawGroup);
+    if (!Array.isArray(buckets2)) continue;
+    for (const value2 of buckets2.slice(0, 32)) {
+      const row = record(value2);
+      if (typeof row.id !== "string") continue;
+      const match = /^(gemini|3p)-(5h|weekly)$/u.exec(row.id);
+      if (!match) continue;
+      const group = quotaGroups[match[1]];
+      const period = periods[match[2]];
+      const amount = row.remaining_fraction;
+      if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount > 1 || row.window !== void 0 && row.window !== period.name) continue;
+      const reset = typeof row.reset_time === "string" ? Date.parse(row.reset_time) : NaN;
+      const window = {
+        ...period,
+        usedPercent: (1 - amount) * 100,
+        remainingPercent: amount * 100,
+        ...reset > 0 ? { resetsAt: reset / 1e3 } : {}
+      };
+      observations.set(row.id, observations.has(row.id) ? void 0 : { group, window });
+    }
+  }
+  const buckets = /* @__PURE__ */ new Map();
+  for (const observation of observations.values()) {
+    if (!observation) continue;
+    const { group, window } = observation;
+    const bucket = buckets.get(group.id) ?? { ...group, windows: [] };
+    bucket.windows.push(window);
+    buckets.set(group.id, bucket);
+  }
+  if (buckets.size) return { state: "known", source: "official-runtime", observedAt: (/* @__PURE__ */ new Date()).toISOString(), buckets: [...buckets.values()] };
+}
+function antigravityUsageResult(success, stdout, stderr) {
+  if (success) {
+    try {
+      const quota = parseAntigravityQuota(JSON.parse(stdout));
+      if (quota) return { state: "quota-observed", quota };
+    } catch {
+    }
+    return { state: "unknown" };
+  }
+  const output2 = `${stderr}
+${stdout}`.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+  if (!/\b(?:VALIDATION_REQUIRED|verification required|verify your account to continue)\b/i.test(output2)) return { state: "unknown" };
+  for (const [candidate] of output2.matchAll(/https:\/\/accounts\.google\.com\/v3\/signin\/continue\?[^\s"'<>\x1b]{1,4096}/gu)) {
+    try {
+      const url2 = new URL(candidate);
+      const target = new URL(url2.searchParams.get("continue") ?? "");
+      if (url2.origin === "https://accounts.google.com" && url2.pathname === "/v3/signin/continue" && !url2.hash && !url2.username && !url2.password && target.origin === "https://developers.google.com" && !target.username && !target.password && !["client_id", "code", "redirect_uri", "response_type", "state"].some((key2) => url2.searchParams.has(key2)))
+        return { state: "verification-required", accountVerificationUri: url2.href };
+    } catch {
+    }
+  }
+  return { state: "verification-required" };
+}
+async function checkAntigravityUsage(connection, signal) {
+  return withAntigravityText({ ...connection, includedUsageOnly: true }, signal, async (launch) => {
+    const result2 = await new Promise((resolve) => {
+      const process2 = execFile2(
+        launch.command,
+        launch.args,
+        { cwd: launch.cwd, signal, encoding: "utf8", maxBuffer: 128 * 1024, killSignal: "SIGKILL" },
+        (error, stdout, stderr) => resolve(antigravityUsageResult(!error, stdout, stderr))
+      );
+      process2.stdin?.end();
+    });
+    signal.throwIfAborted();
+    return result2;
+  }, "usage");
+}
+
+// src/adapters/claude-cli.ts
+import { execFile as execFile3 } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtemp as mkdtemp2, realpath as realpath4, rm as rm2, stat } from "node:fs/promises";
+import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { performance as performance3 } from "node:perf_hooks";
 
@@ -1140,12 +1517,12 @@ function consoleKey(secret) {
 }
 async function call(connection, auth2, args2, signal, input, maxTokens) {
   signal.throwIfAborted();
-  const cwd = await mkdtemp(join(tmpdir(), "yed1z-claude-"));
+  const cwd = await mkdtemp2(join(tmpdir2(), "yed1z-claude-"));
   try {
     signal.throwIfAborted();
-    const credentials = "secret" in auth2 ? { HOME: cwd, CLAUDE_CONFIG_DIR: join(cwd, "profile"), ANTHROPIC_API_KEY: auth2.secret } : auth2.profileDirectory === join(homedir(), ".claude") ? { HOME: homedir() } : { HOME: cwd, CLAUDE_CONFIG_DIR: auth2.profileDirectory };
+    const credentials = "secret" in auth2 ? { HOME: cwd, CLAUDE_CONFIG_DIR: join(cwd, "profile"), ANTHROPIC_API_KEY: auth2.secret } : auth2.profileDirectory === join(homedir2(), ".claude") ? { HOME: homedir2() } : { HOME: cwd, CLAUDE_CONFIG_DIR: auth2.profileDirectory };
     return await new Promise((resolve, reject) => {
-      const processHandle = execFile(connection.command ?? "claude", args2, {
+      const processHandle = execFile3(connection.command ?? "claude", args2, {
         cwd,
         signal,
         encoding: "utf8",
@@ -1168,19 +1545,65 @@ async function call(connection, auth2, args2, signal, input, maxTokens) {
           reject(signal.reason);
           return;
         }
-        try {
-          resolve(record(JSON.parse(stdout)));
-        } catch {
-          reject(new AdapterError("La CLI ufficiale Claude Code non ha restituito un risultato JSON valido."));
+        if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+          reject(new AdapterError("L\u2019output della CLI Claude Code ha superato le dimensioni previste."));
+          return;
         }
+        resolve(stdout);
       });
       processHandle.stdin?.on("error", () => {
       });
       processHandle.stdin?.end(input);
     });
   } finally {
-    await rm(cwd, { force: true, recursive: true });
+    await rm2(cwd, { force: true, recursive: true });
   }
+}
+function jsonResponse(stdout) {
+  try {
+    return record(JSON.parse(stdout));
+  } catch {
+    throw new AdapterError("La CLI ufficiale Claude Code non ha restituito un risultato JSON valido.");
+  }
+}
+function claudeSubscriptionTurn(stdout) {
+  const observed = unknownQuota();
+  const observedAt = Date.parse(observed.observedAt);
+  const windows = /* @__PURE__ */ new Map();
+  let response = {};
+  let retryAfterMs;
+  let rejected = false;
+  let authenticationFailed = false;
+  for (const line of stdout.split("\n")) {
+    if (!line.trim()) continue;
+    const event = jsonResponse(line);
+    if (event.type === "result") response = event;
+    if (event.type === "assistant" && event.error === "authentication_failed") authenticationFailed = true;
+    if (event.type !== "rate_limit_event") continue;
+    const details = record(event.rate_limit_info);
+    if (details.status !== "allowed" && details.status !== "allowed_warning" && details.status !== "rejected") continue;
+    const resetsAt = integer(details.resetsAt);
+    const window = details.rateLimitType === "five_hour" ? { name: "5 h", windowMinutes: 300 } : details.rateLimitType === "seven_day" ? { name: "7 d", windowMinutes: 10080 } : void 0;
+    if (details.status === "rejected") {
+      rejected = true;
+      if (window && resetsAt && resetsAt * 1e3 > observedAt)
+        retryAfterMs = Math.max(retryAfterMs ?? 0, resetsAt * 1e3 - observedAt);
+    }
+    const fraction = count2(details.utilization);
+    if (window && fraction !== void 0 && fraction <= 1) {
+      const usedPercent = fraction * 100;
+      windows.set(window.windowMinutes, { ...window, usedPercent, remainingPercent: 100 - usedPercent, resetsAt });
+    }
+  }
+  if (authenticationFailed && response.is_error !== false) response.api_error_status = 401;
+  if (!rejected && !windows.size) return { response, quota: observed };
+  return { response, quota: {
+    ...observed,
+    state: rejected ? "limited" : "known",
+    source: "official-runtime",
+    retryAfterMs,
+    ...windows.size && { buckets: [{ id: "claude-subscription", label: "Claude", windows: [...windows.values()] }] }
+  } };
 }
 function discoveredModels() {
   const models = Object.entries(aliases).map(([id2, label2]) => ({
@@ -1193,7 +1616,7 @@ function discoveredModels() {
   return { models, quota: unknownQuota(), warnings: ["Alias ufficiali della CLI. Accesso ai singoli modelli da verificare con un turno di chat."], declaredOnly: true };
 }
 async function inspectClaudeCli(connection, secret, signal) {
-  const auth2 = await call(connection, { secret: consoleKey(secret) }, ["auth", "status"], signal);
+  const auth2 = jsonResponse(await call(connection, { secret: consoleKey(secret) }, ["auth", "status"], signal));
   if (auth2.loggedIn !== true || auth2.authMethod !== "api_key")
     throw new AdapterError("La CLI non ha confermato una chiave Claude Console.", 401);
   return discoveredModels();
@@ -1207,19 +1630,21 @@ async function subscriptionProfile(connection, signal) {
   const { isolatedProfilePath, claudeSubscription } = connection;
   if (!isolatedProfilePath || !isAbsolute(isolatedProfilePath) || !claudeSubscription?.identityHash)
     throw new AdapterError("Il profilo personale di Claude Code non \xE8 configurato sul coordinator.", 409);
-  const profile2 = await realpath3(isolatedProfilePath).catch(() => void 0);
+  const profile2 = await realpath4(isolatedProfilePath).catch(() => void 0);
   const attributes = profile2 === isolatedProfilePath ? await stat(profile2).catch(() => void 0) : void 0;
   if (!attributes?.isDirectory() || attributes.uid !== process.getuid?.() || (attributes.mode & 63) !== 0)
     throw new AdapterError("La cartella del profilo Claude Code deve essere privata e appartenere all\u2019utente del servizio.", 409);
   const authentication = { profileDirectory: isolatedProfilePath };
-  const status = await call(connection, authentication, ["auth", "status"], signal);
+  const status = jsonResponse(await call(connection, authentication, ["auth", "status"], signal));
   if (claudeSubscriptionIdentity(status) !== claudeSubscription.identityHash)
     throw new AdapterError("La CLI non ha confermato l\u2019identit\xE0 Claude autorizzata per questo profilo.", 401, void 0, "CLAUDE_SUBSCRIPTION_IDENTITY");
-  return authentication;
+  return { authentication, status };
 }
 async function inspectClaudeSubscription(connection, signal) {
-  await subscriptionProfile(connection, signal);
-  return { ...discoveredModels(), authenticated: true };
+  const { status } = await subscriptionProfile(connection, signal);
+  const expiresAt = typeof status.loginExpiresAt === "string" ? Date.parse(status.loginExpiresAt) : NaN;
+  const sessionExpiresAt = Number.isFinite(expiresAt) ? new Date(expiresAt).toISOString() : void 0;
+  return { ...discoveredModels(), authenticated: true, sessionExpiresAt };
 }
 async function completeClaudeCli(request) {
   return completeClaude(request, false);
@@ -1236,7 +1661,7 @@ async function completeClaude(request, subscription) {
   const args2 = [
     "--print",
     "--output-format",
-    "json",
+    subscription ? "stream-json" : "json",
     "--no-session-persistence",
     "--no-chrome",
     "--tools",
@@ -1256,6 +1681,7 @@ async function completeClaude(request, subscription) {
     if (request.secret) throw new AdapterError("Il profilo personale Claude Code non accetta chiavi API.", 409);
     const settings = { disableAllHooks: true, enabledPlugins: {}, autoMemoryEnabled: false, disableClaudeAiConnectors: true };
     args2.push(
+      "--verbose",
       "--setting-sources",
       "",
       "--settings",
@@ -1267,13 +1693,16 @@ async function completeClaude(request, subscription) {
     );
   } else args2.unshift("--bare");
   if (model.reasoningEffort && model.id !== "haiku") args2.push("--effort", model.reasoningEffort);
-  const authentication = subscription ? await subscriptionProfile(connection, signal) : { secret: consoleKey(request.secret) };
+  const authentication = subscription ? (await subscriptionProfile(connection, signal)).authentication : { secret: consoleKey(request.secret) };
   const prompt = subscription ? JSON.stringify(messages.map(({ role, content: content2 }) => ({ role, content: content2 }))) : messages.map((message) => `[${message.role.toUpperCase()}]
 ${message.content}`).join("\n\n");
-  const response = await call(connection, authentication, args2, signal, prompt, model.maxOutputTokens);
+  const stdout = await call(connection, authentication, args2, signal, prompt, model.maxOutputTokens);
+  const { response, quota } = subscription ? claudeSubscriptionTurn(stdout) : { response: jsonResponse(stdout), quota: unknownQuota() };
   if (response.type !== "result" || response.is_error !== false || typeof response.result !== "string" || !response.result.trim()) {
-    if (response.api_error_status === 429 || response.apiErrorStatus === 429 || subscription && response.is_error === true && typeof response.result === "string" && /(?:you(?:'ve| have) (?:hit|reached) (?:your|the) (?:usage )?limit|usage limit (?:reached|exceeded))/iu.test(response.result))
-      throw new AdapterError("Claude Code ha raggiunto un limite del provider.", 429, { ...unknownQuota(), state: "limited", source: "official-runtime" });
+    if (subscription && (response.api_error_status === 401 || response.apiErrorStatus === 401))
+      throw new AdapterError("Claude Code richiede un nuovo accesso dal profilo ufficiale.", 401);
+    if (quota.state === "limited" || response.api_error_status === 429 || response.apiErrorStatus === 429 || subscription && response.is_error === true && typeof response.result === "string" && /(?:you(?:'ve| have) (?:hit|reached) (?:your|the) (?:usage )?limit|usage limit (?:reached|exceeded))/iu.test(response.result))
+      throw new AdapterError("Claude Code ha raggiunto un limite del provider.", 429, { ...quota, state: "limited", source: "official-runtime" });
     throw new AdapterError("Claude Code non ha completato la risposta. Controlla l\u2019accesso e il modello nella CLI.");
   }
   const usage = record(response.usage);
@@ -1294,7 +1723,7 @@ ${message.content}`).join("\n\n");
     toolCalls: [],
     usage: knownUsage,
     metrics,
-    quota: unknownQuota(),
+    quota,
     finishReason: response.stop_reason === "max_tokens" ? "length" : "stop"
   };
 }
@@ -2570,243 +2999,6 @@ import { lstat as lstat3, mkdtemp as mkdtemp4, realpath as realpath6, rm as rm4 
 import { tmpdir as tmpdir4 } from "node:os";
 import path6 from "node:path";
 
-// src/adapters/antigravity-text.ts
-import { access, lstat, mkdir, mkdtemp as mkdtemp2, realpath as realpath4, rm as rm2, writeFile } from "node:fs/promises";
-import { constants as constants2 } from "node:fs";
-import { execFile as execFile2 } from "node:child_process";
-import { promisify } from "node:util";
-import { connect, createServer } from "node:net";
-import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
-import path3 from "node:path";
-var endpoints = ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "jetski-webchannel.googleapis.com"];
-var inside = "/home/agent";
-var dataDir = inside + "/.gemini/antigravity-cli";
-var AntigravitySandboxUnavailable = class extends Error {
-  code = "ANTIGRAVITY_SANDBOX_UNAVAILABLE";
-  prerequisite;
-  constructor(prerequisite) {
-    super("Sessione testuale Antigravity non avviata: il sandbox Linux richiede Bubblewrap, namespace utente/rete/PID e socket Unix locali utilizzabili dal servizio. Verifica il prerequisito " + prerequisite + " sul coordinator oppure seleziona un orchestratore compatibile. Nessuna esecuzione senza isolamento.");
-    this.name = "AntigravitySandboxUnavailable";
-    this.prerequisite = prerequisite;
-  }
-};
-async function assertAntigravityTextSandbox(signal) {
-  signal.throwIfAborted();
-  if (process.platform !== "linux") throw new AntigravitySandboxUnavailable("platform");
-  try {
-    await promisify(execFile2)(
-      "/usr/bin/bwrap",
-      [
-        "--die-with-parent",
-        "--unshare-all",
-        "--new-session",
-        "--clearenv",
-        "--ro-bind",
-        "/usr/lib",
-        "/usr/lib",
-        "--ro-bind",
-        "/usr/lib64",
-        "/usr/lib64",
-        "--symlink",
-        "usr/lib",
-        "/lib",
-        "--symlink",
-        "usr/lib64",
-        "/lib64",
-        "--proc",
-        "/proc",
-        "--dev",
-        "/dev",
-        "--ro-bind",
-        process.execPath,
-        "/runtime/node",
-        "--",
-        "/runtime/node",
-        "-e",
-        "process.exit(0)"
-      ],
-      { signal, timeout: 5e3, maxBuffer: 8192 }
-    );
-  } catch {
-    signal.throwIfAborted();
-    throw new AntigravitySandboxUnavailable("namespaces");
-  }
-}
-var relay = `
-const net = process.getBuiltinModule('net');
-const { spawn } = process.getBuiltinModule('child_process');
-const hosts = process.argv[1].split(',');
-const proxy = process.getBuiltinModule('http').createServer((_, res) => { res.writeHead(403); res.end(); });
-proxy.on('connect', (req, client, head) => {
-  const index = hosts.findIndex(host => req.url === host + ':443');
-  if (index < 0) return client.destroy();
-  const peer = net.connect('/channels/' + index);
-  client.on('error', () => peer.destroy()); peer.on('error', () => client.destroy());
-  client.on('close', () => peer.destroy()); peer.on('close', () => client.destroy());
-  peer.once('connect', () => {
-    client.write('HTTP/1.1 200 Connection established\\r\\n\\r\\n');
-    if (head.length) peer.write(head);
-    client.pipe(peer).pipe(client);
-  });
-});
-proxy.listen(18189, '127.0.0.1', () => {
-  const child = spawn('/runtime/agy', process.argv.slice(2), {stdio: 'inherit'});
-  child.on('exit', code => process.exit(code ?? 1)); child.on('error', () => process.exit(1));
-});
-`;
-async function executable(command) {
-  if (path3.basename(command) !== "agy") throw new Error("Il profilo testuale richiede la CLI ufficiale agy.");
-  for (const file of path3.isAbsolute(command) ? [command] : (process.env.PATH ?? "").split(path3.delimiter).filter(path3.isAbsolute).map((dir) => path3.join(dir, command))) {
-    try {
-      await access(file, constants2.X_OK);
-      return await realpath4(file);
-    } catch {
-    }
-  }
-  throw new Error("CLI Antigravity non disponibile sul coordinator.");
-}
-async function withAntigravityText(connection, signal, run) {
-  if (process.platform !== "linux") throw new AntigravitySandboxUnavailable("platform");
-  signal.throwIfAborted();
-  const binary = await executable(connection.command ?? "agy");
-  const account = connection.isolatedProfilePath;
-  const profile2 = account ? path3.join(account, "gemini") : path3.join(homedir2(), ".gemini");
-  const token = path3.join(profile2, "antigravity-cli/antigravity-oauth-token");
-  const info = await lstat(token);
-  if (!info.isFile() || await realpath4(token) !== token || info.uid !== process.getuid?.() || info.mode & 63)
-    throw new Error("Credenziale del profilo Antigravity assente o non privata.");
-  await assertAntigravityTextSandbox(signal);
-  const temp = await mkdtemp2(path3.join(tmpdir2(), "yed1z-text-"));
-  const channels = path3.join(temp, "channels"), cwd = path3.join(temp, "workspace");
-  const servers = [], sockets = /* @__PURE__ */ new Set();
-  const track = (socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-    return socket;
-  };
-  try {
-    await mkdir(channels);
-    await mkdir(cwd);
-    const subscriptionFlags = [];
-    if (connection.includedUsageOnly) {
-      const settings = path3.join(temp, "subscription-settings.json");
-      await writeFile(settings, '{"useG1Credits":false}\n', { mode: 256 });
-      subscriptionFlags.push("--ro-bind", settings, dataDir + "/settings.json");
-    }
-    for (const [i, host2] of endpoints.entries()) {
-      const server = createServer((client) => {
-        track(client);
-        const remote = track(connect(443, host2));
-        client.on("error", () => remote.destroy());
-        remote.on("error", () => client.destroy());
-        client.once("close", () => remote.destroy());
-        remote.once("close", () => client.destroy());
-        client.pipe(remote).pipe(client);
-      });
-      server.maxConnections = 32;
-      servers.push(server);
-      try {
-        await new Promise((resolve, reject) => {
-          server.once("error", reject);
-          server.listen(path3.join(channels, String(i)), resolve);
-        });
-      } catch (error) {
-        signal.throwIfAborted();
-        if (["EPERM", "EACCES", "EAFNOSUPPORT"].includes(error.code ?? "")) throw new AntigravitySandboxUnavailable("channels");
-        throw error;
-      }
-    }
-    const args2 = [
-      "--die-with-parent",
-      "--unshare-all",
-      "--new-session",
-      "--clearenv",
-      "--setenv",
-      "AGY_CLI_DISABLE_AUTO_UPDATE",
-      "true",
-      "--setenv",
-      "HTTPS_PROXY",
-      "http://127.0.0.1:18189",
-      "--setenv",
-      "LANG",
-      "C.UTF-8",
-      "--setenv",
-      "HOME",
-      inside,
-      "--setenv",
-      "PATH",
-      "/runtime",
-      "--setenv",
-      "XDG_CONFIG_HOME",
-      inside + "/.config",
-      "--ro-bind",
-      "/usr/lib",
-      "/usr/lib",
-      "--ro-bind",
-      "/usr/lib64",
-      "/usr/lib64",
-      "--symlink",
-      "usr/lib",
-      "/lib",
-      "--symlink",
-      "usr/lib64",
-      "/lib64",
-      "--ro-bind",
-      "/etc/ssl/certs/ca-certificates.crt",
-      "/etc/ssl/certs/ca-certificates.crt",
-      "--proc",
-      "/proc",
-      "--dev",
-      "/dev",
-      "--tmpfs",
-      "/tmp",
-      "--tmpfs",
-      "/home",
-      "--dir",
-      dataDir,
-      "--dir",
-      inside + "/.config",
-      "--ro-bind",
-      token,
-      dataDir + "/antigravity-oauth-token",
-      ...subscriptionFlags,
-      "--ro-bind",
-      channels,
-      "/channels",
-      "--ro-bind",
-      process.execPath,
-      "/runtime/node",
-      "--ro-bind",
-      binary,
-      "/runtime/agy",
-      "--ro-bind",
-      cwd,
-      cwd,
-      "--chdir",
-      cwd,
-      "--",
-      "/runtime/node",
-      "-e",
-      relay,
-      endpoints.join(","),
-      "acp",
-      "--sandbox",
-      "--disable-telemetry",
-      "--include-default-customizations=false",
-      "--gemini-dir",
-      inside + "/.gemini",
-      "--app-data-dir",
-      "antigravity-cli"
-    ];
-    signal.throwIfAborted();
-    return await run({ command: "/usr/bin/bwrap", args: args2, cwd });
-  } finally {
-    for (const server of servers) server.close();
-    for (const socket of sockets) socket.destroy();
-    await rm2(temp, { recursive: true, force: true });
-  }
-}
-
 // src/adapters/vendor/backends/rpc.ts
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
@@ -3186,6 +3378,19 @@ function codexAccountIdentity(accountRead) {
   if (account.type === "chatgpt" && email && email.length <= 320)
     return createHash3("sha256").update(email).digest("hex");
 }
+function codexQuotaReserveRemaining(limits, reserve, at = Date.now()) {
+  if (!Number.isFinite(reserve) || reserve <= 0) return;
+  const response = record2(limits);
+  const baseline = record2(response.rateLimits ?? record2(response.rateLimitsByLimitId).codex);
+  const current = [baseline.primary, baseline.secondary].map(record2).flatMap((window) => {
+    const { usedPercent, resetsAt } = window;
+    if (typeof usedPercent !== "number" || !Number.isFinite(usedPercent) || usedPercent < 0 || usedPercent > 100) return [];
+    if (resetsAt != null && (typeof resetsAt !== "number" || !Number.isFinite(resetsAt) || resetsAt * 1e3 <= at)) return [];
+    return [100 - usedPercent];
+  });
+  const remaining = Math.min(...current);
+  if (remaining <= reserve) return remaining;
+}
 function codexIncludedUsage(accountRead, limits, extraCreditsAuthorized = false) {
   const account = record2(record2(accountRead).account);
   if (account.type !== "chatgpt" || !personalPlans.has(String(account.planType)))
@@ -3203,7 +3408,7 @@ function codexIncludedUsage(accountRead, limits, extraCreditsAuthorized = false)
   const windows = [baseline.primary, baseline.secondary].filter((window) => window != null).map((window) => record2(window).usedPercent);
   const confirmedExtraBalance = extraCreditsAuthorized && credits.hasCredits === true && credits.unlimited === false && typeof credits.balance === "string" && /^\d+(?:\.\d+)?$/u.test(credits.balance) && Number.isFinite(Number(credits.balance)) && Number(credits.balance) > 0;
   if (baseline.spendControlReached === true || typeof baseline.rateLimitReachedType === "string" || !confirmedExtraBalance && windows.some((value2) => typeof value2 === "number" && value2 === 100)) {
-    return { eligible: false, reason: "La quota inclusa di Codex \xE8 esaurita. Attendi il ripristino indicato nell\u2019account." };
+    return { eligible: false, reason: "La quota inclusa di Codex \xE8 esaurita. Attendi il ripristino indicato nell\u2019account.", quotaExhausted: true };
   }
   if (!windows.length || windows.some((value2) => typeof value2 !== "number" || !Number.isFinite(value2) || value2 < 0 || value2 > 100))
     return { eligible: false, reason: missing };
@@ -3759,11 +3964,19 @@ var CodexBackend = class {
         if (extraCreditsAuthorized && identity !== request.codexExtraCreditsIdentity)
           throw Object.assign(new Error("Il profilo ChatGPT attuale \xE8 diverso da quello autorizzato per i crediti Codex."), { code: "INCLUDED_USAGE_ONLY" });
         const access4 = codexIncludedUsage(account, limits, extraCreditsAuthorized);
-        if (!access4.eligible) throw Object.assign(new Error(access4.reason), { code: "INCLUDED_USAGE_ONLY" });
+        const reserve = request.observedQuotaReservePercent ?? 0;
+        const remaining = codexQuotaReserveRemaining(limits, reserve);
+        if (!access4.eligible && (!access4.quotaExhausted || remaining === void 0))
+          throw Object.assign(new Error(access4.reason), { code: "INCLUDED_USAGE_ONLY" });
         if (!extraCreditsAuthorized && (!request.codexNoReloadIdentity || identity !== request.codexNoReloadIdentity))
           throw Object.assign(new Error("Per questo profilo Codex serve la conferma del titolare che la ricarica automatica \xE8 disattivata."), { code: "INCLUDED_USAGE_ONLY" });
         knownQuotaObserved = true;
         request.onEvent({ type: "quota", quota: { ...quotaSnapshot(limits), source: "codex_app_server", partial: false } });
+        if (remaining !== void 0)
+          throw Object.assign(
+            new Error(`Riserva quota Codex del ${reserve}% raggiunta. Residuo ${remaining.toLocaleString("it-IT", { maximumFractionDigits: 2 })}%. Attendi il ripristino o scegli un modello disponibile.`),
+            { code: "QUOTA_RESERVE", status: 429 }
+          );
       }
       const model = request.profile.model.trim();
       const modelOverride = model && model !== "default" && model !== "current" ? { model } : {};
@@ -4378,6 +4591,10 @@ async function withCodexTextDirectory(run) {
 async function nativeAccountBusy(connection) {
   return queues.has(await accountKey(connection));
 }
+async function inspectAntigravityUsage(connection, signal) {
+  if (connection.kind !== "antigravity" || !connection.isolatedProfilePath) return { state: "unknown" };
+  return exclusive(await accountKey(connection), signal, () => checkAntigravityUsage(connection, signal));
+}
 function normalizeNativeQuota(value2) {
   const raw = record(value2), result2 = unknownQuota();
   result2.source = "official-runtime";
@@ -4415,6 +4632,7 @@ async function runNativeAgent(request) {
             prompt: request.prompt,
             readOnly: request.readOnly,
             includedUsageOnly: true,
+            observedQuotaReservePercent: request.observedQuotaReservePercent,
             codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
             codexExtraCreditsIdentity: request.connection.codexExtraCreditsIdentity,
             workspaceTools: request.workspaceTools,
@@ -4596,11 +4814,11 @@ async function sampleTelemetry(target, signal) {
 }
 
 // src/adapters/link-telemetry.ts
-import { execFile as execFile4 } from "node:child_process";
+import { execFile as execFile5 } from "node:child_process";
 import { readFile as readFile2 } from "node:fs/promises";
 import { isIP as isIP3, isIPv4 } from "node:net";
 import { promisify as promisify3 } from "node:util";
-var exec2 = promisify3(execFile4);
+var exec2 = promisify3(execFile5);
 function observedSubnet(peer, interfaces) {
   if (!isIPv4(peer)) return;
   const integer4 = (address) => address.split(".").reduce((value2, octet) => value2 * 256 + Number(octet), 0);
@@ -6931,6 +7149,7 @@ var Scheduler = class {
         queuedAt: Date.now(),
         sequence: ++this.sequence,
         bypasses: 0,
+        deadline: options.maxWaitMs ? performance.now() + options.maxWaitMs : void 0,
         resolve,
         reject,
         onQueued: options.onQueued,
@@ -6940,9 +7159,12 @@ var Scheduler = class {
       this.queue.push(item);
       this.drain();
       if (!this.queue.includes(item)) return;
-      const timeout2 = () => this.reject(item, new AppError(503, "QUEUE_TIMEOUT", "Risorse occupate: attesa massima raggiunta. Scegli una connessione disponibile o riprova."));
-      if (options.maxWaitMs === 0) timeout2();
-      else if (options.maxWaitMs !== void 0) item.timer = setTimeout(timeout2, options.maxWaitMs);
+      if (options.maxWaitMs === 0) this.expire(item);
+      else if (item.deadline !== void 0) {
+        const remainingMs = Math.ceil(item.deadline - performance.now());
+        if (remainingMs <= 0) this.expire(item);
+        else item.timer = setTimeout(() => this.expire(item), remainingMs);
+      }
     });
   }
   remove(item) {
@@ -6957,6 +7179,9 @@ var Scheduler = class {
     if (!this.remove(item)) return;
     item.reject(error);
     this.drain();
+  }
+  expire(item) {
+    this.reject(item, new AppError(503, "QUEUE_TIMEOUT", "Risorse occupate: attesa massima raggiunta. Scegli una connessione disponibile o riprova."));
   }
   ordered() {
     const rank = { interactive: 0, normal: 1, background: 2 };
@@ -6987,6 +7212,10 @@ var Scheduler = class {
           if (!this.queue.includes(item)) continue;
           if (item.signal.aborted) {
             this.reject(item, item.signal.reason instanceof Error ? item.signal.reason : new DOMException("Cancelled", "AbortError"));
+            continue;
+          }
+          if (item.deadline !== void 0 && performance.now() >= item.deadline) {
+            this.expire(item);
             continue;
           }
           const choice = item.choices.find((candidate) => candidate.groups.every((g) => !blocked.has(g) && (this.used.get(g) ?? 0) < this.groups.get(g).capacity));
@@ -7395,6 +7624,10 @@ var QuotaCredits = class {
   cancel(key2) {
     this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled',ended_ms=? WHERE id=? AND phase='reserved'").run(Date.now(), key2);
   }
+  /** A first-party CLI may report current quota before it receives a prompt. */
+  cancelBeforeDispatch(key2) {
+    this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled',ended_ms=?,ended_order=? WHERE id=? AND phase='sent'").run(Date.now(), this.tick(), key2);
+  }
   settle(key2, uncertain, actual) {
     this.db.prepare("UPDATE quota_credit_attempts SET phase=?,actual_tokens=?,ended_order=?,ended_ms=? WHERE id=? AND phase='sent'").run(uncertain ? "uncertain" : "finished", validAmount(actual) ? actual : null, this.tick(), Date.now(), key2);
   }
@@ -7494,43 +7727,6 @@ async function residencyFence(provider, config2, telemetry, signal) {
   }
   if (Date.parse(audit.expiresAt) <= Date.now()) wait("Attestazione del dominio scaduta durante la verifica.");
   return fence;
-}
-
-// src/shared/account-routing-policy.ts
-function routeQuotaSignal(account, route, at = Date.now(), allowCodexPlanOverage = false) {
-  const quota = account.quota;
-  const observed = Date.parse(quota?.observedAt ?? "");
-  const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
-  const reserve = route.accountRouting?.reservePercent ?? 0;
-  const amount = (remaining, unit, source2) => ({ source: source2, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
-  if (quota) {
-    if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
-    const liveWindows = (quota.windows ?? []).filter((w) => !(allowCodexPlanOverage && reserve === 0 && w.scope === "codex-included" && w.usedPercent === 100) && w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
-    const freshWindows = liveWindows.filter((window) => {
-      const timestamp2 = Date.parse(window.observedAt ?? quota.observedAt);
-      return Number.isFinite(timestamp2) && timestamp2 <= at && at - timestamp2 <= 3e5;
-    });
-    if (liveWindows.some((w) => w.usedPercent === 100 && (freshWindows.includes(w) || !!w.resetAt))) return amount(0, "percent", "observed");
-    const counters2 = [
-      { remaining: quota.remainingRequests, unit: "requests", reset: quota.requestResetAt ?? quota.resetAt },
-      { remaining: quota.remainingTokens, unit: "tokens", reset: quota.tokenResetAt ?? quota.resetAt },
-      { remaining: quota.remainingProjectTokens, unit: "tokens", reset: quota.projectTokenResetAt ?? quota.resetAt }
-    ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
-    for (const counter of counters2)
-      if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at)) return amount(0, counter.unit, "observed");
-    if (freshWindows.length) return amount(Math.min(...freshWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
-    if (fresh) {
-      const requests = counters2.find((counter) => counter.unit === "requests");
-      if (requests) return amount(requests.remaining, "requests", "observed");
-      const tokens = counters2.filter((counter) => counter.unit === "tokens");
-      if (tokens.length) return amount(Math.min(...tokens.map((counter) => counter.remaining)), "tokens", "observed");
-    }
-  }
-  if (account.status === "cooldown" && !quota?.cooldownUntil) return { source: "unknown", blocked: true };
-  const estimate = route.accountRouting?.estimate;
-  if (estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at)
-    return amount(estimate.remainingPercent, "percent", "manual");
-  return { source: "unknown", blocked: false };
 }
 
 // src/model-accounts.ts
@@ -7923,7 +8119,7 @@ function orderCandidates(candidates2, request, availability, isResident) {
     const equivalent = /* @__PURE__ */ new Map();
     const at = Date.now();
     for (const [index, entry] of eligible.entries()) {
-      const quota = routeQuotaSignal(entry.account, entry.route, at);
+      const quota = routeQuotaSignal(entry.account, entry.route, at, { provider: entry.provider });
       if (quota.source !== "observed") continue;
       const budget = spendableQuota(quota, entry.credit);
       if (budget === void 0 || !Number.isFinite(budget)) continue;
@@ -7999,7 +8195,10 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
     const quota = catalog.effectiveQuota(account);
     if (route.archived || route.discoveryStatus === "missing") throw new AppError(409, "DISABLED", "Il modello non \xE8 pi\xF9 disponibile.");
     const allowCodexPlanOverage = access4.use === "interactive" && !access4.automaticSelection && account.codexExtraCreditsEnabled === true;
-    if (routeQuotaSignal({ ...account, quota }, route, Date.now(), allowCodexPlanOverage).blocked)
+    const availability = routeQuotaSignal({ ...account, quota }, route, Date.now(), { allowCodexPlanOverage, provider });
+    const reserve = quotaReserveDenial(availability, route, provider);
+    if (reserve) throw new AppError(429, "QUOTA_RESERVE", reserve + " Attendi il ripristino o scegli un modello disponibile.");
+    if (availability.blocked)
       throw new AppError(429, "QUOTA", "La quota \xE8 cambiata durante l\u2019attesa.");
     pending ??= credits.reserve(account, quota, actorId, routeId, tokens);
     const attempt = pending;
@@ -8010,6 +8209,10 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
     try {
       result2 = await dispatch((observation) => catalog.store.transaction(() => record3(observation)));
     } catch (error) {
+      if (error?.code === "QUOTA_RESERVE") {
+        credits.cancelBeforeDispatch(attempt);
+        throw error;
+      }
       const accessError = catalog.accessFailure(account.id, error);
       const failure = error;
       const observed = accessError ? void 0 : failure?.status === 429 ? { ...failure.quota, codexIncludedPlanWindows: void 0, state: "limited", source: failure.quota?.source ?? "provider-headers", observedAt: failure.quota?.observedAt ?? now() } : failure?.quota;
@@ -8105,10 +8308,13 @@ var RouteRouter = class {
     if (this.catalog.isSaturated(route.id)) return deny("MODEL_CAPACITY", capacityMessage, "cooldown");
     if (hardware.some((group) => !this.catalog.scheduler.groups.has(group))) return deny("RESOURCE", "Gruppo di risorse non configurato.");
     candidate.credit = this.catalog.credits.inspect(account, account.quota);
-    if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
     if (route.archived || route.discoveryStatus === "missing") return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
     const allowCodexPlanOverage = options.accessUse === "interactive" && !options.accessAccountRotation && options.accountSelection !== "same-model" && !!this.catalog.codexExtraCreditsIdentity(provider, account);
-    if (routeQuotaSignal(account, route, Date.now(), allowCodexPlanOverage).blocked)
+    const quota = routeQuotaSignal(account, route, Date.now(), { allowCodexPlanOverage, provider });
+    const reserve = quotaReserveDenial(quota, route, provider);
+    if (reserve) return deny("QUOTA_RESERVE", reserve + " Attendi il ripristino o scegli un modello disponibile.", "cooldown");
+    if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
+    if (quota.blocked)
       return deny("QUOTA", "Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.", "cooldown");
     const blocked = this.catalog.credits.denied(candidate.credit, options.creditTokens ?? 1);
     if (blocked) return deny("QUOTA", blocked, "cooldown");
@@ -8336,7 +8542,7 @@ var RouteRouter = class {
           }
           if (Date.now() - started < maxWaitMs) continue;
         }
-        if (issue) throw new AppError(issue.code === "QUOTA" ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+        if (issue) throw new AppError(["QUOTA", "QUOTA_RESERVE"].includes(issue.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
         throw lastFailure ?? new AppError(409, "NO_ROUTE", "Nessun modello autorizzato compatibile con questa richiesta.");
       }
       let lease;
@@ -8366,7 +8572,7 @@ var RouteRouter = class {
           user = this.currentActor(request.user.id);
           candidate = this.candidate(user, this.catalog.store.require("model", lease.choiceId), options);
         }
-        if (candidate.unavailable) throw new AppError(candidate.unavailable.code === "QUOTA" ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+        if (candidate.unavailable) throw new AppError(["QUOTA", "QUOTA_RESERVE"].includes(candidate.unavailable.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
         if (family && !accountsForModel(this.catalog, original, [candidate.route], request.familyScope).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
         const grantedGroups = eligible.find((item) => item.route.id === lease.choiceId).groups;
         if (candidate.groups.length !== grantedGroups.length || candidate.groups.some((group) => !grantedGroups.includes(group))) {
@@ -8403,7 +8609,7 @@ var RouteRouter = class {
               lease.release();
             }
           },
-          ...family ? { accountDecision: { accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route), priority: candidate.route.accountRouting?.priority ?? 50 } } : {},
+          ...family ? { accountDecision: { accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route, Date.now(), { provider: candidate.provider }), priority: candidate.route.accountRouting?.priority ?? 50 } } : {},
           requestedRouteId: request.preferredRouteId,
           chosenRouteId: lease.choiceId,
           switched,
@@ -8415,7 +8621,7 @@ var RouteRouter = class {
         lease.release();
         if (signal.aborted) throw error;
         if (request.waitForExternal && error instanceof AppError && error.code === "EXTERNAL_BUSY" && Date.now() - started < maxWaitMs) continue;
-        if (strategy !== "auto" || !(error instanceof AppError) || !["QUOTA", "DISABLED", "CONNECTION", "CAPABILITY", "CONTEXT", "NOT_FOUND", "NATIVE_TARGET", "TRUSTED_EXECUTION", "READ_ONLY_UNSUPPORTED", "QUALITY_TIER", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(error.code)) throw error;
+        if (strategy !== "auto" || !(error instanceof AppError) || !["QUOTA", "QUOTA_RESERVE", "DISABLED", "CONNECTION", "CAPABILITY", "CONTEXT", "NOT_FOUND", "NATIVE_TARGET", "TRUSTED_EXECUTION", "READ_ONLY_UNSUPPORTED", "QUALITY_TIER", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(error.code)) throw error;
         lastFailure = error;
         excluded2.add(lease.choiceId);
         if (Date.now() - started >= maxWaitMs) throw error;
@@ -8448,6 +8654,7 @@ var Catalog = class {
   loadMonitor = new InferenceLoadMonitor(this.loadObservations);
   refreshing;
   inspectingAccounts = /* @__PURE__ */ new Set();
+  antigravityUsageAttempts = /* @__PURE__ */ new Map();
   constructor(store, config2, scheduler) {
     this.store = store;
     this.credits = new QuotaCredits(store);
@@ -8653,14 +8860,14 @@ var Catalog = class {
       const quota = this.effectiveQuota(account, accounts);
       const cooldownUntil = Date.parse(quota?.cooldownUntil ?? "");
       const status = account.status === "ready" && cooldownUntil > Date.now() ? "cooldown" : account.status === "cooldown" && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? "ready" : account.status;
-      const { quotaDomain, grantedUserIds, suggestedLabel, ...published } = this.accountAccess(account);
+      const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account);
       const provider = this.store.require("provider", account.providerId);
       return {
         ...published,
         ...this.managedTeamSource(provider) && { shared: true },
         quota,
         status,
-        ...account.ownerId === user.id ? { quotaDomain, grantedUserIds, suggestedLabel } : {}
+        ...account.ownerId === user.id ? { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt } : {}
       };
     });
   }
@@ -8695,7 +8902,7 @@ var Catalog = class {
     const accounts = new Set(this.accounts(user).map((a) => a.id));
     return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
   }
-  resolve(user, routeId) {
+  resolve(user, routeId, options) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
     const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
@@ -8703,7 +8910,10 @@ var Catalog = class {
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
     const quota = this.effectiveQuota(account);
-    assert(!quota?.cooldownUntil || Date.parse(quota.cooldownUntil) <= Date.now(), 429, "QUOTA", "Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.");
+    if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now()) {
+      const allowFallback = options?.allowLocalReserveFallback && this.config.defaultConversationModel && quotaReserveDenial(routeQuotaSignal({ ...account, quota }, route, Date.now(), { provider }), route, provider);
+      assert(allowFallback, 429, "QUOTA", "Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.");
+    }
     const connection = this.connection(provider, account);
     const configured = this.config.providers.find((p) => p.id === route.providerId);
     if (route.mayaAbliteration) {
@@ -8809,7 +9019,7 @@ var Catalog = class {
       }
       if (windows.size) q.windows = [...windows.values()].slice(0, 256);
     }
-    const exhausted = q.windows?.filter((w) => !(extraCreditsAllowed && w.scope === "codex-included") && (w.usedPercent ?? 0) >= 100 && w.resetAt).map((w) => Date.parse(w.resetAt)) ?? [];
+    const exhausted = q.windows?.filter((w) => !antigravityGroupedQuota(w.bucketId) && !(extraCreditsAllowed && w.scope === "codex-included") && (w.usedPercent ?? 0) >= 100 && w.resetAt).map((w) => Date.parse(w.resetAt)) ?? [];
     for (const [amount, reset] of [[q.remainingRequests, q.requestResetAt], [q.remainingTokens, q.tokenResetAt], [q.remainingProjectTokens, q.projectTokenResetAt]])
       if (amount === 0 && reset) exhausted.push(Date.parse(reset));
     if (q.cooldownUntil) exhausted.push(Date.parse(q.cooldownUntil));
@@ -8854,17 +9064,34 @@ var Catalog = class {
   catalogBusy(accountId) {
     return this.inspectingAccounts.has(accountId);
   }
+  async observeAntigravityUsage(provider, account, signal) {
+    const attempt = { at: Date.now() };
+    this.antigravityUsageAttempts.set(account.id, attempt);
+    const order2 = this.credits.sampling();
+    const check = await inspectAntigravityUsage(this.connection(provider, account), AbortSignal.any([signal, AbortSignal.timeout(12e3)])).catch(() => ({ state: "unknown" }));
+    signal.throwIfAborted();
+    const current = this.store.get("account", account.id);
+    const owner = current && this.store.get("user", current.ownerId);
+    if (this.antigravityUsageAttempts.get(account.id) !== attempt || !current || current.removedAt || current.nativeProfile !== "isolated" || !this.store.get("provider", provider.id)?.enabled || !owner || !["admin", "operator"].includes(owner.role) || !this.canUseAccount(owner, current)) return { state: "unknown" };
+    if (check.state === "quota-observed") this.quota(current, check.quota, order2);
+    return check;
+  }
   /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
   async refreshDueAccount(signal) {
     const at = Date.now();
     const dueSince = (value2, interval) => !value2 || !Number.isFinite(Date.parse(value2)) || at - Date.parse(value2) >= interval;
-    const eligible = this.store.all("account").filter((account) => {
+    const eligible = this.store.all("account").flatMap((account) => {
       const kind = this.store.get("provider", account.providerId)?.kind;
       const native = kind === "codex" || kind === "antigravity";
       const connected = account.status === "ready" || account.status === "cooldown" || !native && account.status === "unknown";
-      return connected && !account.removedAt && !account.accessIssue && !this.inspectingAccounts.has(account.id) && dueSince(account.catalogAttemptedAt, (kind === "codex" ? 4 : 15) * 6e4);
-    }).sort((a, b) => (a.catalogAttemptedAt ?? "").localeCompare(b.catalogAttemptedAt ?? ""));
-    for (const account of eligible) {
+      if (!connected || account.removedAt || account.accessIssue || this.inspectingAccounts.has(account.id)) return [];
+      const quotaAt = this.antigravityUsageAttempts.get(account.id)?.at ?? 0;
+      const usageDue = kind === "antigravity" && this.config.isolatedAntigravityText === true && account.nativeProfile === "isolated" && at - quotaAt >= 4 * 6e4;
+      const catalogAt = dueSince(account.catalogAttemptedAt, (kind === "codex" ? 4 : 15) * 6e4) ? Date.parse(account.catalogAttemptedAt ?? "") || 0 : Infinity;
+      const oldest = usageDue ? Math.min(quotaAt, catalogAt) : catalogAt;
+      return Number.isFinite(oldest) ? [{ account, oldest, readUsage: usageDue && quotaAt <= catalogAt }] : [];
+    }).sort((a, b) => a.oldest - b.oldest);
+    for (const { account, readUsage } of eligible) {
       signal.throwIfAborted();
       const provider = this.store.get("provider", account.providerId);
       if (!provider?.enabled || !this.sourceAllowed(provider) || this.config.providers.some((p) => p.id === provider.id && p.activation)) continue;
@@ -8874,9 +9101,13 @@ var Catalog = class {
       const owner = this.store.get("user", account.ownerId);
       if (!owner || owner.role === "viewer" || native && !["admin", "operator"].includes(owner.role)) continue;
       const quota = this.effectiveQuota(account);
-      if (provider.kind !== "codex" && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
+      if (provider.kind !== "codex" && !provider.claudeSubscription && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
       try {
         if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
+        if (readUsage) {
+          const check = await this.observeAntigravityUsage(provider, account, signal);
+          return check.state === "quota-observed" ? this.store.get("account", account.id) : void 0;
+        }
         return (await this.discover(owner, account.id, signal)).account;
       } catch (error) {
         signal.throwIfAborted();
@@ -8999,6 +9230,7 @@ var Catalog = class {
     const current = this.store.require("account", accountId);
     delete current.catalogProblem;
     if (isAuthenticated && !result2.declaredOnly) current.catalogObservedAt = now();
+    if (provider.claudeSubscription && result2.authenticated === true) current.sessionExpiresAt = result2.sessionExpiresAt;
     if (suggestion) {
       current.suggestedLabel = suggestion;
       if (current.automaticLabel) {
@@ -9032,6 +9264,7 @@ var Catalog = class {
     if (current.accessIssue?.kind === "authentication") delete current.accessIssue;
     current.status = current.accessIssue ? "error" : "unknown";
     delete current.quota;
+    this.antigravityUsageAttempts.delete(accountId);
     delete current.suggestedLabel;
     for (const route of this.store.all("model").filter((route2) => route2.accountId === accountId)) this.store.remove("route-health", "route-health_" + route.id);
     this.store.put("account", current);
@@ -9607,6 +9840,32 @@ var Connections = class {
     assert(!this.catalog.store.own(user, "account", accountId).removedAt, 404, "NOT_FOUND", "Account rimosso.");
     return this.logins.get(accountId)?.snapshot ?? { accountId, status: "idle" };
   }
+  async antigravityVerification(user, accountId, signal) {
+    assert(operator(user), 403, "TRUSTED_EXECUTION", "Le CLI sono riservate agli operatori fidati.");
+    const { account, provider } = this.managedAccount(user, accountId);
+    assert(account.ownerId === user.id && provider.enabled && this.catalog.canUseAccount(user, account), 404, "NOT_FOUND", "Account non disponibile.");
+    assert(provider.kind === "antigravity" && account.nativeProfile === "isolated", 409, "ANTIGRAVITY_PROFILE", "Serve un profilo Antigravity personale.");
+    if (isAccessQuarantined(account)) this.catalog.assertAccessAvailable(account);
+    const check = await this.catalog.observeAntigravityUsage(provider, account, signal);
+    signal.throwIfAborted();
+    const current = this.catalog.store.require("account", accountId);
+    assert(!current.removedAt && current.ownerId === user.id, 404, "NOT_FOUND", "Account non disponibile.");
+    const actor = this.catalog.store.require("user", user.id);
+    assert(operator(actor), 403, "TRUSTED_EXECUTION", "Le CLI sono riservate agli operatori fidati.");
+    const health = new ConnectionHealth(this.catalog);
+    const routes = this.catalog.store.all("model").filter((route) => route.accountId === accountId && route.enabled && !route.archived);
+    const observed = routes.map((route) => ({ route, chat: health.route(route).checks.chat }));
+    const wasBlocked = observed.some(({ chat }) => chat.state === "failed" && chat.detail === ANTIGRAVITY_VERIFICATION_DETAIL);
+    if (check.state === "verification-required") {
+      for (const route of routes) health.record(route, { chat: { state: "failed", detail: ANTIGRAVITY_VERIFICATION_DETAIL, source: "runtime" } }, user.id);
+      return { chatAccess: "verification-required", ...check.accountVerificationUri && { accountVerificationUri: check.accountVerificationUri } };
+    }
+    if (check.state === "quota-observed" && wasBlocked) {
+      for (const { route, chat } of observed) if (chat.state === "failed" && chat.detail === ANTIGRAVITY_VERIFICATION_DETAIL)
+        health.record(route, { chat: { state: "unknown", detail: "Quota rilevata dalla CLI. La prima risposta confermer\xE0 l\u2019accesso alla chat.", source: "runtime" } }, user.id);
+    } else if (wasBlocked) return { chatAccess: "verification-required" };
+    return { chatAccess: observed.some(({ chat }) => chat.state === "verified") ? "available" : "unknown" };
+  }
   startNativeLogin(user, accountId, signal, onState) {
     this.nativeLogin(user, accountId);
     const account = this.catalog.store.require("account", accountId);
@@ -9641,10 +9900,13 @@ var Connections = class {
         ...event.respond ? { responseRequired: true } : {}
       });
     }, authScope).then(async () => {
+      const antigravity = provider.kind === "antigravity" && account.nativeProfile === "isolated";
+      if (antigravity) update({ accountId, operationId, status: "starting", phase: "checking-account" });
       const result2 = await this.catalog.discover(user, accountId, AbortSignal.any([scope, AbortSignal.timeout(3e4)]));
       scope.throwIfAborted();
       assert(result2.account.status === "ready" || result2.account.status === "cooldown", 409, "NATIVE_AUTH", "Login completato, verifica di sessione e catalogo da ripetere.");
-      update({ accountId, operationId, status: "complete", discovered: true, models: result2.models, warnings: result2.warnings });
+      const verification = antigravity ? await this.antigravityVerification(user, accountId, scope) : void 0;
+      update({ accountId, operationId, status: "complete", discovered: true, models: result2.models, warnings: result2.warnings, ...verification });
     }).catch((error) => {
       const cancelled2 = login.controller.signal.aborted;
       update({ accountId, operationId, status: cancelled2 ? "cancelled" : "error", message: cancelled2 ? "Login annullato." : safeError2(error) });
@@ -9663,7 +9925,7 @@ var Connections = class {
     assert(login?.active && state.status === "pending" && state.operationId === operationId && state.responseRequired && login.respond, 409, "LOGIN_STATE", "Richiesta di accesso scaduta o gi\xE0 conclusa.");
     login.respond(code);
     delete login.respond;
-    login.snapshot = { accountId, operationId, status: "starting" };
+    login.snapshot = { accountId, operationId, status: "starting", phase: "submitting-code" };
     login.onState(login.snapshot);
     return login.snapshot;
   }
@@ -11461,7 +11723,7 @@ function availableTaskModels(catalog, user, run, concreteRouteId) {
             capabilities: (candidate.effectiveCapabilities ?? candidate.capabilities).filter((value2) => ["chat", "tools", "vision", "embedding"].includes(value2)),
             capabilitySource: candidate.capabilitySource ?? "unknown",
             ...context !== void 0 && Number.isSafeInteger(context) && context > 0 ? { contextWindow: context } : {},
-            quota: routeQuotaSignal({ ...account, quota: catalog.effectiveQuota(account) }, candidate, at),
+            quota: routeQuotaSignal({ ...account, quota: catalog.effectiveQuota(account) }, candidate, at, { provider: providers.get(candidate.providerId) }),
             ...estimate ? { routingEstimate: estimate } : {}
           };
         });
@@ -13334,7 +13596,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
     const editorRoot = run.spec?.editorWorkspace?.windowRoot === true;
     let initialRouteId = task.routeId;
     let family = (task.accountSelection ?? run.routing?.accountSelection) === "same-model";
-    const explicitEffort = task.role === "primary" ? run.reasoningEffort : void 0;
+    const explicitEffort = task.role === "primary" && !task.quotaFallbackFrom ? run.reasoningEffort : void 0;
     const requestedModel = explicitEffort ? this.store.require("model", run.routeId) : void 0;
     const reasoningSelection = requestedModel && explicitEffort ? { providerId: requestedModel.providerId, model: requestedModel.model, effort: explicitEffort } : void 0;
     const generationEffort = (chosen, chosenProvider) => {
@@ -13410,7 +13672,11 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
       task.routeId = result2.route.id;
       const attempt = task.attempts?.at(-1);
       if (attempt) attempt.routeId = result2.route.id;
-      if (allowFallback) task.routing = { ...result2.accountDecision ? { accountDecision: result2.accountDecision } : {}, requestedRouteId: initialRouteId, chosenRouteId: result2.chosenRouteId, switched: initialRouteId !== result2.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? "Alternativa autorizzata dopo indisponibilit\xE0 del provider" : result2.reason, ...result2.estimate ? { estimate: result2.estimate } : {} };
+      if (allowFallback) {
+        const requestedRouteId = task.quotaFallbackFrom ?? initialRouteId;
+        const reason = task.quotaFallbackFrom ? "Riserva quota cloud raggiunta \xB7 modello locale" : httpAlternatives ? "Alternativa autorizzata dopo indisponibilit\xE0 del provider" : result2.reason;
+        task.routing = { ...result2.accountDecision ? { accountDecision: result2.accountDecision } : {}, requestedRouteId, chosenRouteId: result2.chosenRouteId, switched: requestedRouteId !== result2.chosenRouteId, waitMs: queueMs, reason, ...result2.estimate ? { estimate: result2.estimate } : {} };
+      }
       run.phase = run.mode === "chat" ? "Risposta diretta dell\u2019orchestratore" : task.label;
       this.store.put("run", run);
       this.emit(run, "route.selected", result2.reason, { ...task.routing, creditAttemptId: result2.creditAttemptId, attemptId: task.attempts?.at(-1)?.id }, task.id);
@@ -13578,7 +13844,7 @@ ${task.instruction}`,
       } : void 0;
       try {
         nativeMaximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, compiled.report.reservedOutputTokens), task);
-        const result2 = await reservation.invoke(compiled.report.estimatedTokens + nativeMaximum, (onQuota) => runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route, provider) }, cwd, prompt: compiled.messages.map((m) => `[${m.role.toUpperCase()}]
+        const result2 = await reservation.invoke(compiled.report.estimatedTokens + nativeMaximum, (onQuota) => runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route, provider) }, cwd, prompt: compiled.messages.map((m) => `[${m.role.toUpperCase()}]
 ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, approve: async (a) => {
           const granted = a.kind === "write" && run.permissions.write || a.kind === "command" && run.permissions.commands;
           const allowed = await authorizeNativeAction({
@@ -13642,6 +13908,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         this.emit(run, "task.updated", task.label, { status: task.status }, task.id);
         return { text: result2.text, metrics };
       } catch (error) {
+        if (run.mode === "chat" && error?.code === "QUOTA_RESERVE") run.budget.callsUsed--;
         if (provider.kind === "antigravity" && error?.code === ANTIGRAVITY_VERIFICATION_REQUIRED) {
           new ConnectionHealth(this.catalog).record(route, { chat: { state: "failed", detail: ANTIGRAVITY_VERIFICATION_DETAIL, source: "runtime" } }, user.id);
         }
@@ -15384,7 +15651,8 @@ var Orchestrator = class {
       assert(!this.store.all("run").some((r) => r.conversationId === conversationId && r.mode === intent.mode && !terminal2.has(r.status)), 409, "ACTIVE_RUN", "La conversazione ha gi\xE0 una richiesta aperta di questo tipo.");
       assert(routeId, 409, "MODEL_REQUIRED", "Collega un modello per questa domanda. Saluti e stato del servizio sono gi\xE0 disponibili.");
       assert(route, 404, "NOT_FOUND", editorRoot ? "Scegli un modello HTTP per lavorare nella root aperta in VS Code." : "Modello non disponibile.");
-      if (!routing?.accountSelection && (routing?.strategy === "pinned" || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
+      if (!routing?.accountSelection && (routing?.strategy === "pinned" || !routing?.fallbackRouteIds.length))
+        this.catalog.resolve(user, routeId, { allowLocalReserveFallback: intent.mode === "chat" });
     }
     if (intent.mode === "mission") {
       const provider = route && this.store.require("provider", route.providerId);
@@ -15755,7 +16023,7 @@ ${item.excerpt}`).join("\n\n"),
     conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();
     this.store.put("conversation", conversation);
     let lastSave = 0;
-    const result2 = await this.agent(user, project, run, task, true, signal, (delta) => {
+    const respond = () => this.agent(user, project, run, task, true, signal, (delta) => {
       const first = !message.text;
       message.routeId = task.routeId;
       message.inference ??= task.inference;
@@ -15765,7 +16033,7 @@ ${item.excerpt}`).join("\n\n"),
         messageId: message.id,
         delta,
         offset,
-        ...first ? { routeId: message.routeId, inference: message.inference } : {}
+        ...first ? { routeId: message.routeId, inference: message.inference, routingNotice: message.routingNotice } : {}
       }, task.id);
       if (Date.now() - lastSave > 500) {
         lastSave = Date.now();
@@ -15774,6 +16042,30 @@ ${item.excerpt}`).join("\n\n"),
         Object.assign(existing, message);
         this.store.put("conversation", current);
       }
+    });
+    const result2 = await respond().catch(async (error) => {
+      if (error?.code !== "QUOTA_RESERVE" || signal.aborted || message.text || task.actions?.length || run.operations?.length) throw error;
+      const attempted = this.store.get("model", task.routeId);
+      const provider = attempted && this.store.get("provider", attempted.providerId);
+      if (!provider || !(provider.kind === "codex" || provider.kind === "antigravity" || provider.claudeSubscription)) throw error;
+      const current = currentActor(this.store, user.id, { projectId: run.projectId });
+      const local = this.catalog.models(current).find((route) => {
+        if (!matchesConfiguredModel(route, this.config.defaultConversationModel) || !route.enabled || route.archived || route.discoveryStatus === "missing" || route.id === task.routeId) return false;
+        const source2 = this.store.get("provider", route.providerId);
+        return !!source2 && localInferenceSource(source2);
+      });
+      if (!local) throw error;
+      task.quotaFallbackFrom = task.routeId;
+      task.routeId = message.routeId = local.id;
+      task.inference = void 0;
+      task.accountSelection = "pinned";
+      message.reasoningEffort = void 0;
+      message.routingNotice = "cloud-quota-local";
+      const thread = this.store.require("conversation", run.conversationId);
+      Object.assign(thread.messages.find((item) => item.id === message.id), message);
+      this.store.put("conversation", thread);
+      this.emit(run, "route.quota_fallback", "Riserva quota cloud raggiunta. La richiesta prosegue sul modello locale.", { requestedRouteId: task.quotaFallbackFrom, chosenRouteId: local.id }, task.id);
+      return respond();
     });
     message.text = result2.text;
     message.routeId = task.routeId;
@@ -18265,7 +18557,17 @@ async function connectionRoutes(context, req, res, user, url2) {
     json(res, 200, result2);
     return true;
   }
+  if (segments[1] === "accounts" && segments[3] === "verification" && segments.length === 4 && method === "POST") {
+    res.setHeader("Cache-Control", "no-store");
+    const disconnected = new AbortController();
+    res.once("close", () => disconnected.abort());
+    const result2 = await context.connections.antigravityVerification(user, key2, AbortSignal.any([disconnected.signal, context.shutdown]));
+    context.changed(user);
+    json(res, 200, result2);
+    return true;
+  }
   if (segments[1] === "accounts" && segments[3] === "login" && segments[4] === "respond" && segments.length === 5 && method === "POST") {
+    res.setHeader("Cache-Control", "no-store");
     const input = await body(req);
     json(res, 202, context.connections.respondNativeLogin(user, key2, str(input.operationId, "Richiesta"), str(input.code, "Codice di autorizzazione", 16384)));
     return true;
@@ -18275,7 +18577,9 @@ async function connectionRoutes(context, req, res, user, url2) {
     if (method === "GET") json(res, 200, context.connections.nativeLogin(user, key2));
     else if (method === "DELETE") json(res, 200, context.connections.cancelNativeLogin(user, key2));
     else json(res, 202, context.connections.startNativeLogin(user, key2, context.shutdown, (state) => {
-      context.store.events.emit("event", { id: 0, ownerId: user.id, type: "account.login", createdAt: now(), data: { ...state } });
+      const data = { ...state };
+      if (data.status === "complete") delete data.accountVerificationUri;
+      context.store.events.emit("event", { id: 0, ownerId: user.id, type: "account.login", createdAt: now(), data });
       if (state.status === "complete") context.changed(user);
     }));
     return true;

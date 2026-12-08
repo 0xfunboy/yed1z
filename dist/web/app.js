@@ -1562,6 +1562,7 @@
       ideSurfaces: () => hostRequest({ type: "ideSurfaces" }),
       openIdeSurface: (surface) => hostRequest({ type: "openIdeSurface", surface }),
       claudeHostStatus: () => hostRequest({ type: "claudeHostStatus" }),
+      openClaudeSignIn: () => hostRequest({ type: "openClaudeSignIn" }),
       openClaudeSubscription: (model, remoteControl) => hostRequest({ type: "openClaudeSubscription", model, ...remoteControl ? { remoteControl: true } : {} }),
       openCodexSubscription: (model) => hostRequest({ type: "openCodexSubscription", model }),
       openControlRoom: (context) => hostRequest({ type: "openControlRoom", context }),
@@ -1613,6 +1614,12 @@
   }
 
   // src/shared/account-routing-policy.ts
+  function subscriptionProvider(provider) {
+    return provider?.kind === "codex" || provider?.kind === "antigravity" || provider?.claudeSubscription === true;
+  }
+  function observedQuotaReservePercent(route, provider) {
+    return route.accountRouting?.reservePercent ?? (subscriptionProvider(provider) ? 10 : 0);
+  }
   function quotaWindowLabel(window2, language) {
     const period = window2.windowMinutes === 300 ? language === "it" ? "5 ore" : "5 hours" : window2.windowMinutes === 10080 ? language === "it" ? "1 settimana" : "1 week" : void 0;
     if (!period) return window2.label;
@@ -1620,20 +1627,26 @@
     const group = suffix && window2.label.endsWith(suffix) ? window2.label.slice(0, -suffix.length) : window2.bucketId;
     return group ? `${group} \xB7 ${period}` : period;
   }
-  function routeQuotaSignal(account, route, at = Date.now(), allowCodexPlanOverage = false) {
+  function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOverage = false, provider } = {}) {
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? "");
     const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
-    const reserve = route.accountRouting?.reservePercent ?? 0;
-    const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= (unit === "percent" ? reserve : 0) });
+    const subscription = subscriptionProvider(provider);
+    const reserve = observedQuotaReservePercent(route, provider);
+    const manualReserve = route.accountRouting?.reservePercent ?? 0;
+    const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= 0 || unit === "percent" && remaining <= (source === "observed" ? reserve : manualReserve) });
     if (quota) {
-      if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
-      const liveWindows = (quota.windows ?? []).filter((w) => !(allowCodexPlanOverage && reserve === 0 && w.scope === "codex-included" && w.usedPercent === 100) && w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
-      const freshWindows = liveWindows.filter((window2) => {
+      const model = route.model ?? "";
+      const liveWindows = (quota.windows ?? []).filter((w) => (w.bucketId !== "antigravity-gemini" || /^gemini-/i.test(model)) && (w.bucketId !== "antigravity-third-party" || /^(?:claude|gpt)-/i.test(model)) && Date.parse(w.observedAt ?? quota.observedAt) <= at && !(allowCodexPlanOverage && reserve === 0 && w.scope === "codex-included" && w.usedPercent === 100) && w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+      const reportedWindows = liveWindows.filter((window2) => {
         const timestamp = Date.parse(window2.observedAt ?? quota.observedAt);
-        return Number.isFinite(timestamp) && timestamp <= at && at - timestamp <= 3e5;
+        return at - timestamp <= 3e5 || subscription && reserve > 0 && quota.observationSource === "official-runtime" && !!window2.resetAt && 100 - window2.usedPercent <= reserve;
       });
-      if (liveWindows.some((w) => w.usedPercent === 100 && (freshWindows.includes(w) || !!w.resetAt))) return amount(0, "percent", "observed");
+      const remainingPercent = liveWindows.some((w) => w.usedPercent === 100 && (reportedWindows.includes(w) || !!w.resetAt)) ? 0 : reportedWindows.length ? Math.min(...reportedWindows.map((w) => 100 - w.usedPercent)) : void 0;
+      if (subscription && reserve > 0 && remainingPercent !== void 0 && remainingPercent <= reserve)
+        return amount(remainingPercent, "percent", "observed");
+      if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
+      if (remainingPercent === 0) return amount(0, "percent", "observed");
       const counters = [
         { remaining: quota.remainingRequests, unit: "requests", reset: quota.requestResetAt ?? quota.resetAt },
         { remaining: quota.remainingTokens, unit: "tokens", reset: quota.tokenResetAt ?? quota.resetAt },
@@ -1641,7 +1654,7 @@
       ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
       for (const counter of counters)
         if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at)) return amount(0, counter.unit, "observed");
-      if (freshWindows.length) return amount(Math.min(...freshWindows.map((w) => 100 - w.usedPercent)), "percent", "observed");
+      if (remainingPercent !== void 0) return amount(remainingPercent, "percent", "observed");
       if (fresh) {
         const requests = counters.find((counter) => counter.unit === "requests");
         if (requests) return amount(requests.remaining, "requests", "observed");
@@ -4105,12 +4118,12 @@
         return [{ route, provider, key: providerModelIdentity(route, provider, data.resourceGroups), label }];
       });
     }
-    function edit(route, account, card) {
+    function edit(route, account, provider, card) {
       const policy = route.accountRouting;
       const form = el("form", "account-policy-editor");
       const priority = input("number", String(policy?.priority ?? 50), 0, 100);
       priority.required = true;
-      const reserve = input("number", String(policy?.reservePercent ?? 0), 0, 99);
+      const reserve = input("number", String(observedQuotaReservePercent(route, provider)), 0, 99);
       reserve.required = true;
       const remaining = input("number", policy?.estimate ? String(policy.estimate.remainingPercent) : "", 0, 100);
       remaining.step = "any";
@@ -4130,7 +4143,7 @@
       form.append(
         field(t("Priorit\xE0 (0\u2013100)", "Priority (0\u2013100)"), priority),
         field(t("Riserva minima (%)", "Minimum reserve (%)"), reserve),
-        el("p", "fine-print", t("Auto salta questa rotta quando la percentuale residua nota raggiunge la riserva. Una quota misurata in richieste o token non indica una percentuale.", "Auto skips this route when the known percentage remaining reaches the reserve. A quota measured in requests or tokens does not give a percentage.")),
+        el("p", "fine-print", t("La connessione si ferma quando la quota percentuale disponibile raggiunge la riserva. La soglia si applica ai saldi espressi in percentuale.", "The connection pauses when its available quota reaches the reserve. The threshold applies to percentage balances.")),
         field(t("Stima manuale residua (%)", "Manual estimate remaining (%)"), remaining),
         field(t("Valida fino a (ora locale)", "Valid until (local time)"), until)
       );
@@ -4200,7 +4213,7 @@
         const data = state(), account = data.accounts.find((a) => a.id === route.accountId);
         const card = el("article", "account-policy-card"), policy = route.accountRouting;
         card.append(el("h3", "", account.label + " \xB7 " + (provider?.label ?? route.providerId)));
-        const reported = routeQuotaSignal(account, {}), quota = account.quota;
+        const reported = routeQuotaSignal(account, { model: route.model }, Date.now(), { provider }), quota = account.quota;
         const evidence = reported.source === "observed" ? reported.remaining !== void 0 ? quotaAmount(reported.remaining, reported.unit) : t("In attesa del ripristino", "Waiting for reset") : t("Sconosciuta o scaduta", "Unknown or expired");
         const facts = el("dl", "account-policy-facts");
         fact2(t("Quota del provider", "Provider quota"), evidence + (quota?.observedAt ? " \xB7 " + date(quota.observedAt) : ""));
@@ -4214,7 +4227,7 @@
           fact2(units, t("Osservati ", "Observed ") + counter.observed.toLocaleString(language) + t(" \xB7 prenotati ", " \xB7 reserved ") + counter.reserved.toLocaleString(language) + t(" \xB7 inviati ", " \xB7 dispatched ") + (counter.committed - counter.reserved).toLocaleString(language) + t(" \xB7 disponibili ", " \xB7 available ") + counter.available.toLocaleString(language) + " \xB7 " + date(counter.observedAt) + (counter.resetAt ? t(" \xB7 reset ", " \xB7 resets ") + date(counter.resetAt) : ""));
         }
         fact2(t("Stima manuale", "Manual estimate"), policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent, "percent")} \xB7 ${Date.parse(policy.estimate.validUntil) > Date.now() ? t("fino a ", "until ") : t("scaduta ", "expired ")}${date(policy.estimate.validUntil)}` : t("Non impostata", "Not set"));
-        fact2(t("Priorit\xE0 \xB7 riserva", "Priority \xB7 reserve"), (policy?.priority ?? 50) + " \xB7 " + (policy?.reservePercent ?? 0) + "%");
+        fact2(t("Priorit\xE0 \xB7 riserva", "Priority \xB7 reserve"), (policy?.priority ?? 50) + " \xB7 " + observedQuotaReservePercent(route, provider) + "%");
         card.append(facts);
         if (account.ownerId === data.user.id && data.user.role !== "viewer" && (!["codex", "antigravity"].includes(provider?.kind ?? "") || ["operator", "admin"].includes(data.user.role))) {
           const configure = button(t("Modifica regola", "Edit rule"), () => {
@@ -4223,7 +4236,7 @@
             if (current) {
               const parent = current.parentElement;
               current.hidden = true;
-              edit(route, account, parent);
+              edit(route, account, provider, parent);
             }
           });
           configure.dataset.accountPolicy = route.id;
@@ -4917,7 +4930,7 @@
         counted.add(account.id);
         const report = reports.get(route.id);
         queue = Math.max(queue, report?.queueCount ?? 0);
-        const signal = routeQuotaSignal(account, route);
+        const signal = routeQuotaSignal(account, route, Date.now(), { provider: providers.get(route.providerId) });
         if (signal.blocked || report?.status === "cooldown") continue;
         if (signal.source === "observed" && signal.remaining !== void 0 && signal.remaining > 0) observedAvailable++;
         else if (signal.source === "manual" && signal.remaining !== void 0 && signal.remaining > 0) manualAvailable++;
@@ -7681,6 +7694,11 @@
     const searching = ui.run?.phase === "Ricerca sul web" || actions?.some((action) => action.title === "web_search" && action.status === "running");
     const pendingText = searching ? ui.t("Ricerca sul web\u2026") : ui.t("Preparazione della risposta\u2026");
     const body = ui.el("div", "message-body");
+    if (message.routingNotice === "cloud-quota-local") {
+      const notice = ui.el("p", "fine-print", english ? "Cloud quota reserve reached. Continuing on the local model." : "Riserva quota cloud raggiunta. La richiesta prosegue sul modello locale.");
+      notice.setAttribute("role", "status");
+      body.append(notice);
+    }
     body.append(renderMarkdown(ui.document, answer.trim() ? answer : message.status === "streaming" && !failed ? pendingText : ""));
     if (hadLegacyToolBlocks) body.append(ui.el("p", "fine-print", ui.t("Il modello ha restituito una chiamata in formato testuale.")));
     article.append(body);
@@ -7722,11 +7740,11 @@
       const queueTimeout = ui.run?.errorCode === "QUEUE_TIMEOUT";
       const notice = ui.el("div", "chat-failure");
       const title = antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
-      const description = antigravityVerification ? ui.reauthenticate ? english ? "Sign in with the same account and complete the verification Google shows." : "Accedi con lo stesso account e completa la verifica mostrata da Google." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
+      const description = antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       const next = ui.el("div", "row chat-failure-actions");
-      if (antigravityVerification && ui.reauthenticate) {
-        next.append(ui.button(english ? "Sign in again" : "Accedi di nuovo", ui.reauthenticate, { className: "button small primary", icon: "login" }));
+      if (antigravityVerification && ui.verifyAccount) {
+        next.append(ui.button(english ? "Complete Google verification" : "Completa verifica Google", ui.verifyAccount, { className: "button small primary", icon: "login" }));
       } else if (antigravityVerification) {
         const link = ui.el("a", "button small subtle", english ? "Open Antigravity" : "Apri Antigravity");
         link.href = "https://antigravity.google.com/";
@@ -9131,6 +9149,9 @@
     loginAccountId;
     loginTimer;
     loginFingerprint;
+    currentLoginOperation;
+    finishedLoginOperation;
+    loginAttempt = 0;
     loginOptions;
     accountSearch = "";
     expandedAccountDetails = /* @__PURE__ */ new Set();
@@ -9809,7 +9830,7 @@
         return this.english ? "Only the Claude account owner can use this model." : "Pu\xF2 usare questo modello soltanto il titolare dell\u2019account Claude.";
       if (account?.accessIssue) return account.accessIssue.message;
       if (account?.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
-      if (!claude && !account?.codexExtraCreditsEnabled && account?.codexIncludedUsage?.eligible === false) return account.codexIncludedUsage.reason || (this.english ? "Included Codex usage is currently unavailable." : "L\u2019uso incluso di Codex al momento non \xE8 disponibile.");
+      if (!claude && !account?.codexExtraCreditsEnabled && account?.codexIncludedUsage?.eligible === false && !(account.codexIncludedUsage.quotaExhausted && this.data?.conversationDefaults?.preferredRouteId)) return account.codexIncludedUsage.reason || (this.english ? "Included Codex usage is currently unavailable." : "L\u2019uso incluso di Codex al momento non \xE8 disponibile.");
       if (account?.status === "unknown" || claude && account?.status === "error") {
         if (claude) return this.english ? "Sign in with Claude Code on the server." : "Accedi con Claude Code sul server.";
         return this.english ? "Sign in to this Codex account." : "Accedi a questo account Codex.";
@@ -10699,7 +10720,7 @@
         if (this.events.length > 300) this.events.splice(0, this.events.length - 300);
       }
       if (event.type === "message.delta" && event.data && this.data) {
-        const { messageId, delta, offset, routeId } = event.data;
+        const { messageId, delta, offset, routeId, routingNotice } = event.data;
         const inference = event.data.inference;
         if (typeof messageId === "string" && typeof delta === "string") {
           let found = false;
@@ -10716,6 +10737,10 @@
                 message.text += delta.slice(message.text.length - offset);
               } else message.text += delta;
               if (typeof routeId === "string") message.routeId = routeId;
+              if (routingNotice === "cloud-quota-local") {
+                message.routingNotice = routingNotice;
+                message.reasoningEffort = void 0;
+              }
               if (inference && typeof inference.providerLabel === "string" && typeof inference.modelLabel === "string" && ["local", "cloud", "endpoint"].includes(inference.origin)) message.inference = inference;
               message.status = "streaming";
               if (conversation.id === this.conversationId) this.paintStream();
@@ -11709,7 +11734,7 @@
       const provider = this.provider(route?.providerId);
       const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : void 0);
       const run = this.data?.runs.find((item) => item.id === message.runId);
-      const reauthenticate = reauthAccountId ? () => this.startAccountLogin(reauthAccountId, { stayInChat: true }) : void 0;
+      const verifyAccount = reauthAccountId ? () => this.checkAntigravityVerification(reauthAccountId, true) : void 0;
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
       const recover = original && !this.readingSharedChat && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original, run) : void 0;
       const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
@@ -11740,7 +11765,7 @@
         share,
         recover,
         edit,
-        reauthenticate
+        verifyAccount
       });
     }
     editMessage(messageId) {
@@ -14597,9 +14622,12 @@
           const managedTeam = this.data.managedInferenceTeam && inferenceOrigin(provider) === "local";
           const scope = managedTeam ? this.english ? "Shared with the team" : "Condiviso con il team" : account.shared ? this.t("condiviso") : !owned || account.grantedUserIds?.length ? this.t("delegato") : this.t("personale");
           const row = this.el("section", "connection-account");
-          const status = account.accessIssue?.kind === "authentication" || native && account.status === "unknown" ? this.english ? "Sign-in needed" : "Accesso richiesto" : account.catalogProblem ? this.english ? "Catalogue unavailable" : "Catalogo non raggiungibile" : void 0;
+          const readiness = this.data?.connectionHealth?.filter((value) => value.accountId === account.id) ?? [];
+          const latestChat = readiness.flatMap((value) => value.checks.chat.observedAt ? [value.checks.chat] : []).sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
+          const googleVerification = provider.kind === "antigravity" && latestChat?.state === "failed" && latestChat.detail === ANTIGRAVITY_VERIFICATION_DETAIL;
+          const status = googleVerification ? this.english ? "Google verification required" : "Verifica Google richiesta" : account.accessIssue?.kind === "authentication" || native && account.status === "unknown" ? this.english ? "Sign-in needed" : "Accesso richiesto" : account.catalogProblem ? this.english ? "Catalogue unavailable" : "Catalogo non raggiungibile" : void 0;
           const accountRow = this.el("div", "account-row");
-          accountRow.append(this.el("strong", "", account.label), this.pill(account.catalogProblem ? "unknown" : account.status, status));
+          accountRow.append(this.el("strong", "", account.label), this.pill(googleVerification ? "error" : account.catalogProblem ? "unknown" : account.status, status));
           row.append(accountRow);
           const models = this.data.models.filter((item) => item.accountId === account.id);
           const found = models.filter((model) => model.discoveryStatus === "present").length;
@@ -14611,7 +14639,17 @@
           if (account.accessIssue) row.append(this.el("p", "fine-print", account.accessIssue.message));
           if (this.data.includedUsageOnly && account.accessPolicy?.permissions.interactive === false)
             row.append(this.el("p", "fine-print", account.accessPolicy.reason));
-          if (provider.claudeSubscription && owned) row.append(this.el("p", "fine-print", this.english ? "Personal subscription \xB7 direct chat" : "Abbonamento personale \xB7 chat diretta"));
+          if (provider.claudeSubscription && owned) {
+            row.append(this.el("p", "fine-print", this.english ? "Personal subscription \xB7 direct chat" : "Abbonamento personale \xB7 chat diretta"));
+            const expiresAt = Date.parse(account.sessionExpiresAt ?? "");
+            if (Number.isFinite(expiresAt) && !account.accessIssue) {
+              const day = 864e5;
+              const renewAt = expiresAt - 3 * day;
+              const date = this.dateTime(new Date(renewAt).toISOString());
+              const message = renewAt <= Date.now() ? this.english ? "Renew your Claude sign-in now." : "Rinnova ora l\u2019accesso a Claude." : this.english ? `Renew your Claude sign-in before ${date}.` : `Rinnova l\u2019accesso a Claude prima del ${date}.`;
+              row.append(this.el("p", "fine-print", message));
+            }
+          }
           if (this.includedCodex(provider) && owned) {
             const observed = account.codexIncludedUsage;
             if (account.codexExtraCreditsEnabled) row.append(this.el("p", "fine-print", this.english ? "Extra credits allowed \xB7 direct chat" : "Crediti extra consentiti \xB7 chat diretta"));
@@ -14638,16 +14676,19 @@
           const tags = this.el("div", "model-tags");
           for (const model of models.filter((item) => item.discoveryStatus !== "missing")) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: "model-tag", title: this.operator ? this.t("Configura capacit\xE0 del modello") : this.t("Stato e capacit\xE0 del modello") }));
           details.append(tags);
-          const readiness = this.data?.connectionHealth?.filter((value) => value.accountId === account.id) ?? [];
-          const latestChat = readiness.flatMap((value) => value.checks.chat.observedAt ? [value.checks.chat] : []).sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
-          if (provider.kind === "antigravity" && latestChat?.state === "failed" && latestChat.detail === ANTIGRAVITY_VERIFICATION_DETAIL) {
-            row.append(this.el("p", "fine-print", this.english ? "Google verification required for chat" : "Google richiede una verifica per la chat"));
-          }
           if (readiness.length) details.append(this.el("p", "fine-print", this.t`${readiness.filter((value) => value.stage === "chat" || value.stage === "tools").length}/${readiness.length} modelli con risposta verificata`));
           const accessNote = providerAccessNotice(this.document, provider, account, this.data.includedUsageOnly);
           if (accessNote) details.append(accessNote);
           const actions2 = this.el("div", "card-actions");
-          actions2.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
+          if (googleVerification && owned && this.operator && this.canWrite && account.nativeProfile === "isolated") {
+            actions2.append(this.button(
+              this.english ? "Complete Google verification" : "Completa verifica Google",
+              () => this.checkAntigravityVerification(account.id),
+              { className: "button small primary", icon: "login" }
+            ));
+          } else {
+            actions2.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
+          }
           if (owned && this.canWrite && (!native && !provider.claudeSubscription || this.operator)) {
             actions2.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle" }));
             if (native && (account.status === "unknown" || account.accessIssue?.kind === "authentication")) actions2.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
@@ -14755,8 +14796,22 @@
         { className: "button subtle" }
       ));
       if (managedClaude) {
-        form.append(this.info(this.english ? "Sign in on the server with Claude Code, then refresh the connection." : "Accedi sul server con Claude Code e poi aggiorna la connessione."));
-        form.append(this.el("code", "provider-url", "claude auth login"));
+        const command = "claude auth login --claudeai";
+        form.append(this.info(this.english ? "Sign in with Claude Code on the server that hosts this connection. The catalogue refreshes automatically after sign-in." : "Accedi con Claude Code sul server che ospita la connessione. Dopo l\u2019accesso il catalogo si aggiorna automaticamente."));
+        const login = this.el("div", "row actions");
+        if (this.api.openClaudeSignIn) {
+          const open = this.button(this.english ? "Sign in from VS Code" : "Accedi da VS Code", () => this.formAction(open, error, async () => {
+            await this.api.openClaudeSignIn();
+          }), { className: "button", icon: "terminal" });
+          login.append(open);
+        } else {
+          const copy = this.button(this.english ? "Copy command" : "Copia comando", () => this.formAction(copy, error, async () => {
+            await this.win.navigator.clipboard.writeText(command);
+            this.toast(this.english ? "Command copied." : "Comando copiato.");
+          }), { className: "button small subtle", icon: "copy" });
+          login.append(this.el("code", "provider-url", command), copy);
+        }
+        form.append(login);
         const refresh = this.button(this.english ? "Refresh connection" : "Aggiorna connessione", () => this.formAction(refresh, error, async () => {
           await this.refreshCatalog(account);
           dialog.close();
@@ -16872,35 +16927,75 @@
       });
     }
     async startAccountLogin(accountId, options) {
+      const attempt = this.beginAccountLogin(accountId, options);
+      const current = () => this.loginAttempt === attempt && this.loginAccountId === accountId;
+      this.renderLoginSnapshot({ accountId, status: "starting" });
+      const loginPath = `/api/accounts/${encodeURIComponent(accountId)}/login`;
+      try {
+        const pending = await this.api.request("GET", loginPath);
+        if (!current()) return;
+        if (pending.status === "starting" || pending.status === "pending") {
+          this.renderLoginSnapshot(pending);
+          return;
+        }
+        const login = await this.api.request("POST", loginPath, {});
+        if (current() && typeof login.status === "string") this.renderLoginSnapshot(login);
+      } catch (error) {
+        if (current()) this.renderLoginSnapshot({ accountId, status: "error", message: this.errorMessage(error) });
+      }
+    }
+    beginAccountLogin(accountId, options) {
+      this.scheduleLoginCheck();
       const previous = this.accountLoginDialog;
       this.accountLoginDialog = void 0;
       previous?.close();
       this.loginAccountId = accountId;
       this.loginOptions = options;
       this.loginFingerprint = void 0;
-      this.renderLoginSnapshot({ accountId, status: "starting" });
-      const loginPath = `/api/accounts/${encodeURIComponent(accountId)}/login`;
+      this.currentLoginOperation = void 0;
+      this.finishedLoginOperation = void 0;
+      return ++this.loginAttempt;
+    }
+    async checkAntigravityVerification(accountId, stayInChat = false) {
+      const attempt = this.beginAccountLogin(accountId, { verification: true, stayInChat });
+      const current = () => this.loginAttempt === attempt && this.loginAccountId === accountId;
+      this.renderLoginSnapshot({ accountId, status: "checking-verification" });
       try {
-        const pending = await this.api.request("GET", loginPath);
-        if (this.loginAccountId !== accountId) return;
-        if (pending.status === "starting" || pending.status === "pending") {
-          this.renderLoginSnapshot(pending);
-          return;
-        }
-        const login = await this.api.request("POST", loginPath, {});
-        if (this.loginAccountId === accountId && typeof login.status === "string") this.renderLoginSnapshot(login);
+        const result = await this.api.request(
+          "POST",
+          `/api/accounts/${encodeURIComponent(accountId)}/verification`,
+          {}
+        );
+        if (current()) this.renderLoginSnapshot({ ...result, accountId, status: "complete" });
       } catch (error) {
-        if (this.loginAccountId === accountId) this.renderLoginSnapshot({ accountId, status: "error", message: this.errorMessage(error) });
+        if (current()) this.renderLoginSnapshot({ accountId, status: "error", message: this.errorMessage(error) });
       }
     }
     loginEvent(event) {
       const data = event.data;
-      if (!data || typeof data.accountId === "string" && data.accountId !== this.loginAccountId) return;
+      if (!data || this.loginOptions?.verification || data.accountId !== this.loginAccountId || !this.loginAccountId) return;
       this.renderLoginSnapshot(data);
+      if (data.status !== "complete" || data.chatAccess !== "verification-required" || data.accountVerificationUri) return;
+      const accountId = this.loginAccountId, attempt = this.loginAttempt;
+      const operationId = data.operationId;
+      void this.api.request("GET", `/api/accounts/${encodeURIComponent(accountId)}/login`).then((snapshot) => {
+        if (attempt === this.loginAttempt && accountId === this.loginAccountId && snapshot.status === "complete" && snapshot.operationId === operationId)
+          this.renderLoginSnapshot(snapshot);
+      }).catch(() => {
+      });
     }
     renderLoginSnapshot(data) {
       const accountId = typeof data.accountId === "string" ? data.accountId : this.loginAccountId;
-      if (data.status === "complete" || data.status === "cancelled") {
+      const account = this.account(accountId);
+      const antigravity = this.provider(account?.providerId)?.kind === "antigravity";
+      const verification = this.loginOptions?.verification === true;
+      const complete = data.status === "complete";
+      const operationId = typeof data.operationId === "string" ? data.operationId : void 0;
+      const keepResult = complete && (antigravity || verification);
+      if (operationId && this.finishedLoginOperation === operationId && !complete) return;
+      if (operationId) this.currentLoginOperation = operationId;
+      if (keepResult && operationId) this.finishedLoginOperation = operationId;
+      if (complete && !keepResult || data.status === "cancelled") {
         const stayInChat = this.loginOptions?.stayInChat;
         this.accountLoginDialog?.close();
         this.accountLoginDialog = void 0;
@@ -16908,7 +17003,7 @@
         this.loginOptions = void 0;
         this.loginFingerprint = void 0;
         if (this.loginTimer) clearTimeout(this.loginTimer);
-        if (data.status === "complete") {
+        if (complete) {
           this.toast(stayInChat ? this.english ? "Sign-in complete." : "Accesso completato." : this.t("Accesso completato. Scegli il modello dell\u2019account."));
           const epoch = this.identityEpoch, scope = this.routingKey;
           void this.refresh().then(() => {
@@ -16918,9 +17013,12 @@
         return;
       }
       const pending = data.status === "pending" || data.status === "starting";
-      if (!pending && data.status !== "error") return;
+      const checking = data.status === "checking-verification";
+      if (!pending && !keepResult && !checking && data.status !== "error") return;
       if (!this.accountLoginDialog?.isConnected) {
-        const { dialog } = this.modal(this.t("Accedi con il servizio ufficiale"), this.t("Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Account e connessioni."), "login-dialog");
+        const title = verification ? this.english ? "Google account verification" : "Verifica account Google" : this.t("Accedi con il servizio ufficiale");
+        const detail = antigravity ? [this.t("Antigravity"), account?.label].filter(Boolean).join(" \xB7 ") : this.t("Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Account e connessioni.");
+        const { dialog } = this.modal(title, detail, "login-dialog");
         this.accountLoginDialog = dialog;
         dialog.addEventListener("close", () => {
           if (this.accountLoginDialog === dialog) {
@@ -16928,48 +17026,55 @@
             this.loginAccountId = void 0;
             this.loginOptions = void 0;
             this.loginFingerprint = void 0;
-            if (this.loginTimer) clearTimeout(this.loginTimer);
+            this.currentLoginOperation = void 0;
+            this.finishedLoginOperation = void 0;
+            this.scheduleLoginCheck();
           }
         });
       }
-      const fingerprint = JSON.stringify([accountId, data.status, data.operationId, data.userCode, data.verificationUri, data.responseRequired, data.message]);
+      const fingerprint = JSON.stringify([accountId, data.status, data.operationId, data.phase, data.userCode, data.verificationUri, data.responseRequired, data.message, data.chatAccess, data.accountVerificationUri]);
       this.scheduleLoginCheck(pending ? accountId : void 0);
       if (this.loginFingerprint === fingerprint) return;
       this.loginFingerprint = fingerprint;
       const body = this.accountLoginDialog.querySelector(".dialog-body");
       body.replaceChildren();
+      if (keepResult && accountId) {
+        this.renderAntigravityLoginResult(body, accountId, data);
+        void this.refresh().catch(() => {
+        });
+        return;
+      }
+      if (checking) {
+        const status = this.el("p", "fine-print", this.english ? "Checking Google account access\u2026" : "Controllo l\u2019accesso dell\u2019account Google\u2026");
+        status.setAttribute("role", "status");
+        body.append(status);
+        return;
+      }
       if (typeof data.userCode === "string") {
         const code = this.input("text", data.userCode);
         code.readOnly = true;
         code.setAttribute("aria-label", this.t("Codice temporaneo di accesso"));
         body.append(this.field(this.t("Codice temporaneo"), code));
       }
-      if (typeof data.verificationUri === "string") {
-        try {
-          const url = new URL(data.verificationUri);
-          if (url.protocol === "https:" && !url.port && !url.username && !url.password && ["auth.openai.com", "auth0.openai.com", "chatgpt.com", "accounts.google.com"].includes(url.hostname)) {
-            if (this.api.native && this.api.openAuth) body.append(this.button(this.t("Apri autorizzazione ufficiale"), () => this.api.openAuth?.(url.href), { className: "button primary full" }));
-            else {
-              const link = this.el("a", "button primary full", this.t("Apri autorizzazione ufficiale"));
-              link.href = url.href;
-              link.target = "_blank";
-              link.rel = "noopener noreferrer";
-              body.append(link);
-            }
-          }
-        } catch {
-        }
-      }
-      if (data.responseRequired === true && pending && accountId && typeof data.operationId === "string") this.loginResponseForm(body, accountId, data.operationId);
+      const providerLink = this.loginActionLink(
+        this.t("Apri autorizzazione ufficiale"),
+        data.verificationUri,
+        ["auth.openai.com", "auth0.openai.com", "chatgpt.com", "accounts.google.com"]
+      );
+      if (providerLink) body.append(providerLink);
+      if (data.responseRequired === true && pending && accountId && operationId) this.loginResponseForm(body, accountId, operationId, antigravity);
       if (data.status === "error") {
         const error = this.el("p", "form-error", typeof data.message === "string" ? data.message : this.t("Accesso non riuscito."));
         error.setAttribute("role", "alert");
         body.append(error);
-        if (accountId) body.append(this.button(this.t("Riprova"), () => this.startAccountLogin(accountId, this.loginOptions), { className: "button primary" }));
+        if (accountId) body.append(this.button(this.t("Riprova"), () => verification ? this.checkAntigravityVerification(accountId, this.loginOptions?.stayInChat) : this.startAccountLogin(accountId, this.loginOptions), { className: "button primary" }));
       } else {
-        const status = this.el("p", "fine-print", data.status === "starting" ? this.t("Attendo le istruzioni di autorizzazione\u2026") : data.responseRequired ? this.t("Completa l\u2019accesso nel browser, poi invia il codice restituito dal provider.") : this.t("Attendo la conferma del servizio."));
-        status.setAttribute("role", "status");
-        body.append(status);
+        const progress = data.phase === "submitting-code" ? this.english ? "Waiting for Google to accept the code\u2026" : "Attendo la conferma del codice da Google\u2026" : data.phase === "checking-account" ? this.english ? "Code accepted. Checking the account\u2026" : "Codice accettato. Controllo l\u2019account\u2026" : data.status === "starting" ? this.t("Attendo le istruzioni di autorizzazione\u2026") : data.responseRequired && !antigravity ? this.t("Completa l\u2019accesso nel browser, poi invia il codice restituito dal provider.") : data.responseRequired ? "" : this.t("Attendo la conferma del servizio.");
+        if (progress) {
+          const status = this.el("p", "fine-print", progress);
+          status.setAttribute("role", "status");
+          body.append(status);
+        }
         if (accountId) body.append(this.button(this.t("Annulla richiesta di accesso"), async () => {
           const snapshot = await this.api.request("DELETE", `/api/accounts/${encodeURIComponent(accountId)}/login`);
           this.renderLoginSnapshot({ accountId, ...snapshot, status: snapshot.status ?? "cancelled" });
@@ -16981,39 +17086,112 @@
         body.append(fallback);
       }
     }
+    loginActionLink(label, value, hosts, useNative = true) {
+      if (typeof value !== "string") return;
+      const url = URL.parse(value);
+      if (!url || url.protocol !== "https:" || url.port || url.username || url.password || !hosts.includes(url.hostname)) return;
+      if (useNative && this.api.native && this.api.openAuth) return this.button(label, () => this.api.openAuth?.(url.href), { className: "button primary full" });
+      const link = this.el("a", "button primary full", label);
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return link;
+    }
+    renderAntigravityLoginResult(body, accountId, data) {
+      const { verification, stayInChat } = this.loginOptions ?? {};
+      const required = data.chatAccess === "verification-required";
+      const available = data.chatAccess === "available";
+      const title = required ? this.english ? "Google verification required" : "Verifica Google richiesta" : available ? this.english ? "Chat access confirmed" : "Accesso alla chat verificato" : verification ? this.english ? "Chat access still unconfirmed" : "Accesso alla chat da verificare" : this.english ? "Google authorization completed" : "Autorizzazione Google completata";
+      const result = this.el("div", "notice");
+      result.setAttribute("role", "status");
+      result.append(this.el("strong", "", title));
+      if (!verification) result.append(this.el("p", "", this.english ? "Google accepted the authorization code and Antigravity returned the model catalog." : "Google ha accettato il codice di autorizzazione e Antigravity ha restituito il catalogo dei modelli."));
+      if (required) result.append(this.el("p", "", this.english ? "Chat requires a separate account verification. Complete it with the same Google account, then check again here." : "La chat richiede una verifica separata. Completala con lo stesso account Google e poi ricontrolla qui."));
+      else if (!available) result.append(this.el("p", "", this.english ? "Send a message when you are ready to check whether the selected model can respond." : "Quando sei pronto, invia un messaggio per controllare se il modello selezionato risponde."));
+      body.append(result);
+      if (required) {
+        const label = this.english ? "Open Google verification" : "Apri verifica Google";
+        const url = typeof data.accountVerificationUri === "string" && URL.parse(data.accountVerificationUri);
+        const target = url && URL.parse(url.searchParams.get("continue") ?? "");
+        const official = url && url.origin === "https://accounts.google.com" && url.pathname === "/v3/signin/continue" && !url.hash && target && target.origin === "https://developers.google.com" && !target.username && !target.password && !["client_id", "code", "redirect_uri", "response_type", "state"].some((key) => url.searchParams.has(key));
+        const link = official ? this.loginActionLink(label, url.href, ["accounts.google.com"]) : void 0;
+        if (link) body.append(link);
+        else {
+          const fallback = this.loginActionLink(
+            this.english ? "Open Antigravity" : "Apri Antigravity",
+            "https://antigravity.google.com/",
+            ["antigravity.google.com"],
+            false
+          );
+          if (fallback) body.append(fallback);
+        }
+      }
+      const actions = this.el("div", "dialog-actions");
+      if (required || !available) actions.append(this.button(
+        this.english ? "Check chat access" : "Ricontrolla accesso alla chat",
+        () => this.checkAntigravityVerification(accountId, stayInChat),
+        { className: "button subtle" }
+      ));
+      if (!required && !stayInChat) actions.append(this.button(this.t("Scegli modello"), () => {
+        this.accountLoginDialog?.close();
+        if (this.account(accountId)) this.modelDialog(void 0, accountId);
+      }, { className: "button primary" }));
+      actions.append(this.button(
+        stayInChat ? this.english ? "Back to chat" : "Torna alla chat" : this.t("Chiudi"),
+        () => this.accountLoginDialog?.close(),
+        { className: "button subtle" }
+      ));
+      body.append(actions);
+    }
     scheduleLoginCheck(accountId) {
       if (this.loginTimer) clearTimeout(this.loginTimer);
+      const attempt = this.loginAttempt;
       if (accountId) this.loginTimer = setTimeout(() => {
-        if (this.loginAccountId !== accountId || this.disposed) return;
+        const current = () => this.loginAttempt === attempt && this.loginAccountId === accountId && !this.disposed;
+        if (!current()) return;
         void this.api.request("GET", `/api/accounts/${encodeURIComponent(accountId)}/login`).then((snapshot) => {
-          if (this.loginAccountId === accountId && ["starting", "pending", "error", "cancelled", "complete"].includes(String(snapshot.status))) this.renderLoginSnapshot(snapshot);
+          if (!current()) return;
+          if (snapshot.status === "idle" && this.currentLoginOperation) this.renderLoginSnapshot({ accountId, status: "error", message: this.english ? "This authorization has expired. Start a new sign-in to get a new code." : "L\u2019autorizzazione \xE8 scaduta. Avvia un nuovo accesso per ottenere un altro codice." });
+          else if (["starting", "pending", "error", "cancelled", "complete"].includes(String(snapshot.status))) this.renderLoginSnapshot(snapshot);
+          else this.scheduleLoginCheck(accountId);
         }).catch(() => {
-          if (this.loginAccountId === accountId) this.scheduleLoginCheck(accountId);
+          if (current()) this.scheduleLoginCheck(accountId);
         });
       }, 3e3);
     }
-    loginResponseForm(body, accountId, operationId) {
+    loginResponseForm(body, accountId, operationId, antigravity) {
       const form = this.el("form", "login-response-form");
       const code = this.input("password", "", this.t("Codice o URL di reindirizzamento"));
       code.maxLength = 4096;
       code.required = true;
       code.autocomplete = "off";
-      if (!this.api.native) form.append(this.field(this.t("Risposta di autorizzazione"), code));
+      const label = antigravity ? this.english ? "Google authorization code" : "Codice di autorizzazione Google" : this.t("Risposta di autorizzazione");
+      if (antigravity) {
+        const helpText = this.api.native ? this.english ? "Copy the code shown by Google, then paste it in the VS Code prompt." : "Copia il codice mostrato da Google, poi incollalo nella richiesta di VS Code." : this.english ? "Copy the code shown by Google and paste it into this field." : "Copia il codice mostrato da Google e incollalo in questo campo.";
+        const help = this.el("p", "fine-print", helpText);
+        help.id = "google-authorization-help";
+        form.append(help);
+        code.setAttribute("aria-describedby", help.id);
+      }
+      if (!this.api.native) form.append(this.field(label, code));
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      const submit = this.el("button", "button primary full", this.api.native ? this.t("Invia codice da VS Code") : this.t("Invia codice"));
+      const submitLabel = this.api.native ? this.t("Invia codice da VS Code") : this.t("Invia codice");
+      const submit = this.el("button", "button primary full", submitLabel);
       submit.type = "submit";
       form.append(error, submit);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
+        if (submit.disabled || this.loginAccountId !== accountId || !form.isConnected) return;
         const value = code.value.trim();
         code.value = "";
         if (!this.api.native && !value) return;
+        const attempt = this.loginAttempt;
         void this.formAction(submit, error, async () => {
           const result = await this.api.request("POST", `/api/accounts/${encodeURIComponent(accountId)}/login/respond`, { operationId, ...this.api.native ? { requestCode: true } : { code: value } });
-          if (typeof result.status === "string" && accountId === this.loginAccountId) this.renderLoginSnapshot(result);
+          if (typeof result.status === "string" && attempt === this.loginAttempt && accountId === this.loginAccountId) this.renderLoginSnapshot(result);
         });
       });
     }
