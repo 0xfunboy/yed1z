@@ -7845,8 +7845,8 @@ var RouteRouter = class {
     if (user.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 prenotare o avviare inferenza.");
     return user;
   }
-  nativeTargetAllowed(provider, options) {
-    return options.nativeAllowed !== false || provider.kind === "codex" && this.catalog.config.includedUsageOnly === true && options.isolatedChat === true && options.purpose === "chat" && options.accessUse === "interactive";
+  permitsIsolatedChat(provider, account, options) {
+    return options.isolatedChat === true && options.purpose === "chat" && options.accessUse === "interactive" && this.catalog.isolatedConversationRoute(provider, account);
   }
   candidate(user, route, options = {}, queueLocalWork = false) {
     const provider = this.catalog.store.require("provider", route.providerId);
@@ -7893,8 +7893,9 @@ var RouteRouter = class {
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
       return deny("READ_ONLY_UNSUPPORTED", "Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.");
-    if (native && !this.nativeTargetAllowed(provider, options)) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
-    const isolatedText = this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === "chat" || options.purpose === "primary");
+    const isolatedChat = this.permitsIsolatedChat(provider, account, options);
+    if (native && options.nativeAllowed === false && !isolatedChat) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
+    const isolatedText = isolatedChat || this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === "chat" || options.purpose === "primary");
     if (provider.kind === "antigravity" && options.purpose && options.purpose !== "coder" && !isolatedText) return deny("READ_ONLY_UNSUPPORTED", "Antigravity \xE8 disponibile per task di sviluppo autorizzati; la sola lettura non \xE8 garantita dal runtime.");
     if (options.minimumQualityTier !== void 0 && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
       return deny("QUALITY_TIER", "Livello richiesto non attestato dalla configurazione corrente del modello.");
@@ -8060,7 +8061,7 @@ var RouteRouter = class {
       const originalProvider = this.catalog.store.require("provider", original.providerId);
       if (["codex", "antigravity"].includes(originalProvider.kind) && !["admin", "operator"].includes(user.role))
         throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
-      if (["codex", "antigravity"].includes(originalProvider.kind) && !this.nativeTargetAllowed(originalProvider, options))
+      if (["codex", "antigravity"].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options))
         throw new AppError(409, "NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
       const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexNoReloadDenial(originalProvider, originalAccount);
       if (subscriptionDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", subscriptionDenial);
@@ -8303,6 +8304,9 @@ var Catalog = class {
   codexNoReloadDenial(provider, account) {
     if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id])
       return "Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all\u2019amministratore YED1Z.";
+  }
+  isolatedConversationRoute(provider, account) {
+    return account.nativeProfile === "isolated" && (provider.kind === "codex" && this.config.includedUsageOnly === true || provider.kind === "antigravity" && this.config.isolatedAntigravityText === true);
   }
   retiredRoute(id2) {
     if (!id2 || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
@@ -13076,8 +13080,8 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
     let { route, provider, account, connection, secret } = reservation;
     const usesWebTool = (chosen) => !!options?.researchWeb && localToolProtocol(provider) && (chosen.effectiveCapabilities ?? chosen.capabilities).includes("tools");
     if (options?.researchWeb && !usesWebTool(route)) await options.researchWeb();
-    const isolatedCodex = this.config.includedUsageOnly === true && provider.kind === "codex" && readOnly && run.mode === "chat";
-    const isolatedText = isolatedCodex || this.config.isolatedAntigravityText === true && provider.kind === "antigravity" && readOnly && (run.mode === "chat" || task.role === "primary");
+    const isolatedChat = readOnly && run.mode === "chat" && this.catalog.isolatedConversationRoute(provider, account);
+    const isolatedText = isolatedChat || this.config.isolatedAntigravityText === true && provider.kind === "antigravity" && readOnly && (run.mode === "chat" || task.role === "primary");
     if (run.mode === "mission" && provider.kind === "antigravity" && !isolatedText) {
       assert(!readOnly, 409, "ACP_READ_ONLY", "Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.");
       assert(run.worktree && run.permissions.write && run.permissions.commands, 409, "ACP_PERMISSIONS", "Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.");
@@ -13161,9 +13165,9 @@ ${task.instruction}`,
     let contextMs = retrievalMs + Date.now() - compileStarted;
     this.emit(run, "context.ready", "Contesto pronto", { includedSources: compiled.report.sources.filter((s) => s.included).length, estimatedTokens: compiled.report.estimatedTokens, contextMs }, task.id);
     if (["codex", "antigravity"].includes(provider.kind)) {
-      assert(!editorRoot || isolatedCodex, 409, "EDITOR_MODEL", "La root dell\u2019editor usa un modello HTTP e gli strumenti di workspace del gateway.");
+      assert(!editorRoot || isolatedChat, 409, "EDITOR_MODEL", "La root dell\u2019editor usa un modello HTTP e gli strumenti di workspace del gateway.");
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Le CLI native richiedono un operatore fidato e un profilo dedicato.");
-      const target2 = isolatedCodex ? void 0 : this.target(project);
+      const target2 = isolatedChat ? void 0 : this.target(project);
       let cwd = this.store.directory;
       if (target2) {
         assert(target2.kind === "local", 409, "NATIVE_TARGET", "La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.");
@@ -14948,8 +14952,10 @@ var Orchestrator = class {
     const editor = input.editorScope, editorRoot = editor?.proof?.windowRoot === true;
     const models = this.catalog.models(user).filter((model) => {
       if (!editorRoot) return true;
-      const kind = this.store.get("provider", model.providerId)?.kind;
-      return kind !== "antigravity" && (kind !== "codex" || this.config.includedUsageOnly === true);
+      const provider = this.store.get("provider", model.providerId);
+      if (!provider || !["antigravity", "codex"].includes(provider.kind)) return true;
+      const account = this.store.get("account", model.accountId);
+      return !!account && this.catalog.isolatedConversationRoute(provider, account);
     });
     let defaultRouting = personalProjectModels(this.catalog, user, storedProject, models).routing;
     const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : void 0;
@@ -15018,7 +15024,7 @@ var Orchestrator = class {
         const localTarget = this.config.targets.some((target) => target.id === project.targetId && target.kind === "local");
         const compatible2 = candidates2.some((model) => {
           const provider = this.store.get("provider", model.providerId);
-          return reviewer && compatibleModelProfile(reviewer, model) && model.enabled && !model.archived && model.discoveryStatus !== "missing" && provider?.enabled && provider.kind !== "antigravity" && (provider.kind !== "codex" || localTarget) && ((model.effectiveCapabilities ?? model.capabilities).includes("chat") || !(model.effectiveCapabilities ?? model.capabilities).length && (!model.capabilitySource || model.capabilitySource === "unknown"));
+          return reviewer && compatibleModelProfile(reviewer, model) && model.enabled && !model.archived && model.discoveryStatus !== "missing" && provider?.enabled && provider.kind !== "antigravity" && (provider.kind !== "codex" || localTarget && !this.config.includedUsageOnly) && ((model.effectiveCapabilities ?? model.capabilities).includes("chat") || !(model.effectiveCapabilities ?? model.capabilities).length && (!model.capabilitySource || model.capabilitySource === "unknown"));
         });
         assert(compatible2, 409, "ACP_REVIEW", "Apri Agenti \u2192 Revisore e seleziona Codex su un workspace locale oppure un modello HTTP autorizzato a leggere il contesto del progetto.");
       }

@@ -9716,6 +9716,11 @@
     includedCodex(provider) {
       return this.data?.includedUsageOnly === true && provider?.kind === "codex";
     }
+    fixedPersonalChat(route) {
+      if (!route) return false;
+      const provider = this.provider(route.providerId), account = this.account(route.accountId);
+      return this.includedCodex(provider) || provider?.kind === "antigravity" && account?.nativeProfile === "isolated" && account.accessPolicy?.permissions.orchestrate === false;
+    }
     includedCodexReason(route) {
       const account = this.account(route.accountId);
       if (account?.accessIssue) return account.accessIssue.message;
@@ -9731,7 +9736,7 @@
     }
     routeCompatible(route) {
       const provider = this.provider(route.providerId), kind = provider?.kind;
-      if (this.includedCodex(provider)) return true;
+      if (this.includedCodex(provider) || kind === "antigravity" && this.data?.workbenchFeatures?.isolatedAntigravityText === true && this.account(route.accountId)?.nativeProfile === "isolated") return true;
       return !["codex", "antigravity"].includes(kind ?? "") || (!this.editorWorkspaceEnabled || this.editorProjectMatch) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true;
     }
     nativeWorkspaceReason() {
@@ -9748,12 +9753,15 @@
     }
     get routing() {
       const explicit = this.routingOverrides.get(this.routingKey);
-      if (!this.automaticModel && this.includedCodex(this.provider(this.route(this.routeId)?.providerId)))
+      if (!this.automaticModel && this.fixedPersonalChat(this.route(this.routeId)))
         return { strategy: "pinned", fallbackRouteIds: [], intentRouting: false };
       if (explicit) return explicit;
       if (this.conversation?.accountSelection === "pinned") return { strategy: "pinned", fallbackRouteIds: [] };
       if (this.conversation?.accountSelection === "same-model" && (!this.data?.conversationDefaults || this.conversation?.intentRouting !== true))
         return { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
+      return this.projectModelRouting();
+    }
+    projectModelRouting() {
       const configured = this.project?.routing;
       if (configured && (configured.strategy === "pinned" || configured.fallbackRouteIds.length)) return configured;
       return { ...configured, strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
@@ -11762,11 +11770,11 @@
       const input = this.q("#message-input");
       const mode = this.q("#mode-select");
       const route = this.route(this.routeId), provider = this.provider(route?.providerId);
-      const codexChat = !this.automaticModel && this.includedCodex(provider);
+      const personalChat = !this.automaticModel && this.fixedPersonalChat(route);
       const mission = mode.querySelector('[value="mission"]');
-      mission.disabled = !this.operator || codexChat;
+      mission.disabled = !this.operator || personalChat;
       mission.textContent = this.operator ? this.t("Squadra") : this.t("Squadra \xB7 solo operatori");
-      mode.querySelector('[value="auto"]').disabled = codexChat;
+      mode.querySelector('[value="auto"]').disabled = personalChat;
       let steer = mode.querySelector('[value="steer"]');
       if (this.activeMission && this.operator && this.activeMission.status !== "deploying" && !this.activeMission.operations?.some((operation) => operation.state === "uncertain")) {
         if (!steer) {
@@ -11778,7 +11786,7 @@
         if (mode.value === "steer") mode.value = "auto";
         steer.remove();
       }
-      if (!this.operator || codexChat && mode.value !== "steer") mode.value = "chat";
+      if (!this.operator || personalChat && mode.value !== "steer") mode.value = "chat";
       const intent = this.requestIntent();
       const service = intent.kind === "service";
       const active = this.activeChat ?? this.activeMission;
@@ -11800,7 +11808,7 @@
       approvalMode.title = this.t("Approvazioni per la prossima missione");
       this.q("#approval-label").textContent = this.t("Approvazioni");
       this.q("#approval-mode-hint").textContent = approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.t("Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.") : this.t("La prossima missione usa le autorizzazioni scelte nelle impostazioni.");
-      mode.title = codexChat ? this.english ? "Codex subscription \xB7 direct chat" : "Abbonamento Codex \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
+      mode.title = personalChat ? this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
       modelLabel.textContent = automatic ? this.t("Modello automatico") : route ? this.routing.strategy === "pinned" ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label : this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello");
       modelPicker.title = modelLabel.textContent;
@@ -11832,7 +11840,7 @@
       this.q("#composer-status").textContent = this.sending ? this.t("Richiesta ricevuta, avvio\u2026") : blocker ? "" : service ? this.t("Risposta immediata del servizio \xB7 nessuna inferenza.") : guide ? this.t("Questa istruzione mette in pausa la missione per ripianificare.") : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? this.t(" \xB7 alternative autorizzate attive") : this.t(" \xB7 attesa limitata, annullabile")}` : this.routing.strategy === "pinned" && this.account(route?.accountId)?.status === "cooldown" ? this.t("Quota in attesa") : intent.mode === "mission" ? this.editorWorkspaceEnabled ? this.english ? "Team \xB7 VS Code workspace" : "Squadra \xB7 Workspace VS Code" : this.t`Squadra · Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t("Chat diretta \xB7 la missione continua in parallelo.") : "";
       if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
         if (mode.value === "chat") {
-          this.q("#composer-status").textContent = codexChat ? this.english ? "Choose a Team model to change files or folders." : "Per modificare file o cartelle, scegli un modello per la squadra." : this.operator ? this.english ? "To change files or folders, select Auto or Team." : "Per modificare file o cartelle, seleziona Auto o Squadra." : this.english ? "Changing the workspace requires a project operator." : "Per modificare il workspace serve un operatore del progetto.";
+          this.q("#composer-status").textContent = personalChat ? this.english ? "Choose a Team model to change files or folders." : "Per modificare file o cartelle, scegli un modello per la squadra." : this.operator ? this.english ? "To change files or folders, select Auto or Team." : "Per modificare file o cartelle, seleziona Auto o Squadra." : this.english ? "Changing the workspace requires a project operator." : "Per modificare il workspace serve un operatore del progetto.";
         } else if (!permissions.write) {
           this.q("#composer-status").textContent = this.t("La squadra chieder\xE0 conferma prima di scrivere nel workspace.");
         } else {
@@ -15248,15 +15256,17 @@
       }
       const list = this.el("div", "model-options");
       const footer = this.el("div", "model-choice-footer");
-      let pendingPolicy = accountId ? { strategy: "pinned", fallbackRouteIds: [] } : { ...this.routing, fallbackRouteIds: [...this.routing.fallbackRouteIds] };
+      const changingPersonalModel = !this.automaticModel && this.fixedPersonalChat(this.route(this.routeId));
+      const inheritedPolicy = changingPersonalModel ? this.projectModelRouting() : this.routing;
+      let pendingPolicy = accountId ? { strategy: "pinned", fallbackRouteIds: [] } : { ...inheritedPolicy, fallbackRouteIds: [...inheritedPolicy.fallbackRouteIds] };
       const policySummary = this.el("p", "fine-print model-policy-summary");
       const describePolicy = () => {
-        policySummary.textContent = pendingPolicy.strategy === "pinned" ? this.t("Modello e account fissi. Nessuna rotazione automatica.") : pendingPolicy.accountSelection === "same-model" ? this.t("Stesso modello, account automatico nel provider scelto.") : this.t`Auto · ${pendingPolicy.fallbackRouteIds.length} alternative autorizzate · ${pendingPolicy.optimization === "least-cost" ? this.t("Costo stimato minore") : pendingPolicy.optimization === "fastest" ? this.t("Caricamento e generazione pi\xF9 rapidi") : this.t("Ordine delle alternative")}`;
+        policySummary.textContent = accountId || changingPersonalModel || pendingPolicy.strategy === "pinned" ? this.t("Modello e account fissi. Nessuna rotazione automatica.") : pendingPolicy.accountSelection === "same-model" ? this.t("Stesso modello, account automatico nel provider scelto.") : this.t`Auto · ${pendingPolicy.fallbackRouteIds.length} alternative autorizzate · ${pendingPolicy.optimization === "least-cost" ? this.t("Costo stimato minore") : pendingPolicy.optimization === "fastest" ? this.t("Caricamento e generazione pi\xF9 rapidi") : this.t("Ordine delle alternative")}`;
       };
       describePolicy();
       if (!task) {
         footer.append(policySummary);
-        if (!accountId && (this.automaticModel || !this.includedCodex(this.provider(this.route(this.routeId)?.providerId))))
+        if (!accountId && !changingPersonalModel)
           footer.append(this.routingEditor(pendingPolicy, (policy) => {
             pendingPolicy = policy;
             describePolicy();
@@ -15306,7 +15316,7 @@
             model = updated;
           }
           if (!current()) return;
-          const pinned = Boolean(accountId) || this.includedCodex(this.provider(model.providerId)) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
+          const pinned = Boolean(accountId) || this.fixedPersonalChat(model) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
           const policy = pinned ? { strategy: "pinned", fallbackRouteIds: [] } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
           if (this.data?.teamModels) policy.intentRouting = false;
           if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
@@ -15342,7 +15352,7 @@
       const compatibilityReason = (model) => {
         if (this.includedCodex(this.provider(model.providerId))) return this.includedCodexReason(model);
         if (!this.routeCompatible(model)) return this.nativeWorkspaceReason();
-        if (!task && this.requestIntent().mode === "mission") {
+        if (!task && this.requestIntent().mode === "mission" && !this.fixedPersonalChat(model)) {
           if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
             return this.english ? "Personal chat only; not available for missions" : "Solo chat personale; non disponibile per missioni";
           const tools = this.data?.connectionHealth?.find((value) => value.routeId === model.id)?.checks.tools;
@@ -15572,7 +15582,7 @@
             option.type = "button";
             option.dataset.modelKey = choice.key;
             option.dataset.routeId = model.id;
-            const chatAccess = needsAccessChoice && (codex || this.requestIntent().mode !== "mission");
+            const chatAccess = needsAccessChoice && (this.fixedPersonalChat(model) || this.requestIntent().mode !== "mission");
             option.setAttribute("aria-pressed", String(selected));
             option.disabled = !chatAccess && (!choice.compatible || !choice.eligibleAccounts);
             const text = this.el("span", "model-choice-text");
@@ -15662,7 +15672,7 @@
         if (this.modelPickerRender === render) this.modelPickerRender = void 0;
       }, { once: true });
       const footerActions = this.el("div", "model-footer-actions");
-      if (!task && !accountId && (this.automaticModel || !this.includedCodex(this.provider(this.route(this.routeId)?.providerId)))) footerActions.append(this.button(this.t("Applica regole al modello attuale"), () => {
+      if (!task && !accountId && !changingPersonalModel) footerActions.append(this.button(this.t("Applica regole al modello attuale"), () => {
         if (!this.route(this.routeId)) return;
         if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
         this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
@@ -15808,13 +15818,13 @@
         existing,
         initialPreset,
         openClaudeSubscription: () => this.claudeSubscriptionDialog(),
-        canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes("embedding") && !(model.effectiveCapabilities ?? model.capabilities).includes("chat")) && (provider.kind !== "antigravity" && provider.kind !== "codex" || this.operator && (provider.kind !== "antigravity" || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && (this.includedCodex(provider) || this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true)),
+        canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes("embedding") && !(model.effectiveCapabilities ?? model.capabilities).includes("chat")) && (provider.kind !== "antigravity" && provider.kind !== "codex" || this.operator && (provider.kind !== "antigravity" || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.routeCompatible(model)),
         connected: async (result, routeId) => {
           await this.refresh();
           const route = this.route(routeId);
           if (route && this.usableRoute(route) && this.routeCompatible(route)) {
             this.routeId = route.id;
-            if (this.includedCodex(this.provider(route.providerId))) this.setShortcutScope(true);
+            if (this.fixedPersonalChat(route)) this.setShortcutScope(true);
             this.recordShortcutSelection(route);
             this.saveDraft();
           }

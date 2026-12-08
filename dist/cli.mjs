@@ -6539,8 +6539,8 @@ var RouteRouter = class {
     if (user.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 prenotare o avviare inferenza.");
     return user;
   }
-  nativeTargetAllowed(provider, options) {
-    return options.nativeAllowed !== false || provider.kind === "codex" && this.catalog.config.includedUsageOnly === true && options.isolatedChat === true && options.purpose === "chat" && options.accessUse === "interactive";
+  permitsIsolatedChat(provider, account, options) {
+    return options.isolatedChat === true && options.purpose === "chat" && options.accessUse === "interactive" && this.catalog.isolatedConversationRoute(provider, account);
   }
   candidate(user, route, options = {}, queueLocalWork = false) {
     const provider = this.catalog.store.require("provider", route.providerId);
@@ -6587,8 +6587,9 @@ var RouteRouter = class {
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
       return deny("READ_ONLY_UNSUPPORTED", "Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.");
-    if (native && !this.nativeTargetAllowed(provider, options)) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
-    const isolatedText = this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === "chat" || options.purpose === "primary");
+    const isolatedChat = this.permitsIsolatedChat(provider, account, options);
+    if (native && options.nativeAllowed === false && !isolatedChat) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
+    const isolatedText = isolatedChat || this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === "chat" || options.purpose === "primary");
     if (provider.kind === "antigravity" && options.purpose && options.purpose !== "coder" && !isolatedText) return deny("READ_ONLY_UNSUPPORTED", "Antigravity \xE8 disponibile per task di sviluppo autorizzati; la sola lettura non \xE8 garantita dal runtime.");
     if (options.minimumQualityTier !== void 0 && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
       return deny("QUALITY_TIER", "Livello richiesto non attestato dalla configurazione corrente del modello.");
@@ -6754,7 +6755,7 @@ var RouteRouter = class {
       const originalProvider = this.catalog.store.require("provider", original.providerId);
       if (["codex", "antigravity"].includes(originalProvider.kind) && !["admin", "operator"].includes(user.role))
         throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
-      if (["codex", "antigravity"].includes(originalProvider.kind) && !this.nativeTargetAllowed(originalProvider, options))
+      if (["codex", "antigravity"].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options))
         throw new AppError(409, "NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
       const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexNoReloadDenial(originalProvider, originalAccount);
       if (subscriptionDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", subscriptionDenial);
@@ -6997,6 +6998,9 @@ var Catalog = class {
   codexNoReloadDenial(provider, account) {
     if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id])
       return "Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all\u2019amministratore YED1Z.";
+  }
+  isolatedConversationRoute(provider, account) {
+    return account.nativeProfile === "isolated" && (provider.kind === "codex" && this.config.includedUsageOnly === true || provider.kind === "antigravity" && this.config.isolatedAntigravityText === true);
   }
   retiredRoute(id2) {
     if (!id2 || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
