@@ -2493,7 +2493,6 @@ var JsonRpcProcess = class _JsonRpcProcess {
 
 // src/adapters/vendor/backends/codex-profile.ts
 var chatgptUrl = "https://chatgpt.com/backend-api/";
-var openaiUrl = "https://api.openai.com/v1";
 var textFeatures = [
   "apps",
   "plugins",
@@ -2518,8 +2517,6 @@ function codexArgs(profile2, login = false, workspaceBound = false, includedUsag
     "-c",
     `chatgpt_base_url="${chatgptUrl}"`,
     "-c",
-    `openai_base_url="${openaiUrl}"`,
-    "-c",
     'web_search="disabled"',
     ...textFeatures.flatMap((feature) => ["-c", `features.${feature}=false`])
   );
@@ -2536,7 +2533,7 @@ async function confirmCodexProfile(rpc, initialized, directory, signal, login = 
   }
   if (includedUsage) {
     const features = record2(effective.features);
-    if (effective.model_provider !== "openai" || effective.chatgpt_base_url !== chatgptUrl || effective.openai_base_url !== openaiUrl || effective.web_search !== "disabled" || Object.hasOwn(record2(effective.model_providers), "openai") || textFeatures.some((feature) => features[feature] !== false) || Object.values(record2(effective.mcp_servers)).some((server) => record2(server).enabled !== false)) {
+    if (effective.model_provider !== "openai" || effective.chatgpt_base_url !== chatgptUrl || effective.openai_base_url != null || effective.web_search !== "disabled" || Object.hasOwn(record2(effective.model_providers), "openai") || textFeatures.some((feature) => features[feature] !== false) || Object.values(record2(effective.mcp_servers)).some((server) => record2(server).enabled !== false)) {
       throw Object.assign(new Error("Codex non ha confermato il profilo ChatGPT testuale isolato sul coordinator."), { code: "NATIVE_WORKSPACE_SETUP" });
     }
   }

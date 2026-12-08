@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 500883,
-      "sha256": "e2c540fe3acf0b90a929fd1bb74397a36763b09960c1ec2dad5beea7ca7ad009"
+      "bytes": 500784,
+      "sha256": "ef52740c58c35e8aa1096a768055a07911dd8ef6959efc4f1f2a42fe5a0c7ec0"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 1282674,
-      "sha256": "280ba2f77057d3f44fe5a93fa0a570ca8dde14325409a5fb82f98108b108265e"
+      "bytes": 1282575,
+      "sha256": "b41f4c1fa9c0c62a53b08ed62499753b5bc7386250de09138f922fa3604d1dd9"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -87,8 +87,8 @@
     },
     {
       "name": "update-native-runtimes.mjs",
-      "bytes": 30264,
-      "sha256": "684c15c55877881b65d6878cf4503081568e1fa550fd87ad5e8b693c0eef0b6b"
+      "bytes": 30165,
+      "sha256": "05cd86dcdcdd76a14cecb767a987380c7507fadbb006cf65b8d59f7ae856888c"
     },
     {
       "name": "vscode-local-models.json",
@@ -211,7 +211,7 @@
       "sha256": "d959e9b37a8035bc96b200234a2031e9c99736abd13cd50aa98c7e4f44ed5847"
     }
   ],
-  "artifactDigest": "0197c6a02a45a77b2c2bf1ae5e593bdbf1b9db2f5c69a4b08e658355ac0f1e87",
+  "artifactDigest": "2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",
