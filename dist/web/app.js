@@ -2104,6 +2104,7 @@
     }));
     const connectedKinds = new Set(entries.filter((entry) => entry.accounts.length).map((entry) => nativeConnectionKind(entry.provider)));
     return entries.filter(({ provider, accounts }) => {
+      if (provider.claudeSubscription) return accounts.length > 0;
       const kind = nativeConnectionKind(provider);
       return !kind || accounts.length > 0 || !connectedKinds.has(kind);
     });
@@ -2148,7 +2149,7 @@
     body.append(form);
     const choice = element("select", "provider-select");
     choice.setAttribute("aria-label", t("Servizio da collegare"));
-    const configured = connectionInventory(data).filter(({ provider }) => operator || !nativeConnectionKind(provider));
+    const configured = connectionInventory(data).filter(({ provider }) => !provider.claudeSubscription && (operator || !nativeConnectionKind(provider)));
     for (const { provider } of configured) {
       const option = element("option", "", t`${connectionLabel(provider)} · altro account`);
       option.value = `existing:${provider.id}`;
@@ -2162,11 +2163,12 @@
     const choices = element("div", "provider-tiles");
     choices.setAttribute("aria-label", t("Scegli il provider"));
     const personalClaude = data.includedUsageOnly ? options.openClaudeSubscription : void 0;
+    const managedClaude = operator && data.accounts.some((account) => account.ownerId === data.user.id && !account.removedAt && data.providers.some((provider) => provider.id === account.providerId && provider.claudeSubscription));
     const tiles = operator ? [...presets] : [];
     if (personalClaude) tiles.push({
       id: "claude-subscription",
       label: "Claude Code CLI",
-      detail: english ? "Open the official Claude session" : "Apri la sessione ufficiale Claude",
+      detail: managedClaude ? english ? "Models in your personal subscription" : "Modelli del tuo abbonamento personale" : english ? "Open the official Claude session" : "Apri la sessione ufficiale Claude",
       mark: "CL",
       url: ""
     });
@@ -2999,7 +3001,7 @@
         c("Come operatore, apri Account e connessioni e scegli il preset ufficiale Codex o Antigravity. Crea un profilo con un nome distinto per ogni identit\xE0.", "As an operator, open Accounts and connections and choose the official Codex or Antigravity preset. Create a separately named profile for each identity."),
         c("Avvia l\u2019accesso dal profilo. Per Codex usa il link e il codice mostrati. Per Antigravity segui il flusso Google presentato dal runtime e completa la richiesta di quel profilo.", "Start sign-in from the profile. For Codex use the displayed link and device code. For Antigravity follow the Google flow supplied by the runtime and complete that profile\u2019s pending request."),
         c("Verifica l\u2019account dopo il consenso. Scegli il modello in chat. Il coordinator seleziona un account autorizzato che lo espone. Per Antigravity usa un ruolo coder autorizzato alla scrittura se la sola lettura risulta indisponibile.", "Check the account after consent. Choose the model in chat. The coordinator selects an authorized account that offers it. For Antigravity use a coder role authorized to write when read-only operation is unavailable."),
-        c("Quando la connessione Codex mostra che l\u2019uso incluso \xE8 disponibile, seleziona un suo modello in chat. L\u2019account resta fisso. Per Claude scegli Apri Claude Code dal menu della conversazione. Usa il terminale o il Controllo remoto per continuare la sessione ufficiale sul sito di Claude.", "When the Codex connection reports included usage available, select a Codex model in chat. The account stays fixed. For Claude, choose Open Claude Code from the conversation menu. Use the terminal or Remote Control to continue the official session on Claude\u2019s website.")
+        c("Seleziona Codex o Claude Code quando la tua connessione personale \xE8 attiva. Il modello scelto vale per i prossimi messaggi della stessa chat. Il menu della conversazione offre anche Apri Claude Code per avviare una sessione ufficiale separata.", "Select Codex or Claude Code when your personal connection is active. The selected model applies to the next messages in the same chat. The conversation menu also offers Open Claude Code to start a separate official session.")
       ],
       check: c("Il catalogo segue il profilo connesso. Se Antigravity espone Hydrogen con pi\xF9 livelli di ragionamento, vedrai un solo modello e i suoi livelli. Le altre fasce diventano disponibili quando il profilo espone un modello compatibile.", "The catalog follows the connected profile. If Antigravity offers Hydrogen at several reasoning levels, you see one model with its levels. Other tiers become available when the profile offers a matching model.")
     },
@@ -7698,10 +7700,12 @@
       const queueTimeout = ui.run?.errorCode === "QUEUE_TIMEOUT";
       const notice = ui.el("div", "chat-failure");
       const title = antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
-      const description = antigravityVerification ? english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
+      const description = antigravityVerification ? ui.reauthenticate ? english ? "Sign in with the same account and complete the verification Google shows." : "Accedi con lo stesso account e completa la verifica mostrata da Google." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       const next = ui.el("div", "row chat-failure-actions");
-      if (antigravityVerification) {
+      if (antigravityVerification && ui.reauthenticate) {
+        next.append(ui.button(english ? "Sign in again" : "Accedi di nuovo", ui.reauthenticate, { className: "button small primary", icon: "login" }));
+      } else if (antigravityVerification) {
         const link = ui.el("a", "button small subtle", english ? "Open Antigravity" : "Apri Antigravity");
         link.href = "https://antigravity.google.com/";
         link.target = "_blank";
@@ -9105,7 +9109,7 @@
     loginAccountId;
     loginTimer;
     loginFingerprint;
-    loginFallback;
+    loginOptions;
     accountSearch = "";
     expandedAccountDetails = /* @__PURE__ */ new Set();
     roleEdits = /* @__PURE__ */ new Map();
@@ -9771,20 +9775,29 @@
     fixedPersonalChat(route) {
       if (!route) return false;
       const provider = this.provider(route.providerId), account = this.account(route.accountId);
-      return this.includedCodex(provider) || provider?.kind === "antigravity" && account?.nativeProfile === "isolated" && account.accessPolicy?.permissions.orchestrate === false;
+      return this.includedCodex(provider) || provider?.claudeSubscription === true || provider?.kind === "antigravity" && account?.nativeProfile === "isolated" && account.accessPolicy?.permissions.orchestrate === false;
     }
-    includedCodexReason(route) {
+    get connectedClaudeSubscription() {
+      return this.operator && !!this.data?.accounts.some((account) => account.ownerId === this.data.user.id && !account.removedAt && this.provider(account.providerId)?.claudeSubscription === true);
+    }
+    personalSubscriptionReason(route) {
       const account = this.account(route.accountId);
+      const claude = this.provider(route.providerId)?.claudeSubscription === true;
+      if (claude && (!this.operator || account?.ownerId !== this.data?.user.id))
+        return this.english ? "Only the Claude account owner can use this model." : "Pu\xF2 usare questo modello soltanto il titolare dell\u2019account Claude.";
       if (account?.accessIssue) return account.accessIssue.message;
       if (account?.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
-      if (!account?.codexExtraCreditsEnabled && account?.codexIncludedUsage?.eligible === false) return account.codexIncludedUsage.reason || (this.english ? "Included Codex usage is currently unavailable." : "L\u2019uso incluso di Codex al momento non \xE8 disponibile.");
-      if (account?.status === "unknown") return this.english ? "Sign in to this Codex account." : "Accedi a questo account Codex.";
+      if (!claude && !account?.codexExtraCreditsEnabled && account?.codexIncludedUsage?.eligible === false) return account.codexIncludedUsage.reason || (this.english ? "Included Codex usage is currently unavailable." : "L\u2019uso incluso di Codex al momento non \xE8 disponibile.");
+      if (account?.status === "unknown" || claude && account?.status === "error") {
+        if (claude) return this.english ? "Sign in with Claude Code on the server." : "Accedi con Claude Code sul server.";
+        return this.english ? "Sign in to this Codex account." : "Accedi a questo account Codex.";
+      }
       const availability = this.availability(route.id, true);
       if (availability?.status === "disabled" || availability?.status === "unavailable") return availability.reason;
     }
     usableRoute(route, writeRole = false, textOnly = true) {
       const provider = this.provider(route.providerId), kind = provider?.kind;
-      return (!this.includedCodex(provider) || textOnly && !writeRole && this.account(route.accountId)?.ownerId === this.data?.user.id) && !this.account(route.accountId)?.accessIssue && this.account(route.accountId)?.accessPolicy?.permissions.interactive !== false && route.enabled && !route.archived && route.discoveryStatus !== "missing" && !((route.effectiveCapabilities ?? route.capabilities).includes("embedding") && !(route.effectiveCapabilities ?? route.capabilities).includes("chat")) && (this.operator || !["codex", "antigravity"].includes(kind ?? "")) && (!writeRole || ["codex", "antigravity"].includes(kind ?? "") || (route.effectiveCapabilities ?? route.capabilities).includes("tools")) && (kind !== "antigravity" || writeRole || textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true);
+      return (!this.includedCodex(provider) || textOnly && !writeRole && this.account(route.accountId)?.ownerId === this.data?.user.id) && (!provider?.claudeSubscription || this.operator && textOnly && !writeRole && this.account(route.accountId)?.ownerId === this.data?.user.id) && !this.account(route.accountId)?.accessIssue && this.account(route.accountId)?.accessPolicy?.permissions.interactive !== false && route.enabled && !route.archived && route.discoveryStatus !== "missing" && !((route.effectiveCapabilities ?? route.capabilities).includes("embedding") && !(route.effectiveCapabilities ?? route.capabilities).includes("chat")) && (this.operator || !["codex", "antigravity"].includes(kind ?? "")) && (!writeRole || ["codex", "antigravity"].includes(kind ?? "") || (route.effectiveCapabilities ?? route.capabilities).includes("tools")) && (kind !== "antigravity" || writeRole || textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true);
     }
     routeCompatible(route) {
       const provider = this.provider(route.providerId), kind = provider?.kind;
@@ -10054,7 +10067,7 @@
       wait.step = "0.001";
       wrapper.append(this.field(this.t("Attesa massima (secondi)"), wait, this.t("Vuoto usa il limite della modalit\xE0. Zero prova la disponibilit\xE0 immediata.")));
       const choices = this.el("div", "fallback-choices");
-      const routes = this.data?.models.filter((route) => this.usableRoute(route) && this.account(route.accountId)?.accessPolicy?.permissions.rotate !== false) ?? [];
+      const routes = this.data?.models.filter((route) => this.usableRoute(route) && !this.provider(route.providerId)?.claudeSubscription && this.account(route.accountId)?.accessPolicy?.permissions.rotate !== false) ?? [];
       if (this.data) {
         appendModelOptions(choices, modelDirectory(this.data, this.english), routes, (route) => route, (route, labelFor) => {
           const checkbox = this.input("checkbox");
@@ -11504,6 +11517,7 @@
           if (message.role === "assistant" && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
         for (const message of conversation.messages.slice(-this.messageLimit)) {
           const route = this.route(message.routeId), run = this.data?.runs.find((item) => item.id === message.runId);
+          const reauthAccountId = this.antigravityRecoveryAccount(message, run);
           const turnMetrics = message.role === "user" && message.runId ? measuresByRun.get(message.runId) ?? (run?.mode === "chat" ? run.tasks[0]?.metrics : void 0) : void 0;
           const key = JSON.stringify([
             message,
@@ -11526,12 +11540,13 @@
             run?.phase === "Ricerca sul web",
             run?.error,
             run?.errorCode,
+            reauthAccountId,
             run?.error && !!this.activeChat,
             message.attachmentIds?.map((id) => this.data?.artifacts.find((item) => item.id === id))
           ]);
           let rendered = this.renderedMessages.get(message.id);
           if (!rendered || rendered.key !== key) {
-            const element = this.messageElement(message, turnMetrics);
+            const element = this.messageElement(message, turnMetrics, reauthAccountId);
             if (rendered) replaceMessagePreservingTables(rendered.element, element);
             rendered = { key, element };
             this.renderedMessages.set(message.id, rendered);
@@ -11657,10 +11672,17 @@
       if (!this.api.downloadFile) throw new Error(this.t("Download non disponibile in questo client."));
       await this.api.downloadFile(url, downloadFilename(name));
     }
-    messageElement(message, turnMetrics) {
+    antigravityRecoveryAccount(message, run) {
+      if (message.role !== "assistant" || run?.errorCode !== ANTIGRAVITY_VERIFICATION_REQUIRED || !this.operator || run.ownerId !== this.data?.user.id || this.readingSharedChat) return;
+      const route = this.route(run.tasks[0]?.attempts?.at(-1)?.routeId ?? message.routeId);
+      const provider = this.provider(route?.providerId), account = this.account(route?.accountId);
+      if (provider?.kind === "antigravity" && provider.enabled && !route?.archived && account?.providerId === provider.id && account.ownerId === this.data?.user.id && account.nativeProfile === "isolated" && !account.removedAt && account.accessPolicy?.permissions.interactive !== false && (!account.accessIssue || account.accessIssue.kind === "authentication")) return account.id;
+    }
+    messageElement(message, turnMetrics, reauthAccountId) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
       const origin = inferenceOrigin(this.provider(route?.providerId));
       const run = this.data?.runs.find((item) => item.id === message.runId);
+      const reauthenticate = reauthAccountId ? () => this.startAccountLogin(reauthAccountId, { stayInChat: true }) : void 0;
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
       const recover = original && !this.readingSharedChat && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original, run) : void 0;
       const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
@@ -11690,7 +11712,8 @@
         openRun: (run2) => this.openRun(this.data?.runs.find((item) => item.id === run2.id) ?? run2, "control"),
         share,
         recover,
-        edit
+        edit,
+        reauthenticate
       });
     }
     editMessage(messageId) {
@@ -11903,7 +11926,9 @@
       this.q("#approval-mode-hint").textContent = approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.t("Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.") : this.t("La prossima missione usa le autorizzazioni scelte nelle impostazioni.");
       mode.title = personalChat ? this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
-      modelLabel.textContent = automatic ? this.t("Modello automatico") : route ? this.routing.strategy === "pinned" && provider?.kind !== "antigravity" ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label : this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello");
+      const showAccount = this.routing.strategy === "pinned" && provider?.kind !== "antigravity" && !provider?.claudeSubscription;
+      const selectedModel = route && (showAccount ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label);
+      modelLabel.textContent = automatic ? this.t("Modello automatico") : selectedModel ?? (this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello"));
       modelPicker.title = modelLabel.textContent;
       const currentOrigin = !automatic && route ? inferenceOrigin(provider) : void 0;
       const badge = modelPicker.querySelector(".inference-origin");
@@ -12008,14 +12033,15 @@
           void this.changeQueuedChatModel(active);
         } };
       }
-      if (this.automaticModel && this.data?.models.some((model) => this.modelOnTeamPicker(model) && this.usableRoute(model))) {
+      if (this.automaticModel && this.data?.models.some((model) => !this.provider(model.providerId)?.claudeSubscription && this.modelOnTeamPicker(model) && this.usableRoute(model))) {
         if (intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
         if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
         if (intent.mode === "mission" && !this.editorWorkspaceEnabled && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: this.t("Scegli dove eseguire la missione e quali verifiche eseguire."), label: this.t("Configura workspace e verifiche"), action: () => this.projectDialog(this.project, "execution") };
         return;
       }
-      if (route && this.includedCodex(this.provider(route.providerId))) {
-        const reason = this.includedCodexReason(route);
+      const selectedProvider = this.provider(route?.providerId);
+      if (route && (this.includedCodex(selectedProvider) || selectedProvider?.claudeSubscription)) {
+        const reason = this.personalSubscriptionReason(route);
         if (reason) return { text: reason, label: this.t("Apri Account e connessioni"), action: () => this.setView("connections") };
       }
       if (this.routeId && (!route || !this.usableRoute(route))) return { text: this.t("Il modello selezionato non \xE8 disponibile in questa conversazione."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
@@ -14150,7 +14176,7 @@
       });
       const groups2 = directory.group(filtered.sort((a, b) => a.label.localeCompare(b.label)), (route) => route);
       const identities = new Set(filtered.map((model) => providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups)));
-      const claudeHandoff = !guest && this.canWrite && data.includedUsageOnly && (!familyId || familyId === "claude:subscription") && this.matchesClaudeHandoff(words);
+      const claudeHandoff = !guest && this.canWrite && data.includedUsageOnly && !this.connectedClaudeSubscription && (!familyId || familyId === "claude:subscription") && this.matchesClaudeHandoff(words);
       const visibleCount = identities.size;
       const summary = this.el("div", "catalog-summary", visibleCount === 1 ? this.t("1 modello") : this.t`${visibleCount} modelli`);
       summary.setAttribute("role", "status");
@@ -14238,8 +14264,7 @@
             if (model.contextWindow) facts.append(this.el("span", "", this.t`${model.contextWindow.toLocaleString(this.document.documentElement.lang)} token di contesto`));
             for (const cap of model.capabilities) facts.append(this.el("span", "", cap));
             const acp = provider?.kind === "antigravity";
-            const codex = this.includedCodex(provider);
-            const codexReason = codex && this.includedCodexReason(model);
+            const subscriptionReason = (this.includedCodex(provider) || provider?.claudeSubscription) && this.personalSubscriptionReason(model);
             const selectable = model.enabled && provider?.enabled && model.discoveryStatus !== "missing" && account?.status !== "error";
             const available = this.availability(model.id);
             if (!model.enabled || model.discoveryStatus === "missing" || provider?.enabled === false || account?.status === "error") facts.append(this.pill("unknown", this.t("Non disponibile")));
@@ -14249,12 +14274,12 @@
               actions.append(this.button(this.t("Dettagli"), () => this.modelSettingsDialog(model), { className: "button small subtle" }));
               if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
                 if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
-                if (!codexReason && this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
+                if (!subscriptionReason && this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
               } else if (this.canWrite && !this.project) actions.append(this.data.projects.length ? this.button(this.t("Scegli un progetto"), () => this.openHome(), { className: "text-button" }) : this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
               else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t("Configura workspace locale"), () => this.setView("workspace"), { className: "text-button" }));
             }
             what.append(facts);
-            if (codexReason) what.append(this.el("p", "fine-print", codexReason));
+            if (subscriptionReason) what.append(this.el("p", "fine-print", subscriptionReason));
             row.append(what, actions);
             section.append(row);
           }
@@ -14555,6 +14580,7 @@
           if (account.accessIssue) row.append(this.el("p", "fine-print", account.accessIssue.message));
           if (this.data.includedUsageOnly && account.accessPolicy?.permissions.interactive === false)
             row.append(this.el("p", "fine-print", account.accessPolicy.reason));
+          if (provider.claudeSubscription && owned) row.append(this.el("p", "fine-print", this.english ? "Personal subscription \xB7 direct chat" : "Abbonamento personale \xB7 chat diretta"));
           if (this.includedCodex(provider) && owned) {
             const observed = account.codexIncludedUsage;
             if (account.codexExtraCreditsEnabled) row.append(this.el("p", "fine-print", this.english ? "Extra credits allowed \xB7 direct chat" : "Crediti extra consentiti \xB7 chat diretta"));
@@ -14591,18 +14617,18 @@
           if (accessNote) details.append(accessNote);
           const actions2 = this.el("div", "card-actions");
           actions2.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
-          if (owned && this.canWrite && (!native || this.operator)) {
+          if (owned && this.canWrite && (!native && !provider.claudeSubscription || this.operator)) {
             actions2.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle" }));
             if (native && (account.status === "unknown" || account.accessIssue?.kind === "authentication")) actions2.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
-            if (account.accessIssue && !native && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions2.append(this.button(this.english ? "Restore access" : "Ripristina accesso", () => this.accessReviewDialog(account, models), { className: "button small subtle" }));
-            if (this.operator && !managedTeam && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "text-button", icon: "people" }));
+            if (account.accessIssue && !native && !provider.claudeSubscription && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions2.append(this.button(this.english ? "Restore access" : "Ripristina accesso", () => this.accessReviewDialog(account, models), { className: "button small subtle" }));
+            if (this.operator && !managedTeam && !provider.claudeSubscription && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "text-button", icon: "people" }));
           }
           row.append(actions2, details);
           card.append(row);
         }
         if (!accounts.length) card.append(this.el("p", "fine-print", this.t("Nessun account collegato.")));
         const actions = this.el("div", "card-actions");
-        actions.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
+        if (!provider.claudeSubscription) actions.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
         const remove = this.removeProviderAction(provider);
         if (remove) actions.append(remove);
         card.append(actions);
@@ -14639,6 +14665,7 @@
     }
     editAccountDialog(provider, account) {
       const native = ["codex", "antigravity"].includes(provider.kind);
+      const managedClaude = provider.claudeSubscription === true;
       const { dialog, body } = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, connectionLabel(provider), "account-edit-dialog");
       const epoch = this.identityEpoch;
       const form = this.el("form"), name = this.input("text", account.label), error = this.el("p", "form-error");
@@ -14657,7 +14684,7 @@
       ));
       const secret = this.input(this.api.native ? "checkbox" : "password");
       secret.autocomplete = "off";
-      if (!native && !this.data?.includedUsageOnly) {
+      if (!native && !managedClaude && !this.data?.includedUsageOnly) {
         const keyOptions = this.el("details", "advanced");
         keyOptions.append(
           this.el("summary", "", this.english ? "Replace API key" : "Cambia chiave API"),
@@ -14667,7 +14694,7 @@
       }
       const quotaDomain = this.input("text", account.quotaDomain ?? "");
       quotaDomain.maxLength = 120;
-      if (this.operator && provider.kind !== "antigravity") {
+      if (this.operator && provider.kind !== "antigravity" && !managedClaude) {
         const options = this.el("details", "advanced");
         options.append(this.el("summary", "", this.english ? "Quota settings" : "Impostazioni quota"), this.field(this.t("Dominio quota condiviso"), quotaDomain));
         form.append(options);
@@ -14696,12 +14723,21 @@
         },
         { className: "button subtle" }
       ));
+      if (managedClaude) {
+        form.append(this.info(this.english ? "Sign in on the server with Claude Code, then refresh the connection." : "Accedi sul server con Claude Code e poi aggiorna la connessione."));
+        form.append(this.el("code", "provider-url", "claude auth login"));
+        const refresh = this.button(this.english ? "Refresh connection" : "Aggiorna connessione", () => this.formAction(refresh, error, async () => {
+          await this.refreshCatalog(account);
+          dialog.close();
+        }), { className: "button subtle" });
+        actions.append(refresh);
+      }
       form.append(error, actions);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(save, error, async () => {
-          await this.api.request("PATCH", endpoint, { label: name.value, ...this.operator && provider.kind !== "antigravity" && quotaDomain.value !== (account.quotaDomain ?? "") ? { quotaDomain: quotaDomain.value } : {}, ...!native && !this.data?.includedUsageOnly && (this.api.native ? secret.checked ? { requestSecret: true } : {} : secret.value ? { secret: secret.value } : {}) });
+          await this.api.request("PATCH", endpoint, { label: name.value, ...this.operator && provider.kind !== "antigravity" && !managedClaude && quotaDomain.value !== (account.quotaDomain ?? "") ? { quotaDomain: quotaDomain.value } : {}, ...!native && !managedClaude && !this.data?.includedUsageOnly && (this.api.native ? secret.checked ? { requestSecret: true } : {} : secret.value ? { secret: secret.value } : {}) });
           secret.value = "";
           if (epoch !== this.identityEpoch) return;
           dialog.close();
@@ -15151,7 +15187,8 @@
       description.value = project?.description ?? "";
       description.rows = 3;
       description.placeholder = this.t("Scopo, convenzioni e criteri di riuscita del progetto");
-      const options = [{ value: "", label: this.t("Scegli al primo messaggio") }, ...this.groupedOptions(this.data.models.filter((item) => this.usableRoute(item)), project?.routes.primary)];
+      const primaryModels = this.data.models.filter((item) => this.usableRoute(item) && !this.provider(item.providerId)?.claudeSubscription);
+      const options = [{ value: "", label: this.t("Scegli al primo messaggio") }, ...this.groupedOptions(primaryModels, project?.routes.primary)];
       const primary = this.select(options, project?.routes.primary ?? this.routeId);
       form.append(this.field(this.t("Nome del progetto"), name), this.field(this.t("Orchestratore primario (chat & pianificazione)"), primary));
       const roleInputs = {};
@@ -15403,10 +15440,12 @@
       }
       const defaultCheck = this.input("checkbox");
       defaultCheck.id = "make-default-orchestrator";
-      if (!task && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
+      const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
+      if (!task && !scopedClaude && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
         const label = this.el("label", "default-checkbox-label");
         label.append(defaultCheck, this.document.createTextNode(this.t`Usa come predefinito per «${this.project.name}»`));
         footer.append(label);
+        if (this.connectedClaudeSubscription) footer.append(this.el("p", "fine-print", this.english ? "Personal Claude applies to this conversation." : "Claude personale vale per questa conversazione."));
       }
       const error = this.el("p", "form-error");
       error.hidden = true;
@@ -15429,7 +15468,7 @@
         const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
         selectionPending = true;
         void this.formAction(button, feedback, async () => {
-          if ((accountId || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) && !activate) {
+          if ((accountId || this.fixedPersonalChat(model) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) && !activate) {
             const route = this.route(model.id);
             if (!route || route.accountId !== (accountId ?? model.accountId) || !route.enabled || route.archived || accountModelReason(route)) throw new Error(this.english ? "This model is no longer available for this chat." : "Questo modello non \xE8 pi\xF9 disponibile per questa chat.");
           }
@@ -15450,7 +15489,7 @@
           if (this.data?.teamModels) policy.intentRouting = false;
           if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
           else {
-            if (defaultCheck.checked && this.project && this.canWrite) {
+            if (defaultCheck.checked && !this.provider(model.providerId)?.claudeSubscription && this.project && this.canWrite) {
               const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id }, routing: policy });
               if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project?.id !== saved.id) return;
               this.project.routes.primary = saved.routes.primary;
@@ -15479,7 +15518,8 @@
         });
       };
       const compatibilityReason = (model) => {
-        if (this.includedCodex(this.provider(model.providerId))) return this.includedCodexReason(model);
+        const provider = this.provider(model.providerId);
+        if (this.includedCodex(provider) || provider?.claudeSubscription) return this.personalSubscriptionReason(model);
         if (!this.routeCompatible(model)) return this.nativeWorkspaceReason();
         if (!task && this.requestIntent().mode === "mission" && !this.fixedPersonalChat(model)) {
           if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
@@ -15494,14 +15534,14 @@
         if (!account || !provider?.enabled) return this.english ? "Connection unavailable." : "Connessione non disponibile.";
         if (account.accessIssue) return account.accessIssue.message;
         if (account.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
-        if (account.accessPolicy?.permissions.delegate === false && account.ownerId !== this.data?.user.id) return this.english ? "Personal profile: only its owner can use it." : "Profilo personale: utilizzabile soltanto dal titolare.";
+        if ((provider.claudeSubscription || account.accessPolicy?.permissions.delegate === false) && account.ownerId !== this.data?.user.id) return this.english ? "Personal profile: only its owner can use it." : "Profilo personale: utilizzabile soltanto dal titolare.";
         if (model.discoveryStatus === "missing") return this.english ? "Absent from the latest catalogue; retained in history." : "Non presente nell\u2019ultimo catalogo; conservato nello storico.";
         if (account.status === "error" || account.status === "unknown" && ["codex", "antigravity"].includes(provider.kind)) return this.english ? "Account access has not been verified. Check this account." : "Accesso dell\u2019account non verificato. Verifica questo account.";
         if (activating) {
           if (!this.operator || account.ownerId !== this.data?.user.id) return this.english ? "Only the account owner with an operator role can activate it." : "Pu\xF2 attivarlo soltanto il titolare dell\u2019account con ruolo operatore.";
           if (account.status !== "ready" || !account.catalogObservedAt || !Number.isFinite(Date.parse(account.catalogObservedAt)) || model.discoveryStatus !== "present") return this.english ? "Refresh this account\u2019s catalogue before activating this model." : "Aggiorna il catalogo di questo account prima di attivare il modello.";
         }
-        if (task && account.accessPolicy?.permissions.orchestrate === false) return this.english ? "Personal chat only; not available for missions." : "Solo chat personale; non disponibile per missioni.";
+        if (task && (provider.claudeSubscription || account.accessPolicy?.permissions.orchestrate === false)) return this.english ? "Personal chat only; not available for missions." : "Solo chat personale; non disponibile per missioni.";
         if (["codex", "antigravity"].includes(provider.kind) && !this.operator) return this.english ? "This runtime requires an operator role." : "Questo runtime richiede il ruolo operatore.";
         const writes = task?.roleDefinition ? task.roleDefinition.authority === "write" : task?.role === "coder";
         if (provider.kind === "antigravity" && !writes && (task || this.data?.workbenchFeatures?.isolatedAntigravityText !== true)) return this.english ? "Read-only isolation is unavailable for this runtime." : "Isolamento in sola lettura non disponibile per questo runtime.";
@@ -15642,7 +15682,11 @@
           list.scrollTop = scroll;
           return;
         }
-        const routes = source.filter((route) => (!task || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false) && (this.usableRoute(route, taskWrites, !task) || !task && this.operator && this.includedCodex(this.provider(route.providerId)) && this.account(route.accountId)?.ownerId === this.data.user.id));
+        const routes = source.filter((route) => {
+          const provider = this.provider(route.providerId), account = this.account(route.accountId);
+          if (task && account?.accessPolicy?.permissions.orchestrate === false) return false;
+          return this.usableRoute(route, taskWrites, !task) || !task && this.operator && account?.ownerId === this.data.user.id && (this.includedCodex(provider) || provider?.claudeSubscription === true);
+        });
         const selectedId = task?.routeId ?? this.routeId;
         const pinnedRoute = this.routingOverrides.get(this.routingKey)?.strategy === "pinned" ? this.route(this.routeId) : this.conversation?.accountSelection === "pinned" ? this.route(this.conversation.routeId) : void 0;
         const archivedPersonal = !task && this.operator ? source.filter((route) => {
@@ -15710,8 +15754,8 @@
               directAntigravity = preferred ? active.find((item) => item === preferred) : active.length === 1 ? active[0] : void 0;
             }
             const model = directAntigravity?.model ?? choice.model;
-            const codex = this.includedCodex(this.provider(model.providerId));
-            const needsAccessChoice = !task && !accountId && !directAntigravity && personalChoices.length > 0 && (!codex || choice.accessChoices.length > 1 || !!choice.archivedCatalogueEntry);
+            const provider = this.provider(model.providerId), codex = this.includedCodex(provider), claude = provider?.claudeSubscription === true;
+            const needsAccessChoice = !task && !accountId && !claude && !directAntigravity && personalChoices.length > 0 && (!codex || choice.accessChoices.length > 1 || !!choice.archivedCatalogueEntry);
             const automaticChoices = choice.accessChoices.filter((item) => !personalChoices.includes(item));
             const selected = Boolean(selectedId && choice.ids.includes(selectedId));
             const option = this.el("button", "model-option" + (selected ? " selected" : ""));
@@ -15751,10 +15795,11 @@
               const current2 = personalChoices.find((item) => item.ids.includes(this.routeId));
               if (current2) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current2.model.accountId)?.label);
               if (choice.busy) facts.push(this.t("Occupato"));
-            } else if (directAntigravity) {
-              facts.push(this.english ? "Direct chat" : "Chat diretta");
-              if (directAntigravity.busy) facts.push(this.t("Occupato"));
-              if (directAntigravity.queue) facts.push(this.t`${directAntigravity.queue} in coda`);
+            } else if (claude || directAntigravity) {
+              facts.push(claude ? this.english ? "Personal subscription \xB7 direct chat" : "Abbonamento personale \xB7 chat diretta" : this.english ? "Direct chat" : "Chat diretta");
+              const direct = directAntigravity ?? choice;
+              if (direct.busy) facts.push(this.t("Occupato"));
+              if (direct.queue) facts.push(this.t`${direct.queue} in coda`);
             } else {
               if (codex) facts.push(this.account(model.accountId)?.codexExtraCreditsEnabled ? this.english ? "Direct chat \xB7 extra credits allowed" : "Chat diretta \xB7 crediti extra consentiti" : this.english ? "Included subscription \xB7 direct chat" : "Abbonamento incluso \xB7 chat diretta");
               else if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal access \xB7 fixed account" : "Accesso personale \xB7 account fisso");
@@ -15784,7 +15829,7 @@
             group.append(option);
           }
         }
-        const claudeHandoff = this.data.includedUsageOnly && !task && !accountId && !providerFilter && this.canWrite && (!originFilter || originFilter === "cloud") && this.matchesClaudeHandoff(words);
+        const claudeHandoff = this.data.includedUsageOnly && !this.connectedClaudeSubscription && !task && !accountId && !providerFilter && this.canWrite && (!originFilter || originFilter === "cloud") && this.matchesClaudeHandoff(words);
         if (claudeHandoff) {
           const section = this.el("section", "model-choice-group");
           section.dataset.modelSection = "claude:subscription";
@@ -15989,7 +16034,13 @@
         data: this.data,
         existing,
         initialPreset,
-        openClaudeSubscription: () => this.claudeSubscriptionDialog(),
+        openClaudeSubscription: () => {
+          if (this.connectedClaudeSubscription) {
+            this.catalogFamily = "service:claude-cli";
+            this.catalogQuery = "";
+            this.setView("models");
+          } else this.claudeSubscriptionDialog();
+        },
         canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes("embedding") && !(model.effectiveCapabilities ?? model.capabilities).includes("chat")) && (provider.kind !== "antigravity" && provider.kind !== "codex" || this.operator && (provider.kind !== "antigravity" || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.routeCompatible(model)),
         connected: async (result, routeId) => {
           await this.refresh();
@@ -16557,7 +16608,7 @@
         this.setShortcutScope(new URLSearchParams(this.win.location.hash.slice(1)).has("route"));
         if (!this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
       } else {
-        this.routeId = draft?.routeId || this.conversation?.routeId || this.project?.routes.primary || this.data?.models.find((item) => this.usableRoute(item))?.id || "";
+        this.routeId = draft?.routeId || this.conversation?.routeId || this.project?.routes.primary || this.data?.models.find((item) => !this.provider(item.providerId)?.claudeSubscription && this.usableRoute(item))?.id || "";
       }
       this.renderDraftConflict();
       if (loadRemote && this.projectId && this.canWrite && !this.readingSharedChat) void this.draftSync?.load(key);
@@ -16789,12 +16840,12 @@
         });
       });
     }
-    async startAccountLogin(accountId, fallback) {
+    async startAccountLogin(accountId, options) {
       const previous = this.accountLoginDialog;
       this.accountLoginDialog = void 0;
       previous?.close();
       this.loginAccountId = accountId;
-      this.loginFallback = fallback;
+      this.loginOptions = options;
       this.loginFingerprint = void 0;
       this.renderLoginSnapshot({ accountId, status: "starting" });
       const loginPath = `/api/accounts/${encodeURIComponent(accountId)}/login`;
@@ -16819,17 +16870,18 @@
     renderLoginSnapshot(data) {
       const accountId = typeof data.accountId === "string" ? data.accountId : this.loginAccountId;
       if (data.status === "complete" || data.status === "cancelled") {
+        const stayInChat = this.loginOptions?.stayInChat;
         this.accountLoginDialog?.close();
         this.accountLoginDialog = void 0;
         this.loginAccountId = void 0;
-        this.loginFallback = void 0;
+        this.loginOptions = void 0;
         this.loginFingerprint = void 0;
         if (this.loginTimer) clearTimeout(this.loginTimer);
         if (data.status === "complete") {
-          this.toast(this.t("Accesso completato. Scegli il modello dell\u2019account."));
+          this.toast(stayInChat ? this.english ? "Sign-in complete." : "Accesso completato." : this.t("Accesso completato. Scegli il modello dell\u2019account."));
           const epoch = this.identityEpoch, scope = this.routingKey;
           void this.refresh().then(() => {
-            if (!this.disposed && epoch === this.identityEpoch && scope === this.routingKey && accountId && this.account(accountId)) this.modelDialog(void 0, accountId);
+            if (!stayInChat && !this.disposed && epoch === this.identityEpoch && scope === this.routingKey && accountId && this.account(accountId)) this.modelDialog(void 0, accountId);
           });
         }
         return;
@@ -16843,7 +16895,7 @@
           if (this.accountLoginDialog === dialog) {
             this.accountLoginDialog = void 0;
             this.loginAccountId = void 0;
-            this.loginFallback = void 0;
+            this.loginOptions = void 0;
             this.loginFingerprint = void 0;
             if (this.loginTimer) clearTimeout(this.loginTimer);
           }
@@ -16882,7 +16934,7 @@
         const error = this.el("p", "form-error", typeof data.message === "string" ? data.message : this.t("Accesso non riuscito."));
         error.setAttribute("role", "alert");
         body.append(error);
-        if (accountId) body.append(this.button(this.t("Riprova"), () => this.startAccountLogin(accountId, this.loginFallback), { className: "button primary" }));
+        if (accountId) body.append(this.button(this.t("Riprova"), () => this.startAccountLogin(accountId, this.loginOptions), { className: "button primary" }));
       } else {
         const status = this.el("p", "fine-print", data.status === "starting" ? this.t("Attendo le istruzioni di autorizzazione\u2026") : data.responseRequired ? this.t("Completa l\u2019accesso nel browser, poi invia il codice restituito dal provider.") : this.t("Attendo la conferma del servizio."));
         status.setAttribute("role", "status");
@@ -16892,9 +16944,9 @@
           this.renderLoginSnapshot({ accountId, ...snapshot, status: snapshot.status ?? "cancelled" });
         }, { className: "button subtle" }));
       }
-      if (this.loginFallback?.command) {
+      if (this.loginOptions?.command) {
         const fallback = this.el("details", "advanced");
-        fallback.append(this.el("summary", "", this.t("Usa il terminale del coordinator")), this.el("p", "fine-print", this.t("Conserva il comando, annulla la richiesta guidata ed eseguilo con l\u2019utente del servizio. Poi riapri Verifica account.")), this.el("pre", "connect-command", this.loginFallback.command));
+        fallback.append(this.el("summary", "", this.t("Usa il terminale del coordinator")), this.el("p", "fine-print", this.t("Conserva il comando, annulla la richiesta guidata ed eseguilo con l\u2019utente del servizio. Poi riapri Verifica account.")), this.el("pre", "connect-command", this.loginOptions.command));
         body.append(fallback);
       }
     }
