@@ -18,3 +18,33 @@ test('Antigravity read-only rejects a writer fixture before process creation, in
     await assert.rejects(access(marker));
     assert.equal(approvals, 0);
 });
+
+test('Antigravity handles a fragmented verification banner as an account gate while preserving ordinary text', async t => {
+    const cwd = await mkdtemp(path.join(tmpdir(), 'yed1z-agy-verification-'));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const script = `
+const input = require('node:readline').createInterface({ input: process.stdin });
+const send = value => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...value }) + '\\n');
+input.on('line', line => {
+    const message = JSON.parse(line);
+    const reply = result => send({ id: message.id, result });
+    if (message.method === 'initialize') reply({ protocolVersion: 1 });
+    if (message.method === 'session/new') reply({ sessionId: 'native' });
+    if (message.method !== 'session/prompt') return;
+    for (const text of ['\\n⚠\\uFE0F Verifi', 'cation Required', process.argv[1]]) {
+        send({method:'session/update',params:{sessionId:'native',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text}}}});
+    }
+    reply({ stopReason: 'end_turn' });
+});`;
+    const events: string[] = [];
+    const run = (tail: string) => new AntigravityBackend().run({
+        cwd, prompt: 'Explain account verification.', readOnly: false, signal: AbortSignal.timeout(3000), approve: async () => false,
+        profile: { id: 'agy', name: 'fixture', kind: 'antigravity', model: 'current', command: process.execPath, args:['-e',script,tail] },
+        onEvent: event => { if (event.type === 'text' && event.text) events.push(event.text); }
+    });
+    await assert.rejects(run('\n'), { code:'ANTIGRAVITY_VERIFICATION_REQUIRED' });
+    assert.deepEqual(events, []);
+    const result = await run(' can be an example label.');
+    assert.match(result.text, /Verification Required can be an example label\./u);
+    assert.equal(events.join(''), result.text);
+});

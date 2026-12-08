@@ -13,6 +13,12 @@ function permissionKind(value: unknown): ApprovalRequest['kind'] {
   return 'other';
 }
 
+// Some CLI versions send this account gate as the only ACP text and then report end_turn.
+const verificationBanner = '⚠ Verification Required';
+function normalizeBanner(text: string): string {
+  return text.replaceAll('\uFE0F', '').trim();
+}
+
 /** ACP v1 client for the official Antigravity CLI; it never reads or copies OAuth tokens. */
 export class AntigravityBackend implements ExternalBackend {
   private readonly options: Required<BackendOptions>;
@@ -35,10 +41,17 @@ export class AntigravityBackend implements ExternalBackend {
     let finished = false;
     let promptResponse: Promise<unknown> | undefined;
     let text = '';
+    let emittedTextLength = 0;
     let textBytes = 0;
     let thinkingStart: number | undefined;
     let thinkingEnd: number | undefined;
     const actions: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }> = [];
+    const emitText = () => {
+      if (emittedTextLength === text.length) return;
+      const delta = text.slice(emittedTextLength);
+      emittedTextLength = text.length;
+      request.onEvent({ type: 'text', text: delta });
+    };
     const rpc = new JsonRpcProcess({
       label: 'Antigravity', command: request.profile.command || 'agy',
       args: request.profile.args ?? ['acp', '--sandbox'],
@@ -54,7 +67,7 @@ export class AntigravityBackend implements ExternalBackend {
             textBytes += Buffer.byteLength(content.text);
             if (textBytes > 8 * 1024 * 1024) throw new Error('Antigravity response exceeded the 8 MiB limit.');
             text += content.text;
-            request.onEvent({ type: 'text', text: content.text });
+            if (emittedTextLength || !verificationBanner.startsWith(normalizeBanner(text))) emitText();
           }
         } else if (update.sessionUpdate === 'agent_thought_chunk') {
           const content = record(update.content);
@@ -132,10 +145,16 @@ export class AntigravityBackend implements ExternalBackend {
       const response = record(await promptResponse);
       finished = true;
       if (response.stopReason === 'cancelled') throw cancelled();
+      if (normalizeBanner(text) === verificationBanner) {
+        throw Object.assign(new Error('Antigravity richiede una verifica dell’account. Completala nel client ufficiale Antigravity oppure scegli un altro modello in questa chat.'), {
+          code: 'ANTIGRAVITY_VERIFICATION_REQUIRED', status: 409
+        });
+      }
       if (response.stopReason !== 'end_turn' && response.stopReason !== 'refusal') {
         const stop = response.stopReason === 'max_tokens' || response.stopReason === 'max_turn_requests' ? response.stopReason : 'unsupported stop reason';
         throw new Error(`Antigravity stopped before completing the task (${stop}).`);
       }
+      emitText();
       if (response.stopReason === 'refusal') request.onEvent({ type: 'status', text: 'Antigravity declined this request.' });
       return {
         text,
