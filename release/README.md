@@ -2,12 +2,13 @@
 
 La consegna mantiene il monorepo e la storia `main` di `0xfunboy/yed1z`, integra
 la RC6 ricevuta e aggiunge le correzioni dell'[audit live](../docs/AUDIT-RC6-TEAM.md).
-Il [registro operativo corrente](../docs/PROFILI-TEAM.md) identifica il runtime pubblico.
-Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) identifica
-la confezione precedente, il VSIX e il bridge Strix.
+L’[handoff corrente](../HANDOFF.md) identifica il runtime pubblico e il VSIX installato.
+Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le verifiche di dicembre del bridge Strix.
 
 | Percorso | Contenuto |
 |---|---|
+| [Home, rinomina e lettura della chat](evidence/omnirein-home-chat-2026-12-08/validation.json) | Larghezze e cronologia su Web e VS Code, logo PNG trasparente, rinomina con ID e messaggi conservati, installazione e verifiche pubbliche. |
+| [OMNIREIN su Web e VS Code](evidence/omnirein-2026-12-08/validation.json) | Runtime pubblico, logo originale, asset condivisi con il VSIX, Home e impostazioni, controlli dal browser e riferimenti per il ripristino. |
 | [Tabelle e controlli della chat](evidence/table-controls-2026-12-07/validation.json) | Leggibilità delle colonne, scorrimento durante lo streaming, allineamento del logo e dei selettori. |
 | [Messaggi utente compatti a destra](evidence/user-bubbles-2026-12-07/validation.json) | Posizione e larghezza delle richieste, risposte a tutta colonna e prove su Web e VS Code. |
 | [Larghezza delle risposte in chat](evidence/chat-width-2026-12-07/validation.json) | Misure Web e VS Code, verifica del CSS pubblico, catalogo Gemini osservato. |
@@ -18,7 +19,7 @@ la confezione precedente, il VSIX e il bridge Strix.
 | `release/SHA256SUMS` | Hash dei file distribuiti, esclusa la lista stessa. |
 | `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
 | `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
-| `artifacts/yed1z-control-room-1.0.0-rc.6.vsix` | Estensione installabile, ID `funboy.haloforge`. |
+| [OMNIREIN per VS Code](../artifacts/omnirein-1.0.0-rc.6.vsix) | Estensione installabile, ID `funboy.haloforge`. |
 | `release/source.bundle` nello ZIP del 2 dicembre | Storia completa di `main` fino alla revisione `07df2e2`. Il commit corrente è su `main`. |
 | `release/changes-from-rc5.patch` nello ZIP del 2 dicembre | Diff binario della revisione `07df2e2` rispetto a `b479a3c`. |
 | `release/evidence/search-and-alignment-2026-12-07/` | Ricerca Qwen4, allineamenti Web e VS Code, continuità dell’API Qwen per Copilot. |

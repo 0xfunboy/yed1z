@@ -1,0 +1,107 @@
+{
+  "product": "OMNIREIN",
+  "source": {
+    "baseRevision": "6fbf59cc6f7c1e2505b44e2c176d346e34c42b00",
+    "applicationPatchSha256": "1af7f0c1c0c8ec54e1d571cbbebb4cb4dbd16e86fb3d6d48b335bdace41effe6",
+    "logo": {
+      "source": "web/logo.png",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "sha256": "22f670470fdada7c269d573ee80bf782bf5e5cced9da914a623a54068563f375"
+    }
+  },
+  "build": {
+    "version": "1.0.0-rc.6",
+    "artifactDigest": "0a298dad96a9fdcc4b9e4f4f0816df3782fd164c766108d74a681067c483fee6",
+    "files": 42
+  },
+  "localValidation": {
+    "automated": 821,
+    "standaloneSmoke": true,
+    "chromium": 53,
+    "vscode": "1.146.0",
+    "editorViewport": [
+      297,
+      768
+    ]
+  },
+  "extension": {
+    "id": "funboy.haloforge",
+    "file": "artifacts/omnirein-1.0.0-rc.6.vsix",
+    "sha256": "b2b9da4fb9c461b16b59fab003529402811d308e2840fbe0928eceb1242e758f",
+    "verification": "installed and tested in an isolated VS Code profile",
+    "remoteInstall": {
+      "verifiedAt": "2026-12-08T00:49:49.105425+01:00",
+      "host": "01-EVO-X3",
+      "registryId": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "displayName": "OMNIREIN",
+      "activityBarTitle": "OMNIREIN",
+      "matchingFiles": 27,
+      "manifestVerifiedExcludingInstallerMetadata": true
+    }
+  },
+  "production": {
+    "production": true,
+    "unit": "yed1z-control-room.service",
+    "previousPid": 1193814,
+    "pid": 1262353,
+    "previousDigest": "7a89fc7d5f09fe021a62297d41e6c20f53d2556a32feb43ef11421e9d420b088",
+    "observedDigest": "0a298dad96a9fdcc4b9e4f4f0816df3782fd164c766108d74a681067c483fee6",
+    "publicControlRoom": "https://yed1z.ai/control",
+    "publicInferenceHealth": "https://inference.yed1z.ai/health",
+    "verifiedIngresses": [
+      "https://yed1z.ai",
+      "https://inference.yed1z.ai",
+      "http://127.0.0.1:8081",
+      "http://127.0.0.1:18561"
+    ],
+    "publicSharedAssetDigests": {
+      "index.html": "dafbc26748d7955408cc2127989446bd59a4de84d5bfd6b0f519668c19d60b22",
+      "app.js": "0d08855b217cd4338d6d82470fa1de49c34b7d3f3f16793ff03f9fba8f758cb8",
+      "style.css": "93a2264f3336ec336962ea6ac063d174fe20c76fc0e36931e7bac6694929bb72",
+      "logo.png": "22f670470fdada7c269d573ee80bf782bf5e5cced9da914a623a54068563f375"
+    },
+    "dashboardAndFleet": true,
+    "guestBootstrap": true,
+    "authorizedCatalogue": 200,
+    "unauthorizedCatalogue": 401,
+    "modelAlias": "qwen38-uncensored-gufo",
+    "cooperLegacyBindings": 3,
+    "apiKeyBindingsPreserved": true,
+    "configAndMasterKeyPreserved": true,
+    "inferenceAndTunnelProcessesPreserved": true,
+    "backupQuickCheck": true,
+    "deployedAt": "2026-12-07T23:39:30.792Z",
+    "chromium": {
+      "browser": "158.0.8127.0",
+      "verified": [
+        {
+          "width": 1440,
+          "title": "OMNIREIN · Control Room",
+          "logoWidth": 1254,
+          "logoHeight": 1254,
+          "initialSidebarClosed": true,
+          "initialTeamClosed": true
+        },
+        {
+          "width": 390,
+          "title": "OMNIREIN · Control Room",
+          "logoWidth": 1254,
+          "logoHeight": 1254,
+          "initialSidebarClosed": true,
+          "initialTeamClosed": true
+        }
+      ],
+      "clientErrors": []
+    }
+  },
+  "rollback": {
+    "preservedRuntimeDigest": "7a89fc7d5f09fe021a62297d41e6c20f53d2556a32feb43ef11421e9d420b088",
+    "backup": "omnirein-20261208T003721-7OlVbZ",
+    "override": "zzzzz-rc6-verified.conf",
+    "previousOverrideFilename": "control-room.conf"
+  }
+}

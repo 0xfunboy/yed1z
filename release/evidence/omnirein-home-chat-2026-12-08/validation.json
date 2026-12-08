@@ -1,0 +1,592 @@
+{
+  "product": "OMNIREIN",
+  "version": "1.0.0-rc.6",
+  "sourceRevision": "de707b90f246edbf3cc0498756e00f736e37ec61",
+  "sourceTree": "1875f18a2e19a67cebf014e5c78b8a657b35bb0e",
+  "revision": "e6741daa04c507cff40002a113d8825a01e2731d",
+  "artifactDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+  "runtimeFiles": 42,
+  "changedRuntimeFilesSincePreviousRollout": [
+    "classic/index.html",
+    "server.mjs",
+    "web/app.js",
+    "web/cockpit.html",
+    "web/index.html",
+    "web/logo.png",
+    "web/style.css"
+  ],
+  "previousQualification": {
+    "historical": true,
+    "runtimeArtifactDigest": "0a298dad96a9fdcc4b9e4f4f0816df3782fd164c766108d74a681067c483fee6",
+    "vsixSha256": "b2b9da4fb9c461b16b59fab003529402811d308e2840fbe0928eceb1242e758f",
+    "evidenceDirectory": "release/evidence/omnirein-2026-12-08",
+    "sourceBaseRevision": "6fbf59cc6f7c1e2505b44e2c176d346e34c42b00",
+    "applicationPatchSha256": "1af7f0c1c0c8ec54e1d571cbbebb4cb4dbd16e86fb3d6d48b335bdace41effe6"
+  },
+  "package": {
+    "path": "artifacts/omnirein-1.0.0-rc.6.vsix",
+    "sha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
+    "bytes": 2137551
+  },
+  "localValidation": {
+    "browserHarnessRevision": "afe2c23fc2268528f5e9fb647eb0310e1068ee7a",
+    "node": "v24.18.0",
+    "tests": {
+      "tests": 823,
+      "pass": 823,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "standaloneSmoke": true,
+    "browserSmoke": {
+      "version": "159.0.8154.6",
+      "passed": 53,
+      "total": 53,
+      "clientErrors": [],
+      "networkFailures": [],
+      "modelCalls": 0,
+      "initialRuns": {
+        "functionalChecksPassed": 53,
+        "collectorPassed": false,
+        "networkFailures": [
+          {
+            "page": "primary",
+            "url": "/api/me/position",
+            "error": "net::ERR_ABORTED"
+          }
+        ],
+        "explanation": "The smoke harness navigated during a pending position save. The final harness waits for this response before changing pages."
+      }
+    },
+    "webAndEditor": {
+      "artifactDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+      "vsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
+      "vsix": "omnirein-1.0.0-rc.6.vsix",
+      "editorVersion": "1.146.0",
+      "chromium": "158.0.8127.0",
+      "conditions": {
+        "workspace": "Isolated temporary test workspace, explicitly trusted through Microsoft VS Code UI",
+        "data": "Synthetic, same conversation title and first prompt, one user message and one assistant message. Both surfaces use the bundled coordinator and distinct temporary SQLite databases.",
+        "extension": "Packaged VSIX installed into isolated server extension directory; projects renamed via the real extension host.",
+        "production": false
+      },
+      "rendererErrorsWeb": [],
+      "installedAssetHashes": {
+        "app.js": "d6213a0e0887278257f63c670ae063fc1a86682dd055d1655613c6ea62918e5c",
+        "style.css": "04875e20c672343ecd0595c2a9457df78a4d7b6814b6a20b298887021fc336e6",
+        "index.html": "92abf9d4d195dd0a268ef0d850d1d75bcbe59357a20aae647a5e099e4a71ec14",
+        "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "logo": {
+        "width": 1254,
+        "height": 1254,
+        "mode": "RGBA",
+        "fullyTransparentPixels": 1124210,
+        "partialAlphaPixels": 447035,
+        "opaquePixels": 1271,
+        "allCornersTransparent": true,
+        "sha256": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "scenarios": [
+        {
+          "surface": "desktop",
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "historyTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "sidebarTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "promptCount": 1,
+          "messages": 1,
+          "orchestratorHeading": 0,
+          "overflow": 0,
+          "logo": {
+            "width": 1254,
+            "height": 1254,
+            "displayed": 22,
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          "renameHome": {
+            "projectId": "archivio-qa",
+            "name": "Progetto browser",
+            "conversationId": "conversazione-qa",
+            "messageIds": [
+              "m1",
+              "m2"
+            ]
+          },
+          "renameHistory": {
+            "projectId": "archivio-qa",
+            "name": "Progetto browser aggiornato",
+            "conversationId": "conversazione-qa",
+            "messageIds": [
+              "m1",
+              "m2"
+            ]
+          },
+          "widthsPx": {
+            "projectList": 860,
+            "historyList": 860,
+            "firstSettingsGroup": 860,
+            "lastSettingsGroup": 860,
+            "leftHomeButton": 427,
+            "rightHomeButton": 427,
+            "buttonGap": 6
+          }
+        },
+        {
+          "surface": "tablet",
+          "viewport": {
+            "w": 800,
+            "h": 920
+          },
+          "historyTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "sidebarTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "promptCount": 1,
+          "messages": 1,
+          "orchestratorHeading": 0,
+          "overflow": 0,
+          "logo": {
+            "width": 1254,
+            "height": 1254,
+            "displayed": 22,
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          "widthsPx": {
+            "projectList": 724,
+            "historyList": 724,
+            "firstSettingsGroup": 724,
+            "lastSettingsGroup": 724,
+            "leftHomeButton": 359,
+            "rightHomeButton": 359,
+            "buttonGap": 6
+          }
+        },
+        {
+          "surface": "mobile",
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "historyTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "sidebarTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "promptCount": 1,
+          "messages": 1,
+          "orchestratorHeading": 0,
+          "overflow": 0,
+          "logo": {
+            "width": 1254,
+            "height": 1254,
+            "displayed": 22,
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          "widthsPx": {
+            "projectList": 362,
+            "historyList": 362,
+            "firstSettingsGroup": 362,
+            "lastSettingsGroup": 362,
+            "leftHomeButton": 178,
+            "rightHomeButton": 178,
+            "buttonGap": 6
+          }
+        },
+        {
+          "surface": "web-panel",
+          "viewport": {
+            "w": 297,
+            "h": 768
+          },
+          "historyTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "sidebarTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "promptCount": 1,
+          "messages": 1,
+          "orchestratorHeading": 0,
+          "overflow": 0,
+          "logo": {
+            "width": 1254,
+            "height": 1254,
+            "displayed": 22,
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          "widthsPx": {
+            "projectList": 269,
+            "historyList": 269,
+            "firstSettingsGroup": 269,
+            "lastSettingsGroup": 269,
+            "leftHomeButton": 131.5,
+            "rightHomeButton": 131.5,
+            "buttonGap": 6.0
+          }
+        },
+        {
+          "surface": "vscode",
+          "viewport": {
+            "w": 297,
+            "h": 794
+          },
+          "historyTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "sidebarTooltip": {
+            "hoverCount": 0,
+            "nativeTitle": null,
+            "focusCount": 0
+          },
+          "promptCount": 1,
+          "messages": 1,
+          "orchestratorHeading": 0,
+          "overflow": 0,
+          "logo": {
+            "width": 1254,
+            "height": 1254,
+            "displayed": 22,
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          "renameHome": {
+            "projectId": "archivio-qa",
+            "name": "Progetto editor",
+            "conversationId": "conversazione-qa",
+            "messageIds": [
+              "m1",
+              "m2"
+            ]
+          },
+          "renameHistory": {
+            "projectId": "archivio-qa",
+            "name": "Progetto editor aggiornato",
+            "conversationId": "conversazione-qa",
+            "messageIds": [
+              "m1",
+              "m2"
+            ]
+          },
+          "widthsPx": {
+            "projectList": 269,
+            "historyList": 269,
+            "firstSettingsGroup": 269,
+            "lastSettingsGroup": 269,
+            "leftHomeButton": 131.5,
+            "rightHomeButton": 131.5,
+            "buttonGap": 6.0
+          }
+        }
+      ],
+      "captures": {
+        "desktop-home.png": "5e3248ba22c90c3508cf4fcaf5205fe494bedd14ae1fc7cdae77b66deda7be9e",
+        "vscode-chat.png": "220a771d24112cb152b65c35dc9203f2e726b26cfd4fbb946a545730e895eec7"
+      }
+    }
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-omnirein/runtime/0a298dad96a9fdcc4b9e4f4f0816df3782fd164c766108d74a681067c483fee6",
+    "previousDigest": "0a298dad96a9fdcc4b9e4f4f0816df3782fd164c766108d74a681067c483fee6",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-home-chat/runtime/a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+    "artifactDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+    "previousVsixSha256": "b2b9da4fb9c461b16b59fab003529402811d308e2840fbe0928eceb1242e758f",
+    "oldDropSha256": "4c8158fb2a636715629191b4b84a8fd8aa7d652aeddce63de02a8a29f9850304",
+    "newDropSha256": "04ee7b3cee2a563a8b862a5f3ac02d3e92948d8c6a3c1a1939e76690e54b7ede",
+    "vsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145",
+    "deployedAt": "2026-12-08T01:07:58.923992+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "publicHome": {
+    "checkedAt": "2026-12-08T00:08:18.131Z",
+    "origin": "https://yed1z.ai",
+    "artifactDigest": "a454d387ed11cdba377058785438a53208ecff237ea8522955d3b6334dfbb5f2",
+    "matchedHealthHeader": true,
+    "assets": {
+      "index.html": "92abf9d4d195dd0a268ef0d850d1d75bcbe59357a20aae647a5e099e4a71ec14",
+      "app.js": "d6213a0e0887278257f63c670ae063fc1a86682dd055d1655613c6ea62918e5c",
+      "style.css": "04875e20c672343ecd0595c2a9457df78a4d7b6814b6a20b298887021fc336e6",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "browser": "159.0.8154.6",
+    "source": "Deployed assets, authenticated read-only project and conversation indexes",
+    "logo": [
+      {
+        "theme": "light",
+        "pathname": "/assets/logo.png",
+        "width": 1254,
+        "height": 1254,
+        "alpha": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "inkAlpha": 253,
+        "background": [
+          250,
+          250,
+          250,
+          255
+        ],
+        "revealBackground": true,
+        "noBackplate": true
+      },
+      {
+        "theme": "dark",
+        "pathname": "/assets/logo.png",
+        "width": 1254,
+        "height": 1254,
+        "alpha": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "inkAlpha": 253,
+        "background": [
+          28,
+          31,
+          35,
+          255
+        ],
+        "revealBackground": true,
+        "noBackplate": true
+      }
+    ],
+    "layouts": [
+      {
+        "width": 1366,
+        "projects": {
+          "viewport": 1366,
+          "column": 860,
+          "left": 275,
+          "list": 860,
+          "listLeft": 275,
+          "overflow": 0,
+          "buttons": [
+            {
+              "left": 275,
+              "right": 702,
+              "top": 167.39,
+              "width": 427
+            },
+            {
+              "left": 708,
+              "right": 1135,
+              "top": 167.39,
+              "width": 427
+            }
+          ]
+        },
+        "conversations": {
+          "viewport": 1366,
+          "column": 860,
+          "left": 275,
+          "list": 860,
+          "listLeft": 275,
+          "overflow": 0,
+          "buttons": [
+            {
+              "left": 275,
+              "right": 702,
+              "top": 263.39,
+              "width": 427
+            },
+            {
+              "left": 708,
+              "right": 1135,
+              "top": 263.39,
+              "width": 427
+            }
+          ]
+        },
+        "renameInBothViews": true
+      },
+      {
+        "width": 390,
+        "projects": {
+          "viewport": 390,
+          "column": 362,
+          "left": 14,
+          "list": 362,
+          "listLeft": 14,
+          "overflow": 0,
+          "buttons": [
+            {
+              "left": 14,
+              "right": 192,
+              "top": 173.44,
+              "width": 178
+            },
+            {
+              "left": 198,
+              "right": 376,
+              "top": 173.44,
+              "width": 178
+            }
+          ]
+        },
+        "conversations": {
+          "viewport": 390,
+          "column": 362,
+          "left": 14,
+          "list": 362,
+          "listLeft": 14,
+          "overflow": 0,
+          "buttons": [
+            {
+              "left": 14,
+              "right": 192,
+              "top": 269.44,
+              "width": 178
+            },
+            {
+              "left": 198,
+              "right": 376,
+              "top": 269.44,
+              "width": 178
+            }
+          ]
+        },
+        "renameInBothViews": true
+      },
+      {
+        "width": 320,
+        "projects": {
+          "viewport": 320,
+          "column": 292,
+          "left": 14,
+          "list": 292,
+          "listLeft": 14,
+          "overflow": 0,
+          "buttons": [
+            {
+              "left": 14,
+              "right": 157,
+              "top": 169.94,
+              "width": 143
+            },
+            {
+              "left": 163,
+              "right": 306,
+              "top": 169.94,
+              "width": 143
+            }
+          ]
+        },
+        "conversations": {
+          "viewport": 320,
+          "column": 292,
+          "left": 14,
+          "list": 292,
+          "listLeft": 14,
+          "overflow": 0,
+          "buttons": [
+            {
+              "left": 14,
+              "right": 157,
+              "top": 265.94,
+              "width": 143
+            },
+            {
+              "left": 163,
+              "right": 306,
+              "top": 265.94,
+              "width": 143
+            }
+          ]
+        },
+        "renameInBothViews": true
+      }
+    ],
+    "projectWritesForwarded": 0,
+    "blockedWrites": 0,
+    "openedConversations": 0,
+    "pageErrors": 0
+  },
+  "publicInferenceWithOwnerKey": {
+    "model": "qwen38-uncensored-gufo",
+    "catalogue": 200,
+    "checks": [
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 443
+      },
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 209
+      }
+    ]
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "vsixSha256": "7601df11264bf29107bcb10f8d88299a47496a420d138cc5ef14724842f2b145"
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 47950819408,
+    "headSha": "e6741daa04c507cff40002a113d8825a01e2731d",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47950819408"
+  },
+  "rollback": {
+    "backup": "home-chat-20261208T010754-mfb43rl_",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-omnirein/runtime/0a298dad96a9fdcc4b9e4f4f0816df3782fd164c766108d74a681067c483fee6",
+    "previousVsixSha256": "b2b9da4fb9c461b16b59fab003529402811d308e2840fbe0928eceb1242e758f",
+    "databaseQuickCheck": true,
+    "executed": false
+  }
+}

@@ -1,6 +1,26 @@
-# yed1z Control Room 1.0.0-rc.6 — handoff del team
+# OMNIREIN Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 7 dicembre 2026 alle 23:49 Europe/Rome.**
+**Aggiornamento corrente dell’8 dicembre 2026 alle 01:07 Europe/Rome.**
+OMNIREIN è online su [yed1z.ai/control](https://yed1z.ai/control) con il runtime `a454d387` e la revisione `e6741da`.
+Dalla Home o dall’elenco delle conversazioni, la matita rinomina il progetto conservando ID e chat, anche durante una missione.
+I due pulsanti Home occupano l’intera larghezza della lista. All’apertura della chat la domanda compare una sola volta e al passaggio sui titoli la cronologia resta leggibile. Il logo PNG lascia trasparire il tema chiaro o scuro.
+
+Il [VSIX](artifacts/omnirein-1.0.0-rc.6.vsix) è installato sull’host Remote SSH 01-EVO-X3. Per aggiornare una finestra già aperta, esegui **Developer: Reload Window**.
+Il collaudo comprende 823 test automatici, 53 scenari Chromium e la prova nel workbench VS Code 1.146.0.
+Il backup privato `home-chat-20261208T010754-mfb43rl_` conserva stato, configurazione del servizio e VSIX precedenti. [Misure, verifica pubblica e CI](release/evidence/omnirein-home-chat-2026-12-08/validation.json) · [Home desktop](release/evidence/omnirein-home-chat-2026-12-08/desktop-home.png) · [Chat VS Code](release/evidence/omnirein-home-chat-2026-12-08/vscode-chat.png).
+
+**Aggiornamento precedente dell’8 dicembre 2026 alle 00:39 Europe/Rome.**
+OMNIREIN è online su [yed1z.ai/control](https://yed1z.ai/control) con il
+runtime **0a298dad**. Sito ed estensione condividono logo, interfaccia e
+Home con accesso a Tutte le impostazioni. Il coordinatore ha superato la
+verifica pubblica su desktop e mobile. Il VSIX corrispondente è stato
+collaudato in un profilo VS Code isolato. L’8 dicembre è stato installato anche
+nel profilo Remote SSH di funboy su 01-EVO-X3. La scheda dell’estensione e la
+barra attività registrano entrambe il nome OMNIREIN. Il backup privato
+`omnirein-20261208T003721-7OlVbZ` conserva lo stato e il drop-in precedente
+per il ripristino. [Verifiche e identità del runtime](release/evidence/omnirein-2026-12-08/validation.json).
+
+**Aggiornamento precedente del 7 dicembre 2026 alle 23:49 Europe/Rome.**
 Runtime **25ce57d**. Le tabelle della chat si adattano al contenuto e quelle ampie scorrono dentro il messaggio. I selettori Modalità e Approvazione sono centrati sul Web e nel pannello VS Code. Il logo è centrato nella barra del sito. [Guida e schermate](docs/PROFILI-TEAM.md#consultare-una-tabella-nel-pannello-di-vs-code) · [Misure e collaudo](release/evidence/table-controls-2026-12-07/validation.json). Il backup privato `table-controls-*` conserva il drop-in e il VSIX precedenti per il ripristino.
 
 **Aggiornamento precedente del 7 dicembre 2026 alle 23:41 Europe/Rome.**
