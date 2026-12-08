@@ -5327,6 +5327,8 @@ button.activity-compact-model:hover { color:var(--text); }
 .control-home h2 { font-size: clamp(17px, 3vw, 24px); line-height: 1.35; }
 .control-home h2:focus { outline: none; }
 .control-home-project-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.control-home-project-heading { flex-wrap: wrap; }
+.control-home-project-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .control-home-project-name { margin: 0; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .control-home-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .control-home-actions > .button { min-width: 0; min-height: var(--room-control); margin: 0; justify-content: center; padding-inline: 8px; white-space: normal; text-align: center; }

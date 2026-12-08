@@ -143,6 +143,36 @@ test('Home renames only the chosen project and honors project ownership across r
   assert.equal(f.app.store.require<Project>('project', shared.id).name, shared.name);
 });
 
+test('Home confirms project deletion by name and keeps an active project available after a declined request', async t => {
+  const f = await realUi(t);
+  const created = await f.dom.window.fetch('/api/projects', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({name:'Test Cooper'}) });
+  const project = await created.json() as Project;
+  await f.client.refresh();
+  f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
+  const select = () => f.root.querySelector<HTMLButtonElement>(`[data-start-project="${project.id}"]`);
+  const remove = () => f.root.querySelector<HTMLButtonElement>(`[data-delete-project="${project.id}"]`)!;
+  const dialog = () => f.root.querySelector<HTMLDialogElement>('.project-delete-dialog[open]')!;
+  remove().click();
+  assert.equal(dialog().getAttribute('aria-label'),'Eliminare il progetto “Test Cooper”?');
+  assert.equal(f.dom.window.document.activeElement, f.button('Annulla', dialog()));
+  f.button('Annulla', dialog()).click();
+  assert.equal(f.requests.filter(item=>item.method==='DELETE').length,0);
+  f.root.querySelector<HTMLButtonElement>('#language-switch')!.click();
+  select()!.click();
+  const receipt = {id:'file-busy',ownerId:f.identity.user.id,projectId:project.id,status:'uncertain'};
+  f.app.store.put('file-operation',receipt);
+  remove().click();
+  assert.equal(dialog().getAttribute('aria-label'),'Delete project “Test Cooper”?');
+  f.button('Delete project',dialog()).click();
+  await eventually(()=>!!dialog()?.querySelector('[role="alert"]')?.textContent,'Busy project error missing');
+  assert.ok(f.app.store.get('project',project.id));
+  f.app.store.put('file-operation',{...receipt,status:'reconciled'});
+  f.button('Delete project',dialog()).click();
+  await eventually(()=>!dialog() && !!f.root.querySelector('#home-new-project') && !select(),'Home did not reflect removal');
+  assert.deepEqual(f.requests.filter(item=>item.method==='DELETE').map(item=>item.status),[409,200]);
+  await f.client.refresh(); assert.equal(select(),null);
+});
+
 test('web reale: preset GemRouter crea provider/account e scopre modelli tramite un vero upstream HTTP', async t => {
   let authorization: string | undefined;
   const upstream = createServer((req, res) => { authorization = req.headers.authorization; assert.equal(req.url, '/v1/models'); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ data: [{ id: 'gemini-fixture', name: 'Gemini fixture', capabilities: ['chat', 'tools'] }] })); });

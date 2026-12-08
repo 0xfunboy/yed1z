@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, stat, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { request } from 'node:http';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
@@ -16,19 +17,21 @@ async function fixture(t: test.TestContext) {
     await symlink(workspaceRoot,path.join(root,'alias'));
     const local: ExecutionTarget = {id:'local',nodeId:'one',kind:'local',workspaceRoot,commands:[]};
     const alias: ExecutionTarget = {...local,id:'local-alias',nodeId:'two',workspaceRoot:path.join(root,'alias')};
-    const app = new Application({directory:path.join(root,'state'),staticDir:root,config:{
+    const newApp = () => new Application({directory:path.join(root,'state'),staticDir:root,config:{
         ...defaultConfig(),port:0,publicDashboard:false,targets:[local,alias],providers:[],nodes:[],resourceGroups:[],
     }});
+    let app = newApp();
     t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});
     const owner=app.store.createUser('Funboy','operator'), collaborator=app.store.createUser('Cooper','operator'),
         admin=app.store.createUser('Admin','admin'), stranger=app.store.createUser('Sara','operator');
-    const base='http://127.0.0.1:'+await app.listen();
+    let base='http://127.0.0.1:'+await app.listen();
+    const restart = async () => { await app.close(); app = newApp(); base='http://127.0.0.1:'+await app.listen(); };
     async function api<T>(token:string,url:string,method='GET',input?:unknown) {
         const res=await fetch(base+url,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:input?JSON.stringify(input):undefined});
         return {status:res.status,data:await res.json() as T};
     }
     const create=(token:string,input:object)=>api<Project>(token,'/api/projects','POST',{name:'Shared name',targetId:local.id,...input});
-    return {workspaceRoot,app,owner,collaborator,stranger,admin,api,create};
+    return {workspaceRoot,get app() { return app; },owner,collaborator,stranger,admin,api,create,restart};
 }
 
 test('operator workspaces group only visible projects; creating, sharing and revoking preserve directory ownership',async t=>{
@@ -59,6 +62,81 @@ test('operator workspaces group only visible projects; creating, sharing and rev
     const revoked=(await f.api<Bootstrap>(f.collaborator.token,'/api/bootstrap')).data;
     assert.ok(!revoked.workspaces!.some(a=>a.id===shared.id));
     assert.ok(!revoked.approvals.some(a=>a.id==='old-check'));
+});
+
+test('project removal respects owners and journals, erases scoped data, and preserves shared files across restart', async t => {
+    const f = await fixture(t);
+    const project = (await f.create(f.owner.token, { memberIds:[f.collaborator.user.id] })).data;
+    const other = (await f.create(f.collaborator.token, {})).data;
+    const url = '/api/projects/' + project.id;
+    const remove = (token: string) => f.api<{ code?:string }>(token, url, 'DELETE');
+    const st = f.app.store;
+    const scope = { projectId:project.id, ownerId:f.collaborator.user.id };
+    const file = path.join(f.workspaceRoot, project.workspace!, 'keep.txt');
+    await writeFile(file, 'original checkout');
+    const shared = f.app.knowledge.addArtifact(f.collaborator.user, project.id, 'copy.txt', 'shared bytes');
+    const retained = f.app.knowledge.addArtifact(f.collaborator.user, other.id, 'keep.txt', 'shared bytes');
+    const unique = f.app.knowledge.addArtifact(f.owner.user, project.id, 'private.txt', 'private bytes');
+    const memory = f.app.knowledge.addMemory(f.owner.user, project.id, {kind:'decision',title:'Private',content:'Project decision'});
+    const viewer = st.createUser('Viewer', 'viewer');
+    assert.equal((await remove(viewer.token)).status,403);
+    assert.equal((await remove(f.stranger.token)).status,404);
+    assert.equal((await remove(f.collaborator.token)).status,403);
+    const run = { id:'completed-run', ...scope, status:'running', tasks:[] };
+    st.put('run',run);
+    assert.equal((await remove(f.owner.token)).data.code,'ACTIVE_RUN');
+    st.put('run',{ ...run, status:'failed', operations:[{ id:'uncertain-command',state:'uncertain' }] });
+    assert.equal((await remove(f.admin.token)).data.code,'WORKSPACE_BUSY');
+    assert.equal(st.require<{operations:{state:string}[]}>('run',run.id).operations[0]!.state,'uncertain');
+    st.put('run',{ ...run, status:'failed', operations:[] });
+    st.put('file-operation',{ id:'file-journal', ...scope, status:'running' });
+    assert.equal((await remove(f.owner.token)).data.code,'WORKSPACE_BUSY');
+    st.put('file-operation',{ id:'file-journal', ...scope, status:'succeeded' });
+    st.put('lifecycle-operation',{id:'node-journal',ownerId:scope.ownerId,runId:run.id,state:'uncertain'});
+    assert.equal((await remove(f.admin.token)).data.code,'LIFECYCLE_UNCERTAIN');
+    st.put('lifecycle-operation',{id:'node-journal',ownerId:scope.ownerId,runId:run.id,state:'completed'});
+    for (const kind of ['conversation','context-manifest','ui-draft','approval','evidence','journey-note','git-selection']) {
+        st.put(kind,{id:'example-'+kind,...scope,conversationId:'example-conversation'});
+    }
+    st.emit({...scope,type:'state.changed',text:'private event'});
+    // Start sending an attachment while the project exists. Its final byte
+    // arrives after the deletion has committed.
+    const address = f.app.server.address();
+    assert.ok(address && typeof address !== 'string');
+    const received = new Promise<void>(resolve => f.app.server.once('request', () => resolve()));
+    const upload = request({hostname:'127.0.0.1',port:address.port,path:'/api/artifacts',method:'POST',
+        headers:{authorization:'Bearer '+f.owner.token,'content-type':'application/json'}});
+    const uploadStatus = new Promise<number|undefined>((resolve,reject) => {
+        upload.on('response',response=>{response.resume();resolve(response.statusCode);});
+        upload.on('error',reject);
+    });
+    const content = JSON.stringify({projectId:project.id,name:'late.txt',content:'Delayed document'});
+    upload.write(content.slice(0,-1));
+    await received;
+    assert.equal((await remove(f.owner.token)).status,200);
+    upload.end('}');
+    assert.equal(await uploadStatus,404);
+    assert.equal((await remove(f.owner.token)).status,200);
+    assert.equal(st.db.prepare('SELECT id FROM entities WHERE project=?').get(project.id),undefined);
+    assert.equal(st.db.prepare('SELECT id FROM memory_versions WHERE id=?').get(memory.id),undefined);
+    assert.equal(st.db.prepare('SELECT 1 FROM chunks_fts WHERE document=?').get(unique.id),undefined);
+    assert(!st.replay(scope.ownerId).some(e=>e.projectId===project.id));
+    assert.equal(st.require<{state:string}>('lifecycle-operation','node-journal').state,'completed');
+    await assert.rejects(stat(path.join(f.app.knowledge.blobDir, unique.sha256)),{code:'ENOENT'});
+    assert.equal(shared.sha256,retained.sha256);
+    assert.equal(await readFile(file,'utf8'),'original checkout');
+    assert.equal((await f.api(f.owner.token, '/api/artifacts/'+unique.id)).status,404);
+    assert.equal((await f.api(f.collaborator.token, '/api/artifacts/'+retained.id)).status,200);
+    assert.throws(()=>st.put('project',project),{code:'PROJECT_DELETED'});
+    assert.throws(()=>st.put('conversation',{id:'late',...scope}),{code:'PROJECT_DELETED'});
+    assert.throws(()=>st.emit({...scope,type:'state.changed'}),{code:'PROJECT_DELETED'});
+    assert.equal((await remove(f.stranger.token)).status,404);
+    assert.equal((await f.api(f.admin.token, '/api/projects/'+other.id, 'DELETE')).status,200);
+    await f.restart();
+    assert.deepEqual((await f.api<Bootstrap>(f.owner.token, '/api/bootstrap')).data.projects,[]);
+    assert.equal((await f.api(f.owner.token, url+'/journey')).status,404);
+    assert.throws(()=>f.app.store.put('project',project),{code:'PROJECT_DELETED'});
+    assert.equal((await remove(f.admin.token)).status,200);
 });
 
 test('a project can be renamed during a run while its execution configuration stays locked', async t => {

@@ -66,7 +66,7 @@ async function main(): Promise<void> {
                 process.stdout.write(`Amministratore già presente: ${owner.name}. Chiave e dati preservati.\n`);
             const catalog = new Catalog(store, config, new Scheduler(config.resourceGroups));
             catalog.seed(owner);
-            if (!store.all<Project>('project').length) {
+            if (!store.all<Project>('project').length && !store.db.prepare('SELECT 1 FROM project_deletions LIMIT 1').get()) {
                 const p: Project = { id: id('prj'), ownerId: owner.id, memberIds: [], name: 'Il mio progetto', description: 'Definisci obiettivo, criteri di verifica e destinazione del rilascio.', routes: catalog.initialProjectRoutes(owner), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
                 const target = config.targets.find(t => t.kind === 'local' && existsSync(t.workspaceRoot));
                 if (target) p.targetId = target.id;

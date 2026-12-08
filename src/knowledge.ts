@@ -42,6 +42,20 @@ export class Knowledge {
             vector TEXT NOT NULL,
             PRIMARY KEY (chunk,encoder)
         )`);
+        this.collectDeletedProjectBlobs();
+    }
+    /** A crash between SQL commit and unlink is retried at coordinator startup. */
+    collectDeletedProjectBlobs(): void {
+        const queue = this.store.db.prepare('SELECT digest FROM deleted_project_blobs').all();
+        const referenced = this.store.db.prepare("SELECT 1 FROM entities WHERE kind='artifact' AND json_extract(data,'$.sha256')=? LIMIT 1");
+        const done = this.store.db.prepare('DELETE FROM deleted_project_blobs WHERE digest=?');
+        for (const { digest } of queue) {
+            if (typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest) && !referenced.get(digest)) {
+                try { rmSync(path.join(this.blobDir, digest), { force: true }); }
+                catch { continue; } // Retain the job for the next cleanup.
+            }
+            done.run(digest!);
+        }
     }
     visibleMemories(user: User, projects: ReadonlySet<string>): Memory[] {
         for (const projectId of projects) this.store.projectFor(user, projectId);

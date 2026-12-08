@@ -283,7 +283,7 @@ export class ControlRoom {
     this.boot.hidden = false;
   }
 
-  private errorMessage(error: unknown): string { return error instanceof Error ? error.message : this.t('Operazione non riuscita.'); }
+  private errorMessage(error: unknown): string { return error instanceof Error ? this.t(error.message) : this.t('Operazione non riuscita.'); }
   private value(input: unknown, suffix = '', digits = 1): string { return typeof input === 'number' && Number.isFinite(input) ? `${this.formatNumber(input, digits)}${suffix}` : '—'; }
   private formatNumber(input: number, digits = 0): string { return input.toLocaleString(this.document.documentElement.lang, { maximumFractionDigits: digits }); }
   private bytes(input?: number): string { if (input === undefined || !Number.isFinite(input)) return '—'; if (input < 1024) return `${input} B`; if (input < 1024 ** 2) return `${this.formatNumber(input / 1024, 1)} KB`; if (input < 1024 ** 3) return `${this.formatNumber(input / 1024 ** 2, 1)} MB`; return `${this.formatNumber(input / 1024 ** 3, 1)} GB`; }
@@ -873,6 +873,12 @@ export class ControlRoom {
           return;
         }
         const allowedProjects = new Set(data.projects.map(project => project.id)), allowedConversations = incomingIds;
+        const departed = this.data?.projects.filter(project => !allowedProjects.has(project.id)) ?? [];
+        const lostSelection = departed.some(project => project.id === this.projectId);
+        for (const project of departed) {
+          this.projectSelections.delete(project.id);
+          this.forgetDraft(project.id + '/new');
+        }
         for (const [id, run] of this.historicRuns) if (!allowedProjects.has(run.projectId) || !allowedConversations.has(run.conversationId)) this.historicRuns.delete(id);
         for (const [id, evidence] of this.historicEvidence) if (!allowedProjects.has(evidence.projectId)) this.historicEvidence.delete(id);
         data.runs = [...new Map([...this.historicRuns.values(), ...data.runs].map(run => [run.id, run])).values()];
@@ -892,6 +898,11 @@ export class ControlRoom {
           for (const page of this.conversationPages.values()) page.items = page.items.filter(chat => incomingIds.has(chat.id));
         }
         this.data = data;
+        if (lostSelection) {
+          for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
+          this.searchQuery = ''; this.searchResults = undefined;
+          this.homePhase = 'project'; this.openHome();
+        }
         if (previousRuns || data.pendingDeliveries) this.updateDeliveryNotices(previousRuns ?? [], data.runs);
         if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
         if (wasGuest && data.user.id !== 'guest') { this.view = 'control'; this.q<HTMLSelectElement>('#mode-select').value = ['admin', 'operator'].includes(data.user.role) ? 'auto' : 'chat'; }
@@ -922,8 +933,8 @@ export class ControlRoom {
         for(const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-team-project][open]')) {
           if(!data.projects.some(item=>item.id===dialog.dataset.teamProject))dialog.close();
         }
-        for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-renaming-project][open]')) {
-          if (!this.canManageProject(data.projects.find(project => project.id === dialog.dataset.renamingProject))) dialog.close();
+        for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-renaming-project][open], dialog[data-deleting-project][open]')) {
+          if (!this.canManageProject(data.projects.find(project => project.id === (dialog.dataset.renamingProject ?? dialog.dataset.deletingProject)))) dialog.close();
         }
         if (!data.projects.some(item => item.id === this.projectId)) {
           if (this.choosingHome) this.homePhase = 'project';
@@ -1687,12 +1698,15 @@ export class ControlRoom {
   private forgetConversation(conversation: Conversation): void {
     this.messageHistory.forget(conversation.id);
     for (const page of this.conversationPages.values()) page.items = page.items.filter(item => item.id !== conversation.id);
-    const key = conversation.projectId + '/' + conversation.id;
+    this.forgetDraft(conversation.projectId + '/' + conversation.id);
+    if (this.deliveryState?.conversationId === conversation.id) this.deliveryState = undefined;
+  }
+
+  private forgetDraft(key: string): void {
     this.routingOverrides.delete(key);
     this.drafts.delete(key);
     if (this.draftTimerKey === key) { clearTimeout(this.draftTimer); this.draftTimer = undefined; this.draftTimerKey = undefined; }
     this.draftConflicts.delete(key); this.draftSync?.forget(key);
-    if (this.deliveryState?.conversationId === conversation.id) this.deliveryState = undefined;
   }
 
   private restoreAfterRemoval(deletedId: string): void {
@@ -2543,7 +2557,11 @@ export class ControlRoom {
     if (project) {
       const heading = this.el('div', 'control-home-project-heading');
       heading.append(this.el('p', 'control-home-project-name', project.name));
-      if (this.canManageProject(project)) heading.append(this.renameProjectButton(project, true));
+      if (this.canManageProject(project)) {
+        const controls = this.el('div', 'control-home-project-controls');
+        controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
+        heading.append(controls);
+      }
       inner.append(heading);
     }
     const actions = this.el('div', 'control-home-actions');
@@ -2580,7 +2598,7 @@ export class ControlRoom {
           if (entry.id === this.editorLookup?.projectId) copy.append(this.el('small', '', this.t('Cartella aperta nell’editor')));
           open.append(copy, this.icon('chevron'));
           item.append(open);
-          if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false));
+          if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
           list.append(item);
         }
         inner.append(list);
@@ -2622,6 +2640,40 @@ export class ControlRoom {
     button.id = 'rename-project-' + project.id;
     button.dataset.renameProject = project.id;
     return button;
+  }
+
+  private deleteProjectButton(project: Project, showLabel: boolean): HTMLButtonElement {
+    const title = this.t`Elimina il progetto “${project.name}”`;
+    const button = this.button(showLabel ? this.t('Elimina progetto') : '', () => this.confirmProjectDeletion(project.id), {
+      className: showLabel ? 'button subtle' : 'icon-button', icon: 'trash', title
+    });
+    button.id = 'delete-project-' + project.id;
+    button.dataset.deleteProject = project.id;
+    return button;
+  }
+
+  private confirmProjectDeletion(projectId: string): void {
+    const project = this.data?.projects.find(entry => entry.id === projectId);
+    if (!project || !this.canManageProject(project)) return;
+    const epoch = this.identityEpoch;
+    const { dialog, body } = this.modal(this.t`Eliminare il progetto “${project.name}”?`,
+      this.t('Tutti i membri perderanno chat, missioni, allegati e conoscenze di questo progetto. I file nella cartella di lavoro e il repository Git rimarranno sul server.'),
+      'project-delete-dialog');
+    dialog.dataset.deletingProject = projectId;
+    const error = this.el('p', 'form-error'); error.hidden = true;
+    const actions = this.el('div', 'dialog-actions');
+    const cancel = this.button(this.t('Annulla'), () => dialog.close(), { className: 'button subtle' });
+    const confirm = this.button(this.t('Elimina progetto'), () => this.formAction(confirm, error, async () => {
+      await this.api.request('DELETE', '/api/projects/' + encodeURIComponent(projectId));
+      if (this.disposed || epoch !== this.identityEpoch) return;
+      if (dialog.open) dialog.close();
+      this.projectSelections.delete(projectId);
+      this.openHome();
+      await this.refreshThreads();
+      if (epoch === this.identityEpoch) this.toast(this.t('Progetto eliminato.'));
+    }), { className: 'button danger', icon: 'trash' });
+    confirm.dataset.confirmProjectDeletion = projectId;
+    actions.append(cancel, confirm); body.append(error, actions); cancel.focus();
   }
 
   private renameProject(projectId: string): void {

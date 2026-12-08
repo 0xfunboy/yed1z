@@ -1,4 +1,4 @@
-import { DatabaseSync, backup } from 'node:sqlite';
+import { DatabaseSync, backup, type StatementSync } from 'node:sqlite';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
@@ -19,6 +19,7 @@ interface TaskProgress extends Entity {
 }
 export class Store {
     db: DatabaseSync;
+    private readonly deletedProject: StatementSync;
     directory: string;
     events = new EventEmitter();
     key: Buffer;
@@ -67,6 +68,8 @@ export class Store {
       CREATE INDEX IF NOT EXISTS entities_conversation ON entities(kind,owner,json_extract(data,'$.conversationId'));
       CREATE INDEX IF NOT EXISTS entities_run_projection ON entities(kind,json_extract(data,'$.runId'));
       CREATE INDEX IF NOT EXISTS entities_history_owned ON entities(kind,owner,COALESCE(json_extract(data,'$.createdAt'),updated),id);
+      CREATE TABLE IF NOT EXISTS project_deletions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,actor TEXT NOT NULL,deleted_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS deleted_project_blobs(digest TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS auth(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,expires INTEGER);
       CREATE TABLE IF NOT EXISTS secrets(id TEXT PRIMARY KEY,encrypted TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT NOT NULL,project TEXT,run TEXT,data TEXT NOT NULL,created TEXT NOT NULL);
@@ -82,9 +85,14 @@ export class Store {
       CREATE INDEX IF NOT EXISTS chunks_document ON chunks(document);
       CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(id UNINDEXED,document UNINDEXED,content,tokenize='unicode61');
       PRAGMA user_version=1;`);
+        this.deletedProject = this.db.prepare('SELECT 1 FROM project_deletions WHERE id=?');
         this.events.setMaxListeners(300);
     }
+    private checkProjectScope(scope?: string): void {
+        if (scope) assert(!this.deletedProject.get(scope), 410, 'PROJECT_DELETED', 'Questo progetto è stato eliminato.');
+    }
     put<T extends Entity>(kind: string, value: T): T {
+        this.checkProjectScope(kind === 'project' ? value.id : value.projectId);
         this.db.prepare('INSERT INTO entities VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,owner=excluded.owner,project=excluded.project,data=excluded.data,updated=excluded.updated').run(value.id, kind, value.ownerId ?? null, value.projectId ?? null, JSON.stringify(value), now());
         if (kind === 'run') this.db.prepare("DELETE FROM entities WHERE kind='task-progress' AND json_extract(data,'$.runId')=?").run(value.id);
         return structuredClone(value);
@@ -168,7 +176,14 @@ export class Store {
     removeSecret(key: string): void { this.db.prepare('DELETE FROM secrets WHERE id=?').run(key); }
     secret(key: string): string | undefined { const row = this.db.prepare('SELECT encrypted FROM secrets WHERE id=?').get(key); if (!row)
         return; const data = Buffer.from(String(row.encrypted), 'base64'); const decipher = createDecipheriv('aes-256-gcm', this.key, data.subarray(0, 12)); decipher.setAuthTag(data.subarray(12, 28)); return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'); }
-    emit(event: Omit<RunEvent, 'id' | 'createdAt'>): RunEvent { const createdAt = now(); const value = { ...event, createdAt }; const result = this.db.prepare('INSERT INTO events(owner,project,run,data,created) VALUES (?,?,?,?,?)').run(event.ownerId, event.projectId ?? null, event.runId ?? null, JSON.stringify(value), createdAt); const out = { ...value, id: Number(result.lastInsertRowid) }; this.events.emit('event', out); return out; }
+    emit(event: Omit<RunEvent, 'id' | 'createdAt'>): RunEvent {
+        this.checkProjectScope(event.projectId);
+        const createdAt = now();
+        const value = { ...event, createdAt };
+        const result = this.db.prepare('INSERT INTO events(owner,project,run,data,created) VALUES (?,?,?,?,?)').run(event.ownerId, event.projectId ?? null, event.runId ?? null, JSON.stringify(value), createdAt);
+        const out = { ...value, id: Number(result.lastInsertRowid) };
+        this.events.emit('event', out); return out;
+    }
     replay(owner: string, after = 0, limit = 500, includeGranted = false): RunEvent[] {
         const granted = includeGranted ? ` OR EXISTS (SELECT 1 FROM entities ra, json_each(ra.data,'$.grants') g
             WHERE ra.kind='run-access' AND json_extract(ra.data,'$.runId')=events.run

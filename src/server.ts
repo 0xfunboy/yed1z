@@ -18,6 +18,7 @@ import { lifecycleJournal,lifecycleResources,reconcileLifecycleOperation,stopLif
 import { personalConversationModel,personalProjectModels,validateModelSelection } from './model-accounts.ts';
 import { Orchestrator,type Completion } from './orchestrator.ts';
 import { developerCandidates,editProjectDevelopers,notifyProjectMembers,projectDevelopers,replaceProjectMembers } from './project-developers.ts';
+import { deleteProject } from './project-deletion.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
 import { addJourneyNote,continueJourney,journeyDetail,journeyNotes,listJourney,removeJourneyNote,shareJourney } from './project-journey.ts';
 import { assertDisjointWorkspace,assertWorkspaceRebindable,bindProjectWorkspace,describeWorkspace,visibleWorkspaces } from './project-workspaces.ts';
@@ -364,7 +365,7 @@ export class Application {
                 await this.knowledge.reindex(user,project,routeId,this.catalog.embedder(user,routeId),signal);
             }
         })().catch(()=>{
-            if(!this.shutdown.signal.aborted) this.store.emit({ownerId:user.id,projectId,type:'knowledge.index_deferred',text:'Indicizzazione semantica da riprovare. Ricerca testuale disponibile.'});
+            if(!this.shutdown.signal.aborted && this.store.get('project',projectId)) this.store.emit({ownerId:user.id,projectId,type:'knowledge.index_deferred',text:'Indicizzazione semantica da riprovare. Ricerca testuale disponibile.'});
         }).finally(()=>this.indexing.delete(key));
     }
 
@@ -694,6 +695,15 @@ export class Application {
             return;
         }
 
+        if (segments[1] === 'projects' && segments.length === 3 && method === 'DELETE') {
+            await this.serializeWorkspaceEdit(async () => {
+                const executing = Array.from(this.orchestrator.active.values()).some(activity => activity.run.projectId === key);
+                deleteProject(this.store, user.id, key, executing);
+                this.knowledge.collectDeletedProjectBlobs();
+            });
+            json(res, 200, { ok: true });
+            return;
+        }
         if (segments[1] === 'projects' && segments.length === 3 && method === 'PATCH') {
             const b = await body(req);
             const actor = this.store.require<User>('user', user.id);

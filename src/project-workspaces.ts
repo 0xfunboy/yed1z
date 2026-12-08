@@ -112,7 +112,7 @@ export function assertWorkspaceRebindable(store: Store, projectId: string): void
         OR (kind='run' AND EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
             WHERE json_extract(op.value,'$.state') IN ('running','dispatched','awaiting_approval','uncertain')))
     ) LIMIT 1`).get(projectId);
-    assert(!pending,409,'WORKSPACE_BUSY','Concludi o riconcilia le operazioni sul workspace attuale prima di cambiarlo.');
+    assert(!pending,409,'WORKSPACE_BUSY','Concludi o riconcilia le operazioni aperte sul workspace del progetto.');
 }
 
 export async function assertDisjointWorkspace(store: Store, config: Config, project: Project): Promise<void> {
