@@ -527,5 +527,23 @@
     "databaseId": 48059661332,
     "headSha": "11375079e978c2c45bcd634ff17600dedd2da7ce",
     "url": "https://github.com/0xfunboy/yed1z/actions/runs/48059661332"
+  },
+  "illustratedManual": {
+    "chromium": true,
+    "capturedScreens": [
+      "models",
+      "connections",
+      "workspace",
+      "agents",
+      "journey"
+    ],
+    "checks": [
+      "image decoding",
+      "zoom",
+      "search",
+      "empty results",
+      "API reference",
+      "narrow layout"
+    ]
   }
 }

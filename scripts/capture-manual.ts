@@ -83,7 +83,7 @@ try {
   await view('agents');await page.locator('.agent-roster').waitFor();
   await capture('agents','#page-view',570);
   await view('journey');await page.locator('.journey-run-heading').waitFor();
-  await capture('journey','.journey-main',525);
+  await capture('journey',':is(.journey-main, .journey-inspector):has(.journey-run-heading)',525);
   if (process.env.YED1Z_GUIDE_CHECK === '1') {
     await view('manual');
     const manual = page.locator('.product-manual');
