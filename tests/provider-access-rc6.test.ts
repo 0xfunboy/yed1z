@@ -12,6 +12,8 @@ import { effectiveAccessPolicy } from '../src/provider-access.ts';
 import type { Account, ModelRoute, Provider } from '../src/contracts.ts';
 import { VERSION } from '../src/version.ts';
 import { claudeSubscriptionIdentity } from '../src/adapters/claude-cli.ts';
+import { antigravityUsageResult } from '../src/adapters/antigravity-usage.ts';
+import { ANTIGRAVITY_VERIFICATION_DETAIL } from '../src/shared/provider-status.ts';
 
 async function upstream(t:test.TestContext, handler:RequestListener) {
     const server=createServer(handler);
@@ -35,6 +37,39 @@ async function fixture(t:test.TestContext, providers:SeedProvider[]) {
 }
 const seed=(baseUrl:string):SeedProvider=>({id:'http',label:'Fixture HTTP',kind:'openai-compatible',baseUrl,enabled:true,nodeIds:[],resourceGroupIds:[],models:[{model:'m',label:'M'}]});
 const denied=(code:string)=>(error:unknown)=>(error as {code?:string})?.code===code;
+
+test('Antigravity usage accepts only a dedicated official Google verification action', () => {
+    const challenge = 'https://accounts.google.com/v3/signin/continue?continue=https%3A%2F%2Fdevelopers.google.com%2Ffixture&authuser=0';
+    const failure = 'Eligibility check failed. Verify your account to continue.\n';
+    assert.deepEqual(antigravityUsageResult(false, '', failure + challenge), {
+        state:'verification-required', accountVerificationUri:challenge
+    });
+    for (const invalid of [challenge.replace('developers.google.com','example.test'), challenge + '&code=not-a-challenge', challenge + '#fragment',
+        challenge.replace('/v3/signin/continue','/o/oauth2/auth'), challenge.replace('accounts.google.com','accounts.google.com.example.test')]) {
+        assert.deepEqual(antigravityUsageResult(false, '', failure + invalid), {state:'verification-required'});
+    }
+    assert.deepEqual(antigravityUsageResult(false, '', 'Please sign in: ' + challenge), {state:'unknown'});
+    assert.deepEqual(antigravityUsageResult(true, '{"quotas":[{"fixture":true}]}', ''), {state:'quota-observed'});
+    assert.deepEqual(antigravityUsageResult(true, '{}', ''), {state:'unknown'});
+});
+
+test('Antigravity account verification is owner-only and a failed probe keeps the chat warning', async t => {
+    const f = await fixture(t, [{id:'agy',label:'ACP',kind:'antigravity',command:'/unavailable/agy',enabled:true,nodeIds:[],resourceGroupIds:[],
+        models:[{model:'hydrogen',label:'Hydrogen'}]}]);
+    const original = f.app.store.all<ModelRoute>('model')[0];
+    const route = f.app.store.put<ModelRoute>('model', {...original,enabled:true,discoveryStatus:'present'});
+    const health = new ConnectionHealth(f.app.catalog);
+    const endpoint = `/api/accounts/${route.accountId}/verification`;
+    const read = (token: string) => fetch(f.url + endpoint, {method:'POST',headers:{Authorization:'Bearer '+token}});
+    assert.equal((await read(f.peer.token)).status,404);
+    const unknown = await read(f.owner.token);
+    assert.equal(unknown.headers.get('cache-control'),'no-store');
+    assert.deepEqual(await unknown.json(),{chatAccess:'unknown'});
+    health.record(route,{chat:{state:'failed',detail:ANTIGRAVITY_VERIFICATION_DETAIL,source:'runtime'}},f.owner.user.id);
+    assert.deepEqual(await (await read(f.owner.token)).json(),{chatAccess:'verification-required'});
+    assert.equal(health.route(route).checks.chat.state,'failed');
+    assert.equal(f.app.store.all('run').length,0);
+});
 
 test('owner changes model to personal Claude Code and back in the same private conversation', async t => {
     let turns = 0;

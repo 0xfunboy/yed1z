@@ -2,16 +2,17 @@ import { routeTopology, sameNodeIds } from './model-identity.ts';
 import { access, constants } from 'node:fs/promises';
 import path from 'node:path';
 import type { Account, ModelRoute, Project, Provider, Run, User } from './contracts.ts';
-import type { ConnectionDetection, ConnectionInput, ConnectionOptions, ConnectionPreset, ConnectionPresetId, ConnectionResult, NativeLoginSnapshot, PublicConnectionProvider } from './connection-types.ts';
+import type { AntigravityVerification, ConnectionDetection, ConnectionInput, ConnectionOptions, ConnectionPreset, ConnectionPresetId, ConnectionResult, NativeLoginSnapshot, PublicConnectionProvider } from './connection-types.ts';
 import { Catalog } from './catalog.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import { discoverModels } from './adapters/index.ts';
-import { nativeAccountBusy } from './adapters/native.ts';
+import { inspectAntigravityUsage, nativeAccountBusy } from './adapters/native.ts';
 import { localInferenceSource } from './inference-sources.ts';
 import type { LifecycleOperation } from './lifecycle-journal.ts';
 import { isClaudeConsoleKey } from './adapters/claude-cli.ts';
 import { antigravityLoginCommand } from './adapters/antigravity-profile.ts';
 import { effectiveAccessPolicy, isAccessQuarantined } from './provider-access.ts';
+import { ANTIGRAVITY_VERIFICATION_DETAIL } from './shared/provider-status.ts';
 import { AppError, assert, endpoint, hash, id, now, object, safeError, str, textList } from './util.ts';
 
 const PRESETS: ConnectionPreset[] = [
@@ -205,6 +206,33 @@ export class Connections {
     assert(!this.catalog.store.own<Account>(user, 'account', accountId).removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
     return this.logins.get(accountId)?.snapshot ?? { accountId, status: 'idle' };
   }
+  async antigravityVerification(user: User, accountId: string, signal: AbortSignal): Promise<AntigravityVerification> {
+    assert(operator(user), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
+    const { account, provider } = this.managedAccount(user, accountId);
+    assert(account.ownerId === user.id && provider.enabled && this.catalog.canUseAccount(user, account), 404, 'NOT_FOUND', 'Account non disponibile.');
+    assert(provider.kind === 'antigravity' && account.nativeProfile === 'isolated', 409, 'ANTIGRAVITY_PROFILE', 'Serve un profilo Antigravity personale.');
+    if (isAccessQuarantined(account)) this.catalog.assertAccessAvailable(account);
+    const check = await inspectAntigravityUsage(this.catalog.connection(provider, account), AbortSignal.any([signal, AbortSignal.timeout(12000)]))
+      .catch(() => ({state: 'unknown' as const}));
+    signal.throwIfAborted();
+    const current = this.catalog.store.require<Account>('account', accountId);
+    assert(!current.removedAt && current.ownerId === user.id, 404, 'NOT_FOUND', 'Account non disponibile.');
+    const actor = this.catalog.store.require<User>('user', user.id);
+    assert(operator(actor), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
+    const health = new ConnectionHealth(this.catalog);
+    const routes = this.catalog.store.all<ModelRoute>('model').filter(route => route.accountId === accountId && route.enabled && !route.archived);
+    const observed = routes.map(route => ({route, chat: health.route(route).checks.chat}));
+    const wasBlocked = observed.some(({chat}) => chat.state === 'failed' && chat.detail === ANTIGRAVITY_VERIFICATION_DETAIL);
+    if (check.state === 'verification-required') {
+      for (const route of routes) health.record(route, {chat: {state: 'failed', detail: ANTIGRAVITY_VERIFICATION_DETAIL, source: 'runtime'}}, user.id);
+      return {chatAccess: 'verification-required', ...(check.accountVerificationUri && {accountVerificationUri: check.accountVerificationUri})};
+    }
+    if (check.state === 'quota-observed' && wasBlocked) {
+      for (const {route, chat} of observed) if (chat.state === 'failed' && chat.detail === ANTIGRAVITY_VERIFICATION_DETAIL)
+        health.record(route, {chat: {state: 'unknown', detail: 'Quota rilevata dalla CLI. La prima risposta confermerà l’accesso alla chat.', source: 'runtime'}}, user.id);
+    } else if (wasBlocked) return {chatAccess: 'verification-required'};
+    return {chatAccess: observed.some(({chat}) => chat.state === 'verified') ? 'available' : 'unknown'};
+  }
   startNativeLogin(user: User, accountId: string, signal: AbortSignal, onState: NativeLogin['onState']): NativeLoginSnapshot {
     this.nativeLogin(user, accountId);
     const account = this.catalog.store.require<Account>('account', accountId);
@@ -230,10 +258,13 @@ export class Connections {
       update({ accountId, operationId, status:'pending', verificationUri:event.verificationUri,
         ...(event.userCode ? { userCode:event.userCode } : {}), ...(event.respond ? { responseRequired:true } : {}) });
     }, authScope).then(async () => {
+      const antigravity = provider.kind === 'antigravity' && account.nativeProfile === 'isolated';
+      if (antigravity) update({accountId, operationId, status: 'starting', phase: 'checking-account'});
       const result = await this.catalog.discover(user, accountId, AbortSignal.any([scope, AbortSignal.timeout(30000)]));
       scope.throwIfAborted();
       assert(result.account.status === 'ready' || result.account.status === 'cooldown', 409, 'NATIVE_AUTH', 'Login completato, verifica di sessione e catalogo da ripetere.');
-      update({ accountId, operationId, status: 'complete', discovered: true, models: result.models, warnings: result.warnings });
+      const verification = antigravity ? await this.antigravityVerification(user, accountId, scope) : undefined;
+      update({ accountId, operationId, status: 'complete', discovered: true, models: result.models, warnings: result.warnings, ...verification });
     }).catch(error => {
       const cancelled = login.controller.signal.aborted;
       update({ accountId, operationId, status: cancelled ? 'cancelled' : 'error', message: cancelled ? 'Login annullato.' : safeError(error) });
@@ -249,7 +280,7 @@ export class Connections {
     assert(login?.active && state.status==='pending' && state.operationId===operationId && state.responseRequired && login.respond,409,'LOGIN_STATE','Richiesta di accesso scaduta o già conclusa.');
     login.respond(code);
     delete login.respond;
-    login.snapshot={accountId,operationId,status:'starting'};
+    login.snapshot={accountId,operationId,status:'starting',phase:'submitting-code'};
     login.onState(login.snapshot);
     return login.snapshot;
   }

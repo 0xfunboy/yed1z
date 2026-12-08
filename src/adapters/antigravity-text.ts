@@ -69,7 +69,7 @@ async function executable(command: string): Promise<string> {
   throw new Error('CLI Antigravity non disponibile sul coordinator.');
 }
 
-export async function withAntigravityText<T>(connection: AdapterConnection, signal: AbortSignal, run: (launch: { command: string; args: string[]; cwd: string }) => Promise<T>): Promise<T> {
+export async function withAntigravityText<T>(connection: AdapterConnection, signal: AbortSignal, run: (launch: { command: string; args: string[]; cwd: string }) => Promise<T>, action: 'chat' | 'usage' = 'chat'): Promise<T> {
   if (process.platform !== 'linux') throw new AntigravitySandboxUnavailable('platform');
   signal.throwIfAborted();
   const binary = await executable(connection.command ?? 'agy');
@@ -120,7 +120,7 @@ export async function withAntigravityText<T>(connection: AdapterConnection, sign
       ...subscriptionFlags,
       '--ro-bind', channels, '/channels', '--ro-bind', process.execPath, '/runtime/node', '--ro-bind', binary, '/runtime/agy',
       '--ro-bind', cwd, cwd, '--chdir', cwd, '--', '/runtime/node', '-e', relay, endpoints.join(','),
-      'acp', '--sandbox', '--disable-telemetry', '--include-default-customizations=false', '--gemini-dir', inside + '/.gemini', '--app-data-dir', 'antigravity-cli'];
+      ...(action === 'usage' ? ['usage', '--json'] : ['acp', '--sandbox', '--disable-telemetry', '--include-default-customizations=false', '--gemini-dir', inside + '/.gemini', '--app-data-dir', 'antigravity-cli'])];
     signal.throwIfAborted();
     return await run({ command: '/usr/bin/bwrap', args, cwd });
   } finally {

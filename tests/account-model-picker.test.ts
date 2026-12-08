@@ -49,19 +49,21 @@ test('Antigravity verification points to the official client and recovers the us
   assert.ok(api.calls.every(call=>!(call.method==='POST' && call.path.endsWith('/messages'))));
 });
 
-test('Antigravity verification signs the owner back into the failed profile without reopening the picker or resending', async t => {
-  const loginPath = '/api/accounts/personal/login';
-  class RetryApi extends AccountCatalogApi {
+test('Antigravity checks the failed profile and opens the official verification without starting OAuth or resending', async t => {
+  const verificationPath = '/api/accounts/personal/verification';
+  const googleVerification = 'https://accounts.google.com/v3/signin/continue?continue=https%3A%2F%2Fdevelopers.google.com%2Fprofile';
+  class VerificationApi extends AccountCatalogApi {
+    verification = googleVerification;
     override async request<T>(method: string, path: string, body?: any): Promise<T> {
-      if (path === loginPath) {
+      if (path === verificationPath) {
         this.calls.push({method,path,body});
-        return {accountId:'personal',status:method === 'GET' ? 'idle' : 'pending'} as T;
+        return {chatAccess:'verification-required',accountVerificationUri:this.verification} as T;
       }
       return super.request<T>(method,path,body);
     }
   }
   for (const ownerId of ['u1','u2']) await t.test(ownerId === 'u1' ? 'owner' : 'another account', async t => {
-    const api = new RetryApi();
+    const api = new VerificationApi();
     Object.assign(api.state.accounts.find(account => account.id === 'personal')!, {ownerId,nativeProfile:'isolated'});
     Object.assign(api.state.models.find(model => model.id === 'agy-0')!, {archived:false,enabled:true});
     const run = { ...runFixture('failed'), mode:'chat' as const, errorCode:'ANTIGRAVITY_VERIFICATION_REQUIRED' };
@@ -80,10 +82,20 @@ test('Antigravity verification signs the owner back into the failed profile with
     const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
     input.value = 'Bozza da conservare';
     input.dispatchEvent(new ui.dom.window.Event('input'));
-    ui.buttonText('Accedi di nuovo', notice).click();
+    ui.buttonText('Completa verifica Google', notice).click();
     await ui.flush();
-    assert.deepEqual(api.calls.filter(call => call.path.endsWith('/login')).map(call => [call.method,call.path]), [['GET',loginPath],['POST',loginPath]]);
-    api.emit({type:'account.login',data:{accountId:'personal',status:'complete'}});
+    assert.deepEqual(api.calls.filter(call => call.path === verificationPath).map(call => call.method), ['POST']);
+    assert.ok(!api.calls.some(call => call.path.endsWith('/login')));
+    const dialog = ui.root.querySelector<HTMLDialogElement>('.login-dialog[open]')!;
+    assert.match(dialog.textContent!, /Verifica Google richiesta/);
+    assert.equal(dialog.querySelector('a')?.href, googleVerification);
+    assert.equal(dialog.querySelector('a')?.rel, 'noopener noreferrer');
+    api.verification = 'https://accounts.google.com/v3/signin/continue?continue=https%3A%2F%2Fevil.invalid';
+    ui.buttonText('Ricontrolla accesso alla chat', dialog).click();
+    await ui.flush();
+    const retry = ui.root.querySelector<HTMLDialogElement>('.login-dialog[open]')!;
+    assert.equal(retry.querySelector('a')?.href, 'https://antigravity.google.com/');
+    ui.buttonText('Torna alla chat', retry).click();
     await ui.flush();
     assert.equal(ui.root.querySelector('dialog[open]'),null);
     assert.equal(ui.root.querySelector<HTMLTextAreaElement>('#message-input')!.value,'Bozza da conservare');
@@ -361,11 +373,16 @@ for (const native of [false,true]) test(`account catalogue ${native?'VS Code':'W
   ui.click('#model-picker'); assert.match(ui.root.querySelector('.model-policy-summary')!.textContent!,/Modello e account fissi/);
 });
 
-test('completed login opens the current catalogue without restoring archived models, and retry targets the same account', async t => {
+test('completed Antigravity login confirms OAuth separately, then opens the catalogue on request', async t => {
   const api=new AccountCatalogApi(),ui=await setup(t,api);
   ui.click('[data-view="connections"]');ui.buttonText('Modifica',connectionCard(ui.root)).click();
   ui.buttonText('Accedi di nuovo',ui.root.querySelector('.account-edit-dialog')!).click();await ui.flush();
   api.emit({type:'account.login',data:{accountId:'personal',status:'complete'}});await ui.flush();
+  const result = ui.root.querySelector<HTMLDialogElement>('.login-dialog[open]')!;
+  assert.match(result.textContent!,/Autorizzazione Google completata/);
+  assert.doesNotMatch(result.textContent!,/Accesso alla chat verificato/);
+  assert.equal(ui.root.querySelector('.model-choice-dialog[open]'),null);
+  ui.buttonText('Scegli modello',result).click();
   assert.ok(ui.root.querySelector('[data-activate-route-id="agy-0"]'));
   ui.buttonText('Aggiorna catalogo',ui.root.querySelector('.model-choice-dialog')!).click();await ui.flush();
   assert.equal(api.calls.filter(call=>call.method==='POST'&&call.path==='/api/accounts/personal/discover').length,1);

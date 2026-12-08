@@ -231,7 +231,18 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         return true;
     }
 
+    if (segments[1] === 'accounts' && segments[3] === 'verification' && segments.length === 4 && method === 'POST') {
+        res.setHeader('Cache-Control', 'no-store');
+        const disconnected = new AbortController();
+        res.once('close', () => disconnected.abort());
+        const result = await context.connections.antigravityVerification(user, key, AbortSignal.any([disconnected.signal, context.shutdown]));
+        context.changed(user);
+        json(res, 200, result);
+        return true;
+    }
+
     if (segments[1] === 'accounts' && segments[3] === 'login' && segments[4] === 'respond' && segments.length === 5 && method === 'POST') {
+        res.setHeader('Cache-Control', 'no-store');
         const input=await body(req);
         json(res,202,context.connections.respondNativeLogin(user,key,str(input.operationId,'Richiesta'),str(input.code,'Codice di autorizzazione',16384)));
         return true;
@@ -242,7 +253,9 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         if (method === 'GET') json(res, 200, context.connections.nativeLogin(user, key));
         else if (method === 'DELETE') json(res, 200, context.connections.cancelNativeLogin(user, key));
         else json(res, 202, context.connections.startNativeLogin(user, key, context.shutdown, state => {
-            context.store.events.emit('event', { id: 0, ownerId: user.id, type: 'account.login', createdAt: now(), data: { ...state } });
+            const data = { ...state };
+            if (data.status === 'complete') delete data.accountVerificationUri;
+            context.store.events.emit('event', { id: 0, ownerId: user.id, type: 'account.login', createdAt: now(), data });
             if (state.status === 'complete') context.changed(user);
         }));
         return true;

@@ -135,7 +135,10 @@ export class ControlRoom {
   private loginAccountId?: string;
   private loginTimer?: ReturnType<typeof setTimeout>;
   private loginFingerprint?: string;
-  private loginOptions?: { command?: string; docsUrl?: string; stayInChat?: boolean };
+  private currentLoginOperation?: string;
+  private finishedLoginOperation?: string;
+  private loginAttempt = 0;
+  private loginOptions?: { command?: string; docsUrl?: string; stayInChat?: boolean; verification?: boolean };
   private accountSearch = '';
   private readonly expandedAccountDetails = new Set<string>();
   private roleEdits = new Map<string, string>();
@@ -2236,7 +2239,7 @@ export class ControlRoom {
     const provider = this.provider(route?.providerId);
     const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : undefined);
     const run = this.data?.runs.find(item => item.id === message.runId);
-    const reauthenticate = reauthAccountId ? () => this.startAccountLogin(reauthAccountId, {stayInChat:true}) : undefined;
+    const verifyAccount = reauthAccountId ? () => this.checkAntigravityVerification(reauthAccountId, true) : undefined;
     const original = chat?.messages.find(m => m.role === 'user' && m.runId === message.runId);
     const recover = original && !this.readingSharedChat && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original, run) : undefined;
     const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite &&
@@ -2263,7 +2266,7 @@ export class ControlRoom {
       },
       readEvidence: id => this.api.request<Evidence>('GET', '/api/evidence/' + encodeURIComponent(id)),
       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
-      openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover, edit, reauthenticate,
+      openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover, edit, verifyAccount,
     });
   }
 
@@ -4579,11 +4582,16 @@ export class ControlRoom {
         const scope = managedTeam ? (this.english ? 'Shared with the team' : 'Condiviso con il team')
           : account.shared ? this.t('condiviso') : !owned || account.grantedUserIds?.length ? this.t('delegato') : this.t('personale');
         const row = this.el('section','connection-account');
-        const status = account.accessIssue?.kind === 'authentication' || native && account.status === 'unknown'
+        const readiness = this.data?.connectionHealth?.filter(value => value.accountId === account.id) ?? [];
+        const latestChat = readiness.flatMap(value => value.checks.chat.observedAt ? [value.checks.chat] : [])
+          .sort((a,b) => Date.parse(b.observedAt!) - Date.parse(a.observedAt!))[0];
+        const googleVerification = provider.kind === 'antigravity' && latestChat?.state === 'failed' && latestChat.detail === ANTIGRAVITY_VERIFICATION_DETAIL;
+        const status = googleVerification ? (this.english ? 'Google verification required' : 'Verifica Google richiesta')
+          : account.accessIssue?.kind === 'authentication' || native && account.status === 'unknown'
           ? (this.english ? 'Sign-in needed' : 'Accesso richiesto')
           : account.catalogProblem ? (this.english ? 'Catalogue unavailable' : 'Catalogo non raggiungibile') : undefined;
         const accountRow = this.el('div', 'account-row');
-        accountRow.append(this.el('strong', '', account.label), this.pill(account.catalogProblem ? 'unknown' : account.status,status));
+        accountRow.append(this.el('strong', '', account.label), this.pill(googleVerification ? 'error' : account.catalogProblem ? 'unknown' : account.status,status));
         row.append(accountRow);
         const models = this.data!.models.filter(item => item.accountId === account.id);
         const found = models.filter(model => model.discoveryStatus === 'present').length;
@@ -4618,16 +4626,15 @@ export class ControlRoom {
         const tags = this.el('div', 'model-tags');
         for (const model of models.filter(item => item.discoveryStatus !== 'missing')) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', title: this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') }));
         details.append(tags);
-        const readiness = this.data?.connectionHealth?.filter(value => value.accountId === account.id) ?? [];
-        const latestChat = readiness.flatMap(value => value.checks.chat.observedAt ? [value.checks.chat] : [])
-          .sort((a,b) => Date.parse(b.observedAt!) - Date.parse(a.observedAt!))[0];
-        if (provider.kind === 'antigravity' && latestChat?.state === 'failed' && latestChat.detail === ANTIGRAVITY_VERIFICATION_DETAIL) {
-          row.append(this.el('p','fine-print',this.english ? 'Google verification required for chat' : 'Google richiede una verifica per la chat'));
-        }
         if (readiness.length) details.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
         const accessNote = providerAccessNotice(this.document, provider, account, this.data!.includedUsageOnly); if (accessNote) details.append(accessNote);
         const actions = this.el('div', 'card-actions');
-        actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
+        if (googleVerification && owned && this.operator && this.canWrite && account.nativeProfile === 'isolated') {
+          actions.append(this.button(this.english ? 'Complete Google verification' : 'Completa verifica Google',
+            () => this.checkAntigravityVerification(account.id), {className:'button small primary',icon:'login'}));
+        } else {
+          actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
+        }
         if (owned && this.canWrite && ((!native && !provider.claudeSubscription) || this.operator)) {
           actions.append(this.button(this.t('Modifica'), () => this.editAccountDialog(provider, account), { className: 'button small subtle' }));
           if (native && (account.status === 'unknown' || account.accessIssue?.kind === 'authentication')) actions.append(this.button(this.t`Accedi a ${provider.kind === 'codex' ? 'Codex' : 'Antigravity'}`, () => this.startAccountLogin(account.id), { className: 'button small subtle' }));
@@ -6167,34 +6174,71 @@ export class ControlRoom {
   }
 
   private async startAccountLogin(accountId: string, options?: { command?: string; docsUrl?: string; stayInChat?: boolean }): Promise<void> {
-    const previous = this.accountLoginDialog; this.accountLoginDialog = undefined; previous?.close();
-    this.loginAccountId = accountId; this.loginOptions = options; this.loginFingerprint = undefined;
+    const attempt = this.beginAccountLogin(accountId, options);
+    const current = () => this.loginAttempt === attempt && this.loginAccountId === accountId;
     this.renderLoginSnapshot({ accountId, status: 'starting' });
     const loginPath = `/api/accounts/${encodeURIComponent(accountId)}/login`;
     try {
       const pending = await this.api.request<Record<string, unknown>>('GET', loginPath);
-      if (this.loginAccountId !== accountId) return;
+      if (!current()) return;
       if (pending.status === 'starting' || pending.status === 'pending') { this.renderLoginSnapshot(pending); return; }
       const login = await this.api.request<Record<string, unknown>>('POST', loginPath, {});
-      if (this.loginAccountId === accountId && typeof login.status === 'string') this.renderLoginSnapshot(login);
+      if (current() && typeof login.status === 'string') this.renderLoginSnapshot(login);
     } catch (error) {
-      if (this.loginAccountId === accountId) this.renderLoginSnapshot({ accountId, status: 'error', message: this.errorMessage(error) });
+      if (current()) this.renderLoginSnapshot({ accountId, status: 'error', message: this.errorMessage(error) });
+    }
+  }
+
+  private beginAccountLogin(accountId: string, options?: typeof this.loginOptions): number {
+    this.scheduleLoginCheck();
+    const previous = this.accountLoginDialog; this.accountLoginDialog = undefined; previous?.close();
+    this.loginAccountId = accountId; this.loginOptions = options; this.loginFingerprint = undefined;
+    this.currentLoginOperation = undefined; this.finishedLoginOperation = undefined;
+    return ++this.loginAttempt;
+  }
+
+  private async checkAntigravityVerification(accountId: string, stayInChat = false): Promise<void> {
+    const attempt = this.beginAccountLogin(accountId, {verification:true, stayInChat});
+    const current = () => this.loginAttempt === attempt && this.loginAccountId === accountId;
+    this.renderLoginSnapshot({accountId, status:'checking-verification'});
+    try {
+      const result = await this.api.request<{chatAccess: string; accountVerificationUri?: string}>('POST',
+        `/api/accounts/${encodeURIComponent(accountId)}/verification`, {});
+      if (current()) this.renderLoginSnapshot({...result, accountId, status:'complete'});
+    } catch (error) {
+      if (current()) this.renderLoginSnapshot({accountId, status:'error', message:this.errorMessage(error)});
     }
   }
 
   private loginEvent(event: RunEvent): void {
     const data = event.data;
-    if (!data || typeof data.accountId === 'string' && data.accountId !== this.loginAccountId) return;
+    if (!data || this.loginOptions?.verification || data.accountId !== this.loginAccountId || !this.loginAccountId) return;
     this.renderLoginSnapshot(data);
+    if (data.status !== 'complete' || data.chatAccess !== 'verification-required' || data.accountVerificationUri) return;
+    const accountId = this.loginAccountId, attempt = this.loginAttempt;
+    const operationId = data.operationId;
+    void this.api.request<Record<string, unknown>>('GET', `/api/accounts/${encodeURIComponent(accountId)}/login`).then(snapshot => {
+      if (attempt === this.loginAttempt && accountId === this.loginAccountId && snapshot.status === 'complete' && snapshot.operationId === operationId)
+        this.renderLoginSnapshot(snapshot);
+    }).catch(() => {});
   }
 
   private renderLoginSnapshot(data: Record<string, unknown>): void {
     const accountId = typeof data.accountId === 'string' ? data.accountId : this.loginAccountId;
-    if (data.status === 'complete' || data.status === 'cancelled') {
+    const account = this.account(accountId);
+    const antigravity = this.provider(account?.providerId)?.kind === 'antigravity';
+    const verification = this.loginOptions?.verification === true;
+    const complete = data.status === 'complete';
+    const operationId = typeof data.operationId === 'string' ? data.operationId : undefined;
+    const keepResult = complete && (antigravity || verification);
+    if (operationId && this.finishedLoginOperation === operationId && !complete) return;
+    if (operationId) this.currentLoginOperation = operationId;
+    if (keepResult && operationId) this.finishedLoginOperation = operationId;
+    if (complete && !keepResult || data.status === 'cancelled') {
       const stayInChat = this.loginOptions?.stayInChat;
       this.accountLoginDialog?.close(); this.accountLoginDialog = undefined; this.loginAccountId = undefined; this.loginOptions = undefined; this.loginFingerprint = undefined;
       if (this.loginTimer) clearTimeout(this.loginTimer);
-      if (data.status === 'complete') {
+      if (complete) {
         this.toast(stayInChat ? (this.english ? 'Sign-in complete.' : 'Accesso completato.') : this.t('Accesso completato. Scegli il modello dell’account.'));
         const epoch = this.identityEpoch, scope = this.routingKey;
         void this.refresh().then(() => {
@@ -6204,39 +6248,56 @@ export class ControlRoom {
       return;
     }
     const pending = data.status === 'pending' || data.status === 'starting';
-    if (!pending && data.status !== 'error') return;
+    const checking = data.status === 'checking-verification';
+    if (!pending && !keepResult && !checking && data.status !== 'error') return;
     if (!this.accountLoginDialog?.isConnected) {
-      const { dialog } = this.modal(this.t('Accedi con il servizio ufficiale'), this.t('Completa l’autorizzazione nel sito del provider. Puoi riprendere la procedura da Account e connessioni.'), 'login-dialog');
+      const title = verification ? (this.english ? 'Google account verification' : 'Verifica account Google') : this.t('Accedi con il servizio ufficiale');
+      const detail = antigravity ? [this.t('Antigravity'), account?.label].filter(Boolean).join(' · ')
+        : this.t('Completa l’autorizzazione nel sito del provider. Puoi riprendere la procedura da Account e connessioni.');
+      const { dialog } = this.modal(title, detail, 'login-dialog');
       this.accountLoginDialog = dialog;
       dialog.addEventListener('close', () => {
-        if (this.accountLoginDialog === dialog) { this.accountLoginDialog = undefined; this.loginAccountId = undefined; this.loginOptions = undefined; this.loginFingerprint = undefined; if (this.loginTimer) clearTimeout(this.loginTimer); }
+        if (this.accountLoginDialog === dialog) { this.accountLoginDialog = undefined; this.loginAccountId = undefined; this.loginOptions = undefined; this.loginFingerprint = undefined; this.currentLoginOperation = undefined; this.finishedLoginOperation = undefined; this.scheduleLoginCheck(); }
       });
     }
-    const fingerprint = JSON.stringify([accountId, data.status, data.operationId, data.userCode, data.verificationUri, data.responseRequired, data.message]);
+    const fingerprint = JSON.stringify([accountId, data.status, data.operationId, data.phase, data.userCode, data.verificationUri, data.responseRequired, data.message, data.chatAccess, data.accountVerificationUri]);
     this.scheduleLoginCheck(pending ? accountId : undefined);
     if (this.loginFingerprint === fingerprint) return;
     this.loginFingerprint = fingerprint;
     const body = this.accountLoginDialog.querySelector<HTMLElement>('.dialog-body')!;
     body.replaceChildren();
+    if (keepResult && accountId) {
+      this.renderAntigravityLoginResult(body, accountId, data);
+      void this.refresh().catch(() => {});
+      return;
+    }
+    if (checking) {
+      const status = this.el('p','fine-print',this.english ? 'Checking Google account access…' : 'Controllo l’accesso dell’account Google…');
+      status.setAttribute('role','status'); body.append(status);
+      return;
+    }
     if (typeof data.userCode === 'string') {
       const code = this.input('text', data.userCode); code.readOnly = true; code.setAttribute('aria-label', this.t('Codice temporaneo di accesso'));
       body.append(this.field(this.t('Codice temporaneo'), code));
     }
-    if (typeof data.verificationUri === 'string') {
-      try {
-        const url = new URL(data.verificationUri);
-        if (url.protocol === 'https:' && !url.port && !url.username && !url.password && ['auth.openai.com', 'auth0.openai.com', 'chatgpt.com', 'accounts.google.com'].includes(url.hostname)) {
-          if (this.api.native && this.api.openAuth) body.append(this.button(this.t('Apri autorizzazione ufficiale'), () => this.api.openAuth?.(url.href), { className: 'button primary full' }));
-          else { const link = this.el('a', 'button primary full', this.t('Apri autorizzazione ufficiale')); link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; body.append(link); }
-        }
-      } catch { /* Malformed URLs are not navigated. */ }
-    }
-    if (data.responseRequired === true && pending && accountId && typeof data.operationId === 'string') this.loginResponseForm(body, accountId, data.operationId);
+    const providerLink = this.loginActionLink(this.t('Apri autorizzazione ufficiale'), data.verificationUri,
+      ['auth.openai.com', 'auth0.openai.com', 'chatgpt.com', 'accounts.google.com']);
+    if (providerLink) body.append(providerLink);
+    if (data.responseRequired === true && pending && accountId && operationId) this.loginResponseForm(body, accountId, operationId, antigravity);
     if (data.status === 'error') {
       const error = this.el('p', 'form-error', typeof data.message === 'string' ? data.message : this.t('Accesso non riuscito.')); error.setAttribute('role', 'alert'); body.append(error);
-      if (accountId) body.append(this.button(this.t('Riprova'), () => this.startAccountLogin(accountId, this.loginOptions), { className: 'button primary' }));
+      if (accountId) body.append(this.button(this.t('Riprova'), () => verification
+        ? this.checkAntigravityVerification(accountId, this.loginOptions?.stayInChat)
+        : this.startAccountLogin(accountId, this.loginOptions), { className: 'button primary' }));
     } else {
-      const status = this.el('p', 'fine-print', data.status === 'starting' ? this.t('Attendo le istruzioni di autorizzazione…') : data.responseRequired ? this.t('Completa l’accesso nel browser, poi invia il codice restituito dal provider.') : this.t('Attendo la conferma del servizio.')); status.setAttribute('role', 'status'); body.append(status);
+      const progress = data.phase === 'submitting-code' ? (this.english ? 'Waiting for Google to accept the code…' : 'Attendo la conferma del codice da Google…')
+        : data.phase === 'checking-account' ? (this.english ? 'Code accepted. Checking the account…' : 'Codice accettato. Controllo l’account…')
+        : data.status === 'starting' ? this.t('Attendo le istruzioni di autorizzazione…')
+        : data.responseRequired && !antigravity ? this.t('Completa l’accesso nel browser, poi invia il codice restituito dal provider.')
+        : data.responseRequired ? '' : this.t('Attendo la conferma del servizio.');
+      if (progress) {
+        const status = this.el('p','fine-print',progress); status.setAttribute('role','status'); body.append(status);
+      }
       if (accountId) body.append(this.button(this.t('Annulla richiesta di accesso'), async () => {
         const snapshot = await this.api.request<Record<string, unknown>>('DELETE', `/api/accounts/${encodeURIComponent(accountId)}/login`);
         this.renderLoginSnapshot({ accountId, ...snapshot, status: snapshot.status ?? 'cancelled' });
@@ -6249,29 +6310,106 @@ export class ControlRoom {
     }
   }
 
+  private loginActionLink(label: string, value: unknown, hosts: string[], useNative = true): HTMLElement | undefined {
+    if (typeof value !== 'string') return;
+    const url = URL.parse(value);
+    if (!url || url.protocol !== 'https:' || url.port || url.username || url.password || !hosts.includes(url.hostname)) return;
+    if (useNative && this.api.native && this.api.openAuth) return this.button(label, () => this.api.openAuth?.(url.href), {className:'button primary full'});
+    const link = this.el('a','button primary full',label);
+    link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    return link;
+  }
+
+  private renderAntigravityLoginResult(body: HTMLElement, accountId: string, data: Record<string, unknown>): void {
+    const { verification, stayInChat } = this.loginOptions ?? {};
+    const required = data.chatAccess === 'verification-required';
+    const available = data.chatAccess === 'available';
+    const title = required ? (this.english ? 'Google verification required' : 'Verifica Google richiesta')
+      : available ? (this.english ? 'Chat access confirmed' : 'Accesso alla chat verificato')
+      : verification ? (this.english ? 'Chat access still unconfirmed' : 'Accesso alla chat da verificare')
+      : (this.english ? 'Google authorization completed' : 'Autorizzazione Google completata');
+    const result = this.el('div','notice');
+    result.setAttribute('role','status');
+    result.append(this.el('strong','',title));
+    if (!verification) result.append(this.el('p','',this.english
+      ? 'Google accepted the authorization code and Antigravity returned the model catalog.'
+      : 'Google ha accettato il codice di autorizzazione e Antigravity ha restituito il catalogo dei modelli.'));
+    if (required) result.append(this.el('p','',this.english
+      ? 'Chat requires a separate account verification. Complete it with the same Google account, then check again here.'
+      : 'La chat richiede una verifica separata. Completala con lo stesso account Google e poi ricontrolla qui.'));
+    else if (!available) result.append(this.el('p','',this.english
+      ? 'Send a message when you are ready to check whether the selected model can respond.'
+      : 'Quando sei pronto, invia un messaggio per controllare se il modello selezionato risponde.'));
+    body.append(result);
+    if (required) {
+      const label = this.english ? 'Open Google verification' : 'Apri verifica Google';
+      const url = typeof data.accountVerificationUri === 'string' && URL.parse(data.accountVerificationUri);
+      const target = url && URL.parse(url.searchParams.get('continue') ?? '');
+      const official = url && url.origin === 'https://accounts.google.com' && url.pathname === '/v3/signin/continue' && !url.hash &&
+        target && target.origin === 'https://developers.google.com' && !target.username && !target.password &&
+        !['client_id','code','redirect_uri','response_type','state'].some(key => url.searchParams.has(key));
+      const link = official ? this.loginActionLink(label, url.href, ['accounts.google.com']) : undefined;
+      if (link) body.append(link);
+      else {
+        const fallback = this.loginActionLink(this.english ? 'Open Antigravity' : 'Apri Antigravity',
+          'https://antigravity.google.com/', ['antigravity.google.com'], false);
+        if (fallback) body.append(fallback);
+      }
+    }
+    const actions = this.el('div','dialog-actions');
+    if (required || !available) actions.append(this.button(this.english ? 'Check chat access' : 'Ricontrolla accesso alla chat',
+      () => this.checkAntigravityVerification(accountId, stayInChat), {className:'button subtle'}));
+    if (!required && !stayInChat) actions.append(this.button(this.t('Scegli modello'), () => {
+      this.accountLoginDialog?.close();
+      if (this.account(accountId)) this.modelDialog(undefined, accountId);
+    }, {className:'button primary'}));
+    actions.append(this.button(stayInChat ? (this.english ? 'Back to chat' : 'Torna alla chat') : this.t('Chiudi'),
+      () => this.accountLoginDialog?.close(), {className:'button subtle'}));
+    body.append(actions);
+  }
+
   private scheduleLoginCheck(accountId?: string): void {
     if (this.loginTimer) clearTimeout(this.loginTimer);
+    const attempt = this.loginAttempt;
     if (accountId) this.loginTimer = setTimeout(() => {
-      if (this.loginAccountId !== accountId || this.disposed) return;
+      const current = () => this.loginAttempt === attempt && this.loginAccountId === accountId && !this.disposed;
+      if (!current()) return;
       void this.api.request<Record<string, unknown>>('GET', `/api/accounts/${encodeURIComponent(accountId)}/login`).then(snapshot => {
-        if (this.loginAccountId === accountId && ['starting', 'pending', 'error', 'cancelled', 'complete'].includes(String(snapshot.status))) this.renderLoginSnapshot(snapshot);
-      }).catch(() => { if (this.loginAccountId === accountId) this.scheduleLoginCheck(accountId); });
+        if (!current()) return;
+        if (snapshot.status === 'idle' && this.currentLoginOperation) this.renderLoginSnapshot({accountId,status:'error',message:this.english
+          ? 'This authorization has expired. Start a new sign-in to get a new code.'
+          : 'L’autorizzazione è scaduta. Avvia un nuovo accesso per ottenere un altro codice.'});
+        else if (['starting', 'pending', 'error', 'cancelled', 'complete'].includes(String(snapshot.status))) this.renderLoginSnapshot(snapshot);
+        else this.scheduleLoginCheck(accountId);
+      }).catch(() => { if (current()) this.scheduleLoginCheck(accountId); });
     }, 3000);
   }
 
-  private loginResponseForm(body: HTMLElement, accountId: string, operationId: string): void {
+  private loginResponseForm(body: HTMLElement, accountId: string, operationId: string, antigravity: boolean): void {
     const form = this.el('form', 'login-response-form');
     const code = this.input('password', '', this.t('Codice o URL di reindirizzamento')); code.maxLength = 4096; code.required = true; code.autocomplete = 'off';
-    if (!this.api.native) form.append(this.field(this.t('Risposta di autorizzazione'), code));
+    const label = antigravity ? (this.english ? 'Google authorization code' : 'Codice di autorizzazione Google') : this.t('Risposta di autorizzazione');
+    if (antigravity) {
+      const helpText = this.api.native
+        ? (this.english ? 'Copy the code shown by Google, then paste it in the VS Code prompt.' : 'Copia il codice mostrato da Google, poi incollalo nella richiesta di VS Code.')
+        : (this.english ? 'Copy the code shown by Google and paste it into this field.' : 'Copia il codice mostrato da Google e incollalo in questo campo.');
+      const help = this.el('p','fine-print',helpText); help.id = 'google-authorization-help';
+      form.append(help); code.setAttribute('aria-describedby', help.id);
+    }
+    if (!this.api.native) form.append(this.field(label, code));
     const error = this.el('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert');
-    const submit = this.el('button', 'button primary full', this.api.native ? this.t('Invia codice da VS Code') : this.t('Invia codice')); submit.type = 'submit'; form.append(error, submit); body.append(form);
+    const submitLabel = this.api.native ? this.t('Invia codice da VS Code') : this.t('Invia codice');
+    const submit = this.el('button', 'button primary full', submitLabel);
+    submit.type = 'submit'; form.append(error, submit); body.append(form);
     form.addEventListener('submit', event => {
       event.preventDefault();
+      if (submit.disabled || this.loginAccountId !== accountId || !form.isConnected) return;
       const value = code.value.trim(); code.value = '';
       if (!this.api.native && !value) return;
+      const attempt = this.loginAttempt;
       void this.formAction(submit, error, async () => {
         const result = await this.api.request<Record<string, unknown>>('POST', `/api/accounts/${encodeURIComponent(accountId)}/login/respond`, { operationId, ...(this.api.native ? { requestCode: true } : { code: value }) });
-        if (typeof result.status === 'string' && accountId === this.loginAccountId) this.renderLoginSnapshot(result);
+        if (typeof result.status === 'string' && attempt === this.loginAttempt && accountId === this.loginAccountId) this.renderLoginSnapshot(result);
       });
     });
   }

@@ -85,11 +85,16 @@ export interface ConnectionDetection {
   scope: string;
 }
 
+export interface AntigravityVerification {
+  chatAccess: 'available' | 'verification-required' | 'unknown';
+  accountVerificationUri?: string;
+}
+
 export type NativeLoginSnapshot =
   | { accountId: string; status: 'idle' }
   | ({ accountId: string; operationId: string } & (
-    | { status: 'starting' }
+    | { status: 'starting'; phase?: 'submitting-code' | 'checking-account' }
     | { status: 'pending'; verificationUri: string; userCode?: string; responseRequired?: boolean }
-    | { status: 'complete'; discovered: true; models: ModelRoute[]; warnings: string[] }
+    | ({ status: 'complete'; discovered: true; models: ModelRoute[]; warnings: string[] } & Partial<AntigravityVerification>)
     | { status: 'error' | 'cancelled'; message: string }
   ));

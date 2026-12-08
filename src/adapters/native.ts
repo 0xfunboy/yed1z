@@ -8,6 +8,7 @@ import { inspectCodex } from './vendor/inspect.ts';
 import type { CodexIncludedUsage } from './vendor/backends/codex-entitlement.ts';
 import { loginCodex } from './vendor/login.ts';
 import { inspectAntigravity } from './antigravity-inspect.ts';
+import { checkAntigravityUsage, type AntigravityUsageCheck } from './antigravity-usage.ts';
 import { googleLogin, type LoginPrompt } from './antigravity-login.ts';
 import { profile } from './inference.ts';
 import { cleanLabel, count, record, unknownQuota } from './http-utils.ts';
@@ -51,6 +52,10 @@ async function withCodexTextDirectory<T>(run: (cwd: string) => Promise<T>): Prom
 }
 export async function nativeAccountBusy(connection: AdapterConnection): Promise<boolean> {
   return queues.has(await accountKey(connection));
+}
+export async function inspectAntigravityUsage(connection: AdapterConnection, signal: AbortSignal): Promise<AntigravityUsageCheck> {
+  if (connection.kind !== 'antigravity' || !connection.isolatedProfilePath) return { state: 'unknown' };
+  return exclusive(await accountKey(connection), signal, () => checkAntigravityUsage(connection, signal));
 }
 export function normalizeNativeQuota(value: unknown): QuotaObservation {
   const raw = record(value), result = unknownQuota();
