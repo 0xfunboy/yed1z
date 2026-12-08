@@ -213,7 +213,7 @@
     "Crea il primo progetto": "Create your first project",
     "Mostra {0} messaggi precedenti": "Show {0} earlier messages",
     Progetto: "Project",
-    "Servizio {0}": "{0} service",
+    "Servizio YED1Z": "YED1Z service",
     "Nessuna inferenza": "No inference",
     "Modello precedente": "Previous model",
     "\u26A1 AZIONI & COMANDI ({0})": "\u26A1 ACTIONS & COMMANDS ({0})",
@@ -235,7 +235,7 @@
     "Modello fisso": "Fixed model",
     "Routing \xB7 {0} alternative": "Routing \xB7 {0} alternatives",
     "Invia una nuova istruzione alla squadra": "Send a new instruction to the team",
-    "Invia al servizio {0}": "Send to the {0} service",
+    "Invia al servizio YED1Z": "Send to the YED1Z service",
     "Invia all\u2019orchestratore": "Send to the orchestrator",
     "Richiesta ricevuta, avvio\u2026": "Request received, starting\u2026",
     "Risposta immediata del servizio \xB7 nessuna inferenza.": "Immediate service response \xB7 no inference.",
@@ -3271,7 +3271,7 @@
       action: c("Apri il thread", "Open the thread"),
       keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
       summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
-      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201COMNIREIN: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201COMNIREIN: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, la Home permette di scegliere un progetto oppure aprire Tutte le impostazioni. Il pannello laterale e Squadra si aprono dalla barra. In tema Sistema, il pannello usa il tema di VS Code.", "On the website and in VS Code, Home lets you choose a project or open All settings. Open the sidebar and Team from the toolbar. With System appearance, the panel follows the VS Code theme."), c("In Workspace e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Workspace and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
+      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, la Home permette di scegliere un progetto oppure aprire Tutte le impostazioni. Il pannello laterale e Squadra si aprono dalla barra. In tema Sistema, il pannello usa il tema di VS Code.", "On the website and in VS Code, Home lets you choose a project or open All settings. Open the sidebar and Team from the toolbar. With System appearance, the panel follows the VS Code theme."), c("In Workspace e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Workspace and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
       check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
     },
     {
@@ -5650,7 +5650,7 @@
       const logo = el("span", void 0, "product-logo");
       logo.setAttribute("aria-hidden", "true");
       mark.append(logo);
-      brand.append(mark, el("span", options.productName, "wb-product-name"));
+      brand.append(mark, el("span", "YED1Z", "wb-product-name"));
       menu.replaceChildren(brand);
       const menus = [
         ["File", [[t("Apri cartella\u2026", "Open folder\u2026"), () => {
@@ -7322,7 +7322,7 @@
   function renderMessage(message, ui) {
     const request = message.role === "user";
     const service = message.source === "service";
-    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t`Servizio ${ui.productName}` : ui.t("Orchestratore");
+    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio YED1Z") : ui.t("Orchestratore");
     const article = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article.dataset.messageId = message.id;
     article.setAttribute("aria-label", label);
@@ -8673,7 +8673,6 @@
     interface;
     api;
     document;
-    productName;
     win;
     data;
     projectId = "";
@@ -8789,8 +8788,6 @@
       this.api = api;
       this.document = root.ownerDocument;
       this.win = this.document.defaultView;
-      this.productName = api.native ? "OMNIREIN" : "YED1Z";
-      this.document.title = this.productName + " \xB7 Control Room";
       this.t = translator(this.document);
       this.messageHistory = new MessageHistory(api, {
         current: (id) => this.data?.conversations.find((chat) => chat.id === id),
@@ -8824,7 +8821,6 @@
       this.installIcons();
       this.bind();
       this.workbench = mountWorkbench(root, api, {
-        productName: this.productName,
         navigate: (view) => {
           if (view === "settings") this.openSettings();
           else if (views.includes(view) && (view !== "control" || this.enterChatFromHome())) this.setView(view);
@@ -11115,7 +11111,7 @@
         head.append(this.button(this.t("Scarica tutto (.zip)"), async () => {
           const url = `/api/conversations/${encodeURIComponent(state.conversationId)}/deliveries/download?revision=${manifest.revision}`;
           try {
-            await this.saveDownload(url, safeFilename(this.conversation?.title ?? this.productName) + ".zip");
+            await this.saveDownload(url, safeFilename(this.conversation?.title ?? "YED1Z") + ".zip");
           } catch (error) {
             if (error instanceof ApiError && error.status === 409 && this.deliveryState === state) {
               this.deliveryState = void 0;
@@ -11168,7 +11164,6 @@
       const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run?.sourceMessageId || run.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
       return renderMessage(message, {
         ...this.viewControls(),
-        productName: this.productName,
         modelLabel: route?.label,
         accountLabel: this.account(route?.accountId)?.label,
         inferenceBadge: route && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : void 0,
@@ -11374,7 +11369,7 @@
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
       const sendButton = this.q("#send");
-      sendButton.title = guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t`Invia al servizio ${this.productName}` : this.t("Invia all\u2019orchestratore");
+      sendButton.title = guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio YED1Z") : this.t("Invia all\u2019orchestratore");
       sendButton.setAttribute("aria-label", sendButton.title);
       this.q("#send").disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
       this.q("#stop").disabled = this.sending;
@@ -13905,11 +13900,11 @@
       save.type = "submit";
       const endpoint = "/api/accounts/" + encodeURIComponent(account.id);
       const actions = this.el("div", "row actions");
-      actions.append(save, this.button(this.english ? `Remove from ${this.productName}` : `Rimuovi da ${this.productName}`, () => {
+      actions.append(save, this.button(this.english ? "Remove from YED1Z" : "Rimuovi da YED1Z", () => {
         dialog.close();
         this.confirm(
           this.english ? `Remove ${account.label}?` : `Rimuovere ${account.label}?`,
-          this.english ? `${this.productName} stops using this account. Conversation history stays available.` : `${this.productName} smette di usare questo account. Lo storico delle conversazioni resta disponibile.`,
+          this.english ? "YED1Z stops using this account. Conversation history stays available." : "YED1Z smette di usare questo account. Lo storico delle conversazioni resta disponibile.",
           async () => {
             if (epoch !== this.identityEpoch) return;
             await this.api.request("DELETE", endpoint);
@@ -14182,7 +14177,7 @@
       const logo = this.el("div", "login-symbol product-logo");
       logo.setAttribute("aria-hidden", "true");
       dialog.querySelector(".dialog-header")?.remove();
-      body.append(logo, this.el("div", "eyebrow", this.productName + " CONTROL ROOM"), this.el("h1", "", this.t("Tutto il lavoro, connesso.")), this.el("p", "login-note", this.t("Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.")));
+      body.append(logo, this.el("div", "eyebrow", "YED1Z CONTROL ROOM"), this.el("h1", "", this.t("Tutto il lavoro, connesso.")), this.el("p", "login-note", this.t("Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.")));
       body.prepend(this.button(this.document.documentElement.lang === "en" ? "IT" : "EN", () => this.toggleLanguage(), { className: "button subtle login-language", title: this.q("#language-switch").title }));
       const returnView = this.view;
       const dismiss = () => {
@@ -14834,7 +14829,7 @@
             head.append(this.el("strong", "model-choice-name", item.label), tags);
             text.append(head);
             const profile = this.data?.teamModels?.[model.id];
-            const facts = [reason || (inactive ? this.english ? `Disabled in ${this.productName} \xB7 reported by the provider` : `Disattivato in ${this.productName} \xB7 rilevato dal provider` : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
+            const facts = [reason || (inactive ? this.english ? "Disabled in YED1Z \xB7 reported by the provider" : "Disattivato in YED1Z \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
             if (profile) facts.unshift(this.teamModelDetail(profile));
             const installation = directory.connectionDetail(model);
             if (installation) facts.unshift(installation);
