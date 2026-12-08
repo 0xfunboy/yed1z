@@ -1199,7 +1199,8 @@
     "Nessun modello corrisponde alla ricerca.": "No models match your search.",
     "Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.": "Choose a model for each role. The coordinator assigns accounts during the mission.",
     "{0} con quota ignota": "{0} with unknown quota",
-    "Workspace da configurare": "Workspace to configure",
+    "Nessuna cartella predefinita": "No default folder",
+    "Server predefinito non disponibile": "Default server unavailable",
     "Consegna verificata": "Verified delivery",
     "Apri consegna": "Open delivery",
     "Conserva il modello e scegli l\u2019account automaticamente": "Keep the model and choose the account automatically",
@@ -11667,7 +11668,7 @@
         return;
       }
       const projects = this.data.projects;
-      const projectKey = (entry) => [entry.id, entry.name, this.canManageProject(entry)];
+      const projectKey = (entry) => [entry.id, entry.name, this.canManageProject(entry), this.workspaceLabel(entry, true)];
       const key = JSON.stringify([this.document.documentElement.lang, this.canWrite, project ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
       if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
@@ -11740,8 +11741,12 @@
             const open = this.button("", () => this.selectProject(entry.id, true), { className: "button control-home-project", icon: "folder" });
             open.dataset.startProject = entry.id;
             const copy = this.el("span");
-            copy.append(this.el("span", "", entry.name));
-            if (entry.id === this.editorLookup?.projectId) copy.append(this.el("small", "", this.t("Cartella aperta nell\u2019editor")));
+            const location = this.workspaceLabel(entry, true);
+            const detail = this.el("small", "", entry.id === this.editorLookup?.projectId ? this.t("Cartella aperta nell\u2019editor") + " \xB7 " + location : location);
+            detail.id = "home-location-" + entry.id;
+            open.setAttribute("aria-label", entry.name);
+            open.setAttribute("aria-describedby", detail.id);
+            copy.append(this.el("span", "", entry.name), detail);
             open.append(copy, this.icon("chevron"));
             item.append(open);
             if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
@@ -11764,10 +11769,14 @@
     workspaceLabel(project, includeProject = false) {
       const workspace = this.data?.workspaces?.find((item) => item.id === project.workspaceId);
       const execution = this.data?.executionContexts?.find((item) => item.projectId === project.id);
-      if (execution) return [workspace?.ownerName, execution.target?.label ?? (this.english ? "Chat only" : "Solo chat"), includeProject ? execution.directory : void 0].filter(Boolean).join(" \xB7 ");
-      const server = this.data?.targets.find((item) => item.id === project.targetId)?.label;
-      if (workspace) return [workspace.ownerName, server ?? (this.english ? "Chat workspace" : "Workspace chat"), (includeProject ? project.workspace : void 0) || workspace.path].filter(Boolean).join(" \xB7 ");
-      return server ? [server, project.workspace || "."].join(" / ") : this.t("Workspace da configurare");
+      const target = execution ? execution.target : this.data?.targets.find((item) => item.id === project.targetId);
+      if (!target) {
+        const state = project.targetId ? this.t("Server predefinito non disponibile") : this.t("Nessuna cartella predefinita");
+        return [workspace?.ownerName, state].filter(Boolean).join(" \xB7 ");
+      }
+      if (execution) return [workspace?.ownerName, target.label, includeProject ? execution.directory : void 0].filter(Boolean).join(" \xB7 ");
+      if (workspace) return [workspace.ownerName, target.label, (includeProject ? project.workspace : void 0) || workspace.path].filter(Boolean).join(" \xB7 ");
+      return [target.label, project.workspace || "."].join(" / ");
     }
     canManageProject(project) {
       const user = this.data?.user;
