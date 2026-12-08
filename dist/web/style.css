@@ -2199,9 +2199,6 @@ summary:focus-visible {
     font-size: 8px;
     gap: 5px;
   }
-  .composer-caption .keyboard-hint {
-    display: none;
-  }
   .welcome {
     padding-top: 20px;
   }
@@ -5002,7 +4999,6 @@ textarea,
   :root[data-theme] .model-button { max-width: 120px; }
   :root[data-theme] .composer-tools { gap: 3px; padding-inline: 6px; }
   :root[data-theme] .composer-tools select { max-width: 80px; padding-inline: 4px; }
-  :root[data-theme] .keyboard-hint { display: none; }
   :root[data-theme] .page { padding-inline: 14px; }
   :root[data-theme] .dialog { max-width: calc(100vw - 16px); padding: 0; }
   :root[data-theme] .connection-card .card-actions > button { flex-basis: calc(50% - 7px); }
@@ -5836,6 +5832,9 @@ body:has(.control-room-interface) { padding: 0; }
   border-color: var(--accent); background: var(--room-selection);
 }
 :root[data-theme] .control-room-shell .composer-caption { margin-block-start: 5px; gap: 6px; font-size: 10px; }
+:root[data-theme] .control-room-shell .composer-caption:not(:has(#composer-status:not(:empty), #draft-conflict:not([hidden]))) {
+  block-size: 0; margin: 0; padding: 0;
+}
 :root[data-theme] .control-room-shell .composer-next { margin-block-end: 6px; padding: 5px 8px; }
 
 @container room-composer (max-width: 620px) {
