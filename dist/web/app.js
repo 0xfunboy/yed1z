@@ -1200,6 +1200,8 @@
     "Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.": "Choose a model for each role. The coordinator assigns accounts during the mission.",
     "{0} con quota ignota": "{0} with unknown quota",
     "Nessuna cartella predefinita": "No default folder",
+    "Imposta cartella predefinita": "Set default folder",
+    "Imposta la cartella predefinita per \u201C{0}\u201D": "Set the default folder for \u201C{0}\u201D",
     "Server predefinito non disponibile": "Default server unavailable",
     "Consegna verificata": "Verified delivery",
     "Apri consegna": "Open delivery",
@@ -5640,7 +5642,7 @@
             node.title = t("Apri prima un progetto", "Open a project first");
           }
           node.dataset.activity = id;
-          node.setAttribute("aria-pressed", String(layout.activity === id));
+          node.setAttribute("aria-pressed", String(!node.disabled && layout.activity === id));
           bar.append(node);
         }
       }
@@ -5749,7 +5751,9 @@
       resumeExplorerSearch = void 0;
       closeSidebarContext();
       shell.dataset.wbActivity = layout.activity;
-      for (const node of root.querySelectorAll("[data-activity]")) node.setAttribute("aria-pressed", String(node.dataset.activity === layout.activity));
+      for (const node of root.querySelectorAll("button[data-activity]")) {
+        node.setAttribute("aria-pressed", String(!node.disabled && node.dataset.activity === layout.activity));
+      }
       q("#wb-context-title").textContent = activityLabel(layout.activity);
       const isNavigation = ["settings", "conversations"].includes(layout.activity);
       q("#wb-legacy-nav").hidden = !isNavigation;
@@ -6625,7 +6629,9 @@
     }
     async function openFolderPicker(picker = {}) {
       const captured = epoch;
-      const { dialog: modal, body } = dialog(picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : t("Apri cartella sul server", "Open server folder"));
+      const destination = data?.projects.find((entry) => entry.id === picker.projectId);
+      const title = picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination && !destination.targetId ? t("Imposta cartella predefinita", "Set default folder") : t("Apri cartella sul server", "Open server folder");
+      const { dialog: modal, body } = dialog(title, destination?.name);
       info(body, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
         const available = await getServers();
@@ -9109,7 +9115,11 @@
       this.q("#older-threads").addEventListener("click", () => this.loadEarlierConversations());
       this.q("#new-project").addEventListener("click", () => this.projectDialog());
       this.q("#project-settings").addEventListener("click", () => this.projectDialog(this.project));
-      this.q("#manage-workspace").addEventListener("click", () => this.projectDialog(this.project, "execution"));
+      this.q("#manage-workspace").addEventListener("click", () => {
+        const project = this.project;
+        if (project && !project.targetId) this.setDefaultFolder(project.id);
+        else if (project) this.projectDialog(project, "execution");
+      });
       this.q("#new-conversation").addEventListener("click", () => {
         void this.newConversation();
       });
@@ -10318,7 +10328,10 @@
         }
       }
       projectSelect.value = this.projectId;
-      this.q("#manage-workspace").hidden = !this.project;
+      const manageWorkspace = this.q("#manage-workspace");
+      const needsFolder = !!this.project && !this.project.targetId;
+      manageWorkspace.hidden = !this.project || needsFolder && !this.canBindDefaultFolder(this.project);
+      manageWorkspace.textContent = this.t(needsFolder ? "Imposta cartella predefinita" : "Gestisci server e cartella");
       this.renderExecutionLocation();
       this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
       this.q("#user-role").textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
@@ -11797,7 +11810,7 @@
         return;
       }
       const projects = this.data.projects;
-      const projectKey = (entry) => [entry.id, entry.name, this.canManageProject(entry), this.workspaceLabel(entry, true)];
+      const projectKey = (entry) => [entry.id, entry.name, this.canManageProject(entry), this.canBindDefaultFolder(entry), this.workspaceLabel(entry, true)];
       const key = JSON.stringify([this.document.documentElement.lang, this.canWrite, project ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
       if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
@@ -11816,6 +11829,7 @@
         heading.append(this.el("p", "control-home-project-name", project.name));
         if (this.canManageProject(project)) {
           const controls = this.el("div", "control-home-project-controls");
+          if (this.canBindDefaultFolder(project)) controls.append(this.defaultFolderButton(project));
           controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
           heading.append(controls);
         }
@@ -11879,6 +11893,10 @@
             open.append(copy, this.icon("chevron"));
             item.append(open);
             if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
+            if (this.canBindDefaultFolder(entry)) {
+              item.classList.add("control-home-project-needs-folder");
+              item.append(this.defaultFolderButton(entry));
+            }
             list.append(item);
           }
           inner.append(list);
@@ -11913,6 +11931,23 @@
     }
     get managesProject() {
       return this.canManageProject(this.project);
+    }
+    canBindDefaultFolder(project) {
+      return this.operator && this.canManageProject(project) && !project?.targetId;
+    }
+    setDefaultFolder(projectId) {
+      const project = this.data?.projects.find((entry) => entry.id === projectId);
+      if (!this.canBindDefaultFolder(project)) return;
+      void this.workbench.openFolderPicker({ projectId });
+    }
+    defaultFolderButton(project) {
+      const button = this.button(this.t("Imposta cartella predefinita"), () => this.setDefaultFolder(project.id), {
+        className: "button subtle project-default-folder",
+        icon: "folder",
+        title: this.t`Imposta la cartella predefinita per “${project.name}”`
+      });
+      button.id = "default-folder-project-" + project.id;
+      return button;
     }
     renameProjectButton(project, showLabel) {
       const title = this.t`Rinomina il progetto “${project.name}”`;
