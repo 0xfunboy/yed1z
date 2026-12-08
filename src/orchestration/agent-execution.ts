@@ -30,6 +30,7 @@ import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
 import { matchesConfiguredModel, teamReasoningEffort } from '../shared/team-models.ts';
 import { reasoningDispatch, validateReasoningSelection } from '../model-reasoning.ts';
+import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../shared/provider-status.ts';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -352,6 +353,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 return { text: result.text, metrics };
             }
             catch (error) {
+                if (provider.kind === 'antigravity' && (error as { code?: string })?.code === ANTIGRAVITY_VERIFICATION_REQUIRED) {
+                    new ConnectionHealth(this.catalog).record(route, { chat: { state: 'failed', detail: ANTIGRAVITY_VERIFICATION_DETAIL, source: 'runtime' } }, user.id);
+                }
                 const setupFailed = (error as { code?: string })?.code === 'NATIVE_WORKSPACE_SETUP';
                 if (operation) this.finishOperation(run, operation, setupFailed ? 'failed' : 'uncertain');
                 if (!readOnly && !setupFailed) throw new AppError(409, 'NATIVE_UNCERTAIN', 'La sessione nativa si è interrotta: verificare lo stato del workspace prima di riprendere. '+safeError(error));

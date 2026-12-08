@@ -20,6 +20,7 @@ export interface AdapterConnection {
   includedUsageOnly?: boolean;
   /** Digest of the Codex identity whose owner confirmed automatic reload is disabled. */
   codexNoReloadIdentity?: string;
+  codexExtraCreditsIdentity?: string;
 }
 export interface ModelSelection extends GenerationOptions { id: string; contextWindow?: number; maxOutputTokens?: number; }
 export interface DiscoveredModel {
@@ -42,6 +43,7 @@ export interface QuotaObservation {
   tokenResetAt?: string;
   projectTokenResetAt?: string;
   retryAfterMs?: number;
+  codexIncludedPlanWindows?: true;
   buckets?: Array<{ id: string; label: string; windows: Array<{ name: string; usedPercent: number; remainingPercent: number; windowMinutes?: number; resetsAt?: number }> }>;
 }
 export interface DiscoveryResult { models: DiscoveredModel[]; quota: QuotaObservation; warnings: string[]; declaredOnly?: boolean; }

@@ -11,6 +11,7 @@ import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { classifyRequest, requestsWorkspaceChange } from '../src/intent.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
+import { ANTIGRAVITY_VERIFICATION_DETAIL } from '../src/shared/provider-status.ts';
 import { claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { DraftSync, type DraftContent } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
@@ -646,7 +647,7 @@ export class ControlRoom {
     const account = this.account(route.accountId);
     if (account?.accessIssue) return account.accessIssue.message;
     if (account?.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
-    if (account?.codexIncludedUsage?.eligible === false) return account.codexIncludedUsage.reason || (this.english
+    if (!account?.codexExtraCreditsEnabled && account?.codexIncludedUsage?.eligible === false) return account.codexIncludedUsage.reason || (this.english
       ? 'Included Codex usage is currently unavailable.' : 'L’uso incluso di Codex al momento non è disponibile.');
     if (account?.status === 'unknown') return this.english ? 'Sign in to this Codex account.' : 'Accedi a questo account Codex.';
     const availability = this.availability(route.id, true);
@@ -4155,8 +4156,8 @@ export class ControlRoom {
     if (!/^[a-z0-9][a-z0-9._-]{0,119}$/u.test(model.model)) return;
     this.personalCliDialog(
       'Codex', model.label, `codex --model ${model.model}`,
-      this.english ? 'For included usage, keep automatic reload off and the paid credit balance at zero.'
-        : 'Per l’uso incluso, mantieni la ricarica automatica disattivata e il saldo dei crediti a pagamento a zero.',
+      this.english ? 'The terminal uses the quota and credit settings of its active ChatGPT profile.'
+        : 'Il terminale usa le impostazioni di quota e crediti del profilo ChatGPT attivo.',
       'https://chatgpt.com/settings/usage',
       this.api.openCodexSubscription && (() => this.api.openCodexSubscription!(model.model)),
     );
@@ -4242,6 +4243,14 @@ export class ControlRoom {
       const origins = new Set(models.map(model => inferenceOrigin(providers.get(model.providerId))));
       if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value!));
       section.append(head);
+      for (const id of new Set(models.map(model => model.providerId))) {
+        const provider = providers.get(id)!;
+        const action = this.removeProviderAction(provider);
+        if (!action) continue;
+        const row = this.el('div', 'catalog-coverage');
+        row.append(this.el('span', '', connectionLabel(provider)), action);
+        section.append(row);
+      }
       const modelsById = new Map<string, ModelRoute[]>();
       for (const model of models) {
         const key = providerModelIdentity(model,providers.get(model.providerId)!,data.resourceGroups);
@@ -4549,7 +4558,8 @@ export class ControlRoom {
           row.append(this.el('p','fine-print',account.accessPolicy.reason));
         if (this.includedCodex(provider) && owned) {
           const observed = account.codexIncludedUsage;
-          if (observed) row.append(this.el('p','fine-print', [observed.eligible
+          if (account.codexExtraCreditsEnabled) row.append(this.el('p','fine-print', this.english ? 'Extra credits allowed · direct chat' : 'Crediti extra consentiti · chat diretta'));
+          else if (observed) row.append(this.el('p','fine-print', [observed.eligible
             ? (this.english ? 'Included usage checked · direct chat' : 'Uso incluso verificato · chat diretta')
             : observed.reason && observed.reason !== account.accessPolicy?.reason ? observed.reason : undefined,
           this.dateTime(observed.observedAt)].filter(Boolean).join(' · ')));
@@ -4571,6 +4581,11 @@ export class ControlRoom {
         for (const model of models.filter(item => item.discoveryStatus !== 'missing')) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', title: this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') }));
         details.append(tags);
         const readiness = this.data?.connectionHealth?.filter(value => value.accountId === account.id) ?? [];
+        const latestChat = readiness.flatMap(value => value.checks.chat.observedAt ? [value.checks.chat] : [])
+          .sort((a,b) => Date.parse(b.observedAt!) - Date.parse(a.observedAt!))[0];
+        if (provider.kind === 'antigravity' && latestChat?.state === 'failed' && latestChat.detail === ANTIGRAVITY_VERIFICATION_DETAIL) {
+          row.append(this.el('p','fine-print',this.english ? 'Google verification required for chat' : 'Google richiede una verifica per la chat'));
+        }
         if (readiness.length) details.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
         const accessNote = providerAccessNotice(this.document, provider, account, this.data!.includedUsageOnly); if (accessNote) details.append(accessNote);
         const actions = this.el('div', 'card-actions');
@@ -4585,12 +4600,38 @@ export class ControlRoom {
         card.append(row);
       }
       if (!accounts.length) card.append(this.el('p', 'fine-print', this.t('Nessun account collegato.')));
-      card.append(this.button(this.t('Aggiungi account'), () => this.connectionDialog(provider), { className: 'text-button', disabled: !this.canWrite || (['codex', 'antigravity'].includes(provider.kind) && !this.operator) }));
+      const actions = this.el('div', 'card-actions');
+      actions.append(this.button(this.t('Aggiungi account'), () => this.connectionDialog(provider), { className: 'text-button', disabled: !this.canWrite || (['codex', 'antigravity'].includes(provider.kind) && !this.operator) }));
+      const remove = this.removeProviderAction(provider);
+      if (remove) actions.append(remove);
+      card.append(actions);
       grid.append(card);
     }
     if (!grid.childElementCount) grid.append(this.el('p', 'empty', query ? this.t('Nessuna connessione corrisponde alla ricerca.') : this.t('Collega il primo provider.')));
     page.append(grid, this.info(this.t('Le quote sono quelle osservate dal provider, con la data dell’ultimo aggiornamento. Una quota sconosciuta non significa illimitata. Il cambio account conserva la conversazione e non ripete automaticamente azioni già eseguite.')));
     if (this.data!.user.role === 'admin') { const section = this.el('section', 'page-section'); const heading = this.el('div', 'section-heading'); heading.append(this.el('h3', '', this.t('Utenti della control room')), this.button(this.t('Gestisci utenti'), () => this.usersDialog(), { icon: 'people' })); section.append(heading, this.el('p', 'fine-print', this.t('Identità, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.'))); page.append(section); }
+  }
+
+  private removeProviderAction(provider: Provider): HTMLButtonElement | undefined {
+    if (!this.data?.removableProviderIds?.includes(provider.id) || !this.operator) return;
+    const label = this.english ? 'Remove provider' : 'Rimuovi provider';
+    const title = `${label} · ${connectionLabel(provider)}`;
+    return this.button(label, () => {
+      const epoch = this.identityEpoch;
+      this.confirm(this.english ? `Remove ${connectionLabel(provider)}?` : `Rimuovere ${connectionLabel(provider)}?`, this.english
+        ? 'This connection and its accounts will leave the model catalogue. Saved API keys are removed from YED1Z. Conversations, missions and evidence stay available.'
+        : 'La connessione e i suoi account usciranno dal catalogo. YED1Z rimuoverà le chiavi API salvate. Conversazioni, missioni e prove resteranno disponibili.', async () => {
+        if (epoch !== this.identityEpoch) return;
+        await this.api.request('DELETE', '/api/providers/' + encodeURIComponent(provider.id));
+        if (epoch !== this.identityEpoch || this.disposed) return;
+        if (this.route(this.routeId)?.providerId === provider.id) {
+          this.routeId = '';
+          this.routingOverrides.delete(this.routingKey);
+        }
+        await this.refresh();
+        if (epoch === this.identityEpoch && !this.disposed) this.toast(this.english ? 'Provider removed.' : 'Provider rimosso.');
+      });
+    }, { className: 'text-button', icon: 'trash', title });
   }
 
   private editAccountDialog(provider: Provider, account: Account): void {
@@ -5381,7 +5422,9 @@ export class ControlRoom {
             if(current)facts.push((this.english?'Current profile: ':'Profilo attuale: ')+this.account(current.model.accountId)?.label);
             if(choice.busy)facts.push(this.t('Occupato'));
           } else {
-            if (codex) facts.push(this.english ? 'Included subscription · direct chat' : 'Abbonamento incluso · chat diretta');
+            if (codex) facts.push(this.account(model.accountId)?.codexExtraCreditsEnabled
+              ? (this.english ? 'Direct chat · extra credits allowed' : 'Chat diretta · crediti extra consentiti')
+              : (this.english ? 'Included subscription · direct chat' : 'Abbonamento incluso · chat diretta'));
             else if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? 'Personal access · fixed account' : 'Accesso personale · account fisso');
             facts.push(choice.eligibleAccounts === 1 ? this.t('1 account abilitato') : this.t`${choice.eligibleAccounts} account abilitati`);
             if (choice.observedAvailable) facts.push(this.t`${choice.observedAvailable} con quota verificata`);
@@ -5463,6 +5506,8 @@ export class ControlRoom {
 
   private claudeSubscriptionDialog(): void {
     const english = this.english;
+    const epoch = this.identityEpoch;
+    const draft = this.view === 'control' && this.project ? this.q<HTMLTextAreaElement>('#message-input').value : '';
     const {dialog, body} = this.modal(english ? 'Open Claude Code' : 'Apri Claude Code', english ? 'Official Claude session' : 'Sessione ufficiale Claude');
     const model = this.select([{value:'',label:english ? 'Claude default' : 'Predefinito da Claude'},
       ...claudeSubscriptionModels.map(item => ({value:item.id,label:item.label}))], '');
@@ -5473,10 +5518,31 @@ export class ControlRoom {
     official.href = 'https://claude.ai/code'; official.target = '_blank'; official.rel = 'noopener noreferrer';
     const usage = this.el('a','text-button',english ? 'Usage settings on Claude' : 'Impostazioni utilizzo su Claude');
     usage.href = 'https://claude.ai/settings/usage'; usage.target = '_blank'; usage.rel = 'noopener noreferrer';
-    body.append(this.el('p','',english ? 'Your subscription runs in Claude Code. The session keeps its history in Claude.'
-      : 'L’abbonamento si usa in Claude Code. La sessione conserva la sua cronologia su Claude.'),
+    body.append(this.el('p','',english ? 'Open the official Claude Code session with your subscription. The conversation continues in Claude.'
+      : 'Apri la sessione ufficiale di Claude Code con il tuo abbonamento. La conversazione continua in Claude.'),
     this.field(english ? 'Model for the terminal session' : 'Modello per la sessione terminale',model));
     if (this.api.openClaudeSubscription) {
+      if (this.api.claudeHostStatus) {
+        const indicator = this.el('p','fine-print claude-host-status',english ? 'Checking Claude Code on the VS Code host…' : 'Controllo Claude Code sulla macchina di VS Code…');
+        indicator.setAttribute('role','status');
+        body.append(indicator);
+        const messages = english ? {
+          'signed-in': 'Personal Claude subscription signed in on this machine.',
+          'sign-in-required': 'Sign in with your Claude subscription on this machine using claude auth login.',
+          'not-installed': 'Install Claude Code on the machine connected to VS Code.',
+          'workspace-untrusted': 'Trust the workspace in VS Code to use Claude Code here.',
+          unknown: 'This VS Code host could not read the Claude Code sign-in status.',
+        } : {
+          'signed-in': 'Abbonamento personale Claude collegato su questa macchina.',
+          'sign-in-required': 'Accedi con il tuo abbonamento Claude su questa macchina usando claude auth login.',
+          'not-installed': 'Installa Claude Code sulla macchina collegata a VS Code.',
+          'workspace-untrusted': 'Rendi attendibile la cartella in VS Code per usare Claude Code qui.',
+          unknown: 'VS Code non ha potuto leggere lo stato di accesso a Claude Code su questa macchina.',
+        };
+        void this.api.claudeHostStatus().catch(() => 'unknown' as const).then(result => {
+          if (dialog.isConnected && dialog.open) indicator.textContent = messages[result] ?? messages.unknown;
+        });
+      }
       const start = (remoteControl: boolean, label: string) => {
         const button = this.button(label, () => this.formAction(button,error,async () => {
           if (await this.api.openClaudeSubscription!(chosen(), remoteControl)) dialog.close();
@@ -5503,6 +5569,15 @@ export class ControlRoom {
       actions.append(copy);
     }
     actions.append(official);
+    if (draft.trim()) {
+      const copyDraft = this.button(english ? 'Copy draft text' : 'Copia testo della bozza', () => this.formAction(copyDraft,error,async () => {
+        if (epoch !== this.identityEpoch) return;
+        if (this.api.copyText) await this.api.copyText(draft);
+        else await this.document.defaultView!.navigator.clipboard.writeText(draft);
+        this.toast(english ? 'Draft copied. Paste it in Claude Code.' : 'Bozza copiata. Incollala in Claude Code.');
+      }), {className:'button subtle',icon:'copy'});
+      actions.append(copyDraft);
+    }
     body.append(usage,error,actions);
   }
 

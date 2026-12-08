@@ -68,6 +68,40 @@ test('native Codex turn relays approvals, captures usage, captures reasoning and
   } finally { await a.close(); }
 });
 
+test('Codex extra credits opt-in requires the exact official ChatGPT identity and retains the quota and sandbox gates', async () => {
+  const identity = createHash('sha256').update('private_email').digest('hex');
+  for (const [mode, pattern] of [
+    ['subscription-extra', undefined],
+    ['subscription-extra-exhausted', undefined],
+    ['subscription-extra-blocked', /quota inclusa di Codex è esaurita/u],
+    ['subscription-extra-upstream-limit', /raggiunto un limite del provider/u],
+    ['subscription-exhausted', /quota inclusa di Codex è esaurita/u],
+    ['subscription-api', /profilo ChatGPT attuale è diverso/u],
+    ['subscription-enterprise', /piano ChatGPT personale/u],
+  ] as const) {
+    const a = await account(mode);
+    const connection = { ...a.connection, includedUsageOnly: true, codexExtraCreditsIdentity: identity };
+    const request = { connection, isolatedText: true, model: { id: 'fixture-model' }, cwd: a.home, prompt: 'A short answer.', readOnly: true,
+      signal: signal(), requestTimeoutMs: 2000, turnTimeoutMs: 4000, approve: async () => assert.fail('No tool approvals in plan chat'),
+      onEvent: () => {} };
+    try {
+      if (pattern) {
+        await assert.rejects(runNativeAgent(request), mode === 'subscription-extra-upstream-limit'
+          ? { status: 429, message: pattern } : pattern);
+        continue;
+      }
+      await assert.rejects(runNativeAgent({
+        ...request, connection: { ...connection, codexExtraCreditsIdentity: 'a'.repeat(64), codexNoReloadIdentity: identity },
+      }), /profilo ChatGPT attuale è diverso/u);
+      const { text, quota } = await runNativeAgent(request);
+      assert.equal(text, 'Included plan confirmed.');
+      assert.equal(quota.buckets?.[0].windows[0].usedPercent, mode === 'subscription-extra-exhausted' ? 100 : 25);
+      assert(!JSON.stringify(quota).includes('balance'));
+      await assert.rejects(runNativeAgent({ ...request, isolatedText: false }), /extra a consumo/u);
+    } finally { await a.close(); }
+  }
+});
+
 test('read-only Codex turn never asks user to approve a write-capable runtime action', async () => {
   const a = await account(); let approvals = 0;
   try {

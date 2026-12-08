@@ -45,6 +45,67 @@ async function fixture(t: test.TestContext, providers: Config['providers'] = [])
 const isError = (code: string) => (error: unknown) => error instanceof AppError && error.code === code;
 const models = { data: [{ id: 'fixture-chat', capabilities: ['chat', 'tools'], context_window: 32768 }, { id: 'fixture-embedding', capabilities: ['embedding'] }] };
 
+test('a configured personal CLI provider can be removed, keeps conversation provenance and stays archived when seeded again', async t => {
+  const f = await fixture(t, [{
+    id: 'codex-personal', kind: 'codex', label: 'Codex', nodeIds: [], resourceGroupIds: [], enabled: true, sharedAccount: false,
+    models: [{ model: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', capabilities: ['chat'] }],
+  }]);
+  const provider = f.store.require<Provider>('provider', 'codex-personal');
+  const account = f.store.all<Account>('account').find(item => item.providerId === provider.id)!;
+  const route = f.store.all<ModelRoute>('model').find(item => item.accountId === account.id)!;
+  const project = f.store.put<Project>('project', { id: 'project', ownerId: f.owner.id, memberIds: [],
+    name: 'Project', routes: { primary: route.id }, verifyRecipeIds: [], createdAt: now(), updatedAt: now() });
+  const conversation = f.store.put<Conversation>('conversation', { id: 'chat', projectId: project.id, ownerId: f.owner.id,
+    title: 'CLI history', routeId: route.id, accountSelection: 'pinned',
+    messages: [{ id: 'original', role: 'assistant', routeId: route.id, text: 'Previous reply', createdAt: now() }],
+    createdAt: now(), updatedAt: now() });
+  assert.deepEqual(f.connections.removableProviderIds(f.owner, [provider]), [provider.id]);
+  assert.throws(() => f.connections.removeProvider(f.other, provider.id), isError('NOT_FOUND'));
+  f.connections.removeProvider(f.owner, provider.id);
+  f.catalog.seed(f.owner);
+  const archived = f.store.require<Provider>('provider', provider.id);
+  assert.ok(archived.archivedAt);
+  assert.equal(archived.enabled, false);
+  assert.equal(f.store.require<Account>('account', account.id).removedAt, archived.archivedAt);
+  assert.equal(f.store.require<ModelRoute>('model', route.id).archived, true);
+  assert.deepEqual(f.connections.removableProviderIds(f.owner, [archived]), []);
+  assert.deepEqual(f.catalog.models(f.owner), []);
+  assert.throws(() => f.catalog.resolve(f.owner, route.id), isError('NOT_FOUND'));
+  assert.deepEqual(personalProjectModels(f.catalog, f.owner, project).routes, {});
+  assert.equal(personalConversationModel(f.catalog, conversation, []).routeId, undefined);
+  assert.deepEqual(f.store.require<Conversation>('conversation', conversation.id), conversation);
+  assert.deepEqual(f.connections.removeProvider(f.owner, provider.id).map(user => user.id), [f.owner.id]);
+});
+
+test('provider removal refuses foreign accounts, active admission and the configured public Strix alias', async t => {
+  const url = await endpoint(t, (_req, res) => res.end(JSON.stringify(models)));
+  const f = await fixture(t, [{ id: 'strix-qwen', kind: 'openai-compatible', tag: 'cluster', label: 'Strix', baseUrl: url,
+    enabled: true, nodeIds: ['strix01', 'strix02'], resourceGroupIds: ['strix01-memory', 'strix02-memory'],
+    models: [{ model: 'gufo', label: 'Gufo', capabilities: ['chat'], aliases: ['qwen38-uncensored-gufo'] }] }]);
+  const personal = await f.connections.connect(f.owner, { preset: 'custom', baseUrl: url + '/personal', secret: 'test-secret', shared: true }, signal());
+  const otherAccount = f.store.put<Account>('account', { ...personal.account, id: 'foreign-account', ownerId: f.other.id });
+  assert.throws(() => f.connections.removeProvider(f.owner, personal.provider.id), isError('PROVIDER_SHARED_ACCOUNTS'));
+  f.connections.removeAccount(f.other, otherAccount.id);
+  const route = personal.models.find(item => item.capabilities.includes('chat'))!;
+  const lease = await new RouteRouter(f.catalog).reserve({ user: f.owner, preferredRouteId: route.id, strategy: 'pinned',
+    purpose: 'chat', signal: signal(), maxWaitMs: 0 });
+  try {
+    assert.throws(() => f.connections.removeProvider(f.owner, personal.provider.id), isError('PROVIDER_BUSY'));
+    assert.equal(f.store.secret(personal.account.id), 'test-secret');
+  } finally { lease.release(); }
+  const lifecycle = { id: 'lifecycle-fixture', ownerId: f.owner.id, providerId: personal.provider.id,
+    resources: [], state: 'uncertain', instanceId: 'old-instance', createdAt: now(), updatedAt: now() };
+  f.store.put('lifecycle-operation', lifecycle);
+  assert.throws(() => f.connections.removeProvider(f.owner, personal.provider.id), isError('PROVIDER_BUSY'));
+  f.store.put('lifecycle-operation', { ...lifecycle, state: 'not_applied' });
+  assert.throws(() => f.connections.removeProvider(f.owner, 'strix-qwen'), isError('CONFIGURED_PROVIDER'));
+  const notified = f.connections.removeProvider(f.owner, personal.provider.id);
+  assert.ok(notified.some(user => user.id === f.other.id));
+  assert.equal(f.store.secret(personal.account.id), undefined);
+  assert.equal(f.store.require<Provider>('provider', 'strix-qwen').enabled, true);
+  assert.equal(f.store.require('lifecycle-operation', lifecycle.id).id, lifecycle.id);
+});
+
 test('CLI and local policy retires legacy sources without rewriting conversations or changing local aliases', async t => {
   const provider = (id: string, tag: SeedProvider['tag']): SeedProvider => ({ id, label: id, tag, baseUrl: 'http://127.0.0.1:1/v1',
     kind: 'openai-compatible', nodeIds: [], resourceGroupIds: [], enabled: true, models: [{ model: id, label: id, capabilities: ['chat'] }] });
@@ -118,6 +179,31 @@ test('included usage shares configured engines with the team and confines Codex 
   const codexLease = await router.reserve(nativeChat);
   assert.equal(codexLease.connection.codexNoReloadIdentity, 'a'.repeat(64));
   codexLease.release();
+  delete f.config.codexNoReloadProfiles;
+  f.config.codexExtraCreditsProfiles = { [personal.id]: 'b'.repeat(64) };
+  const extraCreditsAccount = f.catalog.accounts(f.owner).find(account => account.id === personal.id)!;
+  assert.equal(extraCreditsAccount.codexExtraCreditsEnabled, true);
+  assert.equal(extraCreditsAccount.accessPolicy?.permissions.rotate, false);
+  assert(!JSON.stringify(extraCreditsAccount).includes('b'.repeat(64)));
+  const extraCreditsLease = await router.reserve(nativeChat);
+  assert.equal(extraCreditsLease.connection.codexExtraCreditsIdentity, 'b'.repeat(64));
+  assert.equal(extraCreditsLease.connection.codexNoReloadIdentity, undefined);
+  extraCreditsLease.release();
+  const planWindow = { name: 'weekly', usedPercent: 100, remainingPercent: 0, windowMinutes: 10080, resetsAt: Math.floor(Date.now() / 1000) + 3600 };
+  const planObservation = { source: 'official-runtime', observedAt: now(), state: 'limited', codexIncludedPlanWindows: true,
+    buckets: [{ id: 'codex', label: 'Codex', windows: [planWindow] }] } as const;
+  f.catalog.quota(personal, { ...planObservation, buckets: [{ ...planObservation.buckets[0], windows: [planWindow] }] });
+  const exhausted = await router.reserve(nativeChat);
+  assert.equal(exhausted.account.quota?.windows?.[0].usedPercent, 100);
+  assert.equal(exhausted.account.quota?.cooldownUntil, undefined);
+  await assert.rejects(exhausted.invoke(1, async () => { throw Object.assign(new Error('Official turn hit a hard provider limit.'), { status: 429 }); }), { status: 429 });
+  exhausted.release();
+  f.catalog.quota(personal, { ...planObservation, buckets: [{ ...planObservation.buckets[0], windows: [planWindow] }] });
+  const providerCooldown = Date.parse(f.catalog.effectiveQuota(f.store.require<Account>('account', personal.id))?.cooldownUntil ?? '');
+  assert(providerCooldown > Date.now());
+  assert(providerCooldown < planWindow.resetsAt * 1000);
+  await assert.rejects(router.reserve(nativeChat), isError('QUOTA'));
+  await assert.rejects(router.reserve({ ...nativeChat, strategy: 'auto', accountSelection: 'same-model' }), isError('PROVIDER_ACCESS_POLICY'));
   await assert.rejects(router.reserve({ ...nativeChat, user: f.other }), isError('NOT_FOUND'));
   await assert.rejects(router.reserve({ ...nativeChat, purpose:'coder', accessUse:'orchestration', nativeAllowed:true }), isError('PROVIDER_ACCESS_POLICY'));
   await assert.rejects(f.catalog.discover(f.owner, consoleAccount.id, signal()), isError('INFERENCE_SOURCE'));

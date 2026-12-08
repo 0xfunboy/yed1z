@@ -4,6 +4,7 @@ import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
 import type { WebResearch } from '../../src/shared/web-research.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
+import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../src/shared/provider-status.ts';
 
 export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'icon' | 'pill' | 'time' | 'value' | 'formatNumber'> {
   modelLabel?: string;
@@ -31,11 +32,13 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const assistant = message.role === 'assistant';
   const service = message.source === 'service';
   const chatTask = assistant && ui.run?.mode === 'chat' ? ui.run.tasks[0] : undefined;
+  const antigravityVerification = !!chatTask && ui.run?.errorCode === ANTIGRAVITY_VERIFICATION_REQUIRED;
   const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== 'streaming' && message.text.includes('<tool_call>')
     ? localToolAnswer(message.text) : undefined;
   const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated
     && legacyToolAnswer.blocks.every(block => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
-  const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : message.text;
+  const answer = hadLegacyToolBlocks ? legacyToolAnswer.text
+    : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? '' : message.text;
   const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t('Servizio YED1Z') : 'YED1Z';
   const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
   article.dataset.messageId = message.id;
@@ -118,13 +121,25 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
     const queueTimeout = ui.run?.errorCode === 'QUEUE_TIMEOUT';
     const notice = ui.el('div', 'chat-failure');
-    notice.append(ui.el('strong', '', queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta')),
-      ui.el('p', '', capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.') : ui.t(ui.run?.error || 'Puoi recuperare la domanda e riprovare.')));
+    const title = antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
+      : queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
+    const description = antigravityVerification
+      ? (english ? 'Open the official Antigravity client with this account and complete the verification Google shows.' : 'Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google.')
+      : capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.') : ui.t(ui.run?.error || 'Puoi recuperare la domanda e riprovare.');
+    notice.append(ui.el('strong', '', title), ui.el('p', '', description));
+    const next = ui.el('div', 'row chat-failure-actions');
+    if (antigravityVerification) {
+      const link = ui.el('a', 'button small subtle', english ? 'Open Antigravity' : 'Apri Antigravity');
+      link.href = 'https://antigravity.google.com/';
+      link.target = '_blank'; link.rel = 'noopener noreferrer';
+      next.append(link);
+    }
     if (ui.recover) {
       const searchFailed = ui.run?.errorCode?.startsWith('WEB_SEARCH_');
-      notice.append(ui.button(ui.t(searchFailed ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
+      next.append(ui.button(ui.t(searchFailed ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
         ui.recover, {className:'button small',icon:searchFailed ? 'search' : 'chip'}));
     }
+    if (next.childElementCount) notice.append(next);
     article.append(notice);
   }
   if (message.attachmentIds?.length) {

@@ -1,6 +1,7 @@
 import type { ApprovalRequest, ExternalBackend, ExternalRequest, ExternalResult } from '../core/types.ts';
 import { acpChoices, acpSelector } from './acp-options.ts';
 import { NATIVE_CLIENT_INFO } from '../../client-info.ts';
+import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../shared/provider-status.ts';
 import {
   JsonRpcProcess, RpcMethodError, approveOnce, bounded, cancelled, preview, record, string,
   type BackendOptions,
@@ -150,8 +151,8 @@ export class AntigravityBackend implements ExternalBackend {
       finished = true;
       if (response.stopReason === 'cancelled') throw cancelled();
       if (normalizeBanner(text) === verificationBanner) {
-        throw Object.assign(new Error('Antigravity richiede una verifica dell’account. Completala nel client ufficiale Antigravity oppure scegli un altro modello in questa chat.'), {
-          code: 'ANTIGRAVITY_VERIFICATION_REQUIRED', status: 409
+        throw Object.assign(new Error(ANTIGRAVITY_VERIFICATION_DETAIL), {
+          code: ANTIGRAVITY_VERIFICATION_REQUIRED, status: 409
         });
       }
       if (response.stopReason !== 'end_turn' && response.stopReason !== 'refusal') {

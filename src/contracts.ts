@@ -136,6 +136,7 @@ export interface Provider {
     nodeIds: string[];
     resourceGroupIds: string[];
     enabled: boolean;
+    archivedAt?: string;
     maxConcurrent?: number;
     tag?: 'gemrouter' | 'cluster' | 'cloud' | 'local';
     ownerId: string;
@@ -160,6 +161,7 @@ export interface Quota {
         usedPercent?: number;
         resetAt?: string;
         observedAt?: string;
+        scope?: 'codex-included';
     }>;
     source: 'provider' | 'rate-limit';
     observationSource?: 'provider-headers' | 'official-runtime';
@@ -184,6 +186,8 @@ export interface Account {
     catalogProblem?: 'unreachable' | 'incomplete';
     /** Coarse observation from the official Codex runtime. No balance or identity is persisted here. */
     codexIncludedUsage?: { eligible: boolean; reason?: string; observedAt: string };
+    /** Coordinator projection for personal ChatGPT chat. The identity binding stays private. */
+    codexExtraCreditsEnabled?: boolean;
     quota?: Quota;
     /** Explicit operator mapping. A label only groups accounts under the same owner. */
     quotaDomain?: string;
@@ -810,6 +814,7 @@ export interface Bootstrap {
     conversations: Conversation[];
     chatArchive?: { ids:string[]; totals:Record<string,number> };
     providers: Provider[];
+    removableProviderIds?: string[];
     accounts: Account[];
     models: ModelRoute[];
     nodes: NodeConfig[];

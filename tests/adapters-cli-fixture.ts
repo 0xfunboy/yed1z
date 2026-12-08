@@ -1,6 +1,9 @@
 import { createInterface } from 'node:readline';
 
 const mode = process.argv[2] ?? 'run';
+const subscriptionTurn = ['subscription', 'subscription-extra', 'subscription-extra-exhausted', 'subscription-extra-upstream-limit'].includes(mode);
+const availableCredits = mode.startsWith('subscription-extra');
+const includedExhausted = mode === 'subscription-exhausted' || mode === 'subscription-extra-exhausted' || mode === 'subscription-extra-blocked';
 const threadId = 'thread-fixture', turnId = 'turn-fixture';
 type Data = Record<string, any>;
 const send = (value: unknown) => process.stdout.write(JSON.stringify(value) + '\n');
@@ -51,8 +54,9 @@ async function handle(message: Data): Promise<void> {
   }
   if (message.method === 'account/read') return void reply(message.id, { account: { type: mode === 'subscription-api' ? 'apiKey' : 'chatgpt', planType: mode === 'subscription-enterprise' ? 'enterprise_cbp_usage_based' : 'pro', email: 'PRIVATE_EMAIL', accessToken: 'PRIVATE_TOKEN' } });
   if (message.method === 'account/rateLimits/read') return void reply(message.id, { rateLimitsByLimitId: { codex: { limitId: 'codex',
-    primary: { usedPercent: mode === 'subscription-exhausted' ? 100 : 25, windowDurationMins: 300 }, secondary: { usedPercent: 90, windowDurationMins: 10080 },
-    ...(isolated && mode !== 'subscription-unknown' ? { credits: { hasCredits: mode === 'subscription-extra', unlimited: false, balance: mode === 'subscription-extra' ? '5.0' : '0.00' } } : {}) } }, accessToken: 'PRIVATE_QUOTA_TOKEN' });
+    primary: { usedPercent: includedExhausted ? 100 : 25, windowDurationMins: 300 }, secondary: { usedPercent: 90, windowDurationMins: 10080 },
+    ...(mode === 'subscription-extra-blocked' && { rateLimitReachedType: 'rate_limit_reached' }),
+    ...(isolated && mode !== 'subscription-unknown' ? { credits: { hasCredits: availableCredits, unlimited: false, balance: availableCredits ? '5.0' : '0.00' } } : {}) } }, accessToken: 'PRIVATE_QUOTA_TOKEN' });
   if (message.method === 'account/login/start') {
     reply(message.id, { type: 'chatgptDeviceCode', loginId: 'fixture-login', verificationUrl: mode === 'bad-url' ? 'https://evil.invalid/device' : 'https://auth.openai.com/device', userCode: 'ABCD-EFGH', accessToken: 'PRIVATE_LOGIN_TOKEN' });
     if (mode !== 'login-hang') setTimeout(() => send({ method: 'account/login/completed', params: { loginId: 'fixture-login', success: true } }), 30);
@@ -62,7 +66,7 @@ async function handle(message: Data): Promise<void> {
   if (message.method === 'thread/start' || message.method === 'thread/resume') {
     if (mode === 'workspace-tools' && p.dynamicTools?.[0]?.name !== 'yed1z_read_file') process.exit(15);
     if (isolated) {
-      if (!['subscription', 'subscription-unsafe-thread'].includes(mode)) process.exit(17);
+      if (!subscriptionTurn && mode !== 'subscription-unsafe-thread') process.exit(17);
       if (p.cwd !== process.cwd() || p.cwd === process.env.CODEX_HOME || p.modelProvider !== 'openai' || p.approvalPolicy !== 'never' || p.sandbox !== 'read-only' || p.ephemeral !== true || p.allowProviderModelFallback !== false || p.dynamicTools) process.exit(18);
       return void reply(message.id, { thread: { id: threadId, ephemeral: true }, sandbox: { type: 'readOnly', networkAccess: false }, approvalsReviewer: 'user',
         approvalPolicy: 'never', cwd: p.cwd, modelProvider: mode === 'subscription-unsafe-thread' ? 'other' : 'openai', model: p.model });
@@ -72,8 +76,12 @@ async function handle(message: Data): Promise<void> {
   if (message.method === 'turn/interrupt') return void reply(message.id, {});
   if (message.method === 'turn/start') {
     if (isolated) {
-      if (mode !== 'subscription' || p.approvalPolicy !== 'never' || p.sandboxPolicy?.type !== 'readOnly' || p.sandboxPolicy?.networkAccess !== false) process.exit(19);
+      if (!subscriptionTurn || p.approvalPolicy !== 'never' || p.sandboxPolicy?.type !== 'readOnly' || p.sandboxPolicy?.networkAccess !== false) process.exit(19);
       reply(message.id, { turn: { id: turnId, status: 'inProgress' } });
+      if (mode === 'subscription-extra-upstream-limit') {
+        notify('turn/completed', { turn: { id: turnId, status: 'failed', error: { codexErrorInfo: 'usageLimitExceeded', message: 'PRIVATE_UPSTREAM_DETAILS' } } });
+        return;
+      }
       notify('item/agentMessage/delta', { itemId: 'answer', delta: p.effort === 'xhigh' ? 'Included plan confirmed with xhigh.' : 'Included plan confirmed.' });
       notify('turn/completed', { turn: { id: turnId, status: 'completed', items: [] } });
       return;

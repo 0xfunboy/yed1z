@@ -6,6 +6,7 @@ import { homedir, hostname } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { claudeSubscriptionModels } from '../../src/shared/team-models.ts';
+import type { ClaudeHostStatus } from '../../web/api.ts';
 
 const exec = promisify(execFile);
 const claudeOverrides = [
@@ -43,6 +44,33 @@ async function findCli(cli: PersonalCli, name: string): Promise<string> {
   throw new Error(`Installa ${name} sulla macchina collegata a VS Code e riprova.`);
 }
 
+function personalEnvironment(overrides: readonly string[]): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (overrides.includes(key.toUpperCase())) delete env[key];
+  return env;
+}
+
+async function claudeLoginStatus(executable: string, cwd: string, env: NodeJS.ProcessEnv): Promise<ClaudeHostStatus> {
+  const result = await exec(executable, ['auth', 'status', '--json'],
+    { cwd, env: { ...env, NO_COLOR: '1' }, timeout: 8000, maxBuffer: 64 * 1024 })
+    .catch((error: unknown) => ({ stdout: (error as { stdout?: string } | undefined)?.stdout ?? '', failed: true }));
+  try {
+    const status = JSON.parse(result.stdout);
+    if (status.loggedIn === false) return 'sign-in-required';
+    if (status.loggedIn === true && (status.authMethod !== 'claude.ai' || status.apiProvider !== 'firstParty')) return 'sign-in-required';
+    if (status.loggedIn === true && !('failed' in result)) return 'signed-in';
+  } catch { /* An unsupported or unavailable status command is not proof of sign-in. */ }
+  return 'unknown';
+}
+
+export async function claudeHostStatus(): Promise<ClaudeHostStatus> {
+  if (!vscode.workspace.isTrusted) return 'workspace-untrusted';
+  let executable: string;
+  try { executable = await findCli('claude', 'Claude Code'); }
+  catch { return 'not-installed'; }
+  return claudeLoginStatus(executable, homedir(), personalEnvironment(claudeOverrides));
+}
+
 export async function openPersonalCli(cli: PersonalCli, modelId?: unknown, remoteControl = false): Promise<boolean> {
   const claude = cli === 'claude';
   const name = claude ? 'Claude Code' : 'Codex';
@@ -60,23 +88,18 @@ export async function openPersonalCli(cli: PersonalCli, modelId?: unknown, remot
   const executable = await findCli(cli, name);
   const overrides = claude ? claudeOverrides : codexOverrides;
   const args = claude ? (remoteControl ? ['--remote-control'] : []) : codexConfig;
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) if (overrides.includes(key.toUpperCase())) delete env[key];
+  const env = personalEnvironment(overrides);
   let subscription = false;
-  try {
-    const { stdout, stderr } = await exec(executable, claude ? ['auth', 'status', '--json'] : [...args, 'login', 'status'],
+  if (claude) subscription = await claudeLoginStatus(executable, cwd, env) === 'signed-in';
+  else try {
+    const { stdout, stderr } = await exec(executable, [...args, 'login', 'status'],
       { cwd, env: { ...env, NO_COLOR: '1' }, timeout: 8000, maxBuffer: 64 * 1024 });
-    if (claude) {
-      const status = JSON.parse(stdout);
-      subscription = status.loggedIn === true && status.authMethod === 'claude.ai' && status.apiProvider === 'firstParty';
-    } else {
-      subscription = [stdout.trim(), stderr.trim()].includes('Logged in using ChatGPT');
-    }
+    subscription = [stdout.trim(), stderr.trim()].includes('Logged in using ChatGPT');
   } catch { /* The CLI reports a missing login as a failed command. */ }
   if (!subscription) throw new Error(`Accedi con il tuo abbonamento su questa macchina usando ${claude ? 'claude auth login' : 'codex login'}, poi riprova.`);
   const launch = remoteControl ? 'Avvia Controllo remoto' : `Apri ${name}`;
   const billing = claude ? 'Uso incluso: mantieni disattivato l’utilizzo extra nel tuo account Claude.'
-    : 'Uso incluso: apri solo con ricarica automatica disattivata e saldo crediti a pagamento a zero.';
+    : 'Quote, crediti e ricarica seguono le impostazioni del profilo ChatGPT attivo in questo terminale.';
   const remoteDetail = remoteControl ? 'Claude Code resta in esecuzione qui. Per continuare nel browser, apri il collegamento claude.ai mostrato nel terminale.' : undefined;
   if (await vscode.window.showInformationMessage(remoteControl ? 'Avviare Claude Code con Controllo remoto?' : `Aprire ${name} con la tua sessione personale?`, {
     modal: true, detail: [[model, hostname(), cwd].filter(Boolean).join(' · '), remoteDetail, billing].filter(Boolean).join('\n\n'),

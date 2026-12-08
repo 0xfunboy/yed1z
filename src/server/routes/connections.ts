@@ -174,6 +174,12 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         return true;
     }
 
+    if (segments[1] === 'providers' && segments.length === 3 && method === 'DELETE') {
+        for (const actor of context.connections.removeProvider(user, key)) context.changed(actor);
+        json(res, 200, { ok:true });
+        return true;
+    }
+
     if (pathname === '/api/accounts' && method === 'POST') {
         const b = await body(req);
         assert(!context.config.includedUsageOnly || !b.secret, 409, 'INCLUDED_USAGE_ONLY', 'La credenziale di un motore locale si configura sul coordinator.');

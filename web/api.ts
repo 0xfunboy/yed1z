@@ -11,6 +11,8 @@ export class ApiError extends Error {
   constructor(message: string, status: number, code = 'request_failed') { super(message); this.status = status; this.code = code; }
 }
 
+export type ClaudeHostStatus = 'signed-in' | 'sign-in-required' | 'not-installed' | 'workspace-untrusted' | 'unknown';
+
 export interface ClientApi {
   readonly native: boolean;
   readonly windowedHistory?: boolean;
@@ -30,6 +32,7 @@ export interface ClientApi {
   /** Native UI surfaces belong to the current editor, independently of the selected project. */
   ideSurfaces?(): Promise<IdeSurfaceAvailability[]>;
   openIdeSurface?(surface: IdeSurface): Promise<void>;
+  claudeHostStatus?(): Promise<ClaudeHostStatus>;
   openClaudeSubscription?(model?: ClaudeSubscriptionModel, remoteControl?: boolean): Promise<boolean>;
   openCodexSubscription?(model: string): Promise<boolean>;
   openControlRoom?(context: ControlRoomLink): Promise<void>;
@@ -217,6 +220,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     openExtensions: () => host.postMessage({ type: 'openExtensions' }),
     ideSurfaces: () => hostRequest<IdeSurfaceAvailability[]>({ type: 'ideSurfaces' }),
     openIdeSurface: surface => hostRequest<void>({ type: 'openIdeSurface', surface }),
+    claudeHostStatus: () => hostRequest<ClaudeHostStatus>({ type: 'claudeHostStatus' }),
     openClaudeSubscription: (model, remoteControl) => hostRequest<boolean>({ type: 'openClaudeSubscription', model, ...(remoteControl ? { remoteControl: true } : {}) }),
     openCodexSubscription: model => hostRequest<boolean>({ type: 'openCodexSubscription', model }),
     openControlRoom: context => hostRequest<void>({ type: 'openControlRoom', context }),

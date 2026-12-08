@@ -8,7 +8,7 @@ import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/d
 import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from './client.ts';
 import { chooseEditorFolder, editorFolder, editorMachineIdentity, importSshConfig, openVerifiedProjectFolder } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
-import { openPersonalCli } from './personal-cli.ts';
+import { claudeHostStatus, openPersonalCli } from './personal-cli.ts';
 import { copilotWebSearch, copilotWebSearchName } from './copilot-web-search.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
@@ -76,6 +76,11 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return;const message=raw as Record<string,unknown>;
     if(message.type==='configure'){await this.configure();return;}
     if(message.type==='host-context'){await this.postHost();return;}
+    if (message.type === 'claudeHostStatus' && typeof message.id === 'string' && message.id.length <= 120) {
+      const data = await claudeHostStatus().catch(() => 'unknown');
+      await this.post({ type: 'api.result', id: message.id, ok: true, status: 200, data });
+      return;
+    }
     if ((message.type === 'openClaudeSubscription' || message.type === 'openCodexSubscription') &&
         typeof message.id === 'string' && message.id.length <= 120) {
       try {

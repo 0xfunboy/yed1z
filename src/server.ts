@@ -248,6 +248,7 @@ export class Application {
             conversations: (archive?.conversations ?? legacyChats(this.store,user))
                 .map(c => personalConversationModel(this.catalog, c, models)),
             providers,
+            removableProviderIds: this.connections.removableProviderIds(user, providers),
             accounts,
             models,
             teamModels: teamModelProfiles(models, providers),

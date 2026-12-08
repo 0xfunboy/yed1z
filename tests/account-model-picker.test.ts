@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ModelRoute } from '../src/contracts.ts';
 import { teamModelProfiles } from '../src/shared/team-models.ts';
-import { FixtureApi, now, setup } from './fixtures/control-room.ts';
+import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
 
 class AccountCatalogApi extends FixtureApi {
   activationGate?: Promise<void>;
@@ -31,6 +31,23 @@ class AccountCatalogApi extends FixtureApi {
 function connectionCard(root: HTMLElement): HTMLElement {
   return Array.from(root.querySelectorAll<HTMLElement>('.connection-card')).find(card=>card.querySelector('h3')?.textContent==='Antigravity fixture')!;
 }
+
+test('Antigravity verification points to the official client and recovers the user question', async t => {
+  const api = new FixtureApi();
+  const run = { ...runFixture('failed'), mode:'chat' as const, phase:'Google verification', errorCode:'ANTIGRAVITY_VERIFICATION_REQUIRED' };
+  api.state.runs = [run];
+  const thread=api.state.conversations[0]!;
+  Object.assign(thread.messages[0]!, {runId:run.id});
+  Object.assign(thread.messages[1]!, {runId:run.id,status:'error',text:''});
+  const ui = await setup(t, api);
+  const notice = ui.root.querySelector<HTMLElement>('.chat-failure')!;
+  assert.match(notice.textContent!, /Google richiede la verifica dell’account/);
+  assert.equal(notice.querySelector('a')?.href,'https://antigravity.google.com/');
+  ui.buttonText('Scegli modello e recupera domanda', notice).click();
+  assert.equal(ui.root.querySelector<HTMLTextAreaElement>('#message-input')!.value,thread.messages[0]!.text);
+  assert.ok(ui.root.querySelector('.model-choice-dialog[open]'));
+  assert.ok(api.calls.every(call=>!(call.method==='POST' && call.path.endsWith('/messages'))));
+});
 
 for (const native of [false, true]) test(`reasoning choices follow the model and are sent with the turn in ${native ? 'VS Code' : 'Web'}`, async t => {
   const api = new FixtureApi();
@@ -130,9 +147,15 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
 });
 for (const native of [false, true]) test(`Codex submits included chat with a pinned profile and Claude opens its own session in ${native ? 'VS Code' : 'Web'}`, async t => {
   const opened: Array<{ model?: string; remoteControl?: boolean }> = [];
+  const clipboard: string[] = [];
+  let hostChecks = 0;
   const api = Object.assign(new FixtureApi(), {
     native,
-    ...(native ? { openClaudeSubscription: async (model?: string, remoteControl?: boolean) => { opened.push({model,remoteControl}); return true; } } : {}),
+    copyText: async (text: string) => { clipboard.push(text); },
+    ...(native ? {
+      claudeHostStatus: async () => { hostChecks++; return 'signed-in' as const; },
+      openClaudeSubscription: async (model?: string, remoteControl?: boolean) => { opened.push({model,remoteControl}); return true; },
+    } : {}),
   });
   api.state.includedUsageOnly = true;
   api.state.projects[0]!.targetId = undefined;
@@ -149,6 +172,9 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
     nodeIds: [], resourceGroupIds: [], capabilities: ['chat'], enabled: true, discoveryStatus: 'present',
   });
   const ui = await setup(t, api);
+  const draft = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  draft.value = 'Bozza per Claude\n';
+  draft.dispatchEvent(new ui.dom.window.Event('input'));
   ui.click('#model-picker');
   const picker = ui.root.querySelector('.model-choice-dialog')!;
   const route = picker.querySelector<HTMLButtonElement>('[data-route-id="personal-astra"]')!;
@@ -159,6 +185,14 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
   assert.equal(external.querySelectorAll('[data-route-id]').length, 0);
   ui.buttonText('Apri Claude Code', external).click();
   const dialog = ui.root.querySelector<HTMLDialogElement>('dialog[open]')!;
+  await ui.flush();
+  assert.equal(hostChecks,native ? 1 : 0);
+  assert.equal(dialog.querySelector('.claude-host-status')?.textContent,native ? 'Abbonamento personale Claude collegato su questa macchina.' : undefined);
+  assert.deepEqual(clipboard, []);
+  ui.buttonText('Copia testo della bozza',dialog).click();
+  await ui.flush();
+  assert.deepEqual(clipboard, ['Bozza per Claude\n']);
+  assert.equal(draft.value,'Bozza per Claude\n');
   const model = dialog.querySelector<HTMLSelectElement>('select')!;
   model.value = 'sonnet'; model.dispatchEvent(new ui.dom.window.Event('change'));
   assert.equal(dialog.querySelector<HTMLAnchorElement>('a[href="https://claude.ai/code"]')?.textContent, 'Apri Claude Code sul web');
@@ -219,6 +253,15 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
   tiles[2]!.click();
   assert.match(ui.root.querySelector('dialog[open]')!.textContent!, /Apri Claude Code sul web/u);
   assert.equal(api.calls.filter(call => call.method === 'POST' && /\/runs|\/messages|\/connections/.test(call.path)).length, 1);
+  wizard.close();
+  ui.root.querySelector<HTMLDialogElement>('dialog[open]')?.close();
+  Object.assign(account,{codexExtraCreditsEnabled:true,accessPolicy:{...account.accessPolicy,permissions:{...account.accessPolicy.permissions,interactive:true}}});
+  await ui.app.refresh();
+  ui.click('[data-view="control"]');
+  ui.click('#model-picker');
+  const availableCodex = ui.root.querySelector<HTMLButtonElement>('dialog[open] [data-route-id="personal-astra"]')!;
+  assert.equal(availableCodex.disabled,false);
+  assert.match(availableCodex.textContent!, /crediti extra consentiti/);
 });
 
 test('isolated Antigravity can be selected in a chat with no project folder', async t => {

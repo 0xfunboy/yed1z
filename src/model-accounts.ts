@@ -33,7 +33,7 @@ export function personalConversationModel(catalog: Catalog, conversation: Conver
 
 export function personalProjectModels(catalog: Catalog, user: User, project: Project, visible?: ModelRoute[], selection = project.routing): Project {
     visible ??= catalog.models(user);
-    if (catalog.config.cliAndLocalOnly) {
+    if (Object.values(project.routes).some(id => catalog.retiredRoute(id)) || selection?.fallbackRouteIds.some(id => catalog.retiredRoute(id))) {
         const primaryRetired = catalog.retiredRoute(project.routes.primary);
         const routes = Object.fromEntries(Object.entries(project.routes).filter(([, id]) => !catalog.retiredRoute(id)));
         const fallbackRouteIds = selection?.fallbackRouteIds.filter(id => !catalog.retiredRoute(id)) ?? [];

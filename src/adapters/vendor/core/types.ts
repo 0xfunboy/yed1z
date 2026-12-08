@@ -112,6 +112,7 @@ export interface ExternalRequest {
   readOnly: boolean;
   includedUsageOnly?: boolean;
   codexNoReloadIdentity?: string;
+  codexExtraCreditsIdentity?: string;
   workspaceTools?: ExternalWorkspaceTools;
   signal: AbortSignal;
   onEvent: (event: RuntimeEvent) => void;

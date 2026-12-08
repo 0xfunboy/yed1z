@@ -14,7 +14,7 @@ export function codexAccountIdentity(accountRead: unknown): string | undefined {
     return createHash('sha256').update(email).digest('hex');
 }
 
-export function codexIncludedUsage(accountRead: unknown, limits: unknown): CodexIncludedUsage {
+export function codexIncludedUsage(accountRead: unknown, limits: unknown, extraCreditsAuthorized = false): CodexIncludedUsage {
   const account = record(record(accountRead).account);
   if (account.type !== 'chatgpt' || !personalPlans.has(String(account.planType)))
     return { eligible: false, reason: 'Accedi a Codex con un piano ChatGPT personale nel profilo ufficiale di YED1Z.' };
@@ -23,24 +23,25 @@ export function codexIncludedUsage(accountRead: unknown, limits: unknown): Codex
   const byLimit = record(response.rateLimitsByLimitId);
   const baseline = record(response.rateLimits ?? byLimit.codex);
   const credits = record(baseline.credits ?? record(byLimit.codex).credits);
-  for (const observation of [credits, ...Object.values(byLimit).map(value => record(record(value).credits))]) {
-    if (observation.hasCredits === true || observation.unlimited === true
-      || (typeof observation.balance === 'string' && Number(observation.balance) > 0)) {
-      return { eligible: false, reason: creditsAvailable };
-    }
-  }
-  if (credits.hasCredits !== false || credits.unlimited !== false
-    || (credits.balance != null && (typeof credits.balance !== 'string' || !/^0+(?:\.0+)?$/u.test(credits.balance))))
+  const hasExtraCredits = [credits, ...Object.values(byLimit).map(value => record(record(value).credits))].some(observation =>
+    observation.hasCredits === true || observation.unlimited === true
+    || (typeof observation.balance === 'string' && Number(observation.balance) > 0));
+  if (hasExtraCredits && !extraCreditsAuthorized) return { eligible: false, reason: creditsAvailable };
+  if (!hasExtraCredits && (credits.hasCredits !== false || credits.unlimited !== false
+    || (credits.balance != null && (typeof credits.balance !== 'string' || !/^0+(?:\.0+)?$/u.test(credits.balance)))))
     return { eligible: false, reason: missing };
   if (baseline.planType != null && !personalPlans.has(String(baseline.planType)))
     return { eligible: false, reason: missing };
 
   const windows = [baseline.primary, baseline.secondary].filter(window => window != null).map(window => record(window).usedPercent);
+  const confirmedExtraBalance = extraCreditsAuthorized && credits.hasCredits === true && credits.unlimited === false
+    && typeof credits.balance === 'string' && /^\d+(?:\.\d+)?$/u.test(credits.balance)
+    && Number.isFinite(Number(credits.balance)) && Number(credits.balance) > 0;
   if (baseline.spendControlReached === true || typeof baseline.rateLimitReachedType === 'string'
-    || windows.some(value => typeof value === 'number' && value >= 100)) {
+    || !confirmedExtraBalance && windows.some(value => typeof value === 'number' && value === 100)) {
     return { eligible: false, reason: 'La quota inclusa di Codex è esaurita. Attendi il ripristino indicato nell’account.' };
   }
-  if (!windows.length || windows.some(value => typeof value !== 'number' || !Number.isFinite(value) || value < 0))
+  if (!windows.length || windows.some(value => typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100))
     return { eligible: false, reason: missing };
   return { eligible: true };
 }

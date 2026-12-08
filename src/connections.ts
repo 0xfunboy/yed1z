@@ -7,6 +7,8 @@ import { Catalog } from './catalog.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import { discoverModels } from './adapters/index.ts';
 import { nativeAccountBusy } from './adapters/native.ts';
+import { localInferenceSource } from './inference-sources.ts';
+import type { LifecycleOperation } from './lifecycle-journal.ts';
 import { isClaudeConsoleKey } from './adapters/claude-cli.ts';
 import { antigravityLoginCommand } from './adapters/antigravity-profile.ts';
 import { effectiveAccessPolicy, isAccessQuarantined } from './provider-access.ts';
@@ -30,6 +32,7 @@ const LOCAL_PRESETS = new Set(['ollama', 'lmstudio', 'custom']);
 const TEAM_PRESETS = new Set([...NATIVE, 'claude-cli', ...LOCAL_PRESETS]);
 const allowedFields = new Set(['preset', 'providerId', 'accountId', 'createAccount', 'label', 'accountLabel', 'baseUrl', 'secret', 'shared', 'quotaDomain', 'requestId', 'nodeIds', 'resourceGroupIds', 'modelIds']);
 interface Enrollment { id: string; ownerId: string; providerId: string; accountId: string; createdAt: string; }
+interface EnrollmentScope { providerId?: string; }
 interface NativeLogin {
   snapshot: Exclude<NativeLoginSnapshot, { status: 'idle' }>;
   controller: AbortController;
@@ -67,7 +70,7 @@ async function executableAvailable(provider: Provider): Promise<boolean> {
 /** One recoverable enrollment: credentials never leave the encrypted store or enter the receipt. */
 export class Connections {
   readonly catalog: Catalog;
-  private readonly pending = new Map<string, { signature: string; promise: Promise<ConnectionResult> }>();
+  private readonly pending = new Map<string, { signature: string; promise: Promise<ConnectionResult>; scope: EnrollmentScope }>();
   private readonly logins = new Map<string, NativeLogin>();
   constructor(catalog: Catalog) { this.catalog = catalog; }
   private visible(user: User): Provider[] {
@@ -144,13 +147,56 @@ export class Connections {
     const {account} = this.managedAccount(user, id);
     this.requireIdleAccount(account);
     const store = this.catalog.store;
-    store.transaction(() => {
-      store.put<Account>('account',{...account, removedAt:now(),hasSecret:false,status:'unknown',quota:undefined,shared:false,grantedUserIds:[]});
-      store.removeSecret(id);
-      for (const route of store.all<ModelRoute>('model').filter(item=>item.accountId===id))
-        store.put<ModelRoute>('model',{...route,enabled:false,archived:true});
-    });
+    store.transaction(() => this.retireAccounts([account], now(), store.all<ModelRoute>('model').filter(route => route.accountId === id)));
     return account;
+  }
+  private retireAccounts(accounts: Account[], at: string, routes: ModelRoute[]): void {
+    const store = this.catalog.store;
+    for (const account of accounts) {
+      store.put<Account>('account', {...account, removedAt:at, hasSecret:false, status:'unknown', quota:undefined, shared:false, grantedUserIds:[]});
+      store.removeSecret(account.id);
+    }
+    for (const route of routes) store.put<ModelRoute>('model', {...route, enabled:false, archived:true});
+  }
+  private protectedProvider(provider: Provider, routes: ModelRoute[]): boolean {
+    const { config } = this.catalog;
+    const seed = config.providers.find(item => item.id === provider.id);
+    if (provider.id === config.defaultEmbeddingProviderId || this.catalog.managedTeamSource(provider) || seed?.activation) return true;
+    if (NATIVE.has(provider.kind) || provider.kind === 'claude-cli') return false;
+    const defaults = [config.defaultChatModel, config.inferenceListener?.defaultChatModel].filter(Boolean);
+    return !!seed?.models?.some(model => model.aliases?.length) || !!seed && !config.demo &&
+      (seed.sharedAccount !== false || localInferenceSource(seed)) || routes.some(route => defaults.includes(route.id) || defaults.includes(route.model));
+  }
+  removableProviderIds(user: User, providers: Provider[]): string[] {
+    if (!operator(user)) return [];
+    const { store } = this.catalog;
+    const foreign = new Set(store.all<Account>('account').filter(account => !account.removedAt && account.ownerId !== user.id).map(account => account.providerId));
+    const routes = store.all<ModelRoute>('model');
+    return providers.filter(provider => provider.ownerId === user.id && !provider.archivedAt && !foreign.has(provider.id) &&
+      !this.protectedProvider(provider, routes.filter(route => route.providerId === provider.id))).map(provider => provider.id);
+  }
+  removeProvider(user: User, id: string): User[] {
+    assert(operator(user), 403, 'FORBIDDEN', 'Serve il ruolo di operatore per rimuovere una connessione.');
+    const store = this.catalog.store;
+    const provider = store.own<Provider>(user, 'provider', id);
+    if (provider.archivedAt) return [user];
+    const routes = store.all<ModelRoute>('model').filter(route => route.providerId === id);
+    assert(!this.protectedProvider(provider, routes), 409, 'CONFIGURED_PROVIDER', 'Questa connessione è gestita dal coordinator.');
+    const accounts = store.all<Account>('account').filter(account => account.providerId === id && !account.removedAt);
+    assert(!accounts.some(account => account.ownerId !== user.id), 409, 'PROVIDER_SHARED_ACCOUNTS', 'Altri titolari hanno account su questa connessione.');
+    assert(![...this.pending.values()].some(entry => entry.scope.providerId === id), 409, 'PROVIDER_BUSY', 'Attendi il completamento del collegamento in corso.');
+    this.assertTopologyIdle(provider, 'PROVIDER_BUSY');
+    assert(!store.all<LifecycleOperation>('lifecycle-operation').some(operation => operation.providerId === id &&
+      (operation.state === 'running' || operation.state === 'uncertain')), 409, 'PROVIDER_BUSY', 'Attendi la conclusione o riconcilia la commutazione in corso.');
+    for (const account of accounts) this.requireIdleAccount(account);
+    const affected = store.all<User>('user').filter(candidate => candidate.id === user.id ||
+      accounts.some(account => this.catalog.canUseAccount(candidate, account)));
+    const at = now();
+    store.transaction(() => {
+      store.put<Provider>('provider', {...provider, archivedAt:at, enabled:false});
+      this.retireAccounts(accounts, at, routes);
+    });
+    return affected;
   }
   nativeLogin(user: User, accountId: string): NativeLoginSnapshot {
     assert(operator(user), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
@@ -214,23 +260,26 @@ export class Connections {
     login.controller.abort();
     return cancelled;
   }
-  private assertTopologyIdle(provider: Provider): void {
+  private assertTopologyIdle(provider: Provider, code = 'TOPOLOGY_BUSY'): void {
     const store = this.catalog.store;
+    const action = code === 'PROVIDER_BUSY' ? 'rimuovere la connessione' : 'modificare nodi e risorse';
     // These private semaphores also cover facade API and embedding requests,
     // which can own a lease without a persisted harness run.
     const accountGroups = store.all<Account>('account').filter(account => account.providerId === provider.id).map(account => 'account:' + account.id);
     const activity = this.catalog.scheduler.inspect(accountGroups);
-    assert(activity.activeCount === 0 && activity.queueCount === 0, 409, 'TOPOLOGY_BUSY', 'La connessione ha richieste attive o in coda. Attendi la conclusione prima di modificare nodi e risorse.');
+    assert(activity.activeCount === 0 && activity.queueCount === 0, 409, code, `La connessione ha richieste attive o in coda. Attendi la conclusione prima di ${action}.`);
     const routeIds = new Set(store.all<ModelRoute>('model').filter(model => model.providerId === provider.id).map(model => model.id));
     const openRun = store.all<Run>('run').some(run => {
-      if (closedRuns.has(run.status)) return false;
+      if (closedRuns.has(run.status) && !run.operations?.some(operation => ['dispatched','awaiting_approval','running','uncertain'].includes(operation.state))) return false;
       const project = store.get<Project>('project', run.projectId);
       const referenced = [run.routeId, ...(run.routing?.strategy === 'auto' ? run.routing.fallbackRouteIds : []),
-        ...run.tasks.flatMap(task => [task.routeId, task.routing?.requestedRouteId, task.routing?.chosenRouteId]),
-        ...(run.mode === 'mission' ? Object.values(project?.routes ?? {}) : [project?.routes.embedding])];
+        ...run.tasks.flatMap(task => [task.routeId, task.routing?.requestedRouteId, task.routing?.chosenRouteId,
+          ...task.attempts?.flatMap(attempt => [attempt.requestedRouteId,attempt.routeId]) ?? []]),
+        ...(run.mode === 'mission' ? [...Object.values(project?.routes ?? {}), ...Object.values(run.spec?.routes ?? {}),
+          ...Object.values(run.spec?.taskModelPool ?? {}).flat()] : [project?.routes.embedding, run.spec?.routes.embedding])];
       return referenced.some(route => route !== undefined && routeIds.has(route));
     });
-    assert(!openRun, 409, 'TOPOLOGY_BUSY', 'Una missione o conversazione aperta usa questa connessione. Concludila o annullala prima di modificare nodi e risorse.');
+    assert(!openRun, 409, code, `Una missione o conversazione usa ancora questa connessione. Concludi, annulla o riconcilia l’attività prima di ${action}.`);
   }
   async connect(user: User, raw: ConnectionInput, signal: AbortSignal): Promise<ConnectionResult> {
     assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può collegare account.');
@@ -243,14 +292,15 @@ export class Connections {
     const active = this.pending.get(key);
     if (active) { assert(active.signature === signature, 409, 'IN_PROGRESS', 'Questa connessione è già in verifica. Attendi l’esito prima di modificarla.'); return active.promise; }
     assert(this.pending.size < 64, 429, 'BUSY', 'Sono già in corso molte verifiche di connessione. Riprova tra poco.');
-    const promise = this.enroll(user, body, requestId, signal);
-    this.pending.set(key, { signature, promise });
+    const scope: EnrollmentScope = {};
+    const promise = this.enroll(user, body, requestId, signal, scope);
+    this.pending.set(key, { signature, promise, scope });
     try {
       const result = await promise;
       return { ...result, readiness: result.models.map(route => new ConnectionHealth(this.catalog).route(route)) };
     } finally { this.pending.delete(key); }
   }
-  private async enroll(user: User, body: Record<string, unknown>, requestId: string | undefined, signal: AbortSignal): Promise<ConnectionResult> {
+  private async enroll(user: User, body: Record<string, unknown>, requestId: string | undefined, signal: AbortSignal, scope: EnrollmentScope): Promise<ConnectionResult> {
     signal.throwIfAborted();
     const store = this.catalog.store;
     const receiptId = requestId ? 'enroll_' + hash(`${user.id}:${requestId}`) : undefined;
@@ -332,6 +382,7 @@ export class Connections {
       provider = { id: id('prv'), ownerId: user.id, label, kind: preset.kind, baseUrl: url, ...(native || claude ? { command: claude ? 'claude' : preset.kind === 'codex' ? 'codex' : 'agy' } : {}), nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === 'gemrouter' ? 'gemrouter' : ['ollama', 'lmstudio'].includes(selected) || this.catalog.config.cliAndLocalOnly && selected === 'custom' ? 'local' : 'cloud' };
     }
     assert(this.catalog.sourceAllowed(provider), 409, 'INFERENCE_SOURCE', 'Indica un endpoint di inferenza locale raggiungibile dal coordinator.');
+    scope.providerId = provider.id;
     if (!account && !creating) {
       account = ownedAccounts.find(a => a.label === accountLabel && !a.removedAt);
       assert(account || !ownedAccounts.some(a=>a.label===accountLabel && a.removedAt), 409, 'ACCOUNT_REMOVED', 'Aggiungi un nuovo account per collegarti ancora.');

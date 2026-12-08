@@ -19,6 +19,7 @@ Questa skill è canonica in `skills/yed1z-product/` del repository. Quando viene
 - Nelle barre laterali mostra un’azione primaria per voce e raccogli le opzioni occasionali in un menu. Accompagna i verbi con effetti reali: su Web Connetti apre una cartella tramite il runner SSH autorizzato, in VS Code il collegamento è di competenza dell’editor.
 - Per il team conservare ruoli configurabili, budget, dipendenze, isolamento e provenienza. Per il contesto verificare il prompt assemblato e le correzioni correnti. Per una richiesta di implementazione verificare file/artefatto e prove: una risposta finale del modello non è la consegna.
 - Rispettare disconnessioni, archiviazioni, revoche e quarantene esistenti. Non riattivare account Antigravity disconnessi per completare un test; non usare backup o cataloghi per recuperare implicitamente la loro autorizzazione.
+- Per rimuovere un provider, mostrare il nome della connessione e chiedere conferma. Il coordinator protegge connessioni gestite, account di altri titolari e attività pendenti. Lo storico conserva i riferimenti e il seed rispetta l’archiviazione.
 - Per interventi su API, modelli o Strix applicare [il requisito Copilot di Cooper](../../docs/PRODUCT-INVARIANTS.md#modelli-account-e-risorse). Preservare credenziali autorizzate e alias Qwen. La richiesta API da standby deve attendere e avviare Qwen attraverso il bridge condiviso anche quando l’ultimo modello residente era DeepSeek.
 
 ## Verifica proporzionata

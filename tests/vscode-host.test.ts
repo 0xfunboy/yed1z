@@ -181,6 +181,9 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
   const open = (id: string, model = 'sonnet', remoteControl?: unknown) => h.send({
     type: 'openClaudeSubscription', id, model, remoteControl, command: '/bin/false', path: '/etc',
   });
+  const status = (id: string) => h.send({ type: 'claudeHostStatus', id, command: '/bin/false', path: '/etc' });
+  assert.equal((await status('claude-subscription-observed')).data, 'signed-in');
+  assert.equal(shown, 0);
   assert.equal((await open('claude-personal')).data, true);
   assert.equal(shown, 1);
   assert.equal(terminals[0]?.shellPath, process.execPath);
@@ -200,12 +203,14 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
   assert.equal((await open('claude-invalid-remote-control', 'sonnet', ['--mcp-config', '/etc'])).ok, false);
   assert.equal((await open('claude-invalid-model', 'sonnet; untrusted')).ok, false);
   process.env.YED1Z_TEST_CLAUDE_AUTH = 'api_key';
+  assert.equal((await status('claude-console-observed')).data, 'sign-in-required');
   assert.equal((await open('claude-api')).ok, false);
   process.env.YED1Z_TEST_CLAUDE_AUTH = 'claude.ai';
   accept = false;
   assert.equal((await open('claude-cancel', 'sonnet', true)).data, false);
   accept = true;
   h.vscode.workspace.isTrusted = false;
+  assert.equal((await status('claude-untrusted-observed')).data, 'workspace-untrusted');
   assert.equal((await open('claude-untrusted')).ok, false);
   assert.equal(terminals.length, 2);
   assert.equal(h.secrets.size, 0);

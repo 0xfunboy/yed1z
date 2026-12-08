@@ -99,9 +99,9 @@ export class Catalog {
         const configured = this.config.providers.find(p => p.id === route.providerId)?.models?.find(m => m.model === route.model);
         return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
     }
-    sourceAllowed(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'>): boolean {
+    sourceAllowed(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl' | 'archivedAt'>): boolean {
         const { cliAndLocalOnly, includedUsageOnly } = this.config;
-        if (!inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
+        if (provider.archivedAt || !inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
         return !includedUsageOnly || !localInferenceSource(provider) || this.config.providers.some(item =>
             item.id === provider.id && item.enabled && item.baseUrl === provider.baseUrl && item.kind === provider.kind);
     }
@@ -118,9 +118,14 @@ export class Catalog {
         if (provider.kind === 'antigravity' && account.nativeProfile !== 'isolated')
             return 'Questo profilo Antigravity richiede un account isolato con extra disabilitati.';
     }
-    codexNoReloadDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'id'>): string | undefined {
-        if (this.config.includedUsageOnly && provider.kind === 'codex' && !this.config.codexNoReloadProfiles?.[account.id])
+    codexBillingDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'id' | 'nativeProfile' | 'hasSecret'>): string | undefined {
+        if (this.config.includedUsageOnly && provider.kind === 'codex'
+            && !this.config.codexNoReloadProfiles?.[account.id] && !this.codexExtraCreditsIdentity(provider, account))
             return 'Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all’amministratore YED1Z.';
+    }
+    codexExtraCreditsIdentity(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'id' | 'nativeProfile' | 'hasSecret'>): string | undefined {
+        if (this.config.includedUsageOnly && provider.kind === 'codex' && account.nativeProfile === 'isolated' && !account.hasSecret)
+            return this.config.codexExtraCreditsProfiles?.[account.id];
     }
     isolatedConversationRoute(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'nativeProfile'>): boolean {
         return account.nativeProfile === 'isolated' &&
@@ -128,9 +133,11 @@ export class Catalog {
                 provider.kind === 'antigravity' && this.config.isolatedAntigravityText === true);
     }
     retiredRoute(id: string | undefined): boolean {
-        if (!id || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
+        if (!id) return false;
         const route = this.store.get<ModelRoute>('model', id);
         const provider = route && this.store.get<Provider>('provider', route.providerId);
+        if (provider?.archivedAt) return true;
+        if (!(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
         const account = route && this.store.get<Account>('account', route.accountId);
         return !!provider && (!this.sourceAllowed(provider) || !!account && !!this.subscriptionDispatchDenial(provider, account));
     }
@@ -143,6 +150,7 @@ export class Catalog {
         for (const seed of this.config.providers) {
             if (!this.sourceAllowed(seed)) continue;
             const previous = this.store.get<Provider>('provider', seed.id);
+            if (previous?.archivedAt) continue;
             const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
             const p: Provider = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
             this.store.put('provider', p);
@@ -173,10 +181,14 @@ export class Catalog {
     accountAccess(account: Account): Account {
         const provider = this.store.require<Provider>('provider', account.providerId);
         const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
-        const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
+        const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
+        const codexExtraCreditsEnabled = !!this.codexExtraCreditsIdentity(provider, account);
         if (denial) {
             accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
             accessPolicy.reason = denial;
+        } else if (codexExtraCreditsEnabled) {
+            accessPolicy.permissions.rotate = false;
+            accessPolicy.reason = 'Crediti Codex autorizzati nella chat personale con questo profilo ChatGPT.';
         } else if (this.config.includedUsageOnly && provider.kind === 'codex' && !account.codexIncludedUsage?.eligible && account.codexIncludedUsage?.reason) {
             accessPolicy.reason = account.codexIncludedUsage.reason;
         }
@@ -186,7 +198,7 @@ export class Catalog {
             const current = this.store.require<Account>('account', account.id);
             this.store.put('account', { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
         }
-        return { ...account, accessPolicy };
+        return { ...account, accessPolicy, codexExtraCreditsEnabled: codexExtraCreditsEnabled || undefined };
     }
     accessFailure(accountId: string, error: unknown): AppError | undefined {
         const failure = providerAccessFailure(error);
@@ -268,7 +280,7 @@ export class Catalog {
     } {
         const route = this.store.require<ModelRoute>('model', routeId), provider = this.store.require<Provider>('provider', route.providerId), account = this.store.require<Account>('account', route.accountId);
         assert(this.canUseAccount(user,account), 404, 'NOT_FOUND', 'Modello non disponibile.');
-        const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
+        const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
         if (billingDenial) throw new AppError(409, 'INCLUDED_USAGE_ONLY', billingDenial);
         this.assertAccessAvailable(account);
         assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, 'DISABLED', 'Connessione o profilo modello disabilitato.');
@@ -290,6 +302,7 @@ export class Catalog {
             const dir = privateRuntimeDirectory(path.join(this.store.directory, 'accounts', a.id));
             connection.env = { ...connection.env, CODEX_HOME: dir };
             if (connection.includedUsageOnly) connection.codexNoReloadIdentity = this.config.codexNoReloadProfiles?.[a.id];
+            connection.codexExtraCreditsIdentity = this.codexExtraCreditsIdentity(p, a);
         }
         if (p.kind === 'antigravity' && a.nativeProfile === 'isolated') {
             return bindAntigravityProfile(connection, path.join(this.store.directory, 'accounts', a.id, 'antigravity'));
@@ -329,8 +342,12 @@ export class Catalog {
         if ((!Number.isFinite(observed) || observed > at + 1000) && observation.state !== 'limited') return;
         const observedAt = Number.isFinite(observed) && observed <= at + 1000 ? observed : at;
         const current = this.store.require<Account>('account', account.id);
+        const provider = this.config.codexExtraCreditsProfiles?.[account.id] ? this.store.get<Provider>('provider', current.providerId) : undefined;
+        const extraCreditsAllowed = !!provider && !!this.codexExtraCreditsIdentity(provider, current);
+        const planWindows = observation.source === 'official-runtime' && observation.codexIncludedPlanWindows === true;
+        const planWindowOnly = extraCreditsAllowed && planWindows && observation.retryAfterMs === undefined;
         const previous = current.quota;
-        let q: Quota = { observedAt: new Date(observedAt).toISOString(), source: observation.state === 'limited' ? 'rate-limit' : 'provider', observationSource: observation.source === 'unknown' ? undefined : observation.source };
+        let q: Quota = { observedAt: new Date(observedAt).toISOString(), source: observation.state === 'limited' && !planWindowOnly ? 'rate-limit' : 'provider', observationSource: observation.source === 'unknown' ? undefined : observation.source };
         // Each dimension has its own observation, order and reset. Preserve
         // surviving siblings when only one counter is returned.
         const resetFields = {remainingRequests:'requestResetAt',remainingTokens:'tokenResetAt',remainingProjectTokens:'projectTokenResetAt'} as const;
@@ -349,6 +366,7 @@ export class Catalog {
                 windowMinutes: window.windowMinutes,
                 observedAt: q.observedAt,
                 usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
+                ...(planWindows ? { scope: 'codex-included' as const } : {}),
                 ...(window.resetsAt && window.resetsAt < 8_640_000_000_000 ? { resetAt: new Date(window.resetsAt * 1000).toISOString() } : {}),
             })));
             const key = (window: NonNullable<Quota['windows']>[number]) => JSON.stringify([window.bucketId ?? window.label, window.windowMinutes ?? window.windowName]);
@@ -360,13 +378,13 @@ export class Catalog {
             }
             if (windows.size) q.windows = [...windows.values()].slice(0, 256);
         }
-        const exhausted = q.windows?.filter(w => (w.usedPercent ?? 0) >= 100 && w.resetAt).map(w => Date.parse(w.resetAt!)) ?? [];
+        const exhausted = q.windows?.filter(w => !(extraCreditsAllowed && w.scope === 'codex-included') && (w.usedPercent ?? 0) >= 100 && w.resetAt).map(w => Date.parse(w.resetAt!)) ?? [];
         for (const [amount, reset] of [[q.remainingRequests, q.requestResetAt], [q.remainingTokens, q.tokenResetAt], [q.remainingProjectTokens, q.projectTokenResetAt]] as const)
             if (amount === 0 && reset) exhausted.push(Date.parse(reset));
         if (q.cooldownUntil) exhausted.push(Date.parse(q.cooldownUntil));
         if (exhausted.length)
             q.cooldownUntil = new Date(Math.max(...exhausted)).toISOString();
-        if (observation.state === 'limited' && !q.cooldownUntil)
+        if (observation.state === 'limited' && !planWindowOnly && !q.cooldownUntil)
             q.cooldownUntil = new Date(observedAt + 60000).toISOString();
         // Responses can finish out of order. Never restore old positive balances
         // or let an in-flight successful response clear a live provider cooldown.

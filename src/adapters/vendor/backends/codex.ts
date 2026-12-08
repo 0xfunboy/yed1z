@@ -92,10 +92,16 @@ export class CodexBackend implements ExternalBackend {
       if (status === 'completed') completion.resolve();
       else if (status === 'interrupted') completion.reject(cancelled());
       else {
-        const code = string(record(turn.error).codexErrorInfo);
-        const access=providerAccessFailure({code,message:string(record(turn.error).message)});
+        const details = record(turn.error);
+        const info = details.codexErrorInfo;
+        const code = string(info);
+        const access=providerAccessFailure({code,message:string(details.message)});
         if(access){completion.reject(Object.assign(new Error(access.message),{providerCode:access.code}));return;}
-        const allowedCodes = ['contextWindowExceeded', 'usageLimitExceeded', 'badRequest', 'unauthorized', 'sandboxError'];
+        if (code === 'usageLimitExceeded' || Object.values(record(info)).some(value => record(value).httpStatusCode === 429)) {
+          completion.reject(Object.assign(new Error('Codex ha raggiunto un limite del provider. Riprova dopo il ripristino della quota.'), { status: 429 }));
+          return;
+        }
+        const allowedCodes = ['contextWindowExceeded', 'badRequest', 'unauthorized', 'sandboxError'];
         completion.reject(new Error(`Codex turn ${status === 'failed' ? 'failed' : 'ended with an unsupported status'}${allowedCodes.includes(code) ? ` (${code})` : ''}. Check the official CLI for details.`));
       }
     };
@@ -249,9 +255,13 @@ export class CodexBackend implements ExternalBackend {
           rpc.request('account/read', { refreshToken: false }, { signal }),
           rpc.request('account/rateLimits/read', {}, { signal }),
         ]);
-        const access = codexIncludedUsage(account, limits);
+        const identity = codexAccountIdentity(account);
+        const extraCreditsAuthorized = !!request.codexExtraCreditsIdentity;
+        if (extraCreditsAuthorized && identity !== request.codexExtraCreditsIdentity)
+          throw Object.assign(new Error('Il profilo ChatGPT attuale è diverso da quello autorizzato per i crediti Codex.'), { code: 'INCLUDED_USAGE_ONLY' });
+        const access = codexIncludedUsage(account, limits, extraCreditsAuthorized);
         if (!access.eligible) throw Object.assign(new Error(access.reason), { code: 'INCLUDED_USAGE_ONLY' });
-        if (!request.codexNoReloadIdentity || codexAccountIdentity(account) !== request.codexNoReloadIdentity)
+        if (!extraCreditsAuthorized && (!request.codexNoReloadIdentity || identity !== request.codexNoReloadIdentity))
           throw Object.assign(new Error('Per questo profilo Codex serve la conferma del titolare che la ricarica automatica è disattivata.'), { code: 'INCLUDED_USAGE_ONLY' });
         knownQuotaObserved = true;
         request.onEvent({type:'quota', quota: { ...quotaSnapshot(limits), source: 'codex_app_server', partial: false }});

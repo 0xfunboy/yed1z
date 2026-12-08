@@ -29,7 +29,9 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
             throw new AppError(403, 'TRUSTED_EXECUTION', 'La CLI richiede ancora un operatore fidato al momento dell’invio.');
         const quota = catalog.effectiveQuota(account);
         if (route.archived || route.discoveryStatus === 'missing') throw new AppError(409,'DISABLED','Il modello non è più disponibile.');
-        if (routeQuotaSignal({...account,quota},route).blocked) throw new AppError(429,'QUOTA','La quota è cambiata durante l’attesa.');
+        const allowCodexPlanOverage = access.use === 'interactive' && !access.automaticSelection && account.codexExtraCreditsEnabled === true;
+        if (routeQuotaSignal({...account,quota},route,Date.now(),allowCodexPlanOverage).blocked)
+            throw new AppError(429,'QUOTA','La quota è cambiata durante l’attesa.');
         pending ??= credits.reserve(account,quota,actorId,routeId,tokens);
         const attempt = pending;
         const order = credits.send(attempt,account,quota,tokens);
@@ -42,7 +44,7 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
             const accessError = catalog.accessFailure(account.id, error);
             const failure = error as {status?: number;quota?: QuotaObservation} | undefined;
             const observed = accessError ? undefined : failure?.status === 429
-                ? {...failure.quota,state:'limited' as const,source:failure.quota?.source ?? 'provider-headers',observedAt:failure.quota?.observedAt ?? now()}
+                ? {...failure.quota,codexIncludedPlanWindows:undefined,state:'limited' as const,source:failure.quota?.source ?? 'provider-headers',observedAt:failure.quota?.observedAt ?? now()}
                 : failure?.quota;
             catalog.store.transaction(() => {
                 credits.settle(attempt, !Number.isInteger(failure?.status) || signal.aborted);

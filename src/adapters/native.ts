@@ -55,6 +55,7 @@ export async function nativeAccountBusy(connection: AdapterConnection): Promise<
 export function normalizeNativeQuota(value: unknown): QuotaObservation {
   const raw = record(value), result = unknownQuota();
   result.source = 'official-runtime';
+  if (raw.scope === 'reported-windows') result.codexIncludedPlanWindows = true;
   if (typeof raw.observed_at === 'string' && Number.isFinite(Date.parse(raw.observed_at))) result.observedAt = raw.observed_at;
   const buckets = Array.isArray(raw.buckets) ? raw.buckets : [];
   result.buckets = buckets.slice(0, 32).flatMap(value => {
@@ -82,6 +83,7 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
           let quota = unknownQuota();
           const result = await backend.run({ profile: profile(request.connection, request.model), cwd, prompt: request.prompt,
             readOnly: request.readOnly, includedUsageOnly: true, codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
+            codexExtraCreditsIdentity: request.connection.codexExtraCreditsIdentity,
             workspaceTools: request.workspaceTools, resumeId: request.resumeId,
             signal: request.signal, approve: async () => false,
             onEvent: event => { if (event.type === 'quota') quota = normalizeNativeQuota(event.quota); request.onEvent(event); } });

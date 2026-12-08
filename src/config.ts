@@ -46,6 +46,8 @@ export interface Config {
     includedUsageOnly?: boolean;
     /** Account ID to digest of the ChatGPT identity whose owner disabled auto-reload. */
     codexNoReloadProfiles?: Record<string, string>;
+    /** Account ID to digest of the ChatGPT identity authorized to use extra credits in personal chat. */
+    codexExtraCreditsProfiles?: Record<string, string>;
     inferenceTeamUserIds?: string[];
     /** Dedicated loopback endpoint for bounded, tool-free request classification. */
     intentClassifier?: { baseUrl: string; model: string; timeoutMs: number };
@@ -105,12 +107,13 @@ export function loadConfig(file: string): Config {
     assert(cfg.isolatedAntigravityText === undefined || typeof cfg.isolatedAntigravityText === 'boolean', 400, 'CONFIG', 'isolatedAntigravityText deve essere booleano.');
     assert(cfg.cliAndLocalOnly === undefined || typeof cfg.cliAndLocalOnly === 'boolean', 400, 'CONFIG', 'cliAndLocalOnly deve essere booleano.');
     assert(cfg.includedUsageOnly === undefined || typeof cfg.includedUsageOnly === 'boolean', 400, 'CONFIG', 'includedUsageOnly deve essere booleano.');
-    if (cfg.codexNoReloadProfiles !== undefined) {
-        const bindings = Object.entries(object(cfg.codexNoReloadProfiles));
+    for (const key of ['codexNoReloadProfiles', 'codexExtraCreditsProfiles'] as const) {
+        if (cfg[key] === undefined) continue;
+        const bindings = Object.entries(object(cfg[key]));
         assert(bindings.length <= 128 && bindings.every(([account, identity]) =>
             /^acc_[a-zA-Z0-9_-]{1,196}$/u.test(account) && typeof identity === 'string' && /^[a-f0-9]{64}$/u.test(identity)),
-        400, 'CONFIG', 'La conferma ricarica Codex richiede un ID account e il digest SHA-256 dell’identità.');
-        cfg.codexNoReloadProfiles = Object.fromEntries(bindings) as Record<string, string>;
+        400, 'CONFIG', 'La policy crediti Codex richiede un ID account e il digest SHA-256 dell’identità.');
+        cfg[key] = Object.fromEntries(bindings) as Record<string, string>;
     }
     assert(cfg.inferenceTeamUserIds === undefined || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 &&
         cfg.inferenceTeamUserIds.every(value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,200}$/.test(value)) &&

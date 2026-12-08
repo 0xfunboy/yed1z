@@ -4,6 +4,40 @@ import { teamModelProfiles } from '../src/shared/team-models.ts';
 import { FixtureApi, now, setup } from './fixtures/control-room.ts';
 
 const groups = (node: ParentNode) => [...node.querySelectorAll<HTMLElement>('[data-model-section]')].map(section => section.dataset.modelSection);
+
+for (const native of [false, true]) test(`provider removal confirms the exact service from catalogue or accounts in ${native ? 'VS Code' : 'Web'}`,async t => {
+  const api = new FixtureApi(); api.native = native;
+  api.state.removableProviderIds = ['gemrouter'];
+  api.fault = (method, path) => {
+    if (method === 'DELETE' && path === '/api/providers/gemrouter') {
+      api.state.providers = api.state.providers.filter(item => item.id !== 'gemrouter');
+      api.state.accounts = api.state.accounts.filter(item => item.providerId !== 'gemrouter');
+      api.state.models = api.state.models.filter(item => item.providerId !== 'gemrouter');
+      api.state.removableProviderIds = [];
+    }
+    return undefined;
+  };
+  const { root, click, buttonText, flush } = await setup(t, api);
+  click('[data-view="models"]');
+  const group = root.querySelector<HTMLDetailsElement>('[data-model-section="provider:gemrouter"]')!;
+  group.open = true;
+  buttonText('Rimuovi provider', group).click();
+  const dialog = root.querySelector<HTMLDialogElement>('dialog[open]')!;
+  assert.match(dialog.textContent!, /Rimuovere GemRouter\?/);
+  buttonText('Annulla', dialog).click();
+  assert.equal(api.calls.some(item => item.method === 'DELETE'), false);
+  click('[data-view="connections"]');
+  const cards = [...root.querySelectorAll('.connection-card')];
+  assert.equal(cards.length, 2);
+  const removable = cards.find(card => card.querySelector('button[title="Rimuovi provider · GemRouter"]'))!;
+  buttonText('Rimuovi provider', removable).click();
+  buttonText('Conferma', root.querySelector<HTMLDialogElement>('dialog[open]')!).click();
+  await flush();
+  assert.deepEqual(api.calls.filter(item => item.method === 'DELETE').map(item => item.path), ['/api/providers/gemrouter']);
+  assert.doesNotMatch(root.querySelector('.cards-grid')!.textContent!, /GemRouter/);
+  assert.match(root.querySelector('.cards-grid')!.textContent!, /Dual Strix/);
+});
+
 for (const native of [false, true]) test(`Claude, installed hosts and cloud share the same ordered catalogue and picker in ${native ? 'VS Code' : 'Web'}`,async t => {
   const api = new FixtureApi(); api.native = native;
   const [cluster,cloud] = api.state.providers;

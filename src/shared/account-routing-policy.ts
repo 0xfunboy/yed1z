@@ -17,7 +17,8 @@ export function quotaWindowLabel(window: NonNullable<Quota['windows']>[number], 
 }
 
 /** A quota is evidence about a particular window, never a count of free worker slots. */
-export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route: Pick<ModelRoute,'accountRouting'>, at = Date.now()): RouteQuotaSignal {
+export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route: Pick<ModelRoute,'accountRouting'>, at = Date.now(),
+    allowCodexPlanOverage = false): RouteQuotaSignal {
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? '');
     const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 300_000;
@@ -27,7 +28,8 @@ export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route:
 
     if (quota) {
         if (Date.parse(quota.cooldownUntil ?? '') > at) return {source:'observed',blocked:true};
-        const liveWindows = (quota.windows ?? []).filter(w => w.usedPercent !== undefined && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 &&
+        const liveWindows = (quota.windows ?? []).filter(w => !(allowCodexPlanOverage && reserve === 0 && w.scope === 'codex-included' && w.usedPercent === 100) &&
+            w.usedPercent !== undefined && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 &&
             (!w.resetAt || Date.parse(w.resetAt) > at));
         const freshWindows = liveWindows.filter(window => {
             const timestamp = Date.parse(window.observedAt ?? quota.observedAt);
