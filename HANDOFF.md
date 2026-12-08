@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 17:50 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 19:25 Europe/Rome.**
+
+Le quote ufficiali di 5 ore e 7 giorni hanno una riserva predefinita del 10%. Una chat diretta può continuare sul modello locale configurato mentre la quota cloud è in riserva. Il cambio è visibile nella conversazione. Le connessioni native mantengono le sessioni ufficiali e mostrano quando serve l'intervento del titolare. [Dettagli delle connessioni](docs/RC6-PROVIDERS.md)
+
+Il runtime `479f9fb5cccd` e il VSIX corrispondente sono installati su 01-EVO-X3. I risultati registrano la coda locale, le risposte osservate nella conversazione multimodello e i blocchi restituiti dai provider. [Evidenze](release/evidence/yed1z-quota-reconnect-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+**Aggiornamento precedente del 08/12/2026 alle 17:50 Europe/Rome.**
 
 Le richieste mostrano l’autore e le risposte mostrano il provider e il modello effettivo. Il saluto in Chat diretta con modello selezionato chiama quell’inferenza. I messaggi di stato restano attribuiti al Servizio YED1Z. Il collaudo ha alternato Qwen, Codex, Antigravity, Claude Haiku e Qwen nella stessa conversazione. Qwen, Codex e Claude hanno risposto. La CLI di Antigravity richiede ancora la verifica Google. [Guida alla chat](docs/GUIDA-PRODOTTO.md#chat)
 

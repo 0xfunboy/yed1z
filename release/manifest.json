@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T17:50:27.425853+01:00",
-  "revision": "f0098a9abf05464361170fc84d0658e985302dca",
-  "qualificationRevision": "f0098a9abf05464361170fc84d0658e985302dca",
-  "sourceRevision": "f3d5c2d45edc94f79ed2b786962d3e4efd2f783c",
-  "sourceTree": "2fe05cdb38ba2a2e8bf762f083772944ad47ca8d",
+  "generatedAt": "2026-12-08T19:25:37.320927+01:00",
+  "revision": "0517fa4d0716ff04ccf5d2b16d7aa6416df4e4ed",
+  "qualificationRevision": "0517fa4d0716ff04ccf5d2b16d7aa6416df4e4ed",
+  "sourceRevision": "b54ef2ee62539694f15282833c8f66b3a27e5dd0",
+  "sourceTree": "7f73d54f88aadad964bcb666d4ff4df5d85eb996",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
+  "runtimeArtifactDigest": "479f9fb5cccd1ac953bed5227f8935e0c38e0db4f45d84a5fa0fe555acd7b7d3",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "8fa47461899170d2f1ce5216a0e8d2379f5fe1404ce99831fb6442d3b9385344",
-  "vsixBytes": 2154910,
+  "vsixSha256": "8cc003fe2483cfd1000547423f0d0e8a32dcb8d1198ff0628ba559df17592016",
+  "vsixBytes": 2158044,
   "validation": {
     "tests": {
-      "tests": 905,
-      "pass": 905,
+      "tests": 920,
+      "pass": 920,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
@@ -42,20 +42,21 @@
     "editorVersion": "1.146.0",
     "productionVerified": true,
     "fullFiveModelChain": false,
-    "detail": "release/evidence/yed1z-turn-provenance-2026-12-08/validation.json"
+    "contextContinuedThroughFallback": true,
+    "detail": "release/evidence/yed1z-quota-reconnect-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-claude-personal/runtime/2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
-    "previousDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-turn-provenance/runtime/7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
-    "artifactDigest": "7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
-    "previousVsixSha256": "8e06b6beb0e7dc543b8393d6739d8541a8a3ffb6a10586dfc1d4ff6c6e9d7a66",
-    "oldDropSha256": "2dd7e543daf68a8b2d5b175ca51cd23b6ca73957f31dd8fc2a52d3ffdea23349",
-    "newDropSha256": "3fecc676951f53f1fc7e213dbae7cee4ade25ca05a57ea616145327901c4e28b",
-    "vsixSha256": "8fa47461899170d2f1ce5216a0e8d2379f5fe1404ce99831fb6442d3b9385344",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-ag-guided/runtime/dd1d058b7cfa9f091f3e062137807060837ee5fc1feedbc3f99adaf0e8500417",
+    "previousDigest": "dd1d058b7cfa9f091f3e062137807060837ee5fc1feedbc3f99adaf0e8500417",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-cloud-reserve/runtime/479f9fb5cccd1ac953bed5227f8935e0c38e0db4f45d84a5fa0fe555acd7b7d3",
+    "artifactDigest": "479f9fb5cccd1ac953bed5227f8935e0c38e0db4f45d84a5fa0fe555acd7b7d3",
+    "previousVsixSha256": "21875aea10e8ceb84f11026dda204242df5de7ad0ce95a449cd9a551b0fd8b90",
+    "oldDropSha256": "5f41c5d3b4985164df5b58aa2a6a69326a9bc67a50aed3e1834528caeb9f104f",
+    "newDropSha256": "fbadc4bfeffd916f2f9bb5cf2765d126a851013eb69fa9e865c2ed37a6fd2fcb",
+    "vsixSha256": "8cc003fe2483cfd1000547423f0d0e8a32dcb8d1198ff0628ba559df17592016",
     "oldConfigSha256": "b51b7eeda2c7d3fbcace00af9eba2318ec8fb0eb4e87090a8171d6b74f485fd3",
     "newConfigSha256": "b51b7eeda2c7d3fbcace00af9eba2318ec8fb0eb4e87090a8171d6b74f485fd3",
-    "deployedAt": "2026-12-08T17:50:27.425853+01:00",
+    "deployedAt": "2026-12-08T19:25:37.320927+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "inferencePolicyVerified": true,
@@ -78,38 +79,38 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "f0098a9abf05464361170fc84d0658e985302dca",
+    "head": "0517fa4d0716ff04ccf5d2b16d7aa6416df4e4ed",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-turn-provenance-2026-12-08/validation.json"
+    "release/evidence/yed1z-quota-reconnect-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-turn-provenance-2026-12-08",
+  "evidenceDirectory": "release/evidence/yed1z-quota-reconnect-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-turn-provenance-2026-12-08/validation.json",
+  "verification": "release/evidence/yed1z-quota-reconnect-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "f21913bee4c9b0c923dbca4ed53fc60a2abc0528",
-    "runtimeArtifactDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
-    "evidenceDirectory": "release/evidence/yed1z-claude-personal-2026-12-08",
-    "vsixSha256": "8e06b6beb0e7dc543b8393d6739d8541a8a3ffb6a10586dfc1d4ff6c6e9d7a66"
+    "revision": "f0098a9abf05464361170fc84d0658e985302dca",
+    "runtimeArtifactDigest": "7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
+    "evidenceDirectory": "release/evidence/yed1z-turn-provenance-2026-12-08",
+    "vsixSha256": "8fa47461899170d2f1ce5216a0e8d2379f5fe1404ce99831fb6442d3b9385344"
   },
   "ci": {
     "conclusion": "success",
-    "databaseId": 48110875402,
-    "headSha": "f0098a9abf05464361170fc84d0658e985302dca",
+    "databaseId": 48129821111,
+    "headSha": "0517fa4d0716ff04ccf5d2b16d7aa6416df4e4ed",
     "status": "completed",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48110875402"
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48129821111"
   },
   "limits": [
-    "YED1Z shares centrally provisioned local routes across the authorized team. First-party cloud subscriptions are available only to their individual verified owners.",
-    "Claude extra usage is disabled in the account settings according to its owner. The native CLI confirms the subscription identity before inference and receives no API key. It does not expose a machine-readable extra-usage toggle or quota windows here.",
-    "The public Antigravity canary was blocked by the official runtime pending account verification. Four turns completed in the same conversation with verified prompt provenance.",
-    "The public Qwen JSON and SSE checks used an operator key. Three Cooper bindings and the original engine and bridge processes were preserved."
+    "The operator-owned cloud profiles remain distinct. The application does not pool individual subscriptions across people.",
+    "Claude CLI reports quota windows through official events when supplied and publishes the hard login expiry only when available. The tested VS Code login uses a fixture CLI and does not complete real OAuth.",
+    "Antigravity quota parsing and scope are verified with an official CLI payload fixture. Live Robinx still requires Google verification.",
+    "Codex Pro weekly included quota reached 100% used, official reset 10 December 2026 at 09:09 Europe/Rome. The canary distinguishes the actual local fallback from a Codex reply."
   ],
   "priorArchive": {
     "historical": true,
