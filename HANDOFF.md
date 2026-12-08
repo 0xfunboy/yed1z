@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 12:11 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 12:14 Europe/Rome.**
+
+Nel composer della chat diretta sono state rimosse la descrizione della modalità e la scritta con le scorciatoie. Il footer vuoto ha altezza zero. Le scorciatoie da tastiera conservano il comportamento esistente. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `fa0458ad7ae4` corrisponde a `e1bf06f952a5`.
+
+Verificati i titoli e le intestazioni pubbliche in Chromium e il pannello in VS Code 1.146.0. La suite ha superato 849 test. Il VSIX corrispondente è installato su 01-EVO-X3. La prima prova di Qwen dopo il riavvio ha restituito HTTP 503. La ripetizione con la chiave dell’operatore ha restituito HTTP 200 in JSON e streaming. Il backup privato `composer-caption-20261208T121451-2jdp9s9j` conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-composer-caption-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 12:11 Europe/Rome.**
 
 Il riquadro delle azioni del progetto ha 6 px di spazio sopra e sotto nella chat. Il riepilogo **Repository Git** usa un padding più compatto e salta le righe vuote del riepilogo. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `119a09c32df8` corrisponde a `817101befef8`.
 
