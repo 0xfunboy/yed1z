@@ -137,3 +137,25 @@ test('RC6 queue shares the next grant with a teammate and an independent project
     assert.equal(order[0],'colleague');assert.ok(order.indexOf('polar')<=4,order.join(','));
     assert.deepEqual(scheduler.snapshot(),{a:0,b:0});assert.equal(scheduler.queue.length,0);
 });
+
+test('a late GPU release skips an expired waiter even before its timer runs', async t => {
+    let elapsedMs = 0;
+    t.mock.method(performance, 'now', () => elapsedMs);
+    const scheduler = new Scheduler([{id:'gpu', label:'GPU', nodeIds:[], capacity:1}]);
+    const signal = AbortSignal.timeout(3000);
+    const release = await scheduler.acquire(['gpu'], signal, {maxWaitMs:0});
+    await assert.rejects(scheduler.acquire(['gpu'], signal, {maxWaitMs:0}), {code:'QUEUE_TIMEOUT'});
+
+    const expired = assert.rejects(scheduler.acquire(['gpu'], signal, {maxWaitMs:20}), {code:'QUEUE_TIMEOUT'});
+    const next = scheduler.acquire(['gpu'], signal);
+    assert.equal(scheduler.queue.length, 2);
+    // Let the deadline pass while the timer callback is still pending.
+    elapsedMs = 30;
+    release();
+    await expired;
+
+    const releaseNext = await next;
+    releaseNext();
+    assert.equal(scheduler.queue.length, 0);
+    assert.deepEqual(scheduler.snapshot(), {gpu:0});
+});

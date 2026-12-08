@@ -29,6 +29,7 @@ interface Waiter {
     signal: AbortSignal;
     priority: SchedulePriority;
     queuedAt: number;
+    deadline?: number;
     sequence: number;
     bypasses: number;
     resolve: (reservation: Reservation) => void;
@@ -117,6 +118,7 @@ export class Scheduler {
         return new Promise((resolve, reject) => {
             const item: Waiter = {
                 choices, groups, signal, scope: options.scope, priority: options.priority ?? 'normal', queuedAt: Date.now(), sequence: ++this.sequence, bypasses: 0,
+                deadline: options.maxWaitMs ? performance.now() + options.maxWaitMs : undefined,
                 resolve, reject, onQueued: options.onQueued,
                 abort: () => this.reject(item, signal.reason instanceof Error ? signal.reason : new DOMException('Cancelled', 'AbortError'))
             };
@@ -124,9 +126,12 @@ export class Scheduler {
             this.queue.push(item);
             this.drain();
             if (!this.queue.includes(item)) return;
-            const timeout = () => this.reject(item, new AppError(503, 'QUEUE_TIMEOUT', 'Risorse occupate: attesa massima raggiunta. Scegli una connessione disponibile o riprova.'));
-            if (options.maxWaitMs === 0) timeout();
-            else if (options.maxWaitMs !== undefined) item.timer = setTimeout(timeout, options.maxWaitMs);
+            if (options.maxWaitMs === 0) this.expire(item);
+            else if (item.deadline !== undefined) {
+                const remainingMs = Math.ceil(item.deadline - performance.now());
+                if (remainingMs <= 0) this.expire(item);
+                else item.timer = setTimeout(() => this.expire(item), remainingMs);
+            }
         });
     }
 
@@ -143,6 +148,10 @@ export class Scheduler {
         if (!this.remove(item)) return;
         item.reject(error);
         this.drain();
+    }
+
+    private expire(item: Waiter): void {
+        this.reject(item, new AppError(503, 'QUEUE_TIMEOUT', 'Risorse occupate: attesa massima raggiunta. Scegli una connessione disponibile o riprova.'));
     }
 
     private ordered(): Waiter[] {
@@ -172,6 +181,8 @@ export class Scheduler {
                 for (const item of this.ordered()) {
                     if (!this.queue.includes(item)) continue;
                     if (item.signal.aborted) { this.reject(item, item.signal.reason instanceof Error ? item.signal.reason : new DOMException('Cancelled', 'AbortError')); continue; }
+                    // A release can be processed after the deadline and before the timer callback.
+                    if (item.deadline !== undefined && performance.now() >= item.deadline) { this.expire(item); continue; }
                     const choice = item.choices.find(candidate => candidate.groups.every(g => !blocked.has(g) && (this.used.get(g) ?? 0) < this.groups.get(g)!.capacity));
                     if (!choice) {
                         for (const g of item.groups) blocked.add(g);
