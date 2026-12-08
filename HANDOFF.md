@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 15:20 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 15:33 Europe/Rome.**
+
+Nelle domande, le righe sopra e sotto il testo hanno più contrasto in entrambi i temi. **Codex** e **Claude Code** aprono il terminale personale dal selettore modelli e dal catalogo in VS Code. Dal Web si può copiare il comando per la sessione SSH. I due login ufficiali su 01-EVO-X3 sono attivi. La regola di solo uso incluso protegge l’invio dalla chat e dalle missioni. Il runtime pubblico `de24caeb378f` corrisponde a `166dc3327a36`. [Guida a Codex e Claude](docs/GUIDA-PRODOTTO.md#login-codex)
+
+Superati 874 test e 58 scenari Chromium. Verificati in VS Code 1.146.0 l’apertura del terminale con modello e cartella corretti tramite fixture. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. Il catalogo Qwen pubblico e le tre associazioni API di Cooper sono stati verificati. [Evidenze](release/evidence/yed1z-personal-cli-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 15:20 Europe/Rome.**
 
 Su `/control`, senza sessione, si apre il dialogo di accesso con chiave personale. Il dialogo conserva la schermata di accesso dopo **Esc** e dopo una chiave errata. In **Condividi nel progetto**, il contatore e il pulsante **Pubblica nota** hanno una riga di azioni dedicata. Il runtime pubblico `385c79ab3a72` corrisponde a `7e30a89813a4`.
 
