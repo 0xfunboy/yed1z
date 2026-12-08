@@ -10,12 +10,12 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   api.state.executionContexts = [{ projectId: project.id, configured: false, commands: [], deployments: [] }];
   const { root, click, app } = await setup(t, api, undefined, '');
   const labels = () => [
-    root.querySelector(`[data-start-project="${project.id}"] small`)!.textContent,
+    root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent,
     root.querySelector<HTMLOptionElement>(`#project-select option[value="${project.id}"]`)!.title
   ];
-  assert.deepEqual(labels(), ['Nessuna cartella predefinita', 'Nessuna cartella predefinita']);
+  assert.deepEqual(labels(), [undefined, 'Nessuna cartella predefinita']);
   click('#language-switch');
-  assert.deepEqual(labels(), ['No default folder', 'No default folder']);
+  assert.deepEqual(labels(), [undefined, 'No default folder']);
   project.targetId = 'retired-server'; await app.refresh();
   assert.deepEqual(labels(), ['Default server unavailable', 'Default server unavailable']);
   delete api.state.executionContexts; await app.refresh();
@@ -23,7 +23,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   assert.equal(api.calls.some(call => call.method !== 'GET' && /\/workspace\/bind$/.test(call.path)), false);
 });
 
-for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind an unconfigured project from Home without opening a conversation`, async t => {
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind a folder inside the selected project without opening a conversation`, async t => {
   const api = new FixtureApi();
   api.native = native;
   const project = api.state.projects[0]!;
@@ -60,12 +60,12 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   }
   assert.equal(f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="remote"]')!.disabled,false);
   const selector = '#default-folder-project-' + project.id;
+  assert.equal(f.root.querySelector(selector),null);
   f.click(`[data-start-project="${project.id}"]`);
   assert.equal(f.root.querySelector('#manage-workspace')?.textContent,'Imposta cartella predefinita');
   f.click('#manage-workspace'); await f.flush();
   assert.match(f.root.querySelector('dialog[open]')?.textContent ?? '', /Imposta cartella predefinita/);
   f.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
-  f.click('.control-home-back');
   f.click(selector); await f.flush();
   const dialog = f.root.querySelector<HTMLDialogElement>('dialog[open]')!;
   assert.match(dialog.textContent ?? '', new RegExp(project.name));
@@ -76,6 +76,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   f.buttonText('Conferma associazione',dialog).click(); await f.flush();
   assert.deepEqual(requests.find(call => call.path === base+'/bind')?.body,{previewId:'preview-1'});
   assert.equal(f.root.querySelector(selector),null);
+  f.click('.control-home-back');
   assert.match(f.root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent ?? '', /\/workspaces\/project/);
   assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);
 });

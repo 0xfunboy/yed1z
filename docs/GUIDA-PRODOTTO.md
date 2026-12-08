@@ -66,6 +66,8 @@ In **Account e connessioni → Gestisci utenti**, l’amministratore consulta no
 
 Per cambiare il nome, dalla Home premi la matita accanto al progetto. Se hai già aperto il progetto, scegli **Rinomina progetto** accanto al suo nome nella schermata delle conversazioni. Inserisci il nuovo nome e premi **Salva**. Il proprietario e gli amministratori possono farlo anche durante una missione. La cartella, le chat e i permessi restano associati allo stesso progetto.
 
+Per assegnare una cartella, apri prima il progetto. Accanto al suo nome, nella schermata delle conversazioni, scegli **Imposta cartella predefinita**. Sfoglia le cartelle del server, scegli il percorso e conferma l’associazione. Puoi farlo prima di creare una conversazione.
+
 Per eliminare un progetto premi il cestino sulla sua riga nella Home, oppure **Elimina progetto** nella schermata delle conversazioni. La conferma riporta il nome del progetto. L’eliminazione riguarda tutti i membri e include conversazioni private e condivise, bozze, missioni, prove, conoscenze e allegati. I file del workspace e il repository Git restano sul server. L’azione è riservata al titolare o a un amministratore. Se sono presenti missioni aperte, operazioni Git o file in corso, oppure una commutazione del modello con esito incerto, la finestra mostra il motivo del blocco.
 
 1. Apri il pulsante **+** accanto ai progetti. Inserisci un nome. Puoi scegliere subito l’orchestratore primario oppure rimandare al primo messaggio.

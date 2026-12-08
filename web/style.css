@@ -5315,8 +5315,6 @@ button.activity-compact-model:hover { color:var(--text); }
 .control-home-projects { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .control-home-project-row { display: flex; align-items: stretch; min-width: 0; }
 .control-home-project-row > .control-home-project { flex: 1 1 0; min-width: 0; }
-.control-home-project-needs-folder { flex-wrap: wrap; }
-.control-home-project-needs-folder > .project-default-folder { flex: 0 0 100%; justify-content: flex-start; margin-top: 2px; }
 .control-home-project-row > .icon-button { flex: 0 0 var(--room-control); align-self: stretch; height: auto; margin: 0; border: 1px solid var(--line); border-inline-start: 0; }
 .control-home .control-home-project.button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; width: 100%; border-color: var(--line); padding: 7px 10px; text-align: start; background: var(--panel); white-space: normal; }
 .control-home .control-home-project.button:is(:hover, :focus-visible) { background: var(--hover); }
