@@ -988,9 +988,20 @@ test('il percorso apre eventi durevoli, filtra il grafo alla transizione selezio
   assert.equal(root.querySelector('#journal-event-12')!.getAttribute('aria-current'), 'true');
   click('#journey-live'); assert.equal(root.querySelectorAll('.journey-graph .graph-task').length, 2);
   click('[data-view="control"]'); click('#branch-thread');
+  assert.equal(root.querySelector('.branch-source-title')!.textContent, 'Portale distribuito');
+  const anchor = root.querySelector<HTMLSelectElement>('select[name="messageId"]')!;
+  assert.equal(anchor.value, 'm2');
+  assert.match(root.querySelector('.branch-preview')!.textContent!, /da 1 a 2/);
+  anchor.value = 'm1'; anchor.dispatchEvent(new dom.window.Event('change'));
+  assert.match(root.querySelector('.branch-preview')!.textContent!, /primo messaggio.*Questo è il contesto/u);
+  assert.equal(api.calls.some(call => call.path.endsWith('/branch')), false);
   root.querySelector('dialog form')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
-  assert.equal(api.calls.find(call => call.path.endsWith('/branch'))?.body.messageId, 'm2');
-  assert.match(root.querySelector('#messages .branch-origin')!.textContent!, /Portale distribuito/);
+  assert.deepEqual(api.calls.find(call => call.path.endsWith('/branch'))?.body, {messageId:'m1',expectedHistoryRevision:0,title:'Ramo · Portale distribuito'});
+  assert.match(root.querySelector('#chat-branch-origin .branch-origin')!.textContent!, /Portale distribuito · messaggio 1/);
+  assert.ok(root.querySelector('[data-message-id="m1"]')); assert.equal(root.querySelector('[data-message-id="m2"]'),null);
+  click('#chat-branch-origin button'); await flush();
+  assert.equal(dom.window.document.activeElement?.getAttribute('data-message-id'), 'm1');
+  assert.equal(root.querySelector<HTMLElement>('#chat-branch-origin')!.hidden, true);
 });
 
 test('Antigravity protegge la risposta di login e invia il codice solo per la richiesta attiva', async t => {

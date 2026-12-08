@@ -105,6 +105,76 @@ class WindowApi extends FixtureApi {
   }
 }
 
+test('branch selection can page back to the first message and keeps the selected anchor when loading earlier turns', async t => {
+  const api = new WindowApi();
+  api.state.conversations[0]!.messages.at(-1)!.status = 'streaming';
+  const {root,click,dom} = await setup(t,api);
+  click('#branch-thread');
+  const select = root.querySelector<HTMLSelectElement>('.branch-dialog select[name=messageId]')!;
+  assert.equal(select.value,'m118');
+  assert.equal(select.querySelector('option[value=m119]'),null);
+  assert.match(root.querySelector('.branch-preview')!.textContent!,/da 1 a 119/);
+  click('.branch-earlier');
+  await until(() => !!select.querySelector('option[value=m40]'),'Second page did not reach the branch picker');
+  assert.equal(select.value,'m118');
+  click('.branch-earlier');
+  await until(() => !!select.querySelector('option[value=m0]'),'First turn is missing');
+  select.value='m0'; select.dispatchEvent(new dom.window.Event('change'));
+  assert.match(root.querySelector('.branch-preview')!.textContent!, /primo messaggio.*Message 0/);
+  assert.equal(root.querySelector<HTMLElement>('.branch-earlier')!.hidden,true);
+});
+
+test('a newly created branch appears in the cached Home and sidebar history', async t => {
+  class PagedHistory extends WindowApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (path.startsWith('/api/conversations?')) {
+        return {items:structuredClone(this.state.conversations),nextCursor:null,total:this.state.conversations.length} as T;
+      }
+      if (path.startsWith('/api/conversations/branch-1/window')) return structuredClone(this.state.conversations.find(chat=>chat.id==='branch-1')) as T;
+      return super.request<T>(method,path,body);
+    }
+  }
+  const api = new PagedHistory();
+  api.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,conversationPaging:true,projectJourney:true};
+  const {root,click,flush} = await setup(t,api);
+  click('#branch-thread');
+  click('.branch-dialog button[type=submit]'); await flush();
+  assert.ok(root.querySelector('#history [data-conversation-id="branch-1"]'));
+  click('#open-home'); click('[data-start-project="p1"]');
+  assert.ok(root.querySelector('#home-history [data-conversation-id="branch-1"]'));
+  click('#home-history [data-conversation-id="branch-1"]'); await flush();
+  assert.match(root.querySelector('#chat-branch-origin')!.textContent!,/Portale distribuito/);
+});
+
+test('branch origin resolves an authorized off-page parent and focuses the specific message across history windows', async t => {
+  class OffPageParent extends WindowApi {
+    inaccessible = false;
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (path.startsWith('/api/bootstrap?')) {
+        const result = structuredClone(this.state);
+        result.chatArchive = {ids:this.inaccessible ? ['child'] : ['child','c1'],totals:{p1:this.inaccessible ? 1 : 2}};
+        result.conversations = result.conversations.filter(chat=>chat.id==='child');
+        return result as T;
+      }
+      return super.request<T>(method,path,body);
+    }
+  }
+  const api = new OffPageParent(), parent = api.state.conversations[0]!;
+  api.state.conversations.push({...parent,id:'child',title:'Variante',messages:parent.messages.slice(0,4),
+    branch:{conversationId:parent.id,messageId:'m3',messageNumber:4,createdAt:now}});
+  const {root,click,dom,app} = await setup(t,api,undefined,'#view=control&project=p1&conversation=child');
+  assert.match(root.querySelector('#chat-branch-origin')!.textContent!,/messaggio 4/);
+  click('#chat-branch-origin button');
+  await until(()=>dom.window.document.activeElement?.getAttribute('data-message-id')==='m3','Source message not focused');
+  assert.equal(root.querySelector('.conversation')?.getAttribute('aria-label'),'Conversazione · Portale distribuito');
+  click('[data-conversation-id="child"]');
+  api.inaccessible=true;
+  await app.refresh();
+  assert.equal(root.querySelector('#chat-branch-origin button'),null);
+  assert.equal(root.querySelector('#chat-branch-origin')!.textContent,'Conversazione di origine non disponibile');
+  assert.ok(root.querySelector('#messages [data-message-id=m3]'));
+});
+
 test('an earlier-message page is applied when a bootstrap replaces the conversation object in flight', async t => {
   const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
   api.gate = { before: 80, value: deferred() };

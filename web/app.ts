@@ -858,6 +858,8 @@ export class ControlRoom {
         // Keep loaded pages through live bootstrap updates, but never retain a
         // thread whose ownership/project permission disappeared from the index.
         if (data.chatArchive && previousUser === data.user.id) {
+          const previousIds = new Set(this.data?.chatArchive?.ids ?? previousThreads.map(chat => chat.id));
+          for (const chat of data.conversations) if (!previousIds.has(chat.id)) this.updateThreadPagesForCreation(chat);
           data.conversations = [...new Map([...previousThreads.filter(chat => incomingIds.has(chat.id)), ...data.conversations].map(chat => [chat.id, chat])).values()];
           for (const page of this.conversationPages.values()) page.items = page.items.filter(chat => incomingIds.has(chat.id));
         }
@@ -1521,6 +1523,20 @@ export class ControlRoom {
     else { this.threadLimit = Math.min(250, this.threadLimit + 24); void this.refreshThreads(); }
   }
 
+  private updateThreadPagesForCreation(chat: Conversation): void {
+    const projectKey = chat.projectId + '\0';
+    for (const [key, page] of this.conversationPages) {
+      if (!key.startsWith(projectKey)) continue;
+      if (key !== projectKey || page.loading) {
+        // Search includes message text on the server. Re-query when this filter is shown.
+        this.conversationPages.delete(key);
+      } else if (!page.items.some(item => item.id === chat.id)) {
+        page.items.unshift(chat);
+        page.total++;
+      }
+    }
+  }
+
   private async loadConversationPage(append = false, refresh = false): Promise<void> {
     if (!this.data || this.data.user.id === 'guest' || !this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable) return;
     const key = this.threadPageKey, projectId = this.projectId, query = this.historySearch.value.trim();
@@ -1534,7 +1550,7 @@ export class ControlRoom {
     this.renderHistory(false);
     try {
       const result = await this.api.request<HistoryPage<Conversation>>('GET', '/api/conversations?' + params);
-      if (this.disposed || epoch !== this.identityEpoch || !this.data?.projects.some(item => item.id === projectId)) return;
+      if (this.disposed || epoch !== this.identityEpoch || this.conversationPages.get(key) !== page || !this.data?.projects.some(item => item.id === projectId)) return;
       if (!Array.isArray(result.items)) throw new Error(this.english ? 'Invalid conversation page.' : 'Pagina conversazioni non valida.');
       page.items = [...new Map([...(append ? page.items : []), ...result.items].map(chat => [chat.id, chat])).values()];
       page.nextCursor = result.nextCursor ?? null; page.total = result.total;
@@ -1543,7 +1559,7 @@ export class ControlRoom {
         if (!existing) this.data.conversations.push(summary);
       }
     } catch (error) {
-      if (epoch !== this.identityEpoch) return;
+      if (epoch !== this.identityEpoch || this.conversationPages.get(key) !== page) return;
       if (error instanceof ApiError && error.status === 404) this.conversationPagingAvailable = false;
       else page.error = this.errorMessage(error);
     } finally {
@@ -1764,19 +1780,7 @@ export class ControlRoom {
     if(conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney)next.push(
       this.button(this.english?'Open shared project discussion':'Apri discussione condivisa del progetto',()=>this.openProjectJourney(conversation.journeySourceThreadId),{className:'text-button branch-origin',icon:'people'})
     );
-    if (conversation?.branch) {
-      const parent = this.data?.conversations.find(item => item.id === conversation.branch?.conversationId);
-      if (parent) next.push(this.button(this.t`Origine del ramo · ${parent.title}`, async () => {
-        const complete=parent.messageWindow?.before ? await this.fullChat(parent) : parent;
-        if (this.conversation!==conversation || !this.data?.conversations.includes(parent)) return;
-        parent.messages=complete.messages; if(parent.messageWindow)parent.messageWindow.before=0;
-        const index = parent.messages.findIndex(message => message.id === conversation.branch?.messageId);
-        this.messageLimit = Math.max(80, parent.messages.length - index);
-        this.selectConversation(parent);
-        const origin = Array.from(messages.querySelectorAll<HTMLElement>('[data-message-id]')).find(item => item.dataset.messageId === conversation.branch?.messageId);
-        if (origin) { origin.tabIndex = -1; origin.focus(); origin.scrollIntoView?.({ block: 'center' }); }
-      }, { className: 'text-button branch-origin', icon: 'layers' }));
-    }
+    this.renderBranchOrigin(conversation);
     if (conversation?.messageWindow?.before && !conversation.messages.length) {
       if (this.messageHistory.failed(conversation.id)) next.push(this.button(this.english?'Retry loading messages':'Riprova a caricare i messaggi',()=>this.expandChat(conversation)));
       else { next.push(this.info(this.english?'Loading messages…':'Caricamento messaggi…')); void this.expandChat(conversation); }
@@ -3149,26 +3153,141 @@ export class ControlRoom {
     outcome.focus();
   }
 
+  private renderBranchOrigin(chat?: Conversation): void {
+    const slot = this.q('#chat-branch-origin');
+    const branch = chat?.branch;
+    slot.hidden = !branch;
+    if (!chat || !branch) { slot.replaceChildren(); return; }
+    const parent = this.data?.conversations.find(item => item.id === branch.conversationId);
+    const available = !!parent || !!this.data?.chatArchive?.ids.includes(branch.conversationId);
+    const index = chat.messages.findIndex(message => message.id === branch.messageId);
+    const number = branch.messageNumber ?? (index >= 0 ? (chat.messageWindow?.before ?? 0) + index + 1 : undefined);
+    const label = parent ? this.t`Origine del ramo · ${parent.title}` : this.t('Conversazione di origine');
+    const point = number ? this.t` · messaggio ${number}` : '';
+    const text = available ? label + point : this.t('Conversazione di origine non disponibile');
+    const previous = slot.firstElementChild as HTMLElement | null;
+    if (previous?.dataset.childId === chat.id && previous.textContent === text && (previous.tagName === 'BUTTON') === available) return;
+    const origin = available
+      ? this.button('', () => this.openBranchOrigin(chat.id, branch), {className:'text-button branch-origin',icon:'git',title:text})
+      : this.el('span','branch-origin fine-print',text);
+    if (available) {
+      origin.append(this.el('span', 'branch-parent-label', label));
+      if (point) origin.append(this.el('span', 'branch-anchor-label', point));
+    }
+    origin.dataset.childId = chat.id;
+    slot.replaceChildren(origin);
+  }
+
+  private async openBranchOrigin(childId: string, branch: NonNullable<Conversation['branch']>): Promise<void> {
+    const epoch = this.identityEpoch, projectId = this.projectId;
+    const current = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === childId && this.projectId === projectId;
+    let parent = this.data?.conversations.find(item => item.id === branch.conversationId);
+    if (!parent) {
+      if (!this.data?.chatArchive?.ids.includes(branch.conversationId)) return;
+      const page = await this.api.request<Conversation>('GET', '/api/conversations/' + encodeURIComponent(branch.conversationId) + '/window');
+      if (!current() || !this.data?.chatArchive?.ids.includes(branch.conversationId)) return;
+      if (page.id !== branch.conversationId || page.projectId !== projectId || page.ownerId !== this.data.user.id) throw new Error(this.t('Conversazione non disponibile.'));
+      parent = this.data.conversations.find(item => item.id === page.id);
+      if (!parent) { this.data.conversations.push(page); parent = page; }
+    }
+    while (!parent.messages.some(message => message.id === branch.messageId) && parent.messageWindow?.before) {
+      const before = parent.messageWindow.before;
+      const page = await this.messageHistory.read(parent);
+      if (!current() || !page) return;
+      parent = page;
+      if (page.messageWindow && page.messageWindow.before >= before) break;
+    }
+    const index = parent.messages.findIndex(message => message.id === branch.messageId);
+    if (index < 0) throw new Error(this.t('Il messaggio di origine non è più presente nella conversazione.'));
+    this.messageLimit = Math.max(80, parent.messages.length - index);
+    this.selectConversation(parent);
+    const message = this.renderedMessages.get(branch.messageId)?.element;
+    if (message) { message.tabIndex = -1; message.focus(); message.scrollIntoView?.({ block: 'center' }); }
+  }
+
   private branchDialog(preferredMessageId?: string): void {
     const conversation = this.conversation;
     if (!conversation || !this.canWrite || !conversation.messages.length) return;
-    const { dialog, body } = this.modal(this.t('Crea ramo della conversazione'), this.t('Scegli il punto da cui esplorare un’alternativa. Dal nuovo ramo puoi tornare al messaggio di origine.'));
-    const form = this.el('form'); const title = this.input('text', '', this.t('Es. Una seconda implementazione')); title.maxLength = 120;
-    const streaming = conversation.messages.findIndex(message => message.status === 'streaming');
-    const complete = streaming >= 0 ? conversation.messages.slice(0, streaming) : conversation.messages;
-    const messages = complete.slice(-60).reverse();
-    const preferred = complete.find(message => message.id === preferredMessageId);
-    if (preferred && !messages.includes(preferred)) messages.push(preferred);
-    const anchor = this.select(messages.map(message => ({ value: message.id, label: `${message.role === 'user' ? this.t('Tu') : this.t('Orchestratore')} · ${message.text.replace(/\s+/g, ' ').slice(0, 100)}` })), preferred?.id ?? messages[0]?.id ?? '');
-    anchor.required = true;
-    const submit = this.el('button', 'button primary', this.t('Crea ramo')); submit.type = 'submit'; submit.disabled = !messages.length;
-    const error = this.el('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert');
-    form.append(this.field(this.t('Da quale messaggio?'), anchor), this.field(this.t('Titolo del nuovo ramo'), title), error, submit); body.append(form);
+    const { dialog, body } = this.modal(this.t('Crea ramo della conversazione'), this.t('La nuova conversazione riprende la cronologia fino al messaggio scelto, incluso.'), 'branch-dialog');
+    const epoch = this.identityEpoch, revision = conversation.historyRevision ?? 0;
+    const inScope = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === conversation.id;
+    const form = this.el('form');
+    const source = this.el('div','branch-source');
+    source.append(this.el('span','fine-print',this.t('Conversazione di origine')), this.el('strong','branch-source-title',conversation.title));
+    const defaultTitle = this.t`Ramo · ${conversation.title}`.slice(0,200);
+    const title = this.input('text', '', defaultTitle);
+    title.name = 'title'; title.maxLength = 200;
+    const anchor = this.el('select'); anchor.name = 'messageId'; anchor.required = true;
+    const preview = this.el('div','branch-preview'); preview.setAttribute('aria-live','polite'); preview.setAttribute('aria-atomic','true');
+    const submit = this.el('button', 'button primary', this.t('Crea e apri ramo')); submit.type = 'submit';
+    const error = this.el('p', 'form-error'); error.hidden = true; error.setAttribute('role','alert');
+    let snapshot = conversation, limit = 60, hasUnlisted = false;
+    const role = (message: ChatMessage) => message.role === 'user' ? this.t('Tu')
+      : message.source === 'service' || message.role === 'system' ? this.t('Servizio') : this.t('Orchestratore');
+    const excerpt = (message: ChatMessage, length: number) => {
+      const text = message.text.trim().replace(/\s+/gu,' ') || this.t('Messaggio senza testo');
+      return text.length > length ? text.slice(0,length) + '…' : text;
+    };
+    const numberAt = (index: number) => (snapshot.messageWindow?.before ?? 0) + index + 1;
+    const updatePreview = () => {
+      const index = snapshot.messages.findIndex(message => message.id === anchor.value);
+      const message = snapshot.messages[index];
+      submit.disabled = !message;
+      if (!message) { preview.textContent = this.t('Scegli un messaggio concluso per creare il ramo.'); return; }
+      const n = numberAt(index);
+      const range = n === 1 ? this.t('Il ramo include il primo messaggio.') : this.t`Il ramo include i messaggi da 1 a ${n}.`;
+      preview.replaceChildren(this.el('strong','',range), this.el('blockquote','',excerpt(message,320)));
+    };
+    const earlier = this.button(this.t('Carica messaggi precedenti'), async () => {
+      const selected = anchor.value;
+      if (!hasUnlisted && snapshot.messageWindow?.before) {
+        const page = await this.messageHistory.read(snapshot);
+        if (!dialog.open || !inScope() || !page) return;
+        if ((page.historyRevision ?? 0) !== revision) throw new Error(this.t('La cronologia è cambiata. Riapri la scelta del messaggio di partenza.'));
+        snapshot = page;
+      }
+      limit += 60;
+      fill(selected);
+    }, {className:'text-button branch-earlier'});
+    const fill = (selected?: string) => {
+      const streaming = snapshot.messages.findIndex(message => message.status === 'streaming');
+      const end = streaming >= 0 ? streaming : snapshot.messages.length;
+      const start = Math.max(0, end - limit);
+      hasUnlisted = start > 0;
+      const options: HTMLOptionElement[] = [];
+      const append = (message: ChatMessage, i: number) => {
+        const option = this.el('option','',`#${numberAt(i)} · ${role(message)} · ${excerpt(message,75)}`);
+        option.value = message.id; options.push(option);
+      };
+      for (let i=end-1; i>=start; i--) append(snapshot.messages[i]!,i);
+      if (selected) {
+        const i = snapshot.messages.findIndex(message => message.id === selected);
+        if (i >= 0 && i < start) append(snapshot.messages[i]!,i);
+      }
+      anchor.replaceChildren(...options);
+      if (selected) anchor.value = selected;
+      earlier.hidden = start === 0 && !snapshot.messageWindow?.before;
+      updatePreview();
+    };
+    fill(preferredMessageId);
+    anchor.addEventListener('change', updatePreview);
+    const actions = this.el('div','dialog-actions');
+    actions.append(this.button(this.t('Annulla'), () => dialog.close(), {className:'button subtle'}), submit);
+    form.append(source, this.field(this.t('Punto di partenza'), anchor), earlier, preview, this.field(this.t('Nome del ramo (facoltativo)'), title), error, actions);
+    body.append(form);
     form.addEventListener('submit', event => {
       event.preventDefault();
+      if (!dialog.open || !inScope() || !anchor.value || submit.disabled) return;
       void this.formAction(submit, error, async () => {
-        const branch = await this.api.request<Conversation>('POST', `/api/conversations/${encodeURIComponent(conversation.id)}/branch`, { messageId: anchor.value, ...(title.value.trim() ? { title: title.value.trim() } : {}) });
-        dialog.close(); await this.refresh(); this.selectConversation(branch);
+        const branch = await this.api.request<Conversation>('POST', `/api/conversations/${encodeURIComponent(conversation.id)}/branch`, { messageId: anchor.value, expectedHistoryRevision: revision, title: title.value.trim() || defaultTitle });
+        // Finish any bootstrap started before creation before installing the confirmed branch.
+        await this.loading;
+        if (!dialog.open || !inScope() || !this.data || !this.conversation) return;
+        const saved = this.data.conversations.find(item => item.id === branch.id);
+        if (!saved) this.data.conversations.push(branch);
+        this.updateThreadPagesForCreation(branch);
+        dialog.close(); this.selectConversation(saved ?? branch);
+        await this.refresh();
       });
     });
     anchor.focus();
@@ -4040,6 +4159,7 @@ export class ControlRoom {
     this.q('#shell').classList.remove('sidebar-open', 'team-open');
     this.panelTriggers = {};
     for (const details of this.root.querySelectorAll<HTMLDetailsElement>('#execution-context[open], .wb-menu[open]')) details.open = false;
+    this.renderBranchOrigin();
     this.clearTeamJourney();
     this.conversationHistory.clear();
     this.teamProfileView = undefined; this.taskMailboxes.clear(); this.runAccess.clear(); this.runAccessLoading.clear(); this.activityOpenRuns.clear();
@@ -4786,7 +4906,7 @@ export class ControlRoom {
       if (!viewing()) { await this.refresh(); return conversation; }
       this.saveDraft(); this.conversationId = conversation.id; this.runId = ''; this.taskId = '';
       this.homePhase = 'done';
-      for (const [key, page] of this.conversationPages) if (key === projectId + '\0') { page.items = [conversation, ...page.items.filter(item => item.id !== conversation.id)]; page.total++; }
+      this.updateThreadPagesForCreation(conversation);
       await this.refresh();
       if (this.disposed || epoch !== this.identityEpoch || this.projectId !== projectId || this.conversationId !== conversation.id) return conversation;
       this.restoreDraft(); this.setView('control'); this.updateComposer(); this.q('#message-input').focus();

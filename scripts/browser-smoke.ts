@@ -621,6 +621,38 @@ try {
             return { messages: 121, displayed: 81, earlierTurnKeptMounted: true, transport: 'HTTP + SSE + SQLite' };
         } finally { await reader.close(); }
     });
+    await check('conversation-branch-starts-at-the-previewed-message', async () => {
+        const source = application!.store.put<Conversation>('conversation', {
+            id: 'qa-branch-source', ownerId: user.id, projectId: project.id, title: 'Release notes', createdAt: now(), updatedAt: now(),
+            messages: ['Outline', 'First draft', 'Revised draft'].map((text, i) => ({
+                id: 'branch-turn-' + i, role: i === 1 ? 'assistant' : 'user', text, createdAt: now(), status: 'complete',
+            })),
+        });
+        const reader = await context.newPage(); observe(reader, 'branch-reader');
+        try {
+            await reader.goto(`${origin}/control#project=${project.id}&conversation=${source.id}&view=control`);
+            await reader.locator('#branch-thread').click();
+            const dialog = reader.locator('.branch-dialog');
+            assert.equal(await dialog.locator('.branch-source-title').innerText(), source.title);
+            await dialog.locator('select[name="messageId"]').selectOption(source.messages[1]!.id);
+            assert.ok((await dialog.locator('.branch-preview').innerText()).includes('First draft'));
+            const [response] = await Promise.all([
+                reader.waitForResponse((response: any) => response.url().endsWith('/conversations/' + source.id + '/branch') && response.request().method() === 'POST'),
+                dialog.locator('button[type="submit"]').click(),
+            ]);
+            assert.equal(response.status(), 201);
+            const branch: Conversation = await response.json();
+            assert.deepEqual(branch.messages.map(message => message.id), source.messages.slice(0, 2).map(message => message.id));
+            const originLink = reader.locator('#chat-branch-origin button');
+            await originLink.waitFor({state: 'visible'});
+            const parentSaved = reader.waitForResponse((reply: any) => reply.url().endsWith('/api/me/position')
+                && reply.request().method() === 'PATCH' && reply.request().postDataJSON().conversationId === source.id);
+            await originLink.click();
+            assert.equal((await parentSaved).status(), 200);
+            await reader.waitForFunction((id: string) => (document.activeElement as HTMLElement)?.dataset.messageId === id, source.messages[1]!.id);
+            return {copied: branch.messages.length, original: source.messages.length, originMessage: source.messages[1]!.id};
+        } finally { await reader.close(); }
+    });
     await check('upload-stays-with-originating-rc-during-navigation', async () => {
         const nextProject = application!.store.put<Project>('project', { ...project, id: 'qa-project-second-rc', name: 'Second RC · upload canary', createdAt: now(), updatedAt: now() });
         application!.store.put<Conversation>('conversation', { id: 'qa-thread-second-rc', ownerId: user.id, projectId: nextProject.id, title: 'Second RC', createdAt: now(), updatedAt: now(), messages: [] });
@@ -871,9 +903,14 @@ try {
                     assert.ok(box && box.y>=0 && box.y+box.height<=height+1 && box.x>=0 && box.x+box.width<=width, `Narrow editor hides ${selector}: ${JSON.stringify({width,height,box})}`);
                 }
                 assert.ok(await compact.locator('.wb-product-name').evaluate((name: HTMLElement) => name.scrollWidth <= name.clientWidth + 1), 'OMNIREIN wordmark is clipped');
-                for(const selector of ['#open-journey','#add-developer','#open-cluster','#branch-thread']){
-                    const button=compact.locator(selector);assert.ok(await button.isVisible(),selector+' must remain available');
-                    const box=await button.boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<=height,'Native project action clipped: '+selector);
+                const actions = compact.locator('.work-nav[role="group"]');
+                const group = await actions.boundingBox(), contextBox = await compact.locator('.conversation-tools').boundingBox();
+                assert.ok(group && contextBox && group.x === contextBox.x && group.width === contextBox.width);
+                assert.ok(await actions.evaluate((node: HTMLElement) => parseFloat(getComputedStyle(node).borderTopWidth) > 0 && node.scrollWidth <= node.clientWidth + 1));
+                for (const selector of ['#open-journey', '#add-developer', '#open-cluster', '#branch-thread']) {
+                    const box = await actions.locator(selector).boundingBox();
+                    assert.ok(box && box.x >= group.x && box.x + box.width <= group.x + group.width
+                        && box.y >= group.y && box.y + box.height <= Math.min(height, group.y + group.height), 'Project action clipped: ' + selector);
                 }
                 sizes.push({width,height,executionContextClosed:await execution.evaluate((node:HTMLDetailsElement)=>!node.open),composerAndSendVisible:true});
             }

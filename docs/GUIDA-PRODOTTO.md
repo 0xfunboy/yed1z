@@ -177,7 +177,9 @@ Con la **graffetta**, seleziona un allegato del progetto oppure carica un docume
 <a id="rami"></a>
 ### Creare e riaprire un ramo
 
-Usa il comando di ramo nella conversazione oppure **Crea ramo dalla richiesta** nel Percorso. Scegli l’ultimo messaggio da includere e, se vuoi, assegna un titolo. Il nuovo thread riprende lo storico fino a quel punto. I messaggi successivi si accumulano nel ramo aperto. Gli allegati e il workspace continuano a seguire le regole del progetto. Per cambiare anche l’isolamento dei file scegli il worktree nelle impostazioni della missione.
+Premi **Crea ramo** nel riquadro delle azioni sopra la chat, oppure **Crea ramo dalla richiesta** nel Percorso. Il dialogo mostra la conversazione di origine. Scegli l’ultimo messaggio da includere e controllane il numero e l’anteprima. Se scegli il messaggio 4, il ramo conterrà i messaggi da 1 a 4 inclusi. Puoi assegnargli un titolo prima di premere **Crea e apri ramo**.
+
+Il ramo si apre come conversazione separata nello stesso progetto. Il collegamento nel riquadro delle azioni riporta al messaggio preciso nella conversazione di origine, anche dopo aver riaperto il ramo. Gli allegati e il workspace continuano a seguire le regole del progetto. Per cambiare anche l’isolamento dei file scegli il worktree nelle impostazioni della missione.
 
 <a id="autonomia"></a>
 ## Autonomia e prima missione
