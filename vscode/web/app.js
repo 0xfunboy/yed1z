@@ -1544,6 +1544,7 @@
       openExtensions: () => host.postMessage({ type: "openExtensions" }),
       ideSurfaces: () => hostRequest({ type: "ideSurfaces" }),
       openIdeSurface: (surface) => hostRequest({ type: "openIdeSurface", surface }),
+      openClaudeSubscription: () => hostRequest({ type: "openClaudeSubscription" }),
       openControlRoom: (context) => hostRequest({ type: "openControlRoom", context }),
       editorFolder: (interactive = true) => hostRequest({ type: "editorFolder", interactive }),
       chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
@@ -2059,7 +2060,7 @@
     const presets = [
       { id: "codex", label: "Codex CLI", detail: t("Accedi con il tuo account"), mark: ">_", url: "" },
       { id: "antigravity", label: "Antigravity CLI", detail: t("Collega la CLI ufficiale"), mark: "A", url: "" },
-      { id: "claude-cli", label: "Claude Code CLI", detail: t("Chiave Claude Console"), mark: "CL", url: "" },
+      { id: "claude-cli", label: "Claude Code CLI", detail: english ? "Subscription or Console" : "Abbonamento o Console", mark: "CL", url: "" },
       { id: "openai", label: "OpenAI API", detail: t("Basta la tua API key"), mark: "OAI", url: "https://api.openai.com/v1" },
       { id: "gemini", label: "Gemini API", detail: t("Basta la tua API key"), mark: "\u2726", url: "https://generativelanguage.googleapis.com/v1beta" },
       { id: "anthropic", label: "Claude API", detail: t("Chiave Claude Console"), mark: "CL", url: "https://api.anthropic.com/v1" },
@@ -2221,7 +2222,16 @@
       const accessNote = providerAccessNotice(document2, { kind: kind === "antigravity" ? "antigravity" : kind === "codex" ? "codex" : "openai-compatible" }, repairing);
       if (accessNote) selected.append(element("p", "fine-print", english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso"));
       if (claude) {
-        selected.querySelector("p").textContent = english ? "For this chat, use your own Claude Console key with the official CLI on the coordinator. For your Claude subscription, sign in directly in a terminal." : "Per questa chat usa la tua chiave Claude Console con la CLI ufficiale sul coordinator. Per l\u2019abbonamento Claude, accedi direttamente da terminale.";
+        selected.querySelector("p").textContent = english ? "Use your subscription in the official terminal. Claude in the YED1Z chat requires a separately billed Console key." : "Usa il tuo abbonamento nel terminale ufficiale. Claude nella chat YED1Z richiede una chiave Console con fatturazione separata.";
+        if (options.openClaudeSubscription) {
+          const subscription = element("button", "button subtle", english ? "Use Claude subscription" : "Usa abbonamento Claude");
+          subscription.type = "button";
+          subscription.addEventListener("click", () => {
+            dialog.close();
+            options.openClaudeSubscription?.();
+          });
+          selected.append(subscription);
+        }
         const guide = element("a", "", english ? "Claude Code sign-in guide" : "Guida all\u2019accesso a Claude Code");
         guide.href = "https://code.claude.com/docs/en/authentication";
         guide.target = "_blank";
@@ -2255,7 +2265,7 @@
       if (native && !repairing) {
         selected.querySelector("p").textContent = english ? "A separate local profile will open the official sign-in for this account." : "Un profilo separato avvier\xE0 l\u2019accesso ufficiale per questo account.";
       }
-      submit.textContent = repairing ? t("Verifica account") : kind === "codex" ? t("Accedi con Codex") : kind === "antigravity" ? t("Accedi con Google") : claude ? english ? "Connect Claude Code" : "Collega Claude Code" : t("Collega e trova modelli");
+      submit.textContent = repairing ? t("Verifica account") : kind === "codex" ? t("Accedi con Codex") : kind === "antigravity" ? t("Accedi con Google") : claude ? english ? "Connect with a Console key" : "Collega con chiave Console" : t("Collega e trova modelli");
       submit.disabled = !choice.value;
     }
     choice.addEventListener("change", apply);
@@ -10884,6 +10894,11 @@
           this.q("#chat-options").focus();
           action();
         };
+        if (!this.readingSharedChat && this.canWrite) actions.append(this.button(
+          this.english ? "Use Claude subscription" : "Usa abbonamento Claude",
+          () => openAction(() => this.claudeSubscriptionDialog()),
+          { icon: "terminal" }
+        ));
         if (this.data?.workbenchFeatures?.conversationVisibility) {
           const shared = conversation.visibility === "project";
           const label = shared ? this.english ? "Visibility: project members" : "Visibilit\xE0: membri del progetto" : this.english ? "Visibility: private" : "Visibilit\xE0: privata";
@@ -15109,6 +15124,29 @@
       render();
       search.focus();
     }
+    claudeSubscriptionDialog() {
+      const english = this.english;
+      const { dialog, body } = this.modal(english ? "Claude subscription" : "Abbonamento Claude");
+      const actions = this.el("div", "dialog-actions");
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      const open = this.api.openClaudeSubscription;
+      if (open) {
+        body.append(this.el("p", "", english ? "Claude Code opens in the integrated terminal, in the current VS Code folder. Use your own Claude subscription." : "Claude Code si apre nel terminale integrato, nella cartella corrente di VS Code. Usa il tuo abbonamento personale."));
+        const start = this.button(english ? "Open in terminal" : "Apri nel terminale", () => this.formAction(start, error, async () => {
+          if (await open()) dialog.close();
+        }), { className: "button primary", icon: "terminal" });
+        actions.append(start);
+      } else {
+        const workspace = this.data?.executionContexts?.find((item) => item.projectId === this.projectId);
+        body.append(this.el("p", "", english ? "Open the project folder in VS Code, using Remote SSH if needed. Open the YED1Z conversation menu and choose \u201CUse Claude subscription\u201D." : "Apri la cartella del progetto in VS Code, usando Remote SSH se serve. Dal menu della conversazione YED1Z scegli \xABUsa abbonamento Claude\xBB."));
+        if (workspace?.directory) body.append(this.el("p", "fine-print", [workspace.target?.label, workspace.directory].filter(Boolean).join(" \xB7 ")));
+        const terminal = this.el("p", "", english ? "From your SSH terminal, enter the project folder and run " : "Dal tuo terminale SSH, entra nella cartella del progetto ed esegui ");
+        terminal.append(this.el("code", "", "claude"), ".");
+        body.append(terminal);
+      }
+      body.append(error, actions);
+    }
     connectionDialog(existing, initialPreset) {
       if (!this.data || !this.canWrite) return;
       const title = existing ? this.english ? `Add an account \xB7 ${existing.label}` : `Aggiungi account \xB7 ${existing.label}` : this.t("Collega un account");
@@ -15120,6 +15158,7 @@
         data: this.data,
         existing,
         initialPreset,
+        openClaudeSubscription: () => this.claudeSubscriptionDialog(),
         canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes("embedding") && !(model.effectiveCapabilities ?? model.capabilities).includes("chat")) && (provider.kind !== "antigravity" && provider.kind !== "codex" || this.operator && (provider.kind !== "antigravity" || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true),
         connected: async (result, routeId) => {
           await this.refresh();
