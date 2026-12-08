@@ -1265,6 +1265,12 @@
     "Ricerca web attiva \xB7 il testo della richiesta viene inviato al motore di ricerca.": "Web search enabled \xB7 the search engine receives the request text.",
     "Fonti web": "Web sources",
     "Ricerca sul web\u2026": "Searching the web\u2026",
+    "Ricerca sul web": "Web search",
+    "Risultati della ricerca web \xB7 {0}": "Web search results \xB7 {0}",
+    "Attivit\xE0 degli strumenti \xB7 {0}": "Tool activity \xB7 {0}",
+    "Il modello ha restituito una chiamata in formato testuale.": "The model returned a tool call as text.",
+    Rifiutato: "Denied",
+    "Esito incerto": "Outcome uncertain",
     "Estratti dei risultati \xB7 {0}": "Search snippets \xB7 {0}",
     "La ricerca web non ha restituito fonti. Prova con una domanda pi\xF9 specifica.": "Web search returned no sources. Try a more specific query.",
     "Il servizio di ricerca web non ha risposto. Riprova tra poco.": "Web search is unavailable. Try again shortly."
@@ -2559,6 +2565,16 @@
     return Math.min(contextWindow * 3, MAX_MESSAGE_CHARS);
   }
 
+  // src/shared/web-research.ts
+  var webRequest = /^(?:(?:ciao|hello|hi)[,!.]\s*)?(?:(?:per favore|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|(?:fai|fare|fammi|esegui)\s+(?:una\s+)?(?:ricerca|ricerche)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|search\s+(?:(?:on|the)\s+)*(?:web|internet|online)|(?:look up|find)\s+(?:on the web|online))\b[\s:–—-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\s+)?/iu;
+  function webSearchQuery(text, selected) {
+    if (selected === false) return;
+    const request = text.normalize("NFKC").trim().replace(/\s+/gu, " ");
+    if (!selected && !webRequest.test(request)) return;
+    const query = request.replace(webRequest, "").replace(/[?!.]+$/u, "").trim();
+    return [...query].slice(0, 240).join("").trim() || void 0;
+  }
+
   // src/shared/intent.ts
   function normalized(text) {
     return text.normalize("NFKC").toLocaleLowerCase("it-IT").trim().replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ").trimEnd();
@@ -2617,6 +2633,10 @@
       ];
       for (const [service, pattern] of patterns) if (pattern.test(value)) return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
     }
+    if (webSearchQuery(value)) {
+      const asksForWorkspace = value.split(/\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+/u).slice(1).some(requestsWorkspaceChange);
+      if (!asksForWorkspace) return { mode: "chat", kind: "conversation", reason: "Ricerca sul web e risposta in chat." };
+    }
     const output = requestedOutput(value);
     if (options.mode === "chat") {
       if (output === "workspace" || output === "directory") return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
@@ -2631,16 +2651,6 @@
     const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
     if (directive.test(value) || desiredWork.test(value)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
     return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
-  }
-
-  // src/shared/web-research.ts
-  var webRequest = /^(?:(?:ciao|hello|hi)[,!.]\s*)?(?:(?:per favore|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|(?:fai|fare|fammi|esegui)\s+(?:una\s+)?(?:ricerca|ricerche)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|search\s+(?:(?:on|the)\s+)*(?:web|internet|online)|(?:look up|find)\s+(?:on the web|online))\b[\s:–—-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\s+)?/iu;
-  function webSearchQuery(text, selected) {
-    if (selected === false) return;
-    const request = text.normalize("NFKC").trim().replace(/\s+/gu, " ");
-    if (!selected && !webRequest.test(request)) return;
-    const query = request.replace(webRequest, "").replace(/[?!.]+$/u, "").trim();
-    return [...query].slice(0, 240).join("").trim() || void 0;
   }
 
   // src/shared/team-models.ts
@@ -7240,19 +7250,16 @@
 
   // web/chat/turn-activity.ts
   function summaryDetails(value, ui, title) {
+    if (!value?.text.trim() || !["codex", "openai-responses"].includes(value.source)) return;
     const en = ui.document.documentElement.lang === "en";
     const panel = ui.el("details", "turn-trace");
     panel.dataset.traceKey = "summary-" + (title ?? "");
     panel.append(ui.el("summary", "", title ?? (en ? "Model reasoning summary" : "Sintesi del ragionamento")));
-    if (!value || !["codex", "openai-responses"].includes(value.source)) {
-      panel.append(ui.el("p", "fine-print", en ? "The provider supplied no public summary for this response." : "Il provider non ha fornito una sintesi pubblica per questa risposta."));
-    } else {
-      panel.append(
-        ui.el("small", "fine-print", value.source === "codex" ? "Codex CLI" : "OpenAI Responses"),
-        ui.el("p", "trace-summary", value.text)
-      );
-      if (value.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
-    }
+    panel.append(
+      ui.el("small", "fine-print", value.source === "codex" ? "Codex CLI" : "OpenAI Responses"),
+      ui.el("p", "trace-summary", value.text)
+    );
+    if (value.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
     return panel;
   }
   function terminalRow(receipt, ui, source) {
@@ -7351,10 +7358,129 @@
     return panel;
   }
 
+  // src/shared/local-tool-answer.ts
+  var opening = "<tool_call>";
+  var closing = "</tool_call>";
+  var maxBlockCharacters = 64e3;
+  var maxBlocks = 8;
+  function localToolAnswerStream(deliver) {
+    let mode = "prefix";
+    let prefix = "", fence = "", fenceLine = "";
+    let tail = "", block = "";
+    let inline2 = 0, backticks = 0, escaped = false;
+    let truncated = false;
+    const blocks = [];
+    function prose(part) {
+      for (const character of part) {
+        if (character === "`" && !escaped) {
+          backticks++;
+          continue;
+        }
+        if (backticks) {
+          if (!inline2 || inline2 === backticks) inline2 = inline2 ? 0 : backticks;
+          backticks = 0;
+        }
+        escaped = !inline2 && character === "\\" && !escaped;
+      }
+      deliver(part);
+    }
+    function write(chunk) {
+      while (chunk) {
+        if (mode === "tool") {
+          const preceding = tail.length;
+          const end = (tail + chunk).indexOf(closing);
+          const used = end < 0 ? chunk.length : end + closing.length - preceding;
+          const part = chunk.slice(0, used);
+          tail = (tail + part).slice(1 - closing.length);
+          if (!truncated && block.length + part.length <= maxBlockCharacters) block += part;
+          else truncated = true;
+          chunk = chunk.slice(used);
+          if (end < 0) continue;
+          if (!truncated && blocks.length < maxBlocks) blocks.push(block.slice(0, -closing.length));
+          else truncated = true;
+          tail = block = "";
+          mode = "prefix";
+          continue;
+        }
+        if (mode === "line" || mode === "fence") {
+          const end = chunk.indexOf("\n");
+          const used = end < 0 ? chunk.length : end + 1;
+          const part = chunk.slice(0, used);
+          if (fence || mode === "fence") deliver(part);
+          else prose(part);
+          chunk = chunk.slice(used);
+          if (mode === "fence") {
+            if (fenceLine.length <= 512) fenceLine += part.slice(0, 513);
+            if (end < 0) continue;
+            const match = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)/u.exec(fenceLine);
+            if (!fence && match) fence = match[1];
+            else if (match && match[1][0] === fence[0] && match[1].length >= fence.length && !match[2].trim() && fenceLine.length <= 512) fence = "";
+            fenceLine = "";
+          }
+          if (end >= 0) mode = "prefix";
+          continue;
+        }
+        const first = chunk[0];
+        chunk = chunk.slice(1);
+        prefix += first;
+        if (first === "\n") {
+          if (fence) deliver(prefix);
+          else prose(prefix);
+          prefix = "";
+          continue;
+        }
+        const head = prefix.replace(/^ {0,3}/u, "");
+        if (!head) continue;
+        if (/^(?:`{1,2}|~{1,2})$/u.test(head)) continue;
+        if (head === "```" || head === "~~~") {
+          inline2 = backticks = 0;
+          escaped = false;
+          fenceLine = prefix;
+          deliver(prefix);
+          prefix = "";
+          mode = "fence";
+          continue;
+        }
+        if (!fence && !inline2 && opening.startsWith(head)) {
+          if (head === opening) {
+            prefix = "";
+            mode = "tool";
+          }
+          continue;
+        }
+        if (fence) deliver(prefix);
+        else prose(prefix);
+        prefix = "";
+        mode = "line";
+      }
+    }
+    function finish() {
+      if (mode === "tool" || !fence && !inline2 && prefix.trimStart().startsWith("<tool") && opening.startsWith(prefix.trimStart())) truncated = true;
+      else if (prefix) deliver(prefix);
+      prefix = "";
+      return { blocks, truncated };
+    }
+    return { write, finish };
+  }
+  function localToolAnswer(value) {
+    let text = "";
+    const stream = localToolAnswerStream((chunk) => {
+      text += chunk;
+    });
+    stream.write(value);
+    const protocol = stream.finish();
+    return { text, ...protocol };
+  }
+
   // web/chat/message-view.ts
   function renderMessage(message, ui) {
     const request = message.role === "user";
+    const assistant = message.role === "assistant";
     const service = message.source === "service";
+    const chatTask = assistant && ui.run?.mode === "chat" ? ui.run.tasks[0] : void 0;
+    const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== "streaming" && message.text.includes("<tool_call>") ? localToolAnswer(message.text) : void 0;
+    const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated && legacyToolAnswer.blocks.every((block) => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
+    const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : message.text;
     const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio YED1Z") : ui.t("Orchestratore");
     const article = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article.dataset.messageId = message.id;
@@ -7367,10 +7493,10 @@
     const timestamp = ui.el("time", "timestamp", ui.time(message.createdAt));
     timestamp.dateTime = message.createdAt;
     meta.append(avatar, ui.el("strong", "", label), timestamp);
-    const canCopy = message.role === "assistant" && !!message.text && message.status !== "streaming";
+    const canCopy = assistant && !!answer.trim() && message.status !== "streaming";
     const english = ui.document.documentElement.lang === "en";
     if (canCopy) {
-      meta.append(ui.button("", () => ui.copyText(message.text), {
+      meta.append(ui.button("", () => ui.copyText(answer), {
         className: "icon-button chat-message-copy",
         icon: "copy",
         title: english ? "Copy reply as Markdown" : "Copia risposta in Markdown"
@@ -7381,7 +7507,7 @@
       meta.append(ui.button("", ui.edit, { className: "icon-button chat-message-edit", icon: "edit", title }));
     }
     article.append(meta);
-    if (message.role === "assistant" && (service || message.routeId)) {
+    if (assistant && (service || message.routeId)) {
       const route = ui.el("div", "message-route");
       if (service) route.append(ui.el("span", "service-label", ui.t("Nessuna inferenza")));
       else {
@@ -7392,31 +7518,13 @@
       }
       article.append(route);
     }
-    const actions = message.actions?.filter((action) => !action.terminal);
-    if (actions?.length) {
-      const details = ui.el("details", "message-actions");
-      const summary = ui.el("summary", "actions-summary");
-      summary.append(ui.el("span", "summary-badge", ui.t`⚡ AZIONI & COMANDI (${actions.length})`));
-      const list = ui.el("div", "actions-list");
-      for (const act of actions) {
-        const item = ui.el("div", "action-item");
-        const header = ui.el("div", "action-header");
-        header.append(ui.el("code", "action-cmd", act.title), ui.pill(["running", "inProgress", "observed"].includes(act.status ?? "") ? "pending" : ["failed", "denied", "uncertain"].includes(act.status ?? "") ? "error" : "ready", act.status ?? (english ? "Observed" : "Osservato")));
-        item.append(header);
-        if (act.detail && act.detail !== act.title) {
-          const pre = ui.el("pre", "action-detail");
-          pre.textContent = act.detail;
-          item.append(pre);
-        }
-        list.append(item);
-      }
-      details.append(summary, list);
-      article.append(details);
-    }
-    const failed = message.role === "assistant" && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
-    const pendingText = ui.run?.phase === "Ricerca sul web" ? ui.t("Ricerca sul web\u2026") : ui.t("Preparazione della risposta\u2026");
+    const actions = (message.actions ?? chatTask?.actions)?.filter((action) => !action.terminal);
+    const failed = assistant && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
+    const searching = ui.run?.phase === "Ricerca sul web" || actions?.some((action) => action.title === "web_search" && action.status === "running");
+    const pendingText = searching ? ui.t("Ricerca sul web\u2026") : ui.t("Preparazione della risposta\u2026");
     const body = ui.el("div", "message-body");
-    body.append(renderMarkdown(ui.document, message.text || (message.status === "streaming" && !failed ? pendingText : "")));
+    body.append(renderMarkdown(ui.document, answer.trim() ? answer : message.status === "streaming" && !failed ? pendingText : ""));
+    if (hadLegacyToolBlocks) body.append(ui.el("p", "fine-print", ui.t("Il modello ha restituito una chiamata in formato testuale.")));
     article.append(body);
     if (canCopy) {
       for (const pre of body.querySelectorAll("pre")) {
@@ -7430,39 +7538,25 @@
         frame.append(tools, pre);
       }
     }
-    if (message.role === "assistant" && !service && ui.run && message.status !== "streaming") {
-      if (ui.run.mode === "chat") article.append(summaryDetails(message.reasoningSummary ?? ui.run.tasks[0]?.reasoningSummary, ui));
-      else for (const task of ui.run.tasks.filter((task2) => task2.reasoningSummary)) article.append(summaryDetails(task.reasoningSummary, ui, (english ? "Reasoning summary" : "Sintesi del ragionamento") + " \xB7 " + task.label));
-      if (ui.readEvidence) {
+    if (actions?.length) article.append(toolActivity(actions, ui));
+    if (assistant && !service) {
+      const observed = message.webResearch;
+      const requestedQuery = ui.run?.webQuery;
+      const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : void 0;
+      const research = observed && (!requestedQuery || observed.query === requestedQuery) ? observed : currentResearch;
+      const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? void 0 : research, ui);
+      if (sources) article.append(sources);
+      if (message.status !== "streaming") {
+        const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui);
+        if (summary) article.append(summary);
+        else if (ui.run?.mode === "mission") for (const task of ui.run.tasks) {
+          const detail = summaryDetails(task.reasoningSummary, ui, (english ? "Reasoning summary" : "Sintesi del ragionamento") + " \xB7 " + task.label);
+          if (detail) article.append(detail);
+        }
+      }
+      if (ui.run && ui.readEvidence) {
         const execution = executionDetails(ui.run, { readEvidence: ui.readEvidence, openArtifact: ui.openArtifact }, ui);
         if (execution) article.append(execution);
-      }
-    }
-    if (message.webResearch?.sources.length) {
-      const research = message.webResearch, panel = ui.el("section", "message-web-sources");
-      const observed = ui.el("time", "", ui.time(research.observedAt));
-      observed.dateTime = research.observedAt;
-      const meta2 = ui.el("div", "web-source-heading");
-      meta2.append(ui.el("strong", "", ui.t("Fonti web")), ui.el("span", "", ui.t`Estratti dei risultati · ${research.provider}`), observed);
-      const list = ui.el("ol");
-      for (const source of research.sources) {
-        let url;
-        try {
-          url = new URL(source.url);
-        } catch {
-          continue;
-        }
-        if (!["https:", "http:"].includes(url.protocol)) continue;
-        const item = ui.el("li"), link = ui.el("a", "", source.title);
-        link.href = url.href;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        item.append(link, ui.el("small", "", url.hostname));
-        list.append(item);
-      }
-      if (list.childElementCount) {
-        panel.append(meta2, list);
-        article.append(panel);
       }
     }
     if (failed) {
@@ -7516,6 +7610,63 @@
       article.append(row);
     }
     return article;
+  }
+  var actionStates = {
+    running: ["pending", "In corso"],
+    inProgress: ["pending", "In corso"],
+    succeeded: ["ready", "Completato"],
+    completed: ["ready", "Completato"],
+    failed: ["error", "Fallito"],
+    denied: ["error", "Rifiutato"],
+    uncertain: ["error", "Esito incerto"]
+  };
+  function toolActivity(actions, ui) {
+    const panel = ui.el("details", "turn-trace message-tool-activity");
+    panel.dataset.traceKey = "tools";
+    panel.append(ui.el("summary", "", ui.t`Attività degli strumenti · ${actions.length}`));
+    const list = ui.el("ul", "trace-tools");
+    for (const action of actions) {
+      const item = ui.el("li", "trace-tool");
+      const header = ui.el("div", "trace-tool-header");
+      const [state, label] = actionStates[action.status ?? ""] ?? ["unknown", "Osservato"];
+      const title = action.title === "web_search" ? ui.t("Ricerca sul web") : action.title;
+      header.append(ui.el("span", "", title), ui.pill(state, ui.t(label)));
+      item.append(header);
+      if (action.detail && action.detail !== action.title) item.append(ui.el("pre", "trace-output", action.detail));
+      list.append(item);
+    }
+    panel.append(list);
+    return panel;
+  }
+  function webSourceDetails(research, ui) {
+    if (!research?.sources.length) return;
+    const list = ui.el("ol");
+    for (const source of research.sources) {
+      let url;
+      try {
+        url = new URL(source.url);
+      } catch {
+        continue;
+      }
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) continue;
+      const item = ui.el("li"), link = ui.el("a", "", source.title || url.hostname);
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      item.append(link, ui.el("small", "", url.hostname));
+      list.append(item);
+    }
+    if (!list.childElementCount) return;
+    const panel = ui.el("details", "turn-trace message-web-sources");
+    panel.dataset.traceKey = "web-sources";
+    panel.append(ui.el("summary", "", ui.t`Risultati della ricerca web · ${list.childElementCount}`));
+    const observed = ui.el("time", "", ui.time(research.observedAt));
+    observed.dateTime = research.observedAt;
+    const metadata = ui.el("div", "web-source-heading");
+    metadata.append(ui.el("span", "", research.provider), observed);
+    if (research.query) metadata.append(ui.el("span", "web-source-query", research.query));
+    panel.append(metadata, list);
+    return panel;
   }
   function renderMetrics(metrics, ui) {
     const row = ui.el("div", "response-metrics stats-bar");
@@ -8128,7 +8279,10 @@
       else target.append(ui.el("p", "fine-print", en ? "No recorded diff is available yet." : "Non \xE8 ancora disponibile un diff registrato."));
       for (const receipt of run.integration?.filter((item) => item.taskId === task.id) ?? []) target.append(ui.el("p", "fine-print", `${receipt.state} \xB7 ${receipt.detail}`));
     }
-    if (!historical && options.tab === "output") target.append(summaryDetails(task.reasoningSummary, ui));
+    if (!historical && options.tab === "output") {
+      const summary = summaryDetails(task.reasoningSummary, ui);
+      if (summary) target.append(summary);
+    }
     if (!historical && ["events", "changes"].includes(options.tab) && options.openArtifact && options.readEvidence) {
       const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence }, ui, task);
       if (panel) target.append(panel);
@@ -11089,7 +11243,9 @@
             inferenceOrigin(this.provider(route?.providerId)),
             run?.operations?.map((op) => [op.id, op.state, op.evidenceId]),
             run?.worktree?.reviewArtifactId,
-            run?.tasks.map((task) => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions?.length]),
+            run?.tasks.map((task) => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions]),
+            run?.webQuery,
+            run?.webResearch,
             run?.sourceMessageId,
             run?.mode,
             run?.status,
@@ -11228,6 +11384,7 @@
     }
     messageElement(message) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
+      const origin = inferenceOrigin(this.provider(route?.providerId));
       const run = this.data?.runs.find((item) => item.id === message.runId);
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
       const recover = original && !this.readingSharedChat && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original, run) : void 0;
@@ -11237,7 +11394,8 @@
         ...this.viewControls(),
         modelLabel: route?.label,
         accountLabel: this.account(route?.accountId)?.label,
-        inferenceBadge: route && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : void 0,
+        inferenceBadge: route && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(origin) : void 0,
+        localInference: origin === "local",
         artifacts: this.data?.artifacts ?? [],
         run,
         labels: this.labels,
