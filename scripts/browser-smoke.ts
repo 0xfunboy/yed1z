@@ -823,8 +823,9 @@ try {
                 } finally { release(); await surface.unrouteAll({ behavior: 'wait' }); }
                 await surface.locator('#home-settings').waitFor({ state: 'visible' });
                 assert.equal(await surface.locator('[data-boot]').isVisible(), false);
-                assert.equal(await surface.title(), 'YED1Z · Control Room');
-                assert.equal(await surface.locator('.wb-product-name').textContent(), 'YED1Z');
+                const brand = label === 'web' ? 'YED1Z' : 'OMNIREIN';
+                assert.equal(await surface.title(), brand + ' · Control Room');
+                assert.equal(await surface.locator('.wb-product-name').textContent(), brand);
                 const logoPath = await surface.locator('.wb-mark .product-logo').evaluate(async (mark: HTMLElement) => {
                     const source = /^url\("(.+)"\)$/.exec(getComputedStyle(mark).backgroundImage)?.[1];
                     if (!source) throw new Error('Logo background unavailable');
