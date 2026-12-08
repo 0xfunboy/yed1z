@@ -188,7 +188,7 @@ Per chiedere un programma da scaricare usa **Auto** o **Squadra**. Ad esempio, �
 
 Scrivi per esempio **«Cerca sul web Apollo 11»**. Con un modello locale che supporta gli strumenti, la chat mostra **Ricerca sul web…** quando parte la ricerca. Apri **Attività degli strumenti** per vedere lo stato e **Risultati della ricerca web** per leggere la query, il provider, l’orario e i collegamenti. Un modello senza strumenti può ricevere gli estratti direttamente dal coordinator.
 
-La ricerca usa il testo autorizzato nel turno corrente. Se il motore non trova fonti pertinenti, il messaggio mostra l’errore e permette di recuperare la domanda. La **Sintesi del ragionamento** compare quando il provider restituisce una sintesi esplicita. Le chiamate agli strumenti e i risultati osservati hanno i propri pannelli.
+La ricerca usa il testo autorizzato nel turno corrente. Puoi anche scrivere **«Cerca le docs di Robinhood Chain online»**. Per la documentazione di un progetto riconosciuto, il coordinator controlla le pagine ufficiali configurate e restituisce titoli ed estratti osservati. Per altri progetti cerca il nome del prodotto e filtra i risultati estranei. Se manca una fonte pertinente, il messaggio mostra l’errore e permette di recuperare la domanda. La **Sintesi del ragionamento** compare quando il provider restituisce una sintesi esplicita.
 
 ### Scaricare tutti i documenti della conversazione
 

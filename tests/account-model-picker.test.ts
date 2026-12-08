@@ -113,7 +113,9 @@ for (const native of [false, true]) test(`included usage opens personal CLI acti
     ui.click('#model-picker');
     const picker = ui.root.querySelector('.model-choice-dialog')!;
     assert.equal(picker.querySelector('[data-route-id="personal-astra"]'), null);
-    ui.buttonText(label + 'Abbonamento personale · apri nel terminale', picker.querySelector(`[data-model-section="${section}:subscription"]`)!).click();
+    const group = picker.querySelector(`[data-model-section="${section}:subscription"]`)!;
+    assert.equal(group.querySelector('[data-inference-origin="cloud"]')?.textContent, 'Cloud');
+    ui.buttonText(label + 'Abbonamento personale · apri nel terminale', group).click();
     const dialog = ui.root.querySelector<HTMLDialogElement>('dialog[open]')!;
     if (native) {
       ui.buttonText('Apri nel terminale', dialog).click();
@@ -126,8 +128,16 @@ for (const native of [false, true]) test(`included usage opens personal CLI acti
       dialog.close();
     }
   }
+  ui.click('[data-view="connections"]');
+  ui.click('#quick-connect');
+  const wizard = ui.root.querySelector<HTMLDialogElement>('dialog[open]')!;
+  const tiles = Array.from(wizard.querySelectorAll<HTMLButtonElement>('.provider-tiles .provider-tile'));
+  assert.deepEqual(tiles.map(tile => tile.dataset.preset), ['codex', 'antigravity', 'claude-subscription']);
+  assert.match(tiles[2]!.textContent!, /Claude Code CLI.*abbonamento personale/u);
+  tiles[2]!.click();
+  assert.match(ui.root.querySelector('dialog[open]')!.textContent!, /Apri Claude Code/u);
   assert.equal(ui.root.querySelector('#model-label')!.textContent, baseline);
-  assert.equal(api.calls.some(call => call.method === 'POST' && /\/runs|\/messages/.test(call.path)), false);
+  assert.equal(api.calls.some(call => call.method === 'POST' && /\/runs|\/messages|\/connections/.test(call.path)), false);
 });
 
 function selectAccount(ui: Awaited<ReturnType<typeof setup>>, index = 0): void {

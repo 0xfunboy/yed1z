@@ -50,11 +50,21 @@ export function mountConnectionWizard(options: WizardOptions): void {
   }
   if (operator) for (const preset of presets) { const option = element('option', '', preset.label); option.value = preset.id; choice.append(option); }
   const choices = element('div', 'provider-tiles'); choices.setAttribute('aria-label', t('Scegli il provider'));
-  if (operator) for (const preset of presets) {
+  const personalClaude = data.includedUsageOnly ? options.openClaudeSubscription : undefined;
+  const tiles = operator ? [...presets] : [];
+  if (personalClaude) tiles.push({ id: 'claude-subscription', label: 'Claude Code CLI',
+    detail: english ? 'Use your personal subscription' : 'Usa il tuo abbonamento personale', mark: 'CL', url: '' });
+  for (const preset of tiles) {
     const button = element('button', 'provider-tile'); button.type = 'button'; button.dataset.preset = preset.id;
     const copy = element('span'); copy.append(element('strong', '', preset.label), element('small', '', preset.detail));
-    button.append(element('span', 'provider-mark', preset.mark), copy); button.setAttribute('aria-pressed', 'false');
-    button.addEventListener('click', () => { choice.value = preset.id; apply(); }); choices.append(button);
+    button.append(element('span', 'provider-mark', preset.mark), copy);
+    if (preset.id === 'claude-subscription') {
+      button.addEventListener('click', () => { dialog.close(); personalClaude?.(); });
+    } else {
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => { choice.value = preset.id; apply(); });
+    }
+    choices.append(button);
   }
   choice.value = options.existing ? `existing:${options.existing.id}` : operator ? options.initialPreset ?? 'codex' : choice.options[0]?.value ?? '';
   const selected = element('div', 'connect-selected');
@@ -62,12 +72,6 @@ export function mountConnectionWizard(options: WizardOptions): void {
   existingChoices.append(element('summary', '', t('Usa una connessione già configurata')), field(t('Connessione'), choice));
   if (!data.providers.length && operator) existingChoices.hidden = true;
   form.append(element('p', 'wizard-step', t('Scegli la connessione')), choices, existingChoices, selected);
-  if (data.includedUsageOnly && options.openClaudeSubscription) {
-    const subscription = element('button', 'button subtle', english ? 'Use Claude subscription' : 'Usa abbonamento Claude');
-    subscription.type = 'button';
-    subscription.addEventListener('click', () => { dialog.close(); options.openClaudeSubscription?.(); });
-    form.prepend(subscription);
-  }
   const detection = element('div', 'connection-detection');
   const detect = element('button', 'button subtle full', t('Rileva servizi locali e configurati')); detect.type = 'button';
   const detected = element('div', 'detected-services'); detected.setAttribute('aria-live', 'polite');
@@ -112,7 +116,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     const kind = existing?.kind ?? choice.value, native = ['codex', 'antigravity'].includes(kind), claude = kind === 'claude-cli';
     const repairing = existing && existing.id === options.existingAccount?.providerId ? options.existingAccount : undefined;
     requestId = newId(); accountId = repairing?.id; providerId = existing?.id; secret.value = ''; resultPanel.hidden = true; error.hidden = true;
-    for (const tile of choices.querySelectorAll<HTMLButtonElement>('[data-preset]')) { const active = tile.dataset.preset === choice.value; tile.classList.toggle('selected', active); tile.setAttribute('aria-pressed', String(active)); }
+    for (const tile of choices.querySelectorAll<HTMLButtonElement>('[aria-pressed][data-preset]')) { const active = tile.dataset.preset === choice.value; tile.classList.toggle('selected', active); tile.setAttribute('aria-pressed', String(active)); }
     selected.replaceChildren(element('strong', '', repairing ? `${existing!.label} · ${repairing.label}` : existing?.label ?? preset?.label ?? t('Scegli un servizio')), element('p', '', kind === 'codex' ? t('Usa il login ufficiale. Non servono URL o API key.') : kind === 'antigravity' ? t('Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.') : repairing ? t('Puoi verificare la chiave salvata o inserirne una nuova per questo account.') : t('Il coordinator verifica la connessione e legge il catalogo.')));
     const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing, data.includedUsageOnly);
     if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));

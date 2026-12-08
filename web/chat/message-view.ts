@@ -233,7 +233,7 @@ function webSourceDetails(research: WebResearch | undefined, ui: MessageViewCont
   const observed = ui.el('time', '', ui.time(research.observedAt));
   observed.dateTime = research.observedAt;
   const metadata = ui.el('div', 'web-source-heading');
-  metadata.append(ui.el('span', '', research.provider), observed);
+  metadata.append(ui.el('span', '', research.provider === 'Documentation' ? ui.t('Documentazione ufficiale') : research.provider), observed);
   if (research.query) metadata.append(ui.el('span', 'web-source-query', research.query));
   panel.append(metadata, list);
   return panel;

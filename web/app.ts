@@ -4001,7 +4001,8 @@ export class ControlRoom {
       const section = this.el('details', 'catalog-group');
       section.dataset.modelSection = claudeSubscriptionSection.id;
       section.open = expandMatches || openGroups.has(claudeSubscriptionSection.id);
-      section.append(this.modelSectionHeading(claudeSubscriptionSection, true));
+      const heading = this.modelSectionHeading(claudeSubscriptionSection, true);
+      heading.append(this.inferenceBadge('cloud')); section.append(heading);
       for (const model of subscriptionModels) section.append(this.subscriptionModelRow(model.label,
         this.english ? 'Personal subscription · opens Claude Code' : 'Abbonamento personale · apre Claude Code',
         () => this.claudeSubscriptionDialog(model.id)));
@@ -4010,7 +4011,8 @@ export class ControlRoom {
     if (!guest && !data.includedUsageOnly && !words.length && !this.catalogFamily && !routes.some(route => this.provider(route.providerId)?.kind === 'anthropic' || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
       const empty = this.el('details','catalog-group catalog-empty-source'); empty.dataset.modelSection = 'claude';
       empty.open = openGroups.has('claude');
-      empty.append(this.modelSectionHeading({id:'claude',title:'Claude',order:0},true));
+      const heading = this.modelSectionHeading({id:'claude',title:'Claude',order:0},true);
+      heading.append(this.inferenceBadge('cloud')); empty.append(heading);
       const line = this.el('div','catalog-coverage', this.english ? 'No Claude models in your team catalogue.' : 'Nessun modello Claude nel tuo catalogo del team.');
       const preset = data.cliAndLocalOnly ? 'claude-cli' : 'anthropic';
       const connection = data.providers.find(provider => provider.kind === preset && provider.enabled);
@@ -4972,9 +4974,10 @@ export class ControlRoom {
           const models = present.filter(({ model }) => model.enabled && !model.archived);
           summary.textContent = this.english ? `${models.length} models for the personal terminal` : `${models.length} modelli per il terminale personale`;
           const detail = this.english ? 'Personal subscription · open in terminal' : 'Abbonamento personale · apri nel terminale';
-          list.replaceChildren(...models.map(({ model, label }) => this.subscriptionModelRow(label, detail,
-            () => { dialog.close(); this.codexSubscriptionDialog(model); })));
-          if (!models.length) list.append(this.el('p', 'empty', this.t('Nessun modello corrisponde alla ricerca.')));
+          list.replaceChildren();
+          if (models.length) list.append(this.personalModelSection('codex', models.map(({ model, label }) =>
+            this.subscriptionModelRow(label, detail, () => { dialog.close(); this.codexSubscriptionDialog(model); }))));
+          else list.append(this.el('p', 'empty', this.t('Nessun modello corrisponde alla ricerca.')));
           return;
         }
         summary.textContent = account?.catalogObservedAt
@@ -5153,21 +5156,14 @@ export class ControlRoom {
             words.every(word => ('codex ' + model.label + ' ' + model.model).toLowerCase().includes(word)))
           .map(model => [model.model, model])).values()];
         subscriptionCount = claude.length + codex.length;
+        const detail = this.english ? 'Personal subscription · open in terminal' : 'Abbonamento personale · apri nel terminale';
         if (claude.length) {
-          const section = this.el('section', 'model-choice-group'); section.dataset.modelSection = 'claude:subscription';
-          section.append(this.modelSectionHeading({ id: 'claude:subscription', title: 'Claude Code', order: 0 }));
-          for (const model of claude) section.append(this.subscriptionModelRow(model.label,
-            this.english ? 'Personal subscription · open in terminal' : 'Abbonamento personale · apri nel terminale',
-            () => { dialog.close(); this.claudeSubscriptionDialog(model.id); }));
-          list.append(section);
+          list.append(this.personalModelSection('claude', claude.map(model => this.subscriptionModelRow(model.label,
+            detail, () => { dialog.close(); this.claudeSubscriptionDialog(model.id); }))));
         }
         if (codex.length) {
-          const section = this.el('section', 'model-choice-group'); section.dataset.modelSection = 'codex:subscription';
-          section.append(this.modelSectionHeading({ id: 'codex:subscription', title: 'Codex', order: 0 }));
-          for (const model of codex) section.append(this.subscriptionModelRow(model.label,
-            this.english ? 'Personal subscription · open in terminal' : 'Abbonamento personale · apri nel terminale',
-            () => { dialog.close(); this.codexSubscriptionDialog(model); }));
-          list.append(section);
+          list.append(this.personalModelSection('codex', codex.map(model => this.subscriptionModelRow(model.label,
+            detail, () => { dialog.close(); this.codexSubscriptionDialog(model); }))));
         }
         if (subscriptionCount) summary.textContent = this.english
           ? `${choices.length} chat models · ${subscriptionCount} personal models`
@@ -5207,6 +5203,16 @@ export class ControlRoom {
     if (providerFilter) footer.append(this.button(this.t('Tutti i modelli'),()=>{dialog.close();this.modelDialog();},{className:'text-button'}));
     if (footerActions.childNodes.length) footer.append(footerActions);
     render();search.focus();
+  }
+
+  private personalModelSection(provider: 'claude' | 'codex', rows: HTMLButtonElement[]): HTMLElement {
+    const section = this.el('section', 'model-choice-group');
+    const id = `${provider}:subscription`;
+    section.dataset.modelSection = id;
+    const heading = this.modelSectionHeading({ id, title: provider === 'claude' ? 'Claude Code' : 'Codex', order: 0 });
+    heading.append(this.inferenceBadge('cloud'));
+    section.append(heading, ...rows);
+    return section;
   }
 
   private claudeSubscriptionDialog(model?: ClaudeSubscriptionModel): void {
