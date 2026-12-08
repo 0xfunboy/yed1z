@@ -33,7 +33,7 @@ import { releaseCandidatesPanel, releaseProfileEditor } from './release-candidat
 import { ConversationHistory } from './conversation-history.ts';
 import { modelChoices, pickerModelChoices, type ModelChoice } from './model-choices.ts';
 import { taskModelPoolEditor } from './task-model-pool.ts';
-import { providerModelIdentity, modelPresentation } from '../src/model-identity.ts';
+import { inferenceProvenance, providerModelIdentity, modelPresentation } from '../src/model-identity.ts';
 import { ProjectJourney } from './project-journey.ts';
 import { creationDevelopers, editProjectDevelopers, peopleControls, teamRequestId } from './project-developers.ts';
 import type { ProjectJourneyThread, ProjectJourneyDetail } from '../src/contracts.ts';
@@ -1410,7 +1410,8 @@ export class ControlRoom {
     }
     if (!event.type.endsWith('.delta')) { this.events.push(event); if (this.events.length > 300) this.events.splice(0, this.events.length - 300); }
     if (event.type === 'message.delta' && event.data && this.data) {
-      const { messageId, delta, offset } = event.data;
+      const { messageId, delta, offset, routeId } = event.data;
+      const inference = event.data.inference as ChatMessage['inference'];
       if (typeof messageId === 'string' && typeof delta === 'string') {
         let found = false;
         for (const conversation of this.data.conversations) {
@@ -1422,6 +1423,9 @@ export class ControlRoom {
               if (offset + delta.length <= message.text.length) break;
               message.text += delta.slice(message.text.length - offset);
             } else message.text += delta;
+            if (typeof routeId === 'string') message.routeId = routeId;
+            if (inference && typeof inference.providerLabel === 'string' && typeof inference.modelLabel === 'string' &&
+              ['local', 'cloud', 'endpoint'].includes(inference.origin)) message.inference = inference;
             message.status = 'streaming'; if (conversation.id === this.conversationId) this.paintStream(); break;
           }
         }
@@ -2092,12 +2096,13 @@ export class ControlRoom {
         if (message.role === 'assistant' && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
       for (const message of conversation.messages.slice(-this.messageLimit)) {
         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
+        const provider = this.provider(route?.providerId);
         const reauthAccountId = this.antigravityRecoveryAccount(message, run);
         const turnMetrics = message.role === 'user' && message.runId
           ? measuresByRun.get(message.runId) ?? (run?.mode === 'chat' ? run.tasks[0]?.metrics : undefined)
           : undefined;
         const key = JSON.stringify([message, this.document.documentElement.lang, this.canWrite,
-          this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, this.account(route?.accountId)?.label, inferenceOrigin(this.provider(route?.providerId)),
+          this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
           run?.operations?.map(op => [op.id, op.state, op.evidenceId]), run?.worktree?.reviewArtifactId,
           run?.tasks.map(task => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions]), run?.webQuery, run?.webResearch,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase === 'Ricerca sul web', run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
@@ -2228,7 +2233,8 @@ export class ControlRoom {
 
   private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string): HTMLElement {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
-    const origin = inferenceOrigin(this.provider(route?.providerId));
+    const provider = this.provider(route?.providerId);
+    const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : undefined);
     const run = this.data?.runs.find(item => item.id === message.runId);
     const reauthenticate = reauthAccountId ? () => this.startAccountLogin(reauthAccountId, {stayInChat:true}) : undefined;
     const original = chat?.messages.find(m => m.role === 'user' && m.runId === message.runId);
@@ -2241,10 +2247,10 @@ export class ControlRoom {
       ? () => this.editMessage(message.id) : undefined;
     return renderMessage(message, {
       ...this.viewControls(),
-      modelLabel: route?.label, accountLabel: this.account(route?.accountId)?.label,
-      inferenceBadge: route && message.role === 'assistant' && message.source !== 'service'
-        ? this.inferenceBadge(origin) : undefined,
-      localInference: origin === 'local', turnMetrics,
+      modelLabel: inference?.modelLabel ?? route?.label, providerLabel: inference?.providerLabel,
+      inferenceBadge: inference && message.role === 'assistant' && message.source !== 'service'
+        ? this.inferenceBadge(inference.origin) : undefined,
+      localInference: inference?.origin === 'local', turnMetrics,
       artifacts: this.data?.artifacts ?? [], run, labels: this.labels,
       copyText: async text => {
         try {
@@ -2291,7 +2297,7 @@ export class ControlRoom {
         const selected = this.q<HTMLSelectElement>('#mode-select').value;
         const mode = (selected === 'steer' ? 'auto' : selected) as RequestedMode;
         const attachmentCount = message.attachmentIds?.filter(id => this.data?.artifacts.some(artifact => artifact.id === id)).length;
-        const intent = classifyRequest(text.value, { mode, attachmentCount });
+        const intent = classifyRequest(text.value, { mode, attachmentCount, explicitModel: !this.automaticModel && !!this.routeId });
         if (this.activeChat || this.activeMission) throw new Error(this.english
           ? 'Finish the open activity before replacing this part of the chat.' : 'Concludi le attività aperte prima di sostituire questa parte della chat.');
         const blocker = this.composerBlocker(intent, false, text.value.length);
@@ -2507,7 +2513,8 @@ export class ControlRoom {
 
   private requestIntent() {
     const selected = this.q<HTMLSelectElement>('#mode-select').value;
-    return classifyRequest(this.q<HTMLTextAreaElement>('#message-input').value, { mode: selected === 'steer' ? 'auto' : selected as RequestedMode, attachmentCount: this.selectedAttachments.length });
+    return classifyRequest(this.q<HTMLTextAreaElement>('#message-input').value, { mode: selected === 'steer' ? 'auto' : selected as RequestedMode,
+      attachmentCount: this.selectedAttachments.length, explicitModel: !this.automaticModel && !!this.routeId });
   }
 
   private needsControlledReviewer(primary: ModelRoute): boolean {

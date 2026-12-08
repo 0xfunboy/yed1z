@@ -786,20 +786,34 @@ test('il login usa le preferenze esistenti senza modificare il coordinator', asy
   assert.equal(api.calls.some(call => call.path === '/api/me/appearance'), false);
 });
 
-test('le risposte deterministiche sono etichettate come servizio e non come inferenza del modello', async t => {
+test('la chat distingue autore, provider e modello effettivi dalle risposte locali del servizio', async t => {
   const api = new FixtureApi(), [question, message] = api.state.conversations[0]!.messages;
   question!.routeId = 'qwen';
+  question!.authorLabel = 'Cooper';
+  api.state.conversations[0]!.messages.push({
+    id: 'historical-cloud', role: 'assistant', text: 'Risposta del modello cloud.', createdAt: now,
+    routeId: 'archived-antigravity-route', source: 'model', status: 'complete',
+    inference: { providerLabel: 'Antigravity', modelLabel: 'Gemini 4 Hydrogen', origin: 'cloud' },
+  });
   const { root, app } = await setup(t, api);
   const request = root.querySelector('[data-message-id="m1"]')!;
   assert.equal(request.getAttribute('aria-label'), 'Richiesta');
+  assert.equal(request.querySelector('.message-author')?.textContent, 'Cooper');
   assert.equal(request.querySelector('.message-model'), null);
   assert.equal(root.querySelector('[data-message-id="m2"]')?.getAttribute('aria-label'), 'YED1Z');
+  assert.equal(root.querySelector('[data-message-id="m2"] .message-provider')?.textContent, 'Dual Strix');
+  assert.equal(root.querySelector('[data-message-id="m2"] .message-model')?.textContent, 'Qwen · Dual Strix');
   assert.equal(root.querySelector('[data-message-id="m2"] .message-route [data-inference-origin="local"]')?.textContent, 'Locale');
-  Object.assign(message!, { source: 'service', routeId: undefined, metrics: undefined });
+  const historical = root.querySelector('[data-message-id="historical-cloud"]')!;
+  assert.equal(historical.querySelector('.message-provider')?.textContent, 'Antigravity');
+  assert.equal(historical.querySelector('.message-model')?.textContent, 'Gemini 4 Hydrogen');
+  assert.equal(historical.querySelector('[data-inference-origin="cloud"]')?.textContent, 'Cloud');
+  Object.assign(message!, { source: 'service', metrics: undefined });
   await app.refresh();
   const response = root.querySelector('[data-message-id="m2"]')!;
   assert.match(response.textContent!, /Servizio YED1Z/); assert.match(response.textContent!, /Nessuna inferenza/);
-  assert.equal(response.querySelector('.message-model'), null); assert.equal(response.querySelector('.response-metrics'), null);
+  assert.equal(response.querySelector('.message-model, .message-provider, [data-inference-origin]'), null);
+  assert.equal(response.querySelector('.response-metrics'), null);
 });
 
 test('la cronologia lunga carica progressivamente i messaggi senza alterare il contesto inviato', async t => {

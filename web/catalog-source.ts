@@ -1,15 +1,6 @@
 import type { Bootstrap, ModelRoute, NodeConfig, Provider } from '../src/contracts.ts';
-import { inferenceNodeIds, localModel } from '../src/model-identity.ts';
-
-export type InferenceOrigin = 'local' | 'cloud' | 'endpoint';
-
-export function inferenceOrigin(provider: Provider | undefined): InferenceOrigin {
-  if (!provider) return 'endpoint';
-  if (['gemrouter', 'codex', 'antigravity', 'claude-cli'].includes(provider.kind) || provider.tag === 'gemrouter') return 'cloud';
-  if (localModel(provider)) return 'local';
-  if (provider.tag === 'cloud' || ['openai-responses', 'gemini', 'anthropic'].includes(provider.kind)) return 'cloud';
-  return 'endpoint';
-}
+import { inferenceNodeIds, inferenceOrigin, localModel } from '../src/model-identity.ts';
+export { inferenceOrigin, type InferenceOrigin } from '../src/model-identity.ts';
 
 export function catalogSource(provider: Provider | undefined, nodes: NodeConfig[]): string {
   if (!provider) return '';

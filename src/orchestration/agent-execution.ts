@@ -30,6 +30,7 @@ import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
 import { matchesConfiguredModel, teamReasoningEffort } from '../shared/team-models.ts';
 import { reasoningDispatch, validateReasoningSelection } from '../model-reasoning.ts';
+import { inferenceProvenance } from '../model-identity.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../shared/provider-status.ts';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -257,6 +258,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const nativeStarted = performance.now();
             let text = '';
             const collectedActions: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }> = [];
+            if (run.mode === 'chat') task.inference = inferenceProvenance(route, provider);
             this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, reasoningEffort: explicitEffort }, task.id);
             if (!readOnly) { await this.assertWorkspaceWritable(project); if (!task.worktree) await this.captureResource(project, run); }
             const nativeWorkspace = !readOnly && !run.worktree ? new Workspace(cwd, signal) : undefined;
@@ -413,6 +415,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 loadMs += Date.now() - activationStarted;
                 checkAssignment(route.id);
                 this.reserveCall(run, task);
+                if (isChat) task.inference = inferenceProvenance(route, provider);
                 this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
                 startedHttp = true;
                 const deliver = (delta: string) => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };

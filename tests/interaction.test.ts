@@ -316,6 +316,25 @@ test('auto greeting is an immediate terminal service reply with no connected mod
     assert.equal(persisted.data.messages.at(-1).metrics, undefined); assert.match(persisted.data.messages.at(-1).text, /ci sono/);
 });
 
+test('a short greeting in direct chat uses the selected model while service status stays local', async t => {
+    const f = await fixture(t, { workspace: false }), conversation = await f.conversation();
+    const route = f.routes['alternate-provider'];
+    const sent = await f.send(conversation, { text: 'CIAO', mode: 'chat', routeId: route.id, editorScope: null });
+    assert.equal(sent.status, 202);
+    assert.equal(sent.data.intent, 'conversation');
+    assert.equal((await f.done(sent.data)).status, 'succeeded');
+    const reply = (await f.api('/api/conversations/' + conversation.id)).data.messages;
+    assert.equal(reply[0].authorLabel, f.owner.user.name);
+    assert.equal(reply[1].source, 'model');
+    assert.equal(reply[1].routeId, route.id);
+    assert.deepEqual(f.calls.map(call => call.model.id), [route.model]);
+
+    const status = await f.send(conversation, { text: 'A che punto siamo?', mode: 'chat', routeId: route.id });
+    assert.equal(status.status, 202);
+    assert.equal(status.data.intent, 'service');
+    assert.equal(f.calls.length, 1);
+});
+
 test('conversation messages reach the HTTP engine intact on explicit and inherited long-context routes', async t => {
     const prompt = ' a'.repeat(130980);
     const received: Array<{ model: string; messages: Array<{ role: string; content: string }> }> = [];
@@ -549,6 +568,12 @@ test('busy preferred model uses an allowed alternative while preserving conversa
         assert.equal(f.calls[1].model.id, 'alternate-model'); assert.ok(f.calls[1].messages.some(message => message.content.includes('Answer from primary-model')));
         const stored = f.app.store.require<Conversation>('conversation', conversation.id);
         assert.equal(stored.messages.length, 4); assert.equal(stored.messages.at(-1)?.routeId, alternate.id); assert.equal(stored.messages.at(-1)?.source, 'model');
+        assert.deepEqual(stored.messages[1]?.inference, { providerLabel: 'Primary local engine', modelLabel: 'Primary', origin: 'local' });
+        const effective = { providerLabel: 'Private cloud provider label', modelLabel: 'Alternate', origin: 'cloud' };
+        assert.deepEqual(stored.messages.at(-1)?.inference, effective);
+        f.app.store.put('model', { ...alternate, label: 'Renamed after answering', enabled: false, archived: true });
+        const response = await f.api(`/api/conversations/${conversation.id}`);
+        assert.deepEqual(response.data.messages.at(-1)?.inference, effective);
         assert.equal(f.app.scheduler.snapshot().primary, 1); assert.equal(f.app.scheduler.snapshot().alternate, 0);
     } finally { held(); }
 });

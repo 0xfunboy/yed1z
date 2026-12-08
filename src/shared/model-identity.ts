@@ -1,9 +1,27 @@
-import type { ModelRoute, Provider, ResourceGroup } from '../contracts.ts';
+import type { InferenceProvenance, ModelRoute, Provider, ResourceGroup } from '../contracts.ts';
 
 type ModelProvider = Pick<Provider, 'id' | 'tag'> & {kind:Provider['kind'] | 'cluster'};
 
 export function localModel(provider: ModelProvider): boolean {
     return provider.tag === 'local' || provider.tag === 'cluster' || provider.kind === 'ollama' || provider.kind === 'cluster';
+}
+
+export type InferenceOrigin = InferenceProvenance['origin'];
+
+export function inferenceOrigin(provider: Provider | undefined): InferenceOrigin {
+    if (!provider) return 'endpoint';
+    if (['gemrouter', 'codex', 'antigravity', 'claude-cli'].includes(provider.kind) || provider.tag === 'gemrouter') return 'cloud';
+    if (localModel(provider)) return 'local';
+    if (provider.tag === 'cloud' || ['openai-responses', 'gemini', 'anthropic'].includes(provider.kind)) return 'cloud';
+    return 'endpoint';
+}
+
+export function inferenceProvenance(route: ModelRoute, provider: Provider): InferenceProvenance {
+    return {
+        providerLabel: provider.label,
+        modelLabel: route.label === route.model ? modelPresentation(route, provider).label : route.label,
+        origin: inferenceOrigin(provider)
+    };
 }
 
 /** Exact upstream identity. A configured local engine can give two different

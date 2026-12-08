@@ -8,7 +8,7 @@ import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } fr
 
 export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'icon' | 'pill' | 'time' | 'value' | 'formatNumber'> {
   modelLabel?: string;
-  accountLabel?: string;
+  providerLabel?: string;
   inferenceBadge?: HTMLElement;
   localInference?: boolean;
   turnMetrics?: ChatMessage['metrics'];
@@ -52,7 +52,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   else avatar.append(ui.el('span', 'product-logo'));
   const timestamp = ui.el('time', 'timestamp', ui.time(message.createdAt));
   timestamp.dateTime = message.createdAt;
-  meta.append(avatar, ui.el('strong', '', label), timestamp);
+  meta.append(avatar, ui.el('strong', '', label));
+  if (request && message.authorLabel) meta.append(ui.el('span', 'message-author', message.authorLabel));
+  meta.append(timestamp);
   const canCopy = assistant && !!answer.trim() && message.status !== 'streaming';
   const english = ui.document.documentElement.lang === 'en';
   if (canCopy) {
@@ -65,13 +67,21 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     meta.append(ui.button('', ui.edit, { className: 'icon-button chat-message-edit', icon: 'edit', title }));
   }
   header.append(meta);
-  if (assistant && (service || message.routeId)) {
+  if (assistant && (service || message.routeId || message.inference)) {
     const route = ui.el('div', 'message-route');
     if (service) route.append(ui.el('span', 'service-label', ui.t('Nessuna inferenza')));
     else {
-      const label = [ui.modelLabel ?? ui.t('Modello precedente'), ui.accountLabel].filter(Boolean).join(' · ');
-      const name = ui.el('span', 'message-model', label);
-      route.append(name);
+      const attempted = !message.inference && (message.status === 'streaming' || message.status === 'error' || message.status === 'cancelled');
+      if (attempted) route.append(ui.el('span', 'message-route-status', english ? 'Attempt' : 'Tentativo'));
+      const names = ui.el('span', 'message-route-names');
+      if (ui.providerLabel) {
+        names.append(ui.el('span', 'message-provider', ui.providerLabel));
+        const separator = ui.el('span', 'message-route-separator', ' · ');
+        separator.setAttribute('aria-hidden', 'true');
+        names.append(separator);
+      }
+      names.append(ui.el('span', 'message-model', ui.modelLabel ?? ui.t('Modello precedente')));
+      route.append(names);
       if (ui.inferenceBadge) route.append(ui.inferenceBadge);
     }
     header.append(route);

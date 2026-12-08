@@ -1054,7 +1054,7 @@ export class Application {
                 assert(typeof b.text === 'string', 400, 'INVALID', 'Messaggio non valido.');
                 const conversation = this.store.own<Conversation>(user, 'conversation', key);
                 const project = this.store.projectFor(user, conversation.projectId);
-                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
+                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId });
                 const editor = b.editorScope === null ? undefined : editorProposal(b.editorScope);
                 if (!intent.service) {
                     editorScope = {};

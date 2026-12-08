@@ -191,7 +191,7 @@ export class Orchestrator {
             (input.routing?.intentRouting ?? conversationIntentRouting(conversation,
                 projectConversationIntentRouting(resolvedRouting, Boolean(this.config.defaultConversationModel))) ?? false);
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
-        const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length });
+        const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId });
         const parentRun = input.parentRunId ? this.store.own<Run>(user, 'run', input.parentRunId) : undefined;
         assert(!parentRun || parentRun.projectId === project.id, 400, 'PROJECT', 'La missione di origine appartiene a un altro progetto.');
         for (const key of input.attachmentIds ?? []) {
@@ -285,7 +285,7 @@ export class Orchestrator {
         if (conversation.messages.length === 0 && conversation.title === 'Nuova conversazione') {
             conversation.title = requestTitle(text);
         }
-        conversation.messages.push({ id: sourceMessageId, role: 'user', text, createdAt: now(), ...(routeId ? { routeId } : {}),
+        conversation.messages.push({ id: sourceMessageId, role: 'user', authorLabel: user.name, text, createdAt: now(), ...(routeId ? { routeId } : {}),
             ...(reasoningEffort ? { reasoningEffort } : {}), runId: run.id, attachmentIds: input.attachmentIds, status: 'complete' });
         const persist = () => this.store.transaction(() => {
             if (replaced) this.store.put('conversation-rewrite', {
@@ -525,15 +525,25 @@ export class Orchestrator {
         conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();
         this.store.put('conversation', conversation);
         let lastSave = 0;
-        const result = await this.agent(user, project, run, task, true, signal, delta => { message.routeId = task.routeId; const offset = message.text.length; message.text += delta; this.ephemeral(run, 'message.delta', { messageId: message.id, delta, offset }, task.id); if (Date.now() - lastSave > 500) {
-            lastSave = Date.now();
-            const current = this.store.require<Conversation>('conversation', run.conversationId);
-            const existing = current.messages.find(m => m.id === message.id)!;
-            Object.assign(existing, message);
-            this.store.put('conversation', current);
-        } });
+        const result = await this.agent(user, project, run, task, true, signal, delta => {
+            const first = !message.text;
+            message.routeId = task.routeId;
+            message.inference ??= task.inference;
+            const offset = message.text.length;
+            message.text += delta;
+            this.ephemeral(run, 'message.delta', { messageId: message.id, delta, offset,
+                ...(first ? { routeId: message.routeId, inference: message.inference } : {}) }, task.id);
+            if (Date.now() - lastSave > 500) {
+                lastSave = Date.now();
+                const current = this.store.require<Conversation>('conversation', run.conversationId);
+                const existing = current.messages.find(m => m.id === message.id)!;
+                Object.assign(existing, message);
+                this.store.put('conversation', current);
+            }
+        });
         message.text = result.text;
         message.routeId = task.routeId;
+        message.inference ??= task.inference;
         message.metrics = result.metrics;
         message.reasoningSummary = task.reasoningSummary;
         message.thinkingMs = task.thinkingMs;
@@ -1171,7 +1181,7 @@ export class Orchestrator {
             run.goal += `\n\nUSER STEERING (${now()}):\n${steer}`;
             const conversation = this.store.require<Conversation>('conversation', run.conversationId);
             const messageId = id('msg');
-            conversation.messages.push({ id: messageId, role: 'user', text: steer, createdAt: now(), runId: run.id, status: 'complete', attachmentIds });
+            conversation.messages.push({ id: messageId, role: 'user', authorLabel: user.name, text: steer, createdAt: now(), runId: run.id, status: 'complete', attachmentIds });
             conversation.updatedAt = now();
             this.store.put('conversation', conversation);
             const previous = run.checkpoint;

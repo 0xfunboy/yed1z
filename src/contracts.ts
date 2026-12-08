@@ -322,12 +322,21 @@ export interface ChatMessageAction {
     detail?: string;
     status?: string;
 }
+export interface InferenceProvenance {
+    providerLabel: string;
+    modelLabel: string;
+    origin: 'local' | 'cloud' | 'endpoint';
+}
 export interface ChatMessage {
     id: string;
     role: 'user' | 'assistant' | 'system';
     text: string;
     createdAt: string;
+    /** Display name of the authenticated author when the request was saved. */
+    authorLabel?: string;
     routeId?: string;
+    /** Labels captured from the effective route when it produced this answer. */
+    inference?: InferenceProvenance;
     /** Explicit effort requested for the concrete model used for this turn. */
     reasoningEffort?: string;
     runId?: string;
@@ -506,6 +515,7 @@ export interface AgentTask {
     instruction: string;
     dependencies: string[];
     routeId: string;
+    inference?: InferenceProvenance;
     status: TaskStatus;
     control?: 'paused';
     attempt: number;

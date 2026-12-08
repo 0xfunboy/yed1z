@@ -177,6 +177,8 @@ In **Se il modello è occupato** scegli **Attendi il modello selezionato** o **U
 <a id="chat"></a>
 ## Chat, contesto e allegati
 
+Le richieste riportano il nome di chi le ha inviate. Sotto **YED1Z**, ogni risposta indica il provider e il modello usati, con il badge **Cloud** o **Locale** quando l’origine è nota. I messaggi di stato e delle consegne provengono dal **Servizio YED1Z** e mostrano **Nessuna inferenza**. Se vuoi provare un modello anche con un saluto, selezionalo e usa **Chat diretta**.
+
 In **Chat e squadra** scegli una conversazione dalla cronologia oppure usa **+** accanto a **Conversazioni**. La ricerca laterale filtra le tue conversazioni del progetto. La bozza viene salvata per la tua identità sul coordinator e può riaprirsi da Web o VS Code. Modifiche concorrenti vengono presentate come conflitto, senza sostituire silenziosamente il testo. Durante lo streaming i messaggi precedenti rimangono montati: dettagli aperti, focus e selezione del testo non vengono ricreati a ogni delta. Usa **Invio** per inviare e **Maiusc+Invio** per andare a capo.
 
 | Modalità | Quando usarla | Cosa succede |

@@ -66,7 +66,7 @@ function asksForDeliveryReceipt(value: string): boolean {
 
 /** Conservative, deterministic dispatch. This module is shared with the UI.
  * It selects a workflow, never grants tool or deployment permissions. */
-export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number } = {}): RequestIntent {
+export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean } = {}): RequestIntent {
   if (options.mode === 'mission') return { mode: 'mission', kind: 'work', reason: 'Squadra selezionata esplicitamente.' };
   const value = normalized(text);
   if (!options.attachmentCount && value.length < 160) {
@@ -79,7 +79,12 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
       ['status', /^(?:a che punto (?:sei|siamo)|stato(?: della missione| dei lavori| degli agenti)?|come procede|che cosa stai facendo|cosa stai facendo|status|what are you working on)$/u],
       ['models', /^(?:quali modelli (?:hai|ci sono|sono disponibili|sono liberi)|modelli disponibili|which models are available)$/u]
     ];
-    for (const [service, pattern] of patterns) if (pattern.test(value)) return { mode: 'chat', kind: 'service', service, reason: 'Risposta diretta del servizio: nessuna inferenza o esecuzione.' };
+    for (const [service, pattern] of patterns) {
+      if (!pattern.test(value)) continue;
+      if (options.mode === 'chat' && options.explicitModel && (service === 'greeting' || service === 'thanks' || service === 'presence'))
+        return { mode: 'chat', kind: 'conversation', reason: 'Conversazione con il modello selezionato.' };
+      return { mode: 'chat', kind: 'service', service, reason: 'Risposta diretta del servizio: nessuna inferenza o esecuzione.' };
+    }
   }
   if (webSearchQuery(value)) {
     const asksForWorkspace = value.split(/\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+/u).slice(1).some(requestsWorkspaceChange);
