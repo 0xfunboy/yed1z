@@ -127,14 +127,14 @@ Gli strumenti offerti a un agente in sola lettura sono `list_files`, `read_file`
 
 ## Comandi di VS Code
 
-L’estensione `funboy.haloforge` è installabile da VSIX. Con Remote SSH l’extension host viene eseguito sul sistema remoto. Il suo `127.0.0.1` indica quella macchina. Il token è conservato nel SecretStorage del relativo host, associato all’origine.
+L’estensione OMNIREIN (`funboy.haloforge`) è installabile da VSIX. Con Remote SSH l’extension host viene eseguito sul sistema remoto. Il suo `127.0.0.1` indica quella macchina. Il token è conservato nel SecretStorage del relativo host, associato all’origine.
 
 | Titolo nel menu comandi | ID | Azione |
 |---|---|---|
-| yed1z: Collega il gateway | `yed1z.configure` | Chiede l’origine del coordinator (es. `https://yed1z.ai`) e la chiave personale tramite input nativo. Il client valida la connessione e mantiene il token fuori dalla webview. |
-| yed1z: Apri Control Room | `haloforge.open` | Porta il focus sulla vista `haloforge.chat` nella barra attività. Il pannello usa il medesimo backend del browser. |
-| yed1z: Aggiungi selezione al contesto | `haloforge.addSelection` | In un workspace attendibile allega al progetto il testo selezionato nell’editor. Disponibile anche dal menu contestuale con una selezione attiva. |
-| yed1z: Apri portale nel browser | `yed1z.openPortal` | Apre la Control Room su `/control` nell’origine configurata. |
+| OMNIREIN: Collega il gateway | `yed1z.configure` | Chiede l’origine del coordinator (es. `https://yed1z.ai`) e la chiave personale tramite input nativo. Il client valida la connessione e mantiene il token fuori dalla webview. |
+| OMNIREIN: Apri Control Room | `haloforge.open` | Porta il focus sulla vista `haloforge.chat` nella barra attività. Il pannello usa il medesimo backend del browser. |
+| OMNIREIN: Aggiungi selezione al contesto | `haloforge.addSelection` | In un workspace attendibile allega al progetto il testo selezionato nell’editor. Disponibile anche dal menu contestuale con una selezione attiva. |
+| OMNIREIN: Apri portale nel browser | `yed1z.openPortal` | Apre la Control Room su `/control` nell’origine configurata. |
 
 L’host media richieste REST ed eventi. In workspace con trust limitato consente monitor e cronologia, oltre alla preferenza personale di aspetto. Le mutazioni operative e i trasferimenti dall’editor richiedono workspace attendibile. Per le origini pubbliche il client richiede HTTPS. [Manifesto dei comandi](../vscode/package.json) · [Comunicazione host e webview](API.md#bridge-webview-vs-code)
 

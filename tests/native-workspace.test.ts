@@ -7,7 +7,9 @@ test('native workspace delegates fixed IDE views and contextual portal links wit
   Object.assign(api,{ideSurfaces:async()=>['explorer','sourceControl','remoteExplorer'].map(surface=>({surface,available:true})),
     openIdeSurface:async(surface:string)=>{actions.push(surface);},openControlRoom:async(link:unknown)=>{actions.push(link);}});
   const f=await setup(t,api);f.click('[data-view="workspace"]');await f.flush();
-  assert.ok(f.root.querySelector('.native-workspace'));assert.equal(f.root.querySelector('.workspace-git'),null);
+  const editor=f.root.querySelector<HTMLDetailsElement>('.editor-workspace-section')!;
+  assert.ok(editor.querySelector('.native-workspace'));assert.equal(editor.open,false);
+  editor.open=true;
   for(const text of ['Apri Explorer di VS Code','Apri Source Control di VS Code','Apri Remote Explorer di VS Code','Gestisci server nel portale','Gestisci Git remoto nel portale']){f.buttonText(text).click();await f.flush();}
   assert.deepEqual(actions,['explorer','sourceControl','remoteExplorer',{view:'servers',projectId:'p1'},{view:'workspace',projectId:'p1'}]);
   assert.equal(api.calls.some(c=>c.path.includes('/git')||c.path.includes('/tree')||c.path.includes('/files')),false);
@@ -25,7 +27,7 @@ test('native IDE availability can be retried after an extension activates or the
 
 test('native project view shows the actual editor folder paths even when the workspace display name differs',async t=>{
   const api=new FixtureApi();api.native=true;
-  Object.assign(api,{onHost(handler:(value:unknown)=>void){handler({host:'Remote SSH',machine:'editor-machine',workspace:'friendly.code-workspace',folders:[{name:'checkout',path:'/srv/team/existing-checkout',scheme:'file'}]});return()=>{};}});
+  Object.assign(api,{openIdeSurface:async()=>{},onHost(handler:(value:unknown)=>void){handler({host:'Remote SSH',machine:'editor-machine',workspace:'friendly.code-workspace',folders:[{name:'checkout',path:'/srv/team/existing-checkout',scheme:'file'}]});return()=>{};}});
   const f=await setup(t,api);f.click('[data-view="workspace"]');await f.flush();
   const panel=f.root.querySelector('.native-workspace')!;assert.match(panel.textContent!,/editor-machine · \/srv\/team\/existing-checkout/);
   assert.equal(api.calls.some(c=>c.method!=='GET'&&c.path.includes('/workspace/')),false);
@@ -48,24 +50,27 @@ test('native harness can send a mission from the open root without reopening the
   api.state.projects.push({...api.state.projects[0],id:'editor-project',name:'Editor checkout'});
   api.state.conversations.push({...api.state.conversations[0]!,id:'editor-thread',projectId:'editor-project',title:'Conversazione dell’altro progetto'});
   api.state.executionContexts = [{projectId:'p1',configured:true,directory:'/srv/project',commands:[],deployments:[]}];
-  const f = await setup(t,api);
+  const f = await setup(t,api,undefined,'');
   const picker = f.root.querySelector<HTMLSelectElement>('#project-select')!;
   await f.flush();
   assert.match(f.root.querySelector('#native-start')!.textContent!, /Scegli un progetto/);
+  assert.equal(picker.value, '');
+  api.selection!({ name: 'selection.txt', content: 'Non ancora associata' }); await f.flush();
+  assert.equal(api.calls.some(call => call.path === '/api/artifacts' && call.method === 'POST'), false);
   assert.match(f.root.querySelector('[data-start-project="editor-project"]')!.textContent!, /Cartella aperta nell’editor/);
   assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,true);
   assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path==='/api/me/position'),false);
-  assert.equal(f.root.querySelector<HTMLElement>('#execution-location')!.hidden,true);
-  assert.match(f.root.querySelector('#native-context-label')!.textContent!,/01-EVO-X3 · \/home\/operator\/checkout/);
+  assert.equal(f.root.querySelector<HTMLDetailsElement>('#execution-context')!.open,false);
+  assert.match(f.root.querySelector('#host-context')!.textContent!,/01-EVO-X3 · \/home\/operator\/checkout/);
   f.click('[data-start-project="p1"]');
   assert.equal(picker.value,'p1');
   assert.match(f.root.querySelector('#native-start-title')!.textContent!, /Scegli una conversazione/);
   assert.equal(f.root.querySelector('#native-start [data-conversation-id="editor-thread"]'),null);
-  f.click('.native-start-back');
+  f.click('.control-home-back');
   f.click('[data-start-project="editor-project"]');
   assert.ok(f.root.querySelector('#native-start [data-conversation-id="editor-thread"]'));
   assert.equal(f.root.querySelector('#native-start [data-conversation-id="c1"]'),null);
-  f.click('.native-start-back');
+  f.click('.control-home-back');
   f.click('[data-start-project="p1"]');
   f.click('#native-start [data-conversation-id="c1"]');
   const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
@@ -83,8 +88,8 @@ test('native harness can send a mission from the open root without reopening the
 test('native startup creates a named project and waits for an explicit new conversation', async t => {
   const api = new FixtureApi(); api.native = true;
   api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,editorWorkspace:true};
-  const f = await setup(t,api);
-  f.click('#native-start .primary');
+  const f = await setup(t,api,undefined,'');
+  f.click('#home-new-project');
   const form = f.root.querySelector<HTMLFormElement>('dialog[open] form')!;
   form.querySelector('input')!.value = 'Progetto nuovo';
   form.dispatchEvent(new f.dom.window.Event('submit', {cancelable:true}));
@@ -92,10 +97,10 @@ test('native startup creates a named project and waits for an explicit new conve
   assert.match(f.root.querySelector('#native-start')!.textContent!, /Scegli una conversazione.*Progetto nuovo/su);
   assert.equal(api.calls.filter(call=>call.method==='POST'&&call.path==='/api/projects').length,1);
   assert.equal(api.calls.some(call=>call.path==='/api/conversations'),false);
-  assert.equal(f.root.querySelector('#native-start #history [data-conversation-id]'),null);
-  f.click('#native-start .primary'); await f.flush();
+  assert.equal(f.root.querySelector('#home-history [data-conversation-id]'),null);
+  f.click('#home-new-conversation'); await f.flush();
   assert.equal(api.calls.find(call=>call.method==='POST'&&call.path==='/api/conversations')?.body.projectId,'p2');
   assert.equal(f.root.querySelector<HTMLElement>('#native-start')!.hidden,true);
   assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,false);
-  assert.equal(f.root.querySelector('#native-start #history'),null);
+  assert.equal(f.root.querySelector('#home-history'),null);
 });

@@ -1,8 +1,8 @@
-# yed1z Control Room per VS Code
+# OMNIREIN per VS Code
 
-Installa il VSIX **1.0.0-rc.5** insieme al coordinator RC5, poi scegli **yed1z: Collega il gateway** e inserisci l’origine e la tua chiave personale. Per il servizio condiviso l’origine è `https://yed1z.ai`; verifica la versione del coordinator prima del collegamento. Per un’origine già salvata puoi conservare la chiave lasciando vuoto il relativo campo.
+Installa il VSIX della stessa release del coordinator, poi scegli **OMNIREIN: Collega il gateway** e inserisci l’origine e la tua chiave personale. Per il servizio condiviso usa `https://yed1z.ai`. Per un’origine già salvata puoi conservare la chiave lasciando vuoto il relativo campo.
 
-Apri **yed1z: Apri Control Room** dalla palette e scegli il progetto. **Percorso del progetto** mostra i task della squadra, i rami della conversazione e i risultati di test e build. **Account e connessioni** permette di collegare provider, profili ed endpoint di inferenza; i nodi e i gruppi di risorse disponibili sono quelli configurati sul coordinator. In **Aspetto** puoi scegliere tema e movimento. Progetti, conversazioni e preferenze autorizzati sono disponibili anche nel portale Web. L’identificativo dell’estensione è `funboy.haloforge`.
+Apri **OMNIREIN: Apri Control Room** dalla palette. La Home è la stessa del sito e permette di scegliere un progetto oppure aprire **Tutte le impostazioni**. Apri **Pannello laterale** per vedere le conversazioni e **Squadra** per i task. In **Workspace e Git**, la sezione **Integrazione con VS Code** apre le viste native dell’editor. L’identificativo dell’estensione è `funboy.haloforge`.
 
 La chiave del gateway è conservata nel SecretStorage dell'host VS Code. In
 Remote SSH, URL localhost e storage dell'estensione sono relativi a quell'host.
@@ -36,7 +36,7 @@ dall’extension host tramite input protetto. Il webview invia soltanto la richi
 di inserimento o la scelta esplicita di rimozione; non riceve il token. Un
 workspace non attendibile non può creare o modificare i profili.
 
-**yed1z: Apri portale nel browser** apre la stessa origine del gateway. Il
+**OMNIREIN: Apri portale nel browser** apre la stessa origine del gateway. Il
 browser usa la propria sessione di accesso: il comando non trasferisce la
 chiave da SecretStorage a un URL o alla pagina.
 

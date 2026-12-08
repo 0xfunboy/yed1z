@@ -39,14 +39,15 @@ await mkdir(path.join(buildRoot,'dist/typescript-libs'),{recursive:true});
 const typescriptPackage=path.join(path.dirname(fileURLToPath(import.meta.resolve('typescript'))),'..');
 for(const file of ['lib/lib.es5.d.ts','LICENSE.txt','ThirdPartyNoticeText.txt'])
   await cp(path.join(typescriptPackage,file),path.join(buildRoot,'dist/typescript-libs',path.basename(file)));
-for(const file of ['index.html','style.css','favicon.svg','cockpit.html','cockpit.css'])await cp(path.join(root,'web',file),path.join(buildRoot,'dist/web',file));
+for(const file of ['index.html','style.css','favicon.svg','logo.png','cockpit.html','cockpit.css'])await cp(path.join(root,'web',file),path.join(buildRoot,'dist/web',file));
 const styles = await Promise.all(['style.css', 'manual.css', 'workspace-git.css', 'control-room.css', 'composer-shortcuts.css'].map(file => readFile(path.join(root, 'web', file), 'utf8')));
-await writeFile(path.join(buildRoot, 'dist/web/style.css'), styles.join('\n'));
+const logoVersion = createHash('sha256').update(await readFile(path.join(buildRoot, 'dist/web/logo.png'))).digest('hex').slice(0, 16);
+await writeFile(path.join(buildRoot, 'dist/web/style.css'), styles.join('\n').replaceAll("url('./logo.png')", `url('./logo.png?v=${logoVersion}')`));
 await cp(path.join(root, 'web/manual-images'), path.join(buildRoot, 'dist/web'), { recursive: true });
 // Browsers and the CDN cache each JS/CSS URL independently of its HTML page.
 for (const page of ['web/index.html', 'web/cockpit.html', 'classic/index.html']) {
   const filename = path.join(buildRoot, 'dist', page);
-  let html = await readFile(filename, 'utf8');
+  let html = (await readFile(filename, 'utf8')).replaceAll('="/assets/logo.png"', `="/assets/logo.png?v=${logoVersion}"`);
   const assets = html.matchAll(/(href|src)="(\/(?:assets|static)\/([\w.-]+\.(?:js|css)))(?:\?[^"]*)?"/g);
   for (const [reference, attribute, url, name] of assets) {
     const bytes = await readFile(path.join(path.dirname(filename), name));

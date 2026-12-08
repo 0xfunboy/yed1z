@@ -94,8 +94,26 @@ async function layout(page: any, name: string) {
     return result;
 }
 async function navigate(page: any, view: string) {
+    const settings = new Map([
+        ['models', ['models', 'Catalogo modelli', 'Model catalog']],
+        ['connections', ['models', 'Account e connessioni', 'Accounts and connections']],
+        ['infrastructure', ['infrastructure', 'Dashboard cluster', 'Cluster dashboard']],
+        ['manual', ['access', 'Manuale interattivo', 'Interactive guide']],
+    ]).get(view);
+    if (settings) {
+        const [section, it, en] = settings;
+        const open = page.locator('#open-settings');
+        if (await open.isVisible()) await open.click();
+        else await page.locator('#wb-activitybar [data-activity="settings"]').click();
+        const group = page.locator(`#settings-${section}`);
+        if (await group.getAttribute('open') === null) await group.locator('summary').click();
+        const name = await page.locator('html').getAttribute('lang') === 'en' ? en : it;
+        await group.getByRole('button', { name, exact: true }).click();
+        await settled(page);
+        return;
+    }
     const activity = view === 'workspace' ? 'git' : view === 'servers' ? 'remote'
-        : ['control','agents','knowledge','releases','journey'].includes(view) ? 'conversations' : 'settings';
+        : 'conversations';
     const target = page.locator(`[data-view="${view}"]`);
     if (!(await target.isVisible())) {
         const drawer = () => page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'));
@@ -106,24 +124,25 @@ async function navigate(page: any, view: string) {
         }
         await tab.click();
         if (view === 'workspace' || view === 'servers') {
-            if (await drawer()) await page.keyboard.press('Escape');
+            if (await drawer()) await page.locator('#close-navigation').click();
             await settled(page);
             return;
         }
     }
     await target.click();
+    if (await page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'))) await page.locator('#close-navigation').click();
     await settled(page);
 }
 async function appearance(page: any, theme: 'light' | 'dark', motion: 'on' | 'off' = 'off') {
     const appearanceButton = page.locator('#appearance-settings');
     const openedNavigation = !await appearanceButton.isVisible();
-    if (openedNavigation) await page.locator('#mobile-menu').click();
+    if (openedNavigation) await page.locator('#wb-toggle-sidebar').click();
     await appearanceButton.click();
     await page.locator('#appearance-theme').selectOption(theme);
     await page.locator('#appearance-motion').selectOption(motion);
     await page.getByRole('dialog').getByRole('button', { name: 'Salva', exact: true }).click();
     await page.waitForFunction((value: string) => document.documentElement.dataset.theme === value, theme);
-    if (openedNavigation) await page.keyboard.press('Escape');
+    if (openedNavigation) await page.locator('#close-navigation').click();
 }
 
 try {
@@ -236,13 +255,19 @@ try {
             await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
             if(await page.locator('html').getAttribute('lang')!==language)await page.locator('#language-switch').click();
             await page.waitForFunction((value:string)=>document.documentElement.lang===value,language);
+            const executionContext=page.locator('#execution-context');
+            assert.equal(await executionContext.evaluate((node:HTMLDetailsElement)=>node.open),false);
+            await executionContext.locator('summary').click();
             const strip=page.locator('#execution-location');await strip.waitFor({state:'visible'});
             assert.equal(await strip.locator('code').innerText(),'/projects/team/Eliza/nested-checkout');
             assert.ok((await strip.innerText()).includes('SSH'));
             const serverName=application!.config.nodes.find(node=>node.id==='strix02')!.label;
             assert.ok((await strip.innerText()).includes(serverName));
             await layout(page,`server-workspace-chat-${language}-${width}`);
-            const workspaceAction=strip.getByRole('button',{name:language==='en'?'Server and directory':'Server e cartella',exact:true});
+            const workspaceLink=strip.getByRole('button',{name:language==='en'?'Workspace and Git':'Workspace e Git',exact:true});
+            await workspaceLink.focus();await page.keyboard.press('Enter');
+            const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
+            const workspaceAction=execution.getByRole('button',{name:language==='en'?'Configure workspace':'Configura workspace',exact:true});
             await workspaceAction.focus();await page.keyboard.press('Enter');
             const dialog=page.getByRole('dialog');await dialog.waitFor({state:'visible'});
             assert.equal(await dialog.getByLabel(language==='en'?'Execution machine':'Macchina di esecuzione').inputValue(),'qa-ssh');
@@ -251,8 +276,6 @@ try {
             await layout(page,`server-workspace-settings-${language}-${width}`);
             await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
             assert.equal(await workspaceAction.evaluate((button:HTMLElement)=>button===document.activeElement),true);
-            await navigate(page,'workspace');
-            const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
             assert.ok((await execution.innerText()).includes('/projects/team/Eliza/nested-checkout'));
             await page.getByText(language==='en'?'Verify the server machine identity before using remote Git.':'Verifica l’identità fisica del server prima di usare Git remoto.',{exact:true}).waitFor();
             assert.ok(await page.locator('.workspace-git summary').filter({hasText:language==='en'?'Accounts for Git sync':'Account per la sincronizzazione'}).count());
@@ -339,7 +362,7 @@ try {
                 `User prompt should be narrower and right-aligned: ${JSON.stringify(bubbles)}`);
             const alignment = await page.evaluate(() => {
                 const mark = document.querySelector('.wb-mark')!.getBoundingClientRect();
-                const glyph = document.querySelector('.wb-mark svg path')!.getBoundingClientRect();
+                const glyph = document.querySelector('.wb-mark .product-logo')!.getBoundingClientRect();
                 const selects = [...document.querySelectorAll<HTMLSelectElement>('.composer-choice select')];
                 return {
                     markOffsetX: (glyph.left + glyph.right - mark.left - mark.right) / 2,
@@ -429,7 +452,9 @@ try {
         await page.keyboard.press('Escape');
         await check(`catalog-agents-workspace-guide-${width}`, async () => {
             await navigate(page, 'models');
-            await page.locator('#catalog-search').fill('fixture-only');
+            const search = page.locator('#catalog-search');
+            await search.fill('');
+            await search.fill('fixture-only');
             await page.locator('[data-catalog-route]').first().waitFor();
             await layout(page, `catalog-${width}`);
             await navigate(page, 'agents');
@@ -595,6 +620,7 @@ try {
             await uploader.locator('#file-input').setInputFiles({ name: 'original-rc.md', mimeType: 'text/markdown', buffer: Buffer.from('Constraints for the original RC only.') });
             let timer: ReturnType<typeof setTimeout> | undefined;
             const artifact = await Promise.race([accepted, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Upload was not accepted')), 12000); })]).finally(() => clearTimeout(timer));
+            await uploader.locator('#wb-toggle-sidebar').click();
             await uploader.locator('#project-select').selectOption(nextProject.id); release();
             await uploader.waitForFunction(async (args: { path: string; id: string }) => {
                 const response = await fetch(args.path); const draft = await response.json();
@@ -603,24 +629,45 @@ try {
             assert.equal(await uploader.locator('#project-select').inputValue(), nextProject.id);
             assert.equal(await uploader.locator('#attachments-preview .attachment-chip').count(), 0);
             return { originalDraftRetainedAttachment: true, nextRcAttachmentCount: 0, transport: 'HTTP + SQLite with delayed upload response' };
-        } finally { release(); await uploader.close(); }
+        } finally { release(); await uploader.unrouteAll({ behavior: 'wait' }); await uploader.close(); }
     });
-    await check('rc6-history-tooltip-menu-and-account-actions', async () => {
+    await check('rc6-history-preview-menu-and-account-actions', async () => {
         const ui = await context.newPage(); observe(ui, 'rc6-ergonomics');
         try {
             await ui.setViewportSize({width:1440,height:1000});
-            await ui.goto(controlUrl, {waitUntil:'domcontentloaded'});
+            await ui.goto(origin + '/control', {waitUntil:'domcontentloaded'});
+            await ui.locator(`[data-start-project="${project.id}"]`).click();
+            const checkPreview = async (list: string) => {
+                const row = ui.locator(list).locator('.history-row').filter({ has: ui.locator(`[data-conversation-id="${conversation.id}"]`) });
+                const open = row.locator('.history-item');
+                assert.equal(await open.locator('strong').innerText(), conversation.title);
+                await open.hover();
+                await open.focus();
+                assert.equal(await ui.locator('[role="tooltip"]:visible').count(), 0);
+                assert.equal(await row.locator('[title]').count(), 0);
+                return open;
+            };
+            const homeChat = await checkPreview('#home-history');
+            await homeChat.press('Enter');
+            const chat = ui.locator('.conversation');
+            await chat.locator('[data-message-id="qa-user-message"]').waitFor({state:'visible'});
+            assert.equal(await chat.getByText(conversation.title, {exact:true}).count(), 0);
+            assert.equal(await chat.getByText(conversation.messages[0].text, {exact:true}).count(), 1);
+            assert.equal(await chat.getByRole('heading', {name:'Il tuo orchestratore'}).count(), 0);
+            for (const width of [320, 1440]) {
+                await ui.setViewportSize({width,height:900});
+                for (const action of ['#export-conversation', '#context-info']) {
+                    await chat.locator(action).click({trial:true});
+                }
+            }
             await ui.locator('[data-activity="conversations"]:visible').click();
-            const row=ui.locator(`.history-row:has([data-conversation-id="${conversation.id}"])`);
-            await row.locator('.history-item').hover();
-            await ui.locator('#history-title-tooltip').waitFor({state:'visible'});
-            const overlap=await row.locator('.history-options').evaluate((button:HTMLElement)=>{
-                const tooltip=document.querySelector<HTMLElement>('#history-title-tooltip')!;
-                const a=button.getBoundingClientRect(),b=tooltip.getBoundingClientRect();
-                return {overlap:a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top,pointerEvents:getComputedStyle(tooltip).pointerEvents};
-            });
-            assert.equal(overlap.overlap,false);assert.equal(overlap.pointerEvents,'none');
-            await row.locator('.history-options').click();await ui.getByRole('dialog').waitFor();await ui.keyboard.press('Escape');
+            const sidebarChat = await checkPreview('#history');
+            await sidebarChat.press('Tab');
+            assert.equal(await ui.locator(':focus').getAttribute('data-conversation-options'), conversation.id);
+            await ui.keyboard.press('Enter');
+            await ui.getByRole('dialog').waitFor();
+            await ui.keyboard.press('Escape');
+            await ui.locator('#close-navigation').click();
             for(const width of [320,480,1440]) {
                 await ui.setViewportSize({width,height:900});await navigate(ui,'connections');
                 const broken=await ui.locator('.connection-card .card-actions button').evaluateAll((buttons:HTMLElement[])=>buttons.flatMap(button=>{
@@ -628,7 +675,7 @@ try {
                     return b.left<card.left-1||b.right>card.right+1||b.right>innerWidth+1?[button.textContent]:[];
                 }));assert.deepEqual(broken,[]);await layout(ui,`rc6-account-actions-${width}`);
             }
-            return {tooltipDoesNotCoverMenu:true,pointerEvents:'none',accountActionWidths:[320,480,1440]};
+            return {inlinePreviewOnly:true,keyboardMenu:true,firstMessageCount:1,accountActionWidths:[320,480,1440]};
         } finally {await ui.close();}
     });
     await check('rc6-large-team-inspector-and-zoom', async () => {
@@ -639,7 +686,10 @@ try {
         try {
             await ui.setViewportSize({width:1440,height:1000});
             await ui.goto(`${origin}/control#project=${project.id}&conversation=${conversation.id}&run=${mission.id}&view=control`,{waitUntil:'domcontentloaded'});
-            await ui.locator('#team-body .task-counts').filter({hasText:'128'}).waitFor();
+            await ui.locator('#team-body .task-counts').filter({hasText:'128'}).waitFor({state:'attached'});
+            await ui.locator('#close-team').waitFor({state:'visible'});
+            assert.equal(await ui.locator('#wb-toggle-team').getAttribute('aria-expanded'), 'true');
+            await ui.locator('#close-team').click();
             const disclosure=ui.locator('#activity-strip .activity-disclosure');
             assert.equal(await disclosure.evaluate((node:HTMLDetailsElement)=>node.open),false);
             await disclosure.locator('summary').focus();await ui.keyboard.press('Enter');
@@ -648,6 +698,7 @@ try {
             application!.store.emit({ownerId:user.id,projectId:project.id,type:'state.changed'});await updated;
             await ui.waitForFunction(()=>document.querySelector<HTMLDetailsElement>('#activity-strip .activity-disclosure')?.open&&document.activeElement?.hasAttribute('data-activity-toggle'));
             await ui.keyboard.press('Enter');
+            await ui.locator('#wb-toggle-team').click();
             assert.equal(await ui.locator('#team-body .task-card').count(),24);
             await ui.locator('#team-body .task-page-controls').getByRole('button',{name:'Successive',exact:true}).click();
             await ui.locator('#team-body [data-task-id="qa-task-24"]').waitFor();
@@ -657,6 +708,7 @@ try {
             await ui.locator('#task-detail [data-task-tab="discussion"]').click();
             await ui.locator('.task-message-list').waitFor();
             for(const theme of ['dark','light'] as const) {await appearance(ui,theme);await layout(ui,`rc6-team-${theme}-1440`);}
+            await ui.locator('#close-team').click();
             for(const width of [320,480]) {await ui.setViewportSize({width,height:900});await ui.locator('#show-team').click();await layout(ui,`rc6-team-${width}`);await ui.keyboard.press('Escape');}
             // Browser zoom changes the effective CSS viewport. CSS `zoom:2`
             // alone does not trigger media queries and is not a faithful test.
@@ -683,7 +735,82 @@ try {
             return {logicalTasks:128,maxMountedCards:24,lastTaskReachable:true,inspectorMailbox:true,themes:['dark','light'],widths:[320,480,1440],zoomReflowEmulation:{scale:2,cssViewport:{width:720,height:500},nativeBrowserZoom:false}};
         } finally {await ui.close();}
     });
-    await check('native-harness-long-editor-path-keeps-composer-visible-without-ide-chrome', async () => {
+    await check('shared-home-settings-and-panels-with-delayed-bootstrap', async () => {
+        const web = await context.newPage(), editor = await context.newPage();
+        observe(web, 'parity-web'); observe(editor, 'parity-editor-rpc');
+        const sizes = { width: 480, height: 900 };
+        const compare = (page: any, selector: string) => page.locator(selector).evaluateAll((controls: HTMLElement[]) => controls.map(control => ({
+            text: control.textContent?.trim(), label: control.getAttribute('aria-label'),
+            title: control.getAttribute('title'), icon: control.querySelector('svg')?.innerHTML,
+        })));
+        try {
+            await editor.addInitScript(() => {
+                (window as any).acquireVsCodeApi = () => ({ getState: () => ({ language: 'it' }), setState() {}, async postMessage(message: any) {
+                    if (message.type !== 'api') return;
+                    const response = await fetch(message.path, { method: message.method, headers: { 'Content-Type': 'application/json' },
+                        ...(message.body === undefined ? {} : { body: JSON.stringify(message.body) }) });
+                    window.postMessage({ type: 'api.result', id: message.id, ok: response.ok, status: response.status, data: await response.json() }, '*');
+                } });
+            });
+            for (const [label, surface] of [['web', web], ['editor-rpc', editor]] as const) {
+                await surface.setViewportSize(sizes);
+                let release!: () => void;
+                const gate = new Promise<void>(resolve => { release = resolve; });
+                const matcher = '**/api/bootstrap*';
+                await surface.route(matcher, async (route: any) => { await gate; await route.continue(); });
+                try {
+                    const bootstrap = surface.waitForRequest(matcher);
+                    await surface.goto(`${origin}/control`, { waitUntil: 'domcontentloaded' });
+                    await bootstrap;
+                    assert.equal(await surface.locator('[data-boot]').isVisible(), true);
+                    for (const selector of ['#shell', '#native-start', '#message-input']) assert.equal(await surface.locator(selector).isVisible(), false, `${label} ${selector}`);
+                } finally { release(); await surface.unrouteAll({ behavior: 'wait' }); }
+                await surface.locator('#home-settings').waitFor({ state: 'visible' });
+                assert.equal(await surface.locator('[data-boot]').isVisible(), false);
+                assert.equal(await surface.title(), 'OMNIREIN · Control Room');
+                assert.equal(await surface.locator('.wb-product-name').textContent(), 'OMNIREIN');
+                const logoPath = await surface.locator('.wb-mark .product-logo').evaluate(async (mark: HTMLElement) => {
+                    const source = /^url\("(.+)"\)$/.exec(getComputedStyle(mark).backgroundImage)?.[1];
+                    if (!source) throw new Error('Logo background unavailable');
+                    const image = new Image();
+                    image.src = source;
+                    await image.decode();
+                    return new URL(image.src).pathname;
+                });
+                assert.equal(logoPath, '/assets/logo.png');
+                assert.equal(await surface.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'), 'false');
+                assert.equal(await surface.locator('#wb-toggle-team').getAttribute('aria-expanded'), 'false');
+                const homeRow = await surface.locator('.control-home-actions').evaluate((row: HTMLElement) => {
+                    const [first, second] = [...row.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+                    const list = document.querySelector('.control-home-projects')!.getBoundingClientRect();
+                    return { widthDifference: first.width - second.width, topDifference: first.top - second.top,
+                        leftDifference: first.left - list.left, rightDifference: second.right - list.right };
+                });
+                for (const difference of Object.values(homeRow) as number[]) assert.ok(Math.abs(difference) <= 1, JSON.stringify(homeRow));
+                await layout(surface, `parity-home-${label}`);
+            }
+            const home = '#native-start button';
+            const homeControls = await compare(web, home);
+            assert.ok(homeControls.length > 0);
+            assert.deepEqual(await compare(editor, home), homeControls);
+            const settings = '#page-view .settings-group';
+            for (const [label, surface] of [['web', web], ['editor-rpc', editor]] as const) {
+                await surface.locator('#home-settings').press('Enter');
+                await surface.locator(settings).first().waitFor({ state: 'visible' });
+                assert.equal(await surface.locator(`${settings}[open]`).count(), 0);
+                const summary = surface.locator(`${settings} > summary`).first();
+                await summary.press('Enter');
+                assert.equal(await surface.locator(`${settings}[open]`).count(), 1);
+                await summary.press('Enter');
+                assert.equal(await surface.locator(`${settings}[open]`).count(), 0);
+                await layout(surface, `parity-settings-${label}`);
+            }
+            const controls = `${settings} summary, ${settings} button`;
+            assert.deepEqual(await compare(editor, controls), await compare(web, controls));
+            return { delayedBootstrap: true, homeControls: homeControls.length, settingsControls: await web.locator(controls).count(), hostTransport: 'Web HTTP and VS Code RPC fixture' };
+        } finally { await Promise.all([web.close(), editor.close()]); }
+    });
+    await check('shared-workbench-keeps-composer-visible-with-long-editor-path', async () => {
         const compact = await context.newPage(); observe(compact, 'compact-native-rpc');
         const nativeConversation={...conversation,id:'qa-native-project-actions',projectId:sshProject.id,title:'Native project actions and long conversation title'};application!.store.put('conversation',nativeConversation);
         const editorPath = '/home/developer/long-editor-folder/remote-workspaces/shared-project/checkout/feature-branch';
@@ -708,22 +835,28 @@ try {
         const sizes: unknown[] = [];
         try {
             await compact.goto(`${origin}/control#project=${sshProject.id}&conversation=${nativeConversation.id}&view=control`, {waitUntil:'domcontentloaded'});
-            await compact.locator('#native-context-label').filter({hasText:editorPath}).waitFor({state:'visible'});
+            const execution = compact.locator('#execution-context');
+            await execution.locator('summary').waitFor({state:'visible'});
+            assert.equal(await execution.evaluate((node:HTMLDetailsElement)=>node.open),false);
             assert.equal(await compact.locator('#execution-location').isVisible(),false);
+            await execution.locator('summary').click();
+            await compact.locator('#host-context').filter({hasText:editorPath}).waitFor({state:'visible'});
+            await execution.locator('summary').click();
             await compact.locator('#composer-next').waitFor();
             for (const [width,height] of [[280,600],[300,900],[300,600],[300,500],[300,450],[480,600],[480,450],[1440,900]]) {
                 await compact.setViewportSize({width,height}); await settled(compact);
                 await layout(compact,`workbench-native-rpc-${width}-${height}`);
-                assert.equal(await compact.locator('[id^="wb-"]').count(),0,'Native harness must not mount IDE workbench controls');
-                for (const selector of ['#message-input','#send']) {
+                for (const selector of ['#wb-toggle-sidebar','#wb-toggle-team']) assert.equal(await compact.locator(selector).getAttribute('aria-expanded'),'false');
+                for (const selector of ['.wb-mark .product-logo', '.wb-product-name', '#message-input', '#send']) {
                     const box=await compact.locator(selector).boundingBox();
                     assert.ok(box && box.y>=0 && box.y+box.height<=height+1 && box.x>=0 && box.x+box.width<=width, `Narrow editor hides ${selector}: ${JSON.stringify({width,height,box})}`);
                 }
+                assert.ok(await compact.locator('.wb-product-name').evaluate((name: HTMLElement) => name.scrollWidth <= name.clientWidth + 1), 'OMNIREIN wordmark is clipped');
                 for(const selector of ['#open-journey','#add-developer','#open-cluster','#branch-thread']){
                     const button=compact.locator(selector);assert.ok(await button.isVisible(),selector+' must remain available');
                     const box=await button.boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<=height,'Native project action clipped: '+selector);
                 }
-                sizes.push({width,height,editorPathVisible:(await compact.locator('#native-context-label').textContent()).includes(editorPath),composerAndSendVisible:true});
+                sizes.push({width,height,executionContextClosed:await execution.evaluate((node:HTMLDetailsElement)=>!node.open),composerAndSendVisible:true});
             }
             return {surface:'Chromium with native RPC fixture over real HTTP',sizes,nativeExtensionHost:false,styleOverrides:false,modelCalls};
         } finally {await compact.close();}
@@ -734,6 +867,7 @@ try {
             await ui.setViewportSize({width:480,height:900});
             await ui.goto(`${origin}/control#project=${sshProject.id}&view=control`,{waitUntil:'domcontentloaded'});
             await ui.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
+            await ui.locator('#execution-context > summary').click();
             const strip=ui.locator('#execution-location');await strip.waitFor({state:'visible'});
             assert.equal(await strip.locator('code').innerText(),'/projects/team/Eliza/nested-checkout');
             assert.ok((await strip.getAttribute('data-execution-key'))?.includes('/projects/team/Eliza/nested-checkout'));

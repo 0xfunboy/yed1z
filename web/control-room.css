@@ -6,6 +6,21 @@
   #app select::picker(select) { border-radius: 0; }
 }
 #app .graph-task rect { rx: 0; ry: 0; }
+body:has(.control-room-interface) { padding: 0; }
+
+/* All disclosures use the same marker and retain native keyboard behavior. */
+#app details:not(.wb-menu) > summary { cursor: pointer; list-style: none; }
+#app details:not(.wb-menu) > summary::-webkit-details-marker { display: none; }
+#app details:not(.wb-menu, .activity-disclosure) > summary::before,
+#app .activity-disclosure > summary::after {
+  content: ""; display: inline-block; flex: 0 0 .4em; width: .4em; height: .4em;
+  box-sizing: content-box; border-inline-end: 1.5px solid currentColor; border-block-end: 1.5px solid currentColor;
+  vertical-align: .13em; transform: rotate(-45deg);
+}
+#app details:not(.wb-menu, .activity-disclosure) > summary::before { margin-inline-end: .75em; }
+#app .activity-disclosure > summary::after { margin-inline: auto 3px; }
+#app details[open]:not(.wb-menu, .activity-disclosure) > summary::before,
+#app .activity-disclosure[open] > summary::after { transform: rotate(45deg); }
 
 /* The workbench and the editor share a reading column and control sizes. */
 :root[data-theme] .control-room-shell {
@@ -18,13 +33,6 @@
   --room-selection: color-mix(in srgb, var(--accent) 10%, var(--panel));
   --room-reading-inset: max(var(--room-gutter), calc((100% - var(--room-width)) / 2));
 }
-:root[data-theme] .native-harness {
-  --room-gutter: clamp(10px, 3vw, 20px);
-  --room-control: 30px;
-  --room-gap: 6px;
-  --room-composer-inset: 8px;
-}
-
 /* Navigation and document context use the same insets and hit targets. */
 :root[data-theme] .workbench-shell .wb-menubar { gap: 3px; padding-inline: 0 8px; }
 :root[data-theme] .workbench-shell .topbar { padding: 8px var(--room-gutter); border-color: var(--room-divider); }
@@ -41,23 +49,26 @@
 :root[data-theme] .control-room-shell .project-switch { min-height: 32px; padding-inline: 9px; }
 :root[data-theme] .control-room-shell .nav-item { min-height: 32px; gap: 8px; }
 :root[data-theme] .control-room-shell :is(.nav-item.active, .history-row:has(.history-item.active)) { background: var(--room-selection); }
-:root[data-theme] .native-harness .topbar.native-toolbar { padding: 7px var(--room-gutter); gap: 4px; }
-:root[data-theme] .native-harness :is(.native-project-strip, .native-thread-strip) { gap: var(--room-gap); }
-:root[data-theme] .native-harness .native-thread-button { border: 1px solid var(--room-divider); line-height: 1.4; }
-:root[data-theme] .native-harness .native-project-strip .project-switch,
-:root[data-theme] .native-harness :is(.native-thread-button, #show-team),
-:root[data-theme] .native-harness :is(.native-project-strip, .native-thread-strip) > .icon-button,
-:root[data-theme] .native-harness .native-actions > summary {
-  height: var(--room-control); min-height: var(--room-control); margin-block: 0;
-}
-:root[data-theme] .native-harness :is(.native-project-strip, .native-thread-strip) > .icon-button,
-:root[data-theme] .native-harness .native-actions > summary {
-  width: var(--room-control); min-width: var(--room-control); padding: 0; line-height: 1;
-}
-.native-actions-menu { top: calc(100% + 3px); }
-:root[data-theme] .native-harness .native-start { padding-inline: var(--room-gutter); }
-.native-start h2:focus { outline: none; }
 
+.settings-groups, .editor-workspace-section {
+  width: 100%; max-width: var(--room-width); margin-inline: auto;
+}
+.settings-groups { display: grid; align-content: start; gap: 8px; }
+.settings-group, .editor-workspace-section {
+  min-width: 0; border: 1px solid var(--room-divider); background: var(--panel);
+}
+.settings-group > summary, .editor-workspace-section > summary {
+  display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 8px 12px;
+  color: var(--text); font-weight: 600; overflow-wrap: anywhere;
+}
+.settings-group > summary:hover, .editor-workspace-section > summary:hover { background: var(--hover); }
+.settings-group[open] > summary, .editor-workspace-section[open] > summary { border-bottom: 1px solid var(--room-divider); }
+.settings-actions, .editor-workspace-section .native-workspace { padding: 10px 12px; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.settings-actions .form-field { flex: 1 1 180px; margin: 0; }
+.settings-actions .button { min-height: var(--room-control); text-align: start; white-space: normal; }
+.editor-workspace-section { margin-top: 12px; }
+#shell[data-home] #open-settings, #shell[data-home] #show-team { display: none; }
 /* The fleet expands into individual readings on wider browser windows. */
 .fleet-compact { display: none; }
 :root[data-theme] .workbench-shell .fleet-ribbon { min-height: 44px; padding: 3px var(--room-gutter); gap: 4px; }
@@ -68,15 +79,24 @@
 
 /* One track for the request, reply, mission status and composer. */
 :root[data-theme] .control-room-shell .conversation { background: var(--bg); }
-:root[data-theme] .control-room-shell :is(.conversation-heading, .execution-location, .project-trail, .work-nav, .activity-strip, .messages, .composer-wrap) { padding-inline: var(--room-reading-inset); }
-:root[data-theme] .control-room-shell .conversation-heading { min-height: 0; padding-block: 10px 7px; gap: 8px; background: transparent; }
-:root[data-theme] .control-room-shell .conversation-heading > div:first-child { min-width: 0; }
-:root[data-theme] .control-room-shell .conversation-heading h2 { font-size: 13px; }
-:root[data-theme] .control-room-shell .conversation-heading p { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:root[data-theme] .control-room-shell .conversation-actions { flex: 0 0 auto; gap: 4px; }
+:root[data-theme] .control-room-shell :is(.conversation-tools, .execution-location, .project-trail, .work-nav, .activity-strip, .messages, .composer-wrap) { padding-inline: var(--room-reading-inset); }
+.conversation-tools { display: flex; flex: 0 0 auto; align-items: flex-start; gap: 6px; }
+.conversation-tools .conversation-actions { flex: 0 0 auto; gap: 4px; }
+.conversation-tools .icon-button { width: 28px; height: 28px; min-height: 28px; }
 :root[data-theme] .control-room-shell .work-nav { gap: 4px 14px; min-height: 30px; padding-block: 2px; }
 :root[data-theme] .control-room-shell .work-nav .text-button { min-height: 28px; padding-block: 3px; }
 :root[data-theme] .control-room-shell .project-trail { min-height: 24px; padding-block: 4px; }
+.conversation-tools .execution-context { flex: 1 1 0; min-width: 0; }
+.execution-context > summary {
+  min-height: 28px; padding-block: 4px; color: var(--muted);
+  font-size: 11px; line-height: 20px; overflow-wrap: anywhere;
+}
+.execution-context > summary:hover, .execution-context[open] > summary { color: var(--text); }
+.execution-context-body { max-height: min(30dvh, 240px); overflow: auto; border-block-start: 1px solid var(--room-divider); }
+:root[data-theme] .control-room-shell .execution-context :is(.host-context, .fleet-ribbon, .execution-location, .project-trail) { padding-inline: 5px; margin-inline: 0; }
+:root[data-theme] .control-room-shell .execution-context .host-context { white-space: normal; overflow-wrap: anywhere; }
+:root[data-theme] .control-room-shell .execution-context :is(.execution-location, .project-trail):not([hidden]) { display: flex; flex-wrap: wrap; }
+:root[data-theme] .control-room-shell .execution-context .fleet-ribbon { display: flex; }
 :root[data-theme] .control-room-shell .messages {
   padding-block: 12px 8px; scrollbar-width: thin; scrollbar-gutter: stable both-edges;
   padding-inline: max(0px, calc(var(--room-reading-inset) - var(--thread-scroll-inset, 0px)));
@@ -244,7 +264,7 @@
   .knowledge-tabs button:not(.active) { border-bottom: 2px solid transparent; }
 }
 @media (max-width: 620px) {
-  :root[data-theme] .workbench-shell, :root[data-theme] .workbench-shell.wb-sidebar-hidden { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme] .workbench-shell, :root[data-theme] .workbench-shell:not(.sidebar-open) { grid-template-columns: minmax(0, 1fr); }
   :root[data-theme] .workbench-shell > .workspace { grid-column: 1; }
   :root[data-theme] .workbench-shell .wb-activitybar { display: none; }
   :root[data-theme] .workbench-shell.sidebar-open .sidebar { left: 0; width: min(320px, calc(100vw - 12px)); }
@@ -258,6 +278,10 @@
   :root[data-theme] .control-room-shell .composer textarea { max-height: 95px; }
   :root[data-theme] .dialog-header { padding: 10px 12px; }
   :root[data-theme] .dialog-body { padding: 10px 12px 12px; }
+}
+
+@media (max-width: 420px) {
+  :root[data-theme] .control-room-shell .topbar-workflows { flex-wrap: wrap; }
 }
 
 @media (max-height: 520px) {
@@ -277,6 +301,8 @@
 .model-choice-group-heading h3 { margin: 0; color: inherit; font-size: .79rem; font-weight: 650; }
 .model-group-nodes, .catalog-provenance { color: var(--muted); font-size: .73rem; overflow-wrap: anywhere; }
 .catalog-heading { flex-wrap: wrap; }
+.catalog-group:not([open]) .catalog-heading { border-block-end: 0; }
+.catalog-heading:hover { background: var(--hover); }
 .catalog-heading h2 { margin: 0; font-size: .88rem; overflow-wrap: anywhere; }
 .catalog-heading .inference-origin { margin-inline-start: auto; }
 .catalog-coverage { padding: .55rem .85rem; color: var(--muted); font-size: .8rem; }

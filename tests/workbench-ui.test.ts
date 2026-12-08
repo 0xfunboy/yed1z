@@ -7,9 +7,12 @@ import { fixture } from './fixtures/control-room.ts';
 import type { ClientApi } from '../web/api.ts';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const tick = () => new Promise(resolve => setTimeout(resolve, 10));
-function setup(t: any, handler?: (method: string, path: string, body?: any) => unknown) {
+function setup(t: any, handler?: (method: string, path: string, body?: any) => unknown, restoreLayout = false) {
   const dom = new JSDOM('<!doctype html><html lang="it" data-theme="dark"><body><div id="app"></div></body></html>', { url: 'https://gateway.test/control' });
   const root = dom.window.document.querySelector('#app') as HTMLElement; root.innerHTML = controlRoomShell(24000);
+  if (restoreLayout) dom.window.localStorage.setItem('yed1z.workbench.layout.v1', JSON.stringify({
+    sidebar: 276, inspector: 320, collapsed: false, inspectorHidden: false, activity: 'explorer',
+  }));
   dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new dom.window.Event('close')); };
   const calls: Array<{method:string;path:string;body:any}> = [], copied: string[] = [], navigated: string[] = [];
@@ -17,13 +20,29 @@ function setup(t: any, handler?: (method: string, path: string, body?: any) => u
   const view = mountWorkbench(root, api, { navigate: path => navigated.push(path), configureProject() {}, refresh() {} });
   const state = fixture(); state.workbenchFeatures = { workspaceGit:true, catalogRefresh:true, serverExplorer:true } as any;
   view.update(state,state.projects[0],'control');
-  root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
+  if (!restoreLayout) root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
   t.after(() => { view.dispose(); dom.window.close(); });
   const button = (text:string,parent:ParentNode=root) => { const result=[...parent.querySelectorAll<HTMLButtonElement>('button')].find(item=>item.textContent?.trim()===text); assert.ok(result,`Button: ${text}`); return result; };
   return {dom,root,view,state,api,calls,copied,navigated,button};
 }
 const listing = {rootPath:'/home/dev/app',path:'/home/dev/app',entries:[{name:'src',path:'/home/dev/app/src',kind:'directory'},{name:'README.md',path:'/home/dev/app/README.md',kind:'file'}],omitted:0};
 const servers = {servers:[{id:'srv',label:'Development',kind:'ssh',targetId:'coordinator',rootPath:'/home/dev',canManage:true,canBrowse:true,canBind:true,version:1,memberIds:[],state:'verified',diagnostics:[]}],canManage:true,sshSource:'coordinator'};
+
+test('workbench starts with closed panels and loads a remembered activity when opened', async t => {
+  const f = setup(t, () => listing, true);
+  await tick();
+  const sidebar = f.root.querySelector<HTMLButtonElement>('#wb-toggle-sidebar')!;
+  const team = f.root.querySelector<HTMLButtonElement>('#wb-toggle-team')!;
+  assert.equal(sidebar.getAttribute('aria-expanded'), 'false');
+  assert.equal(team.getAttribute('aria-expanded'), 'false');
+  assert.equal(f.root.querySelector('#wb-sidebar-sash')?.getAttribute('aria-valuenow'), '276');
+  assert.equal(f.calls.length, 0);
+  sidebar.click();
+  await tick();
+  assert.equal(sidebar.getAttribute('aria-expanded'), 'true');
+  assert.equal(f.calls.length, 1);
+  assert.match(f.calls[0]!.path, /\/api\/projects\/p1\/files/);
+});
 test('workbench browses absolute directory responses using relative project API paths; keeps chat draft while previewing files',async t=>{
   const f=setup(t,(_method,path)=>path.includes('/file?')?{path:'/home/dev/app/README.md',content:'<script>not executed</script>\nhello',sha256:'a'.repeat(64),bytes:44}:path.includes('path=src')?{...listing,path:'/home/dev/app/src',parent:'/home/dev/app',entries:[]}:listing);
   await tick(); const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value='unsent draft';
@@ -40,6 +59,76 @@ test('workbench file context menu copies absolute or relative path and supports 
   row.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true})); f.button('Copia percorso').click(); assert.equal(f.copied.at(-1),'/home/dev/app/src');
   row.dispatchEvent(new f.dom.window.MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));f.button('Copia percorso relativo').click();assert.equal(f.copied.at(-1),'src');
 });
+test('workbench keeps the file context menu inside the compact sidebar and handles its own Escape', async t => {
+  const f = setup(t, () => listing);
+  await tick();
+  const sidebar = f.root.querySelector('#navigation-sidebar')!;
+  sidebar.setAttribute('aria-modal', 'true');
+  const file = f.button('README.md');
+  file.focus();
+  file.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }));
+  const menu = sidebar.querySelector('.wb-context-menu');
+  assert.ok(menu);
+  let bubbled = false;
+  f.root.addEventListener('keydown', () => { bubbled = true; });
+  menu.querySelector('button')!.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(sidebar.querySelector('.wb-context-menu'), null);
+  assert.equal(f.dom.window.document.activeElement, file);
+  assert.equal(bubbled, false);
+});
+
+test('workbench postpones a queued search when the sidebar is closed and drops it when the activity changes', async t => {
+  const f = setup(t, () => listing);
+  await tick();
+  const sidebar = f.root.querySelector<HTMLButtonElement>('#wb-toggle-sidebar')!;
+  const search = f.root.querySelector<HTMLInputElement>('.wb-explorer-list input')!;
+  const searches = () => f.calls.filter(call => call.path.includes('/find?'));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+
+  search.value = 'readme';
+  search.dispatchEvent(new f.dom.window.Event('input'));
+  sidebar.click();
+  t.mock.timers.tick(250);
+  assert.equal(searches().length, 0);
+  await Promise.resolve();
+  sidebar.click();
+  await Promise.resolve();
+  assert.equal(searches().length, 1);
+  assert.match(searches()[0]!.path, /q=readme/);
+
+  search.value = 'stale';
+  search.dispatchEvent(new f.dom.window.Event('input'));
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="conversations"]')!.click();
+  t.mock.timers.tick(250);
+  assert.equal(searches().length, 1);
+});
+
+test('workbench discards stale file previews after another selection or navigation', async t => {
+  const responses = Array.from({ length: 3 }, () => Promise.withResolvers<unknown>());
+  let nextResponse = 0;
+  const other = { name: 'other.md', path: '/home/dev/app/other.md', kind: 'file' };
+  const f = setup(t, (_method, path) => path.includes('/file?')
+    ? responses[nextResponse++]!.promise : { ...listing, entries: [...listing.entries, other] });
+  const preview = (name: string) => ({ path: '/home/dev/app/' + name, content: name, sha256: 'a'.repeat(64), bytes: name.length });
+  await tick();
+
+  f.button('README.md').click();
+  f.button(other.name).click();
+  responses[1]!.resolve(preview(other.name));
+  await tick();
+  responses[0]!.resolve(preview('README.md'));
+  await tick();
+  assert.equal(f.root.querySelector('.wb-code')?.textContent, other.name);
+  assert.deepEqual(f.navigated, ['control']);
+
+  f.button('README.md').click();
+  f.view.update(f.state, f.state.projects[0], 'settings');
+  responses[2]!.resolve(preview('README.md'));
+  await tick();
+  assert.equal(f.root.querySelector('.wb-code'), null);
+  assert.deepEqual(f.navigated, ['control']);
+});
+
 test('workbench clear drops file content and rejects late directory data from previous identity',async t=>{
   let resolve!:(value:any)=>void; const pending=new Promise(done=>resolve=done);
   const f=setup(t,()=>pending);f.view.clear();resolve(listing);await tick();assert.equal(f.root.querySelector('#wb-context-panel')?.textContent,'');assert.equal(f.root.querySelector('#wb-file-editor')?.textContent,'');assert.equal(f.root.querySelector('#wb-statusbar')?.textContent?.includes('/home/dev'),false);
@@ -61,7 +150,27 @@ test('workbench resize is keyboard operable; bootstrap refresh preserves focused
 });
 test('workbench verified editor binding rejects mismatched machine before confirmation',async t=>{
   const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/workspace/preview')?{id:'bad',absolutePath:'/home/dev/app',relativePath:'app',machineIdentity:'other-machine',editorMatch:false}:listing);f.api.editorFolder=async()=>({machineIdentity:'editor-machine',path:'/home/dev/app'});await tick();await f.view.bindEditor();
-  f.button('Usa questa cartella per il progetto').click();await tick();assert.match(f.root.querySelector('dialog')?.textContent??'',/non corrisponde/);assert.equal(f.calls.some(c=>c.path.endsWith('/workspace/bind')),false);assert.equal([...f.root.querySelectorAll('button')].some(item=>item.textContent==='Conferma associazione'),false);
+  f.button('Verifica associazione').click();await tick();assert.match(f.root.querySelector('dialog')?.textContent??'',/non corrisponde/);assert.equal(f.calls.some(c=>c.path.endsWith('/workspace/bind')),false);assert.equal([...f.root.querySelectorAll('button')].some(item=>item.textContent==='Conferma associazione'),false);
+});
+
+test('workbench does not repaint the Explorer when a server restore completes after navigation', async t => {
+  const restore = Promise.withResolvers<unknown>();
+  const archived = { ...servers, servers: [{ ...servers.servers[0], state: 'archived' }] };
+  const f = setup(t, (method, path) => method === 'PATCH' ? restore.promise : path === '/api/workbench/servers' ? archived : listing);
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="remote"]')!.click();
+  await tick();
+  const archivedServers = f.root.querySelector<HTMLDetailsElement>('.wb-archived-servers')!;
+  archivedServers.open = true;
+  archivedServers.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click();
+  f.button('Ripristina collegamento').click();
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
+  await tick();
+
+  restore.resolve({});
+  await tick();
+  assert.ok(f.root.querySelector('.wb-file-tree'));
+  assert.equal(f.root.querySelector('.wb-server-card'), null);
+  assert.equal(f.calls.filter(call => call.path === '/api/workbench/servers').length, 1);
 });
 
 test('server sharing separates read access and project binding and preserves hidden existing grants',async t=>{
@@ -72,7 +181,7 @@ test('server sharing separates read access and project binding and preserves hid
 });
 
 test('native editor folder changed after preview refuses bind without submitting stale proof',async t=>{
-  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/workspace/preview')?{id:'good',absolutePath:'/home/dev/app',relativePath:'app',machineIdentity:'editor-machine',editorMatch:true}:listing);let folder='/home/dev/app';f.api.editorFolder=async()=>({machineIdentity:'editor-machine',path:folder});await tick();await f.view.bindEditor();f.button('Usa questa cartella per il progetto').click();await tick();folder='/home/dev/other';f.button('Conferma associazione').click();await tick();assert.equal(f.calls.some(c=>c.path.endsWith('/workspace/bind')),false);assert.match(f.root.querySelector('dialog')?.textContent??'',/cartella dell’editor è cambiata/);
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/workspace/preview')?{id:'good',absolutePath:'/home/dev/app',relativePath:'app',machineIdentity:'editor-machine',editorMatch:true}:listing);let folder='/home/dev/app';f.api.editorFolder=async()=>({machineIdentity:'editor-machine',path:folder});await tick();await f.view.bindEditor();f.button('Verifica associazione').click();await tick();folder='/home/dev/other';f.button('Conferma associazione').click();await tick();assert.equal(f.calls.some(c=>c.path.endsWith('/workspace/bind')),false);assert.match(f.root.querySelector('dialog')?.textContent??'',/cartella dell’editor è cambiata/);
 });
 test('pending SSH alias provisioning shows identity, root and journal before explicit installation',async t=>{
   const pending={...servers,servers:[{...servers.servers[0],id:'pending',targetId:undefined,sshAlias:'my-dev',state:'pending',canBrowse:false}]};

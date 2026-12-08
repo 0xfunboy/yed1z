@@ -64,7 +64,7 @@ try{
     let frame:any;
     for(let n=0;n<75 && !frame;n++){
         const trust=page.getByRole('button',{name:/I trust|Trust Folder/i}).first();if(await trust.isVisible().catch(()=>false))await trust.click();
-        if(n===10){await page.keyboard.press('F1');await page.waitForTimeout(300);await page.keyboard.type('yed1z: Apri Control Room');await page.waitForTimeout(400);await page.keyboard.press('Enter');}
+        if(n===10){await page.keyboard.press('F1');await page.waitForTimeout(300);await page.keyboard.type('OMNIREIN: Apri Control Room');await page.waitForTimeout(400);await page.keyboard.press('Enter');}
         for(const f of page.frames().filter((f:any)=>f!==page.mainFrame()))if(await f.locator('#app').count().catch(()=>0))frame=f;
         if(!frame)await page.waitForTimeout(400);
     }
@@ -72,7 +72,7 @@ try{
     const activation=JSON.parse(await ssh('cat '+remote+'/qa-workspace/extension-host-proof.json'));assert(activation.active && activation.registeredCommands.includes('yed1z.configure'));
     proof.extension={version:activation.version,editorVersion:activation.editorVersion,remoteAuthority:activation.remoteType,commands:activation.registeredCommands};
     proof.remoteHostname=await ssh('hostname');proof.panelWidth=await frame.evaluate(()=>innerWidth);
-    await page.keyboard.press('F1');await page.waitForTimeout(400);await page.keyboard.type('yed1z: Collega il gateway');await page.waitForTimeout(350);await page.keyboard.press('Enter');
+    await page.keyboard.press('F1');await page.waitForTimeout(400);await page.keyboard.type('OMNIREIN: Collega il gateway');await page.waitForTimeout(350);await page.keyboard.press('Enter');
     const quick=page.locator('.quick-input-widget input:visible').first();
     await quick.waitFor({state:'visible',timeout:8000});await quick.fill('http://127.0.0.1:'+endpointPort);await quick.press('Enter');
     await page.locator('.quick-input-widget input[type=password]:visible').waitFor({timeout:8000});await quick.fill(user.token);await quick.press('Enter');

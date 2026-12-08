@@ -76,6 +76,55 @@ test('web reale: login cookie, progetto member, memoria e conversazione attraver
   assert.ok(f.requests.every(item => item.status < 400 || item.path === '/api/bootstrap'));
 });
 
+test('Home renames only the chosen project and honors project ownership across refreshes', async t => {
+  const f = await realUi(t);
+  const teammate = f.app.store.createUser('Collega', 'member');
+  const create = async (token: string, name: string, memberId: string): Promise<Project> => {
+    const response = await fetch(f.origin + '/api/projects', { method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ name, description: 'Brief condiviso', memberIds: [memberId] }) });
+    assert.equal(response.status, 201);
+    return await response.json() as Project;
+  };
+  const own = await create(f.identity.token, 'Primo progetto', teammate.user.id);
+  const shared = await create(teammate.token, 'Progetto del collega', f.identity.user.id);
+  await f.client.refresh();
+  f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
+  const rename = () => f.root.querySelector<HTMLButtonElement>(`[data-rename-project="${own.id}"]`)!;
+  const renameShared = () => f.root.querySelector(`[data-rename-project="${shared.id}"]`);
+  assert.equal(renameShared(), null);
+  assert.equal(rename().getAttribute('aria-label'), 'Rinomina il progetto “Primo progetto”');
+  rename().focus(); rename().click();
+  const form = f.root.querySelector<HTMLFormElement>('.project-rename-dialog form')!;
+  const name = form.elements.namedItem('name') as HTMLInputElement;
+  const save = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  assert.equal(f.dom.window.document.activeElement, name);
+  assert.equal(name.value, 'Primo progetto'); assert.equal(save.disabled, true);
+  name.value = '   '; name.dispatchEvent(new f.dom.window.Event('input'));
+  assert.equal(save.disabled, true);
+  name.value = '  Atlante  '; name.dispatchEvent(new f.dom.window.Event('input')); f.submit(form);
+  await eventually(() => f.root.querySelector(`[data-start-project="${own.id}"]`)?.textContent === 'Atlante', 'Renamed project did not appear on Home');
+  assert.equal(f.root.querySelector<HTMLSelectElement>('#project-select')!.value, '');
+  const request = f.requests.find(call => call.method === 'PATCH' && call.path === '/api/projects/' + own.id)!;
+  assert.equal(request.status, 200); assert.deepEqual(request.body, { name: 'Atlante' });
+  const saved = f.app.store.require<Project>('project', own.id);
+  assert.deepEqual({ ...saved, name: own.name, updatedAt: own.updatedAt }, own);
+  assert.equal(f.app.bootstrap(teammate.user).projects.find(item => item.id === own.id)?.name, 'Atlante');
+
+  f.root.querySelector<HTMLButtonElement>('#language-switch')!.click();
+  f.root.querySelector<HTMLButtonElement>(`[data-start-project="${own.id}"]`)!.click();
+  assert.equal(rename().textContent, 'Rename project');
+  rename().click(); f.button('Cancel', f.root.querySelector('dialog')!).click();
+  assert.equal(f.root.querySelector('.control-home-project-name')!.textContent, 'Atlante');
+  f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
+  f.root.querySelector<HTMLButtonElement>(`[data-start-project="${shared.id}"]`)!.click();
+  assert.equal(renameShared(), null);
+  const denied = await f.dom.window.fetch('/api/projects/' + shared.id, { method: 'PATCH',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Tentativo' }) });
+  assert.equal(denied.status, 403);
+  assert.equal(f.app.store.require<Project>('project', shared.id).name, shared.name);
+});
+
 test('web reale: preset GemRouter crea provider/account e scopre modelli tramite un vero upstream HTTP', async t => {
   let authorization: string | undefined;
   const upstream = createServer((req, res) => { authorization = req.headers.authorization; assert.equal(req.url, '/v1/models'); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ data: [{ id: 'gemini-fixture', name: 'Gemini fixture', capabilities: ['chat', 'tools'] }] })); });

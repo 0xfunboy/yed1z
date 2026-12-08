@@ -1,10 +1,10 @@
-# yed1z · Control Room
+# OMNIREIN · Control Room
 
 ## 1.0.0-rc.6
 
-**Plugin VS Code:** pannello dedicato a chat, modelli, agenti e consegne. File,
-Git e connessioni remote usano le viste native dell’editor; il Web mantiene il
-workbench completo. [Guida alla separazione delle superfici](docs/NATIVE-HARNESS-2026-11-30.md).
+L’estensione **OMNIREIN** e il sito condividono la Control Room per chat, modelli,
+agenti e consegne. Da **Workspace e Git**, l’integrazione con VS Code apre le
+viste native di Explorer, Source Control e Remote Explorer.
 
 **Workbench del 30 novembre 2026:** server personali e condivisi, import degli alias
 SSH, preparazione guidata dei runner, explorer con selezione visuale del workspace,
@@ -52,7 +52,7 @@ Nel catalogo pubblico trovi i motori del cluster. Dopo l’accesso compaiono anc
 
 [Prova i modelli sul gateway condiviso](docs/PROVA-MODELLI.md) · [Qwen su Strix](https://yed1z.ai/control#view=control&provider=strix-qwen) · [GLM standard](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash) · [GLM abliterato su RTX 3090](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash-abliterated)
 
-**Un progetto, più modelli, una traccia verificabile del lavoro.** Con yed1z puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
+**Un progetto, più modelli, una traccia verificabile del lavoro.** Con OMNIREIN puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
 
 **Versione 1.0.0-rc.6** · [Dashboard hardware](https://yed1z.ai/) · [Control Room](https://yed1z.ai/control) · [Manuale interattivo](https://yed1z.ai/control#view=manual) · [Documentazione](docs/README.md)
 
@@ -220,10 +220,12 @@ Il primo `init` stampa una volta la chiave dell’amministratore. Apri `http://1
 Installa il VSIX con **Extensions → Install from VSIX…**. Da un clone del repository puoi costruirlo con i comandi di sviluppo riportati sotto. Da terminale, per il pacchetto appena generato:
 
 ```bash
-code --install-extension artifacts/yed1z-control-room-1.0.0-rc.5.vsix --force
+code --install-extension artifacts/omnirein-1.0.0-rc.6.vsix --force
 ```
 
-Esegui **yed1z: Collega il gateway**, indica l’origine, per esempio `https://yed1z.ai`, e la chiave. Il SecretStorage dell’extension host conserva la credenziale. Con Remote SSH, `localhost` è relativo all’host remoto. **Aggiungi selezione al contesto** allega il testo evidenziato al progetto. **Apri portale nel browser** porta alla Control Room. [Comandi e permessi dell’editor](docs/GUIDA-PRODOTTO.md#vscode)
+In Remote SSH apri la finestra connessa al server su cui vuoi usare OMNIREIN. Dopo un aggiornamento, **Developer: Reload Window** ricarica il pannello e il nome nella barra attività.
+
+Al primo collegamento esegui **OMNIREIN: Collega il gateway**, indica l’origine, per esempio `https://yed1z.ai`, e la chiave. Il SecretStorage dell’extension host conserva la credenziale. Con Remote SSH, `localhost` è relativo all’host remoto. **Aggiungi selezione al contesto** allega il testo evidenziato al progetto. **Apri portale nel browser** porta alla Control Room. [Comandi e permessi dell’editor](docs/GUIDA-PRODOTTO.md#vscode)
 
 ## Collegare hardware e client
 

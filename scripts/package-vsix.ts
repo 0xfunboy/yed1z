@@ -8,5 +8,5 @@ const binary=resolve(dirname(require.resolve('@vscode/vsce/package.json')),'vsce
 const version=JSON.parse(readFileSync(resolve(root,'vscode/package.json'),'utf8')).version;
 if (version !== JSON.parse(readFileSync(resolve(sourceRoot,'package.json'),'utf8')).version) throw new Error('VSIX and coordinator versions must match; rebuild the complete release.');
 mkdirSync(resolve(root,'artifacts'),{recursive:true});
-const result=spawnSync(process.execPath,[binary,'package','--no-dependencies','--no-rewrite-relative-links','--allow-missing-repository','--out',resolve(root,`artifacts/yed1z-control-room-${version}.vsix`)],{cwd:resolve(root,'vscode'),stdio:'inherit'});
+const result=spawnSync(process.execPath,[binary,'package','--no-dependencies','--no-rewrite-relative-links','--allow-missing-repository','--out',resolve(root,`artifacts/omnirein-${version}.vsix`)],{cwd:resolve(root,'vscode'),stdio:'inherit'});
 process.exitCode=result.status??1;

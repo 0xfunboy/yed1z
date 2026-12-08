@@ -1,5 +1,5 @@
 /**
- * YED1Z QUANTUM-HALO CYBER-INSTRUMENTATION TERMINAL // MARK IV
+ * OMNIREIN QUANTUM-HALO CYBER-INSTRUMENTATION TERMINAL // MARK IV
  * 90s Aerospacial Workstation HUD & Telemetry Control Engine
  */
 
@@ -33,7 +33,7 @@ const I18N = {
     all_model_routes: 'Catalogo completo dei modelli ↗',
     cuda_routes: 'Apri un modello RTX 3090 in Control Room',
     copilot_download: 'Scarica JSON per Copilot Chat',
-    copilot_config_help: 'Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave yed1z.',
+    copilot_config_help: 'Aggiungi il gruppo yed1z ai modelli di VS Code e configura la chiave del gateway.',
     control_room_btn: 'CONTROL ROOM',
     master_arbitration: 'ARBITRAGGIO PRINCIPALE:',
     sec1_name: 'TOPOLOGIA CLUSTER 4D & PIPELINE ARBITRAGGIO TEMPO REALE',
@@ -43,7 +43,7 @@ const I18N = {
     wf_title: 'FLUSSO PIPELINE MULTI-UTENTE AUTONOMO',
     wf_sync: 'TEMPO REALE ZERO-COLLISIONI',
     wf_step1: '01. APP CLIENT',
-    wf_step2: '02. GATEWAY YED1Z',
+    wf_step2: '02. GATEWAY OMNIREIN',
     wf_step3: '03. CLUSTER TRI-NODO',
     wf_step4: '04. MOTORE SPECULATIVO',
     osc_title: 'OSCILLOSCOPIO AI FOSFORI CRT',
@@ -100,7 +100,7 @@ const I18N = {
     all_model_routes: 'Open the full model catalog ↗',
     cuda_routes: 'Open an RTX 3090 model in Control Room',
     copilot_download: 'Download JSON for Copilot Chat',
-    copilot_config_help: 'Add the yed1z group to your VS Code models and set your yed1z key.',
+    copilot_config_help: 'Add the yed1z group to your VS Code models and configure your gateway key.',
     control_room_btn: 'CONTROL ROOM',
     master_arbitration: 'MASTER ARBITRATION:',
     sec1_name: '4D CLUSTER TOPOLOGY & REAL-TIME ARBITRATION PIPELINE',
@@ -110,7 +110,7 @@ const I18N = {
     wf_title: 'AUTONOMOUS MULTI-USER PIPELINE WORKFLOW',
     wf_sync: 'REALTIME ZERO-COLLISION',
     wf_step1: '01. CLIENT APPS',
-    wf_step2: '02. YED1Z GATEWAY',
+    wf_step2: '02. OMNIREIN GATEWAY',
     wf_step3: '03. TRI-NODE CLUSTER',
     wf_step4: '04. SPECULATIVE ENGINE',
     osc_title: 'CRT PHOSPHOR OSCILLOSCOPE',

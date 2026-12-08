@@ -23,7 +23,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
 export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTMLElement {
   const request = message.role === 'user';
   const service = message.source === 'service';
-  const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t('Servizio yed1z') : ui.t('Orchestratore');
+  const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t('Servizio OMNIREIN') : ui.t('Orchestratore');
   const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
   article.dataset.messageId = message.id;
   article.setAttribute('aria-label', label);
@@ -31,7 +31,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const avatar = ui.el('span', 'message-avatar');
   avatar.setAttribute('aria-hidden', 'true');
   if (request) avatar.append(ui.icon('person'));
-  else avatar.textContent = 'y';
+  else avatar.append(ui.el('span', 'product-logo'));
   const timestamp = ui.el('time', 'timestamp', ui.time(message.createdAt));
   timestamp.dateTime = message.createdAt;
   meta.append(avatar, ui.el('strong', '', label), timestamp);

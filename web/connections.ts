@@ -57,7 +57,6 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const selected = element('div', 'connect-selected');
   const existingChoices = element('details', 'advanced existing-connections');
   existingChoices.append(element('summary', '', t('Usa una connessione già configurata')), field(t('Connessione'), choice));
-  existingChoices.open = !!options.existing || !operator;
   if (!data.providers.length && operator) existingChoices.hidden = true;
   form.append(element('p', 'wizard-step', t('Scegli la connessione')), choices, existingChoices, selected);
   const detection = element('div', 'connection-detection');
@@ -65,7 +64,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const detected = element('div', 'detected-services'); detected.setAttribute('aria-live', 'polite');
   if (operator) { detection.append(detect, detected); selected.before(detection); }
   const url = input('url', 'http://macchina:porta/v1'); url.setAttribute('aria-label', t('Indirizzo del servizio'));
-  const urlField = field(t('Indirizzo del servizio'), url, t('Raggiungibile dal coordinator yed1z, anche quando usi VS Code.'));
+  const urlField = field(t('Indirizzo del servizio'), url, t('Raggiungibile dal coordinator OMNIREIN, anche quando usi VS Code.'));
   const secret = input('password', t('Incolla la API key')); secret.autocomplete = 'off'; secret.setAttribute('aria-label', 'API key');
   const requestSecret = input('checkbox'); requestSecret.checked = api.native;
   const secretField = api.native ? field('API key', requestSecret, t('Richiedi la chiave nella finestra protetta di VS Code.')) : field(t('API key, se richiesta'), secret, t('Salvata in forma cifrata sul coordinator.'));

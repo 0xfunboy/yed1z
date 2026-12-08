@@ -8,7 +8,7 @@ for (const native of [false, true]) {
     const api = new FixtureApi(); api.native = native;
     const {root,click} = await setup(t, api);
     const icon = (id: string) => root.querySelector(id)?.querySelector('svg');
-    for (const [id, name] of [['#project-settings','settings'],['#mission-settings','sliders'],['#web-search','globe'],['#theme-switch','sun'],['#user-action', native ? 'plug' : 'logout']]) {
+    for (const [id, name] of [['#open-settings','settings'],['#project-settings','settings'],['#mission-settings','sliders'],['#web-search','globe'],['#theme-switch','sun'],['#user-action','logout']]) {
       const svg = icon(id);
       if (id === '#theme-switch') assert.ok(['moon','sun'].includes(svg?.getAttribute('data-icon') ?? ''));
       else assert.equal(svg?.getAttribute('data-icon'),name);

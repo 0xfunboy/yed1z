@@ -90,8 +90,14 @@ try {
     assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self';/);
     assert.match(await response.text(), /src="\/assets\/app\.js\?v=[a-f0-9]{16}"/);
   }
+  const sharedLogo = await readFile(path.join(repository, 'vscode/web/logo.png'));
+  const logoVersion = createHash('sha256').update(sharedLogo).digest('hex').slice(0, 16);
+  assert.equal(sharedLogo[25], 6, 'The shared PNG must carry an alpha channel');
   for (const page of ['/', '/control', '/cockpit']) {
     const html = await (await fetch(url + page)).text();
+    assert.match(html, /<title>[^<]*OMNIREIN/, `OMNIREIN title on ${page}`);
+    const favicon = html.match(/href="\/assets\/logo\.png\?v=([a-f0-9]{16})"/)?.[1];
+    assert.equal(favicon, logoVersion, `Shared favicon on ${page}`);
     const assets = [...html.matchAll(/(?:src|href)="(\/(?:assets|static)\/[\w.-]+\.(?:js|css)\?v=([a-f0-9]{16}))"/g)];
     assert.equal(assets.length, page === '/' ? 3 : 2, `Versioned JS and CSS on ${page}`);
     for (const [, asset, version] of assets) {
@@ -101,6 +107,10 @@ try {
       assert.equal(createHash('sha256').update(bytes).digest('hex').slice(0, 16), version);
     }
   }
+  const logo = await fetch(url + '/assets/logo.png');
+  assert.equal(logo.status, 200);
+  assert.equal(logo.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await logo.arrayBuffer()), sharedLogo);
   const head = await fetch(url, { method: 'HEAD' });
   assert.equal(head.status, 200);
   assert.equal((await head.arrayBuffer()).byteLength, 0);

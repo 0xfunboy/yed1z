@@ -112,8 +112,8 @@ export class FixtureApi implements ClientApi {
   emit(event: Partial<RunEvent>): void { this.listener?.({ id: 0, ownerId: 'u1', createdAt: now, type: 'state.changed', ...event }); }
 }
 
-export async function setup(t: any, api = new FixtureApi(), prepare?: (window: Window) => void) {
-  const dom = new JSDOM('<!doctype html><html lang="it"><body><div id="root"></div></body></html>', { url: 'https://portal.test', pretendToBeVisual: true });
+export async function setup(t: any, api = new FixtureApi(), prepare?: (window: Window) => void, hash = '#view=control') {
+  const dom = new JSDOM('<!doctype html><html lang="it"><body><div id="root"></div></body></html>', { url: 'https://portal.test' + hash, pretendToBeVisual: true });
   dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new dom.window.Event('close')); };
   prepare?.(dom.window);

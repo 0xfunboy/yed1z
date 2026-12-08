@@ -64,6 +64,8 @@ In **Account e connessioni → Gestisci utenti**, l’amministratore consulta no
 <a id="progetto"></a>
 ## Creare e configurare un progetto
 
+Per cambiare il nome, dalla Home premi la matita accanto al progetto. Se hai già aperto il progetto, scegli **Rinomina progetto** accanto al suo nome nella schermata delle conversazioni. Inserisci il nuovo nome e premi **Salva**. Il proprietario e gli amministratori possono farlo anche durante una missione. La cartella, le chat e i permessi restano associati allo stesso progetto.
+
 1. Apri il pulsante **+** accanto ai progetti. Inserisci un nome. Puoi scegliere subito l’orchestratore primario oppure rimandare al primo messaggio.
 2. Nelle impostazioni assegna, se disponibili, i modelli **Sviluppatore**, **Revisore**, **Ricercatore** ed **Embedding memoria**. Le scelte includono l’account. Il modello embedding serve all’indice e alla ricerca.
 3. In **Workspace, verifiche e destinazione** scrivi obiettivo e convenzioni. Per una missione l’operatore sceglie un target e un workspace relativo alla radice autorizzata. Seleziona i comandi di verifica disponibili e, per distribuire il risultato, una ricetta di rilascio.
@@ -287,14 +289,14 @@ Un progetto privo di ricetta di produzione può rendere verificabile la modifica
 <a id="vscode"></a>
 ## Pannello VS Code e Remote SSH
 
-Installa il VSIX distribuito insieme a questa versione del coordinator. In ambiente Remote SSH installalo sul target dell’extension host. Dalla palette scegli **yed1z: Collega il gateway**, inserisci l’origine del coordinator, per esempio `https://yed1z.ai`, e la chiave personale. La chiave viene salvata nel SecretStorage dell’host associata a quell’origine. Un indirizzo loopback punta alla macchina su cui gira l’extension host.
+Installa il VSIX distribuito insieme a questa versione del coordinator. In ambiente Remote SSH installalo sul target dell’extension host. Dalla palette scegli **OMNIREIN: Collega il gateway**, inserisci l’origine del coordinator, per esempio `https://yed1z.ai`, e la chiave personale. La chiave viene salvata nel SecretStorage dell’host associata a quell’origine. Un indirizzo loopback punta alla macchina su cui gira l’extension host.
 
 | Comando o funzione | Come usarlo |
 |---|---|
-| **yed1z: Apri Control Room** | Apre il pannello yed1z nell’Activity Bar. Scegli lo stesso progetto del browser per riprenderne conversazioni, missioni e prove autorizzate. |
-| **yed1z: Collega il gateway** | Imposta o cambia origine e credenziale. Per un’origine già nota il dialogo consente di conservare la chiave salvata. |
-| **yed1z: Aggiungi selezione al contesto** | Seleziona il testo nell’editor e usa il menu contestuale o la palette. Il pannello riceve quella selezione come allegato. È richiesto un workspace attendibile. |
-| **yed1z: Apri portale nel browser** | Apre la Control Room Web del gateway configurato. La sessione Web usa il proprio login. |
+| **OMNIREIN: Apri Control Room** | Apre il pannello OMNIREIN nell’Activity Bar. Scegli lo stesso progetto del browser per riprenderne conversazioni, missioni e prove autorizzate. |
+| **OMNIREIN: Collega il gateway** | Imposta o cambia origine e credenziale. Per un’origine già nota il dialogo consente di conservare la chiave salvata. |
+| **OMNIREIN: Aggiungi selezione al contesto** | Seleziona il testo nell’editor e usa il menu contestuale o la palette. Il pannello riceve quella selezione come allegato. È richiesto un workspace attendibile. |
+| **OMNIREIN: Apri portale nel browser** | Apre la Control Room Web del gateway configurato. La sessione Web usa il proprio login. |
 | **Evidenze e file** | Apri gli artefatti dal pannello. Le azioni di salvataggio usano il dialogo nativo. Le patch si aprono come documento diff testuale nell’editor; non è un confronto nativo affiancato fra due revisioni. |
 
 In modalità limitata puoi consultare monitor e cronologia e regolare l’aspetto. Invio di attività, allegati e modifiche al gateway richiedono un workspace attendibile. Consultazione, download ed esportazioni rimangono consentiti. In una barra stretta usa il menu per cambiare sezione e **Squadra** per il dettaglio degli agenti. Le finestre supportano tabulazione ed Escape con ritorno al controllo di apertura. [Estensione VS Code](../vscode/README.md)

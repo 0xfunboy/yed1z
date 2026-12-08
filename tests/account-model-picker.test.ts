@@ -80,7 +80,8 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
   ui.click('[data-route-id="qwen"]');
   await ui.flush();
   assert.match(ui.root.querySelector('#model-label')!.textContent!,/Qwen/);
-  ui.click(native ? '#native-new-conversation' : '#new-conversation');
+  ui.click('#wb-activitybar [data-activity="conversations"]');
+  ui.click('#new-conversation');
   await ui.flush();
   const created = api.calls.find(call => call.method === 'POST' && call.path === '/api/conversations');
   assert.equal(created?.body.intentRouting,true);

@@ -1322,6 +1322,7 @@ export class Application {
             '/assets/cockpit.css': ['cockpit.css', 'text/css; charset=utf-8'],
             '/assets/app.js': ['app.js', 'text/javascript; charset=utf-8'],
             '/assets/style.css': ['style.css', 'text/css; charset=utf-8'],
+            '/assets/logo.png': ['logo.png', 'image/png'],
             '/assets/guide-project-developers.webp': ['guide-project-developers.webp', 'image/webp'],
             '/assets/guide-team-journey.webp': ['guide-team-journey.webp', 'image/webp'],
             '/assets/guide-quota.webp': ['guide-quota.webp', 'image/webp'],

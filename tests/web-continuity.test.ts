@@ -74,7 +74,7 @@ test('late creation of a conversation does not steal a newer thread selection', 
   click('[data-conversation-id="other"]'); gate.resolve(); await flush();
   await until(() => api.state.conversations.some(chat => chat.id === 'c2'), 'New conversation was not created');
   assert.equal(root.querySelector('[data-conversation-id="other"]')?.getAttribute('aria-current'), 'true');
-  assert.equal(root.querySelector('#conversation-subtitle')?.textContent, 'Altra RC');
+  assert.equal(root.querySelector('.conversation')?.getAttribute('aria-label'), 'Conversazione · Altra RC');
 });
 
 class WindowApi extends FixtureApi {

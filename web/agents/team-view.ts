@@ -91,10 +91,13 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
 export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, options: DetailOptions): void {
   const { run, historical } = options;
   const sameTask = target.dataset.detailTask === options.selectedTaskId;
-  const focusTab = sameTask && target.contains(ui.document.activeElement)
-    ? (ui.document.activeElement as HTMLElement)?.dataset.taskTab : undefined;
+  const routingOpened = options.tab === 'routing' && (!sameTask || target.dataset.detailTab !== options.tab);
+  const active = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement as HTMLElement : undefined;
+  const focusTab = active?.dataset.taskTab;
+  const focusSection = active?.matches('summary') ? active.parentElement?.dataset.detailSection : undefined;
   const expanded = sameTask ? [...target.querySelectorAll<HTMLDetailsElement>('details[data-detail-section][open]')].map(item => item.dataset.detailSection) : [];
   target.dataset.detailTask = options.selectedTaskId;
+  target.dataset.detailTab = options.tab;
   const task = run?.tasks.find(item => item.id === options.selectedTaskId); target.replaceChildren(); target.hidden = !task; if (!task || !run) return;
   const heading = ui.el('div', 'row spread'); heading.append(ui.el('h3', '', task.label), ui.button('', options.close, { className: 'icon-button', icon: 'close', title: ui.t('Chiudi dettaglio agente') })); target.append(heading, ui.pill(taskState(task)));
   const route = options.route(task.routeId); const account = options.account(route?.accountId); const meta = ui.el('dl', 'detail-meta');
@@ -125,7 +128,7 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     routePanel.append(detail);
   }
   const provenance = ui.el('details', 'task-provenance'); provenance.dataset.detailSection = 'provenance';
-  provenance.open = options.tab === 'routing';
+  provenance.open = routingOpened;
   provenance.append(ui.el('summary', '', (ui.document.documentElement.lang === 'en' ? 'Execution · ' : 'Esecuzione · ') + (coordinatorPlan ? 'Coordinator' : route?.label ?? task.routeId)), routePanel);
   target.append(provenance);
   if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task))) target.append(ui.button(ui.t('Cambia modello'), () => options.modelDialog(task), { className: 'text-button', disabled: !options.operator }));
@@ -181,7 +184,10 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
   }
   if (options.tab === 'evidence' && !evidence.length) target.append(ui.el('p', 'fine-print', en ? 'No evidence recorded for this task yet. A model response is not an executable check.' : 'Nessuna prova registrata per questa attività. La risposta del modello non è una verifica eseguibile.'));
   if (options.tab === 'evidence' && evidence.length) { target.append(ui.el('div', 'eyebrow', ui.t('EVIDENZE'))); for (const item of evidence) target.append(ui.button(`${item.ok ? '✓' : '!'} ${item.title}`, () => options.textDialog(item.title, item.output), { className: 'text-button' })); }
-  for (const details of target.querySelectorAll<HTMLDetailsElement>('details[data-detail-section]')) if (expanded.includes(details.dataset.detailSection)) details.open = true;
+  for (const details of target.querySelectorAll<HTMLDetailsElement>('details[data-detail-section]')) {
+    if (expanded.includes(details.dataset.detailSection)) details.open = true;
+    if (focusSection && details.dataset.detailSection === focusSection) details.querySelector('summary')?.focus({ preventScroll: true });
+  }
   if (focusTab) [...tabs.querySelectorAll<HTMLButtonElement>('[data-task-tab]')].find(button => button.dataset.taskTab === focusTab)?.focus({ preventScroll: true });
 }
 

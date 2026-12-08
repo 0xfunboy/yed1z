@@ -73,5 +73,6 @@ export function nativeWorkspacePanel(doc: Document, api: ClientApi, options: Opt
   portal.append(el('p',t('Il portale gestisce server autorizzati e sincronizzazioni Git dei progetti remoti. I profili Git del gateway restano separati dalle credenziali Git di VS Code.','The portal manages authorized servers and Git synchronization for remote projects. Gateway Git profiles remain separate from VS Code Git credentials.'),'fine-print'));
   for(const [view,label] of [['servers',t('Gestisci server nel portale','Manage servers in the portal')],['workspace',t('Gestisci Git remoto nel portale','Manage remote Git in the portal')]] as const)
     portal.append(action(label,()=>api.openControlRoom?.({view,projectId:options.project?.id}),!api.openControlRoom||view==='workspace'&&!options.project));
+  if (api.configure) portal.append(action(t('Configura gateway VS Code', 'Configure VS Code gateway'), () => api.configure?.()));
   panel.append(portal,feedback);return panel;
 }

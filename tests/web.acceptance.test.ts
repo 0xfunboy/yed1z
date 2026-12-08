@@ -30,7 +30,7 @@ class SshWorkspaceApi extends FixtureApi {
 
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SSH execution location and workspace configuration available without Git sync`, async t => {
   const api = new SshWorkspaceApi(native);
-  const { root, click, buttonText, flush, app } = await setup(t, api);
+  const { root, click, flush, app } = await setup(t, api);
   const location = root.querySelector<HTMLElement>('#execution-location')!;
   const expectedDirectory = '/home/funboy/yed1z-workspaces/yed1z-workspaces';
   assert.equal(location.hidden, false);
@@ -44,18 +44,8 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
   assert.equal(root.querySelector<HTMLOptionElement>('#project-select option[value="p1"]')?.title, 'aireward-llm · ' + expectedDirectory);
   click('#manage-workspace'); await flush();
   assert.equal(location.hidden, false);
-  if(native) {
-    const panel = root.querySelector('.native-workspace')!;
-    assert.ok(panel); assert.match(panel.textContent!, /aireward-llm.*192\.168\.178\.47/);
-    assert.ok(panel.textContent!.includes(expectedDirectory));
-    assert.equal(root.querySelector('.workspace-git'),null);
-    assert.match(panel.textContent!,/File, Git e connessioni remote si gestiscono in VS Code/);
-    assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
-    buttonText('Configura workspace', panel).click(); await flush();
-  } else {
-    assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
-    assert.ok(root.querySelector('dialog[open]'));
-  }
+  assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
+  assert.ok(root.querySelector('dialog[open]'));
   const details = Array.from(root.querySelectorAll<HTMLDetailsElement>('dialog details'));
   const execution = details.find(item => item.querySelector('summary')?.textContent === 'Server e cartella');
   assert.equal(execution?.open, true);
@@ -696,7 +686,7 @@ test('le risposte deterministiche sono etichettate come servizio e non come infe
   Object.assign(message!, { source: 'service', routeId: undefined, metrics: undefined });
   await app.refresh();
   const response = root.querySelector('[data-message-id="m2"]')!;
-  assert.match(response.textContent!, /Servizio yed1z/); assert.match(response.textContent!, /Nessuna inferenza/);
+  assert.match(response.textContent!, /Servizio OMNIREIN/); assert.match(response.textContent!, /Nessuna inferenza/);
   assert.equal(response.querySelector('.message-model'), null); assert.equal(response.querySelector('.response-metrics'), null);
 });
 
@@ -719,13 +709,77 @@ test('il wizard nasconde configurazione superflua e conserva l’identità del t
   assert.equal(api.calls.some(call => call.path === '/api/providers' || call.path === '/api/accounts'), false);
 });
 
-test('la modalità ospite atterra realmente sulla dashboard e il login non lascia una vista nascosta', async t => {
+test('la modalità ospite apre la dashboard e dopo il login appare la Home', async t => {
   const api = new FixtureApi(); api.state.user = { ...api.state.user, id: 'guest', role: 'viewer' }; api.state.projects = []; api.state.conversations = []; api.state.models = []; api.state.providers = []; api.state.accounts = [];
-  const { root, app } = await setup(t, api);
+  const { root, app } = await setup(t, api, undefined, '');
   assert.equal((root.querySelector('#control-view') as HTMLElement).hidden, true); assert.equal((root.querySelector('#page-view') as HTMLElement).hidden, false);
   assert.match(root.querySelector('#page-title')!.textContent!, /Dashboard cluster/); assert.equal(root.querySelectorAll('.node-card').length, 3);
   api.state = fixture(); await app.refresh();
-  assert.equal((root.querySelector('#control-view') as HTMLElement).hidden, false); assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'auto');
+  assert.equal(root.querySelector<HTMLElement>('#native-start')!.hidden, false); assert.ok(root.querySelector('#home-settings'));
+  assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'auto');
+});
+
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra un errore recuperabile e apre la Home solo dopo il nuovo collegamento`, async t => {
+  const api = new FixtureApi(); api.native = native;
+  api.fault = (_method, path) => path === '/api/bootstrap' ? new ApiError('Gateway non raggiungibile', 502) : undefined;
+  const { root, click, buttonText, flush } = await setup(t, api, undefined, '');
+  const shell = root.querySelector<HTMLElement>('.control-room-interface')!;
+  const loader = root.querySelector<HTMLElement>('[data-boot]')!;
+  assert.equal(shell.hidden, true);
+  assert.equal(shell.inert, true);
+  assert.equal(loader.hidden, false);
+  assert.equal(loader.querySelector('[role=alert]')?.textContent, 'Gateway non raggiungibile');
+  api.fault = undefined;
+  buttonText('Riprova', loader).click(); await flush();
+  assert.equal(loader.hidden, true);
+  assert.equal(shell.hidden, false);
+  assert.equal(shell.inert, false);
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli un progetto');
+  click('#home-settings');
+  assert.equal(root.querySelector('#page-title')?.textContent, 'Impostazioni');
+  assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
+});
+
+test('la Home lascia il progetto da scegliere e il catalogo apre la chat del progetto selezionato', async t => {
+  const { root, click, buttonText, dom } = await setup(t, new FixtureApi(), undefined, '');
+  click('#home-settings');
+  assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, '');
+  assert.equal(dom.window.location.hash, '#view=settings');
+  assert.equal(buttonText('Impostazioni del progetto', root.querySelector('#settings-project')!).disabled, true);
+  assert.equal(buttonText('Account e connessioni', root.querySelector('#settings-models')!).disabled, false);
+
+  click('#open-home'); click('[data-start-project="p1"]'); click('#home-settings');
+  assert.equal(buttonText('Impostazioni del progetto', root.querySelector('#settings-project')!).disabled, false);
+  buttonText('Catalogo modelli', root.querySelector('#settings-models')!).click();
+  buttonText('Usa in chat', root.querySelector('[data-catalog-route="remote"]')!).click();
+  assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
+  assert.equal(root.querySelector<HTMLElement>('#control-view')?.hidden, false);
+  assert.match(root.querySelector('#model-label')!.textContent!, /Gemini/);
+  assert.match(dom.window.location.hash, /view=control.*project=p1.*conversation=c1/);
+
+  const fresh = await setup(t, new FixtureApi(), undefined, '#view=settings');
+  assert.equal(fresh.root.querySelector<HTMLSelectElement>('#project-select')?.value, '');
+  assert.equal(fresh.buttonText('Impostazioni del progetto', fresh.root.querySelector('#settings-project')!).disabled, true);
+});
+
+test('un collegamento aperto dalla Home recupera la conversazione autorizzata fuori finestra', async t => {
+  class ArchiveApi extends FixtureApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (path === '/api/conversations/archived/window') {
+        this.calls.push({ method, path, body });
+        return { ...this.state.conversations[0], id: 'archived', title: 'Conversazione archiviata' } as T;
+      }
+      return super.request<T>(method, path, body);
+    }
+  }
+  const api = new ArchiveApi(); api.state.workbenchFeatures = { workspaceGit: true, catalogRefresh: true, projectJourney: true };
+  api.state.chatArchive = { ids: ['c1', 'archived'], totals: { p1: 2 } };
+  const { root, dom, flush } = await setup(t, api, undefined, '');
+  dom.window.history.replaceState(null, '', '#view=control&project=p1&conversation=archived');
+  dom.window.dispatchEvent(new dom.window.Event('hashchange')); await flush();
+  assert.equal(api.calls.filter(call => call.path === '/api/conversations/archived/window').length, 1);
+  assert.equal(root.querySelector<HTMLElement>('#control-view')?.hidden, false);
+  assert.ok(root.querySelector('#history [data-conversation-id="archived"][aria-current="true"]'));
 });
 
 test('gli aggiornamenti di occupazione preservano form e focus e separano coordinator e motore', async t => {
@@ -769,7 +823,7 @@ test('un aggiornamento parziale o offline mantiene la lettura GPU senza inventar
 
 test('un ospite può annullare il login e riprendere il monitor live, una sessione privata scaduta richiede accesso', async t => {
   const api = new FixtureApi(); api.state.user = { ...api.state.user, id: 'guest', role: 'viewer' };
-  const { root, click, dom, flush } = await setup(t, api);
+  const { root, click, dom, flush } = await setup(t, api, undefined, '');
   click('#guest-login-btn'); assert.ok(root.querySelector('dialog')); assert.equal(api.listener, undefined);
   root.querySelector('dialog')!.dispatchEvent(new dom.window.Event('cancel', { cancelable: true })); await flush();
   assert.equal(root.querySelector('dialog'), null); assert.equal(root.querySelector<HTMLElement>('#page-view')!.hidden, false); assert.ok(api.listener);
@@ -802,7 +856,12 @@ test('la navigazione stretta esclude i controlli nascosti e ripristina il focus 
 
   for (const selector of ['#quick-connect', '#project-settings', '#show-team']) assert.ok(root.querySelector(selector)!.getAttribute('aria-label'));
   Object.defineProperty(dom.window, 'innerWidth', { value: 1280, configurable: true }); dom.window.dispatchEvent(new dom.window.Event('resize'));
+  const desktopToggle = root.querySelector<HTMLButtonElement>('#wb-toggle-sidebar')!;
+  assert.equal(sidebar.inert, true); assert.equal(sidebar.getAttribute('aria-hidden'), 'true');
+  desktopToggle.focus(); desktopToggle.click();
   assert.equal(sidebar.inert, false); assert.equal(sidebar.getAttribute('aria-hidden'), 'false');
+  assert.equal(sidebar.hasAttribute('aria-modal'), false);
+  click('#close-navigation'); assert.equal(sidebar.inert, true); assert.equal(dom.window.document.activeElement, desktopToggle);
 });
 
 test('il wizard blocca cambi durante connect e ignora risposte tardive dopo chiusura o cambio preset', async t => {
@@ -1122,13 +1181,20 @@ test('conversation list exposes whole titles, persistent keyboard focus, and per
   const api = new FixtureApi(); api.state.workbenchFeatures = {workspaceGit:true, catalogRefresh:true, conversationRename:true};
   const second = {...api.state.conversations[0]!, id:'other', title:'Un titolo lungo con mercati, infrastruttura, consegne e <elementi> da presentare al comitato', updatedAt:'2025-10-02'};
   const originalTitle = second.title; api.state.conversations.push(second);
+  const current = api.state.conversations[0]!;
+  current.title = current.messages[0]!.text;
   const {root, app, dom, click, buttonText, flush} = await setup(t, api);
+  const transcript = root.querySelector('.conversation')!;
+  assert.equal(transcript.textContent!.split(current.title).length - 1, 1);
+  assert.doesNotMatch(transcript.textContent!, /Il tuo orchestratore/);
   const other = root.querySelector<HTMLButtonElement>('[data-conversation-id="other"]')!;
   other.focus();
-  const hint = root.querySelector<HTMLElement>('[role=tooltip]')!;
-  assert.equal(hint.hidden, false); assert.equal(hint.textContent, second.title); assert.equal(hint.querySelector('*'), null);
+  other.dispatchEvent(new dom.window.Event('pointerenter'));
+  assert.equal(other.querySelector('strong')?.textContent, second.title);
+  assert.equal(other.querySelector('strong')?.childElementCount, 0);
+  assert.equal(root.querySelector('[role=tooltip]'), null);
+  assert.equal(other.closest('.history-row')?.querySelector('[title]'), null);
   await app.refresh(); assert.equal(dom.window.document.activeElement, other);
-  other.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})); assert.equal(hint.hidden,true);
   click('[data-conversation-options="other"]');
   assert.equal(root.querySelector('.conversation-options-dialog .dialog-header p')?.textContent, second.title);
   assert.equal(root.querySelector('.history-item[aria-current]')?.getAttribute('data-conversation-id'),'c1');
@@ -1141,7 +1207,7 @@ test('conversation list exposes whole titles, persistent keyboard focus, and per
   click('[data-conversation-options="other"]'); buttonText('Elimina conversazione').click(); buttonText('Annulla').click();
   assert.equal(api.calls.some(c=>c.method==='DELETE'),false);
   click('[data-conversation-options="other"]'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
-  assert.equal(root.querySelector('[data-conversation-id="other"]'),null); assert.equal(root.querySelector('#conversation-subtitle')?.textContent,'Portale distribuito');
+  assert.equal(root.querySelector('[data-conversation-id="other"]'),null); assert.equal(root.querySelector('#history [aria-current] strong')?.textContent, current.title);
 });
 
 test('deleting the selected thread restores the next draft, clears a stale deep link, and preserves historic missions', async t => {
@@ -1154,7 +1220,7 @@ test('deleting the selected thread restores the next draft, clears a stale deep 
   click('[data-conversation-id="other"]'); edit('Bozza del secondo thread');
   click('[data-conversation-id="c1"]'); edit('Testo da cancellare');
   click('[data-conversation-options="c1"]'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
-  assert.equal(input.value,'Bozza del secondo thread'); assert.equal(root.querySelector('#conversation-subtitle')?.textContent,second.title);
+  assert.equal(input.value,'Bozza del secondo thread'); assert.equal(root.querySelector('#history [aria-current] strong')?.textContent,second.title);
   assert.equal(new URLSearchParams(dom.window.location.hash.slice(1)).get('conversation'),'other');
   assert.equal(dom.window.document.activeElement?.getAttribute('data-conversation-id'),'other');
   click('[data-view="agents"]');buttonText('Apri missione').click();
@@ -1440,7 +1506,7 @@ test('journey mostra il progetto, il dossier del collega e la continuazione pers
   buttonText('Pubblica nota',root.querySelector('.project-discussion')!).click();await flush();assert.equal(api.posts[0]?.text,note.value);
   assert.match(api.snapshots.find(([m,path])=>m==='POST' && path.endsWith('/notes'))?.[2].clientId,/^[a-f0-9]{32}$/);
   buttonText('Continua nella mia chat').click();await flush();
-  assert.match(root.querySelector('#conversation-subtitle')!.textContent!,/Continua il lavoro del team/);
+  assert.match(root.querySelector('#history [aria-current] strong')!.textContent!,/Continua il lavoro del team/);
   assert.ok(root.querySelector('.branch-origin'));assert.ok(!api.calls.some(c=>c.path.endsWith('/messages')));
   click('#open-journey');await flush();click('[data-project-thread="c1"]');await flush();click('[data-project-run="r1"]');await flush();
   assert.ok(api.calls.some(c=>c.path==='/api/runs/r1/events?after=0'));
