@@ -5690,6 +5690,7 @@ body:has(.control-room-interface) { padding: 0; }
 }
 :root[data-theme] .control-room-shell .messages > .message { width: 100%; max-width: none; margin-inline: 0; }
 :root[data-theme] .control-room-shell .messages > .message.user {
+  --message-divider: color-mix(in srgb, var(--muted) 78%, var(--room-selection));
   width: fit-content;
   max-width: min(94%, 46rem);
   margin-inline-start: auto;
@@ -5699,7 +5700,7 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .messages > .message.service { border-style: dashed; }
 :root[data-theme] .control-room-shell .messages .message .message-body { overflow-wrap: anywhere; }
 .message-header {
-  border-block-end: 1px solid var(--room-divider);
+  border-block-end: 1px solid var(--message-divider, var(--room-divider));
   margin-block-end: 10px;
   padding-block-end: 8px;
 }
@@ -5708,7 +5709,7 @@ body:has(.control-room-interface) { padding: 0; }
   flex: 0 0 28px; width: 28px; height: 28px; min-height: 28px; padding: 0; place-items: center;
 }
 .message-footer {
-  border-block-start: 1px solid var(--room-divider);
+  border-block-start: 1px solid var(--message-divider, var(--room-divider));
   margin-block-start: 10px;
   padding-block-start: 4px;
 }

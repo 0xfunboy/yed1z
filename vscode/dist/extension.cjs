@@ -459,7 +459,7 @@ async function openControlRoom(endpoint, context) {
   }
 }
 
-// vscode/src/claude-subscription.ts
+// vscode/src/personal-cli.ts
 var vscode3 = __toESM(require("vscode"), 1);
 var import_node_child_process = require("node:child_process");
 var import_promises2 = require("node:fs/promises");
@@ -475,9 +475,9 @@ var claudeSubscriptionModels = [
   { id: "haiku", label: "Claude Haiku" }
 ];
 
-// vscode/src/claude-subscription.ts
+// vscode/src/personal-cli.ts
 var exec = (0, import_node_util.promisify)(import_node_child_process.execFile);
-var billingOverrides = [
+var claudeOverrides = [
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_AUTH_TOKEN",
   "ANTHROPIC_BASE_URL",
@@ -486,19 +486,22 @@ var billingOverrides = [
   "CLAUDE_CODE_USE_VERTEX",
   "CLAUDE_CODE_USE_FOUNDRY"
 ];
+var codexOverrides = ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"];
+var codexConfig = ["-c", 'forced_login_method="chatgpt"', "-c", 'model_provider="openai"'];
 var runInTerminal = `
 const { spawn } = require('node:child_process');
-const [executable, model, ...overrides] = process.argv.slice(1);
+const [executable, model, options] = process.argv.slice(1);
+const { overrides, args } = JSON.parse(options);
 const denied = new Set(overrides);
 const env = Object.fromEntries(Object.entries(process.env)
     .filter(([name]) => !denied.has(name.toUpperCase())));
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(executable, model ? ['--model', model] : [], { stdio: 'inherit', env });
-child.on('error', () => { console.error('Unable to start Claude Code.'); process.exitCode = 1; });
+const child = spawn(executable, [...args, ...(model ? ['--model', model] : [])], { stdio: 'inherit', env });
+child.on('error', () => { console.error('Unable to start the CLI.'); process.exitCode = 1; });
 child.on('exit', (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0); });
 `;
-async function findClaude() {
-  const executable = process.platform === "win32" ? "claude.exe" : "claude";
+async function findCli(cli, name) {
+  const executable = process.platform === "win32" ? `${cli}.exe` : cli;
   const directories = [...(process.env.PATH ?? "").split(import_node_path.default.delimiter), import_node_path.default.join((0, import_node_os.homedir)(), ".local", "bin")];
   for (const directory of new Set(directories.filter((entry) => import_node_path.default.isAbsolute(entry)))) {
     const candidate = import_node_path.default.join(directory, executable);
@@ -508,40 +511,53 @@ async function findClaude() {
     } catch {
     }
   }
-  throw new Error("Installa Claude Code sulla macchina collegata a VS Code e riprova.");
+  throw new Error(`Installa ${name} sulla macchina collegata a VS Code e riprova.`);
 }
-async function openClaudeSubscription(modelId) {
-  const model = claudeSubscriptionModels.find((item) => item.id === modelId);
-  if (modelId !== void 0 && !model) throw new Error("Modello Claude Code non valido.");
-  if (!vscode3.workspace.isTrusted) throw new Error("Rendi attendibile la cartella in VS Code per aprire Claude Code.");
+async function openPersonalCli(cli, modelId) {
+  const claude = cli === "claude";
+  const name = claude ? "Claude Code" : "Codex";
+  const model = claude ? claudeSubscriptionModels.find((item) => item.id === modelId)?.id : typeof modelId === "string" && /^[a-z0-9][a-z0-9._-]{0,119}$/u.test(modelId) ? modelId : void 0;
+  if (modelId !== void 0 && !model) throw new Error(`Modello ${name} non valido.`);
+  if (!vscode3.workspace.isTrusted) throw new Error(`Rendi attendibile la cartella in VS Code per aprire ${name}.`);
   const folders = (vscode3.workspace.workspaceFolders ?? []).filter((folder2) => ["file", "vscode-remote"].includes(folder2.uri.scheme));
   const active = vscode3.window.activeTextEditor?.document.uri;
   const activeFolder = active && vscode3.workspace.getWorkspaceFolder(active);
   const folder = folders.find((entry) => entry === activeFolder) ?? folders[0];
-  if (!folder) throw new Error("Apri la cartella del progetto in questa finestra di VS Code.");
-  const cwd = await (0, import_promises2.realpath)(folder.uri.fsPath);
+  if (!folder && vscode3.workspace.workspaceFolders?.length) throw new Error("Apri una cartella della macchina collegata a VS Code.");
+  const cwd = await (0, import_promises2.realpath)(folder?.uri.fsPath ?? (0, import_node_os.homedir)());
   if (!(await (0, import_promises2.stat)(cwd)).isDirectory()) throw new Error("La cartella di VS Code non \xE8 disponibile.");
-  const executable = await findClaude();
-  const launch = "Apri Claude Code";
-  if (await vscode3.window.showInformationMessage("Aprire Claude Code con il tuo abbonamento?", {
-    modal: true,
-    detail: [model?.label, (0, import_node_os.hostname)(), cwd].filter(Boolean).join(" \xB7 ")
-  }, launch) !== launch) return false;
+  const executable = await findCli(cli, name);
+  const overrides = claude ? claudeOverrides : codexOverrides;
+  const args = claude ? [] : codexConfig;
   const env3 = { ...process.env };
-  for (const key of Object.keys(env3)) if (billingOverrides.includes(key.toUpperCase())) delete env3[key];
+  for (const key of Object.keys(env3)) if (overrides.includes(key.toUpperCase())) delete env3[key];
   let subscription = false;
   try {
-    const { stdout } = await exec(executable, ["auth", "status", "--json"], { cwd, env: env3, timeout: 8e3, maxBuffer: 64 * 1024 });
-    const status = JSON.parse(stdout);
-    subscription = status.loggedIn === true && status.authMethod === "claude.ai" && status.apiProvider === "firstParty";
+    const { stdout, stderr } = await exec(
+      executable,
+      claude ? ["auth", "status", "--json"] : [...args, "login", "status"],
+      { cwd, env: { ...env3, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
+    );
+    if (claude) {
+      const status = JSON.parse(stdout);
+      subscription = status.loggedIn === true && status.authMethod === "claude.ai" && status.apiProvider === "firstParty";
+    } else {
+      subscription = [stdout.trim(), stderr.trim()].includes("Logged in using ChatGPT");
+    }
   } catch {
   }
-  if (!subscription) throw new Error("Accedi con il tuo abbonamento nel terminale di questa macchina usando claude auth login, poi riprova.");
+  if (!subscription) throw new Error(`Accedi con il tuo abbonamento su questa macchina usando ${claude ? "claude auth login" : "codex login"}, poi riprova.`);
+  const launch = `Apri ${name}`;
+  const billing = claude ? "Uso incluso: mantieni disattivato l\u2019utilizzo extra nel tuo account Claude." : "Uso incluso: apri solo con ricarica automatica disattivata e saldo crediti a pagamento a zero.";
+  if (await vscode3.window.showInformationMessage(`Aprire ${name} con la tua sessione personale?`, {
+    modal: true,
+    detail: [[model, (0, import_node_os.hostname)(), cwd].filter(Boolean).join(" \xB7 "), billing].join("\n\n")
+  }, launch) !== launch) return false;
   const terminal = vscode3.window.createTerminal({
-    name: "Claude Code \xB7 Abbonamento",
-    cwd: folder.uri,
+    name: `${name} \xB7 Abbonamento`,
+    cwd: folder?.uri ?? cwd,
     shellPath: process.execPath,
-    shellArgs: ["-e", runInTerminal, "--", executable, model?.id ?? "", ...billingOverrides],
+    shellArgs: ["-e", runInTerminal, "--", executable, model ?? "", JSON.stringify({ overrides, args })],
     strictEnv: true,
     isTransient: true,
     env: { ...env3, ELECTRON_RUN_AS_NODE: "1", TERM: "xterm-256color", COLORTERM: "truecolor" }
@@ -663,13 +679,13 @@ var CommandView = class {
       await this.postHost();
       return;
     }
-    if (message.type === "openClaudeSubscription" && typeof message.id === "string" && message.id.length <= 120) {
+    if ((message.type === "openClaudeSubscription" || message.type === "openCodexSubscription") && typeof message.id === "string" && message.id.length <= 120) {
       try {
-        const opened = await openClaudeSubscription(message.model);
+        const opened = await openPersonalCli(message.type === "openCodexSubscription" ? "codex" : "claude", message.model);
         await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data: opened });
       } catch (error) {
         await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: {
-          error: error instanceof Error ? error.message : "Apertura di Claude Code non riuscita."
+          error: error instanceof Error ? error.message : "Apertura del terminale non riuscita."
         } });
       }
       return;
