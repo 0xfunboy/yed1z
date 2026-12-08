@@ -5,6 +5,7 @@ import { constants } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { claudeSubscriptionModels } from '../../src/shared/team-models.ts';
 
 const exec = promisify(execFile);
 const billingOverrides = [
@@ -15,12 +16,12 @@ const billingOverrides = [
 // Filter it again in the PTY, then give Claude Code the terminal directly.
 const runInTerminal = `
 const { spawn } = require('node:child_process');
-const [executable, ...overrides] = process.argv.slice(1);
+const [executable, model, ...overrides] = process.argv.slice(1);
 const denied = new Set(overrides);
 const env = Object.fromEntries(Object.entries(process.env)
     .filter(([name]) => !denied.has(name.toUpperCase())));
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(executable, [], { stdio: 'inherit', env });
+const child = spawn(executable, model ? ['--model', model] : [], { stdio: 'inherit', env });
 child.on('error', () => { console.error('Unable to start Claude Code.'); process.exitCode = 1; });
 child.on('exit', (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0); });
 `;
@@ -38,7 +39,9 @@ async function findClaude(): Promise<string> {
   throw new Error('Installa Claude Code sulla macchina collegata a VS Code e riprova.');
 }
 
-export async function openClaudeSubscription(): Promise<boolean> {
+export async function openClaudeSubscription(modelId?: unknown): Promise<boolean> {
+  const model = claudeSubscriptionModels.find(item => item.id === modelId);
+  if (modelId !== undefined && !model) throw new Error('Modello Claude Code non valido.');
   if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile la cartella in VS Code per aprire Claude Code.');
   const folders = (vscode.workspace.workspaceFolders ?? []).filter(folder => ['file', 'vscode-remote'].includes(folder.uri.scheme));
   const active = vscode.window.activeTextEditor?.document.uri;
@@ -50,7 +53,7 @@ export async function openClaudeSubscription(): Promise<boolean> {
   const executable = await findClaude();
   const launch = 'Apri Claude Code';
   if (await vscode.window.showInformationMessage('Aprire Claude Code con il tuo abbonamento?', {
-    modal: true, detail: hostname() + ' · ' + cwd,
+    modal: true, detail: [model?.label, hostname(), cwd].filter(Boolean).join(' · '),
   }, launch) !== launch) return false;
 
   const env = { ...process.env };
@@ -65,7 +68,7 @@ export async function openClaudeSubscription(): Promise<boolean> {
 
   const terminal = vscode.window.createTerminal({
     name: 'Claude Code · Abbonamento', cwd: folder.uri,
-    shellPath: process.execPath, shellArgs: ['-e', runInTerminal, '--', executable, ...billingOverrides],
+    shellPath: process.execPath, shellArgs: ['-e', runInTerminal, '--', executable, model?.id ?? '', ...billingOverrides],
     strictEnv: true, isTransient: true,
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', TERM: 'xterm-256color', COLORTERM: 'truecolor' },
   });

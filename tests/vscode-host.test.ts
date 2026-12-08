@@ -138,15 +138,17 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
       return { show: () => { shown++; } };
     },
   });
-  const open = (id: string) => h.send({ type: 'openClaudeSubscription', id, command: '/bin/false', path: '/etc' });
+  const open = (id: string, model = 'sonnet') => h.send({ type: 'openClaudeSubscription', id, model, command: '/bin/false', path: '/etc' });
   assert.equal((await open('claude-personal')).data, true);
   assert.equal(shown, 1);
   assert.equal(terminals[0]?.shellPath, process.execPath);
   assert.equal(terminals[0]?.shellArgs[3], command);
+  assert.equal(terminals[0]?.shellArgs[4], 'sonnet');
   assert.equal(terminals[0]?.cwd, folder.uri);
   assert.equal(terminals[0]?.strictEnv, true);
   assert.equal(terminals[0]?.env.ANTHROPIC_API_KEY, undefined);
   assert.doesNotMatch(JSON.stringify(h.posts), /private@example|billing-override/);
+  assert.equal((await open('claude-invalid-model', 'sonnet; untrusted')).ok, false);
   process.env.YED1Z_TEST_CLAUDE_AUTH = 'api_key';
   assert.equal((await open('claude-api')).ok, false);
   accept = false;

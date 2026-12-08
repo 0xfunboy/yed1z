@@ -77,7 +77,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(message.type==='host-context'){await this.postHost();return;}
     if (message.type === 'openClaudeSubscription' && typeof message.id === 'string' && message.id.length <= 120) {
       try {
-        const opened = await openClaudeSubscription();
+        const opened = await openClaudeSubscription(message.model);
         await this.post({ type: 'api.result', id: message.id, ok: true, status: 200, data: opened });
       } catch (error) {
         await this.post({ type: 'api.result', id: message.id, ok: false, status: 400, data: {

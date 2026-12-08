@@ -11,7 +11,7 @@ import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { classifyRequest, requestsWorkspaceChange } from '../src/intent.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
-import { conversationIntentRouting, projectConversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
+import { claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, teamProvider, type ClaudeSubscriptionModel, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { DraftSync } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
 import type { ContextCheckpoint, ContextManifest, HistoryPage } from '../src/contracts.ts';
@@ -3902,8 +3902,36 @@ export class ControlRoom {
     return header;
   }
 
+  private subscriptionModelRow(label: string, detail: string, activate: () => void): HTMLButtonElement {
+    const option = this.el('button', 'model-option');
+    option.type = 'button';
+    const text = this.el('span', 'model-choice-text');
+    text.append(this.el('strong', 'model-choice-name', label), this.el('small', 'model-choice-detail', detail));
+    option.append(text, this.icon('terminal'));
+    option.addEventListener('click', activate);
+    return option;
+  }
+
+  private codexUsageDialog(model: ModelRoute): void {
+    const { body } = this.modal(model.label, this.english
+      ? 'This model is in the Codex catalogue. YED1Z pauses dispatch until the provider can guarantee no paid credits.'
+      : 'Il modello è nel catalogo Codex. L’invio da YED1Z resta in pausa finché il provider non può garantire il blocco dei crediti a pagamento.');
+    const docs = this.el('a', 'text-button', this.english ? 'Codex credit controls' : 'Gestione crediti Codex');
+    docs.href = 'https://help.openai.com/en/articles/12642688-using-credits-for-flexible-usage-in-chatgpt-personal-plans';
+    docs.target = '_blank'; docs.rel = 'noopener noreferrer';
+    if (/^[a-z0-9][a-z0-9._-]*$/u.test(model.model)) {
+      const manual = this.el('p', '', this.english
+        ? 'To work in the official CLI, check that automatic reload is off and the paid credit balance is zero. Then, from the project folder, run '
+        : 'Per usare la CLI ufficiale, controlla che la ricarica automatica sia spenta e il saldo dei crediti a pagamento sia zero. Poi, dalla cartella del progetto, esegui ');
+      manual.append(this.el('code', '', `codex --model ${model.model}`), '.');
+      body.append(manual);
+    }
+    body.append(docs);
+  }
+
   private renderCatalog(page: HTMLElement, openGroups: Set<string | undefined>): void {
     const data = this.data!, guest = data.user.id === 'guest';
+    const claudeSubscriptionSection: ModelSection = { id: 'claude:subscription', title: 'Claude Code', order: 0 };
     const providers = new Map(data.providers.map(p => [p.id, p]));
     const directory = modelDirectory(data, this.english);
     const sourceOf = (m: ModelRoute) => catalogSource(providers.get(m.providerId), data.nodes);
@@ -3916,6 +3944,7 @@ export class ControlRoom {
     search.id = 'catalog-search'; search.setAttribute('aria-label', this.t('Cerca nel catalogo modelli'));
     search.addEventListener('input', () => { this.catalogQuery = search.value; this.renderPage(); });
     const families = directory.group(routes, route => route).map(group => group.section);
+    if (!guest && data.includedUsageOnly) families.unshift(claudeSubscriptionSection);
     const matchingTitles = families.filter(section => section.title === this.catalogFamily);
     const familyId = matchingTitles.length === 1 ? matchingTitles[0]!.id : this.catalogFamily;
     const options = families.map(section => ({
@@ -3945,24 +3974,33 @@ export class ControlRoom {
     });
     const groups = directory.group(filtered.sort((a,b) => a.label.localeCompare(b.label)), route => route);
     const identities = new Set(filtered.map(model => providerModelIdentity(model,providers.get(model.providerId)!,data.resourceGroups)));
-    const summary = this.el('div','catalog-summary', identities.size === 1 ? this.t('1 modello') : this.t`${identities.size} modelli`);
+    const subscriptionModels = !guest && data.includedUsageOnly && (!familyId || familyId === claudeSubscriptionSection.id)
+      ? claudeSubscriptionModels.filter(model => words.every(word => ('claude code ' + model.label).toLowerCase().includes(word))) : [];
+    const visibleCount = identities.size + subscriptionModels.length;
+    const summary = this.el('div','catalog-summary', visibleCount === 1 ? this.t('1 modello') : this.t`${visibleCount} modelli`);
     summary.setAttribute('role','status'); page.append(summary);
-    if (!guest && !words.length && !this.catalogFamily && !routes.some(route => this.provider(route.providerId)?.kind === 'anthropic' || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
+    if (subscriptionModels.length) {
+      const section = this.el('details', 'catalog-group');
+      section.dataset.modelSection = claudeSubscriptionSection.id;
+      section.open = expandMatches || openGroups.has(claudeSubscriptionSection.id);
+      section.append(this.modelSectionHeading(claudeSubscriptionSection, true));
+      for (const model of subscriptionModels) section.append(this.subscriptionModelRow(model.label,
+        this.english ? 'Personal subscription · opens Claude Code' : 'Abbonamento personale · apre Claude Code',
+        () => this.claudeSubscriptionDialog(model.id)));
+      page.append(section);
+    }
+    if (!guest && !data.includedUsageOnly && !words.length && !this.catalogFamily && !routes.some(route => this.provider(route.providerId)?.kind === 'anthropic' || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
       const empty = this.el('details','catalog-group catalog-empty-source'); empty.dataset.modelSection = 'claude';
       empty.open = openGroups.has('claude');
       empty.append(this.modelSectionHeading({id:'claude',title:'Claude',order:0},true));
-      const line = this.el('div','catalog-coverage', data.includedUsageOnly
-        ? (this.english ? 'Claude Code is available in your personal terminal.' : 'Claude Code è disponibile nel tuo terminale personale.')
-        : (this.english ? 'No Claude models in your team catalogue.' : 'Nessun modello Claude nel tuo catalogo del team.'));
+      const line = this.el('div','catalog-coverage', this.english ? 'No Claude models in your team catalogue.' : 'Nessun modello Claude nel tuo catalogo del team.');
       const preset = data.cliAndLocalOnly ? 'claude-cli' : 'anthropic';
       const connection = data.providers.find(provider => provider.kind === preset && provider.enabled);
-      if (this.canWrite && data.includedUsageOnly)
-        line.append(this.button(this.english ? 'Use Claude subscription' : 'Usa abbonamento Claude', () => this.claudeSubscriptionDialog(), {className:'button small',icon:'terminal'}));
-      else if (this.canWrite && (this.operator || connection))
+      if (this.canWrite && (this.operator || connection))
         line.append(this.button(this.english ? 'Connect Claude' : 'Collega Claude', () => this.connectionDialog(connection, preset), {className:'button small',icon:'plug'}));
       empty.append(line); page.append(empty);
     }
-    if (!filtered.length) {
+    if (!visibleCount) {
       page.append(this.info(routes.length ? this.t('Nessuna corrispondenza. Cambia ricerca o fonte.') : this.t('Collega un account e aggiorna il suo catalogo per vedere i modelli.')));
       if (routes.length) page.append(this.button(this.t('Azzera filtri'), () => { this.catalogQuery=''; this.catalogFamily=''; this.renderPage(); }));
     }
@@ -3973,6 +4011,8 @@ export class ControlRoom {
       const origins = new Set(models.map(model => inferenceOrigin(providers.get(model.providerId))));
       if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value!));
       section.append(head);
+      if (data.includedUsageOnly && models.every(model => providers.get(model.providerId)?.kind === 'codex'))
+        section.append(this.el('p','catalog-coverage',this.english ? 'Catalogue available · dispatch paused to block paid usage.' : 'Catalogo disponibile · invio in pausa per bloccare il consumo a pagamento.'));
       const modelsById = new Map<string, ModelRoute[]>();
       for (const model of models) {
         const key = providerModelIdentity(model,providers.get(model.providerId)!,data.resourceGroups);
@@ -5063,7 +5103,35 @@ export class ControlRoom {
           group.append(option);
         }
       }
-      if (!choices.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
+      let subscriptionCount = 0;
+      if (this.data.includedUsageOnly && !task && !providerFilter && this.canWrite && (!originFilter || originFilter === 'cloud')) {
+        const claude = claudeSubscriptionModels.filter(model => words.every(word => ('claude code ' + model.label).toLowerCase().includes(word)));
+        const codex = [...new Map(source.filter(model => this.provider(model.providerId)?.kind === 'codex' &&
+            model.enabled && !model.archived && model.discoveryStatus === 'present' &&
+            words.every(word => ('codex ' + model.label + ' ' + model.model).toLowerCase().includes(word)))
+          .map(model => [model.model, model])).values()];
+        subscriptionCount = claude.length + codex.length;
+        if (claude.length) {
+          const section = this.el('section', 'model-choice-group'); section.dataset.modelSection = 'claude:subscription';
+          section.append(this.modelSectionHeading({ id: 'claude:subscription', title: 'Claude Code', order: 0 }));
+          for (const model of claude) section.append(this.subscriptionModelRow(model.label,
+            this.english ? 'Personal subscription · open in terminal' : 'Abbonamento personale · apri nel terminale',
+            () => { dialog.close(); this.claudeSubscriptionDialog(model.id); }));
+          list.append(section);
+        }
+        if (codex.length) {
+          const section = this.el('section', 'model-choice-group'); section.dataset.modelSection = 'codex:paused';
+          section.append(this.modelSectionHeading({ id: 'codex:paused', title: 'Codex', order: 0 }));
+          for (const model of codex) section.append(this.subscriptionModelRow(model.label,
+            this.english ? 'Dispatch paused · paid usage blocked' : 'Invio in pausa · consumo bloccato',
+            () => { dialog.close(); this.codexUsageDialog(model); }));
+          list.append(section);
+        }
+        if (subscriptionCount) summary.textContent = this.english
+          ? `${choices.length} chat models · ${subscriptionCount} personal models`
+          : `${choices.length} modelli per la chat · ${subscriptionCount} modelli personali`;
+      }
+      if (!choices.length && !subscriptionCount) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
       if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {
         const hint = this.el('p','fine-print',this.nativeWorkspaceReason());
         if (this.canConfigureTeam() && !this.editorWorkspaceEnabled) hint.append(' ', this.button(this.t('Configura workspace'), () => { dialog.close(); this.projectDialog(this.project, 'execution'); }, {className:'text-button'}));
@@ -5099,9 +5167,10 @@ export class ControlRoom {
     render();search.focus();
   }
 
-  private claudeSubscriptionDialog(): void {
+  private claudeSubscriptionDialog(model?: ClaudeSubscriptionModel): void {
     const english = this.english;
-    const { dialog, body } = this.modal(english ? 'Claude subscription' : 'Abbonamento Claude');
+    const modelName = claudeSubscriptionModels.find(item => item.id === model)?.label;
+    const { dialog, body } = this.modal(english ? 'Claude subscription' : 'Abbonamento Claude', modelName);
     const actions = this.el('div', 'dialog-actions');
     const error = this.el('p', 'form-error'); error.hidden = true;
     const open = this.api.openClaudeSubscription;
@@ -5117,7 +5186,7 @@ export class ControlRoom {
         ? 'Claude Code opens in the integrated terminal, in the current VS Code folder. Use your own Claude subscription.'
         : 'Claude Code si apre nel terminale integrato, nella cartella corrente di VS Code. Usa il tuo abbonamento personale.'));
       const start = this.button(english ? 'Open in terminal' : 'Apri nel terminale', () => this.formAction(start, error, async () => {
-        if (await open()) dialog.close();
+        if (await open(model)) dialog.close();
       }), { className: 'button primary', icon: 'terminal' });
       actions.append(start);
     } else {
@@ -5127,7 +5196,7 @@ export class ControlRoom {
         : 'Apri la cartella del progetto in VS Code, usando Remote SSH se serve. Dal menu della conversazione YED1Z scegli «Usa abbonamento Claude».'));
       if (workspace?.directory) body.append(this.el('p', 'fine-print', [workspace.target?.label, workspace.directory].filter(Boolean).join(' · ')));
       const terminal = this.el('p', '', english ? 'From your SSH terminal, enter the project folder and run ' : 'Dal tuo terminale SSH, entra nella cartella del progetto ed esegui ');
-      terminal.append(this.el('code', '', 'claude'), '.');
+      terminal.append(this.el('code', '', model ? `claude --model ${model}` : 'claude'), '.');
       body.append(terminal);
     }
     body.append(error, actions);

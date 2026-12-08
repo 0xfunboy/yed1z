@@ -7,6 +7,12 @@ export interface TeamModelProfile {
     tier: TeamTier;
     effort: 'low' | 'medium' | 'high';
 }
+export const claudeSubscriptionModels = [
+    { id: 'opus', label: 'Claude Opus' },
+    { id: 'sonnet', label: 'Claude Sonnet' },
+    { id: 'haiku', label: 'Claude Haiku' }
+] as const;
+export type ClaudeSubscriptionModel = typeof claudeSubscriptionModels[number]['id'];
 
 const slots: Record<TeamProvider, Record<TeamTier, string[]>> = {
     codex: {

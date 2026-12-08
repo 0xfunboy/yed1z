@@ -118,6 +118,8 @@ Su `01-EVO-X3` apri il terminale SSH e controlla `claude --version`. Per usare i
 
 Nel pannello YED1Z di VS Code, apri **⋯ → Usa abbonamento Claude → Apri nel terminale**. La stessa azione è disponibile in **Collega un account → Claude Code CLI**. Conferma la macchina e la cartella mostrate da VS Code. In Remote SSH, Claude Code usa l’accesso personale configurato su quell’host. Il terminale gestisce la sessione, mentre la coda delle missioni YED1Z usa le proprie rotte. Dal Web trovi le istruzioni per arrivare al terminale sul server del progetto.
 
+Nel selettore modelli della chat e nel catalogo trovi anche **Claude Opus, Sonnet e Haiku**. Scegli un modello per aprire il terminale con l’alias corrispondente. Il gruppo **Codex** mostra i modelli osservati, lo stato della sospensione e il comando CLI per l’uso diretto dopo il controllo dei crediti del tuo account.
+
 Per restare nella quota Pro, disattiva **Utilizzo extra** nelle impostazioni Anthropic. Il coordinator esclude Claude Console dalle connessioni, dai modelli e dalle missioni. [Impostazioni utilizzo](https://claude.ai/settings/usage) · [Condizioni di integrazione](https://code.claude.com/docs/en/legal-and-compliance)
 
 <a id="account"></a>

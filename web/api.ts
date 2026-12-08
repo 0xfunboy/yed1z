@@ -3,6 +3,7 @@ import type { ControlRoomLink, IdeSurface, IdeSurfaceAvailability, RunEvent } fr
 import type { EditorFolderHandoff, WorkspaceEditorProposal } from '../src/workbench-types.ts';
 import { translator, type Language } from './language.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
+import type { ClaudeSubscriptionModel } from '../src/shared/team-models.ts';
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -29,7 +30,7 @@ export interface ClientApi {
   /** Native UI surfaces belong to the current editor, independently of the selected project. */
   ideSurfaces?(): Promise<IdeSurfaceAvailability[]>;
   openIdeSurface?(surface: IdeSurface): Promise<void>;
-  openClaudeSubscription?(): Promise<boolean>;
+  openClaudeSubscription?(model?: ClaudeSubscriptionModel): Promise<boolean>;
   openControlRoom?(context: ControlRoomLink): Promise<void>;
   editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
@@ -215,7 +216,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     openExtensions: () => host.postMessage({ type: 'openExtensions' }),
     ideSurfaces: () => hostRequest<IdeSurfaceAvailability[]>({ type: 'ideSurfaces' }),
     openIdeSurface: surface => hostRequest<void>({ type: 'openIdeSurface', surface }),
-    openClaudeSubscription: () => hostRequest<boolean>({ type: 'openClaudeSubscription' }),
+    openClaudeSubscription: model => hostRequest<boolean>({ type: 'openClaudeSubscription', model }),
     openControlRoom: context => hostRequest<void>({ type: 'openControlRoom', context }),
     editorFolder: (interactive = true) => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder', interactive }),
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
