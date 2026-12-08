@@ -1790,12 +1790,6 @@ summary:focus-visible {
   font-weight: 600;
   margin: 8px 0 12px;
 }
-.login-dialog .login-note {
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--muted);
-  margin-bottom: 23px;
-}
 .model-search {
   padding: 15px 20px;
   border-bottom: 1px solid var(--line);
@@ -4638,7 +4632,6 @@ textarea,
 .preview-location a { color:var(--cyan); }
 
 .login-guide { width: min(940px, 96vw); }
-.login-guide-link { margin-block: 8px; }
 
 /* Compact navigation and team panels are modal while they cover the workspace. */
 #close-navigation, .team-backdrop { display: none; }

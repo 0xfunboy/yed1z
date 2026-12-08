@@ -340,6 +340,9 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] :is(.dialog-actions, .model-choice-footer) > .button {
   min-height: 32px; margin: 0; padding-block: 5px; line-height: 1.35;
 }
+:root[data-theme] .share-note-actions { justify-content: space-between; gap: 8px 12px; margin-block-start: 12px; }
+:root[data-theme] .share-note-actions > .button { min-height: 36px; margin-inline-start: auto; padding: 7px 14px; }
+.share-note-actions > .fine-print { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .model-choice-footer:empty { display: none; }
 
 @media (max-width: 720px) {

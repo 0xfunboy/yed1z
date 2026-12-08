@@ -50,7 +50,8 @@ async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', 
   t.after(async () => { client.dispose(); dom.window.close(); await app.close(); await rm(directory, { recursive: true, force: true }); });
   const button = (text: string, parent: ParentNode = root) => { const result = Array.from(parent.querySelectorAll('button')).find(element => element.textContent?.trim() === text) as HTMLButtonElement | undefined; assert.ok(result, text); return result; };
   const submit = (form: HTMLFormElement) => form.dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
-  if (!root.querySelector('dialog')) root.querySelector<HTMLButtonElement>('#guest-login-btn')!.click();
+  assert.ok(root.querySelector('.login-dialog[open]'));
+  assert.equal(root.querySelector<HTMLElement>('.control-room-interface')!.inert, true);
   const login = root.querySelector<HTMLInputElement>('dialog input[type="password"]')!; assert.ok(login); login.value = identity.token; submit(root.querySelector('dialog form')!); await eventually(() => !root.querySelector('dialog'), 'Login UI failed'); await client.ready;
   return { app, root, dom, client, button, submit, identity, requests, origin };
 }

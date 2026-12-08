@@ -302,7 +302,7 @@ test('quarantined HTTP account can request one explicit repair probe despite cle
 test('a guest background refresh preserves an unfinished login and keyboard focus', async t => {
   const api=new FixtureApi();api.state.user={...api.state.user,id:'guest',role:'viewer',name:'Guest'};
   api.state.projects=[];api.state.conversations=[];api.state.accounts=[];api.state.models=[];api.state.memories=[];api.state.artifacts=[];
-  const {root,click,app,dom}=await setup(t,api);click('#guest-login-btn');
+  const {root,app,dom}=await setup(t,api);
   const input=root.querySelector<HTMLInputElement>('.login-dialog input[type=password]')!;
   input.value='fixture-key-being-entered';input.focus();
   await app.refresh();

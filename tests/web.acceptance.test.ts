@@ -737,19 +737,16 @@ test('il webview di VS Code ritrova la lingua quando il pannello viene ricreato'
   second.dispose?.(); dom.window.close();
 });
 
-test('gli ospiti usano le preferenze esistenti del cockpit senza modificare il coordinator', async t => {
+test('il login usa le preferenze esistenti senza modificare il coordinator', async t => {
   const api = new FixtureApi(); api.state.user.id = 'guest'; api.state.user.role = 'viewer';
-  const { dom, root, click, flush } = await setup(t, api, win => {
+  const { dom, root } = await setup(t, api, win => {
     win.localStorage.setItem('theme', 'light'); win.localStorage.setItem('crt', 'false');
   });
   assert.equal(dom.window.document.documentElement.dataset.theme, 'light');
   assert.equal(root.dataset.motion, 'off');
-  click('#appearance-settings');
-  const dialog = root.querySelector<HTMLDialogElement>('.appearance-dialog')!;
-  dialog.querySelector<HTMLSelectElement>('#appearance-theme')!.value = 'dark';
-  dialog.querySelector('form')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
-  await flush();
-  assert.equal(dom.window.localStorage.getItem('theme'), 'dark');
+  assert.ok(root.querySelector('.login-dialog[open]'));
+  assert.equal(root.querySelector<HTMLElement>('.control-room-interface')!.hidden, true);
+  assert.equal(dom.window.localStorage.getItem('theme'), 'light');
   assert.equal(api.calls.some(call => call.path === '/api/me/appearance'), false);
 });
 
@@ -788,12 +785,17 @@ test('il wizard nasconde configurazione superflua e conserva l’identità del t
   assert.equal(api.calls.some(call => call.path === '/api/providers' || call.path === '/api/accounts'), false);
 });
 
-test('la modalità ospite apre la dashboard e dopo il login appare la Home', async t => {
+test('la Control Room apre direttamente il login e dopo l’accesso appare la Home', async t => {
   const api = new FixtureApi(); api.state.user = { ...api.state.user, id: 'guest', role: 'viewer' }; api.state.projects = []; api.state.conversations = []; api.state.models = []; api.state.providers = []; api.state.accounts = [];
   const { root, app } = await setup(t, api, undefined, '');
-  assert.equal((root.querySelector('#control-view') as HTMLElement).hidden, true); assert.equal((root.querySelector('#page-view') as HTMLElement).hidden, false);
-  assert.match(root.querySelector('#page-title')!.textContent!, /Dashboard cluster/); assert.equal(root.querySelectorAll('.node-card').length, 3);
+  const shell = root.querySelector<HTMLElement>('.control-room-interface')!;
+  const login = root.querySelector<HTMLDialogElement>('.login-dialog[open]')!;
+  assert.ok(login.querySelector('input[type="password"]'));
+  assert.equal(shell.hidden, true); assert.equal(shell.inert, true);
+  assert.equal(root.querySelectorAll('.node-card').length, 0);
+  assert.equal(api.listener, undefined);
   api.state = fixture(); await app.refresh();
+  assert.equal(root.querySelector('.login-dialog'), null); assert.equal(shell.hidden, false);
   assert.equal(root.querySelector<HTMLElement>('#native-start')!.hidden, false); assert.ok(root.querySelector('#home-settings'));
   assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'auto');
 });
@@ -900,12 +902,13 @@ test('un aggiornamento parziale o offline mantiene la lettura GPU senza inventar
   assert.match(root.querySelector('#fleet-ribbon')!.textContent!, /0% GPU/);
 });
 
-test('un ospite può annullare il login e riprendere il monitor live, una sessione privata scaduta richiede accesso', async t => {
+test('Escape mantiene l’accesso aperto per ospiti e sessioni scadute', async t => {
   const api = new FixtureApi(); api.state.user = { ...api.state.user, id: 'guest', role: 'viewer' };
-  const { root, click, dom, flush } = await setup(t, api, undefined, '');
-  click('#guest-login-btn'); assert.ok(root.querySelector('dialog')); assert.equal(api.listener, undefined);
-  root.querySelector('dialog')!.dispatchEvent(new dom.window.Event('cancel', { cancelable: true })); await flush();
-  assert.equal(root.querySelector('dialog'), null); assert.equal(root.querySelector<HTMLElement>('#page-view')!.hidden, false); assert.ok(api.listener);
+  const { root, dom, flush } = await setup(t, api, undefined, '');
+  const login = root.querySelector<HTMLDialogElement>('.login-dialog[open]')!;
+  assert.equal(login.dispatchEvent(new dom.window.Event('cancel', { cancelable: true })), false); await flush();
+  assert.equal(login.open, true); assert.equal(root.querySelector<HTMLElement>('.control-room-interface')!.hidden, true);
+  assert.equal(api.listener, undefined);
   assert.equal(api.calls.some(call => call.path === '/api/login'), false);
 
   const privateApi = new FixtureApi(); const privateUi = await setup(t, privateApi);
@@ -1255,16 +1258,17 @@ test('catalogo con modelli omonimi distingue account e ruoli, e usa la rotta sce
   assert.equal(root.querySelector('#agent-pick-reviewer option[value="native-hydrogen"]'),null);
 });
 
-test('catalogo ospite mostra i modelli del monitor senza richiedere liste account private', async t => {
+test('un collegamento diretto al catalogo richiede l’accesso prima di mostrare i modelli', async t => {
   const api = new FixtureApi();
   api.state.user.id='guest'; api.state.user.role='viewer'; api.state.accounts=[]; api.state.projects=[];
   api.state.models=[{...api.state.models[0]!,accountId:'public'}];
-  const {root} = await setup(t,api,win=>{win.location.hash='view=models';});
-  const group = root.querySelector('[data-catalog-route="qwen"]')!.closest('[data-model-section]')!;
-  assert.equal(group.querySelector('.catalog-heading h2')?.textContent,'Dual Strix');
-  assert.equal(group.querySelector('.catalog-name strong')?.textContent,'Qwen');
-  assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Usa in chat|Aggiorna catalogo/);
-  assert.equal(root.querySelector('dialog'),null);
+  const {root,app} = await setup(t,api,undefined,'#view=models');
+  assert.ok(root.querySelector('.login-dialog[open]'));
+  assert.equal(root.querySelector('[data-catalog-route="qwen"]'), null);
+  assert.equal(root.querySelector<HTMLElement>('.control-room-interface')!.inert, true);
+  api.state = fixture(); await app.refresh();
+  assert.ok(root.querySelector('[data-catalog-route="qwen"]'));
+  assert.equal(root.querySelector('.login-dialog'), null);
 });
 
 test('conversation list exposes whole titles, persistent keyboard focus, and per-thread actions without switching selection', async t => {
@@ -1627,6 +1631,8 @@ test('la pubblicazione di un messaggio personale richiede revisione e conferma e
   const api=new ProjectTeamFixture(),{root,click,buttonText,flush,dom}=await setup(t,api);
   click('.message-share');const dialog=root.querySelector('dialog[open]')!,field=dialog.querySelector('textarea')!;
   assert.equal(field.value,'Questo è il contesto da mantenere.');assert.equal(api.posts.length,0);
+  assert.equal(dialog.querySelector('.share-note-actions > small')?.textContent, `${field.value.length} / 8000`);
+  assert.equal(buttonText('Pubblica nota',dialog).parentElement, dialog.querySelector('.share-note-actions'));
   field.value='Solo questo passaggio.';field.dispatchEvent(new dom.window.Event('input'));buttonText('Pubblica nota',dialog).click();await flush();
   assert.deepEqual(api.posts.map(p=>p.text),['Solo questo passaggio.']);
   assert.match(root.querySelector('.project-discussion')!.textContent!,/Solo questo passaggio/);

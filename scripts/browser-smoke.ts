@@ -194,8 +194,26 @@ try {
     const page = await context.newPage(); observe(page, 'primary');
     const controlUrl = `${origin}/control#project=${project.id}&conversation=${conversation.id}&view=control`;
     await page.goto(controlUrl, { waitUntil: 'domcontentloaded' });
-    await page.locator('#guest-login-btn').click();
-    await page.getByPlaceholder('Chiave personale del gateway').fill(token);
+    const login = page.locator('.login-dialog');
+    const keyField = page.getByPlaceholder('Chiave personale del gateway');
+    await keyField.waitFor({ state: 'visible' });
+    await check('control-room-opens-directly-on-key-login', async () => {
+        const viewport = page.viewportSize()!;
+        try {
+            for (const width of [320, 1366]) {
+                await page.setViewportSize({ width, height: 900 });
+                assert.equal(await login.isVisible(), true, `login opens at ${width}px`);
+                assert.equal(await page.locator('.control-room-interface').isVisible(), false, `workbench hidden at ${width}px`);
+                assert.equal(await page.locator('.node-card').count(), 0);
+                assert.equal(await keyField.evaluate((field: HTMLElement) => field === document.activeElement), true, `key field focused at ${width}px`);
+                await page.keyboard.press('Escape');
+                assert.equal(await login.isVisible(), true, `Escape keeps login open at ${width}px`);
+                await layout(page, `control-login-${width}`);
+            }
+        } finally { await page.setViewportSize(viewport); }
+        return { widths: [320, 1366], keyFocused: true, dashboardVisible: false, escapeLeavesLoginOpen: true };
+    });
+    await keyField.fill(token);
     await page.locator('.login-dialog').getByRole('button', { name: 'Accedi', exact: true }).click();
     await page.waitForFunction(() => !document.querySelector('.login-dialog'));
     await page.locator('#message-input').waitFor({ state: 'visible' });
@@ -210,6 +228,35 @@ try {
         const other = application!.bootstrap(colleague.user);
         assert.equal(other.conversations.some(item => item.id === conversation.id), false);
         return { role: 'operator', otherOperatorCannotReadConversation: true, viewerFixturePresent: !!viewer.user.id };
+    });
+    await check('share-note-action-padding-and-counter', async () => {
+        const viewport = page.viewportSize()!;
+        const dialog = page.locator('dialog').filter({ has: page.locator('.share-note-actions') });
+        const sizes: unknown[] = [];
+        try {
+            for (const width of [320, 480, 1366]) {
+                await page.setViewportSize({ width, height: 900 });
+                await page.locator('.message.assistant button.message-share').first().click();
+                await dialog.locator('textarea').fill('x'.repeat(2080));
+                const footer = dialog.locator('.share-note-actions');
+                assert.equal(await footer.locator('small').innerText(), '2080 / 8000');
+                const measurements = await footer.evaluate((row: HTMLElement) => {
+                    const count = row.querySelector('small')!, button = row.querySelector('button')!;
+                    const rowBox = row.getBoundingClientRect(), countBox = count.getBoundingClientRect(), buttonBox = button.getBoundingClientRect();
+                    const style = getComputedStyle(button);
+                    return { gap: buttonBox.left - countBox.right, bottom: buttonBox.bottom - countBox.bottom, end: rowBox.right - buttonBox.right,
+                        leftPadding: parseFloat(style.paddingLeft), topPadding: parseFloat(style.paddingTop), height: buttonBox.height };
+                });
+                assert.ok(measurements.gap >= 12 && measurements.end <= 1, JSON.stringify(measurements));
+                assert.ok(measurements.leftPadding >= 12 && measurements.topPadding >= 5 && measurements.height >= 36, JSON.stringify(measurements));
+                assert.ok(measurements.bottom >= 0 && measurements.bottom < measurements.height);
+                await layout(page, `share-note-${width}`);
+                sizes.push({ width, ...measurements });
+                await page.keyboard.press('Escape');
+                await dialog.waitFor({ state: 'detached' });
+            }
+        } finally { if (await dialog.isVisible()) await page.keyboard.press('Escape'); await page.setViewportSize(viewport); }
+        return { sizes, publishedNotes: 0 };
     });
     await check('sidebar-account-stays-below-long-repository-list', async () => {
         const sidebarPage = await context.newPage();

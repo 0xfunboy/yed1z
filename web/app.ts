@@ -906,7 +906,8 @@ export class ControlRoom {
       try {
         const data = await this.api.request<Bootstrap>('GET', this.bootstrapPath);
         if (this.disposed || epoch !== this.identityEpoch) return;
-        const previousUser = this.data?.user.id; const wasGuest = previousUser === 'guest';
+        if (data.user.id === 'guest') { this.requireLogin(); return; }
+        const previousUser = this.data?.user.id;
         const previousThreads = previousUser === data.user.id ? this.data?.conversations ?? [] : [];
         const incomingIds = new Set(data.chatArchive?.ids ?? data.conversations.map(c => c.id));
         const removed = previousThreads.filter(c => !incomingIds.has(c.id));
@@ -953,8 +954,7 @@ export class ControlRoom {
         }
         if (previousRuns || data.pendingDeliveries) this.updateDeliveryNotices(previousRuns ?? [], data.runs);
         if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
-        if (wasGuest && data.user.id !== 'guest') { this.view = 'control'; this.q<HTMLSelectElement>('#mode-select').value = ['admin', 'operator'].includes(data.user.role) ? 'auto' : 'chat'; }
-        if (previousUser !== data.user.id && data.user.id !== 'guest') {
+        if (previousUser !== data.user.id) {
           this.q<HTMLSelectElement>('#mode-select').value = ['admin', 'operator'].includes(data.user.role) ? 'auto' : 'chat';
           try { this.remotePosition = await this.api.request<WorkspacePosition | undefined>('GET', '/api/me/position'); } catch { this.remotePosition = undefined; }
           if (this.disposed || epoch !== this.identityEpoch) return;
@@ -998,16 +998,13 @@ export class ControlRoom {
         if(selectedChat?.messageWindow?.before && !selectedChat.messages.length) await this.readPage(selectedChat).catch(()=>{});
         if(this.disposed || epoch!==this.identityEpoch)return;
         if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
-        if (previousUser !== data.user.id && data.user.id !== 'guest' && !this.choosingHome) this.restoreDraft();
+        if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
         if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
         if (!this.shortcutProvider && !this.data.models.some(item => item.id === this.routeId && this.usableRoute(item))) {
           const suggested = this.routeId || this.conversation?.routeId || this.project?.routes.primary;
           this.routeId = suggested || data.models.find(item => this.usableRoute(item))?.id || '';
         }
-        if (data.user.id !== 'guest') { this.loginDialog?.close(); this.loginDialog = undefined; }
-        if (initial && data.user.id === 'guest') {
-          this.view = 'infrastructure';
-        }
+        this.loginDialog?.close(); this.loginDialog = undefined;
         this.render();
         for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-managed-conversation][open]')) {
           if (!incomingIds.has(dialog.dataset.managedConversation!)) dialog.close();
@@ -1021,8 +1018,7 @@ export class ControlRoom {
       } catch (error) {
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-          if (this.data?.user.id && this.data.user.id !== 'guest') this.clearPrivateView();
-          this.finishStartup(this.data?.user.id === 'guest'); this.showLogin();
+          this.requireLogin();
         } else if (this.interface.hidden) this.startupError(error);
         else this.showBanner(this.errorMessage(error), true);
       } finally { if (epoch === this.identityEpoch) this.loading = undefined; }
@@ -2967,9 +2963,10 @@ export class ControlRoom {
     const error=el('p','form-error'),count=el('small','fine-print');error.hidden=true;
     let requestId=teamRequestId(this.win);
     const submit=el('button','button primary',say('Pubblica nota','Post note'));submit.type='submit';
+    const actions=el('div','dialog-actions share-note-actions');actions.append(count,submit);
     const check=()=>{const size=text.value.trim().length;count.textContent=size+' / 8000';submit.disabled=!size||size>8000;};
     text.addEventListener('input',()=>{requestId=teamRequestId(this.win);check();});check();
-    form.append(this.field(say('Testo da condividere','Text to share'),text,say('Rileggi e modifica il testo. Sarà visibile al team nella discussione di questo thread.','Review and edit this text. It will be visible to the team in this thread’s discussion.')),count,error,submit);
+    form.append(this.field(say('Testo da condividere','Text to share'),text,say('Rileggi e modifica il testo. Sarà visibile al team nella discussione di questo thread.','Review and edit this text. It will be visible to the team in this thread’s discussion.')),error,actions);
     form.addEventListener('submit',e=>{e.preventDefault();if(submit.disabled)return;void this.formAction(submit,error,async()=>{
       await this.api.request('POST','/api/projects/'+encodeURIComponent(project.id)+'/journey/'+encodeURIComponent(conversation.id)+'/notes',{text:text.value.trim(),clientId:requestId});
       if(dialog.isConnected && this.project?.id===project.id){dialog.close();this.openProjectJourney(conversation.id);this.teamJourney?.panel.refresh();}
@@ -4544,37 +4541,41 @@ export class ControlRoom {
     return openDialog(this.root, { title, description, className, closeLabel: this.t('Chiudi') });
   }
 
+  private requireLogin(): void {
+    if (this.data) this.clearPrivateView();
+    this.finishStartup(false);
+    this.showLogin();
+  }
+
   private showLogin(): void {
     if (this.loginDialog?.isConnected) return;
-    const guest = this.data?.user.id === 'guest';
     this.subscription?.(); this.subscription = undefined;
-    const { dialog, body } = this.modal(this.t('La tua control room.'), '', 'login-dialog'); this.loginDialog = dialog;
+    const title = this.t('Accedi alla Control Room');
+    const { dialog, body } = this.modal(title, '', 'login-dialog'); this.loginDialog = dialog;
     const logo = this.el('div', 'login-symbol product-logo');
     logo.setAttribute('aria-hidden', 'true');
     dialog.querySelector('.dialog-header')?.remove();
-    body.append(logo, this.el('div', 'eyebrow', 'YED1Z CONTROL ROOM'), this.el('h1', '', this.t('Tutto il lavoro, connesso.')), this.el('p', 'login-note', this.t('Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.')));
-    body.prepend(this.button(this.document.documentElement.lang === 'en' ? 'IT' : 'EN', () => this.toggleLanguage(), { className: 'button subtle login-language', title: this.q('#language-switch').title }));
-    const returnView = this.view;
-    const dismiss = () => { dialog.close(); this.loginDialog = undefined; this.setView(returnView); void this.refresh(); };
-    dialog.addEventListener('cancel', event => { event.preventDefault(); if (guest) dismiss(); });
-    body.append(this.button(this.t('Manuale interattivo'), () => {
-      const help = this.modal(this.t('Manuale interattivo'), '', 'login-guide');
-      renderManual(help.body, {language: this.document.documentElement.lang === 'en' ? 'en' : 'it', version: this.data?.version,
-        onNavigate: destination => {
-          help.dialog.close();
-          if (!guest || destination !== 'models' && destination !== 'infrastructure') return;
-          dialog.close(); this.loginDialog = undefined; this.setView(destination); void this.refresh();
-        } });
-    }, { className: 'text-button login-guide-link', icon: 'book' }));
-    if (guest) body.append(this.button(this.t(returnView === 'infrastructure' ? 'Torna al monitor pubblico' : 'Torna alla vista precedente'), dismiss, { className: 'button subtle full' }));
+    const language = this.button(this.document.documentElement.lang === 'en' ? 'IT' : 'EN', () => this.toggleLanguage(), { className: 'button subtle login-language', title: this.q('#language-switch').title });
+    body.append(language, logo, this.el('div', 'eyebrow', 'YED1Z'), this.el('h1', '', title));
+    dialog.setAttribute('closedby', 'none');
+    dialog.addEventListener('cancel', event => event.preventDefault());
     if (this.api.native) {
       body.append(this.el('p', 'fine-print', this.t('Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.')), this.button(this.t('Configura connessione'), () => this.api.configure?.(), { className: 'button primary full', icon: 'plug' })); return;
     }
     const form = this.el('form'); const token = this.input('password', '', this.t('Chiave personale del gateway')); token.autocomplete = 'current-password'; token.required = true;
     const submit = this.el('button', 'button primary full', this.t('Accedi')); submit.type = 'submit';
     const error = this.el('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert'); form.append(this.field(this.t('Chiave di accesso'), token), error, submit); body.append(form);
-    form.addEventListener('submit', event => { event.preventDefault(); const secret = token.value; token.value = ''; error.hidden = true; submit.disabled = true;
-      void this.api.request('POST', '/api/login', { token: secret }).then(async () => { this.beginStartup(); dialog.close(); this.loginDialog = undefined; await this.refresh(true); }).catch(reason => { error.textContent = this.errorMessage(reason); error.hidden = false; }).finally(() => { submit.disabled = false; }); });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const secret = token.value; token.value = ''; error.hidden = true; submit.disabled = language.disabled = true;
+      void this.api.request('POST', '/api/login', { token: secret }).then(async () => {
+        this.beginStartup(); dialog.close(); this.loginDialog = undefined; await this.refresh(true);
+      }).catch(reason => {
+        error.textContent = this.errorMessage(reason); error.hidden = false;
+        if (dialog.open) token.focus();
+      }).finally(() => { submit.disabled = language.disabled = false; });
+    });
     token.focus();
   }
 
@@ -4620,7 +4621,7 @@ export class ControlRoom {
   }
 
   private async logout(): Promise<void> {
-    try { await this.api.request('POST', '/api/logout', {}); this.clearPrivateView(); this.finishStartup(false); this.showLogin(); }
+    try { await this.api.request('POST', '/api/logout', {}); this.requireLogin(); }
     catch (error) { this.showBanner(this.errorMessage(error), true); }
   }
 

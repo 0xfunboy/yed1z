@@ -26,11 +26,14 @@ for (const native of [false, true]) {
   });
 }
 
-test('guest entry uses a sign-in icon', async t => {
+test('guest entry exposes the sign-in action in the focused dialog', async t => {
   const api = new FixtureApi(); api.state.user.id='guest'; api.state.user.role='viewer';
-  const {root}=await setup(t,api);
-  assert.equal(root.querySelector('#user-action svg')?.getAttribute('data-icon'),'login');
-  assert.equal(root.querySelector('#user-action')?.getAttribute('aria-label'),'Accedi');
+  const {root,dom}=await setup(t,api);
+  const dialog=root.querySelector('.login-dialog[open]')!;
+  assert.equal(dialog.getAttribute('aria-label'),'Accedi alla Control Room');
+  assert.equal(dom.window.document.activeElement,dialog.querySelector('input[type=password]'));
+  assert.equal(dialog.querySelector('button[type=submit]')?.textContent,'Accedi');
+  assert.equal(root.querySelector<HTMLElement>('.control-room-interface')!.inert,true);
 });
 
 test('model catalogue retains one page heading in English and Italian', async t => {
