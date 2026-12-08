@@ -1,6 +1,14 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 15:45 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 16:03 Europe/Rome.**
+
+Chat, Agenti e Percorso mostrano il titolo salvato della conversazione. Le missioni conservano la richiesta originale, accessibile dai dettagli. Agenti, Conoscenza, Consegne e Workspace e Git condividono la stessa struttura e adattano le colonne allo spazio disponibile. Da **Workspace e Git** si apre direttamente l’elenco dei repository. Il runtime pubblico `5abd9afdcd7a` corrisponde a `8b71182c8b2b`.
+
+In VS Code, Copilot Agent può allegare `#yed1z_web_search` e cercare usando il gateway YED1Z. VS Code chiede conferma per ogni query. Le richieste di documentazione riconosciute consultano le fonti ufficiali. Per le altre ricerche è usato il motore indicato nel composer. [Guida alla ricerca in Copilot](docs/GUIDA-PRODOTTO.md#cercare-sul-web-dalla-chat)
+
+Superati 880 test e 58 scenari Chromium. Verificati layout sul sito pubblico e in VS Code 1.146.0, integrazione dello strumento con l’API dell’editor e risposta del gateway pubblico. La prova in VS Code usa un gateway di test. Resta la prova di una conversazione Copilot con account GitHub autenticato. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. Verificati catalogo Qwen, risposte JSON e SSE e le tre associazioni API di Cooper. [Evidenze](release/evidence/yed1z-project-workspace-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 15:45 Europe/Rome.**
 
 **Collega un account** presenta Claude Code con la stessa scheda di Codex e Antigravity. Il selettore e il catalogo indicano **Cloud** per Codex e Claude Code. La richiesta «Cerca le docs di Robinhood Chain online» completata con Qwen 3.8 Gufo restituisce le fonti ufficiali e gli estratti osservati. Gli abbonamenti personali Codex e Claude Code si aprono nel terminale. Il runtime pubblico `ff0b3c2bb447` corrisponde a `c79a888654b5`. [Guida a Codex e Claude](docs/GUIDA-PRODOTTO.md#login-codex)
 
