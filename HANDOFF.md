@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 12:54 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 13:01 Europe/Rome.**
+
+Nella barra laterale scorrono gli elenchi. Intestazione, profilo, Aspetto ed Esci rimangono in aree proprie, anche in Git con molti repository e nelle finestre strette. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `bb0178b5efbd` corrisponde a `c4156dd70a59`.
+
+Lo scorrimento è stato verificato in produzione su 18 repository e in locale con 36 repository in Chromium e VS Code 1.146.0. L’estensione legge l’elenco Git anche dai server configurati, attraverso gli stessi controlli di accesso del coordinator. La suite ha superato 849 test. Il VSIX corrispondente è installato su 01-EVO-X3. L’alias pubblico Qwen ha risposto in JSON e streaming con la chiave dell’operatore. Il backup privato `sidebar-scroll-20261208T130139-o7u4vz93` conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-sidebar-scroll-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 12:54 Europe/Rome.**
 
 La Home mostra la riga del progetto senza l’azione di configurazione della cartella. Dopo aver aperto il progetto, **Imposta cartella predefinita** apre il selettore autorizzato dalla schermata delle conversazioni e dalla barra laterale. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `e1494a53f042` corrisponde a `96f885549d89`.
 

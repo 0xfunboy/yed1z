@@ -1,0 +1,879 @@
+{
+  "revision": "c4156dd70a595b6207064378bc2e0212575791ba",
+  "sourceRevision": "951c5346b1dfae5b8e2bace3db6899f81d99ad81",
+  "artifactDigest": "bb0178b5efbda931538c10072f497a5687178321305fb97328761c310329383c",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "testSuite": {
+    "tests": 849,
+    "pass": 849,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "baselineSidebar": {
+    "start": {
+      "sidebar": {
+        "top": 30,
+        "bottom": 876,
+        "left": 44,
+        "right": 304
+      },
+      "footer": {
+        "top": 804.5,
+        "bottom": 876,
+        "left": 57,
+        "right": 291
+      },
+      "content": {
+        "top": 30,
+        "bottom": 876,
+        "left": 44,
+        "right": 304
+      },
+      "scrollTop": 0,
+      "outerScrollTop": 0,
+      "exitHit": true
+    },
+    "after": {
+      "sidebar": {
+        "top": 30,
+        "bottom": 876,
+        "left": 44,
+        "right": 304
+      },
+      "footer": {
+        "top": -683.5,
+        "bottom": -612,
+        "left": 57,
+        "right": 291
+      },
+      "content": {
+        "top": 30,
+        "bottom": 876,
+        "left": 44,
+        "right": 304
+      },
+      "scrollTop": 1488,
+      "outerScrollTop": 1488,
+      "exitHit": false
+    }
+  },
+  "browserScenarios": 55,
+  "browserChecks": [
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "clientValidation": {
+    "editorVersion": "1.146.0",
+    "checks": 60,
+    "surfaces": [
+      {
+        "surface": "vscode",
+        "checks": [
+          {
+            "desc": "repos are loaded from the local fixture",
+            "passed": true
+          },
+          {
+            "desc": "keyboard moves the list without scrolling the sidebar",
+            "passed": true
+          },
+          {
+            "desc": "footer stays fixed during scroll",
+            "passed": true
+          },
+          {
+            "desc": "logout remains hit-testable",
+            "passed": true
+          },
+          {
+            "desc": "scrollable area ends above the footer",
+            "passed": true
+          },
+          {
+            "desc": "last repository stays fully visible above the footer",
+            "passed": true
+          },
+          {
+            "desc": "sidebar close action remains visible after scrolling",
+            "passed": true
+          },
+          {
+            "desc": "explorer starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "explorer keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "remote starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "remote keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "conversations starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "conversations keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "settings starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "settings keeps the account footer outside the scrollable area",
+            "passed": true
+          }
+        ],
+        "measurements": {
+          "start": {
+            "sidebar": {
+              "top": 29,
+              "bottom": 770,
+              "left": 0,
+              "right": 285
+            },
+            "footer": {
+              "top": 715.5,
+              "bottom": 769,
+              "left": 13,
+              "right": 272
+            },
+            "content": {
+              "top": 109,
+              "bottom": 715.5,
+              "left": 13,
+              "right": 272
+            },
+            "scrollTop": 0,
+            "outerScrollTop": 0,
+            "exitHit": true
+          },
+          "after": {
+            "sidebar": {
+              "top": 29,
+              "bottom": 770,
+              "left": 0,
+              "right": 285
+            },
+            "footer": {
+              "top": 715.5,
+              "bottom": 769,
+              "left": 13,
+              "right": 272
+            },
+            "content": {
+              "top": 109,
+              "bottom": 715.5,
+              "left": 13,
+              "right": 272
+            },
+            "scrollTop": 1697,
+            "outerScrollTop": 0,
+            "exitHit": true
+          }
+        }
+      },
+      {
+        "surface": "desktop",
+        "checks": [
+          {
+            "desc": "repos are loaded from the local fixture",
+            "passed": true
+          },
+          {
+            "desc": "keyboard moves the list without scrolling the sidebar",
+            "passed": true
+          },
+          {
+            "desc": "footer stays fixed during scroll",
+            "passed": true
+          },
+          {
+            "desc": "logout remains hit-testable",
+            "passed": true
+          },
+          {
+            "desc": "scrollable area ends above the footer",
+            "passed": true
+          },
+          {
+            "desc": "last repository stays fully visible above the footer",
+            "passed": true
+          },
+          {
+            "desc": "sidebar close action remains visible after scrolling",
+            "passed": true
+          },
+          {
+            "desc": "explorer starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "explorer keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "remote starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "remote keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "conversations starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "conversations keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "settings starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "settings keeps the account footer outside the scrollable area",
+            "passed": true
+          }
+        ],
+        "measurements": {
+          "start": {
+            "sidebar": {
+              "top": 30,
+              "bottom": 876,
+              "left": 44,
+              "right": 304
+            },
+            "footer": {
+              "top": 804.5,
+              "bottom": 876,
+              "left": 57,
+              "right": 291
+            },
+            "content": {
+              "top": 68,
+              "bottom": 804.5,
+              "left": 57,
+              "right": 291
+            },
+            "scrollTop": 0,
+            "outerScrollTop": 0,
+            "exitHit": true
+          },
+          "after": {
+            "sidebar": {
+              "top": 30,
+              "bottom": 876,
+              "left": 44,
+              "right": 304
+            },
+            "footer": {
+              "top": 804.5,
+              "bottom": 876,
+              "left": 57,
+              "right": 291
+            },
+            "content": {
+              "top": 68,
+              "bottom": 804.5,
+              "left": 57,
+              "right": 291
+            },
+            "scrollTop": 1567,
+            "outerScrollTop": 0,
+            "exitHit": true
+          }
+        }
+      },
+      {
+        "surface": "mobile",
+        "checks": [
+          {
+            "desc": "repos are loaded from the local fixture",
+            "passed": true
+          },
+          {
+            "desc": "keyboard moves the list without scrolling the sidebar",
+            "passed": true
+          },
+          {
+            "desc": "footer stays fixed during scroll",
+            "passed": true
+          },
+          {
+            "desc": "logout remains hit-testable",
+            "passed": true
+          },
+          {
+            "desc": "scrollable area ends above the footer",
+            "passed": true
+          },
+          {
+            "desc": "last repository stays fully visible above the footer",
+            "passed": true
+          },
+          {
+            "desc": "sidebar close action remains visible after scrolling",
+            "passed": true
+          },
+          {
+            "desc": "explorer starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "explorer keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "remote starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "remote keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "conversations starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "conversations keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "settings starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "settings keeps the account footer outside the scrollable area",
+            "passed": true
+          }
+        ],
+        "measurements": {
+          "start": {
+            "sidebar": {
+              "top": 29,
+              "bottom": 820,
+              "left": 0,
+              "right": 320
+            },
+            "footer": {
+              "top": 765.5,
+              "bottom": 819,
+              "left": 13,
+              "right": 307
+            },
+            "content": {
+              "top": 109,
+              "bottom": 765.5,
+              "left": 13,
+              "right": 307
+            },
+            "scrollTop": 0,
+            "outerScrollTop": 0,
+            "exitHit": true
+          },
+          "after": {
+            "sidebar": {
+              "top": 29,
+              "bottom": 820,
+              "left": 0,
+              "right": 320
+            },
+            "footer": {
+              "top": 765.5,
+              "bottom": 819,
+              "left": 13,
+              "right": 307
+            },
+            "content": {
+              "top": 109,
+              "bottom": 765.5,
+              "left": 13,
+              "right": 307
+            },
+            "scrollTop": 1632,
+            "outerScrollTop": 0,
+            "exitHit": true
+          }
+        }
+      },
+      {
+        "surface": "web-panel",
+        "checks": [
+          {
+            "desc": "repos are loaded from the local fixture",
+            "passed": true
+          },
+          {
+            "desc": "keyboard moves the list without scrolling the sidebar",
+            "passed": true
+          },
+          {
+            "desc": "footer stays fixed during scroll",
+            "passed": true
+          },
+          {
+            "desc": "logout remains hit-testable",
+            "passed": true
+          },
+          {
+            "desc": "scrollable area ends above the footer",
+            "passed": true
+          },
+          {
+            "desc": "last repository stays fully visible above the footer",
+            "passed": true
+          },
+          {
+            "desc": "sidebar close action remains visible after scrolling",
+            "passed": true
+          },
+          {
+            "desc": "explorer starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "explorer keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "remote starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "remote keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "conversations starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "conversations keeps the account footer outside the scrollable area",
+            "passed": true
+          },
+          {
+            "desc": "settings starts at the top",
+            "passed": true
+          },
+          {
+            "desc": "settings keeps the account footer outside the scrollable area",
+            "passed": true
+          }
+        ],
+        "measurements": {
+          "start": {
+            "sidebar": {
+              "top": 29,
+              "bottom": 744,
+              "left": 0,
+              "right": 285
+            },
+            "footer": {
+              "top": 689.5,
+              "bottom": 743,
+              "left": 13,
+              "right": 272
+            },
+            "content": {
+              "top": 109,
+              "bottom": 689.5,
+              "left": 13,
+              "right": 272
+            },
+            "scrollTop": 0,
+            "outerScrollTop": 0,
+            "exitHit": true
+          },
+          "after": {
+            "sidebar": {
+              "top": 29,
+              "bottom": 744,
+              "left": 0,
+              "right": 285
+            },
+            "footer": {
+              "top": 689.5,
+              "bottom": 743,
+              "left": 13,
+              "right": 272
+            },
+            "content": {
+              "top": 109,
+              "bottom": 689.5,
+              "left": 13,
+              "right": 272
+            },
+            "scrollTop": 1723,
+            "outerScrollTop": 0,
+            "exitHit": true
+          }
+        }
+      }
+    ]
+  },
+  "publicBrowser": {
+    "chromium": "158.0.8127.0",
+    "pages": [
+      {
+        "route": "/",
+        "title": "YED1Z // DUAL_STRIX_HALO_WORKSTATION_HUD",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/cockpit",
+        "title": "Fleet · YED1Z Control Room",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/control",
+        "title": "YED1Z · Control Room",
+        "brand": "YED1Z",
+        "guestLogin": true
+      }
+    ]
+  },
+  "publicSidebar": {
+    "origin": "https://yed1z.ai",
+    "readOnly": true,
+    "expectedDigest": "bb0178b5efbda931538c10072f497a5687178321305fb97328761c310329383c",
+    "checks": {
+      "publicHealthDigest": true,
+      "authenticatedHome": true,
+      "scrollWasNeeded": true,
+      "fixedFooter": true,
+      "exitActionReachable": true
+    },
+    "forwardedMutations": 0,
+    "localNavigationWrites": 0,
+    "blockedEventStream": true,
+    "limits": [
+      "Current configuration only. No account login, model invocation or change to a project, conversation or provider policy."
+    ],
+    "repositoryRows": 18,
+    "ok": true,
+    "rendererErrors": 0,
+    "checkedAt": "2026-12-08T12:01:54.096Z"
+  },
+  "publicAssets": {
+    "artifactDigest": "bb0178b5efbda931538c10072f497a5687178321305fb97328761c310329383c",
+    "checkedAt": "2026-12-08T13:01:45.231966+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "2caca057cf6c9925adc127db11a7eae0de9b2941bee838e4c53014ce5776abb7",
+        "/assets/app.js?v=d604356e201d72a9": "d604356e201d72a94e1f57452691129bb1e92b05f55e54052e2f9bcfdc57fac6",
+        "/assets/style.css?v=cc2fe654bde8211d": "cc2fe654bde8211d44a2f2eb2470977b32de3043ceb493b6f8c47c05a574cda1",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "2caca057cf6c9925adc127db11a7eae0de9b2941bee838e4c53014ce5776abb7",
+        "/assets/app.js?v=d604356e201d72a9": "d604356e201d72a94e1f57452691129bb1e92b05f55e54052e2f9bcfdc57fac6",
+        "/assets/style.css?v=cc2fe654bde8211d": "cc2fe654bde8211d44a2f2eb2470977b32de3043ceb493b6f8c47c05a574cda1",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "publicQwen": {
+    "artifactDigest": "bb0178b5efbda931538c10072f497a5687178321305fb97328761c310329383c",
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T13:01:48.061398+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 229
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 252
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "f1aeda45aa7156c50129b3e517fb6cc8b588b860ce716637d2772ba6b008f895"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-project-folder/runtime/e1494a53f042c7903e576ef6f645d86f42fade2bf3448c428b897fa4d5826afe",
+    "previousDigest": "e1494a53f042c7903e576ef6f645d86f42fade2bf3448c428b897fa4d5826afe",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-sidebar-scroll/runtime/bb0178b5efbda931538c10072f497a5687178321305fb97328761c310329383c",
+    "artifactDigest": "bb0178b5efbda931538c10072f497a5687178321305fb97328761c310329383c",
+    "previousVsixSha256": "4dc7c1c4827e37cfdf06a4b7f94a7d96bcbf0d6f69c35c840e85068a90519e62",
+    "oldDropSha256": "adf02fb17d391ec90a1b7386258865ac9a3c19162d38997b6f46f570d25ab62e",
+    "newDropSha256": "d7234f1da1ab75c199549e77756cd54bc8d0f13070249979782b9f2479cc577b",
+    "vsixSha256": "f1aeda45aa7156c50129b3e517fb6cc8b588b860ce716637d2772ba6b008f895",
+    "deployedAt": "2026-12-08T13:01:44.767702+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48055381961,
+    "headSha": "c4156dd70a595b6207064378bc2e0212575791ba",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48055381961"
+  }
+}

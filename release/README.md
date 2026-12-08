@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Scorrimento della barra laterale](evidence/yed1z-sidebar-scroll-2026-12-08/validation.json) | Scorrimento con elenchi lunghi, separazione delle azioni account e verifica sul portale. |
 | [Cartella dopo la scelta del progetto](evidence/yed1z-project-folder-2026-12-08/validation.json) | Elenco progetti, scelta della cartella nel progetto e conferma nel browser e in VS Code. |
 | [Opzioni chat e Squadra](evidence/yed1z-chat-navigation-2026-12-08/validation.json) | Trascrizione, azioni della conversazione, strumenti di progetto e attività nel browser e in VS Code. |
 | [Footer della chat](evidence/yed1z-composer-caption-2026-12-08/validation.json) | Ingombro del composer, avvisi e scorciatoie nel browser e in VS Code. |
