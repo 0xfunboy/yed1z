@@ -619,7 +619,8 @@ export class ControlRoom {
   private provider(id?: string): Provider | undefined { return this.data?.providers.find(item => item.id === id); }
   private usableRoute(route: ModelRoute, writeRole = false, textOnly = true): boolean {
     const kind = this.provider(route.providerId)?.kind;
-    return !this.account(route.accountId)?.accessIssue && this.account(route.accountId)?.accessPolicy?.permissions.interactive !== false && route.enabled && !route.archived && route.discoveryStatus !== 'missing' &&
+    return !(this.data?.includedUsageOnly && kind === 'codex') &&
+      !this.account(route.accountId)?.accessIssue && this.account(route.accountId)?.accessPolicy?.permissions.interactive !== false && route.enabled && !route.archived && route.discoveryStatus !== 'missing' &&
       !((route.effectiveCapabilities ?? route.capabilities).includes('embedding') && !(route.effectiveCapabilities ?? route.capabilities).includes('chat')) &&
       (this.operator || !['codex','antigravity'].includes(kind ?? '')) &&
       (!writeRole || ['codex','antigravity'].includes(kind ?? '') || (route.effectiveCapabilities ?? route.capabilities).includes('tools')) &&
@@ -3935,21 +3936,15 @@ export class ControlRoom {
     return option;
   }
 
-  private codexUsageDialog(model: ModelRoute): void {
-    const { body } = this.modal(model.label, this.english
-      ? 'This model is in the Codex catalogue. YED1Z pauses dispatch until the provider can guarantee no paid credits.'
-      : 'Il modello è nel catalogo Codex. L’invio da YED1Z resta in pausa finché il provider non può garantire il blocco dei crediti a pagamento.');
-    const docs = this.el('a', 'text-button', this.english ? 'Codex credit controls' : 'Gestione crediti Codex');
-    docs.href = 'https://help.openai.com/en/articles/12642688-using-credits-for-flexible-usage-in-chatgpt-personal-plans';
-    docs.target = '_blank'; docs.rel = 'noopener noreferrer';
-    if (/^[a-z0-9][a-z0-9._-]*$/u.test(model.model)) {
-      const manual = this.el('p', '', this.english
-        ? 'To work in the official CLI, check that automatic reload is off and the paid credit balance is zero. Then, from the project folder, run '
-        : 'Per usare la CLI ufficiale, controlla che la ricarica automatica sia spenta e il saldo dei crediti a pagamento sia zero. Poi, dalla cartella del progetto, esegui ');
-      manual.append(this.el('code', '', `codex --model ${model.model}`), '.');
-      body.append(manual);
-    }
-    body.append(docs);
+  private codexSubscriptionDialog(model: ModelRoute): void {
+    if (!/^[a-z0-9][a-z0-9._-]{0,119}$/u.test(model.model)) return;
+    this.personalCliDialog(
+      'Codex', model.label, `codex --model ${model.model}`,
+      this.english ? 'For included usage, keep automatic reload off and the paid credit balance at zero.'
+        : 'Per l’uso incluso, mantieni la ricarica automatica disattivata e il saldo dei crediti a pagamento a zero.',
+      'https://chatgpt.com/settings/usage',
+      this.api.openCodexSubscription && (() => this.api.openCodexSubscription!(model.model)),
+    );
   }
 
   private renderCatalog(page: HTMLElement, openGroups: Set<string | undefined>): void {
@@ -4035,7 +4030,7 @@ export class ControlRoom {
       if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value!));
       section.append(head);
       if (data.includedUsageOnly && models.every(model => providers.get(model.providerId)?.kind === 'codex'))
-        section.append(this.el('p','catalog-coverage',this.english ? 'Catalogue available · dispatch paused to block paid usage.' : 'Catalogo disponibile · invio in pausa per bloccare il consumo a pagamento.'));
+        section.append(this.el('p','catalog-coverage',this.english ? 'Models available for the personal terminal session.' : 'Modelli disponibili per la sessione personale nel terminale.'));
       const modelsById = new Map<string, ModelRoute[]>();
       for (const model of models) {
         const key = providerModelIdentity(model,providers.get(model.providerId)!,data.resourceGroups);
@@ -4073,7 +4068,10 @@ export class ControlRoom {
           const actions = this.el('div','catalog-actions');
           if (!guest) {
             actions.append(this.button(this.t('Dettagli'), () => this.modelSettingsDialog(model), {className:'button small subtle'}));
-            if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
+            if (data.includedUsageOnly && provider.kind === 'codex') {
+              if (this.canWrite && selectable && model.discoveryStatus === 'present') actions.append(this.button(
+                this.english ? 'Open Codex' : 'Apri Codex', () => this.codexSubscriptionDialog(model), {className:'button small',icon:'terminal'}));
+            } else if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
               if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t('Sviluppatore assegnato') : this.t('Usa come sviluppatore'), () => this.assignRole('coder', model.id), {className:'button small',disabled:this.project.routes.coder===model.id}));
               if (this.usableRoute(model)) actions.append(this.button(this.t('Usa in chat'), () => this.useCatalogChat(model), {className:'button small',icon:'arrow'}));
             } else if (this.canWrite && !this.project) actions.append(this.data!.projects.length
@@ -4332,7 +4330,11 @@ export class ControlRoom {
         if (readiness.length) details.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
         const accessNote = providerAccessNotice(this.document, provider, account, this.data!.includedUsageOnly); if (accessNote) details.append(accessNote);
         const actions = this.el('div', 'card-actions');
-        actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
+        const codexTerminal = this.data!.includedUsageOnly && provider.kind === 'codex' && this.canWrite && owned &&
+          account.status === 'ready' && !account.accessIssue && models.some(model => model.enabled && !model.archived && model.discoveryStatus === 'present');
+        actions.append(codexTerminal
+          ? this.button(this.english ? 'Open Codex' : 'Apri Codex', () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'terminal' })
+          : this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
         if (owned && this.canWrite && (!native || this.operator)) {
           actions.append(this.button(this.t('Modifica'), () => this.editAccountDialog(provider, account), { className: 'button small subtle' }));
           if (native && (account.status === 'unknown' || account.accessIssue?.kind === 'authentication')) actions.append(this.button(this.t`Accedi a ${provider.kind === 'codex' ? 'Codex' : 'Antigravity'}`, () => this.startAccountLogin(account.id), { className: 'button small subtle' }));
@@ -4964,6 +4966,17 @@ export class ControlRoom {
         const historical = catalogue.filter(item => item.model.discoveryStatus === 'missing');
         const registered = catalogue.filter(item => item.model.discoveryStatus !== 'missing');
         const usable = registered.filter(item => selectable(item.model)).length;
+        const codexTerminal = this.data.includedUsageOnly && !task && provider?.kind === 'codex' && this.canWrite &&
+          account?.ownerId === this.data.user.id && account.status === 'ready' && !account.accessIssue;
+        if (codexTerminal) {
+          const models = present.filter(({ model }) => model.enabled && !model.archived);
+          summary.textContent = this.english ? `${models.length} models for the personal terminal` : `${models.length} modelli per il terminale personale`;
+          const detail = this.english ? 'Personal subscription · open in terminal' : 'Abbonamento personale · apri nel terminale';
+          list.replaceChildren(...models.map(({ model, label }) => this.subscriptionModelRow(label, detail,
+            () => { dialog.close(); this.codexSubscriptionDialog(model); })));
+          if (!models.length) list.append(this.el('p', 'empty', this.t('Nessun modello corrisponde alla ricerca.')));
+          return;
+        }
         summary.textContent = account?.catalogObservedAt
           ? (this.english ? `${present.length} models in the catalogue · ${usable} selectable` : `${present.length} modelli nel catalogo · ${usable} selezionabili`)
           : (this.english ? `${registered.length} registered models · ${usable} selectable · catalogue unverified` : `${registered.length} modelli registrati · ${usable} selezionabili · catalogo non verificato`);
@@ -5131,10 +5144,12 @@ export class ControlRoom {
         }
       }
       let subscriptionCount = 0;
-      if (this.data.includedUsageOnly && !task && !providerFilter && this.canWrite && (!originFilter || originFilter === 'cloud')) {
+      if (this.data.includedUsageOnly && !task && !accountId && !providerFilter && this.canWrite && (!originFilter || originFilter === 'cloud')) {
         const claude = claudeSubscriptionModels.filter(model => words.every(word => ('claude code ' + model.label).toLowerCase().includes(word)));
         const codex = [...new Map(source.filter(model => this.provider(model.providerId)?.kind === 'codex' &&
             model.enabled && !model.archived && model.discoveryStatus === 'present' &&
+            this.account(model.accountId)?.ownerId === this.data!.user.id &&
+            this.account(model.accountId)?.status === 'ready' && !this.account(model.accountId)?.accessIssue &&
             words.every(word => ('codex ' + model.label + ' ' + model.model).toLowerCase().includes(word)))
           .map(model => [model.model, model])).values()];
         subscriptionCount = claude.length + codex.length;
@@ -5147,11 +5162,11 @@ export class ControlRoom {
           list.append(section);
         }
         if (codex.length) {
-          const section = this.el('section', 'model-choice-group'); section.dataset.modelSection = 'codex:paused';
-          section.append(this.modelSectionHeading({ id: 'codex:paused', title: 'Codex', order: 0 }));
+          const section = this.el('section', 'model-choice-group'); section.dataset.modelSection = 'codex:subscription';
+          section.append(this.modelSectionHeading({ id: 'codex:subscription', title: 'Codex', order: 0 }));
           for (const model of codex) section.append(this.subscriptionModelRow(model.label,
-            this.english ? 'Dispatch paused · paid usage blocked' : 'Invio in pausa · consumo bloccato',
-            () => { dialog.close(); this.codexUsageDialog(model); }));
+            this.english ? 'Personal subscription · open in terminal' : 'Abbonamento personale · apri nel terminale',
+            () => { dialog.close(); this.codexSubscriptionDialog(model); }));
           list.append(section);
         }
         if (subscriptionCount) summary.textContent = this.english
@@ -5195,38 +5210,45 @@ export class ControlRoom {
   }
 
   private claudeSubscriptionDialog(model?: ClaudeSubscriptionModel): void {
-    const english = this.english;
     const modelName = claudeSubscriptionModels.find(item => item.id === model)?.label;
-    const { dialog, body } = this.modal(english ? 'Claude subscription' : 'Abbonamento Claude', modelName);
+    this.personalCliDialog(
+      'Claude Code', modelName, model ? `claude --model ${model}` : 'claude',
+      this.english ? 'For included usage, keep extra usage off in your Claude account.'
+        : 'Per l’uso incluso, mantieni disattivato l’utilizzo extra nel tuo account Claude.',
+      'https://claude.ai/settings/usage',
+      this.api.openClaudeSubscription && (() => this.api.openClaudeSubscription!(model)),
+    );
+  }
+
+  private personalCliDialog(name: string, model: string | undefined, command: string, billing: string,
+    usageUrl: string, open?: () => Promise<boolean>): void {
+    const english = this.english;
+    const { dialog, body } = this.modal(english ? `Open ${name}` : `Apri ${name}`, model);
     const actions = this.el('div', 'dialog-actions');
     const error = this.el('p', 'form-error'); error.hidden = true;
-    const open = this.api.openClaudeSubscription;
-    if (this.data?.includedUsageOnly) {
-      const settings = this.el('a', 'text-button', english ? 'Claude usage settings' : 'Impostazioni utilizzo Claude');
-      settings.href = 'https://claude.ai/settings/usage'; settings.target = '_blank'; settings.rel = 'noopener noreferrer';
-      body.append(this.el('p', 'fine-print', english
-        ? 'Keep extra usage off in your Claude account. The personal terminal follows Anthropic’s billing settings.'
-        : 'Tieni disattivato l’utilizzo extra nel tuo account Claude. Il terminale personale segue le impostazioni di fatturazione di Anthropic.'), settings);
-    }
+    const settings = this.el('a', 'text-button', english ? 'Usage settings' : 'Impostazioni utilizzo');
+    settings.href = usageUrl; settings.target = '_blank'; settings.rel = 'noopener noreferrer';
     if (open) {
-      body.append(this.el('p', '', english
-        ? 'Claude Code opens in the integrated terminal, in the current VS Code folder. Use your own Claude subscription.'
-        : 'Claude Code si apre nel terminale integrato, nella cartella corrente di VS Code. Usa il tuo abbonamento personale.'));
+      body.append(this.el('p', '', english ? 'Use your personal login in the integrated terminal on the current VS Code host.'
+        : 'Usa il tuo login personale nel terminale integrato, sulla macchina collegata a VS Code.'));
       const start = this.button(english ? 'Open in terminal' : 'Apri nel terminale', () => this.formAction(start, error, async () => {
-        if (await open(model)) dialog.close();
+        if (await open()) dialog.close();
       }), { className: 'button primary', icon: 'terminal' });
       actions.append(start);
     } else {
       const workspace = this.data?.executionContexts?.find(item => item.projectId === this.projectId);
       body.append(this.el('p', '', english
-        ? 'Open the project folder in VS Code, using Remote SSH if needed. Open the YED1Z conversation menu and choose “Use Claude subscription”.'
-        : 'Apri la cartella del progetto in VS Code, usando Remote SSH se serve. Dal menu della conversazione YED1Z scegli «Usa abbonamento Claude».'));
+        ? 'From the YED1Z model picker in VS Code, choose this model to open the integrated terminal. Or run this command in your personal SSH session.'
+        : 'Dal selettore modelli di YED1Z in VS Code scegli questo modello per aprire il terminale integrato. Puoi anche eseguire il comando nella tua sessione SSH.'));
       if (workspace?.directory) body.append(this.el('p', 'fine-print', [workspace.target?.label, workspace.directory].filter(Boolean).join(' · ')));
-      const terminal = this.el('p', '', english ? 'From your SSH terminal, enter the project folder and run ' : 'Dal tuo terminale SSH, entra nella cartella del progetto ed esegui ');
-      terminal.append(this.el('code', '', model ? `claude --model ${model}` : 'claude'), '.');
-      body.append(terminal);
+      body.append(this.el('code', 'provider-url', command));
+      const copy = this.button(english ? 'Copy command' : 'Copia comando', () => this.formAction(copy, error, async () => {
+        await this.document.defaultView!.navigator.clipboard.writeText(command);
+        this.toast(english ? 'Command copied.' : 'Comando copiato.');
+      }), { className: 'button primary', icon: 'copy' });
+      actions.append(copy);
     }
-    body.append(error, actions);
+    body.append(this.el('p', 'fine-print', billing), settings, error, actions);
   }
 
   private connectionDialog(existing?: Provider, initialPreset?: 'anthropic' | 'claude-cli'): void {

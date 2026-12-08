@@ -102,7 +102,9 @@ Nelle opzioni avanzate puoi distinguere il nome della connessione e l’etichett
 
 In **Account e connessioni** apri la scheda del tuo profilo Codex e scegli **Accedi a Codex**. Usa il sito ufficiale e il codice temporaneo mostrati nella finestra. Quando il titolare completa il device login, il coordinator interroga il runtime. Controlla il catalogo, le eventuali finestre di quota e il nome del profilo prima di usarlo nel progetto. Per un secondo account scegli **Aggiungi account**, assegna un’etichetta distinta e ripeti il consenso. Un profilo nativo usa un solo turno per volta.
 
-Per una missione Codex serve un workspace sul target locale autorizzato. I tool di lettura, elenco e ricerca esposti dal gateway operano nel checkout assegnato. La lettura verificata nel collaudo è registrata nelle evidenze con percorso e hash del contenuto. Un client Codex configurato per usare un modello locale tramite la facciata Responses segue un percorso diverso, descritto nella [sezione API](#api).
+Nell’installazione del team, dal selettore modelli o dal catalogo scegli un modello **Codex** e poi **Apri nel terminale**. In VS Code Remote SSH l’estensione usa il login personale di Codex sulla macchina della finestra corrente. Conferma la macchina e la cartella mostrate. Dal Web, **Copia comando** prepara il comando da eseguire nella tua sessione SSH. Per usare solo la quota inclusa, verifica che la ricarica automatica sia spenta e il saldo dei crediti a pagamento sia zero. [Impostazioni utilizzo](https://chatgpt.com/settings/usage) · [Come funzionano i crediti](https://help.openai.com/en/articles/12642688-using-credits-for-flexible-usage-in-chatgpt-personal-plans)
+
+La chat condivisa richiede un’autorizzazione separata per usare il piano ChatGPT come applicazione. Il login nella CLI permette l’uso personale e la lettura del catalogo. Il coordinator mantiene sospeso l’invio diretto con quel login finché manca un controllo del consumo incluso. [Uso del piano nelle app](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
 
 <a id="login-antigravity"></a>
 ### Login Antigravity
@@ -118,7 +120,7 @@ Su `01-EVO-X3` apri il terminale SSH e controlla `claude --version`. Per usare i
 
 Nel pannello YED1Z di VS Code, apri **⋯ → Usa abbonamento Claude → Apri nel terminale**. La stessa azione è disponibile in **Collega un account → Claude Code CLI**. Conferma la macchina e la cartella mostrate da VS Code. In Remote SSH, Claude Code usa l’accesso personale configurato su quell’host. Il terminale gestisce la sessione, mentre la coda delle missioni YED1Z usa le proprie rotte. Dal Web trovi le istruzioni per arrivare al terminale sul server del progetto.
 
-Nel selettore modelli della chat e nel catalogo trovi anche **Claude Opus, Sonnet e Haiku**. Scegli un modello per aprire il terminale con l’alias corrispondente. Il gruppo **Codex** mostra i modelli osservati, lo stato della sospensione e il comando CLI per l’uso diretto dopo il controllo dei crediti del tuo account.
+Nel selettore modelli della chat e nel catalogo trovi **Claude Opus, Sonnet e Haiku**. Scegli un modello per aprire il terminale con l’alias corrispondente. Se in VS Code non hai aperto una cartella, puoi aprire la sessione dalla tua home sulla stessa macchina. Sul Web, **Copia comando** prepara il comando per il terminale SSH.
 
 Per restare nella quota Pro, disattiva **Utilizzo extra** nelle impostazioni Anthropic. Il coordinator esclude Claude Console dalle connessioni, dai modelli e dalle missioni. [Impostazioni utilizzo](https://claude.ai/settings/usage) · [Condizioni di integrazione](https://code.claude.com/docs/en/legal-and-compliance)
 

@@ -31,6 +31,7 @@ export interface ClientApi {
   ideSurfaces?(): Promise<IdeSurfaceAvailability[]>;
   openIdeSurface?(surface: IdeSurface): Promise<void>;
   openClaudeSubscription?(model?: ClaudeSubscriptionModel): Promise<boolean>;
+  openCodexSubscription?(model: string): Promise<boolean>;
   openControlRoom?(context: ControlRoomLink): Promise<void>;
   editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
@@ -217,6 +218,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     ideSurfaces: () => hostRequest<IdeSurfaceAvailability[]>({ type: 'ideSurfaces' }),
     openIdeSurface: surface => hostRequest<void>({ type: 'openIdeSurface', surface }),
     openClaudeSubscription: model => hostRequest<boolean>({ type: 'openClaudeSubscription', model }),
+    openCodexSubscription: model => hostRequest<boolean>({ type: 'openCodexSubscription', model }),
     openControlRoom: context => hostRequest<void>({ type: 'openControlRoom', context }),
     editorFolder: (interactive = true) => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder', interactive }),
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),

@@ -8,7 +8,7 @@ import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/d
 import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from './client.ts';
 import { chooseEditorFolder, editorFolder, editorMachineIdentity, importSshConfig, openVerifiedProjectFolder } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
-import { openClaudeSubscription } from './claude-subscription.ts';
+import { openPersonalCli } from './personal-cli.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
 class GatewayNotConfigured extends Error {}
@@ -75,13 +75,14 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return;const message=raw as Record<string,unknown>;
     if(message.type==='configure'){await this.configure();return;}
     if(message.type==='host-context'){await this.postHost();return;}
-    if (message.type === 'openClaudeSubscription' && typeof message.id === 'string' && message.id.length <= 120) {
+    if ((message.type === 'openClaudeSubscription' || message.type === 'openCodexSubscription') &&
+        typeof message.id === 'string' && message.id.length <= 120) {
       try {
-        const opened = await openClaudeSubscription(message.model);
+        const opened = await openPersonalCli(message.type === 'openCodexSubscription' ? 'codex' : 'claude', message.model);
         await this.post({ type: 'api.result', id: message.id, ok: true, status: 200, data: opened });
       } catch (error) {
         await this.post({ type: 'api.result', id: message.id, ok: false, status: 400, data: {
-          error: error instanceof Error ? error.message : 'Apertura di Claude Code non riuscita.',
+          error: error instanceof Error ? error.message : 'Apertura del terminale non riuscita.',
         } });
       }
       return;

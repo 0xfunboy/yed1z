@@ -151,6 +151,7 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
   assert.equal((await open('claude-invalid-model', 'sonnet; untrusted')).ok, false);
   process.env.YED1Z_TEST_CLAUDE_AUTH = 'api_key';
   assert.equal((await open('claude-api')).ok, false);
+  process.env.YED1Z_TEST_CLAUDE_AUTH = 'claude.ai';
   accept = false;
   assert.equal((await open('claude-cancel')).data, false);
   accept = true;
@@ -158,6 +159,41 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
   assert.equal((await open('claude-untrusted')).ok, false);
   assert.equal(terminals.length, 1);
   assert.equal(h.secrets.size, 0);
+});
+test('Codex opens a personal terminal using the editor host and rejects API login and injected arguments', async t => {
+  const h = await host(t);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-codex-host-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const executable = path.join(root, 'codex');
+  await writeFile(executable, `#!/bin/sh
+[ -z "\${OPENAI_API_KEY+x}" ] || exit 2
+[ -z "\${CODEX_API_KEY+x}" ] || exit 2
+[ "$5 $6" = "login status" ] || exit 3
+printf 'Logged in using %s\\n' "$YED1Z_TEST_CODEX_AUTH" >&2
+`, { mode: 0o700 });
+  const old = { PATH: process.env.PATH, OPENAI_API_KEY: process.env.OPENAI_API_KEY, YED1Z_TEST_CODEX_AUTH: process.env.YED1Z_TEST_CODEX_AUTH };
+  t.after(() => {
+    for (const [key, value] of Object.entries(old)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  });
+  process.env.PATH = root + path.delimiter + (old.PATH ?? '');
+  process.env.OPENAI_API_KEY = 'not-a-real-api-key';
+  process.env.YED1Z_TEST_CODEX_AUTH = 'ChatGPT';
+  const terminals: Array<{ shellArgs: string[]; cwd: string; env: NodeJS.ProcessEnv }> = [];
+  Object.assign(h.vscode.window, {
+    showInformationMessage: (_text: string, _detail: unknown, label: string) => label,
+    createTerminal: (options: typeof terminals[number]) => { terminals.push(options); return { show: () => {} }; },
+  });
+  const open = (id: string, model = 'gpt-6.2-astra') => h.send({ type: 'openCodexSubscription', id, model, command: '/bin/false', path: '/etc' });
+  assert.equal((await open('codex-personal')).data, true);
+  assert.equal(terminals[0]?.cwd, await realpath(os.homedir()));
+  assert.equal(terminals[0]?.shellArgs[3], executable);
+  assert.equal(terminals[0]?.shellArgs[4], 'gpt-6.2-astra');
+  assert.equal(terminals[0]?.env.OPENAI_API_KEY, undefined);
+  assert.equal((await open('codex-invalid-model', 'gpt-6.2-astra; bad')).ok, false);
+  process.env.YED1Z_TEST_CODEX_AUTH = 'an API key';
+  assert.equal((await open('codex-api-key')).ok, false);
+  assert.equal(terminals.length, 1);
+  assert.doesNotMatch(JSON.stringify(h.posts), /not-a-real-api-key/);
 });
 test('opening a project folder keeps the remote authority and uses only the attested path', async t => {
   const h = await host(t);

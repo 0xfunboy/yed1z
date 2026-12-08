@@ -88,6 +88,48 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
   assert.equal(created?.body.routeId,undefined);
   assert.match(ui.root.querySelector('#model-label')!.textContent!,/Modello automatico/);
 });
+for (const native of [false, true]) test(`included usage opens personal CLI actions in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const opened: string[] = [];
+  const api = Object.assign(new FixtureApi(), {
+    native,
+    ...(native ? {
+      openCodexSubscription: async (model: string) => { opened.push(model); return true; },
+      openClaudeSubscription: async (model?: string) => { opened.push(model ?? 'claude'); return true; },
+    } : {}),
+  });
+  api.state.includedUsageOnly = true;
+  api.state.providers.push({ id: 'codex-personal', label: 'Codex', kind: 'codex', enabled: true, nodeIds: [], resourceGroupIds: [], createdAt: now });
+  api.state.accounts.push({ id: 'codex-personal', providerId: 'codex-personal', label: 'Personale', ownerId: 'u1', status: 'ready', shared: false, hasSecret: false });
+  api.state.models.push({
+    id: 'personal-astra', accountId: 'codex-personal', providerId: 'codex-personal', model: 'gpt-6.2-astra', label: 'GPT-6.2 Astra',
+    nodeIds: [], resourceGroupIds: [], capabilities: ['chat'], enabled: true, discoveryStatus: 'present',
+  });
+  const ui = await setup(t, api);
+  const baseline = ui.root.querySelector('#model-label')!.textContent;
+  for (const [section, label, model, command] of [
+    ['codex', 'GPT-6.2 Astra', 'gpt-6.2-astra', 'codex --model gpt-6.2-astra'],
+    ['claude', 'Claude Sonnet', 'sonnet', 'claude --model sonnet'],
+  ]) {
+    ui.click('#model-picker');
+    const picker = ui.root.querySelector('.model-choice-dialog')!;
+    assert.equal(picker.querySelector('[data-route-id="personal-astra"]'), null);
+    ui.buttonText(label + 'Abbonamento personale · apri nel terminale', picker.querySelector(`[data-model-section="${section}:subscription"]`)!).click();
+    const dialog = ui.root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    if (native) {
+      ui.buttonText('Apri nel terminale', dialog).click();
+      await ui.flush();
+      assert.equal(opened.at(-1), model);
+      assert.equal(dialog.open, false);
+    } else {
+      assert.equal(dialog.querySelector('code')?.textContent, command);
+      assert.ok(ui.buttonText('Copia comando', dialog));
+      dialog.close();
+    }
+  }
+  assert.equal(ui.root.querySelector('#model-label')!.textContent, baseline);
+  assert.equal(api.calls.some(call => call.method === 'POST' && /\/runs|\/messages/.test(call.path)), false);
+});
+
 function selectAccount(ui: Awaited<ReturnType<typeof setup>>, index = 0): void {
   ui.click('[data-view="connections"]');
   const buttons=Array.from(connectionCard(ui.root).querySelectorAll<HTMLButtonElement>('button')).filter(button=>button.textContent?.trim()==='Scegli modello');
