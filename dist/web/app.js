@@ -226,6 +226,11 @@
     "contesto {0} / {1}{2}": "context {0} / {1}{2}",
     " \xB7 stimato": " \xB7 estimated",
     Misure: "Measurements",
+    Condividi: "Share",
+    "Condividi nel progetto": "Share with project",
+    "Dettagli della risposta": "Response details",
+    "Preparazione contesto": "Context preparation",
+    Ragionamento: "Reasoning",
     "Fonte {0}": "Source {0}",
     "non disponibile": "unavailable",
     "Squadra \xB7 solo operatori": "Team \xB7 operators only",
@@ -1758,6 +1763,16 @@
       const previous = previousTrace.get(panel.dataset.traceKey);
       if (previous?.open) panel.open = true;
       if (previous?.firstElementChild === active) traceFocus = panel.querySelector("summary");
+    }
+    const previousMeasures = current.querySelector(".message-measure-toggle");
+    const nextMeasures = replacement.querySelector(".message-measure-toggle");
+    const measuresPanel = replacement.querySelector(".measure-details");
+    if (nextMeasures && measuresPanel && previousMeasures) {
+      if (previousMeasures.getAttribute("aria-expanded") === "true") {
+        nextMeasures.setAttribute("aria-expanded", "true");
+        measuresPanel.hidden = false;
+      }
+      if (active === previousMeasures) traceFocus = nextMeasures;
     }
     current.replaceWith(replacement);
     traceFocus?.focus({ preventScroll: true });
@@ -7481,11 +7496,12 @@
     const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== "streaming" && message.text.includes("<tool_call>") ? localToolAnswer(message.text) : void 0;
     const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated && legacyToolAnswer.blocks.every((block) => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
     const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : message.text;
-    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio YED1Z") : ui.t("Orchestratore");
+    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio YED1Z") : "YED1Z";
     const article = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article.dataset.messageId = message.id;
     article.setAttribute("aria-label", label);
-    const meta = ui.el("header", "message-meta");
+    const header = ui.el("header", "message-header");
+    const meta = ui.el("div", "message-meta");
     const avatar = ui.el("span", "message-avatar");
     avatar.setAttribute("aria-hidden", "true");
     if (request) avatar.append(ui.icon("person"));
@@ -7506,7 +7522,7 @@
       const title = ui.document.documentElement.lang === "en" ? "Edit message" : "Modifica messaggio";
       meta.append(ui.button("", ui.edit, { className: "icon-button chat-message-edit", icon: "edit", title }));
     }
-    article.append(meta);
+    header.append(meta);
     if (assistant && (service || message.routeId)) {
       const route = ui.el("div", "message-route");
       if (service) route.append(ui.el("span", "service-label", ui.t("Nessuna inferenza")));
@@ -7516,8 +7532,9 @@
         route.append(name);
         if (ui.inferenceBadge) route.append(ui.inferenceBadge);
       }
-      article.append(route);
+      header.append(route);
     }
+    article.append(header);
     const actions = (message.actions ?? chatTask?.actions)?.filter((action) => !action.terminal);
     const failed = assistant && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
     const searching = ui.run?.phase === "Ricerca sul web" || actions?.some((action) => action.title === "web_search" && action.status === "running");
@@ -7593,23 +7610,56 @@
       }
       article.append(files);
     }
-    if (ui.share) article.append(ui.button(ui.document.documentElement.lang === "en" ? "Share with project" : "Condividi nel progetto", ui.share, { className: "text-button message-share", icon: "share" }));
-    if (message.metrics) article.append(renderMetrics(message.metrics, ui));
-    if (message.runId) {
-      const run = ui.run;
-      if (run) {
-        const row = ui.el("div", "response-metrics");
-        const label2 = run.mode === "chat" && run.status === "succeeded" ? request ? ui.t("Apri attivit\xE0") : ui.t("Risposta ricevuta") : `${run.mode === "mission" ? ui.t("Squadra") : ui.t("Attivit\xE0")} \xB7 ${ui.labels[run.status]}`;
-        row.append(ui.button(label2, () => ui.openRun(run), { className: "context-chip message-activity", icon: "activity" }));
-        article.append(row);
-      }
-    }
     if (message.status === "error" || message.status === "cancelled") {
       const row = ui.el("div", "response-metrics");
       row.append(ui.pill(message.status, message.status === "error" ? ui.t("Risposta incompleta") : ui.t("Risposta interrotta")));
       article.append(row);
     }
+    const footer = messageFooter(message, ui);
+    if (footer) article.append(footer);
     return article;
+  }
+  function messageFooter(message, ui) {
+    const run = message.runId ? ui.run : void 0;
+    const metrics = message.metrics ?? ui.turnMetrics;
+    if (!ui.share && !run && !metrics) return;
+    const footer = ui.el("footer", "message-footer");
+    const actions = ui.el("div", "message-footer-actions");
+    footer.append(actions);
+    if (ui.share) actions.append(ui.button(ui.t("Condividi"), ui.share, {
+      className: "message-footer-action message-share",
+      title: ui.t("Condividi nel progetto"),
+      icon: "share"
+    }));
+    if (run) {
+      const finished = run.mode === "chat" && run.status === "succeeded";
+      const label = finished ? ui.t("Risposta") : run.mode === "mission" ? ui.t("Squadra") : ui.t("Attivit\xE0");
+      const title = finished ? ui.t("Dettagli della risposta") : ui.labels[run.status] ?? label;
+      actions.append(ui.button(label, () => ui.openRun(run), {
+        className: "message-footer-action message-activity",
+        title,
+        icon: finished ? "conversations" : "activity"
+      }));
+    }
+    if (metrics) {
+      const panel = renderMetrics(metrics, ui);
+      panel.id = "message-measures-" + message.id;
+      panel.hidden = true;
+      const button = ui.el("button", "message-footer-action message-measure-toggle", ui.t("Misure"));
+      button.type = "button";
+      button.prepend(ui.icon("activity"));
+      button.append(ui.icon("down"));
+      button.addEventListener("click", () => {
+        panel.hidden = !panel.hidden;
+        button.setAttribute("aria-expanded", String(!panel.hidden));
+        if (!panel.hidden) panel.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      });
+      button.setAttribute("aria-controls", panel.id);
+      button.setAttribute("aria-expanded", "false");
+      actions.append(button);
+      footer.append(panel);
+    }
+    return footer;
   }
   var actionStates = {
     running: ["pending", "In corso"],
@@ -7669,35 +7719,31 @@
     return panel;
   }
   function renderMetrics(metrics, ui) {
-    const row = ui.el("div", "response-metrics stats-bar");
-    if (!metrics) return row;
-    const add = (parent, label, amount, suffix, digits = 1) => {
+    const panel = ui.el("div", "measure-details");
+    const values = ui.el("div", "measure-values");
+    const add = (label, amount, suffix, digits = 1) => {
       if (amount === void 0 || !Number.isFinite(amount)) return;
       const chip = ui.el("span", "stat-chip", `${label} `);
       chip.append(ui.el("b", "", ui.value(amount, suffix, digits)));
-      parent.append(chip);
+      values.append(chip);
     };
     const seconds = (milliseconds) => milliseconds === void 0 ? void 0 : milliseconds / 1e3;
-    add(row, "in", metrics.inputTokens, " token", 0);
-    add(row, "out", metrics.outputTokens, " token", 0);
-    add(row, "decode", metrics.decodeTokensPerSecond, " tok/s");
-    if (metrics.prefillTokensPerSecond !== void 0) add(row, "prefill", metrics.prefillTokensPerSecond, " tok/s");
-    else add(row, "prefill", seconds(metrics.prefillMs), " s", 2);
-    if (metrics.contextWindow !== void 0) row.append(ui.el("span", "stat-chip", ui.t`contesto ${ui.value(metrics.contextUsed)} / ${ui.formatNumber(metrics.contextWindow)}${metrics.contextSource === "estimated" ? ui.t(" \xB7 stimato") : ""}`));
-    const details = ui.el("details", "measure-details");
-    details.append(ui.el("summary", "", ui.t("Misure")));
-    const more = ui.el("div", "measure-values");
-    add(more, ui.t("totale"), metrics.totalTokens ?? (metrics.inputTokens === void 0 || metrics.outputTokens === void 0 ? void 0 : metrics.inputTokens + metrics.outputTokens), " token", 0);
-    add(more, "cache", metrics.cachedInputTokens, " token", 0);
-    add(more, ui.t("coda"), seconds(metrics.queueMs), " s", 2);
-    add(more, ui.t("contesto"), seconds(metrics.contextMs), " s", 2);
-    add(more, ui.t("caricamento"), seconds(metrics.loadMs), " s", 2);
-    add(more, "TTFT", seconds(metrics.ttftMs), " s", 2);
-    add(more, ui.t("durata"), seconds(metrics.durationMs), " s", 2);
-    more.append(ui.el("span", "fine-print", ui.t`Fonte ${metrics.source === "unknown" ? ui.t("non disponibile") : metrics.source}`));
-    details.append(more);
-    row.append(details);
-    return row;
+    add("Input", metrics.inputTokens, " token", 0);
+    add("Output", metrics.outputTokens, " token", 0);
+    add(ui.t("totale"), metrics.totalTokens ?? (metrics.inputTokens === void 0 || metrics.outputTokens === void 0 ? void 0 : metrics.inputTokens + metrics.outputTokens), " token", 0);
+    add("Cache", metrics.cachedInputTokens, " token", 0);
+    add("Decode", metrics.decodeTokensPerSecond, " tok/s");
+    if (metrics.prefillTokensPerSecond !== void 0) add("Prefill", metrics.prefillTokensPerSecond, " tok/s");
+    else add("Prefill", seconds(metrics.prefillMs), " s", 2);
+    if (metrics.contextWindow !== void 0) values.append(ui.el("span", "stat-chip", ui.t`contesto ${ui.value(metrics.contextUsed)} / ${ui.formatNumber(metrics.contextWindow)}${metrics.contextSource === "estimated" ? ui.t(" \xB7 stimato") : ""}`));
+    add(ui.t("coda"), seconds(metrics.queueMs), " s", 2);
+    add(ui.t("Preparazione contesto"), seconds(metrics.contextMs), " s", 2);
+    add(ui.t("caricamento"), seconds(metrics.loadMs), " s", 2);
+    add("TTFT", seconds(metrics.ttftMs), " s", 2);
+    add(ui.t("durata"), seconds(metrics.durationMs), " s", 2);
+    add(ui.t("Ragionamento"), seconds(metrics.thinkingMs), " s", 2);
+    panel.append(values, ui.el("span", "fine-print", ui.t`Fonte ${metrics.source === "unknown" ? ui.t("non disponibile") : metrics.source}`));
+    return panel;
   }
 
   // web/chat/history-window.ts
@@ -8968,6 +9014,7 @@
     creatingConversation = false;
     renderedConversationId = "";
     renderedHistoryRevision = 0;
+    threadOpening = false;
     renderedMessages = /* @__PURE__ */ new Map();
     panelTriggers = {};
     constructor(root, api) {
@@ -9065,6 +9112,7 @@
     finishStartup(showInterface = true) {
       this.boot.hidden = true;
       this.interface.hidden = this.interface.inert = !showInterface;
+      if (showInterface) this.scrollOpenedThread(this.q("#messages"));
     }
     startupError(error) {
       this.boot.removeAttribute("role");
@@ -10210,8 +10258,10 @@
       const data = this.data;
       const loaded = data.conversations.find((chat) => chat.id === conversationId && chat.projectId === project.id);
       if (loaded) {
-        if (this.conversationId === loaded.id && !this.choosingHome) this.setView("control");
-        else this.selectConversation(loaded);
+        if (this.conversationId === loaded.id && !this.choosingHome) {
+          this.threadOpening = true;
+          this.setView("control");
+        } else this.selectConversation(loaded);
         return;
       }
       const epoch = this.identityEpoch, hash = this.win.location.hash;
@@ -10271,8 +10321,9 @@
       if (fromStart || this.data?.workbenchFeatures?.projectJourney) {
         this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", project: conversation.projectId, conversation: conversation.id }));
       }
+      this.threadOpening = true;
       this.render();
-      if (fromStart) this.q(this.readingSharedChat ? "#chat-options" : "#message-input").focus();
+      if (fromStart) this.q(this.readingSharedChat ? "#chat-options" : "#message-input").focus({ preventScroll: true });
     }
     openRun(run, view) {
       this.homePhase = "done";
@@ -10548,6 +10599,7 @@
       this.renderPage();
       this.modelPickerRender?.();
       this.workbench.update(this.data, this.project, this.view, this.conversationId);
+      this.scrollOpenedThread(this.q("#messages"));
       this.syncEditorWorkspace();
     }
     syncEditorWorkspace() {
@@ -11156,6 +11208,11 @@
       delete full.messageWindow;
       return full;
     }
+    scrollOpenedThread(messages2) {
+      if (!this.threadOpening || this.renderedConversationId !== this.conversationId || !messages2.clientHeight) return;
+      messages2.scrollTop = messages2.scrollHeight;
+      this.threadOpening = false;
+    }
     renderMessages() {
       const meter = this.q("#composer-context");
       const report = this.latestChatContext()?.context;
@@ -11169,12 +11226,13 @@
       const messages2 = this.q("#messages");
       const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
       const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
-      const scrollAtBottom = changed || messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
+      if (changed) this.threadOpening = !!conversation;
+      const scrollAtBottom = changed || this.threadOpening || messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
       this.renderedConversationId = this.conversationId;
       this.renderedHistoryRevision = historyRevision;
       const previousScrollTop = messages2.scrollTop;
-      const viewportTop = messages2.getBoundingClientRect().top;
-      const anchor = Array.from(messages2.querySelectorAll("[data-message-id]")).find((node) => node.getBoundingClientRect().bottom > viewportTop);
+      const viewportTop = scrollAtBottom ? void 0 : messages2.getBoundingClientRect().top;
+      const anchor = viewportTop === void 0 ? void 0 : Array.from(messages2.querySelectorAll("[data-message-id]")).find((node) => node.getBoundingClientRect().bottom > viewportTop);
       const anchorTop = anchor?.getBoundingClientRect().top;
       if (changed) this.renderedMessages.clear();
       const next = [];
@@ -11230,8 +11288,12 @@
           this.messageLimit += 80;
           this.renderMessages();
         }, { className: "history-more" }));
+        const measuresByRun = /* @__PURE__ */ new Map();
+        for (const message of conversation.messages)
+          if (message.role === "assistant" && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
         for (const message of conversation.messages.slice(-this.messageLimit)) {
           const route = this.route(message.routeId), run = this.data?.runs.find((item) => item.id === message.runId);
+          const turnMetrics = message.role === "user" && message.runId ? measuresByRun.get(message.runId) ?? (run?.mode === "chat" ? run.tasks[0]?.metrics : void 0) : void 0;
           const key = JSON.stringify([
             message,
             this.document.documentElement.lang,
@@ -11249,6 +11311,7 @@
             run?.sourceMessageId,
             run?.mode,
             run?.status,
+            turnMetrics,
             run?.phase === "Ricerca sul web",
             run?.error,
             run?.errorCode,
@@ -11257,7 +11320,7 @@
           ]);
           let rendered = this.renderedMessages.get(message.id);
           if (!rendered || rendered.key !== key) {
-            const element = this.messageElement(message);
+            const element = this.messageElement(message, turnMetrics);
             if (rendered) replaceMessagePreservingTables(rendered.element, element);
             rendered = { key, element };
             this.renderedMessages.set(message.id, rendered);
@@ -11276,7 +11339,8 @@
       }
       for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
       if (!reader && conversation?.messages.length) this.appendThreadDeliveries(messages2, conversation, changed);
-      if (scrollAtBottom) messages2.scrollTop = messages2.scrollHeight;
+      if (this.threadOpening) this.scrollOpenedThread(messages2);
+      else if (scrollAtBottom) messages2.scrollTop = messages2.scrollHeight;
       else if (anchor?.isConnected && anchorTop !== void 0) messages2.scrollTop = previousScrollTop + anchor.getBoundingClientRect().top - anchorTop;
       else messages2.scrollTop = previousScrollTop;
     }
@@ -11382,7 +11446,7 @@
       if (!this.api.downloadFile) throw new Error(this.t("Download non disponibile in questo client."));
       await this.api.downloadFile(url, downloadFilename(name));
     }
-    messageElement(message) {
+    messageElement(message, turnMetrics) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
       const origin = inferenceOrigin(this.provider(route?.providerId));
       const run = this.data?.runs.find((item) => item.id === message.runId);
@@ -11396,6 +11460,7 @@
         accountLabel: this.account(route?.accountId)?.label,
         inferenceBadge: route && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(origin) : void 0,
         localInference: origin === "local",
+        turnMetrics,
         artifacts: this.data?.artifacts ?? [],
         run,
         labels: this.labels,
@@ -11937,6 +12002,7 @@
       this.renderPage();
       this.loadJournalIfVisible();
       if (this.data) this.workbench?.update(this.data, this.project, this.view, this.conversationId);
+      if (view === "control") this.scrollOpenedThread(this.q("#messages"));
     }
     syncView() {
       const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Workspace e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni") };
@@ -14558,6 +14624,7 @@
       this.messageHistory.clear();
       this.deliveryState = void 0;
       this.renderedMessages.clear();
+      this.threadOpening = false;
       this.editorLookup = void 0;
       this.settingsPanel = void 0;
       this.editorPanel = void 0;
