@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T14:51:42.366868+01:00",
-  "revision": "991b1e7430cd19b82f513e0447827794bb9de8f2",
-  "qualificationRevision": "991b1e7430cd19b82f513e0447827794bb9de8f2",
-  "sourceRevision": "fa191994f4f660db5d29635ff7841cbbba4063a5",
-  "sourceTree": "e5332d786eebac828bc65fd5cf4050aa7148830b",
+  "generatedAt": "2026-12-08T14:59:18.596485+01:00",
+  "revision": "5f669e5c07ade9f782c9cad86bf9eea871d069aa",
+  "qualificationRevision": "5f669e5c07ade9f782c9cad86bf9eea871d069aa",
+  "sourceRevision": "8dece63b94f5da2f53023fb68d8540e91d9b330a",
+  "sourceTree": "f69eeeaa593c89db704b8dbd727d7aedba402bfd",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+  "runtimeArtifactDigest": "16834fb8c74a197fa48a3f303e7dd3bd5dfd16b34ae79d3165473d812b2f20e4",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "e65f0f3fd9a7cb29192ada687bb9d3184fa91951fb1f3867379b8170bebd124f",
-  "vsixBytes": 2140162,
+  "vsixSha256": "9d0a9d8a63e7b139bf4e0a14168bece6c7791d1aedfa7fca697f2c2e11fa35cb",
+  "vsixBytes": 2140442,
   "validation": {
     "tests": {
       "tests": 871,
@@ -41,20 +41,20 @@
     "chromium": 56,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-message-layout-2026-12-08/validation.json"
+    "detail": "release/evidence/yed1z-engine-room-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-local-tools/runtime/da5baf3aa8b6fcbf1899b2365e8761ebc2c30a45b3d9b867f7ff50fc1451ac8b",
-    "previousDigest": "da5baf3aa8b6fcbf1899b2365e8761ebc2c30a45b3d9b867f7ff50fc1451ac8b",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-message-layout/runtime/5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
-    "artifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
-    "previousVsixSha256": "0c9f37f161d07373f0c50473fda5b8cc959e8a70d1f87311aa25674ae79b1bf9",
-    "oldDropSha256": "68c795dfe526e4e3e6b1208eabb22dae9a2e68bf09c88e39a4e452a56778ae64",
-    "newDropSha256": "2fde87863ea31375e34ea67640f4dc8f427e8bff4ce783dbf5abb5b28c72d67f",
-    "vsixSha256": "e65f0f3fd9a7cb29192ada687bb9d3184fa91951fb1f3867379b8170bebd124f",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-message-layout/runtime/5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+    "previousDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-engine-room/runtime/16834fb8c74a197fa48a3f303e7dd3bd5dfd16b34ae79d3165473d812b2f20e4",
+    "artifactDigest": "16834fb8c74a197fa48a3f303e7dd3bd5dfd16b34ae79d3165473d812b2f20e4",
+    "previousVsixSha256": "e65f0f3fd9a7cb29192ada687bb9d3184fa91951fb1f3867379b8170bebd124f",
+    "oldDropSha256": "2fde87863ea31375e34ea67640f4dc8f427e8bff4ce783dbf5abb5b28c72d67f",
+    "newDropSha256": "2df7ff66c7a5171e9551b52f1b429f8f097efc6712df852afa478de158b5956c",
+    "vsixSha256": "9d0a9d8a63e7b139bf4e0a14168bece6c7791d1aedfa7fca697f2c2e11fa35cb",
     "oldConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
     "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
-    "deployedAt": "2026-12-08T14:51:42.366868+01:00",
+    "deployedAt": "2026-12-08T14:59:18.596485+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "inferencePolicyVerified": true,
@@ -74,36 +74,36 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "991b1e7430cd19b82f513e0447827794bb9de8f2",
+    "head": "5f669e5c07ade9f782c9cad86bf9eea871d069aa",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-message-layout-2026-12-08/validation.json"
+    "release/evidence/yed1z-engine-room-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-message-layout-2026-12-08",
+  "evidenceDirectory": "release/evidence/yed1z-engine-room-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-message-layout-2026-12-08/validation.json",
+  "verification": "release/evidence/yed1z-engine-room-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "9bb225c8d9fec98a9e44bd03e202d5efb0cc0f69",
-    "runtimeArtifactDigest": "da5baf3aa8b6fcbf1899b2365e8761ebc2c30a45b3d9b867f7ff50fc1451ac8b",
-    "evidenceDirectory": "release/evidence/yed1z-local-tools-2026-12-08",
-    "vsixSha256": "0c9f37f161d07373f0c50473fda5b8cc959e8a70d1f87311aa25674ae79b1bf9"
+    "revision": "991b1e7430cd19b82f513e0447827794bb9de8f2",
+    "runtimeArtifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+    "evidenceDirectory": "release/evidence/yed1z-message-layout-2026-12-08",
+    "vsixSha256": "e65f0f3fd9a7cb29192ada687bb9d3184fa91951fb1f3867379b8170bebd124f"
   },
   "ci": {
     "conclusion": "success",
-    "databaseId": 48074590535,
-    "headSha": "991b1e7430cd19b82f513e0447827794bb9de8f2",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48074590535"
+    "databaseId": 48076020687,
+    "headSha": "5f669e5c07ade9f782c9cad86bf9eea871d069aa",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48076020687"
   },
   "limits": [
     "Chromium and native VS Code interaction checks use seeded isolated chats and zero model requests.",
     "Public browser checks read an existing private QA chat on the deployed bundle and block upstream writes.",
-    "Cooper’s authorization was checked by binding count and equality of preserved credential records. The public catalogue used an operator credential."
+    "The public Qwen catalogue was checked with an operator credential. Cooper’s three existing credential bindings and the server bundle were preserved."
   ],
   "priorArchive": {
     "historical": true,
