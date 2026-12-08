@@ -5418,38 +5418,30 @@
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
       <section id="mission-navigation" class="mission-navigation" aria-label="Missioni recenti" hidden></section></div><div class="sidebar-footer"><div class="avatar" id="user-avatar" aria-hidden="true"></div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div><div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div></aside>
       <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><button type="button" class="icon-button" id="view-back" hidden></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title" tabindex="-1">Chat e squadra</h1></div></div><div class="topbar-actions">${appearance}<div class="topbar-workflows">${workflows}<button type="button" class="icon-button" id="open-settings" aria-label="Impostazioni" title="Impostazioni"></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
+      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><button type="button" class="icon-button" id="view-back" hidden></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title" tabindex="-1">Chat e squadra</h1></div></div><div class="topbar-actions">${appearance}<div class="topbar-workflows">${workflows}<button type="button" class="icon-button" id="chat-options" aria-label="Opzioni conversazione" title="Opzioni conversazione" aria-haspopup="dialog" hidden></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
       <div id="preview-location" class="preview-location" hidden></div><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
-      <div class="conversation-tools" role="group" aria-labelledby="execution-context-label">
-        <details class="execution-context" id="execution-context">
+      <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
+      <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="web-search" class="icon-button" type="button" aria-label="Cerca sul web" aria-pressed="false"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><button type="button" class="composer-context-meter" id="composer-context" aria-haspopup="dialog"><span id="context-meter-label">Contesto</span> <span id="context-meter-value">\u2014</span></button></div>
+      <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div></div>
+      <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
+      </div></form><div class="composer-caption"><span id="composer-status" role="status"></span></div></div></section>
+      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div></header>
+      <details class="execution-context team-execution-tools" id="execution-context">
           <summary id="execution-context-label">Contesto di esecuzione</summary>
           <div class="execution-context-body">
+            <div class="team-project-actions" role="group" aria-label="Dettagli del progetto">
+              <button class="text-button" id="open-journey" type="button">Percorso</button>
+              <button class="text-button" id="add-developer" type="button" hidden></button>
+              <button class="text-button" id="open-cluster" type="button">Cluster</button>
+            </div>
             <p class="host-context" id="host-context" hidden></p>
             <div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div>
             <div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div>
             <section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell\u2019infrastruttura"></section>
           </div>
         </details>
-        <div class="conversation-actions">
-          <button id="conversation-visibility" class="icon-button" type="button" aria-label="Visibilit\xE0 conversazione" aria-haspopup="dialog" hidden></button>
-          <button id="export-conversation" class="icon-button" type="button" aria-label="Esporta conversazione" title="Esporta conversazione"></button>
-          <button id="context-info" class="icon-button" type="button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button>
-        </div>
-      </div>
-      <div class="work-nav" role="group" aria-label="Dettagli del progetto">
-        <button class="text-button" id="open-journey" type="button">Percorso</button>
-        <button class="text-button" id="add-developer" type="button" hidden></button>
-        <button class="text-button" id="open-cluster" type="button">Cluster</button>
-        <button class="text-button" id="branch-thread" type="button" title="Crea ramo della conversazione" aria-haspopup="dialog" hidden>Crea ramo</button>
-        <div id="chat-branch-origin" hidden></div>
-      </div>
-      <div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
-      <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="web-search" class="icon-button" type="button" aria-label="Cerca sul web" aria-pressed="false"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><button type="button" class="composer-context-meter" id="composer-context" aria-haspopup="dialog"><span id="context-meter-label">Contesto</span> <span id="context-meter-value">\u2014</span></button></div>
-      <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div></div>
-      <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
-      </div></form><div class="composer-caption"><span id="composer-status" role="status"></span></div></div></section>
-      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main><footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
+      <div id="activity-strip" class="activity-strip" hidden></div><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main><footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
   }
 
   // web/ui/dialog.ts
@@ -9043,7 +9035,7 @@
       return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels };
     }
     installIcons() {
-      const ids = { "user-action": "login", "open-home": "home", "open-settings": "settings", "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "mobile-menu": "left", "project-settings": "settings", "show-team": "people", "close-banner": "close", "export-conversation": "download", "context-info": "layers", "attach-file": "paperclip", "web-search": "globe", "mission-settings": "sliders", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "login", "quick-connect": "plug", "appearance-settings": "appearance" };
+      const ids = { "user-action": "login", "open-home": "home", "chat-options": "more", "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "mobile-menu": "left", "project-settings": "settings", "show-team": "people", "close-banner": "close", "attach-file": "paperclip", "web-search": "globe", "mission-settings": "sliders", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "login", "quick-connect": "plug", "appearance-settings": "appearance" };
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
       this.q("#team-title").prepend(this.icon("people"));
       const navigation = { control: "conversations", journey: "git", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "git", servers: "remote", manual: "info", settings: "settings" };
@@ -9077,7 +9069,9 @@
         this.win.history.replaceState(this.win.history.state, "", "#" + hash);
         this.q(this.choosingHome && previous.view === "control" ? "#native-start-title" : "#page-title").focus();
       });
-      this.q("#open-settings").addEventListener("click", () => this.openSettings());
+      this.q("#chat-options").addEventListener("click", () => {
+        if (this.conversation) this.conversationOptions(this.conversation, true);
+      });
       const followHash = () => {
         if (this.data) this.applyShortcut();
       };
@@ -9170,16 +9164,18 @@
         const run = this.activeChat ?? this.activeMission;
         if (run) void this.runAction(run, "cancel");
       });
-      this.q("#open-journey").addEventListener("click", () => this.openProjectJourney());
+      this.q("#open-journey").addEventListener("click", () => {
+        this.setTeamDrawer(false);
+        this.openProjectJourney();
+        this.q("#page-title").focus({ preventScroll: true });
+      });
       this.q("#add-developer").addEventListener("click", () => this.projectPeopleDialog());
       this.q("#open-cluster").addEventListener("click", () => {
+        this.setTeamDrawer(false);
         this.win.history.replaceState(this.win.history.state, "", "#view=infrastructure");
         this.setView("infrastructure");
+        this.q("#page-title").focus({ preventScroll: true });
       });
-      this.q("#conversation-visibility").addEventListener("click", () => {
-        if (this.conversation) this.visibilityDialog(this.conversation);
-      });
-      this.q("#branch-thread").addEventListener("click", () => this.branchDialog());
       this.q("#attach-file").addEventListener("click", () => this.attachmentDialog());
       this.q("#web-search").addEventListener("click", () => {
         const text = this.q("#message-input").value;
@@ -9199,15 +9195,7 @@
         this.nextApproval = { key: this.routingKey, permissions: { write: automatic, commands: automatic, deploy: false } };
         this.updateComposer();
       });
-      this.q("#context-info").addEventListener("click", () => {
-        const task = this.currentRun?.tasks.findLast((item) => item.context);
-        if (task?.context) this.contextDialog(task.context);
-        else void this.checkpointDialog().catch((error) => this.showBanner(this.errorMessage(error), true));
-      });
       this.q("#composer-context").addEventListener("click", () => this.composerContextDialog());
-      this.q("#export-conversation").addEventListener("click", () => {
-        if (this.conversation) void this.fullChat(this.conversation).then((chat) => this.downloadJson(`${safeFilename(chat.title)}.json`, chat)).catch((error) => this.showBanner(this.errorMessage(error), true));
-      });
       this.q("#user-action").addEventListener("click", () => {
         if (!this.data || this.data.user.id === "guest") this.showLogin();
         else void this.logout();
@@ -9577,8 +9565,8 @@
             else this.setView("releases");
           } else {
             this.setView("control");
-            if (destination === "team") this.setTeamDrawer(true);
-            else this.q("#message-input").focus();
+            this.setTeamDrawer(destination === "team");
+            if (destination !== "team") this.q("#message-input").focus();
           }
         }
       });
@@ -9587,7 +9575,7 @@
       if (!this.data) return;
       const host = this.q("#activity-strip"), focused = host.contains(this.document.activeElement) ? this.document.activeElement : void 0;
       const runs = this.conversationRuns;
-      const openRuns = runs.filter((run2) => !closedRunStatuses.has(run2.status));
+      const openRuns = runs.filter((run2) => run2.mode === "mission" && !closedRunStatuses.has(run2.status));
       const latest = runs[0];
       const run = openRuns.find((item) => item.id === this.runId) ?? openRuns[0] ?? (latest?.status === "failed" ? latest : void 0);
       host.hidden = !run;
@@ -10093,7 +10081,7 @@
         this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", project: conversation.projectId, conversation: conversation.id }));
       }
       this.render();
-      if (fromStart) this.q(this.readingSharedChat ? "#conversation-visibility" : "#message-input").focus();
+      if (fromStart) this.q(this.readingSharedChat ? "#chat-options" : "#message-input").focus();
     }
     openRun(run, view) {
       this.homePhase = "done";
@@ -10795,7 +10783,7 @@
       }, { className: "button primary full", icon: shared ? "eyeOff" : "eye" });
       body.append(change);
     }
-    conversationOptions(conversation) {
+    conversationOptions(conversation, fromChat = false) {
       const epoch = this.identityEpoch;
       const { dialog, body } = this.modal(this.t("Opzioni conversazione"), conversation.title, "conversation-options-dialog");
       dialog.dataset.managedConversation = conversation.id;
@@ -10807,7 +10795,7 @@
       error.hidden = true;
       let deleted = false;
       dialog.addEventListener("close", () => {
-        if (this.identityEpoch !== epoch || this.disposed || this.projectId !== conversation.projectId) return;
+        if (fromChat || this.identityEpoch !== epoch || this.disposed || this.projectId !== conversation.projectId) return;
         if (!(this.homeHistory ?? this.conversationHistory).focus(deleted || !latest() ? this.conversationId : conversation.id, !deleted && !!latest())) this.historySearch.focus();
       });
       const cancel = () => this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" });
@@ -10878,6 +10866,37 @@
         back.focus();
       };
       const actions = this.el("div", "history-command-list");
+      if (fromChat) {
+        const openAction = (action) => {
+          dialog.close();
+          this.q("#chat-options").focus();
+          action();
+        };
+        if (this.data?.workbenchFeatures?.conversationVisibility) {
+          const shared = conversation.visibility === "project";
+          const label = shared ? this.english ? "Visibility: project members" : "Visibilit\xE0: membri del progetto" : this.english ? "Visibility: private" : "Visibilit\xE0: privata";
+          const visibility = this.button(label, () => openAction(() => {
+            const chat = latest();
+            if (chat) this.visibilityDialog(chat);
+          }), { icon: shared ? "eye" : "eyeOff", title: label });
+          visibility.id = "conversation-visibility";
+          actions.append(visibility);
+        }
+        if (!this.readingSharedChat) {
+          const context = this.button(this.t("Contesto dell'ultima attivit\xE0"), () => openAction(() => {
+            const report = this.currentRun?.tasks.findLast((task) => task.context)?.context;
+            if (report) this.contextDialog(report);
+            else void this.checkpointDialog().catch((error2) => this.showBanner(this.errorMessage(error2), true));
+          }), { icon: "layers" });
+          context.id = "context-info";
+          actions.append(context);
+        }
+        if (canManage && conversation.messages.length) {
+          const branch = this.button(this.t("Crea ramo"), () => openAction(() => this.branchDialog()), { icon: "git" });
+          branch.id = "branch-thread";
+          actions.append(branch);
+        }
+      }
       if (canManage && this.project && this.data?.workbenchFeatures?.projectJourney) {
         const project = this.project;
         actions.append(this.button(this.english ? "Share a handoff" : "Condividi un passaggio", () => {
@@ -10886,10 +10905,19 @@
         }, { icon: "people" }));
       }
       if (canManage && this.data?.workbenchFeatures?.conversationRename) actions.append(this.button(this.t("Rinomina"), rename, { icon: "edit" }));
-      actions.append(this.button(this.t("Esporta conversazione"), async () => {
+      const exportChat = this.button(this.t("Esporta conversazione"), async () => {
         const c2 = latest();
-        if (c2) await this.downloadJson(safeFilename(c2.title) + ".json", c2);
-      }, { icon: "download" }));
+        if (c2) {
+          try {
+            const full = await this.fullChat(c2);
+            await this.downloadJson(safeFilename(full.title) + ".json", full);
+          } catch (error2) {
+            this.showBanner(this.errorMessage(error2), true);
+          }
+        }
+      }, { icon: "download" });
+      exportChat.id = fromChat ? "export-conversation" : "";
+      actions.append(exportChat);
       if (canManage) {
         const busy = this.data?.runs.some((r) => r.conversationId === conversation.id && !closedRunStatuses.has(r.status));
         const remove = this.button(this.t("Elimina conversazione"), deletion, { icon: "trash", className: "button danger", disabled: busy });
@@ -10955,23 +10983,13 @@
       if (changed) this.renderedMessages.clear();
       const next = [];
       this.q(".conversation").setAttribute("aria-label", conversation ? this.t`Conversazione · ${conversation.title}` : this.t("Conversazione"));
-      const visibility = this.q("#conversation-visibility");
-      visibility.hidden = !conversation || !this.data?.workbenchFeatures?.conversationVisibility;
-      if (!visibility.hidden) {
-        const shared = conversation?.visibility === "project";
-        const label = shared ? this.english ? "Visibility: project members" : "Visibilit\xE0: membri del progetto" : this.english ? "Visibility: private" : "Visibilit\xE0: privata";
-        if (visibility.title !== label) {
-          visibility.title = label;
-          visibility.setAttribute("aria-label", label);
-          visibility.replaceChildren(this.icon(shared ? "eye" : "eyeOff"));
-        }
-      }
+      this.q("#chat-options").hidden = !conversation || this.view !== "control" || this.choosingHome;
+      this.q("#project-settings").hidden = this.view === "control";
+      this.q("#execution-context").hidden = !this.project;
       const reader = this.readingSharedChat;
       this.q("#shared-chat-note").hidden = !reader;
       this.q("#shared-chat-note").textContent = this.english ? "Shared conversation \xB7 read only" : "Conversazione condivisa \xB7 sola lettura";
       this.q(".composer-wrap").hidden = reader;
-      this.q("#context-info").hidden = reader;
-      this.q("#branch-thread").hidden = !conversation?.messages.length || !this.canWrite || reader;
       this.q("#open-journey").hidden = !this.project;
       const people = this.q("#add-developer");
       people.hidden = !this.project || !this.data?.workbenchFeatures?.projectDevelopers;
@@ -11316,7 +11334,7 @@
       if (!this.project || !this.canWrite || this.choosingHome || this.readingSharedChat) return [];
       return [
         ["model", "#model-picker", this.english ? "Choose a model" : "Scegli un modello"],
-        ["context", "#context-info", this.english ? "View conversation context" : "Vedi il contesto della conversazione"],
+        ["context", "#composer-context", this.english ? "View conversation context" : "Vedi il contesto della conversazione"],
         ["permissions", "#mission-settings", this.english ? "Review mission permissions" : "Gestisci i permessi della missione"],
         ["journey", "#open-journey", this.english ? "Open the project journey" : "Apri il percorso del progetto"]
       ].flatMap(([name, selector, label]) => {
@@ -11708,6 +11726,8 @@
       if (view !== "workspace") this.editorPanel = void 0;
       if (view !== "settings") this.settingsPanel = void 0;
       this.view = view;
+      this.q("#chat-options").hidden = view !== "control" || !this.conversation || this.choosingHome;
+      this.q("#project-settings").hidden = view === "control";
       const closeSidebar = this.win.innerWidth <= 720 && this.q("#shell").classList.contains("sidebar-open");
       this.syncView();
       if (closeSidebar) this.setPanelOpen("sidebar", false);
