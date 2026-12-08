@@ -184,7 +184,7 @@ Per chiedere un programma da scaricare usa **Auto** o **Squadra**. Ad esempio, �
 
 ### Cercare sul web dalla chat
 
-Scrivi per esempio **«Cerca sul web Apollo 11»**. Con un modello locale che supporta gli strumenti, la chat mostra **Ricerca sul web…** quando parte la ricerca. Apri **Attività degli strumenti** per vedere lo stato e **Fonti web** per leggere la query, il provider, l’orario e gli estratti. Un modello senza strumenti può ricevere gli estratti direttamente dal coordinator.
+Scrivi per esempio **«Cerca sul web Apollo 11»**. Con un modello locale che supporta gli strumenti, la chat mostra **Ricerca sul web…** quando parte la ricerca. Apri **Attività degli strumenti** per vedere lo stato e **Risultati della ricerca web** per leggere la query, il provider, l’orario e i collegamenti. Un modello senza strumenti può ricevere gli estratti direttamente dal coordinator.
 
 La ricerca usa il testo autorizzato nel turno corrente. Se il motore non trova fonti pertinenti, il messaggio mostra l’errore e permette di recuperare la domanda. La **Sintesi del ragionamento** compare quando il provider restituisce una sintesi esplicita. Le chiamate agli strumenti e i risultati osservati hanno i propri pannelli.
 

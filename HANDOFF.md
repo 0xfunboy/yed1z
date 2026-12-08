@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 14:23 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 14:38 Europe/Rome.**
+
+La chat esegue la ricerca Web autorizzata anche con i modelli locali che supportano gli strumenti. Su Qwen 3.8 Gufo la ricerca è stata osservata fra la chiamata strutturata e il turno che usa i risultati. La Control Room e VS Code mostrano attività, fonti e sintesi del provider in pannelli separati. Il runtime pubblico `da5baf3aa8b6` corrisponde a `9bb225c8d9fe`. [Come usare la ricerca](docs/GUIDA-PRODOTTO.md#cercare-sul-web-dalla-chat).
+
+Superati 870 test, 55 scenari Chromium e la prova nel pannello VS Code 1.146.0. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. L’alias Qwen pubblico ha completato la chiamata strumento e la risposta SSE con la credenziale dell’operatore. Le tre associazioni API di Cooper sono state verificate attraverso la distribuzione. Il backup privato conserva stato, configurazione systemd e VSIX precedente. [Evidenze](release/evidence/yed1z-local-tools-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 14:23 Europe/Rome.**
 
 Il selettore e il catalogo mostrano **Claude Opus, Sonnet e Haiku** come scelte per il terminale personale. VS Code apre la CLI con il modello scelto e il portale mostra il comando equivalente. I modelli **Codex** rilevati tornano visibili nel selettore con lo stato di invio sospeso. La politica che esclude l’uso a consumo e la configurazione del team mantengono gli stessi byte. Il runtime pubblico `efaf7cea6c8d` corrisponde a `71424a8971f4`. [Guida ai collegamenti](docs/GUIDA-PRODOTTO.md#login-claude).
 
