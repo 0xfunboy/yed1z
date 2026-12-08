@@ -2841,6 +2841,7 @@
       steps: [
         c("Apri Modelli e cerca il nome o l\u2019ID. Per esempio, cerca \u201Chydrogen\u201D per trovare gli account che lo espongono oppure \u201CGLM\u201D per il motore CUDA.", "Open Models and search for the name or ID. Try \u201Chydrogen\u201D to find the accounts that expose it, or \u201CGLM\u201D for the CUDA engine."),
         c("Apri la sezione del provider. Hydrogen pu\xF2 comparire sotto GemRouter e sotto Antigravity. Il contatore di ogni riga riguarda gli account di quella fonte. Un motore locale in standby pu\xF2 richiedere un caricamento.", "Open the provider section. Hydrogen can appear under both GemRouter and Antigravity. Each row counts the accounts for that source. A local engine on standby may need to load."),
+        c("Per un modello locale cerca la macchina. Sotto aireward-llm trovi i modelli CPU e GPU dello stesso server. Dual Strix riunisce i modelli che richiedono entrambi i nodi. La cartella del progetto pu\xF2 trovarsi su un altro server.", "For a local model, look for the machine. Under aireward-llm you will find the CPU and GPU models on that server. Dual Strix lists models that need both nodes. The project folder can be on another server."),
         c("Scegli la rotta in base al lavoro. Usa una rotta HTTP per la chat o una CLI compatibile con il ruolo assegnato. Per aggiornare l\u2019elenco apri l\u2019account in Account e connessioni e verifica il catalogo.", "Choose the route for the job. Use an HTTP route for chat or a CLI compatible with the assigned role. To refresh the list, open the account in Accounts and connections and check its catalog.")
       ],
       caption: c("Leggi insieme fonte, account e ruolo disponibile nella scheda di ciascun risultato.", "Read the source, account and available role together on each result."),
@@ -3728,6 +3729,26 @@
     if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
     return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
   }
+  function sameNodeIds(left, right) {
+    return left.length === right.length && left.every((id) => right.includes(id));
+  }
+  function inferenceNodeIds(route, provider, groups2 = []) {
+    const groupNodes = (ids) => groups2.filter((group) => ids.includes(group.id)).flatMap((group) => group.nodeIds);
+    const nodes = route.nodeIds ?? [], routeGroups = route.resourceGroupIds ?? [];
+    const providerNodes = provider.nodeIds ?? [], providerGroups = provider.resourceGroupIds ?? [];
+    const explicitGroups = !sameNodeIds(routeGroups, providerGroups) ? groupNodes(routeGroups) : [];
+    const locations = [
+      !sameNodeIds(nodes, providerNodes) ? nodes : [],
+      provider.inferenceHostNodeIds ?? [],
+      explicitGroups,
+      providerNodes,
+      groupNodes(providerGroups)
+    ];
+    return [...new Set(locations.find((location) => location.length))].sort();
+  }
+  function providerModelIdentity(route, provider, groups2 = []) {
+    return JSON.stringify([provider.id, modelIdentity(route, provider), localModel(provider) ? inferenceNodeIds(route, provider, groups2) : []]);
+  }
   var classifications = {
     "gpt-6.2-astra": { tier: 10, label: "GPT-6.2 Astra", flagship: true },
     "gpt-6.2-sol": { tier: 9, label: "GPT-6.2 Sol" },
@@ -3765,6 +3786,127 @@
     if (localModel(provider)) tags.push("LOCAL");
     if (route.mayaAbliteration || /(?:abliterat|uncensored)/i.test(route.model + " " + route.label)) tags.push("NSFW");
     return { tier, tags, label: config?.label ?? route.label };
+  }
+
+  // web/catalog-source.ts
+  function inferenceOrigin(provider) {
+    if (!provider) return "endpoint";
+    if (["gemrouter", "codex", "antigravity"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
+    if (localModel(provider)) return "local";
+    if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
+    return "endpoint";
+  }
+  function catalogSource(provider, nodes) {
+    if (!provider) return "";
+    if (provider.kind === "antigravity") return "Antigravity";
+    if (provider.kind === "codex") return "Codex";
+    if (provider.tag === "gemrouter") return "GemRouter";
+    const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
+    if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
+    const cuda = hardware.find((node) => node.kind === "cuda");
+    if (cuda) return cuda.label;
+    return provider.label;
+  }
+  function sectionModelLabel(label, section) {
+    const split = label.lastIndexOf(" \xB7 ");
+    if (split < 1) return label;
+    const suffix = label.slice(split + 3).trim().toLowerCase();
+    return section.title.trim().toLowerCase() === suffix ? label.slice(0, split) : label;
+  }
+  function modelDirectory(data, english) {
+    const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
+    const nodes = new Map(data.nodes.map((node) => [node.id, node]));
+    const entries = /* @__PURE__ */ new Map();
+    const sections = /* @__PURE__ */ new Map();
+    const deployments = /* @__PURE__ */ new Map();
+    const cloudSections = /* @__PURE__ */ new Map();
+    const gemRouterInstances = /* @__PURE__ */ new Map();
+    for (const provider of [...data.providers].sort((a, b) => a.id.localeCompare(b.id))) {
+      if (provider.kind === "codex" || provider.kind === "antigravity") {
+        cloudSections.set(provider.id, "service:" + provider.kind);
+      } else if (provider.tag === "gemrouter" && provider.baseUrl && URL.canParse(provider.baseUrl)) {
+        const url = new URL(provider.baseUrl);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) continue;
+        const endpoint = url.href.replace(/\/+$/, "");
+        const id = gemRouterInstances.get(endpoint) ?? "provider:" + provider.id;
+        gemRouterInstances.set(endpoint, id);
+        cloudSections.set(provider.id, id);
+      }
+    }
+    const deploymentKey = (section, route) => JSON.stringify([section.id, route.model, route.mayaAbliteration?.baseModel]);
+    for (const route of data.models) {
+      const provider = providers.get(route.providerId);
+      if (!provider) continue;
+      const origin = inferenceOrigin(provider);
+      let section = { id: cloudSections.get(provider.id) ?? "provider:" + provider.id, title: catalogSource(provider, data.nodes), order: provider.kind === "anthropic" ? 0 : 2 };
+      if (origin === "local") {
+        const ids = inferenceNodeIds(route, provider, data.resourceGroups);
+        const hosts = ids.map((id) => nodes.get(id));
+        if (hosts.length && hosts.every((host) => !!host)) {
+          const names = hosts.map((host) => host.label).join(" + ");
+          const dualStrix = hosts.length === 2 && hosts.every((host) => host.kind === "strix");
+          section = { id: "machine:" + ids.map(encodeURIComponent).join("+"), order: 1, title: dualStrix ? "Dual Strix" : names, detail: dualStrix ? names : void 0 };
+        } else {
+          section = { id: "provider:" + provider.id, order: 1, title: provider.label, detail: english ? "Unassigned machine" : "Macchina non indicata" };
+        }
+      }
+      const key = deploymentKey(section, route);
+      const connections = deployments.get(key) ?? /* @__PURE__ */ new Set();
+      connections.add(provider.id);
+      deployments.set(key, connections);
+      const existing = sections.get(section.id);
+      if (!existing) sections.set(section.id, section);
+      entries.set(route.id, existing ?? section);
+    }
+    const byTitle = /* @__PURE__ */ new Map();
+    for (const section of sections.values()) {
+      const title = section.title.trim().toLocaleLowerCase();
+      const sameName = byTitle.get(title) ?? [];
+      sameName.push(section);
+      byTitle.set(title, sameName);
+    }
+    for (const sameName of byTitle.values()) {
+      if (sameName.length < 2) continue;
+      const descriptions = sameName.map((section) => {
+        const provider = section.id.startsWith("provider:") ? providers.get(section.id.slice("provider:".length)) : void 0;
+        return section.detail ?? (provider && provider.label !== section.title ? provider.label : void 0);
+      });
+      sameName.forEach((section, index) => {
+        const detail = descriptions[index];
+        section.detail = detail && descriptions.indexOf(detail) === descriptions.lastIndexOf(detail) ? detail : [detail, section.id.slice(section.id.indexOf(":") + 1)].filter(Boolean).join(" \xB7 ");
+      });
+    }
+    function sectionFor(route) {
+      return entries.get(route.id) ?? { id: "other", title: english ? "Other models" : "Altri modelli", order: 4 };
+    }
+    function connectionDetail(route) {
+      const provider = providers.get(route.providerId);
+      if (!provider) return;
+      const ids = deployments.get(deploymentKey(sectionFor(route), route));
+      const details = [];
+      if (ids && ids.size > 1) {
+        const ambiguous = [...ids].some((id) => id !== provider.id && providers.get(id)?.label === provider.label);
+        details.push(ambiguous ? provider.label + " (" + provider.id + ")" : provider.label);
+      }
+      if (provider.inferenceDevice && inferenceOrigin(provider) === "local") details.push(provider.inferenceDevice.toUpperCase());
+      return details.join(" \xB7 ") || void 0;
+    }
+    function group(items, getRoute) {
+      const groups2 = /* @__PURE__ */ new Map();
+      for (const item of items) {
+        const section = sectionFor(getRoute(item));
+        const group2 = groups2.get(section.id);
+        if (group2) group2.items.push(item);
+        else groups2.set(section.id, { section, items: [item] });
+      }
+      const tier = (route) => {
+        const profile = data.teamModels?.[route.id];
+        return profile ? { strong: 3, balanced: 2, light: 1 }[profile.tier] : 0;
+      };
+      for (const group2 of groups2.values()) group2.items.sort((a, b) => tier(getRoute(b)) - tier(getRoute(a)));
+      return [...groups2.values()].sort((a, b) => a.section.order - b.section.order || a.section.title.localeCompare(b.section.title, english ? "en" : "it") || a.section.id.localeCompare(b.section.id));
+    }
+    return { sectionFor, group, connectionDetail };
   }
 
   // web/account-routing-settings.ts
@@ -3822,8 +3964,8 @@
         if (!provider) return [];
         const latest = saved.get(route.id);
         if (latest && latest.revision > (route.accountRouting?.revision ?? 0)) route = { ...route, accountRouting: latest };
-        const label = modelPresentation(route, provider).label + (localModel(provider) ? " \xB7 " + provider.label : "");
-        return [{ route, provider, key: modelIdentity(route, provider), label }];
+        const label = modelPresentation(route, provider).label;
+        return [{ route, provider, key: providerModelIdentity(route, provider, data.resourceGroups), label }];
       });
     }
     function edit(route, account, card) {
@@ -3953,11 +4095,18 @@
         list.append(card);
       }
     }
-    const models = new Map(availableModels().map((m) => [m.key, m.label]));
-    for (const [id, label] of [...models].sort((a, b) => a[1].localeCompare(b[1], language))) {
-      const opt = el("option", "", label);
-      opt.value = id;
-      select.append(opt);
+    const models = new Map(availableModels().map((item) => [item.key, item]));
+    const directory = modelDirectory(state(), language === "en");
+    for (const { section, items } of directory.group([...models.values()].sort((a, b) => a.label.localeCompare(b.label, language)), (item) => item.route)) {
+      const group = el("optgroup");
+      group.label = [section.title, section.detail].filter(Boolean).join(" \xB7 ");
+      for (const item of items) {
+        const label = [sectionModelLabel(item.label, section), directory.connectionDetail(item.route)].filter(Boolean).join(" \xB7 ");
+        const option = el("option", "", label);
+        option.value = item.key;
+        group.append(option);
+      }
+      select.append(group);
     }
     if (!models.size) {
       container.append(el("p", "fine-print", t("Per configurare una regola collega un account e verifica il suo catalogo.", "To configure a rule, connect an account and check its catalog.")));
@@ -4566,7 +4715,7 @@
       });
     }
     for (const choice of choices) {
-      const key = JSON.stringify([choice.model.providerId, modelIdentity(choice.model, providers.get(choice.model.providerId))]);
+      const key = providerModelIdentity(choice.model, providers.get(choice.model.providerId), data.resourceGroups);
       const members = grouped.get(key) ?? [];
       members.push(choice);
       grouped.set(key, members);
@@ -4604,7 +4753,7 @@
     for (const route of routes) {
       const provider = providers.get(route.providerId), account = accounts.get(route.accountId);
       if (!route.enabled || route.archived || route.discoveryStatus === "missing" || !account || account.providerId !== route.providerId || !provider?.enabled) continue;
-      const key = JSON.stringify([route.providerId, modelIdentity(route, provider)]) + (account.accessPolicy?.permissions.rotate === false ? ":account:" + account.id : "");
+      const key = providerModelIdentity(route, provider, data.resourceGroups) + (account.accessPolicy?.permissions.rotate === false ? ":account:" + account.id : "");
       const members = byModel.get(key) ?? [];
       members.push(route);
       byModel.set(key, members);
@@ -4654,8 +4803,31 @@
     }).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
   }
 
+  // web/model-option-groups.ts
+  function appendModelOptions(container, directory, items, routeOf, option) {
+    const doc = container.ownerDocument;
+    for (const { section, items: members } of directory.group(items, routeOf)) {
+      const group = doc.createElement("div");
+      group.className = "model-option-group";
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", section.title);
+      const title = doc.createElement("strong");
+      title.className = "field-label";
+      title.textContent = section.title;
+      group.append(title);
+      if (section.detail) {
+        const detail = doc.createElement("span");
+        detail.className = "fine-print";
+        detail.textContent = section.detail;
+        group.append(detail);
+      }
+      for (const item of members) group.append(option(item, (name) => [sectionModelLabel(name, section), directory.connectionDetail(routeOf(item))].filter(Boolean).join(" \xB7 ")));
+      container.append(group);
+    }
+  }
+
   // web/task-model-pool.ts
-  function taskModelPoolEditor(doc, initial, english, choicesFor) {
+  function taskModelPoolEditor(doc, initial, english, choicesFor, directory) {
     const say = (it, en) => english ? en : it;
     const root = doc.createElement("details");
     root.className = "advanced task-model-pool";
@@ -4698,20 +4870,20 @@
           if (withdrawn) input.dataset.withdrawn = "true";
           const label = doc.createElement("label");
           label.append(input, doc.createTextNode(title));
-          list.append(label);
           input.addEventListener("change", () => {
             dirty.add(role);
             for (const alias of aliases) ids.delete(alias);
             if (input.checked) ids.add(id);
             sync();
           });
+          return label;
         };
-        for (const choice of choices) {
+        appendModelOptions(list, directory, choices, (choice) => choice.model, (choice, labelFor) => {
           for (const id of choice.ids) represented.add(id);
-          add(choice.label, choice.model.id, choice.ids);
-        }
+          return add(labelFor(choice.label), choice.model.id, choice.ids);
+        });
         for (const saved of ids) {
-          if (!represented.has(saved)) add(say("Modello precedentemente autorizzato, ora non disponibile", "Previously authorized model, now unavailable"), saved, [saved], true);
+          if (!represented.has(saved)) list.append(add(say("Modello precedentemente autorizzato, ora non disponibile", "Previously authorized model, now unavailable"), saved, [saved], true));
         }
         if (!list.childElementCount) list.textContent = say("Nessun modello compatibile con il target selezionato.", "No compatible model for the selected target.");
         groups2.append(field);
@@ -5232,78 +5404,6 @@
       this.detail.replaceChildren(head, audience, error, handoff, discussion, activity);
     }
   };
-
-  // web/catalog-source.ts
-  function inferenceOrigin(provider) {
-    if (!provider) return "endpoint";
-    if (["gemrouter", "codex", "antigravity"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
-    if (localModel(provider)) return "local";
-    if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
-    return "endpoint";
-  }
-  function catalogSource(provider, nodes) {
-    if (!provider) return "";
-    if (provider.kind === "antigravity") return "Antigravity";
-    if (provider.kind === "codex") return "Codex";
-    if (provider.tag === "gemrouter") return "GemRouter";
-    const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
-    if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
-    const cuda = hardware.find((node) => node.kind === "cuda");
-    if (cuda) return cuda.label;
-    return provider.label;
-  }
-  function sectionModelLabel(label, section, source) {
-    const split = label.lastIndexOf(" \xB7 ");
-    if (split < 1) return label;
-    const suffix = label.slice(split + 3).trim().toLowerCase();
-    return [section.title, source].some((name) => name.trim().toLowerCase() === suffix) ? label.slice(0, split) : label;
-  }
-  function modelDirectory(data, english) {
-    const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
-    const nodes = new Map(data.nodes.map((node) => [node.id, node]));
-    const resources = new Map(data.resourceGroups.map((group2) => [group2.id, group2.nodeIds]));
-    const entries = /* @__PURE__ */ new Map();
-    for (const route of data.models) {
-      const provider = providers.get(route.providerId);
-      if (!provider) continue;
-      const source = catalogSource(provider, data.nodes);
-      let section;
-      if (inferenceOrigin(provider) === "local") {
-        const explicitHosts = provider.inferenceHostNodeIds;
-        const ids = explicitHosts?.length ? [...new Set(explicitHosts)].sort() : [.../* @__PURE__ */ new Set([
-          ...route.nodeIds,
-          ...provider.nodeIds,
-          ...[...route.resourceGroupIds, ...provider.resourceGroupIds].flatMap((group2) => resources.get(group2) ?? [])
-        ])].sort();
-        const names = ids.map((id) => nodes.get(id)?.label ?? id).join(" + ");
-        const dualStrix = ids.length === 2 && ids.every((id) => nodes.get(id)?.kind === "strix");
-        const machine = dualStrix ? "Dual Strix" : names || (english ? "Unassigned machine" : "Macchina non indicata");
-        section = { id: "provider:" + provider.id, order: 1, title: provider.label, nodes: dualStrix ? machine + " \xB7 " + names : machine };
-      } else {
-        section = { id: "provider:" + provider.id, title: source, order: provider.kind === "anthropic" ? 0 : 2 };
-      }
-      entries.set(route.id, section);
-    }
-    function sectionFor(route) {
-      return entries.get(route.id) ?? { id: "other", title: english ? "Other models" : "Altri modelli", order: 4 };
-    }
-    function group(items, getRoute) {
-      const groups2 = /* @__PURE__ */ new Map();
-      for (const item of items) {
-        const section = sectionFor(getRoute(item));
-        const group2 = groups2.get(section.id);
-        if (group2) group2.items.push(item);
-        else groups2.set(section.id, { section, items: [item] });
-      }
-      const tier = (route) => {
-        const profile = data.teamModels?.[route.id];
-        return profile ? { strong: 3, balanced: 2, light: 1 }[profile.tier] : 0;
-      };
-      for (const group2 of groups2.values()) group2.items.sort((a, b) => tier(getRoute(b)) - tier(getRoute(a)));
-      return [...groups2.values()].sort((a, b) => a.section.order - b.section.order || a.section.title.localeCompare(b.section.title, english ? "en" : "it") || a.section.id.localeCompare(b.section.id));
-    }
-    return { sectionFor, group };
-  }
 
   // web/ui/shell.ts
   function controlRoomShell(messageLimit) {
@@ -8332,18 +8432,19 @@
         const renderModels = () => {
           models.replaceChildren();
           const available = options.models.filter((model) => options.canUse(model, authority.value));
-          for (const model of available) {
+          appendModelOptions(models, options.directory, available, (model) => model, (model, labelFor) => {
             const checkbox = ui.el("input");
             checkbox.type = "checkbox";
             checkbox.checked = selected.has(model.id);
             const label = ui.el("label", "fallback-choice");
-            label.append(checkbox, ui.el("span", "", model.label));
-            models.append(label);
+            const detail = [labelFor(model.label), options.accountLabel(model.accountId)].filter(Boolean).join(" \xB7 ");
+            label.append(checkbox, ui.el("span", "", detail));
             checkbox.addEventListener("change", () => {
               if (checkbox.checked) selected.add(model.id);
               else selected.delete(model.id);
             });
-          }
+            return label;
+          });
           for (const id2 of selected) {
             if (available.some((model2) => model2.id === id2)) continue;
             const model = options.models.find((model2) => model2.id === id2);
@@ -8899,10 +9000,22 @@
     }
     select(options, value = "") {
       const select = this.el("select");
+      const groups2 = /* @__PURE__ */ new Map();
       for (const item of options) {
+        let parent = select;
+        if (item.section) {
+          let group = groups2.get(item.section.id);
+          if (!group) {
+            group = this.el("optgroup");
+            group.label = [item.section.title, item.section.detail].filter(Boolean).join(" \xB7 ");
+            groups2.set(item.section.id, group);
+            select.append(group);
+          }
+          parent = group;
+        }
         const option = this.el("option", "", item.label);
         option.value = item.value;
-        select.append(option);
+        parent.append(option);
       }
       select.value = value;
       return select;
@@ -9304,7 +9417,13 @@
     }
     groupedOptions(routes, preferred) {
       if (!this.data) return [];
-      return modelChoices(this.data, routes, () => true, preferred).map((choice) => ({ value: choice.model.id, label: [choice.label, this.provider(choice.model.providerId)?.label].filter(Boolean).join(" \xB7 ") }));
+      const directory = modelDirectory(this.data, this.english);
+      const choices = modelChoices(this.data, routes, () => true, preferred);
+      return directory.group(choices, (choice) => choice.model).flatMap(({ section, items }) => items.map((choice) => ({
+        value: choice.model.id,
+        section,
+        label: [sectionModelLabel(choice.label, section), directory.connectionDetail(choice.model)].filter(Boolean).join(" \xB7 ")
+      })));
     }
     availability(routeId, personalInteractive = false) {
       const route = this.route(routeId);
@@ -9516,14 +9635,23 @@
       wait.step = "0.001";
       wrapper.append(this.field(this.t("Attesa massima (secondi)"), wait, this.t("Vuoto usa il limite della modalit\xE0. Zero prova la disponibilit\xE0 immediata.")));
       const choices = this.el("div", "fallback-choices");
-      for (const route of this.data?.models.filter((route2) => this.usableRoute(route2) && this.account(route2.accountId)?.accessPolicy?.permissions.rotate !== false) ?? []) {
-        const checkbox = this.input("checkbox");
-        checkbox.value = route.id;
-        checkbox.checked = initial.fallbackRouteIds.includes(route.id);
-        const label = this.el("label", "fallback-choice");
-        label.append(checkbox, this.el("span", "", [this.provider(route.providerId)?.label, route.label, this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ")));
-        choices.append(label);
+      const routes = this.data?.models.filter((route) => this.usableRoute(route) && this.account(route.accountId)?.accessPolicy?.permissions.rotate !== false) ?? [];
+      if (this.data) {
+        appendModelOptions(choices, modelDirectory(this.data, this.english), routes, (route) => route, (route, labelFor) => {
+          const checkbox = this.input("checkbox");
+          checkbox.value = route.id;
+          checkbox.checked = initial.fallbackRouteIds.includes(route.id);
+          const label = this.el("label", "fallback-choice");
+          label.append(checkbox, this.el("span", "", [labelFor(route.label), this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ")));
+          return label;
+        });
       }
+      const selectedIds = new Set(initial.fallbackRouteIds.filter((id) => routes.some((route) => route.id === id)));
+      choices.addEventListener("change", (event) => {
+        const input = event.target;
+        if (input.checked) selectedIds.add(input.value);
+        else selectedIds.delete(input.value);
+      });
       const help = this.el("p", "fine-print", this.t("Solo i modelli che autorizzi qui. Il servizio non sposta il contesto su altri provider senza questa scelta."));
       alternatives.append(this.el("p", "field-label", this.t("Alternative autorizzate")), choices, help);
       wrapper.append(qualityField, alternatives);
@@ -9531,7 +9659,7 @@
         alternatives.hidden = strategy.value !== "auto";
         optimization.disabled = strategy.value !== "auto";
         if (!wait.validity.valid || !quality.validity.valid) return;
-        onChange({ ...initial, optimization: optimization.value, minimumQualityTier: quality.value ? quality.valueAsNumber : null, strategy: strategy.value === "pinned" ? "pinned" : "auto", accountSelection: strategy.value === "same-model" ? "same-model" : void 0, fallbackRouteIds: strategy.value === "same-model" ? [] : Array.from(choices.querySelectorAll("input:checked")).map((input) => input.value), maxWaitMs: wait.value === "" ? null : Math.round(wait.valueAsNumber * 1e3) });
+        onChange({ ...initial, optimization: optimization.value, minimumQualityTier: quality.value ? quality.valueAsNumber : null, strategy: strategy.value === "pinned" ? "pinned" : "auto", accountSelection: strategy.value === "same-model" ? "same-model" : void 0, fallbackRouteIds: strategy.value === "same-model" ? [] : [...selectedIds], maxWaitMs: wait.value === "" ? null : Math.round(wait.valueAsNumber * 1e3) });
       };
       optimization.disabled = strategy.value !== "auto";
       optimization.addEventListener("change", update);
@@ -11295,7 +11423,7 @@
         if (!provider?.enabled || !account || account.providerId !== provider.id || account.status === "error") return false;
         if (!this.usableRoute(route, false, false) || !this.routeCompatible(route)) return false;
         if ((route.effectiveCapabilities ?? route.capabilities).length && !(route.effectiveCapabilities ?? route.capabilities).includes("chat")) return false;
-        return policy.accountSelection === "same-model" ? modelIdentity(route, provider) === modelIdentity(reviewer, source) : policy.fallbackRouteIds.includes(route.id);
+        return policy.accountSelection === "same-model" ? providerModelIdentity(route, provider, this.data?.resourceGroups) === providerModelIdentity(reviewer, source, this.data?.resourceGroups) : policy.fallbackRouteIds.includes(route.id);
       });
     }
     composerBlocker(intent, guide, textLength = this.q("#message-input").value.length) {
@@ -11354,7 +11482,7 @@
       const currentProvider = this.provider(route.providerId);
       const familyIsCompatible = this.routing.accountSelection === "same-model" && currentProvider && this.data?.models.some((other) => {
         const provider = this.provider(other.providerId);
-        return provider?.enabled && this.account(other.accountId)?.providerId === provider.id && this.usableRoute(other) && this.routeCompatible(other) && modelIdentity(route, currentProvider) === modelIdentity(other, provider);
+        return provider?.enabled && this.account(other.accountId)?.providerId === provider.id && this.usableRoute(other) && this.routeCompatible(other) && providerModelIdentity(route, currentProvider, this.data?.resourceGroups) === providerModelIdentity(other, provider, this.data?.resourceGroups);
       });
       if (!this.routeCompatible(route) && !familyIsCompatible && (this.routing.strategy === "pinned" || !this.routing.fallbackRouteIds.some((id) => {
         const alternative = this.route(id);
@@ -13263,7 +13391,7 @@
     modelSectionHeading(section, catalog = false) {
       const header = catalog ? this.el("summary", "catalog-heading") : this.el("header", "model-choice-group-heading");
       header.append(this.el(catalog ? "h2" : "h3", "", section.title));
-      if (section.nodes) header.append(this.el("span", "model-group-nodes", section.nodes));
+      if (section.detail) header.append(this.el("span", "model-group-nodes", section.detail));
       return header;
     }
     renderCatalog(page, openGroups) {
@@ -13287,8 +13415,16 @@
         this.catalogQuery = search.value;
         this.renderPage();
       });
-      const families = Array.from(new Set(routes.map(sourceOf))).sort((a, b) => a.localeCompare(b));
-      const filter = this.select([{ value: "", label: this.t("Tutte le fonti") }, ...families.map((value) => ({ value, label: value }))], this.catalogFamily);
+      const families = directory.group(routes, (route) => route).map((group) => group.section);
+      const matchingTitles = families.filter((section) => section.title === this.catalogFamily);
+      const familyId = matchingTitles.length === 1 ? matchingTitles[0].id : this.catalogFamily;
+      const options = families.map((section) => ({
+        value: section.id,
+        label: families.some((other) => other !== section && other.title === section.title) ? section.title + " \xB7 " + (section.detail || section.id.slice(section.id.indexOf(":") + 1)) : section.title
+      }));
+      const legacySource = !!familyId && !options.some((option) => option.value === familyId);
+      if (legacySource) options.push({ value: familyId, label: this.catalogFamily });
+      const filter = this.select([{ value: "", label: this.t("Tutte le fonti") }, ...options], familyId);
       filter.id = "catalog-source";
       filter.setAttribute("aria-label", this.t("Filtra per fonte"));
       filter.addEventListener("change", () => {
@@ -13307,7 +13443,7 @@
         const text = [
           source,
           section.title,
-          section.nodes,
+          section.detail,
           model.label,
           model.model,
           model.id,
@@ -13319,10 +13455,10 @@
           origin === "local" ? this.t("Locale") : "",
           ...model.capabilities
         ].join(" ").toLocaleLowerCase();
-        return (!this.catalogFamily || source === this.catalogFamily) && words.every((word) => text.includes(word));
+        return (!familyId || (legacySource ? source === familyId || section.title === familyId : section.id === familyId)) && words.every((word) => text.includes(word));
       });
       const groups2 = directory.group(filtered.sort((a, b) => a.label.localeCompare(b.label)), (route) => route);
-      const identities = new Set(filtered.map((model) => JSON.stringify([model.providerId, modelIdentity(model, providers.get(model.providerId))])));
+      const identities = new Set(filtered.map((model) => providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups)));
       const summary = this.el("div", "catalog-summary", identities.size === 1 ? this.t("1 modello") : this.t`${identities.size} modelli`);
       summary.setAttribute("role", "status");
       page.append(summary);
@@ -13356,7 +13492,7 @@
         section.append(head);
         const modelsById = /* @__PURE__ */ new Map();
         for (const model of models) {
-          const key = modelIdentity(model, providers.get(model.providerId));
+          const key = providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups);
           const members = modelsById.get(key);
           if (members) members.push(model);
           else modelsById.set(key, [model]);
@@ -13365,7 +13501,7 @@
           const multiple = members.length > 1;
           if (multiple) {
             const label = modelPresentation(members[0], providers.get(members[0].providerId)).label;
-            const name = this.el("h3", "catalog-shared-model", sectionModelLabel(label, group, sourceOf(members[0])));
+            const name = this.el("h3", "catalog-shared-model", sectionModelLabel(label, group));
             name.title = members[0].model;
             section.append(name);
           }
@@ -13374,10 +13510,9 @@
             const row = this.el("article", "catalog-route");
             row.dataset.catalogRoute = model.id;
             const what = this.el("div", "catalog-name");
-            const origin = inferenceOrigin(provider);
-            const provenance = origin === "local" ? provider.inferenceDevice?.toUpperCase() : sourceOf(model);
-            const byline = [provenance?.toLowerCase() === group.title.toLowerCase() ? void 0 : provenance, multiple ? account?.label : void 0].filter(Boolean).join(" \xB7 ");
-            const title = this.el("strong", "", multiple ? byline || provider.label : sectionModelLabel(modelPresentation(model, provider).label, group, sourceOf(model)));
+            const provenance = directory.connectionDetail(model);
+            const byline = [provenance, multiple ? account?.label : void 0].filter(Boolean).join(" \xB7 ");
+            const title = this.el("strong", "", multiple ? byline || provider.label : sectionModelLabel(modelPresentation(model, provider).label, group));
             title.title = model.model;
             what.append(title);
             if (!multiple && byline) what.append(this.el("span", "catalog-provenance", byline));
@@ -13409,7 +13544,7 @@
         page.append(section);
       }
       const accounts = data.accounts.filter((account) => providers.get(account.providerId)?.kind === "antigravity" && providers.get(account.providerId)?.enabled && account.status === "ready" && !account.accessIssue);
-      if (data.teamModels && accounts.length && !words.length && (!this.catalogFamily || this.catalogFamily === "Antigravity")) {
+      if (data.teamModels && accounts.length && !words.length && (!familyId || filtered.some((route) => providers.get(route.providerId)?.kind === "antigravity"))) {
         const accountIds = new Set(accounts.map((account) => account.id));
         const tiers = new Set(routes.filter((route) => accountIds.has(route.accountId) && route.enabled && route.discoveryStatus !== "missing").map((route) => data.teamModels[route.id]?.tier).filter(Boolean));
         const missing = ["strong", "balanced", "light"].filter((tier) => !tiers.has(tier));
@@ -13445,7 +13580,7 @@
     editTaskModelPool(project) {
       if (!this.canConfigureTeam() || !this.data?.workbenchFeatures?.taskModelPool) return;
       const { dialog, body } = this.modal(this.t("Modelli per task"), project.name);
-      const pool = taskModelPoolEditor(this.document, project.taskModelPool, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, project.targetId));
+      const pool = taskModelPoolEditor(this.document, project.taskModelPool, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, project.targetId), modelDirectory(this.data, this.english));
       pool.root.open = true;
       pool.root.querySelector("summary").hidden = true;
       const form = this.el("form");
@@ -13504,6 +13639,8 @@
             ui: this.viewControls(),
             project,
             models: this.data.models,
+            directory: modelDirectory(this.data, this.english),
+            accountLabel: (id) => this.account(id)?.label,
             canManage: this.canConfigureTeam(),
             current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some((p) => p.id === project.id),
             saved: () => this.refresh(),
@@ -14352,7 +14489,7 @@
       const people = !project && this.data.workbenchFeatures?.projectDevelopers ? creationDevelopers(this.document, this.api, this.english) : void 0;
       if (people) form.append(people.root);
       if (project && this.data.workbenchFeatures?.projectDevelopers) form.append(this.button(this.english ? "Project team" : "Team del progetto", () => this.projectPeopleDialog(), { icon: "people" }));
-      const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ? taskModelPoolEditor(this.document, project?.taskModelPool, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, target.value)) : void 0;
+      const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ? taskModelPoolEditor(this.document, project?.taskModelPool, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, target.value), modelDirectory(this.data, this.english)) : void 0;
       if (pool) {
         form.append(pool.root);
         target.addEventListener("change", pool.refresh);
@@ -14663,8 +14800,8 @@
             ...item.tags,
             inferenceOrigin(provider),
             directory.sectionFor(item.model).title,
-            directory.sectionFor(item.model).nodes,
-            provider?.inferenceDevice,
+            directory.sectionFor(item.model).detail,
+            directory.connectionDetail(item.model),
             inferenceOrigin(provider) === "local" ? this.t("Locale") : ""
           ].join(" ").toLocaleLowerCase().includes(word))).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label));
           const selectable = (model) => !accountModelReason(model) && this.usableRoute(model, taskWrites, !task);
@@ -14694,6 +14831,8 @@
             const profile = this.data?.teamModels?.[model.id];
             const facts = [reason || (inactive ? this.english ? "Disabled in OMNIREIN \xB7 reported by the provider" : "Disattivato in OMNIREIN \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
             if (profile) facts.unshift(this.teamModelDetail(profile));
+            const installation = directory.connectionDetail(model);
+            if (installation) facts.unshift(installation);
             if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso");
             const availability = this.availability(model.id, !task);
             if (!inactive && !reason && (availability?.status === "busy" || availability?.status === "cooldown")) facts.push(availability.reason);
@@ -14735,7 +14874,7 @@
         const originsByRoute = new Map([...routes, ...archivedPersonal].map((route) => [route.id, inferenceOrigin(this.provider(route.providerId))]));
         const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).map((choice) => ({ ...choice, origins: new Set(choice.ids.map((id) => originsByRoute.get(id) ?? "endpoint")) })).filter((choice) => {
           const section = directory.sectionFor(choice.model);
-          const keywords = [choice.label, choice.keywords, section.title, section.nodes, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
+          const keywords = [choice.label, choice.keywords, section.title, section.detail, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
           return (!originFilter || choice.origins.has(originFilter)) && words.every((word) => keywords.includes(word));
         });
         summary.textContent = choices.length === 1 ? this.t("1 modello") : this.t`${choices.length} modelli`;
@@ -14798,7 +14937,7 @@
             option.setAttribute("aria-pressed", String(selected));
             option.disabled = !chatAccess && (!choice.compatible || !choice.eligibleAccounts);
             const text = this.el("span", "model-choice-text");
-            const title = this.el("strong", "model-choice-name", sectionModelLabel(choice.label, section, catalogSource(this.provider(model.providerId), this.data.nodes)));
+            const title = this.el("strong", "model-choice-name", sectionModelLabel(choice.label, section));
             const tags = this.el("span", "model-choice-tags");
             if (sectionOrigins.size > 1) for (const origin of choice.origins) tags.append(this.inferenceBadge(origin));
             for (const tag of choice.tags.filter((tag2) => tag2 !== "LOCAL")) {
@@ -14811,10 +14950,10 @@
             const detail = this.el("small", "model-choice-detail");
             const facts = [];
             const provenance = new Set(choice.ids.map((id) => {
-              const provider = this.provider(this.route(id)?.providerId);
-              return inferenceOrigin(provider) === "local" ? provider?.inferenceDevice?.toUpperCase() : catalogSource(provider, this.data.nodes);
+              const route = this.route(id);
+              return route && directory.connectionDetail(route);
             }));
-            for (const label of provenance) if (label && label.toLowerCase() !== section.title.toLowerCase()) facts.push(label);
+            for (const label of provenance) if (label) facts.push(label);
             const profile = this.data.teamModels?.[model.id];
             if (profile) facts.push(this.teamModelDetail(profile));
             if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());

@@ -229,6 +229,43 @@ import { existsSync as existsSync2, mkdirSync as mkdirSync3, realpathSync as rea
 import path18 from "node:path";
 import { pathToFileURL } from "node:url";
 
+// src/shared/model-identity.ts
+function localModel(provider) {
+  return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
+}
+function modelIdentity(route, provider) {
+  const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
+  if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
+  return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
+}
+function sameNodeIds(left, right) {
+  return left.length === right.length && left.every((id2) => right.includes(id2));
+}
+function routeTopology(route, current, previous = current) {
+  if (!route) return { nodeIds: current.nodeIds, resourceGroupIds: current.resourceGroupIds };
+  return {
+    nodeIds: !route.nodeIds || sameNodeIds(route.nodeIds, previous.nodeIds ?? []) ? current.nodeIds : route.nodeIds,
+    resourceGroupIds: !route.resourceGroupIds || sameNodeIds(route.resourceGroupIds, previous.resourceGroupIds ?? []) ? current.resourceGroupIds : route.resourceGroupIds
+  };
+}
+function inferenceNodeIds(route, provider, groups = []) {
+  const groupNodes = (ids) => groups.filter((group) => ids.includes(group.id)).flatMap((group) => group.nodeIds);
+  const nodes = route.nodeIds ?? [], routeGroups = route.resourceGroupIds ?? [];
+  const providerNodes = provider.nodeIds ?? [], providerGroups = provider.resourceGroupIds ?? [];
+  const explicitGroups = !sameNodeIds(routeGroups, providerGroups) ? groupNodes(routeGroups) : [];
+  const locations = [
+    !sameNodeIds(nodes, providerNodes) ? nodes : [],
+    provider.inferenceHostNodeIds ?? [],
+    explicitGroups,
+    providerNodes,
+    groupNodes(providerGroups)
+  ];
+  return [...new Set(locations.find((location) => location.length))].sort();
+}
+function providerModelIdentity(route, provider, groups = []) {
+  return JSON.stringify([provider.id, modelIdentity(route, provider), localModel(provider) ? inferenceNodeIds(route, provider, groups) : []]);
+}
+
 // src/resource-quarantine.ts
 import path from "node:path";
 import os from "node:os";
@@ -5749,16 +5786,6 @@ async function residencyFence(provider, config2, telemetry, signal) {
   return fence;
 }
 
-// src/shared/model-identity.ts
-function localModel(provider) {
-  return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
-}
-function modelIdentity(route, provider) {
-  const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
-  if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
-  return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
-}
-
 // src/shared/account-routing-policy.ts
 function routeQuotaSignal(account, route, at = Date.now()) {
   const quota = account.quota;
@@ -5801,10 +5828,11 @@ function accountsForModel(catalog, anchor, visible, scope = "provider") {
   const providers = new Map(catalog.store.all("provider").map((provider) => [provider.id, provider]));
   const identity = (route) => {
     const provider = providers.get(route.providerId);
-    return provider && modelIdentity(route, provider);
+    if (!provider) return;
+    return scope === "api-model" ? modelIdentity(route, provider) : providerModelIdentity(route, provider, catalog.config.resourceGroups);
   };
   const key2 = identity(anchor);
-  return key2 ? Array.from(visible).filter((route) => (scope === "api-model" || route.providerId === anchor.providerId) && identity(route) === key2) : [];
+  return key2 ? Array.from(visible).filter((route) => identity(route) === key2) : [];
 }
 function spendableQuota(quota, credit) {
   if (quota.source !== "observed" || !credit?.length) return quota.remaining;
@@ -6677,7 +6705,7 @@ var Catalog = class {
         this.store.put("account", a);
       }
       for (const route of this.store.all("model").filter((m) => m.providerId === p.id))
-        this.store.put("model", { ...route, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, enabled: p.enabled && this.matchesMayaConfig(route) && !route.archived && route.discoveryStatus !== "missing" && (!native || route.discoveryStatus === "present" || route.discoveryStatus === void 0 && route.enabled) });
+        this.store.put("model", { ...route, ...routeTopology(route, p, previous), enabled: p.enabled && this.matchesMayaConfig(route) && !route.archived && route.discoveryStatus !== "missing" && (!native || route.discoveryStatus === "present" || route.discoveryStatus === void 0 && route.enabled) });
       if (a.removedAt) continue;
       const accountRoutes = this.store.all("model").filter((r) => r.accountId === a.id);
       for (const m of models ?? []) {
@@ -6686,7 +6714,7 @@ var Catalog = class {
         const physical = baseModel ? accountRoutes.find((r) => r.model === baseModel && !r.mayaAbliteration) : void 0;
         const discoveryStatus = physical?.discoveryStatus === "missing" ? "missing" : old?.discoveryStatus ?? physical?.discoveryStatus;
         const useSeed = !old || !old.capabilitiesOverridden && old.capabilitySource === "operator" && old.discoveryStatus === void 0;
-        this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, nodeIds: p.nodeIds, resourceGroupIds: p.resourceGroupIds, contextWindow: old?.contextWindow ?? m.contextWindow, routingEstimate: old?.routingEstimate ?? m.routingEstimate, capabilities: (useSeed ? m.capabilities : void 0) ?? old?.capabilities ?? m.capabilities ?? ["chat"], capabilitySource: old?.capabilitySource ?? "operator", discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== "missing" && (!native || discoveryStatus === "present" || discoveryStatus === void 0 && old?.enabled === true) });
+        this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, ...routeTopology(old, p), contextWindow: old?.contextWindow ?? m.contextWindow, routingEstimate: old?.routingEstimate ?? m.routingEstimate, capabilities: (useSeed ? m.capabilities : void 0) ?? old?.capabilities ?? m.capabilities ?? ["chat"], capabilitySource: old?.capabilitySource ?? "operator", discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== "missing" && (!native || discoveryStatus === "present" || discoveryStatus === void 0 && old?.enabled === true) });
       }
     }
   }
@@ -6956,8 +6984,7 @@ var Catalog = class {
             label: old && old.label !== m.model ? old.label : m.label,
             model: m.model,
             mayaAbliteration: m.mayaAbliteration,
-            nodeIds: provider.nodeIds,
-            resourceGroupIds: provider.resourceGroupIds,
+            ...routeTopology(old, provider),
             contextWindow: old?.contextWindow ?? m.contextWindow,
             maxOutputTokens: old?.maxOutputTokens,
             routingEstimate: old?.routingEstimate ?? m.routingEstimate,
@@ -7008,7 +7035,7 @@ var Catalog = class {
           const configured = seed?.models?.find((model) => model.model === m.id);
           const label3 = m.label === m.id && configured ? configured.label : m.label;
           const declared = keepDeclaration ? old.capabilities : !m.capabilities.length ? configured?.capabilities : void 0;
-          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, nodeIds: provider.nodeIds, resourceGroupIds: provider.resourceGroupIds, contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
+          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
         });
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);

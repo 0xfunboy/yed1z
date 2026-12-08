@@ -5016,6 +5016,8 @@ textarea,
 .role-editor { border: 1px solid var(--soft); border-radius: 9px; padding: 12px; }
 .role-editor > summary { cursor: pointer; font-size: 14px; font-weight: 550; margin-bottom: 8px; }
 .role-editor .form-field { margin-block: 10px; }
+.model-option-group { display: grid; align-content: start; gap: .25rem; min-width: 0; }
+.model-option-group > .field-label { margin: .35rem 0 .1rem; }
 .role-model-options, .role-tool-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 10px; max-height: 210px; overflow: auto; padding: 6px; }
 .role-model-options .fallback-choice, .role-tool-options .fallback-choice { margin: 0; font-size: 12px; min-width: 0; }
 .role-model-options span, .role-tool-options span { min-width: 0; overflow-wrap: anywhere; }
