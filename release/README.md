@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Politica senza uso a consumo](evidence/yed1z-included-usage-2026-12-08/validation.json) | Motori condivisi per team, blocco connessioni a consumo e compatibilità Qwen. |
 | [Abbonamento Claude nel terminale](evidence/yed1z-claude-subscription-2026-12-08/validation.json) | Avvio dalla cartella dell’editor, verifica dello stato personale e compatibilità Qwen. |
 | [Sorgenti CLI e locali](evidence/yed1z-cli-sources-2026-12-08/validation.json) | Verifica di catalogo, onboarding e compatibilità dell’API Qwen. |
 | [Scorrimento della barra laterale](evidence/yed1z-sidebar-scroll-2026-12-08/validation.json) | Scorrimento con elenchi lunghi, separazione delle azioni account e verifica sul portale. |

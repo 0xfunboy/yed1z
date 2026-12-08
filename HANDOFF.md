@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 14:01 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 14:12 Europe/Rome.**
+
+Il coordinator blocca le fonti a consumo e i collegamenti HTTP arbitrari. I motori locali dichiarati sono disponibili a funboy, Cooper e Math con i rispettivi utenti. I profili cloud restano personali. Codex conserva il catalogo con l’inferenza sospesa finché il runtime non consente di garantire il blocco degli extra. Antigravity personale in sandbox usa `useG1Credits: false`. Claude Pro usa il terminale personale e le impostazioni del titolare. Il runtime pubblico `799aa164eaae` corrisponde a `11585f400e67`. [Guida ai collegamenti](docs/GUIDA-PRODOTTO.md#login-claude).
+
+La suite ha superato 853 test. Il VSIX corrispondente è installato su 01-EVO-X3. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. L'alias pubblico Qwen ha risposto in JSON e streaming con la chiave dell'operatore. Il backup privato del rollout conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-included-usage-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 14:01 Europe/Rome.**
 
 L’azione **Usa abbonamento Claude** apre il binario ufficiale nel terminale integrato di VS Code. Mostra macchina e cartella prima dell’avvio e richiede una sessione personale valida sulla stessa macchina. Sul Web l’azione mostra il percorso tramite VS Code o SSH. La sessione nativa resta nel terminale e le quote dell’abbonamento restano fuori dalla coda delle missioni. Il runtime pubblico `3ce7d764bbf8` corrisponde a `26a8fb4a1258`. [Guida ai collegamenti](docs/GUIDA-PRODOTTO.md#login-claude).
 

@@ -1,0 +1,599 @@
+{
+  "revision": "11585f400e673708d435cb619303b8809234cea3",
+  "sourceRevision": "fa692e58f4675eca768ad5cd36410cd9770a6fba",
+  "artifactDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "server.mjs",
+    "web/app.js",
+    "web/index.html"
+  ],
+  "testSuite": {
+    "tests": 853,
+    "pass": 853,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "browserScenarios": 55,
+  "browserChecks": [
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "clientValidation": {
+    "editorVersion": "1.146.0",
+    "checks": 36,
+    "surfaces": [
+      {
+        "surface": "vscode",
+        "checks": 9,
+        "details": [
+          {
+            "desc": "only official CLI and local connection choices",
+            "passed": true
+          },
+          {
+            "desc": "no paid credentials in enrollment",
+            "passed": true
+          },
+          {
+            "desc": "consumption connectors absent",
+            "passed": true
+          },
+          {
+            "desc": "codex keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "antigravity keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "no billing key on the subscription path",
+            "passed": true
+          },
+          {
+            "desc": "personal subscription usage settings are available",
+            "passed": true
+          },
+          {
+            "desc": "native terminal launches a CLI fixture on the actual editor root with no API key",
+            "passed": true
+          },
+          {
+            "desc": "existing conversation offers the same subscription action",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "desktop",
+        "checks": 9,
+        "details": [
+          {
+            "desc": "only official CLI and local connection choices",
+            "passed": true
+          },
+          {
+            "desc": "no paid credentials in enrollment",
+            "passed": true
+          },
+          {
+            "desc": "consumption connectors absent",
+            "passed": true
+          },
+          {
+            "desc": "codex keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "antigravity keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "no billing key on the subscription path",
+            "passed": true
+          },
+          {
+            "desc": "personal subscription usage settings are available",
+            "passed": true
+          },
+          {
+            "desc": "web provides the native SSH path",
+            "passed": true
+          },
+          {
+            "desc": "existing conversation offers the same subscription action",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "mobile",
+        "checks": 9,
+        "details": [
+          {
+            "desc": "only official CLI and local connection choices",
+            "passed": true
+          },
+          {
+            "desc": "no paid credentials in enrollment",
+            "passed": true
+          },
+          {
+            "desc": "consumption connectors absent",
+            "passed": true
+          },
+          {
+            "desc": "codex keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "antigravity keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "no billing key on the subscription path",
+            "passed": true
+          },
+          {
+            "desc": "personal subscription usage settings are available",
+            "passed": true
+          },
+          {
+            "desc": "web provides the native SSH path",
+            "passed": true
+          },
+          {
+            "desc": "existing conversation offers the same subscription action",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "web-panel",
+        "checks": 9,
+        "details": [
+          {
+            "desc": "only official CLI and local connection choices",
+            "passed": true
+          },
+          {
+            "desc": "no paid credentials in enrollment",
+            "passed": true
+          },
+          {
+            "desc": "consumption connectors absent",
+            "passed": true
+          },
+          {
+            "desc": "codex keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "antigravity keeps official login",
+            "passed": true
+          },
+          {
+            "desc": "no billing key on the subscription path",
+            "passed": true
+          },
+          {
+            "desc": "personal subscription usage settings are available",
+            "passed": true
+          },
+          {
+            "desc": "web provides the native SSH path",
+            "passed": true
+          },
+          {
+            "desc": "existing conversation offers the same subscription action",
+            "passed": true
+          }
+        ]
+      }
+    ]
+  },
+  "publicBrowser": {
+    "chromium": "158.0.8127.0",
+    "pages": [
+      {
+        "route": "/",
+        "title": "YED1Z // DUAL_STRIX_HALO_WORKSTATION_HUD",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/cockpit",
+        "title": "Fleet · YED1Z Control Room",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/control",
+        "title": "YED1Z · Control Room",
+        "brand": "YED1Z",
+        "guestLogin": true
+      }
+    ]
+  },
+  "publicSources": {
+    "origin": "https://yed1z.ai",
+    "readOnly": true,
+    "expectedDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "checks": {
+      "publicHealthDigest": true,
+      "authenticatedHome": true,
+      "strictSources": true,
+      "officialAccountChoices": true,
+      "noPaidEnrollment": true,
+      "subscriptionGuidance": true,
+      "codexAndAntigravity": true
+    },
+    "forwardedMutations": 0,
+    "localNavigationWrites": 0,
+    "blockedEventStream": true,
+    "limits": [
+      "Current configuration only. No account login, model invocation or change to a project, conversation or provider policy."
+    ],
+    "ok": true,
+    "rendererErrors": 0,
+    "checkedAt": "2026-12-08T13:12:56.288Z"
+  },
+  "teamPolicyProbes": {
+    "authenticatedModelCatalogues": [
+      {
+        "user": "funboy",
+        "enabledSharedLocalRoutes": 8
+      },
+      {
+        "user": "math",
+        "enabledSharedLocalRoutes": 8
+      }
+    ],
+    "sameCatalogue": true,
+    "cooperExistingBindings": 3,
+    "enrollmentDenied": {
+      "claude-cli": 409,
+      "anthropic": 409,
+      "openai": 409,
+      "gemini": 409,
+      "gemrouter": 409,
+      "custom": 409
+    },
+    "externalGenerationAttempts": 0
+  },
+  "isolatedTeamSnapshot": {
+    "kind": "isolated production snapshot",
+    "equalLocalCatalogues": true,
+    "outsidersDenied": true,
+    "users": [
+      {
+        "name": "funboy",
+        "sharedEnabledRoutes": 8
+      },
+      {
+        "name": "cooper",
+        "sharedEnabledRoutes": 8
+      },
+      {
+        "name": "math",
+        "sharedEnabledRoutes": 8
+      }
+    ]
+  },
+  "publicAssets": {
+    "artifactDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "checkedAt": "2026-12-08T14:12:51.147416+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "3c5f83d114b768d8d0b2fe4e29eb9c4acafbb4776b775f15bb3b65599e4c5f8d",
+        "/assets/app.js?v=3746710d0c40e40c": "3746710d0c40e40c83ecb01b6b87b5d7b2de886444b59f52b467556e3e8985c1",
+        "/assets/style.css?v=cc2fe654bde8211d": "cc2fe654bde8211d44a2f2eb2470977b32de3043ceb493b6f8c47c05a574cda1",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "3c5f83d114b768d8d0b2fe4e29eb9c4acafbb4776b775f15bb3b65599e4c5f8d",
+        "/assets/app.js?v=3746710d0c40e40c": "3746710d0c40e40c83ecb01b6b87b5d7b2de886444b59f52b467556e3e8985c1",
+        "/assets/style.css?v=cc2fe654bde8211d": "cc2fe654bde8211d44a2f2eb2470977b32de3043ceb493b6f8c47c05a574cda1",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "publicQwen": {
+    "artifactDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T14:12:51.174283+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 314
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 239
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "6d1a0c37c8d84fe1f0ccd9d2df03a89202ec966fd9f12f0db2598affef170808"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-claude-subscription/runtime/3ce7d764bbf8d7019a547dd23c67faa4dbe146cbc8728082438c4f23e03a8570",
+    "previousDigest": "3ce7d764bbf8d7019a547dd23c67faa4dbe146cbc8728082438c4f23e03a8570",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-included-usage/runtime/799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "artifactDigest": "799aa164eaae20dffcd573a9d07186e927be1c9b41ec991f0c960ae0c18a228c",
+    "previousVsixSha256": "18389d5deb400e3e767dc9a41b48b9b48684e8d7d9cdabadc71f42466c49de4d",
+    "oldDropSha256": "0d343a27ec1ede0eb0dec13266c07d10f745724db703c771361a186ce385fb69",
+    "newDropSha256": "a92787083918045d745e8a9e93c211101cd7df2daf1e882f573bcb2c4c02cdd7",
+    "vsixSha256": "6d1a0c37c8d84fe1f0ccd9d2df03a89202ec966fd9f12f0db2598affef170808",
+    "oldConfigSha256": "41611f51db13e9c43790f0f7a406d2710b60a07c1e07f9ac936d9abb9334f815",
+    "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
+    "deployedAt": "2026-12-08T14:12:28.691074+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "inferencePolicyVerified": true,
+    "includedUsagePolicyVerified": true,
+    "inferenceTeamMembers": [
+      "funboy",
+      "cooper",
+      "math"
+    ],
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48067608065,
+    "headSha": "11585f400e673708d435cb619303b8809234cea3",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48067608065"
+  }
+}
