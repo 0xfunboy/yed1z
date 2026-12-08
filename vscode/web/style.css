@@ -5664,12 +5664,14 @@ body:has(.control-room-interface) { padding: 0; }
 
 /* One track for the request, reply, mission status and composer. */
 :root[data-theme] .control-room-shell .conversation { background: var(--bg); }
-:root[data-theme] .control-room-shell :is(.execution-location, .project-trail, .work-nav, .activity-strip, .messages, .composer-wrap) { padding-inline: var(--room-reading-inset); }
+:root[data-theme] .control-room-shell :is(.execution-location, .project-trail, .activity-strip, .messages, .composer-wrap) { padding-inline: var(--room-reading-inset); }
+:root[data-theme] .control-room-shell :is(.conversation-tools, .work-nav) {
+  margin: 6px var(--room-reading-inset) 0; border: 1px solid var(--room-divider); background: var(--panel);
+}
 .conversation-tools {
   --context-action-size: 30px;
   --context-gap: 4px;
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; flex: 0 0 auto;
-  margin: 6px var(--room-reading-inset) 0; border: 1px solid var(--room-divider); background: var(--panel);
 }
 .conversation-tools .conversation-actions {
   grid-area: 1 / 2; justify-self: end; gap: var(--context-gap); padding: var(--context-gap);
@@ -5678,8 +5680,41 @@ body:has(.control-room-interface) { padding: 0; }
   width: var(--context-action-size); min-width: var(--context-action-size);
   height: var(--context-action-size); min-height: var(--context-action-size); padding: 0;
 }
-:root[data-theme] .control-room-shell .work-nav { gap: 4px 14px; min-height: 30px; padding-block: 2px; }
-:root[data-theme] .control-room-shell .work-nav .text-button { min-height: 28px; padding-block: 3px; }
+:root[data-theme] .control-room-shell .work-nav {
+  container: chat-actions / inline-size;
+  flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 2px 4px;
+  min-height: 0; padding: 3px 4px; overflow: visible;
+}
+:root[data-theme] .control-room-shell .work-nav .text-button {
+  min-width: 0; min-height: 30px; padding: 4px 6px; color: var(--text);
+  font-size: 12px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere;
+}
+.work-nav .text-button:hover { background: var(--hover); }
+.work-nav #chat-branch-origin {
+  flex-basis: 100%; min-width: 0; border-top: 1px solid var(--room-divider);
+}
+.work-nav .branch-origin {
+  max-width: 100%; margin: 0; text-align: start; overflow-wrap: anywhere;
+}
+.work-nav button.branch-origin { display: flex; align-items: center; gap: 4px; }
+.branch-origin .branch-parent-label {
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.branch-origin :is(svg, .branch-anchor-label) { flex-shrink: 0; white-space: nowrap; }
+.branch-dialog .branch-source { display: grid; gap: 3px; margin-block-end: 14px; }
+.branch-dialog .branch-source-title { overflow-wrap: anywhere; }
+.branch-dialog .form-field select { min-width: 0; width: 100%; }
+.branch-dialog .branch-preview {
+  margin-block: 0 14px; padding: 8px 10px; border-inline-start: 2px solid var(--accent);
+  background: var(--panel); overflow-wrap: anywhere;
+}
+.branch-dialog .branch-preview blockquote { margin: 4px 0; white-space: pre-wrap; }
+@container chat-actions (max-width: 20rem) {
+  :root[data-theme] .control-room-shell .work-nav > .text-button {
+    flex: 1 1 0; padding-inline: 2px; margin-inline: 0; font-size: 11px; justify-content: center;
+  }
+  :root[data-theme] .control-room-shell .work-nav > #add-developer { flex-grow: 1.8; }
+}
 :root[data-theme] .control-room-shell .project-trail { min-height: 24px; padding-block: 4px; }
 .conversation-tools .execution-context { grid-area: 1 / 1 / 2 / -1; min-width: 0; }
 .execution-context > summary {

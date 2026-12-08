@@ -19259,6 +19259,10 @@ var Application = class {
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "branch" && method === "POST") {
       const input = await body(req);
       const parent = this.store.own(user, "conversation", key2);
+      if (input.expectedHistoryRevision !== void 0) {
+        assert(Number.isSafeInteger(input.expectedHistoryRevision) && Number(input.expectedHistoryRevision) >= 0, 400, "INVALID", "Revisione della conversazione non valida.");
+        assert((parent.historyRevision ?? 0) === input.expectedHistoryRevision, 409, "CONVERSATION_CHANGED", "La cronologia \xE8 cambiata. Riapri la scelta del messaggio di partenza.");
+      }
       const messageId = str(input.messageId, "Messaggio");
       const index = parent.messages.findIndex((message) => message.id === messageId);
       assert(index >= 0, 404, "MESSAGE", "Messaggio non trovato in questa conversazione.");
@@ -19274,7 +19278,7 @@ var Application = class {
         messages,
         historyRevision: void 0,
         title: input.title === void 0 ? ("Ramo \xB7 " + parent.title).slice(0, 200) : str(input.title, "Titolo", 200),
-        branch: { conversationId: parent.id, messageId, createdAt }
+        branch: { conversationId: parent.id, messageId, messageNumber: index + 1, createdAt }
       };
       this.store.put("conversation", branch);
       this.changed(user, parent.projectId);
