@@ -12,7 +12,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         const node=doc.createElement(tag); if (text!==undefined) node.textContent=text; if(cls)node.className=cls; return node;
     }
     const panel=el('section',undefined,'workspace-git');
-    const execution=el('div',undefined,'git-section workspace-execution'), info=el('div',undefined,'git-section'), accounts=el('div',undefined,'git-section'), feedback=el('p','', 'git-note');
+    const execution=el('div',undefined,'git-section workspace-execution'), info=el('div',undefined,'git-section git-repository'), accounts=el('div',undefined,'git-section'), feedback=el('p','', 'git-note');
     feedback.setAttribute('role','status'); feedback.setAttribute('aria-live','polite');
     panel.append(info,feedback,accounts,execution);
     const project=options.project;

@@ -1,6 +1,10 @@
 .workspace-git { display:grid; gap:1rem; min-width:0; }
 .workspace-git .git-section { border:1px solid var(--line,#344653); border-radius:12px; padding:clamp(12px,2vw,22px); min-width:0; background:var(--panel,transparent); }
 .workspace-git h2,.workspace-git h3,.workspace-git p { margin:0; }
+.workspace-git .git-section.git-repository { padding-block:12px; }
+.workspace-git .git-repository > .git-note { margin:6px 0 0; }
+.workspace-git > .git-note:empty,
+.workspace-git .git-repository > :is(.git-details,.git-actions):empty { display:none; }
 .workspace-git h2 { font-size:1.05rem; }
 .workspace-git .git-row,.workspace-git .git-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
 .workspace-git .git-row { justify-content:space-between; }

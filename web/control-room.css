@@ -98,6 +98,7 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .work-nav {
   container: chat-actions / inline-size;
   flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 2px 4px;
+  margin-block-end: 6px;
   min-height: 0; padding: 3px 4px; overflow: visible;
 }
 :root[data-theme] .control-room-shell .work-nav .text-button {
