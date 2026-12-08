@@ -2,11 +2,12 @@ import { routeTopology } from './model-identity.ts';
 import { workspaceEffects } from './resource-quarantine.ts';
 import path from 'node:path';
 import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
+import { antigravityGroupedQuota, type AntigravityUsageCheck } from './adapters/antigravity-usage.ts';
 import { isClaudeConsoleKey } from './adapters/claude-cli.ts';
 import { discoverModels,embed,inspectNative,loginNative,sampleTelemetry } from './adapters/index.ts';
 import { LifecycleNotAdmitted,ensureHttpEngine,isEngineReady,waitEngineReady } from './adapters/lifecycle.ts';
 import { observedSubnet,sampleLink,type LinkMeasurement } from './adapters/link-telemetry.ts';
-import { nativeAccountBusy } from './adapters/native.ts';
+import { inspectAntigravityUsage, nativeAccountBusy } from './adapters/native.ts';
 import { normalizeTelemetry } from './adapters/telemetry.ts';
 import type { AdapterConnection,InferenceResult,QuotaObservation } from './adapters/types.ts';
 import { type Config } from './config.ts';
@@ -48,6 +49,7 @@ export class Catalog {
     loadMonitor = new InferenceLoadMonitor(this.loadObservations);
     refreshing?: Promise<Telemetry[]>;
     private readonly inspectingAccounts = new Set<string>();
+    private readonly antigravityUsageAttempts = new Map<string, { at: number }>();
     constructor(store: Store, config: Config, scheduler: Scheduler) {
         this.store = store; this.credits = new QuotaCredits(store); this.config = config; this.scheduler = scheduler;
         // Scope last-known readings to the configured source, including changes
@@ -257,10 +259,10 @@ export class Catalog {
             const cooldownUntil = Date.parse(quota?.cooldownUntil ?? '');
             const status = account.status === 'ready' && cooldownUntil > Date.now() ? 'cooldown'
                 : account.status === 'cooldown' && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? 'ready' : account.status;
-            const { quotaDomain, grantedUserIds, suggestedLabel, ...published } = this.accountAccess(account);
+            const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account);
             const provider = this.store.require<Provider>('provider', account.providerId);
             return { ...published, ...(this.managedTeamSource(provider) && { shared: true }), quota, status,
-                ...(account.ownerId === user.id ? { quotaDomain,grantedUserIds,suggestedLabel } : {}) };
+                ...(account.ownerId === user.id ? { quotaDomain,grantedUserIds,suggestedLabel,sessionExpiresAt } : {}) };
         });
     }
     effectiveQuota(account: Account, accounts?: Account[]): Quota | undefined {
@@ -301,7 +303,7 @@ export class Catalog {
         return this.store.all<ModelRoute>('model').filter(m => accounts.has(m.accountId))
             .map(m => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
     }
-    resolve(user: User, routeId: string): {
+    resolve(user: User, routeId: string, options?: { deferQuota?: boolean }): {
         route: ModelRoute;
         provider: Provider;
         account: Account;
@@ -315,7 +317,7 @@ export class Catalog {
         this.assertAccessAvailable(account);
         assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, 'DISABLED', 'Connessione o profilo modello disabilitato.');
         const quota = this.effectiveQuota(account);
-        assert(!quota?.cooldownUntil || Date.parse(quota.cooldownUntil) <= Date.now(), 429, 'QUOTA', 'Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.');
+        assert(options?.deferQuota || !quota?.cooldownUntil || Date.parse(quota.cooldownUntil) <= Date.now(), 429, 'QUOTA', 'Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.');
         const connection = this.connection(provider, account);
         const configured = this.config.providers.find(p => p.id === route.providerId);
         if (route.mayaAbliteration) {
@@ -414,7 +416,7 @@ export class Catalog {
             }
             if (windows.size) q.windows = [...windows.values()].slice(0, 256);
         }
-        const exhausted = q.windows?.filter(w => !(extraCreditsAllowed && w.scope === 'codex-included') && (w.usedPercent ?? 0) >= 100 && w.resetAt).map(w => Date.parse(w.resetAt!)) ?? [];
+        const exhausted = q.windows?.filter(w => !antigravityGroupedQuota(w.bucketId) && !(extraCreditsAllowed && w.scope === 'codex-included') && (w.usedPercent ?? 0) >= 100 && w.resetAt).map(w => Date.parse(w.resetAt!)) ?? [];
         for (const [amount, reset] of [[q.remainingRequests, q.requestResetAt], [q.remainingTokens, q.tokenResetAt], [q.remainingProjectTokens, q.projectTokenResetAt]] as const)
             if (amount === 0 && reset) exhausted.push(Date.parse(reset));
         if (q.cooldownUntil) exhausted.push(Date.parse(q.cooldownUntil));
@@ -466,19 +468,40 @@ export class Catalog {
 
     catalogBusy(accountId: string): boolean { return this.inspectingAccounts.has(accountId); }
 
+    async observeAntigravityUsage(provider: Provider, account: Account, signal: AbortSignal): Promise<AntigravityUsageCheck> {
+        const attempt = { at: Date.now() };
+        this.antigravityUsageAttempts.set(account.id, attempt);
+        const order = this.credits.sampling();
+        const check = await inspectAntigravityUsage(this.connection(provider, account), AbortSignal.any([signal, AbortSignal.timeout(12_000)]))
+            .catch(() => ({state: 'unknown' as const}));
+        signal.throwIfAborted();
+        const current = this.store.get<Account>('account', account.id);
+        const owner = current && this.store.get<User>('user', current.ownerId);
+        if (this.antigravityUsageAttempts.get(account.id) !== attempt || !current || current.removedAt || current.nativeProfile !== 'isolated' ||
+            !this.store.get<Provider>('provider', provider.id)?.enabled || !owner || !['admin', 'operator'].includes(owner.role) ||
+            !this.canUseAccount(owner, current)) return { state: 'unknown' };
+        if (check.state === 'quota-observed') this.quota(current, check.quota, order);
+        return check;
+    }
+
     /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
     async refreshDueAccount(signal: AbortSignal): Promise<Account | undefined> {
         const at = Date.now();
         const dueSince = (value: string | undefined, interval: number) => !value || !Number.isFinite(Date.parse(value)) || at - Date.parse(value) >= interval;
-        const eligible = this.store.all<Account>('account').filter(account => {
+        const eligible = this.store.all<Account>('account').flatMap(account => {
             const kind = this.store.get<Provider>('provider', account.providerId)?.kind;
             const native = kind === 'codex' || kind === 'antigravity';
             const connected = account.status === 'ready' || account.status === 'cooldown' || !native && account.status === 'unknown';
-            return connected && !account.removedAt && !account.accessIssue && !this.inspectingAccounts.has(account.id) &&
-                dueSince(account.catalogAttemptedAt, (kind === 'codex' ? 4 : 15) * 60_000);
+            if (!connected || account.removedAt || account.accessIssue || this.inspectingAccounts.has(account.id)) return [];
+            const quotaAt = this.antigravityUsageAttempts.get(account.id)?.at ?? 0;
+            const usageDue = kind === 'antigravity' && this.config.isolatedAntigravityText === true && account.nativeProfile === 'isolated' && at - quotaAt >= 4 * 60_000;
+            const catalogAt = dueSince(account.catalogAttemptedAt, (kind === 'codex' ? 4 : 15) * 60_000)
+                ? Date.parse(account.catalogAttemptedAt ?? '') || 0 : Infinity;
+            const oldest = usageDue ? Math.min(quotaAt, catalogAt) : catalogAt;
+            return Number.isFinite(oldest) ? [{ account, oldest, readUsage: usageDue && quotaAt <= catalogAt }] : [];
         })
-            .sort((a, b) => (a.catalogAttemptedAt ?? '').localeCompare(b.catalogAttemptedAt ?? ''));
-        for (const account of eligible) {
+            .sort((a, b) => a.oldest - b.oldest);
+        for (const { account, readUsage } of eligible) {
             signal.throwIfAborted();
             const provider = this.store.get<Provider>('provider', account.providerId);
             if (!provider?.enabled || !this.sourceAllowed(provider) || this.config.providers.some(p => p.id === provider.id && p.activation)) continue;
@@ -488,9 +511,13 @@ export class Catalog {
             const owner = this.store.get<User>('user', account.ownerId);
             if (!owner || owner.role === 'viewer' || (native && !['admin', 'operator'].includes(owner.role))) continue;
             const quota = this.effectiveQuota(account);
-            if (provider.kind !== 'codex' && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
+            if (provider.kind !== 'codex' && !provider.claudeSubscription && quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > at) continue;
             try {
                 if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
+                if (readUsage) {
+                    const check = await this.observeAntigravityUsage(provider, account, signal);
+                    return check.state === 'quota-observed' ? this.store.get<Account>('account', account.id) : undefined;
+                }
                 return (await this.discover(owner, account.id, signal)).account;
             } catch (error) {
                 signal.throwIfAborted();
@@ -624,6 +651,7 @@ export class Catalog {
         const current = this.store.require<Account>('account', accountId);
         delete current.catalogProblem;
         if (isAuthenticated && !result.declaredOnly) current.catalogObservedAt = now();
+        if (provider.claudeSubscription && result.authenticated === true) current.sessionExpiresAt = result.sessionExpiresAt;
         if (suggestion) {
             current.suggestedLabel = suggestion;
             if (current.automaticLabel) {
@@ -656,6 +684,7 @@ export class Catalog {
         if (current.accessIssue?.kind === 'authentication') delete current.accessIssue;
         current.status = current.accessIssue ? 'error' : 'unknown';
         delete current.quota;
+        this.antigravityUsageAttempts.delete(accountId);
         delete current.suggestedLabel;
         // A new official sign-in can change the identity behind this profile.
         // Old generation/tool checks cannot certify the newly signed-in account.

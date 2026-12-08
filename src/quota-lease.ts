@@ -2,7 +2,7 @@ import type { Catalog } from './catalog.ts';
 import type { Account, User } from './contracts.ts';
 import type { QuotaObservation } from './adapters/types.ts';
 import type { CreditResult } from './quota-credit.ts';
-import { routeQuotaSignal } from './account-routing-policy.ts';
+import { quotaReserveDenial, routeQuotaSignal } from './account-routing-policy.ts';
 import { AppError, now } from './util.ts';
 import { accessPolicyDenial, type ProviderAccessUse } from './provider-access.ts';
 
@@ -30,7 +30,10 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
         const quota = catalog.effectiveQuota(account);
         if (route.archived || route.discoveryStatus === 'missing') throw new AppError(409,'DISABLED','Il modello non è più disponibile.');
         const allowCodexPlanOverage = access.use === 'interactive' && !access.automaticSelection && account.codexExtraCreditsEnabled === true;
-        if (routeQuotaSignal({...account,quota},route,Date.now(),allowCodexPlanOverage).blocked)
+        const availability = routeQuotaSignal({...account,quota},route,Date.now(),{allowCodexPlanOverage,provider});
+        const reserve = quotaReserveDenial(availability, route, provider);
+        if (reserve) throw new AppError(429,'QUOTA_RESERVE',reserve + ' Attendi il ripristino o scegli un modello disponibile.');
+        if (availability.blocked)
             throw new AppError(429,'QUOTA','La quota è cambiata durante l’attesa.');
         pending ??= credits.reserve(account,quota,actorId,routeId,tokens);
         const attempt = pending;
@@ -41,6 +44,10 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
         try {
             result = await dispatch(observation => catalog.store.transaction(() => record(observation)));
         } catch (error) {
+            if ((error as {code?: string})?.code === 'QUOTA_RESERVE') {
+                credits.cancelBeforeDispatch(attempt);
+                throw error;
+            }
             const accessError = catalog.accessFailure(account.id, error);
             const failure = error as {status?: number;quota?: QuotaObservation} | undefined;
             const observed = accessError ? undefined : failure?.status === 429

@@ -5,13 +5,28 @@ const personalPlans = new Set(['free', 'go', 'plus', 'pro', 'prolite']);
 const missing = 'Codex non ha comunicato quota inclusa e saldo crediti verificabili. Riprova dopo l’aggiornamento dell’account.';
 const creditsAvailable = 'Codex segnala crediti extra disponibili. L’uso incluso richiede saldo extra a zero e ricarica automatica disattivata.';
 
-export type CodexIncludedUsage = { eligible: true } | { eligible: false; reason: string };
+export type CodexIncludedUsage = { eligible: true } | { eligible: false; reason: string; quotaExhausted?: true };
 
 export function codexAccountIdentity(accountRead: unknown): string | undefined {
   const account = record(record(accountRead).account);
   const email = typeof account.email === 'string' ? account.email.trim().toLowerCase() : '';
   if (account.type === 'chatgpt' && email && email.length <= 320)
     return createHash('sha256').update(email).digest('hex');
+}
+
+/** Dispatch reads the included-plan windows again immediately before opening a turn. */
+export function codexQuotaReserveRemaining(limits: unknown, reserve: number, at = Date.now()): number | undefined {
+  if (!Number.isFinite(reserve) || reserve <= 0) return;
+  const response = record(limits);
+  const baseline = record(response.rateLimits ?? record(response.rateLimitsByLimitId).codex);
+  const current = [baseline.primary, baseline.secondary].map(record).flatMap(window => {
+    const {usedPercent, resetsAt} = window;
+    if (typeof usedPercent !== 'number' || !Number.isFinite(usedPercent) || usedPercent < 0 || usedPercent > 100) return [];
+    if (resetsAt != null && (typeof resetsAt !== 'number' || !Number.isFinite(resetsAt) || resetsAt * 1000 <= at)) return [];
+    return [100 - usedPercent];
+  });
+  const remaining = Math.min(...current);
+  if (remaining <= reserve) return remaining;
 }
 
 export function codexIncludedUsage(accountRead: unknown, limits: unknown, extraCreditsAuthorized = false): CodexIncludedUsage {
@@ -39,7 +54,7 @@ export function codexIncludedUsage(accountRead: unknown, limits: unknown, extraC
     && Number.isFinite(Number(credits.balance)) && Number(credits.balance) > 0;
   if (baseline.spendControlReached === true || typeof baseline.rateLimitReachedType === 'string'
     || !confirmedExtraBalance && windows.some(value => typeof value === 'number' && value === 100)) {
-    return { eligible: false, reason: 'La quota inclusa di Codex è esaurita. Attendi il ripristino indicato nell’account.' };
+    return { eligible: false, reason: 'La quota inclusa di Codex è esaurita. Attendi il ripristino indicato nell’account.', quotaExhausted: true };
   }
   if (!windows.length || windows.some(value => typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100))
     return { eligible: false, reason: missing };

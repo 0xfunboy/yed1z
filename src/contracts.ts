@@ -186,8 +186,10 @@ export interface Account {
     catalogAttemptedAt?: string;
     catalogObservedAt?: string;
     catalogProblem?: 'unreachable' | 'incomplete';
+    /** Latest expected end date reported by the official CLI for the owner's sign-in. */
+    sessionExpiresAt?: string;
     /** Coarse observation from the official Codex runtime. No balance or identity is persisted here. */
-    codexIncludedUsage?: { eligible: boolean; reason?: string; observedAt: string };
+    codexIncludedUsage?: { eligible: boolean; reason?: string; quotaExhausted?: true; observedAt: string };
     /** Coordinator projection for personal ChatGPT chat. The identity binding stays private. */
     codexExtraCreditsEnabled?: boolean;
     quota?: Quota;
@@ -339,6 +341,7 @@ export interface ChatMessage {
     inference?: InferenceProvenance;
     /** Explicit effort requested for the concrete model used for this turn. */
     reasoningEffort?: string;
+    routingNotice?: 'cloud-quota-local';
     runId?: string;
     status?: 'streaming' | 'complete' | 'error' | 'cancelled';
     metrics?: Metrics;
@@ -516,6 +519,7 @@ export interface AgentTask {
     dependencies: string[];
     routeId: string;
     inference?: InferenceProvenance;
+    quotaFallbackFrom?: string;
     status: TaskStatus;
     control?: 'paused';
     attempt: number;

@@ -1,5 +1,5 @@
 import { accountsForModel } from './model-accounts.ts';
-import { routeQuotaSignal } from './account-routing-policy.ts';
+import { quotaReserveDenial, routeQuotaSignal } from './account-routing-policy.ts';
 import type { Account, ModelRoute, Provider, User } from './contracts.ts';
 import type { Catalog } from './catalog.ts';
 import { routeResources, type SeedProvider } from './config.ts';
@@ -134,11 +134,14 @@ export class RouteRouter {
         if (this.catalog.isSaturated(route.id)) return deny('MODEL_CAPACITY', capacityMessage, 'cooldown');
         if (hardware.some(group => !this.catalog.scheduler.groups.has(group))) return deny('RESOURCE', 'Gruppo di risorse non configurato.');
         candidate.credit=this.catalog.credits.inspect(account,account.quota);
-        if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny('QUOTA', 'Account in attesa di ripristino quota.', 'cooldown');
         if (route.archived || route.discoveryStatus === 'missing') return deny('DISABLED', 'Modello assente dal catalogo corrente.', 'disabled');
         const allowCodexPlanOverage = options.accessUse === 'interactive' && !options.accessAccountRotation
             && options.accountSelection !== 'same-model' && !!this.catalog.codexExtraCreditsIdentity(provider, account);
-        if (routeQuotaSignal(account, route, Date.now(), allowCodexPlanOverage).blocked)
+        const quota = routeQuotaSignal(account, route, Date.now(), {allowCodexPlanOverage, provider});
+        const reserve = quotaReserveDenial(quota, route, provider);
+        if (reserve) return deny('QUOTA_RESERVE', reserve + ' Attendi il ripristino o scegli un modello disponibile.', 'cooldown');
+        if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny('QUOTA', 'Account in attesa di ripristino quota.', 'cooldown');
+        if (quota.blocked)
             return deny('QUOTA', 'Quota utilizzabile esaurita o riserva configurata raggiunta per questo account e modello.', 'cooldown');
         const blocked=this.catalog.credits.denied(candidate.credit,options.creditTokens ?? 1);
         if (blocked) return deny('QUOTA',blocked,'cooldown');
@@ -377,7 +380,7 @@ export class RouteRouter {
                     } catch(error) { signal.throwIfAborted(); if (!bounded.aborted) throw error; }
                     if (Date.now()-started < maxWaitMs) continue;
                 }
-                if (issue) throw new AppError(issue.code === 'QUOTA' ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+                if (issue) throw new AppError(['QUOTA', 'QUOTA_RESERVE'].includes(issue.code) ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
                 throw lastFailure ?? new AppError(409, 'NO_ROUTE', 'Nessun modello autorizzato compatibile con questa richiesta.');
             }
             let lease: Reservation;
@@ -409,7 +412,7 @@ export class RouteRouter {
                     user = this.currentActor(request.user.id);
                     candidate = this.candidate(user, this.catalog.store.require<ModelRoute>('model', lease.choiceId), options);
                 }
-                if (candidate.unavailable) throw new AppError(candidate.unavailable.code === 'QUOTA' ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+                if (candidate.unavailable) throw new AppError(['QUOTA', 'QUOTA_RESERVE'].includes(candidate.unavailable.code) ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
                 if (family && !accountsForModel(this.catalog, original, [candidate.route], request.familyScope).length) throw new AppError(409, 'DISABLED', 'Il modello è cambiato durante l’attesa.');
                 const grantedGroups = eligible.find(item => item.route.id === lease.choiceId)!.groups;
                 if (candidate.groups.length !== grantedGroups.length || candidate.groups.some(group => !grantedGroups.includes(group))) {
@@ -434,7 +437,7 @@ export class RouteRouter {
                         try { credit.release(); this.catalog.loadMonitor.afterRelease(this.relatedLoadTargets(candidate.provider.id, candidate.groups).map(provider => provider.id)); }
                         finally { lease.release(); }
                     },
-                    ...(family ? {accountDecision: {accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route), priority: candidate.route.accountRouting?.priority ?? 50}} : {}),
+                    ...(family ? {accountDecision: {accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route, Date.now(), {provider: candidate.provider}), priority: candidate.route.accountRouting?.priority ?? 50}} : {}),
                     requestedRouteId: request.preferredRouteId, chosenRouteId: lease.choiceId, switched,
                     waitMs: Math.max(0, Date.now() - started),
                     ...(estimate ? { estimate } : {}),
@@ -444,7 +447,7 @@ export class RouteRouter {
                 lease.release();
                 if (signal.aborted) throw error;
                 if (request.waitForExternal && error instanceof AppError && error.code === 'EXTERNAL_BUSY' && Date.now()-started < maxWaitMs) continue;
-                if (strategy !== 'auto' || !(error instanceof AppError) || !['QUOTA', 'DISABLED', 'CONNECTION', 'CAPABILITY', 'CONTEXT', 'NOT_FOUND', 'NATIVE_TARGET', 'TRUSTED_EXECUTION', 'READ_ONLY_UNSUPPORTED', 'QUALITY_TIER', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(error.code)) throw error;
+                if (strategy !== 'auto' || !(error instanceof AppError) || !['QUOTA', 'QUOTA_RESERVE', 'DISABLED', 'CONNECTION', 'CAPABILITY', 'CONTEXT', 'NOT_FOUND', 'NATIVE_TARGET', 'TRUSTED_EXECUTION', 'READ_ONLY_UNSUPPORTED', 'QUALITY_TIER', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(error.code)) throw error;
                 lastFailure = error;
                 excluded.add(lease.choiceId);
                 if (Date.now() - started >= maxWaitMs) throw error;

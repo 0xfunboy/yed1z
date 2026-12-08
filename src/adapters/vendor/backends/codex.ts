@@ -1,6 +1,6 @@
 import type { ExternalBackend, ExternalRequest, ExternalResult, Usage } from '../core/types.ts';
 import { codexArgs, confirmCodexProfile } from './codex-profile.ts';
-import { codexAccountIdentity, codexIncludedUsage } from './codex-entitlement.ts';
+import { codexAccountIdentity, codexIncludedUsage, codexQuotaReserveRemaining } from './codex-entitlement.ts';
 import { quotaSnapshot } from '../inspect.ts';
 import { NATIVE_CLIENT_INFO } from '../../client-info.ts';
 import { providerAccessFailure } from '../../../provider-access.ts';
@@ -260,11 +260,17 @@ export class CodexBackend implements ExternalBackend {
         if (extraCreditsAuthorized && identity !== request.codexExtraCreditsIdentity)
           throw Object.assign(new Error('Il profilo ChatGPT attuale è diverso da quello autorizzato per i crediti Codex.'), { code: 'INCLUDED_USAGE_ONLY' });
         const access = codexIncludedUsage(account, limits, extraCreditsAuthorized);
-        if (!access.eligible) throw Object.assign(new Error(access.reason), { code: 'INCLUDED_USAGE_ONLY' });
+        const reserve = request.observedQuotaReservePercent ?? 0;
+        const remaining = codexQuotaReserveRemaining(limits, reserve);
+        if (!access.eligible && (!access.quotaExhausted || remaining === undefined))
+          throw Object.assign(new Error(access.reason), { code: 'INCLUDED_USAGE_ONLY' });
         if (!extraCreditsAuthorized && (!request.codexNoReloadIdentity || identity !== request.codexNoReloadIdentity))
           throw Object.assign(new Error('Per questo profilo Codex serve la conferma del titolare che la ricarica automatica è disattivata.'), { code: 'INCLUDED_USAGE_ONLY' });
         knownQuotaObserved = true;
         request.onEvent({type:'quota', quota: { ...quotaSnapshot(limits), source: 'codex_app_server', partial: false }});
+        if (remaining !== undefined)
+          throw Object.assign(new Error(`Riserva quota Codex del ${reserve}% raggiunta. Residuo ${remaining.toLocaleString('it-IT', {maximumFractionDigits: 2})}%. Attendi il ripristino o scegli un modello disponibile.`),
+            { code: 'QUOTA_RESERVE', status: 429 });
       }
       const model = request.profile.model.trim();
       const modelOverride = model && model !== 'default' && model !== 'current' ? { model } : {};

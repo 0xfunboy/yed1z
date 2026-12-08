@@ -242,6 +242,39 @@ test('every routing strategy respects exhausted balances and the configured acco
     await assert.rejects(f.router.reserve({ user: f.owner, preferredRouteId: route.id, purpose: 'chat', strategy: 'pinned', signal: signal(), maxWaitMs: 0 }), code('QUOTA'));
 });
 
+test('cloud reserve stops admission and rechecks before every dispatch while preserving approved local fallback', async t => {
+    const f = await fixture(t);
+    const native = f.store.put<ModelRoute>('model', { ...f.routes.native, enabled:true, discoveryStatus:'present' });
+    const account = f.store.require<Account>('account', native.accountId);
+    const request = {user:f.owner,preferredRouteId:native.id,purpose:'chat',nativeAllowed:true,maxWaitMs:0,signal:signal()} as const;
+    const reserved = await f.router.reserve({...request,strategy:'pinned'});
+    const observation = {source:'official-runtime',observedAt:now(),state:'known',buckets:[{id:'codex',label:'Codex',windows:[
+        {name:'primary',usedPercent:40,remainingPercent:60,windowMinutes:300},
+        {name:'secondary',usedPercent:90,remainingPercent:10,windowMinutes:10080},
+    ]}]} as const;
+    f.catalog.quota(account,{...observation,buckets:observation.buckets.map(bucket => ({...bucket,windows:[...bucket.windows]}))});
+    const reserve = {status:429,code:'QUOTA_RESERVE',message:/10%.*10%/u};
+    await assert.rejects(reserved.invoke(1, () => assert.fail('quota must be checked before dispatch')),reserve);
+    reserved.release();
+    assert.equal(f.catalog.credits.receipt(reserved.creditAttemptId,f.owner.id)?.phase,'cancelled');
+    assert.equal(f.router.availability(f.owner,{purpose:'chat',nativeAllowed:true}).find(row=>row.routeId===native.id)?.status,'cooldown');
+    await assert.rejects(f.router.reserve({...request,strategy:'pinned', alternativeRouteIds:[f.routes.cuda.id]}),reserve);
+    const authorized = await f.router.reserve({...request,strategy:'auto', alternativeRouteIds:[f.routes.cuda.id]});
+    assert.equal(authorized.route.id,f.routes.cuda.id);
+    authorized.release();
+});
+
+test('a provider reserve detected by the official CLI preflight cancels the credit attempt without issuing a cooldown', async t => {
+    const f = await fixture(t);
+    const native = f.store.put<ModelRoute>('model', { ...f.routes.native, enabled:true, discoveryStatus:'present' });
+    const reserved = await f.router.reserve({user:f.owner,preferredRouteId:native.id,purpose:'chat',nativeAllowed:true,maxWaitMs:0,signal:signal()});
+    const error = Object.assign(new Error('Before native dispatch'),{status:429,code:'QUOTA_RESERVE'});
+    await assert.rejects(reserved.invoke(1,async()=>{throw error;}),{code:'QUOTA_RESERVE'});
+    reserved.release();
+    assert.equal(f.catalog.credits.receipt(reserved.creditAttemptId,f.owner.id)?.phase,'cancelled');
+    assert.equal(f.store.require<Account>('account',native.accountId).quota?.cooldownUntil,undefined);
+});
+
 test('a short subscription observation keeps the independent exhausted weekly window', async t => {
     const f = await fixture(t), route = f.routes.cloud;
     const account = f.store.require<Account>('account', route.accountId);

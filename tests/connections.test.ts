@@ -193,6 +193,9 @@ test('included usage shares configured engines with the team and confines Codex 
   const planObservation = { source: 'official-runtime', observedAt: now(), state: 'limited', codexIncludedPlanWindows: true,
     buckets: [{ id: 'codex', label: 'Codex', windows: [planWindow] }] } as const;
   f.catalog.quota(personal, { ...planObservation, buckets: [{ ...planObservation.buckets[0], windows: [planWindow] }] });
+  await assert.rejects(router.reserve(nativeChat), {status:429, code:'QUOTA_RESERVE'});
+  const liveCodex = f.store.require<ModelRoute>('model', codex.id);
+  f.store.put<ModelRoute>('model', {...liveCodex, accountRouting: {priority:50,reservePercent:0,revision:1,updatedAt:now()}});
   const exhausted = await router.reserve(nativeChat);
   assert.equal(exhausted.account.quota?.windows?.[0].usedPercent, 100);
   assert.equal(exhausted.account.quota?.cooldownUntil, undefined);

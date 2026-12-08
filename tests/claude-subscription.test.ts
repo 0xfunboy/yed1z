@@ -7,6 +7,7 @@ import { claudeSubscriptionIdentity, completeClaudeSubscription, inspectClaudeSu
 import type { AdapterConnection, InferenceRequest } from '../src/adapters/types.ts';
 
 const signedIn = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro', email: 'owner@example.invalid', orgId: 'native-org' };
+const reply = { type: 'result', is_error: false, result: 'native reply', usage: { input_tokens: 9, output_tokens: 2 } };
 
 async function fixture(t: TestContext) {
     const root = await mkdtemp(join(tmpdir(), 'yed1z-test-claude-'));
@@ -26,19 +27,21 @@ if (args[0] === 'auth') {
     appendFileSync(join(profile, 'calls.jsonl'), JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME,
         paidAuth: Object.keys(process.env).some(key => key.startsWith('ANTHROPIC_') || key.startsWith('CLAUDE_CODE_USE_')),
         prompt: JSON.parse(readFileSync(0, 'utf8')) }) + '\\n');
-    console.log(JSON.stringify({ type: 'result', is_error: false, result: 'native reply', usage: { input_tokens: 9, output_tokens: 2 } }));
+    for (const event of JSON.parse(readFileSync(join(profile, 'turn.json'), 'utf8'))) console.log(JSON.stringify(event));
 }`,
     { mode: 0o700 });
     const statusPath = join(isolatedProfilePath, 'status.json');
+    const turnPath = join(isolatedProfilePath, 'turn.json');
     const logPath = join(isolatedProfilePath, 'calls.jsonl');
     await writeFile(statusPath, JSON.stringify(signedIn));
+    await writeFile(turnPath, JSON.stringify([reply]));
     const connection: AdapterConnection = { id: 'claude', label: 'Claude', kind: 'claude-cli', command, isolatedProfilePath,
         claudeSubscription: { identityHash: claudeSubscriptionIdentity(signedIn)! },
         env: { ANTHROPIC_API_KEY: 'must-not-be-passed', CLAUDE_CODE_USE_BEDROCK: '1' } };
     const output: string[] = [];
     const request: InferenceRequest = { connection, model: { id: 'sonnet', reasoningEffort: 'high' }, signal: new AbortController().signal,
         messages: [{ role: 'assistant', content: 'Qwen marker' }, { role: 'user', content: 'Use the previous marker.' }], onText: text => output.push(text) };
-    return { connection, request, statusPath, logPath, output };
+    return { connection, request, statusPath, turnPath, logPath, output };
 }
 
 test('a pinned Claude subscription uses only the native profile and receives the ordered conversation', async t => {
@@ -56,9 +59,67 @@ test('a pinned Claude subscription uses only the native profile and receives the
     assert.notEqual(call.cwd, f.connection.isolatedProfilePath);
     assert.equal(call.paidAuth, false);
     assert.equal(call.args.includes('--bare'), false);
+    assert.equal(call.args[call.args.indexOf('--output-format') + 1], 'stream-json');
+    assert.equal(call.args.includes('--verbose'), true);
     assert.equal(call.args[call.args.indexOf('--tools') + 1], '');
     assert.equal(call.args[call.args.indexOf('--setting-sources') + 1], '');
     assert.equal(call.args[call.args.indexOf('--effort') + 1], 'high');
+});
+
+test('Claude expiry is read passively from the native login without generating a response', async t => {
+    const f = await fixture(t);
+    const expiry = new Date(Date.now() + 10 * 86_400_000).toISOString();
+    await writeFile(f.statusPath, JSON.stringify({ ...signedIn, loginExpiresAt: expiry }));
+    assert.equal((await inspectClaudeSubscription(f.connection, f.request.signal)).sessionExpiresAt, expiry);
+    await writeFile(f.statusPath, JSON.stringify({ ...signedIn, loginExpiresAt: 'unavailable' }));
+    assert.equal((await inspectClaudeSubscription(f.connection, f.request.signal)).sessionExpiresAt, undefined);
+    await assert.rejects(readFile(f.logPath, 'utf8'), { code: 'ENOENT' });
+});
+
+test('Claude returns only observed 5-hour and weekly windows and only the final message', async t => {
+    const f = await fixture(t);
+    const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+    await writeFile(f.turnPath, JSON.stringify([
+        { type: 'system', subtype: 'init' },
+        { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'native internal information' }] } },
+        { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.125, resetsAt } },
+        { type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.875 } },
+        { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'overage', utilization: 0 } },
+        reply,
+    ]));
+    const result = await completeClaudeSubscription(f.request);
+    assert.equal(result.quota.state, 'known');
+    assert.equal(result.quota.source, 'official-runtime');
+    assert.deepEqual(result.quota.buckets?.[0].windows, [
+        { name: '5 h', windowMinutes: 300, usedPercent: 12.5, remainingPercent: 87.5, resetsAt },
+        { name: '7 d', windowMinutes: 10_080, usedPercent: 87.5, remainingPercent: 12.5, resetsAt: undefined },
+    ]);
+    assert.deepEqual(f.output, ['native reply']);
+});
+
+test('Claude reports quota rejections without guessing usage and requests sign-in after an official authentication error', async t => {
+    const f = await fixture(t);
+    const writeTurn = (...events: unknown[]) => writeFile(f.turnPath, JSON.stringify(events));
+    await writeTurn(
+        { type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', rateLimitType: 'five_hour' } },
+        { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 125 } },
+        reply,
+    );
+    assert.equal((await completeClaudeSubscription(f.request)).quota.state, 'unknown');
+    const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+    await writeTurn({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt } });
+    await assert.rejects(completeClaudeSubscription(f.request), (error: unknown) => {
+        const { status, quota } = error as { status: number; quota: import('../src/adapters/types.ts').QuotaObservation };
+        assert.equal(status, 429);
+        assert.equal(quota.state, 'limited');
+        assert.equal(quota.source, 'official-runtime');
+        assert.equal(quota.buckets, undefined);
+        assert.equal(quota.retryAfterMs, resetsAt * 1000 - Date.parse(quota.observedAt));
+        return true;
+    });
+    await writeTurn({ type: 'assistant', error: 'authentication_failed' }, { type: 'result', is_error: true });
+    await assert.rejects(completeClaudeSubscription(f.request), { status: 401 });
+    assert.deepEqual(f.output, ['native reply']);
 });
 
 test('a changed, API or unpinned Claude identity is rejected before receiving conversation history', async t => {

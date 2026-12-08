@@ -91,7 +91,7 @@ export function modelChoices(data: Bootstrap, routes: ModelRoute[], compatible: 
             counted.add(account.id);
             const report = reports.get(route.id);
             queue = Math.max(queue, report?.queueCount ?? 0);
-            const signal = routeQuotaSignal(account,route);
+            const signal = routeQuotaSignal(account, route, Date.now(), { provider: providers.get(route.providerId) });
             if (signal.blocked || report?.status === 'cooldown') continue;
             if (signal.source === 'observed' && signal.remaining !== undefined && signal.remaining > 0) observedAvailable++;
             else if (signal.source === 'manual' && signal.remaining !== undefined && signal.remaining > 0) manualAvailable++;

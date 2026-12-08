@@ -6,7 +6,7 @@ Questo incremento chiude CON-01 dell’[audit live RC5](AUDIT-PRODOTTO-RC5-LIVE.
 
 L’ACL di yed1z stabilisce chi può usare una risorsa nel team. Non concede diritti che il contratto del provider non prevede. Un login riuscito prova l’accesso al runtime; non attesta automaticamente uso condiviso, orchestrazione o rotazione.
 
-La [FAQ Antigravity](https://antigravity.google/docs/faq), consultata il 29 novembre 2026, dichiara non supportati sotto piani consumer wrapper headless e rotazione automatica. La [documentazione ACP](https://antigravity.google/docs/ide/extensions/acp/) descrive client esterni e diversi metodi di autenticazione. Il [chiarimento del 2 novembre](https://discuss.ai.google.dev/t/conflicting-guidance-on-using-t3-code-with-personal-google-ai-subscriptions/197131) e la [discussione del 20 novembre](https://discuss.ai.google.dev/t/tos-clarification-is-opencode-antigravity-acp-official-agy-acp-in-opencode-permitted-under-the-antigravity-terms-of-service/202970) non autorizzano a certificare qualsiasi orchestratore solo perché avvia il binario ufficiale. Nel secondo thread la distinzione fra client e harness è contestata. Consultare anche i [termini correnti](https://antigravity.google/terms).
+La FAQ aggiornata ammette l’uso della CLI originale attraverso ACP e headless e vieta l’uso come proxy di inferenza e la condivisione delle quote individuali. [FAQ Antigravity](https://antigravity.google/docs/faq/#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts) · [Documentazione ACP](https://antigravity.google/docs/ide/extensions/acp/)
 
 La restrizione introdotta è una policy conservativa del prodotto. Non è una garanzia legale che ogni possibile uso personale sia autorizzato. Un’accettazione nella UI non può elevarla.
 
@@ -25,7 +25,11 @@ La restrizione introdotta è una policy conservativa del prodotto. Non è una ga
 
 Il chiamante fidato del router distingue `accessUse: interactive | orchestration | probe`. L’assenza del campo è conservativa. `auto`, `same-model` e alternative automatiche non sono ammessi per un account Antigravity personale. Il controllo viene ripetuto dopo la coda e prima di ogni invio. L’API HTTP compatibile OpenAI continua a escludere i runtime nativi.
 
-I profili Antigravity personali sono anche esclusi dal refresh automatico del catalogo: una verifica metadata deve essere richiesta dal titolare. Le restrizioni più strette eventualmente registrate dal server sugli altri account sono conservate; un valore mancante mantiene la policy applicativa preesistente.
+Il coordinator aggiorna periodicamente il catalogo dei profili Antigravity attivi e legge le quote dei profili isolati con `agy usage --json`. Appena Google richiede la verifica dell’account, il titolare può aprire il collegamento ufficiale da YED1Z e ricontrollare lo stato. Il controllo delle quote può avvenire senza inviare domande al modello. [Quote della CLI Antigravity](https://antigravity.google/docs/cli/commands/usage/)
+
+Con il modello locale predefinito configurato, una chat diretta prosegue sul locale quando una quota ufficiale scende al 10% residuo. Si applica l’eventuale soglia esplicita del modello. Il passaggio avviene prima di qualsiasi risposta o operazione e conserva cronologia, richiesta e provenienza. Per Antigravity le finestre Gemini e Claude/GPT si applicano ai rispettivi gruppi. Le quote assenti nella CLI restano sconosciute.
+
+I rinnovi supportati passano dai runtime ufficiali. In VS Code il titolare può avviare `claude auth login --claudeai` dal pannello di connessione. Sul Web lo stesso pannello indica il comando da eseguire sul server che ospita la CLI. [Autenticazione Claude Code](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
 
 L’accesso interattivo non rimuove i vincoli di esecuzione. La sola lettura ordinaria Antigravity resta rifiutata. La modalità testuale richiede ancora `isolatedAntigravityText` e il preflight Bubblewrap; non viene attivata automaticamente dalla migrazione. Il percorso testuale esistente monta in sola lettura il file di credenziali della CLI e inoltra TLS verso host configurati: non va presentato come un’integrazione che non interagisce mai con lo storage delle credenziali. La sicurezza del filesystem non certifica il contratto del provider.
 
@@ -56,6 +60,10 @@ Un rollback al codice RC5 non applica queste nuove policy, anche se i campi aggi
 Gli ultimi due casi mettono l’account in quarantena persistente (`PROVIDER_SUSPENDED`, HTTP 403). Non generano retry né selezione di un altro account, anche se il messaggio è arrivato con HTTP 429. Una quota positiva, una risposta in volo riuscita, un nuovo catalogo o la sostituzione della chiave non cancellano la quarantena. Lo stato è riferito all’account che ha ricevuto l’errore; non disabilita arbitrariamente tutte le identità del provider.
 
 Le error response HTTP e ACP sono classificate prima che i payload vengano scartati. Nel record persistono codice e messaggio generico, senza body, token o stderr. Una 429 ordinaria mantiene il comportamento quota/cooldown; non viene classificata come ban per deduzione.
+
+Per il profilo Claude del titolare, il controllo automatico usa `claude auth status` senza generare un turno. Dalla versione 2.1.318 la CLI può riportare la fine prevista del login. La scheda suggerisce di rinnovarlo tre giorni prima, perché la sessione può terminare già in quella finestra. La CLI gestisce i propri token durante la validità della sessione. La scadenza definitiva o la revoca richiedono un nuovo accesso ufficiale. [Autenticazione Claude Code](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
+
+Durante un turno, YED1Z registra le percentuali e gli eventuali reset delle finestre di cinque ore e sette giorni che la CLI ufficiale comunica. I campi assenti restano ignoti. Un rifiuto esplicito registra il limite raggiunto e usa la data di reset comunicata, quando disponibile. [Eventi di limite Claude Code](https://code.claude.com/docs/en/agent-sdk/python#ratelimitinfo)
 
 ## Revisione esplicita di un accesso ripristinato
 

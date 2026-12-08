@@ -657,7 +657,8 @@ export class ControlRoom {
       return this.english ? 'Only the Claude account owner can use this model.' : 'Può usare questo modello soltanto il titolare dell’account Claude.';
     if (account?.accessIssue) return account.accessIssue.message;
     if (account?.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
-    if (!claude && !account?.codexExtraCreditsEnabled && account?.codexIncludedUsage?.eligible === false) return account.codexIncludedUsage.reason || (this.english
+    if (!claude && !account?.codexExtraCreditsEnabled && account?.codexIncludedUsage?.eligible === false &&
+        !(account.codexIncludedUsage.quotaExhausted && this.data?.conversationDefaults?.preferredRouteId)) return account.codexIncludedUsage.reason || (this.english
       ? 'Included Codex usage is currently unavailable.' : 'L’uso incluso di Codex al momento non è disponibile.');
     if (account?.status === 'unknown' || claude && account?.status === 'error') {
       if (claude) return this.english ? 'Sign in with Claude Code on the server.' : 'Accedi con Claude Code sul server.';
@@ -1413,7 +1414,7 @@ export class ControlRoom {
     }
     if (!event.type.endsWith('.delta')) { this.events.push(event); if (this.events.length > 300) this.events.splice(0, this.events.length - 300); }
     if (event.type === 'message.delta' && event.data && this.data) {
-      const { messageId, delta, offset, routeId } = event.data;
+      const { messageId, delta, offset, routeId, routingNotice } = event.data;
       const inference = event.data.inference as ChatMessage['inference'];
       if (typeof messageId === 'string' && typeof delta === 'string') {
         let found = false;
@@ -1427,6 +1428,10 @@ export class ControlRoom {
               message.text += delta.slice(message.text.length - offset);
             } else message.text += delta;
             if (typeof routeId === 'string') message.routeId = routeId;
+            if (routingNotice === 'cloud-quota-local') {
+              message.routingNotice = routingNotice;
+              message.reasoningEffort = undefined;
+            }
             if (inference && typeof inference.providerLabel === 'string' && typeof inference.modelLabel === 'string' &&
               ['local', 'cloud', 'endpoint'].includes(inference.origin)) message.inference = inference;
             message.status = 'streaming'; if (conversation.id === this.conversationId) this.paintStream(); break;
@@ -4600,8 +4605,19 @@ export class ControlRoom {
         if (account.accessIssue) row.append(this.el('p','fine-print',account.accessIssue.message));
         if (this.data!.includedUsageOnly && account.accessPolicy?.permissions.interactive === false)
           row.append(this.el('p','fine-print',account.accessPolicy.reason));
-        if (provider.claudeSubscription && owned) row.append(this.el('p','fine-print',this.english
-          ? 'Personal subscription · direct chat' : 'Abbonamento personale · chat diretta'));
+        if (provider.claudeSubscription && owned) {
+          row.append(this.el('p','fine-print',this.english
+            ? 'Personal subscription · direct chat' : 'Abbonamento personale · chat diretta'));
+          const expiresAt = Date.parse(account.sessionExpiresAt ?? '');
+          if (Number.isFinite(expiresAt) && !account.accessIssue) {
+            const day = 86_400_000;
+            const renewAt = expiresAt - 3 * day;
+            const date = this.dateTime(new Date(renewAt).toISOString());
+            const message = renewAt <= Date.now() ? (this.english ? 'Renew your Claude sign-in now.' : 'Rinnova ora l’accesso a Claude.')
+              : (this.english ? `Renew your Claude sign-in before ${date}.` : `Rinnova l’accesso a Claude prima del ${date}.`);
+            row.append(this.el('p','fine-print', message));
+          }
+        }
         if (this.includedCodex(provider) && owned) {
           const observed = account.codexIncludedUsage;
           if (account.codexExtraCreditsEnabled) row.append(this.el('p','fine-print', this.english ? 'Extra credits allowed · direct chat' : 'Crediti extra consentiti · chat diretta'));
@@ -4720,8 +4736,21 @@ export class ControlRoom {
     if (native && (!account.accessIssue || account.accessIssue.kind === 'authentication')) actions.append(this.button(
       this.english?'Sign in again':'Accedi di nuovo', () => {dialog.close(); return this.startAccountLogin(account.id);}, {className:'button subtle'}));
     if (managedClaude) {
-      form.append(this.info(this.english ? 'Sign in on the server with Claude Code, then refresh the connection.' : 'Accedi sul server con Claude Code e poi aggiorna la connessione.'));
-      form.append(this.el('code', 'provider-url', 'claude auth login'));
+      const command = 'claude auth login --claudeai';
+      form.append(this.info(this.english ? 'Sign in with Claude Code on the server that hosts this connection. The catalogue refreshes automatically after sign-in.' : 'Accedi con Claude Code sul server che ospita la connessione. Dopo l’accesso il catalogo si aggiorna automaticamente.'));
+      const login = this.el('div', 'row actions');
+      if (this.api.openClaudeSignIn) {
+        const open = this.button(this.english ? 'Sign in from VS Code' : 'Accedi da VS Code', () =>
+          this.formAction(open, error, async () => { await this.api.openClaudeSignIn!(); }), {className:'button', icon:'terminal'});
+        login.append(open);
+      } else {
+        const copy = this.button(this.english ? 'Copy command' : 'Copia comando', () => this.formAction(copy, error, async () => {
+          await this.win.navigator.clipboard.writeText(command);
+          this.toast(this.english ? 'Command copied.' : 'Comando copiato.');
+        }), {className:'button small subtle', icon:'copy'});
+        login.append(this.el('code', 'provider-url', command), copy);
+      }
+      form.append(login);
       const refresh = this.button(this.english ? 'Refresh connection' : 'Aggiorna connessione', () =>
         this.formAction(refresh, error, async () => { await this.refreshCatalog(account); dialog.close(); }), {className:'button subtle'});
       actions.append(refresh);

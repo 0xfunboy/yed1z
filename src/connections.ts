@@ -6,7 +6,7 @@ import type { AntigravityVerification, ConnectionDetection, ConnectionInput, Con
 import { Catalog } from './catalog.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import { discoverModels } from './adapters/index.ts';
-import { inspectAntigravityUsage, nativeAccountBusy } from './adapters/native.ts';
+import { nativeAccountBusy } from './adapters/native.ts';
 import { localInferenceSource } from './inference-sources.ts';
 import type { LifecycleOperation } from './lifecycle-journal.ts';
 import { isClaudeConsoleKey } from './adapters/claude-cli.ts';
@@ -212,8 +212,7 @@ export class Connections {
     assert(account.ownerId === user.id && provider.enabled && this.catalog.canUseAccount(user, account), 404, 'NOT_FOUND', 'Account non disponibile.');
     assert(provider.kind === 'antigravity' && account.nativeProfile === 'isolated', 409, 'ANTIGRAVITY_PROFILE', 'Serve un profilo Antigravity personale.');
     if (isAccessQuarantined(account)) this.catalog.assertAccessAvailable(account);
-    const check = await inspectAntigravityUsage(this.catalog.connection(provider, account), AbortSignal.any([signal, AbortSignal.timeout(12000)]))
-      .catch(() => ({state: 'unknown' as const}));
+    const check = await this.catalog.observeAntigravityUsage(provider, account, signal);
     signal.throwIfAborted();
     const current = this.catalog.store.require<Account>('account', accountId);
     assert(!current.removedAt && current.ownerId === user.id, 404, 'NOT_FOUND', 'Account non disponibile.');

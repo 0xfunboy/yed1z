@@ -156,6 +156,10 @@ export class QuotaCredits {
     cancel(key: string): void {
         this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled',ended_ms=? WHERE id=? AND phase='reserved'").run(Date.now(),key);
     }
+    /** A first-party CLI may report current quota before it receives a prompt. */
+    cancelBeforeDispatch(key: string): void {
+        this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled',ended_ms=?,ended_order=? WHERE id=? AND phase='sent'").run(Date.now(),this.tick(),key);
+    }
     settle(key: string,uncertain: boolean,actual?: number): void {
         this.db.prepare("UPDATE quota_credit_attempts SET phase=?,actual_tokens=?,ended_order=?,ended_ms=? WHERE id=? AND phase='sent'")
             .run(uncertain?'uncertain':'finished',validAmount(actual)?actual:null,this.tick(),Date.now(),key);

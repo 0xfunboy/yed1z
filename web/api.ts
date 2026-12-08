@@ -33,6 +33,7 @@ export interface ClientApi {
   ideSurfaces?(): Promise<IdeSurfaceAvailability[]>;
   openIdeSurface?(surface: IdeSurface): Promise<void>;
   claudeHostStatus?(): Promise<ClaudeHostStatus>;
+  openClaudeSignIn?(): Promise<void>;
   openClaudeSubscription?(model?: ClaudeSubscriptionModel, remoteControl?: boolean): Promise<boolean>;
   openCodexSubscription?(model: string): Promise<boolean>;
   openControlRoom?(context: ControlRoomLink): Promise<void>;
@@ -221,6 +222,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     ideSurfaces: () => hostRequest<IdeSurfaceAvailability[]>({ type: 'ideSurfaces' }),
     openIdeSurface: surface => hostRequest<void>({ type: 'openIdeSurface', surface }),
     claudeHostStatus: () => hostRequest<ClaudeHostStatus>({ type: 'claudeHostStatus' }),
+    openClaudeSignIn: () => hostRequest<void>({ type: 'openClaudeSignIn' }),
     openClaudeSubscription: (model, remoteControl) => hostRequest<boolean>({ type: 'openClaudeSubscription', model, ...(remoteControl ? { remoteControl: true } : {}) }),
     openCodexSubscription: model => hostRequest<boolean>({ type: 'openCodexSubscription', model }),
     openControlRoom: context => hostRequest<void>({ type: 'openControlRoom', context }),

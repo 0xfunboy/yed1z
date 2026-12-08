@@ -1,10 +1,29 @@
-import type { Account, ModelRoute, Quota } from '../contracts.ts';
+import type { Account, ModelRoute, Provider, Quota } from '../contracts.ts';
 
 export interface RouteQuotaSignal {
     source: 'observed' | 'manual' | 'unknown';
     blocked: boolean;
     remaining?: number;
     unit?: 'percent' | 'requests' | 'tokens';
+}
+
+type QuotaPolicyProvider = Pick<Provider, 'kind' | 'claudeSubscription'>;
+type QuotaPolicyRoute = Pick<ModelRoute, 'accountRouting'> & Partial<Pick<ModelRoute, 'model'>>;
+
+function subscriptionProvider(provider?: QuotaPolicyProvider): boolean {
+    return provider?.kind === 'codex' || provider?.kind === 'antigravity' || provider?.claudeSubscription === true;
+}
+
+export function observedQuotaReservePercent(route: QuotaPolicyRoute, provider?: QuotaPolicyProvider): number {
+    return route.accountRouting?.reservePercent ?? (subscriptionProvider(provider) ? 10 : 0);
+}
+
+export function quotaReserveDenial(signal: RouteQuotaSignal, route: QuotaPolicyRoute, provider?: QuotaPolicyProvider): string | undefined {
+    if (!subscriptionProvider(provider) || !signal.blocked || signal.source !== 'observed' || signal.unit !== 'percent' || signal.remaining === undefined) return;
+    const reserve = observedQuotaReservePercent(route, provider);
+    if (!reserve || signal.remaining > reserve) return;
+    const remaining = signal.remaining.toLocaleString('it-IT', {maximumFractionDigits: 2});
+    return `Riserva quota del ${reserve}% raggiunta. Residuo ${remaining}%.`;
 }
 
 export function quotaWindowLabel(window: NonNullable<Quota['windows']>[number], language: 'it' | 'en'): string {
@@ -17,25 +36,38 @@ export function quotaWindowLabel(window: NonNullable<Quota['windows']>[number], 
 }
 
 /** A quota is evidence about a particular window, never a count of free worker slots. */
-export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route: Pick<ModelRoute,'accountRouting'>, at = Date.now(),
-    allowCodexPlanOverage = false): RouteQuotaSignal {
+export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route: QuotaPolicyRoute, at = Date.now(),
+    { allowCodexPlanOverage = false, provider }: { allowCodexPlanOverage?: boolean; provider?: QuotaPolicyProvider } = {}): RouteQuotaSignal {
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? '');
     const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 300_000;
-    const reserve = route.accountRouting?.reservePercent ?? 0;
+    const subscription = subscriptionProvider(provider);
+    const reserve = observedQuotaReservePercent(route, provider);
+    const manualReserve = route.accountRouting?.reservePercent ?? 0;
     const amount = (remaining: number, unit: 'percent'|'requests'|'tokens', source: 'observed'|'manual'): RouteQuotaSignal =>
-        ({source, remaining, unit, blocked: remaining <= (unit === 'percent' ? reserve : 0)});
+        ({source, remaining, unit, blocked: remaining <= 0 || unit === 'percent' && remaining <= (source === 'observed' ? reserve : manualReserve)});
 
     if (quota) {
-        if (Date.parse(quota.cooldownUntil ?? '') > at) return {source:'observed',blocked:true};
-        const liveWindows = (quota.windows ?? []).filter(w => !(allowCodexPlanOverage && reserve === 0 && w.scope === 'codex-included' && w.usedPercent === 100) &&
+        const model = route.model ?? '';
+        const liveWindows = (quota.windows ?? []).filter(w =>
+            (w.bucketId !== 'antigravity-gemini' || /^gemini-/i.test(model)) &&
+            (w.bucketId !== 'antigravity-third-party' || /^(?:claude|gpt)-/i.test(model)) &&
+            Date.parse(w.observedAt ?? quota.observedAt) <= at &&
+            !(allowCodexPlanOverage && reserve === 0 && w.scope === 'codex-included' && w.usedPercent === 100) &&
             w.usedPercent !== undefined && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 &&
             (!w.resetAt || Date.parse(w.resetAt) > at));
-        const freshWindows = liveWindows.filter(window => {
+        const reportedWindows = liveWindows.filter(window => {
             const timestamp = Date.parse(window.observedAt ?? quota.observedAt);
-            return Number.isFinite(timestamp) && timestamp <= at && at - timestamp <= 300_000;
+            // A confirmed low balance stays below the reserve until the provider's window resets or reports a new balance.
+            return at - timestamp <= 300_000 || subscription && reserve > 0 && quota.observationSource === 'official-runtime' &&
+                !!window.resetAt && 100 - window.usedPercent! <= reserve;
         });
-        if (liveWindows.some(w => w.usedPercent === 100 && (freshWindows.includes(w) || !!w.resetAt))) return amount(0,'percent','observed');
+        const remainingPercent = liveWindows.some(w => w.usedPercent === 100 && (reportedWindows.includes(w) || !!w.resetAt)) ? 0
+            : reportedWindows.length ? Math.min(...reportedWindows.map(w => 100 - w.usedPercent!)) : undefined;
+        if (subscription && reserve > 0 && remainingPercent !== undefined && remainingPercent <= reserve)
+            return amount(remainingPercent,'percent','observed');
+        if (Date.parse(quota.cooldownUntil ?? '') > at) return {source:'observed',blocked:true};
+        if (remainingPercent === 0) return amount(0,'percent','observed');
         const counters = [
             { remaining: quota.remainingRequests, unit: 'requests' as const, reset: quota.requestResetAt ?? quota.resetAt },
             { remaining: quota.remainingTokens, unit: 'tokens' as const, reset: quota.tokenResetAt ?? quota.resetAt },
@@ -43,7 +75,7 @@ export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route:
         ].filter(counter => counter.remaining !== undefined && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
         for (const counter of counters)
             if (counter.remaining === 0 && (fresh || (counter.reset && Date.parse(counter.reset) > at))) return amount(0, counter.unit, 'observed');
-        if (freshWindows.length) return amount(Math.min(...freshWindows.map(w => 100 - w.usedPercent!)), 'percent','observed');
+        if (remainingPercent !== undefined) return amount(remainingPercent, 'percent','observed');
         if (fresh) {
             const requests = counters.find(counter => counter.unit === 'requests');
             if (requests) return amount(requests.remaining!, 'requests', 'observed');

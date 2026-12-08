@@ -226,7 +226,8 @@ export class Orchestrator {
             assert(!this.store.all<Run>('run').some(r => r.conversationId === conversationId && r.mode === intent.mode && !terminal.has(r.status)), 409, 'ACTIVE_RUN', 'La conversazione ha già una richiesta aperta di questo tipo.');
             assert(routeId, 409, 'MODEL_REQUIRED', 'Collega un modello per questa domanda. Saluti e stato del servizio sono già disponibili.');
             assert(route, 404, 'NOT_FOUND', editorRoot ? 'Scegli un modello HTTP per lavorare nella root aperta in VS Code.' : 'Modello non disponibile.');
-            if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
+            if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length))
+                this.catalog.resolve(user, routeId, { deferQuota: intent.mode === 'chat' });
         }
         if (intent.mode === 'mission') {
             const provider = route && this.store.require<Provider>('provider', route.providerId);
@@ -525,14 +526,14 @@ export class Orchestrator {
         conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();
         this.store.put('conversation', conversation);
         let lastSave = 0;
-        const result = await this.agent(user, project, run, task, true, signal, delta => {
+        const respond = () => this.agent(user, project, run, task, true, signal, delta => {
             const first = !message.text;
             message.routeId = task.routeId;
             message.inference ??= task.inference;
             const offset = message.text.length;
             message.text += delta;
             this.ephemeral(run, 'message.delta', { messageId: message.id, delta, offset,
-                ...(first ? { routeId: message.routeId, inference: message.inference } : {}) }, task.id);
+                ...(first ? { routeId: message.routeId, inference: message.inference, routingNotice: message.routingNotice } : {}) }, task.id);
             if (Date.now() - lastSave > 500) {
                 lastSave = Date.now();
                 const current = this.store.require<Conversation>('conversation', run.conversationId);
@@ -540,6 +541,30 @@ export class Orchestrator {
                 Object.assign(existing, message);
                 this.store.put('conversation', current);
             }
+        });
+        const result = await respond().catch(async (error: unknown) => {
+            if ((error as {code?: string})?.code !== 'QUOTA_RESERVE' || signal.aborted || message.text || task.actions?.length || run.operations?.length) throw error;
+            const attempted = this.store.get<ModelRoute>('model', task.routeId);
+            const provider = attempted && this.store.get<Provider>('provider', attempted.providerId);
+            if (!provider || !(provider.kind === 'codex' || provider.kind === 'antigravity' || provider.claudeSubscription)) throw error;
+            const current = currentActor(this.store, user.id, { projectId: run.projectId });
+            const local = this.catalog.models(current).find(route => {
+                if (!matchesConfiguredModel(route, this.config.defaultConversationModel) || !route.enabled || route.archived || route.discoveryStatus === 'missing' || route.id === task.routeId) return false;
+                const source = this.store.get<Provider>('provider', route.providerId);
+                return source?.kind === 'ollama' || source?.tag === 'local' || source?.tag === 'cluster';
+            });
+            if (!local) throw error;
+            task.quotaFallbackFrom = task.routeId;
+            task.routeId = message.routeId = local.id;
+            task.inference = undefined;
+            task.accountSelection = 'pinned';
+            message.reasoningEffort = undefined;
+            message.routingNotice = 'cloud-quota-local';
+            const thread = this.store.require<Conversation>('conversation', run.conversationId);
+            Object.assign(thread.messages.find(item => item.id === message.id)!, message);
+            this.store.put('conversation', thread);
+            this.emit(run, 'route.quota_fallback', 'Riserva quota cloud raggiunta. La richiesta prosegue sul modello locale.', { requestedRouteId: task.quotaFallbackFrom, chosenRouteId: local.id }, task.id);
+            return respond();
         });
         message.text = result.text;
         message.routeId = task.routeId;

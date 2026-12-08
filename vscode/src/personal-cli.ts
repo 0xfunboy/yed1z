@@ -71,6 +71,12 @@ export async function claudeHostStatus(): Promise<ClaudeHostStatus> {
   return claudeLoginStatus(executable, homedir(), personalEnvironment(claudeOverrides));
 }
 
+export async function openClaudeSignIn(): Promise<void> {
+  if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile la cartella in VS Code per accedere a Claude Code.');
+  const executable = await findCli('claude', 'Claude Code');
+  showPersonalTerminal('Claude Code · Accesso', homedir(), executable, claudeOverrides, ['auth', 'login', '--claudeai']);
+}
+
 export async function openPersonalCli(cli: PersonalCli, modelId?: unknown, remoteControl = false): Promise<boolean> {
   const claude = cli === 'claude';
   const name = claude ? 'Claude Code' : 'Codex';
@@ -105,12 +111,16 @@ export async function openPersonalCli(cli: PersonalCli, modelId?: unknown, remot
     modal: true, detail: [[model, hostname(), cwd].filter(Boolean).join(' · '), remoteDetail, billing].filter(Boolean).join('\n\n'),
   }, launch) !== launch) return false;
 
+  showPersonalTerminal(remoteControl ? 'Claude Code · Controllo remoto' : `${name} · Abbonamento`, folder?.uri ?? cwd, executable, overrides, args, model);
+  return true;
+}
+
+function showPersonalTerminal(name: string, cwd: string | vscode.Uri, executable: string, overrides: readonly string[], args: string[], model = ''): void {
   const terminal = vscode.window.createTerminal({
-    name: remoteControl ? 'Claude Code · Controllo remoto' : `${name} · Abbonamento`, cwd: folder?.uri ?? cwd,
-    shellPath: process.execPath, shellArgs: ['-e', runInTerminal, '--', executable, model ?? '', JSON.stringify({ overrides, args })],
+    name, cwd,
+    shellPath: process.execPath, shellArgs: ['-e', runInTerminal, '--', executable, model, JSON.stringify({ overrides, args })],
     strictEnv: true, isTransient: true,
-    env: { ...env, ELECTRON_RUN_AS_NODE: '1', TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+    env: { ...personalEnvironment(overrides), ELECTRON_RUN_AS_NODE: '1', TERM: 'xterm-256color', COLORTERM: 'truecolor' },
   });
   terminal.show();
-  return true;
 }

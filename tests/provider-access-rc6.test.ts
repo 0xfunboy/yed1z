@@ -49,7 +49,7 @@ test('Antigravity usage accepts only a dedicated official Google verification ac
         assert.deepEqual(antigravityUsageResult(false, '', failure + invalid), {state:'verification-required'});
     }
     assert.deepEqual(antigravityUsageResult(false, '', 'Please sign in: ' + challenge), {state:'unknown'});
-    assert.deepEqual(antigravityUsageResult(true, '{"quotas":[{"fixture":true}]}', ''), {state:'quota-observed'});
+    assert.deepEqual(antigravityUsageResult(true, '{"quotas":[{"fixture":true}]}', ''), {state:'unknown'});
     assert.deepEqual(antigravityUsageResult(true, '{}', ''), {state:'unknown'});
 });
 
@@ -73,8 +73,11 @@ test('Antigravity account verification is owner-only and a failed probe keeps th
 
 test('owner changes model to personal Claude Code and back in the same private conversation', async t => {
     let turns = 0;
+    let lastLocalPrompt = '';
     const endpoint = await upstream(t, (req, res) => {
-        req.resume(); req.on('end', () => {
+        const chunks: Buffer[] = [];
+        req.on('data', chunk => chunks.push(chunk)); req.on('end', () => {
+            lastLocalPrompt = Buffer.concat(chunks).toString();
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: ++turns === 1 ? 'marker-local' : 'marker-return' }, finish_reason: 'stop' }] }));
         });
@@ -83,7 +86,8 @@ test('owner changes model to personal Claude Code and back in the same private c
     const profile = path.join(f.directory, 'claude-profile');
     const binary = path.join(f.directory, 'fixture-claude');
     await mkdir(profile, { mode: 0o700 });
-    const identity = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro', email: 'owner@example.test', orgId: 'native-org' };
+    const loginExpiresAt = new Date(Date.now() + 10 * 86_400_000).toISOString();
+    const identity = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro', email: 'owner@example.test', orgId: 'native-org', loginExpiresAt };
     await writeFile(binary, `#!${process.execPath}
 if (process.argv[2] === 'auth') {
     console.log(${JSON.stringify(JSON.stringify(identity))});
@@ -92,6 +96,9 @@ if (process.argv[2] === 'auth') {
     for await (const chunk of process.stdin) input += chunk;
     const context = JSON.parse(input);
     if (!context.some(turn => turn.role === 'assistant' && turn.content.trim() === 'marker-local')) process.exit(2);
+    console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: {
+        status: 'allowed', rateLimitType: 'five_hour', utilization: 0.25, resetsAt: Math.floor(Date.now() / 1000) + 3600,
+    } }));
     console.log(JSON.stringify({ type: 'result', is_error: false, result: 'marker-claude' }));
 }
 `, { mode: 0o700 });
@@ -103,6 +110,7 @@ if (process.argv[2] === 'auth') {
     const account = f.app.catalog.accounts(f.owner.user).find(item => item.providerId === 'claude-personal')!;
     const discovered = await f.app.catalog.discover(f.owner.user, account.id, AbortSignal.timeout(10000));
     assert.equal(discovered.account.status, 'ready');
+    assert.equal(discovered.account.sessionExpiresAt, loginExpiresAt);
     assert.deepEqual(discovered.models.map(route => route.model).sort(), ['haiku', 'opus', 'sonnet']);
     const route = discovered.models.find(model => model.model === 'haiku')!;
     const local = f.app.catalog.models(f.owner.user).find(model => model.providerId === 'http')!;
@@ -112,7 +120,9 @@ if (process.argv[2] === 'auth') {
     assert.ok(!peerState.models.some((model: ModelRoute) => model.id === route.id));
     assert.equal((await f.request(`/api/accounts/${account.id}/delegates`, { shared: true, userIds: [f.peer.user.id] }, 'PUT')).status, 403);
     assert.equal((await f.request('/v1/chat/completions', { model: route.id, messages: [{ role: 'user', content: 'Use CLI' }] })).status, 409);
-    assert.ok(!JSON.stringify((await f.request('/api/bootstrap')).data).includes(profile), 'The native profile directory stays on the server');
+    const ownerState = (await f.request('/api/bootstrap')).data;
+    assert.ok(!JSON.stringify(ownerState).includes(profile), 'The native profile directory stays on the server');
+    assert.equal(ownerState.accounts.find((item: Account) => item.id === account.id)?.sessionExpiresAt, loginExpiresAt);
 
     const project = (await f.request('/api/projects', { name: 'Owner session' })).data;
     const convo = (await f.request('/api/conversations', { projectId: project.id, visibility: 'private' })).data;
@@ -133,6 +143,37 @@ if (process.argv[2] === 'auth') {
         }
     }
     assert.equal(turns, 2);
+    const observedQuota = f.app.catalog.accounts(f.owner.user).find(item => item.id === account.id)?.quota;
+    assert.equal(observedQuota?.observationSource, 'official-runtime');
+    assert.equal(observedQuota?.windows?.[0]?.usedPercent, 25);
+
+    f.app.config.defaultConversationModel = { providerId: local.providerId, model: local.model };
+    const storedAccount = f.app.store.require<Account>('account', account.id);
+    f.app.store.put('account', { ...storedAccount, quota: {
+        ...observedQuota, cooldownUntil: observedQuota!.windows![0].resetAt,
+        windows: [{ ...observedQuota!.windows![0], usedPercent: 100 }],
+    } });
+    const fallback = await f.request(thread + '/messages', { mode: 'chat', routeId: route.id, text: 'Continue the marker from the same conversation.', routing: { strategy: 'pinned', fallbackRouteIds: [] } });
+    assert.ok(fallback.status < 300, JSON.stringify(fallback.data));
+    const deadline = Date.now() + 10000;
+    while (true) {
+        const message = (await f.request(thread)).data.messages.find((item: { role: string; runId: string }) => item.role === 'assistant' && item.runId === fallback.data.id);
+        if (message?.status === 'complete') {
+            assert.equal(message.routeId, local.id);
+            assert.equal(message.routingNotice, 'cloud-quota-local');
+            assert.equal(message.inference.origin, 'local');
+            assert.match(lastLocalPrompt, /marker-claude/);
+            break;
+        }
+        assert.ok(Date.now() < deadline, JSON.stringify((await f.request(`/api/runs/${fallback.data.id}`)).data));
+        await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(turns, 3);
+    const switched = (await f.request(`/api/runs/${fallback.data.id}`)).data;
+    assert.equal(switched.routeId, route.id);
+    assert.equal(switched.budget.callsUsed, 1);
+    assert.equal(switched.tasks[0].routing.requestedRouteId, route.id);
+    assert.equal(switched.tasks[0].routing.chosenRouteId, local.id);
 });
 
 test('RC6 personal ACP is pinned to its owner, cannot become an orchestrator or delegated pool, and migration retains identity',async t=>{

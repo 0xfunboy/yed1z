@@ -87,7 +87,7 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
           const backend = new CodexBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
           let quota = unknownQuota();
           const result = await backend.run({ profile: profile(request.connection, request.model), cwd, prompt: request.prompt,
-            readOnly: request.readOnly, includedUsageOnly: true, codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
+            readOnly: request.readOnly, includedUsageOnly: true, observedQuotaReservePercent: request.observedQuotaReservePercent, codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
             codexExtraCreditsIdentity: request.connection.codexExtraCreditsIdentity,
             workspaceTools: request.workspaceTools, resumeId: request.resumeId,
             signal: request.signal, approve: async () => false,

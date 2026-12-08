@@ -59,6 +59,28 @@ test('Codex plan chat uses a private ephemeral text turn, verified identity and 
   }
 });
 
+test('Codex uses fresh official window balances to stop before provider inference at the reserve', async () => {
+  for (const mode of ['subscription', 'subscription-exhausted']) {
+    const a = await account(mode);
+    try {
+      const codexNoReloadIdentity = createHash('sha256').update('private_email').digest('hex');
+      const events: RuntimeEvent[] = [];
+      const request = { connection: { ...a.connection, includedUsageOnly: true, codexNoReloadIdentity }, isolatedText: true,
+        model: { id: 'fixture-model' }, cwd: a.home, prompt: 'A short answer.', readOnly: true, signal: signal(),
+        requestTimeoutMs: 2000, turnTimeoutMs: 4000, approve: async () => assert.fail('No tool approvals in plan chat'),
+        onEvent: (event: RuntimeEvent) => events.push(event) };
+      await assert.rejects(runNativeAgent({...request, observedQuotaReservePercent: 10}), {status:429,code:'QUOTA_RESERVE'});
+      const [windowMinutes, remainingPercent] = mode === 'subscription' ? [10080, 10] : [300, 0];
+      assert.ok(events.some(event => event.type === 'quota' && normalizeNativeQuota(event.quota).buckets?.some(bucket =>
+        bucket.windows.some(window => window.windowMinutes === windowMinutes && window.remainingPercent === remainingPercent))));
+      if (mode === 'subscription') {
+        const {text} = await runNativeAgent({...request,observedQuotaReservePercent:9});
+        assert.equal(text, 'Included plan confirmed.');
+      }
+    } finally { await a.close(); }
+  }
+});
+
 test('native Codex turn relays approvals, captures usage, captures reasoning and observes quota', async () => {
   const a = await account(); const events: RuntimeEvent[] = []; let approvals = 0;
   try {

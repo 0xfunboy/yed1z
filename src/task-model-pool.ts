@@ -116,7 +116,7 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
                         capabilities: (candidate.effectiveCapabilities ?? candidate.capabilities).filter(value => ['chat', 'tools', 'vision', 'embedding'].includes(value)),
                         capabilitySource: candidate.capabilitySource ?? 'unknown',
                         ...(context !== undefined && Number.isSafeInteger(context) && context > 0 ? { contextWindow: context } : {}),
-                        quota: routeQuotaSignal({ ...account, quota: catalog.effectiveQuota(account) }, candidate, at),
+                        quota: routeQuotaSignal({ ...account, quota: catalog.effectiveQuota(account) }, candidate, at, { provider: providers.get(candidate.providerId) }),
                         ...(estimate ? { routingEstimate: estimate } : {})
                     };
                 });

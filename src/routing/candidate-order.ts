@@ -56,7 +56,7 @@ export function orderCandidates(candidates: Candidate[], request: CandidateOrder
         const equivalent = new Map<string, Array<{ index: number; budget: number; entry: Candidate }>>();
         const at = Date.now();
         for (const [index, entry] of eligible.entries()) {
-            const quota = routeQuotaSignal(entry.account, entry.route, at);
+            const quota = routeQuotaSignal(entry.account, entry.route, at, { provider: entry.provider });
             if (quota.source !== 'observed') continue;
             const budget = spendableQuota(quota,entry.credit);
             if (budget === undefined || !Number.isFinite(budget)) continue;

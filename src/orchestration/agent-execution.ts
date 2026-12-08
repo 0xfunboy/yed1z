@@ -29,6 +29,7 @@ import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runti
 import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
 import { matchesConfiguredModel, teamReasoningEffort } from '../shared/team-models.ts';
+import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts';
 import { reasoningDispatch, validateReasoningSelection } from '../model-reasoning.ts';
 import { inferenceProvenance } from '../model-identity.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../shared/provider-status.ts';
@@ -80,7 +81,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const editorRoot = run.spec?.editorWorkspace?.windowRoot === true;
         let initialRouteId = task.routeId;
         let family = (task.accountSelection ?? run.routing?.accountSelection) === 'same-model';
-        const explicitEffort = task.role === 'primary' ? run.reasoningEffort : undefined;
+        const explicitEffort = task.role === 'primary' && !task.quotaFallbackFrom ? run.reasoningEffort : undefined;
         const requestedModel = explicitEffort ? this.store.require<ModelRoute>('model', run.routeId) : undefined;
         const reasoningSelection = requestedModel && explicitEffort
             ? { providerId: requestedModel.providerId, model: requestedModel.model, effort: explicitEffort } : undefined;
@@ -151,7 +152,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             task.routeId = result.route.id;
             const attempt = task.attempts?.at(-1);
             if (attempt) attempt.routeId = result.route.id;
-            if (allowFallback) task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId: initialRouteId, chosenRouteId: result.chosenRouteId, switched: initialRouteId !== result.chosenRouteId, waitMs: queueMs, reason: httpAlternatives ? 'Alternativa autorizzata dopo indisponibilità del provider' : result.reason, ...(result.estimate ? { estimate: result.estimate } : {}) };
+            if (allowFallback) {
+                const requestedRouteId = task.quotaFallbackFrom ?? initialRouteId;
+                const reason = task.quotaFallbackFrom ? 'Riserva quota cloud raggiunta · modello locale' : httpAlternatives ? 'Alternativa autorizzata dopo indisponibilità del provider' : result.reason;
+                task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId, chosenRouteId: result.chosenRouteId, switched: requestedRouteId !== result.chosenRouteId, waitMs: queueMs, reason, ...(result.estimate ? { estimate: result.estimate } : {}) };
+            }
             run.phase = run.mode === 'chat' ? 'Risposta diretta dell’orchestratore' : task.label;
             this.store.put('run', run);
             this.emit(run, 'route.selected', result.reason, { ...task.routing, creditAttemptId:result.creditAttemptId, attemptId:task.attempts?.at(-1)?.id }, task.id);
@@ -292,7 +297,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             } : undefined;
             try {
                 nativeMaximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, compiled.report.reservedOutputTokens), task);
-                const result = await reservation.invoke(compiled.report.estimatedTokens+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route, provider) }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: async a => {
+                const result = await reservation.invoke(compiled.report.estimatedTokens+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route, provider) }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: async a => {
                     const granted = (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
                     const allowed = await authorizeNativeAction({ readOnly, signal, granted,
                         assertAuthorized: async () => {
@@ -355,6 +360,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 return { text: result.text, metrics };
             }
             catch (error) {
+                if (run.mode === 'chat' && (error as { code?: string })?.code === 'QUOTA_RESERVE') run.budget.callsUsed--;
                 if (provider.kind === 'antigravity' && (error as { code?: string })?.code === ANTIGRAVITY_VERIFICATION_REQUIRED) {
                     new ConnectionHealth(this.catalog).record(route, { chat: { state: 'failed', detail: ANTIGRAVITY_VERIFICATION_DETAIL, source: 'runtime' } }, user.id);
                 }
