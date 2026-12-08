@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 12:00 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 12:06 Europe/Rome.**
+
+Esplora file e Git mostrano il cursore di divieto quando manca un progetto. **Imposta cartella predefinita** apre il selettore dei server autorizzati dalla Home e dalla barra laterale del progetto. L’associazione richiede la conferma della cartella verificata. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `c30e7751bc42` corrisponde a `0a47c01342e0`.
+
+Verificati i titoli e le intestazioni pubbliche in Chromium e il pannello in VS Code 1.146.0. La suite ha superato 849 test. Il VSIX corrispondente è installato su 01-EVO-X3. L’alias pubblico di Qwen ha risposto in JSON e streaming con la chiave dell’operatore. Il backup privato `default-folder-20261208T120620-7fw5f0f_` conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-default-folder-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 12:00 Europe/Rome.**
 
 La Control Room e l’estensione per VS Code si chiamano **YED1Z**. L’elenco Estensioni, la barra attività, il pannello e i comandi usano il nuovo nome. L’ID `funboy.haloforge` conserva la configurazione installata. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `1ea37f83bc80` corrisponde a `f0de0b7177bd`.
 

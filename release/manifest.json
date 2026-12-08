@@ -17,43 +17,43 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T12:00:11.074418+01:00",
-  "revision": "f0de0b7177bd59ea46107102d00220ee9ec0e97a",
-  "qualificationRevision": "f0de0b7177bd59ea46107102d00220ee9ec0e97a",
-  "sourceRevision": "7c434ca6c22b632a9f0b58d6561056c1e9edd305",
-  "sourceTree": "6d62184da535e35b261c0459e47bfd7927982622",
+  "generatedAt": "2026-12-08T12:06:25.337410+01:00",
+  "revision": "0a47c01342e0134b9aa75778e26b75e8ec472442",
+  "qualificationRevision": "0a47c01342e0134b9aa75778e26b75e8ec472442",
+  "sourceRevision": "ac065533a280aaaa245f2877170d61b8e971a813",
+  "sourceTree": "2ad35c39609d1f10ebaed26bbf2f0ec778125706",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "1ea37f83bc808bf95cfe55c78ab0dc482649a54c8183f7b4b532167bf9228573",
+  "runtimeArtifactDigest": "c30e7751bc42cbb16a455a8888c737c69e87902492413014816bfedc3bf513ff",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "301cecb4c7a1f18df5cf23faad9a3a1b3ff867c2b5b74f6199beff5c9a0a9a79",
-  "vsixBytes": 2151552,
+  "vsixSha256": "8f926123c0d69c86053d150a3560a3697ffffc9ef6bdf182bad9911dfabe86d8",
+  "vsixBytes": 2152015,
   "validation": {
     "tests": {
-      "tests": 847,
-      "pass": 847,
+      "tests": 849,
+      "pass": 849,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
     },
     "chromium": 54,
-    "interactionChecks": 232,
+    "interactionChecks": 248,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-editor-brand-2026-12-08/validation.json"
+    "detail": "release/evidence/yed1z-default-folder-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-portal-brand/runtime/691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
-    "previousDigest": "691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-editor-brand/runtime/1ea37f83bc808bf95cfe55c78ab0dc482649a54c8183f7b4b532167bf9228573",
-    "artifactDigest": "1ea37f83bc808bf95cfe55c78ab0dc482649a54c8183f7b4b532167bf9228573",
-    "previousVsixSha256": "67292fb4699f3dfd8802dc2dbd1cd759402a4912f51b2fb1de0e48cd020d8c36",
-    "oldDropSha256": "4d77c4d2df1c75f3159ee310554aa760fd9b6784570970f4f91000b7a927c9f9",
-    "newDropSha256": "ada9738276e0019402bbbeb5bb1984300a102ae056c3d1c2593cf1f242f9b120",
-    "vsixSha256": "301cecb4c7a1f18df5cf23faad9a3a1b3ff867c2b5b74f6199beff5c9a0a9a79",
-    "deployedAt": "2026-12-08T12:00:11.074418+01:00",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-editor-brand/runtime/1ea37f83bc808bf95cfe55c78ab0dc482649a54c8183f7b4b532167bf9228573",
+    "previousDigest": "1ea37f83bc808bf95cfe55c78ab0dc482649a54c8183f7b4b532167bf9228573",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-default-folder/runtime/c30e7751bc42cbb16a455a8888c737c69e87902492413014816bfedc3bf513ff",
+    "artifactDigest": "c30e7751bc42cbb16a455a8888c737c69e87902492413014816bfedc3bf513ff",
+    "previousVsixSha256": "301cecb4c7a1f18df5cf23faad9a3a1b3ff867c2b5b74f6199beff5c9a0a9a79",
+    "oldDropSha256": "ada9738276e0019402bbbeb5bb1984300a102ae056c3d1c2593cf1f242f9b120",
+    "newDropSha256": "e88727511c4d463cc88dcaedc09262e928cb14487d827df7949198b1f63b5f0a",
+    "vsixSha256": "8f926123c0d69c86053d150a3560a3697ffffc9ef6bdf182bad9911dfabe86d8",
+    "deployedAt": "2026-12-08T12:06:25.337410+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configUnchanged": true,
@@ -67,34 +67,34 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "f0de0b7177bd59ea46107102d00220ee9ec0e97a",
+    "head": "0a47c01342e0134b9aa75778e26b75e8ec472442",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-editor-brand-2026-12-08/validation.json"
+    "release/evidence/yed1z-default-folder-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-editor-brand-2026-12-08",
+  "evidenceDirectory": "release/evidence/yed1z-default-folder-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-editor-brand-2026-12-08/validation.json",
+  "verification": "release/evidence/yed1z-default-folder-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "d8d731e196c176fb1c5d076c4d002ac3a75422da",
-    "runtimeArtifactDigest": "691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
-    "evidenceDirectory": "release/evidence/yed1z-portal-brand-2026-12-08",
-    "vsixSha256": "67292fb4699f3dfd8802dc2dbd1cd759402a4912f51b2fb1de0e48cd020d8c36"
+    "revision": "f0de0b7177bd59ea46107102d00220ee9ec0e97a",
+    "runtimeArtifactDigest": "1ea37f83bc808bf95cfe55c78ab0dc482649a54c8183f7b4b532167bf9228573",
+    "evidenceDirectory": "release/evidence/yed1z-editor-brand-2026-12-08",
+    "vsixSha256": "301cecb4c7a1f18df5cf23faad9a3a1b3ff867c2b5b74f6199beff5c9a0a9a79"
   },
   "ci": {
     "conclusion": "success",
-    "databaseId": 48045255797,
-    "headSha": "f0de0b7177bd59ea46107102d00220ee9ec0e97a",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48045255797"
+    "databaseId": 48046317734,
+    "headSha": "0a47c01342e0134b9aa75778e26b75e8ec472442",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48046317734"
   },
   "limits": [
-    "The browser and VS Code fixture runs test the name and shared client flow.",
+    "The browser and VS Code scenarios bind isolated folders through a real local runner; no production project was configured by the checks.",
     "The live Qwen JSON/SSE request used the operator credential. Cooper’s existing bindings were checked separately."
   ],
   "priorArchive": {
