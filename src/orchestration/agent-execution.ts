@@ -1,4 +1,8 @@
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
+import { localToolReply } from './local-tool-reply.ts';
+import { localToolAnswerStream } from '../shared/local-tool-answer.ts';
+import type { WebResearch } from '../shared/web-research.ts';
+import { assertWebSearchArguments, formatWebToolResult, webSearchTool } from '../web-search.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { Account, AgentTask, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
 import { availableTaskModels, offeredTaskModels, plannedTaskRequirements, resolveTaskModel } from '../task-model-pool.ts';
@@ -28,7 +32,12 @@ import { matchesConfiguredModel, teamReasoningEffort } from '../shared/team-mode
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
-export async function executeAgent(this: Orchestrator, user: User, project: Project, run: Run, task: AgentTask, readOnly: boolean, signal: AbortSignal, onText?: (delta: string) => void): Promise<{
+function localToolProtocol(provider: Provider): boolean {
+    return (provider.tag === 'local' || provider.tag === 'cluster' || provider.kind === 'ollama') &&
+        (provider.kind === 'openai-compatible' || provider.kind === 'ollama');
+}
+
+export async function executeAgent(this: Orchestrator, user: User, project: Project, run: Run, task: AgentTask, readOnly: boolean, signal: AbortSignal, onText?: (delta: string) => void, options?: { researchWeb?: () => Promise<WebResearch> }): Promise<{
     text: string;
     metrics?: Metrics;
 }> {
@@ -144,6 +153,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
         }
         let { route, provider, account, connection, secret } = reservation;
+        const usesWebTool = (chosen: ModelRoute) => !!options?.researchWeb && localToolProtocol(provider) &&
+            (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools');
+        if (options?.researchWeb && !usesWebTool(route)) await options.researchWeb();
         const isolatedText = this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary');
         if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
             assert(!readOnly, 409, 'ACP_READ_ONLY', 'Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.');
@@ -162,6 +174,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('You may delegate bounded child tasks using coordinator tools (prefixed yed1z_ in Codex). Children execute after your final answer. Do not wait or poll for them. Delegation does not grant authority. ' + offeredTaskModels(task.offeredModels));
             }
             if (run.mode === 'chat') instructions.push('Answer as a direct conversation without planning a team or claiming execution. Be brief for simple questions and expand when requested.');
+            if (localToolProtocol(provider)) instructions.push('Send tool calls through the structured interface when tools are offered. Keep serialized calls out of prose and reasoning. Put any requested examples of tool markup in Markdown code fences.');
+            if (usesWebTool(chosen))
+                instructions.push('The current user turn authorizes web_search. Call it once with {} for the search excerpts, then answer and cite relevant results. Do not invent parameters or change the search query.');
             if (isolatedText) instructions.push('Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.');
             if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
@@ -326,9 +341,12 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         }
         const target = project.targetId ? this.target(project) : undefined;
         const isChat = run.mode === 'chat';
+        let usedWebTool = false;
+        const canSearchWeb = () => isChat && usesWebTool(route) && !usedWebTool;
         const scopedTools = () => {
             const role = effectiveTaskRole(this.store, run, task);
             const workspace = target && !isChat ? toolDefinitions(target, readOnly, editorRoot).filter(tool => !role || role.tools.includes(tool.name)) : [];
+            if (canSearchWeb()) return [webSearchTool];
             return role && !isChat ? [...workspace, ...teamToolDefinitions(role.mayDelegate)] : workspace;
         };
         const workspaceTools = scopedTools();
@@ -337,6 +355,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
         let completeUsage = true;
         let reselections = 0;
+        let repairedToolReply = false;
         const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? 10;
         const assertRoundAuthorized = (round: number) => {
             const currentMaximum = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? maximumRounds;
@@ -354,7 +373,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             let result: InferenceResult | undefined;
             let startedHttp = false;
             let fallbackRouteIds: string[] = [];
-            const maximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, run.mode === 'chat' ? 4096 : Number.MAX_SAFE_INTEGER), task);
+            const gufoSearch = canSearchWeb() && route.providerId === 'strix-qwen' && route.model === 'qwen38-uncensored-gufo';
+            const searchChoice = gufoSearch ? { type: 'function' as const, function: { name: webSearchTool.name } } : undefined;
+            const maximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, gufoSearch ? 512 : isChat ? 4096 : Number.MAX_SAFE_INTEGER), task);
             try {
                 const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum);
                 if (packed.reductions.length) this.emit(run, 'context.tools_compacted', 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto', { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
@@ -367,12 +388,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 this.reserveCall(run, task);
                 this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
                 startedHttp = true;
-                const display = visibleAnswerStream(delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); });
-                result = await reservation.invoke(packed.inputTokens+maximum,()=>{ assertRoundAuthorized(round); return this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, reasoningEffort: teamReasoningEffort(provider, route) },
+                const deliver = (delta: string) => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
+                const display = visibleAnswerStream(wire?.write ?? deliver);
+                result = await reservation.invoke(packed.inputTokens+maximum,()=>{ assertRoundAuthorized(round); return this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, reasoningEffort: teamReasoningEffort(provider, route), toolChoice: searchChoice, ...(gufoSearch ? { reasoningBudgetTokens: 0 } : {}) },
                     secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
                     onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
                     onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } }); });
                 display.finish();
+                wire?.finish();
                 if(task.role==='reviewer' && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store,run,task.id,packed.messages);
             }
             catch (error) {
@@ -400,6 +424,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const from = route.id;
                 reservation = await selectRoute(fallbackRouteIds[0]!, true, fallbackRouteIds.slice(1));
                 ({ route, provider, account, connection, secret } = reservation);
+                if (options?.researchWeb && !usesWebTool(route)) await options.researchWeb();
                 const repack = Date.now();
                 const nextContext = compileForRoute(route);
                 contextMs += Date.now() - repack;
@@ -410,7 +435,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 round--;
                 continue;
             }
-            new ConnectionHealth(this.catalog).record(route, { chat: { state: 'verified', detail: 'Turno di conversazione completato', source: 'generation' }, identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' }, ...(result.toolCalls.length ? { tools: { state: 'verified' as const, detail: 'Tool call osservato durante un turno', source: 'generation' as const } } : {}), metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Uso non riportato', source: 'generation' } }, user.id);
+            const answer = visibleAnswer(result.text);
+            const reply = localToolProtocol(provider) ? localToolReply(answer, result.toolCalls, tools) : { text: answer, calls: result.toolCalls, recovered: false, malformed: false };
+            const validNativeCall = !reply.recovered && reply.calls.some(call => tools.some(tool => tool.name === call.name));
+            new ConnectionHealth(this.catalog).record(route, { ...(reply.malformed ? {} : { chat: { state: 'verified' as const, detail: 'Turno di conversazione completato', source: 'generation' as const } }), identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' }, ...(validNativeCall ? { tools: { state: 'verified' as const, detail: 'Chiamata strutturata osservata durante un turno', source: 'generation' as const } } : {}), metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Uso non riportato', source: 'generation' } }, user.id);
             if (provider.kind === 'claude-cli') {
                 const current = this.store.require<Account>('account', account.id);
                 if (!current.removedAt && current.status === 'unknown') this.store.put('account', { ...current, status: 'ready' });
@@ -427,10 +455,23 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             run.budget.outputTokensUsed += result.usage?.outputTokens ?? estimateTokens(result.text + result.toolCalls.map(c => c.arguments).join(''));
             if (result.finishReason && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS'].includes(result.finishReason))
                 throw new AppError(409, 'OUTPUT_LIMIT', 'Output troncato dal limite del modello; nessuna falsa dichiarazione di completamento.');
-            const visible = visibleAnswer(result.text);
-            messages.push({ role: 'assistant', content: visible, toolCalls: result.toolCalls.length ? result.toolCalls : undefined, providerMetadata: result.providerMetadata });
-            output += visible;
-            if (!result.toolCalls.length) {
+            if (reply.malformed) {
+                if (!repairedToolReply && tools.length && !partialOutput.trim() && !output.trim() && !reply.text.trim() &&
+                    !mutatingToolCompleted && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
+                    repairedToolReply = true;
+                    messages.push({ role: 'system', content: canSearchWeb()
+                        ? 'The last response used invalid tool markup. Call web_search through the structured interface with exactly {}.'
+                        : 'The last response used invalid tool markup. Use only a structured call to an offered tool with the declared arguments, or provide a final answer if no tool is needed.' });
+                    this.emit(run, 'tool.format_retry', 'Il modello sta correggendo il formato della chiamata allo strumento.', { routeId: route.id }, task.id);
+                    continue;
+                }
+                throw new AppError(422, 'TOOL_FORMAT', 'Il modello ha restituito una chiamata non valida o non autorizzata. Riprova con uno strumento supportato oppure cambia modello.');
+            }
+            messages.push({ role: 'assistant', content: reply.text, toolCalls: reply.calls.length ? reply.calls : undefined, providerMetadata: result.providerMetadata });
+            output += reply.text;
+            if (!reply.calls.length) {
+                if (canSearchWeb()) throw new AppError(422, 'WEB_SEARCH_NOT_USED', 'Il modello non ha avviato la ricerca richiesta. Riprova con un altro modello.');
+                if (!output.trim()) throw new AppError(502, 'EMPTY_ANSWER', 'Il modello non ha fornito una risposta. Riprova o scegli un altro modello.');
                 task.reasoningSummary = result.reasoningSummary;
                 task.output = output;
                 task.metrics = completeUsage ? { ...last, ...totals, totalTokens: totals.inputTokens + totals.outputTokens, ...(round > 0 ? { contextUsed: undefined, contextSource: undefined } : {}) } : last;
@@ -440,15 +481,39 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 this.emit(run, 'task.updated', task.label, { status: task.status }, task.id);
                 return { text: output, metrics: task.metrics };
             }
-            assert(target && tools.length, 409, 'TOOLS', 'Il modello ha richiesto tool per un passaggio senza strumenti autorizzati.');
+            assert(tools.length, 409, 'TOOLS', 'Il modello ha richiesto tool per un passaggio senza strumenti autorizzati.');
+            if (canSearchWeb()) assert(reply.calls.length === 1 && reply.calls[0]?.name === webSearchTool.name, 422, 'TOOL_FORMAT', 'Il modello deve inviare una sola chiamata di ricerca per la domanda corrente.');
             task.actions = task.actions ?? [];
-            for (const call of result.toolCalls) {
+            for (const call of reply.calls) {
                 signal.throwIfAborted();
                 // A role may shrink while the already-dispatched response is in flight.
                 // Preserve that response, but do not execute effects outside its new limit.
                 assertRoundAuthorized(round);
                 this.assertCurrentInputs(user, conversation, task.context!, run);
-                assert(scopedTools().some(tool => tool.name === call.name), 403, 'TEAM_TOOL_REVOKED', 'Lo strumento non è più autorizzato per il ruolo.');
+                assert(tools.some(tool => tool.name === call.name) && scopedTools().some(tool => tool.name === call.name), 403, 'TEAM_TOOL_REVOKED', 'Lo strumento non è più autorizzato per il ruolo.');
+                if (call.name === webSearchTool.name && options?.researchWeb && run.webQuery) {
+                    assertWebSearchArguments(call.arguments);
+                    usedWebTool = true;
+                    const action = { title: call.name, kind: 'tool' as const, status: 'running' };
+                    task.actions.push(action);
+                    this.store.put('run', run);
+                    this.emit(run, 'tool.started', call.name, { query: run.webQuery }, task.id);
+                    try {
+                        const research = await options.researchWeb();
+                        const content = JSON.stringify({ ok: true, output: formatWebToolResult(research), evidenceId: research.evidenceId });
+                        action.status = 'succeeded';
+                        this.store.put('run', run);
+                        this.emit(run, 'tool.status', call.name, { status: action.status, query: research.query, sources: research.sources.length }, task.id);
+                        messages.push({ role: 'tool', content, toolCallId: call.id });
+                    } catch (error) {
+                        action.status = 'failed';
+                        this.store.put('run', run);
+                        this.emit(run, 'tool.status', call.name, { status: action.status }, task.id);
+                        throw error;
+                    }
+                    continue;
+                }
+                assert(target, 409, 'TOOLS', 'Lo strumento richiede un workspace autorizzato.');
                 if (TEAM_TOOLS.includes(call.name)) {
                     const argumentsObject = canonicalToolArguments(call.arguments);
                     assert(argumentsObject, 400, 'TEAM_TOOL', 'Argomenti del tool devono essere un oggetto JSON.');
@@ -471,9 +536,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const subject = effect === 'write' ? args?.path : effect === 'command' ? args?.recipeId : undefined;
                 const label = typeof subject === 'string' ? `${call.name} · ${safeError(subject).slice(0, 300)}` : call.name;
                 const operation = effect && !completed ? this.beginOperation(run, task, effect, label, digest!) : undefined;
-                this.emit(run, 'tool.started', call.name, { operationId: operation?.id, digest }, task.id);
                 const action = { title: label, kind: 'tool' as const, status: 'running' };
                 task.actions.push(action);
+                this.store.put('run', run);
+                this.emit(run, 'tool.started', call.name, { operationId: operation?.id, digest }, task.id);
                 let resultTool: ExecutionResult;
                 try {
                     if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
@@ -511,7 +577,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
     catch (caught) {
         let error = caught;
         const code = String((caught as { code?: string })?.code);
-        if (!signal.aborted && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
+        const reportedToolError = !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || ['TOOL_FORMAT', 'EMPTY_ANSWER'].includes(code));
+        if (!signal.aborted && !reportedToolError && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
             error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));
         }
         task.status = signal.aborted || uncertainCodes.has(String((error as { code?: string })?.code)) ? 'blocked' : 'failed';

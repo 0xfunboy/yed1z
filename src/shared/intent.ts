@@ -1,4 +1,5 @@
 import type { RequestedMode } from '../contracts.ts';
+import { webSearchQuery } from './web-research.ts';
 
 export type ServiceIntent = 'greeting' | 'thanks' | 'presence' | 'help' | 'status' | 'models' | 'delivery' | 'delivery-guidance';
 export interface RequestIntent {
@@ -79,6 +80,10 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
       ['models', /^(?:quali modelli (?:hai|ci sono|sono disponibili|sono liberi)|modelli disponibili|which models are available)$/u]
     ];
     for (const [service, pattern] of patterns) if (pattern.test(value)) return { mode: 'chat', kind: 'service', service, reason: 'Risposta diretta del servizio: nessuna inferenza o esecuzione.' };
+  }
+  if (webSearchQuery(value)) {
+    const asksForWorkspace = value.split(/\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+/u).slice(1).some(requestsWorkspaceChange);
+    if (!asksForWorkspace) return { mode: 'chat', kind: 'conversation', reason: 'Ricerca sul web e risposta in chat.' };
   }
   const output = requestedOutput(value);
   if (options.mode === 'chat') {

@@ -78,3 +78,14 @@ test('delivery location questions read the conversation receipt without triggeri
     assert.equal(classifyRequest(request).kind, 'conversation', request);
   }
 });
+
+test('a search for documentation stays in chat while an explicit workspace objective keeps its workflow', () => {
+  for (const prompt of ['Cerca sul web la documentazione OpenTelemetry', 'Fammi una ricerca sul web sulla documentazione OpenTelemetry', 'Esegui una ricerca sul web: OpenTelemetry']) {
+    assert.equal(classifyRequest(prompt, { mode: 'auto' }).mode, 'chat', prompt);
+    assert.equal(classifyRequest(prompt, { mode: 'chat' }).service, undefined, prompt);
+  }
+  const mixed = 'Fammi una ricerca sul web su OpenTelemetry e poi salva un file report.md nel workspace';
+  assert.equal(classifyRequest(mixed, { mode: 'auto' }).mode, 'mission');
+  assert.equal(classifyRequest(mixed, { mode: 'mission' }).mode, 'mission');
+  assert.equal(requestsSoftwareDelivery(mixed), true);
+});

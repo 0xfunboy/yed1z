@@ -7,6 +7,8 @@ export interface WebSource {
 export interface WebResearch {
     provider: 'Bing' | 'Brave';
     observedAt: string;
+    query?: string;
+    evidenceId?: string;
     sources: WebSource[];
 }
 
