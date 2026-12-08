@@ -248,10 +248,17 @@ try {
     try{
         for(const language of ['it','en'] as const)for(const width of [320,480,1440])await check(`server-workspace-${language}-${width}`,async()=>{
             await page.setViewportSize({width,height:900});
-            await page.goto(`${origin}/control#project=${sshProject.id}&view=control`,{waitUntil:'domcontentloaded'});
-            // The previous case can leave the workspace view mounted while the
-            // original fragment is unchanged. Exercise a fresh deep-link load.
-            await page.reload({waitUntil:'domcontentloaded'});
+            // Set the reload target without also navigating the previous document.
+            await page.evaluate((id: string) => history.replaceState(history.state, '', '#project=' + id + '&view=control'), sshProject.id);
+            const [savedPosition] = await Promise.all([
+                page.waitForResponse((response: any) => response.url() === origin + '/api/me/position' &&
+                    response.request().method() === 'PATCH' && response.request().postDataJSON().projectId === sshProject.id),
+                page.reload({waitUntil:'domcontentloaded'}),
+            ]);
+            assert.equal(savedPosition.status(), 200);
+            const position = await savedPosition.json();
+            assert.equal(position.projectId, sshProject.id); assert.equal(position.view, 'control');
+            assert.deepEqual(application!.store.get('ui-position', 'position_' + user.id), position);
             await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
             if(await page.locator('html').getAttribute('lang')!==language)await page.locator('#language-switch').click();
             await page.waitForFunction((value:string)=>document.documentElement.lang===value,language);
