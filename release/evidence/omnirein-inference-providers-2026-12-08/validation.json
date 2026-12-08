@@ -1,0 +1,2013 @@
+{
+  "product": "OMNIREIN",
+  "version": "1.0.0-rc.6",
+  "revision": "a68bf7bf3e8b0d16f81661a5f30510673a2de8af",
+  "sourceRevision": "23f9b3b370d92fc33f362bca50a5205a28c4799f",
+  "sourceTree": "4d168534ca3418dee32e2351eab3302b967ad1a6",
+  "artifactDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+  "previousQualification": {
+    "historical": true,
+    "dossierCommit": "a0275f7675359ffb19a6e5808fec311bd00d7a07",
+    "revision": "c2bda7cd61926a1a8223d831a40af0b82d9e2389",
+    "runtimeArtifactDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+    "evidenceDirectory": "release/evidence/omnirein-workspace-label-2026-12-08",
+    "vsixSha256": "23586114c12be37922846c06fdcf9934a503d90349d6de7f08d6411416fdf295"
+  },
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "server.mjs",
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "webAssetsCompared": 23,
+  "package": {
+    "path": "artifacts/omnirein-1.0.0-rc.6.vsix",
+    "sha256": "69d559266c3354114b0b98741d29c292a7cfb342232ed36874e4b5d79f9ef422",
+    "bytes": 2151622
+  },
+  "testSuite": {
+    "tests": 847,
+    "pass": 847,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smokePassed": true,
+  "browser": {
+    "version": "158.0.8127.0",
+    "checks": 54,
+    "passed": true,
+    "modelCalls": 0,
+    "assets": {
+      "app.js": "c5b7306dce93edda00da1d4415559bb02110a24cb2b6f55f7a15d306fed23a44",
+      "style.css": "9d2e37b37bfd5d712258b7688e18dcee4c918d0df20fde3b69f8089672dfe010",
+      "index.html": "be6df6b4cc65505fbfe53b41dd10c9da0d5b10740bd45bb24b19e76eb7090d1b"
+    }
+  },
+  "interactionQA": {
+    "runtimeArtifactDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "vsix": "omnirein-1.0.0-rc.6.vsix",
+    "packageSha": "69d559266c3354114b0b98741d29c292a7cfb342232ed36874e4b5d79f9ef422",
+    "browser": "158.0.8127.0",
+    "editor": "1.146.0",
+    "installedAssetHashes": {
+      "app.js": "c5b7306dce93edda00da1d4415559bb02110a24cb2b6f55f7a15d306fed23a44",
+      "style.css": "9d2e37b37bfd5d712258b7688e18dcee4c918d0df20fde3b69f8089672dfe010",
+      "index.html": "be6df6b4cc65505fbfe53b41dd10c9da0d5b10740bd45bb24b19e76eb7090d1b",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "limits": [
+      "Coordinator, users, routing signals and inference adapter are synthetic. The dispatch checks use the real bundled coordinator against an in-process fixture. No external providers were called.",
+      "The Microsoft VS Code server workbench runs in Chromium with the installed VSIX and its extension host."
+    ],
+    "surfaces": [
+      {
+        "label": "vscode",
+        "viewport": {
+          "w": 297,
+          "h": 794
+        },
+        "contexts": [
+          {
+            "lang": "it",
+            "catalog": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Macchina non indicata",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 2
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 3
+              }
+            ],
+            "picker": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Macchina non indicata",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 2
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "catalog": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Unassigned machine",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 2
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 3
+              }
+            ],
+            "picker": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Unassigned machine",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 2
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "desc": "it catalogue contains precisely three cloud sources and five local placements",
+            "passed": true
+          },
+          {
+            "desc": "it every authorized route belongs in precisely its configured section",
+            "passed": true
+          },
+          {
+            "desc": "it one CUDA heading collects the two local engines",
+            "passed": true
+          },
+          {
+            "desc": "it CPU installation belongs to its physical host even when the provider reserves both Strix",
+            "passed": true
+          },
+          {
+            "desc": "it distributed installation identifies both hosts",
+            "passed": true
+          },
+          {
+            "desc": "it unknown machine explicitly attributed to provider",
+            "passed": true
+          },
+          {
+            "desc": "it catalogue headings fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "it source filter resolves each selectable installation",
+            "passed": true
+          },
+          {
+            "desc": "it catalogue filter retains CUDA deployments only",
+            "passed": true
+          },
+          {
+            "desc": "it matching catalogue expands to show models",
+            "passed": true
+          },
+          {
+            "desc": "it picker uses same catalog headings",
+            "passed": true
+          },
+          {
+            "desc": "it same cloud model is displayed under GemRouter and independent API provider; GemRouter instances of the same endpoint share one heading",
+            "passed": true
+          },
+          {
+            "desc": "it available account totals remain within the cloud provider",
+            "passed": true
+          },
+          {
+            "desc": "it a single official Codex service heading labels both connections individually",
+            "passed": true
+          },
+          {
+            "desc": "it overlapping GemRouter deployments show the exact connection label",
+            "passed": true
+          },
+          {
+            "desc": "it same upstream ID on two CUDA engines distinguished by connection",
+            "passed": true
+          },
+          {
+            "desc": "it a CPU deployment on the 3090 server shows CPU in the machine heading",
+            "passed": true
+          },
+          {
+            "desc": "it same local model distinct on A, B and combined A+B",
+            "passed": true
+          },
+          {
+            "desc": "it eligible accounts only counted from chosen machine",
+            "passed": true
+          },
+          {
+            "desc": "it picker group title and provenance fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "it cloud chip hides local machines",
+            "passed": true
+          },
+          {
+            "desc": "it local chip hides cloud providers",
+            "passed": true
+          },
+          {
+            "desc": "it model name search spans appropriate local installations",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to machine:strix-b after reopen",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to machine:strix-a after reopen",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to provider:gemroute-qa after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue contains precisely three cloud sources and five local placements",
+            "passed": true
+          },
+          {
+            "desc": "en every authorized route belongs in precisely its configured section",
+            "passed": true
+          },
+          {
+            "desc": "en one CUDA heading collects the two local engines",
+            "passed": true
+          },
+          {
+            "desc": "en CPU installation belongs to its physical host even when the provider reserves both Strix",
+            "passed": true
+          },
+          {
+            "desc": "en distributed installation identifies both hosts",
+            "passed": true
+          },
+          {
+            "desc": "en unknown machine explicitly attributed to provider",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue headings fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "en source filter resolves each selectable installation",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue filter retains CUDA deployments only",
+            "passed": true
+          },
+          {
+            "desc": "en matching catalogue expands to show models",
+            "passed": true
+          },
+          {
+            "desc": "en picker uses same catalog headings",
+            "passed": true
+          },
+          {
+            "desc": "en same cloud model is displayed under GemRouter and independent API provider; GemRouter instances of the same endpoint share one heading",
+            "passed": true
+          },
+          {
+            "desc": "en available account totals remain within the cloud provider",
+            "passed": true
+          },
+          {
+            "desc": "en a single official Codex service heading labels both connections individually",
+            "passed": true
+          },
+          {
+            "desc": "en overlapping GemRouter deployments show the exact connection label",
+            "passed": true
+          },
+          {
+            "desc": "en same upstream ID on two CUDA engines distinguished by connection",
+            "passed": true
+          },
+          {
+            "desc": "en a CPU deployment on the 3090 server shows CPU in the machine heading",
+            "passed": true
+          },
+          {
+            "desc": "en same local model distinct on A, B and combined A+B",
+            "passed": true
+          },
+          {
+            "desc": "en eligible accounts only counted from chosen machine",
+            "passed": true
+          },
+          {
+            "desc": "en picker group title and provenance fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "en cloud chip hides local machines",
+            "passed": true
+          },
+          {
+            "desc": "en local chip hides cloud providers",
+            "passed": true
+          },
+          {
+            "desc": "en model name search spans appropriate local installations",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to machine:strix-b after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to machine:strix-a after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to provider:gemroute-qa after reopen",
+            "passed": true
+          },
+          {
+            "desc": "coordinator dispatch uses eligible secondary account on selected machine",
+            "passed": true
+          },
+          {
+            "desc": "both A accounts unavailable: no dispatch to B, dual installation or other providers",
+            "passed": true
+          }
+        ],
+        "fixtureDispatch": {
+          "selectedScope": "multi-local / Strix A",
+          "secondaryAccount": true,
+          "runStatuses": [
+            "succeeded",
+            "failed"
+          ],
+          "otherMachinesInvoked": 0
+        }
+      },
+      {
+        "label": "desktop",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "contexts": [
+          {
+            "lang": "it",
+            "catalog": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Macchina non indicata",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 2
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 3
+              }
+            ],
+            "picker": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Macchina non indicata",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 2
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "catalog": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Unassigned machine",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 2
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 3
+              }
+            ],
+            "picker": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Unassigned machine",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 2
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "desc": "it catalogue contains precisely three cloud sources and five local placements",
+            "passed": true
+          },
+          {
+            "desc": "it every authorized route belongs in precisely its configured section",
+            "passed": true
+          },
+          {
+            "desc": "it one CUDA heading collects the two local engines",
+            "passed": true
+          },
+          {
+            "desc": "it CPU installation belongs to its physical host even when the provider reserves both Strix",
+            "passed": true
+          },
+          {
+            "desc": "it distributed installation identifies both hosts",
+            "passed": true
+          },
+          {
+            "desc": "it unknown machine explicitly attributed to provider",
+            "passed": true
+          },
+          {
+            "desc": "it catalogue headings fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "it source filter resolves each selectable installation",
+            "passed": true
+          },
+          {
+            "desc": "it catalogue filter retains CUDA deployments only",
+            "passed": true
+          },
+          {
+            "desc": "it matching catalogue expands to show models",
+            "passed": true
+          },
+          {
+            "desc": "it picker uses same catalog headings",
+            "passed": true
+          },
+          {
+            "desc": "it same cloud model is displayed under GemRouter and independent API provider; GemRouter instances of the same endpoint share one heading",
+            "passed": true
+          },
+          {
+            "desc": "it available account totals remain within the cloud provider",
+            "passed": true
+          },
+          {
+            "desc": "it a single official Codex service heading labels both connections individually",
+            "passed": true
+          },
+          {
+            "desc": "it overlapping GemRouter deployments show the exact connection label",
+            "passed": true
+          },
+          {
+            "desc": "it same upstream ID on two CUDA engines distinguished by connection",
+            "passed": true
+          },
+          {
+            "desc": "it a CPU deployment on the 3090 server shows CPU in the machine heading",
+            "passed": true
+          },
+          {
+            "desc": "it same local model distinct on A, B and combined A+B",
+            "passed": true
+          },
+          {
+            "desc": "it eligible accounts only counted from chosen machine",
+            "passed": true
+          },
+          {
+            "desc": "it picker group title and provenance fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "it cloud chip hides local machines",
+            "passed": true
+          },
+          {
+            "desc": "it local chip hides cloud providers",
+            "passed": true
+          },
+          {
+            "desc": "it model name search spans appropriate local installations",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to machine:strix-b after reopen",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to machine:strix-a after reopen",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to provider:gemroute-qa after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue contains precisely three cloud sources and five local placements",
+            "passed": true
+          },
+          {
+            "desc": "en every authorized route belongs in precisely its configured section",
+            "passed": true
+          },
+          {
+            "desc": "en one CUDA heading collects the two local engines",
+            "passed": true
+          },
+          {
+            "desc": "en CPU installation belongs to its physical host even when the provider reserves both Strix",
+            "passed": true
+          },
+          {
+            "desc": "en distributed installation identifies both hosts",
+            "passed": true
+          },
+          {
+            "desc": "en unknown machine explicitly attributed to provider",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue headings fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "en source filter resolves each selectable installation",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue filter retains CUDA deployments only",
+            "passed": true
+          },
+          {
+            "desc": "en matching catalogue expands to show models",
+            "passed": true
+          },
+          {
+            "desc": "en picker uses same catalog headings",
+            "passed": true
+          },
+          {
+            "desc": "en same cloud model is displayed under GemRouter and independent API provider; GemRouter instances of the same endpoint share one heading",
+            "passed": true
+          },
+          {
+            "desc": "en available account totals remain within the cloud provider",
+            "passed": true
+          },
+          {
+            "desc": "en a single official Codex service heading labels both connections individually",
+            "passed": true
+          },
+          {
+            "desc": "en overlapping GemRouter deployments show the exact connection label",
+            "passed": true
+          },
+          {
+            "desc": "en same upstream ID on two CUDA engines distinguished by connection",
+            "passed": true
+          },
+          {
+            "desc": "en a CPU deployment on the 3090 server shows CPU in the machine heading",
+            "passed": true
+          },
+          {
+            "desc": "en same local model distinct on A, B and combined A+B",
+            "passed": true
+          },
+          {
+            "desc": "en eligible accounts only counted from chosen machine",
+            "passed": true
+          },
+          {
+            "desc": "en picker group title and provenance fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "en cloud chip hides local machines",
+            "passed": true
+          },
+          {
+            "desc": "en local chip hides cloud providers",
+            "passed": true
+          },
+          {
+            "desc": "en model name search spans appropriate local installations",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to machine:strix-b after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to machine:strix-a after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to provider:gemroute-qa after reopen",
+            "passed": true
+          },
+          {
+            "desc": "coordinator dispatch uses eligible secondary account on selected machine",
+            "passed": true
+          },
+          {
+            "desc": "both A accounts unavailable: no dispatch to B, dual installation or other providers",
+            "passed": true
+          }
+        ],
+        "fixtureDispatch": {
+          "selectedScope": "multi-local / Strix A",
+          "secondaryAccount": true,
+          "runStatuses": [
+            "succeeded",
+            "failed"
+          ],
+          "otherMachinesInvoked": 0
+        }
+      },
+      {
+        "label": "mobile",
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "contexts": [
+          {
+            "lang": "it",
+            "catalog": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Macchina non indicata",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 2
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 3
+              }
+            ],
+            "picker": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Macchina non indicata",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 2
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "catalog": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Unassigned machine",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 2
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 3
+              }
+            ],
+            "picker": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Unassigned machine",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 2
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "desc": "it catalogue contains precisely three cloud sources and five local placements",
+            "passed": true
+          },
+          {
+            "desc": "it every authorized route belongs in precisely its configured section",
+            "passed": true
+          },
+          {
+            "desc": "it one CUDA heading collects the two local engines",
+            "passed": true
+          },
+          {
+            "desc": "it CPU installation belongs to its physical host even when the provider reserves both Strix",
+            "passed": true
+          },
+          {
+            "desc": "it distributed installation identifies both hosts",
+            "passed": true
+          },
+          {
+            "desc": "it unknown machine explicitly attributed to provider",
+            "passed": true
+          },
+          {
+            "desc": "it catalogue headings fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "it source filter resolves each selectable installation",
+            "passed": true
+          },
+          {
+            "desc": "it catalogue filter retains CUDA deployments only",
+            "passed": true
+          },
+          {
+            "desc": "it matching catalogue expands to show models",
+            "passed": true
+          },
+          {
+            "desc": "it picker uses same catalog headings",
+            "passed": true
+          },
+          {
+            "desc": "it same cloud model is displayed under GemRouter and independent API provider; GemRouter instances of the same endpoint share one heading",
+            "passed": true
+          },
+          {
+            "desc": "it available account totals remain within the cloud provider",
+            "passed": true
+          },
+          {
+            "desc": "it a single official Codex service heading labels both connections individually",
+            "passed": true
+          },
+          {
+            "desc": "it overlapping GemRouter deployments show the exact connection label",
+            "passed": true
+          },
+          {
+            "desc": "it same upstream ID on two CUDA engines distinguished by connection",
+            "passed": true
+          },
+          {
+            "desc": "it a CPU deployment on the 3090 server shows CPU in the machine heading",
+            "passed": true
+          },
+          {
+            "desc": "it same local model distinct on A, B and combined A+B",
+            "passed": true
+          },
+          {
+            "desc": "it eligible accounts only counted from chosen machine",
+            "passed": true
+          },
+          {
+            "desc": "it picker group title and provenance fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "it cloud chip hides local machines",
+            "passed": true
+          },
+          {
+            "desc": "it local chip hides cloud providers",
+            "passed": true
+          },
+          {
+            "desc": "it model name search spans appropriate local installations",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to machine:strix-b after reopen",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to machine:strix-a after reopen",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to provider:gemroute-qa after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue contains precisely three cloud sources and five local placements",
+            "passed": true
+          },
+          {
+            "desc": "en every authorized route belongs in precisely its configured section",
+            "passed": true
+          },
+          {
+            "desc": "en one CUDA heading collects the two local engines",
+            "passed": true
+          },
+          {
+            "desc": "en CPU installation belongs to its physical host even when the provider reserves both Strix",
+            "passed": true
+          },
+          {
+            "desc": "en distributed installation identifies both hosts",
+            "passed": true
+          },
+          {
+            "desc": "en unknown machine explicitly attributed to provider",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue headings fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "en source filter resolves each selectable installation",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue filter retains CUDA deployments only",
+            "passed": true
+          },
+          {
+            "desc": "en matching catalogue expands to show models",
+            "passed": true
+          },
+          {
+            "desc": "en picker uses same catalog headings",
+            "passed": true
+          },
+          {
+            "desc": "en same cloud model is displayed under GemRouter and independent API provider; GemRouter instances of the same endpoint share one heading",
+            "passed": true
+          },
+          {
+            "desc": "en available account totals remain within the cloud provider",
+            "passed": true
+          },
+          {
+            "desc": "en a single official Codex service heading labels both connections individually",
+            "passed": true
+          },
+          {
+            "desc": "en overlapping GemRouter deployments show the exact connection label",
+            "passed": true
+          },
+          {
+            "desc": "en same upstream ID on two CUDA engines distinguished by connection",
+            "passed": true
+          },
+          {
+            "desc": "en a CPU deployment on the 3090 server shows CPU in the machine heading",
+            "passed": true
+          },
+          {
+            "desc": "en same local model distinct on A, B and combined A+B",
+            "passed": true
+          },
+          {
+            "desc": "en eligible accounts only counted from chosen machine",
+            "passed": true
+          },
+          {
+            "desc": "en picker group title and provenance fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "en cloud chip hides local machines",
+            "passed": true
+          },
+          {
+            "desc": "en local chip hides cloud providers",
+            "passed": true
+          },
+          {
+            "desc": "en model name search spans appropriate local installations",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to machine:strix-b after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to machine:strix-a after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to provider:gemroute-qa after reopen",
+            "passed": true
+          },
+          {
+            "desc": "coordinator dispatch uses eligible secondary account on selected machine",
+            "passed": true
+          },
+          {
+            "desc": "both A accounts unavailable: no dispatch to B, dual installation or other providers",
+            "passed": true
+          }
+        ],
+        "fixtureDispatch": {
+          "selectedScope": "multi-local / Strix A",
+          "secondaryAccount": true,
+          "runStatuses": [
+            "succeeded",
+            "failed"
+          ],
+          "otherMachinesInvoked": 0
+        }
+      },
+      {
+        "label": "web-panel",
+        "viewport": {
+          "w": 297,
+          "h": 768
+        },
+        "contexts": [
+          {
+            "lang": "it",
+            "catalog": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Macchina non indicata",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 2
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 3
+              }
+            ],
+            "picker": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Macchina non indicata",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 2
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "catalog": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Unassigned machine",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 2
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 3
+              }
+            ],
+            "picker": [
+              {
+                "section": "machine:strix-a+strix-b",
+                "title": "Dual Strix",
+                "placement": "Strix A + Strix B",
+                "count": 1
+              },
+              {
+                "section": "machine:cuda-qa",
+                "title": "RTX 3090 QA",
+                "count": 5
+              },
+              {
+                "section": "provider:unknown-local",
+                "title": "Standalone engine",
+                "placement": "Unassigned machine",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-a",
+                "title": "Strix A",
+                "count": 1
+              },
+              {
+                "section": "machine:strix-b",
+                "title": "Strix B",
+                "count": 1
+              },
+              {
+                "section": "service:codex",
+                "title": "Codex",
+                "count": 2
+              },
+              {
+                "section": "provider:cloud-two",
+                "title": "Gemini API QA",
+                "count": 1
+              },
+              {
+                "section": "provider:gemroute-qa",
+                "title": "GemRouter",
+                "count": 2
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "desc": "it catalogue contains precisely three cloud sources and five local placements",
+            "passed": true
+          },
+          {
+            "desc": "it every authorized route belongs in precisely its configured section",
+            "passed": true
+          },
+          {
+            "desc": "it one CUDA heading collects the two local engines",
+            "passed": true
+          },
+          {
+            "desc": "it CPU installation belongs to its physical host even when the provider reserves both Strix",
+            "passed": true
+          },
+          {
+            "desc": "it distributed installation identifies both hosts",
+            "passed": true
+          },
+          {
+            "desc": "it unknown machine explicitly attributed to provider",
+            "passed": true
+          },
+          {
+            "desc": "it catalogue headings fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "it source filter resolves each selectable installation",
+            "passed": true
+          },
+          {
+            "desc": "it catalogue filter retains CUDA deployments only",
+            "passed": true
+          },
+          {
+            "desc": "it matching catalogue expands to show models",
+            "passed": true
+          },
+          {
+            "desc": "it picker uses same catalog headings",
+            "passed": true
+          },
+          {
+            "desc": "it same cloud model is displayed under GemRouter and independent API provider; GemRouter instances of the same endpoint share one heading",
+            "passed": true
+          },
+          {
+            "desc": "it available account totals remain within the cloud provider",
+            "passed": true
+          },
+          {
+            "desc": "it a single official Codex service heading labels both connections individually",
+            "passed": true
+          },
+          {
+            "desc": "it overlapping GemRouter deployments show the exact connection label",
+            "passed": true
+          },
+          {
+            "desc": "it same upstream ID on two CUDA engines distinguished by connection",
+            "passed": true
+          },
+          {
+            "desc": "it a CPU deployment on the 3090 server shows CPU in the machine heading",
+            "passed": true
+          },
+          {
+            "desc": "it same local model distinct on A, B and combined A+B",
+            "passed": true
+          },
+          {
+            "desc": "it eligible accounts only counted from chosen machine",
+            "passed": true
+          },
+          {
+            "desc": "it picker group title and provenance fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "it cloud chip hides local machines",
+            "passed": true
+          },
+          {
+            "desc": "it local chip hides cloud providers",
+            "passed": true
+          },
+          {
+            "desc": "it model name search spans appropriate local installations",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to machine:strix-b after reopen",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to machine:strix-a after reopen",
+            "passed": true
+          },
+          {
+            "desc": "it explicit selection remains scoped to provider:gemroute-qa after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue contains precisely three cloud sources and five local placements",
+            "passed": true
+          },
+          {
+            "desc": "en every authorized route belongs in precisely its configured section",
+            "passed": true
+          },
+          {
+            "desc": "en one CUDA heading collects the two local engines",
+            "passed": true
+          },
+          {
+            "desc": "en CPU installation belongs to its physical host even when the provider reserves both Strix",
+            "passed": true
+          },
+          {
+            "desc": "en distributed installation identifies both hosts",
+            "passed": true
+          },
+          {
+            "desc": "en unknown machine explicitly attributed to provider",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue headings fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "en source filter resolves each selectable installation",
+            "passed": true
+          },
+          {
+            "desc": "en catalogue filter retains CUDA deployments only",
+            "passed": true
+          },
+          {
+            "desc": "en matching catalogue expands to show models",
+            "passed": true
+          },
+          {
+            "desc": "en picker uses same catalog headings",
+            "passed": true
+          },
+          {
+            "desc": "en same cloud model is displayed under GemRouter and independent API provider; GemRouter instances of the same endpoint share one heading",
+            "passed": true
+          },
+          {
+            "desc": "en available account totals remain within the cloud provider",
+            "passed": true
+          },
+          {
+            "desc": "en a single official Codex service heading labels both connections individually",
+            "passed": true
+          },
+          {
+            "desc": "en overlapping GemRouter deployments show the exact connection label",
+            "passed": true
+          },
+          {
+            "desc": "en same upstream ID on two CUDA engines distinguished by connection",
+            "passed": true
+          },
+          {
+            "desc": "en a CPU deployment on the 3090 server shows CPU in the machine heading",
+            "passed": true
+          },
+          {
+            "desc": "en same local model distinct on A, B and combined A+B",
+            "passed": true
+          },
+          {
+            "desc": "en eligible accounts only counted from chosen machine",
+            "passed": true
+          },
+          {
+            "desc": "en picker group title and provenance fit this viewport",
+            "passed": true
+          },
+          {
+            "desc": "en cloud chip hides local machines",
+            "passed": true
+          },
+          {
+            "desc": "en local chip hides cloud providers",
+            "passed": true
+          },
+          {
+            "desc": "en model name search spans appropriate local installations",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to machine:strix-b after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to machine:strix-a after reopen",
+            "passed": true
+          },
+          {
+            "desc": "en explicit selection remains scoped to provider:gemroute-qa after reopen",
+            "passed": true
+          },
+          {
+            "desc": "coordinator dispatch uses eligible secondary account on selected machine",
+            "passed": true
+          },
+          {
+            "desc": "both A accounts unavailable: no dispatch to B, dual installation or other providers",
+            "passed": true
+          }
+        ],
+        "fixtureDispatch": {
+          "selectedScope": "multi-local / Strix A",
+          "secondaryAccount": true,
+          "runStatuses": [
+            "succeeded",
+            "failed"
+          ],
+          "otherMachinesInvoked": 0
+        }
+      }
+    ],
+    "rendererErrors": [],
+    "findings": [],
+    "checksPassed": 216,
+    "checksTotal": 216,
+    "ok": true,
+    "archivedScreenshots": {
+      "vscode-provider-cloud-en.png": "fb5c8fa785efcb5d289a1b7b13d4d0524bfbec3088fb7aca0564afa222fb7a22",
+      "vscode-provider-picker-en.png": "f17aa651fc01d1946989689b8f90a922ffbf1e8c5fd42a27be34b8b9bb53ede8",
+      "vscode-provider-catalog-en.png": "95dd0c9f7e5b7ac7b3d01f19e290a5e2098f5de67bcad086aad04e6a37440dec",
+      "vscode-provider-cloud-it.png": "0337e76a7662fe5ab61f522d4862f5a8c12f7b21b6ed1d0f1da0125540c1f142",
+      "vscode-provider-picker-it.png": "9199a7fe1c06e4d5f77ca4872976e74333a77f4b290cd4629a1b113f6393c665",
+      "vscode-provider-catalog-it.png": "8ab1811fef4002972491469b33ec7af7ece42723320150fe812d8db8f1e4cca9",
+      "mobile-provider-cloud-en.png": "4dbc8d5dfabdda70d193bc8bae997b41bd80ec7f9e3660220ecc975349a19ade",
+      "mobile-provider-picker-en.png": "88aa36df728dfe81fd088ecb204aeb184b126a185873aee6c2f226a0e66457a6",
+      "mobile-provider-catalog-en.png": "9d87f372fc2dece925b6d82cb03238d0c065afc5444c120838f9d952f68f7611",
+      "mobile-provider-cloud-it.png": "ed85d2422778f04f668e5f5e83e24bb8f2f7b40a9c4b36e12e805feec44c2b3f",
+      "mobile-provider-picker-it.png": "77031e5ff3d4ea4c0683cbc9f5faa939ec8cd8a3369b026dffe758c39c08f3c7",
+      "mobile-provider-catalog-it.png": "86a9ac38744996d79302ff8064aee064e496f6e731c34a0b72e4ac00f6290c2c",
+      "desktop-provider-cloud-en.png": "80835462e6ad23d62396a412034983130d9a5e43f30c0c0d40f8e0ce1e3c17bf",
+      "desktop-provider-picker-en.png": "3292c8f88b9b34cd4dc4cc0a03b8c86a99294b09f4135ae09eaca8e97112f4c7",
+      "desktop-provider-catalog-en.png": "c4af2b883f3808961070b527c6a732e108d596b08487765de3aa96d8c196f7eb",
+      "desktop-provider-cloud-it.png": "19af63bd3d84b446e17b0deae5b03dd868e6dbc3888a346c0f8f4e2fa027cd2d",
+      "desktop-provider-picker-it.png": "27a41ccba937b622ea78645f62eea683548df77289af8b903d823428fcc20325",
+      "desktop-provider-catalog-it.png": "36de5bdaed5ec4e02cef3d0df813c2a49bfc4a804fc5218b85bdd702a7ca111b"
+    }
+  },
+  "screenshots": {
+    "vscode-provider-cloud-en.png": "fb5c8fa785efcb5d289a1b7b13d4d0524bfbec3088fb7aca0564afa222fb7a22",
+    "vscode-provider-picker-en.png": "f17aa651fc01d1946989689b8f90a922ffbf1e8c5fd42a27be34b8b9bb53ede8",
+    "vscode-provider-catalog-en.png": "95dd0c9f7e5b7ac7b3d01f19e290a5e2098f5de67bcad086aad04e6a37440dec",
+    "vscode-provider-cloud-it.png": "0337e76a7662fe5ab61f522d4862f5a8c12f7b21b6ed1d0f1da0125540c1f142",
+    "vscode-provider-picker-it.png": "9199a7fe1c06e4d5f77ca4872976e74333a77f4b290cd4629a1b113f6393c665",
+    "vscode-provider-catalog-it.png": "8ab1811fef4002972491469b33ec7af7ece42723320150fe812d8db8f1e4cca9",
+    "mobile-provider-cloud-en.png": "4dbc8d5dfabdda70d193bc8bae997b41bd80ec7f9e3660220ecc975349a19ade",
+    "mobile-provider-picker-en.png": "88aa36df728dfe81fd088ecb204aeb184b126a185873aee6c2f226a0e66457a6",
+    "mobile-provider-catalog-en.png": "9d87f372fc2dece925b6d82cb03238d0c065afc5444c120838f9d952f68f7611",
+    "mobile-provider-cloud-it.png": "ed85d2422778f04f668e5f5e83e24bb8f2f7b40a9c4b36e12e805feec44c2b3f",
+    "mobile-provider-picker-it.png": "77031e5ff3d4ea4c0683cbc9f5faa939ec8cd8a3369b026dffe758c39c08f3c7",
+    "mobile-provider-catalog-it.png": "86a9ac38744996d79302ff8064aee064e496f6e731c34a0b72e4ac00f6290c2c",
+    "desktop-provider-cloud-en.png": "80835462e6ad23d62396a412034983130d9a5e43f30c0c0d40f8e0ce1e3c17bf",
+    "desktop-provider-picker-en.png": "3292c8f88b9b34cd4dc4cc0a03b8c86a99294b09f4135ae09eaca8e97112f4c7",
+    "desktop-provider-catalog-en.png": "c4af2b883f3808961070b527c6a732e108d596b08487765de3aa96d8c196f7eb",
+    "desktop-provider-cloud-it.png": "19af63bd3d84b446e17b0deae5b03dd868e6dbc3888a346c0f8f4e2fa027cd2d",
+    "desktop-provider-picker-it.png": "27a41ccba937b622ea78645f62eea683548df77289af8b903d823428fcc20325",
+    "desktop-provider-catalog-it.png": "36de5bdaed5ec4e02cef3d0df813c2a49bfc4a804fc5218b85bdd702a7ca111b"
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "vsixSha256": "69d559266c3354114b0b98741d29c292a7cfb342232ed36874e4b5d79f9ef422"
+  },
+  "publicReadback": {
+    "artifactDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "checkedAt": "2026-12-08T02:34:33.911005+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "be6df6b4cc65505fbfe53b41dd10c9da0d5b10740bd45bb24b19e76eb7090d1b",
+        "/assets/app.js?v=c5b7306dce93edda": "c5b7306dce93edda00da1d4415559bb02110a24cb2b6f55f7a15d306fed23a44",
+        "/assets/style.css?v=9d2e37b37bfd5d71": "9d2e37b37bfd5d712258b7688e18dcee4c918d0df20fde3b69f8089672dfe010",
+        "/cockpit": "fd06eea82a6010564cb3756183efc560bdeca0990aeebda6dd7cc54d65289a70",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "2ca71472816114d8af85c51455028259443313eea639e763729aa6148018ba15",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "be6df6b4cc65505fbfe53b41dd10c9da0d5b10740bd45bb24b19e76eb7090d1b",
+        "/assets/app.js?v=c5b7306dce93edda": "c5b7306dce93edda00da1d4415559bb02110a24cb2b6f55f7a15d306fed23a44",
+        "/assets/style.css?v=9d2e37b37bfd5d71": "9d2e37b37bfd5d712258b7688e18dcee4c918d0df20fde3b69f8089672dfe010",
+        "/cockpit": "fd06eea82a6010564cb3756183efc560bdeca0990aeebda6dd7cc54d65289a70",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "2ca71472816114d8af85c51455028259443313eea639e763729aa6148018ba15",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "publicBrowser": {
+    "origin": "https://yed1z.ai",
+    "readOnly": true,
+    "expectedDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "checks": {
+      "publicHealthDigest": true,
+      "authenticatedHome": true,
+      "officialCLIsHaveSingleProviderHeading": true,
+      "multipleLocalEnginesUnderOne3090": true,
+      "distributedDualStrixGroup": true,
+      "everyCatalogueRouteMatchesProviderOrMachine": true,
+      "sourceFilterWorks": true,
+      "pickerAndCatalogueUseSameHeadings": true,
+      "everyPickerChoiceMatchesProviderOrMachine": true,
+      "cloudHydrogenIsGroupedBySource": true,
+      "dialogClosed": true
+    },
+    "forwardedMutations": 0,
+    "localNavigationWrites": 1,
+    "blockedEventStream": true,
+    "limits": [
+      "Current configuration only. No account login, model invocation or change to a project, conversation or provider policy."
+    ],
+    "catalogue": [
+      {
+        "title": "01-EVO-X3",
+        "kind": "machine",
+        "routes": 1,
+        "distinctModels": 1
+      },
+      {
+        "title": "aireward-llm · RTX 3090",
+        "kind": "machine",
+        "routes": 5,
+        "distinctModels": 5
+      },
+      {
+        "title": "Dual Strix",
+        "placement": "01-EVO-X3 + 02-EVO-X3",
+        "kind": "machine",
+        "routes": 2,
+        "distinctModels": 2
+      },
+      {
+        "title": "Antigravity",
+        "kind": "provider",
+        "routes": 1,
+        "distinctModels": 1
+      },
+      {
+        "title": "Codex",
+        "kind": "provider",
+        "routes": 3,
+        "distinctModels": 3
+      },
+      {
+        "title": "GemRouter",
+        "kind": "provider",
+        "routes": 4,
+        "distinctModels": 4
+      }
+    ],
+    "officialServices": {
+      "codex": {
+        "headings": 1,
+        "connections": 1
+      },
+      "antigravity": {
+        "headings": 1,
+        "connections": 1
+      }
+    },
+    "localModels": [
+      {
+        "machine": "01-EVO-X3",
+        "models": [
+          "paraphrase-multilingual-MiniLM-L12-v2"
+        ]
+      },
+      {
+        "machine": "aireward-llm · RTX 3090",
+        "models": [
+          "deepseek-v4.1-flash",
+          "glm-5.3-flash",
+          "glm-5.3-flash-abliterated",
+          "qwen3.8-flash-next-iq3_s",
+          "qwen4-35b-a3b-uncensored"
+        ]
+      },
+      {
+        "machine": "Dual Strix",
+        "models": [
+          "deepseek-v4.1-flash",
+          "qwen38-uncensored-gufo"
+        ]
+      }
+    ],
+    "picker": [
+      {
+        "title": "aireward-llm · RTX 3090",
+        "kind": "machine",
+        "choices": 5
+      },
+      {
+        "title": "Dual Strix",
+        "placement": "01-EVO-X3 + 02-EVO-X3",
+        "kind": "machine",
+        "choices": 2
+      },
+      {
+        "title": "Antigravity",
+        "kind": "provider",
+        "choices": 1
+      },
+      {
+        "title": "Codex",
+        "kind": "provider",
+        "choices": 3
+      },
+      {
+        "title": "GemRouter",
+        "kind": "provider",
+        "choices": 4
+      }
+    ],
+    "hydrogen": [
+      {
+        "provider": "Antigravity",
+        "choices": 1
+      },
+      {
+        "provider": "GemRouter",
+        "choices": 1
+      }
+    ],
+    "ok": true,
+    "rendererErrors": 0,
+    "checkedAt": "2026-12-08T01:34:36.306Z"
+  },
+  "publicQwen": {
+    "artifactDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T02:34:37.666866+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 220
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 216
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "productionPlacementComparison": {
+    "identical": true,
+    "localProviders": 7,
+    "localRoutes": 8
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-workspace-label/runtime/dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+    "previousDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-inference-providers/runtime/3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "artifactDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+    "previousVsixSha256": "23586114c12be37922846c06fdcf9934a503d90349d6de7f08d6411416fdf295",
+    "oldDropSha256": "34ec1f78cb8eac0259d3d29117cc196f5c1f7e74815649ff88b071f863b5cb6d",
+    "newDropSha256": "ce03e35b6405c60c819058c18806d03a129044e5a39dfbf6f2c6d0015cf4bba0",
+    "vsixSha256": "69d559266c3354114b0b98741d29c292a7cfb342232ed36874e4b5d79f9ef422",
+    "deployedAt": "2026-12-08T02:34:33.409078+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "headSha": "a68bf7bf3e8b0d16f81661a5f30510673a2de8af",
+    "databaseId": 47963427846,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47963427846"
+  },
+  "rollbackBackup": "inference-providers-20261208T023428-9rvuzxxk"
+}

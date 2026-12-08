@@ -1,6 +1,14 @@
 # OMNIREIN Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente dell’8 dicembre 2026 alle 02:20 Europe/Rome.**
+**Aggiornamento corrente dell’8 dicembre 2026 alle 02:34 Europe/Rome.**
+
+Nel catalogo e nei selettori Web e VS Code ogni provider cloud ha la propria sezione. I modelli locali sono raggruppati per la macchina che fornisce inferenza. Per i modelli distribuiti compare il gruppo completo dei nodi. Su aireward-llm i modelli della 3090 e Qwen4 su CPU condividono la sezione del server; Dual Strix riunisce i modelli che richiedono entrambi gli Strix. Scegliendo una macchina, la rotazione fra account resta su quella installazione. Un cambio di destinazione richiede un’alternativa autorizzata.
+
+Il runtime pubblico `3826d48fbcfb` corrisponde alla revisione `a68bf7bf3e8b`. Sul nodo 01-EVO-X3 è installato il VSIX corrispondente. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Passati 847 test automatici, 54 scenari Chromium e 216 controlli visivi e di interazione. I 23 asset Web inclusi nel VSIX coincidono con quelli del runtime. La prova pubblica di Qwen con la credenziale dell’operatore comprende risposta JSON e streaming.
+
+Il backup privato `inference-providers-20261208T023428-9rvuzxxk` contiene lo stato verificato con SQLite, il drop-in systemd e il VSIX precedente. Il rollback del solo runtime ripristina `dc4143dc4c30`; questo incremento utilizza lo schema dati esistente. [Verifiche e identità del runtime](release/evidence/omnirein-inference-providers-2026-12-08/validation.json) · [VSIX](artifacts/omnirein-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente dell’8 dicembre 2026 alle 02:20 Europe/Rome.**
 
 La Home mostra la cartella predefinita accanto al nome di ciascun progetto. Con un server associato indica la macchina e il percorso disponibili. In assenza di una cartella predefinita lo segnala esplicitamente. L’estensione indica separatamente quando il progetto corrisponde alla cartella aperta nell’editor.
 
