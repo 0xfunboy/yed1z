@@ -1,0 +1,728 @@
+{
+  "revision": "b7ea569e44c1be49e3f86f1cf9d406f5ef14f79a",
+  "sourceRevision": "42ea02cefd8794e65e5e677ab2c50a6b83b3640f",
+  "artifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "server.mjs"
+  ],
+  "testSuite": {
+    "tests": 881,
+    "pass": 881,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "browserScenarios": [
+    {
+      "name": "control-room-opens-directly-on-key-login",
+      "passed": true
+    },
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "share-note-action-padding-and-counter",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "long-chat-opens-on-the-latest-reply",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "browserProjectLayout": {
+    "artifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "version": "159.0.8154.6",
+    "modelCalls": 0,
+    "tests": [
+      {
+        "width": 320,
+        "scheme": "dark",
+        "language": "it",
+        "sections": {
+          "agents": {
+            "overflow": 0,
+            "sectionWidths": [
+              292
+            ]
+          },
+          "knowledge": {
+            "overflow": 0,
+            "sectionWidths": [
+              292
+            ]
+          },
+          "releases": {
+            "overflow": 0,
+            "sectionWidths": [
+              292
+            ]
+          },
+          "workspace": {
+            "overflow": 0,
+            "sectionWidths": [
+              292
+            ]
+          },
+          "journey": {
+            "overflow": 0,
+            "sectionWidths": [
+              292
+            ]
+          }
+        },
+        "conversationTitle": true,
+        "originAccessible": true
+      },
+      {
+        "width": 480,
+        "scheme": "light",
+        "language": "en",
+        "sections": {
+          "agents": {
+            "overflow": 0,
+            "sectionWidths": [
+              452
+            ]
+          },
+          "knowledge": {
+            "overflow": 0,
+            "sectionWidths": [
+              452
+            ]
+          },
+          "releases": {
+            "overflow": 0,
+            "sectionWidths": [
+              452
+            ]
+          },
+          "workspace": {
+            "overflow": 0,
+            "sectionWidths": [
+              452
+            ]
+          },
+          "journey": {
+            "overflow": 0,
+            "sectionWidths": [
+              452
+            ]
+          }
+        },
+        "conversationTitle": true,
+        "originAccessible": true
+      },
+      {
+        "width": 900,
+        "scheme": "light",
+        "language": "it",
+        "sections": {
+          "agents": {
+            "overflow": 0,
+            "sectionWidths": [
+              820
+            ]
+          },
+          "knowledge": {
+            "overflow": 0,
+            "sectionWidths": [
+              820
+            ]
+          },
+          "releases": {
+            "overflow": 0,
+            "sectionWidths": [
+              820
+            ]
+          },
+          "workspace": {
+            "overflow": 0,
+            "sectionWidths": [
+              820
+            ]
+          },
+          "journey": {
+            "overflow": 0,
+            "sectionWidths": [
+              820
+            ]
+          }
+        },
+        "conversationTitle": true,
+        "originAccessible": true
+      },
+      {
+        "width": 1440,
+        "scheme": "dark",
+        "language": "it",
+        "sections": {
+          "agents": {
+            "overflow": 0,
+            "sectionWidths": [
+              1080
+            ]
+          },
+          "knowledge": {
+            "overflow": 0,
+            "sectionWidths": [
+              1080
+            ]
+          },
+          "releases": {
+            "overflow": 0,
+            "sectionWidths": [
+              1080
+            ]
+          },
+          "workspace": {
+            "overflow": 0,
+            "sectionWidths": [
+              1080
+            ]
+          },
+          "journey": {
+            "overflow": 0,
+            "sectionWidths": [
+              1080
+            ]
+          }
+        },
+        "conversationTitle": true,
+        "originAccessible": true
+      }
+    ]
+  },
+  "vscodeProjectLayout": {
+    "artifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "vsix": "yed1z-1.0.0-rc.6.vsix",
+    "packageSha": "d3eb609320de2fc5117473bb6fe39735ba9fdc58793a9dfc7d14f50b86c4b873",
+    "modelCalls": 0,
+    "browser": "159.0.8154.6",
+    "editor": "1.146.0",
+    "assets": {
+      "app.js": "59dd4d820f051b0ee1cdb9568e862244c485d107c0b9438e162658e5f1f97057",
+      "style.css": "079542d7164b75bea0b787e161c1f3be792725379c34dc50535af78f658f5f13",
+      "index.html": "4bde0fd2fed05db4ad051c79c29de8e1a4f5cfb836c3caa295c65ab264a98d60",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "workflow": [
+      {
+        "language": "it",
+        "geometry": {
+          "width": 297,
+          "gap": 78.15625,
+          "end": 0,
+          "height": 36,
+          "paddingInline": 14,
+          "paddingBlock": 7,
+          "verticalOffset": 0.0078125,
+          "maxWidth": 297
+        },
+        "confirmedLayout": true,
+        "publishedNotes": 0
+      },
+      {
+        "language": "en",
+        "geometry": {
+          "width": 297,
+          "gap": 102.171875,
+          "end": 0,
+          "height": 36,
+          "paddingInline": 14,
+          "paddingBlock": 7,
+          "verticalOffset": 0.0078125,
+          "maxWidth": 297
+        },
+        "confirmedLayout": true,
+        "publishedNotes": 0
+      }
+    ],
+    "dividers": {
+      "header": 3.08,
+      "footer": 3.08,
+      "width": [
+        "1px",
+        "1px"
+      ]
+    },
+    "tiles": {
+      "tiles": 3,
+      "claudeOpensPersonalSession": true
+    },
+    "terminal": [
+      {
+        "section": "codex",
+        "model": "gpt-6.2-astra",
+        "correctWorkingDirectory": true
+      },
+      {
+        "section": "claude",
+        "model": "sonnet",
+        "correctWorkingDirectory": true
+      }
+    ],
+    "panelLayout": {
+      "width": 297,
+      "document": 297,
+      "chat": 277,
+      "messageWidth": 277
+    },
+    "projectSections": [
+      "agents",
+      "knowledge",
+      "releases",
+      "workspace",
+      "journey"
+    ],
+    "rendererErrors": []
+  },
+  "vscodeWebSearchTool": {
+    "artifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "toolName": "yed1z_web_search",
+    "cancelledSearchEgress": 0,
+    "approvedQuery": "official Node.js documentation",
+    "sources": [
+      {
+        "url": "https://nodejs.org/api/",
+        "provider": "Documentation"
+      }
+    ],
+    "editor": "1.146.0",
+    "modelCalls": 0,
+    "githubSession": false,
+    "vscodeToolApi": true
+  },
+  "publicBrowserAndSearch": {
+    "artifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "errors": 0,
+    "surfaces": [
+      {
+        "width": 320,
+        "anonymousKeyOnly": true,
+        "workbenchHidden": true,
+        "escapeKeepsGate": true,
+        "authenticatedChatVisible": true,
+        "officialSourceVisible": true,
+        "conversationTitle": true,
+        "views": [
+          "agents",
+          "knowledge",
+          "releases",
+          "workspace"
+        ]
+      },
+      {
+        "width": 1440,
+        "anonymousKeyOnly": true,
+        "workbenchHidden": true,
+        "escapeKeepsGate": true,
+        "authenticatedChatVisible": true,
+        "officialSourceVisible": true,
+        "conversationTitle": true,
+        "views": [
+          "agents",
+          "knowledge",
+          "releases",
+          "workspace"
+        ]
+      }
+    ],
+    "writes": 0,
+    "externalSearch": {
+      "unauthenticated": 401,
+      "operator": 200,
+      "provider": "Documentation",
+      "sourceCount": 2
+    },
+    "genericSearch": [
+      {
+        "query": "Apollo 11 moon landing NASA 1969",
+        "publisher": "nasa.gov",
+        "status": 200,
+        "provider": "DuckDuckGo",
+        "sourceCount": 5
+      },
+      {
+        "query": "GNU make manual",
+        "publisher": "gnu.org",
+        "status": 200,
+        "provider": "DuckDuckGo",
+        "sourceCount": 5
+      },
+      {
+        "query": "documentazione GitHub Actions",
+        "publisher": "docs.github.com",
+        "status": 200,
+        "provider": "DuckDuckGo",
+        "sourceCount": 5
+      }
+    ],
+    "ok": true
+  },
+  "liveQwen": {
+    "artifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "startedAt": "2026-12-08T15:11:04.789Z",
+    "harness": {
+      "model": "qwen38-uncensored-gufo",
+      "visibility": "private",
+      "elapsedMs": 11318,
+      "eventTypes": [
+        "request.classified",
+        "run.updated",
+        "task.attempt_started",
+        "task.updated",
+        "context.started",
+        "route.selected",
+        "context.manifest",
+        "context.ready",
+        "inference.started",
+        "inference.completed",
+        "tool.started",
+        "run.updated",
+        "web.search_started",
+        "evidence.created",
+        "run.updated",
+        "web.search_completed",
+        "tool.status",
+        "route.selected",
+        "inference.started",
+        "inference.completed",
+        "task.updated",
+        "task.attempt_finished",
+        "run.updated"
+      ],
+      "status": "complete",
+      "provider": "Documentation",
+      "urls": [
+        "https://docs.robinhood.com/chain/",
+        "https://docs.robinhood.com/chain/connecting/"
+      ],
+      "citedOfficialUrl": true,
+      "excerpts": 2
+    },
+    "public": {
+      "model": "qwen38-uncensored-gufo",
+      "catalogue": true,
+      "jsonStatus": 200,
+      "sseStatus": 200,
+      "completeSSE": true
+    },
+    "ok": true
+  },
+  "liveQwenGenericSearch": {
+    "artifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "startedAt": "2026-12-08T15:11:17.683Z",
+    "harness": {
+      "model": "qwen38-uncensored-gufo",
+      "visibility": "private",
+      "elapsedMs": 14625,
+      "eventTypes": [
+        "request.classified",
+        "run.updated",
+        "task.attempt_started",
+        "task.updated",
+        "context.started",
+        "route.selected",
+        "context.manifest",
+        "context.ready",
+        "inference.started",
+        "inference.completed",
+        "tool.started",
+        "run.updated",
+        "web.search_started",
+        "evidence.created",
+        "run.updated",
+        "web.search_completed",
+        "tool.status",
+        "route.selected",
+        "inference.started",
+        "inference.completed",
+        "task.updated",
+        "task.attempt_finished",
+        "run.updated"
+      ],
+      "status": "complete",
+      "provider": "DuckDuckGo",
+      "urls": [
+        "https://www.nasa.gov/mission/apollo-11/",
+        "https://plus.nasa.gov/video/the-flight-of-apollo-11/",
+        "https://www.youtube.com/watch?v=c2pvhYQnraY",
+        "https://www.youtube.com/watch?v=4fhNYoDVkwI",
+        "https://www.nasa.gov/gallery/apollo-11/"
+      ],
+      "citedOfficialUrl": true,
+      "excerpts": 5
+    },
+    "ok": true
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "d3eb609320de2fc5117473bb6fe39735ba9fdc58793a9dfc7d14f50b86c4b873"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-project-workspace/runtime/5abd9afdcd7aa55da9a38d9954e974ef376cc2ec38fbb6f6ac5d69e69912adf0",
+    "previousDigest": "5abd9afdcd7aa55da9a38d9954e974ef376cc2ec38fbb6f6ac5d69e69912adf0",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-project-workspace/runtime/fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "artifactDigest": "fbf4e290a159262732d4c07a62784b3c8a3e711cda6b50f170d62799c28005c4",
+    "previousVsixSha256": "d3eb609320de2fc5117473bb6fe39735ba9fdc58793a9dfc7d14f50b86c4b873",
+    "oldDropSha256": "9373cd03533b90410d3e708693898f672090244bd44f2f909087e113ecc4beb1",
+    "newDropSha256": "77bc2d3586239d04ff2ba71a1ad855766875da34cc465d6e9ed02829b51550bf",
+    "vsixSha256": "d3eb609320de2fc5117473bb6fe39735ba9fdc58793a9dfc7d14f50b86c4b873",
+    "oldConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
+    "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
+    "deployedAt": "2026-12-08T16:10:54.307046+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "inferencePolicyVerified": true,
+    "includedUsagePolicyVerified": true,
+    "inferenceTeamMembers": [
+      "funboy",
+      "cooper",
+      "math"
+    ],
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48090267025,
+    "headSha": "b7ea569e44c1be49e3f86f1cf9d406f5ef14f79a",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48090267025"
+  },
+  "limits": [
+    "VS Code 1.146 calls the registered language model tool using the VS Code API with a fixture gateway. A signed-in Copilot Agent conversation was not exercised.",
+    "The public gateway handled an authenticated official documentation search. Anonymous search was rejected.",
+    "Official-source lookup uses fixed publisher URLs for recognized documentation. Other queries use DuckDuckGo or configured Brave Search, with relevance filtering. Provider throttling or a challenge yields an explicit error.",
+    "The conversation title is used when the conversation is available to the viewer. Otherwise, the mission retains its own saved objective.",
+    "Public Qwen catalog, JSON and SSE were checked with an operator credential. Cooper’s three existing credential bindings and the Qwen and bridge processes were preserved."
+  ]
+}

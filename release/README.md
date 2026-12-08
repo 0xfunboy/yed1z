@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Motore di ricerca Web e collaudo Qwen](evidence/yed1z-project-search-2026-12-08/validation.json) | Layout Web e VS Code, titoli salvati, strumento di ricerca nell’editor e verifica Qwen pubblica. |
 | [Sezioni del progetto e ricerca in Copilot](evidence/yed1z-project-workspace-2026-12-08/validation.json) | Layout Web e VS Code, titoli salvati, strumento di ricerca nell’editor e verifica Qwen pubblica. |
 | [Schede cloud e ricerca documentazione con Qwen](evidence/yed1z-docs-search-2026-12-08/validation.json) | Schede Cloud Web e VS Code, fonti ufficiali in chat Qwen e verifica API JSON/SSE. |
 | [Terminali personali e separatori delle domande](evidence/yed1z-personal-cli-2026-12-08/validation.json) | Avvio di Codex e Claude Code in VS Code, copia del comando sul Web e contrasto delle righe. |
