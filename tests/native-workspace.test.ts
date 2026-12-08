@@ -2,6 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FixtureApi, setup } from './fixtures/control-room.ts';
 
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project picker and Home distinguish an unbound folder from an unavailable server`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  const project = api.state.projects[0]!;
+  delete project.targetId; delete project.workspace;
+  api.state.executionContexts = [{ projectId: project.id, configured: false, commands: [], deployments: [] }];
+  const { root, click, app } = await setup(t, api, undefined, '');
+  const labels = () => [
+    root.querySelector(`[data-start-project="${project.id}"] small`)!.textContent,
+    root.querySelector<HTMLOptionElement>(`#project-select option[value="${project.id}"]`)!.title
+  ];
+  assert.deepEqual(labels(), ['Nessuna cartella predefinita', 'Nessuna cartella predefinita']);
+  click('#language-switch');
+  assert.deepEqual(labels(), ['No default folder', 'No default folder']);
+  project.targetId = 'retired-server'; await app.refresh();
+  assert.deepEqual(labels(), ['Default server unavailable', 'Default server unavailable']);
+  delete api.state.executionContexts; await app.refresh();
+  assert.deepEqual(labels(), ['Default server unavailable', 'Default server unavailable']);
+  assert.equal(api.calls.some(call => call.method !== 'GET' && /\/workspace\/bind$/.test(call.path)), false);
+});
+
 test('native workspace delegates fixed IDE views and contextual portal links without loading filesystem or gateway Git credentials',async t=>{
   const api=new FixtureApi();api.native=true;const actions:unknown[]=[];
   Object.assign(api,{ideSurfaces:async()=>['explorer','sourceControl','remoteExplorer'].map(surface=>({surface,available:true})),

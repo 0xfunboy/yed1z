@@ -121,7 +121,7 @@ test('Home renames only the chosen project and honors project ownership across r
   name.value = '   '; name.dispatchEvent(new f.dom.window.Event('input'));
   assert.equal(save.disabled, true);
   name.value = '  Atlante  '; name.dispatchEvent(new f.dom.window.Event('input')); f.submit(form);
-  await eventually(() => f.root.querySelector(`[data-start-project="${own.id}"]`)?.textContent === 'Atlante', 'Renamed project did not appear on Home');
+  await eventually(() => f.root.querySelector(`[data-start-project="${own.id}"]`)?.getAttribute('aria-label') === 'Atlante', 'Renamed project did not appear on Home');
   assert.equal(f.root.querySelector<HTMLSelectElement>('#project-select')!.value, '');
   const request = f.requests.find(call => call.method === 'PATCH' && call.path === '/api/projects/' + own.id)!;
   assert.equal(request.status, 200); assert.deepEqual(request.body, { name: 'Atlante' });

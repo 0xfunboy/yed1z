@@ -2541,7 +2541,7 @@ export class ControlRoom {
       pane.replaceChildren(); this.homeKey = ''; return;
     }
     const projects = this.data!.projects;
-    const projectKey = (entry: Project) => [entry.id, entry.name, this.canManageProject(entry)];
+    const projectKey = (entry: Project) => [entry.id, entry.name, this.canManageProject(entry), this.workspaceLabel(entry, true)];
     const key = JSON.stringify([this.document.documentElement.lang, this.canWrite, project
       ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
     if (key === this.homeKey) return;
@@ -2594,8 +2594,14 @@ export class ControlRoom {
           const item = this.el('li', 'control-home-project-row');
           const open = this.button('', () => this.selectProject(entry.id, true), { className: 'button control-home-project', icon: 'folder' });
           open.dataset.startProject = entry.id;
-          const copy = this.el('span'); copy.append(this.el('span', '', entry.name));
-          if (entry.id === this.editorLookup?.projectId) copy.append(this.el('small', '', this.t('Cartella aperta nell’editor')));
+          const copy = this.el('span');
+          const location = this.workspaceLabel(entry, true);
+          const detail = this.el('small', '', entry.id === this.editorLookup?.projectId
+            ? this.t('Cartella aperta nell’editor') + ' · ' + location : location);
+          detail.id = 'home-location-' + entry.id;
+          open.setAttribute('aria-label', entry.name);
+          open.setAttribute('aria-describedby', detail.id);
+          copy.append(this.el('span', '', entry.name), detail);
           open.append(copy, this.icon('chevron'));
           item.append(open);
           if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
@@ -2619,10 +2625,14 @@ export class ControlRoom {
   private workspaceLabel(project: Project, includeProject = false): string {
     const workspace = this.data?.workspaces?.find(item => item.id === project.workspaceId);
     const execution = this.data?.executionContexts?.find(item => item.projectId === project.id);
-    if (execution) return [workspace?.ownerName, execution.target?.label ?? (this.english ? 'Chat only' : 'Solo chat'), includeProject ? execution.directory : undefined].filter(Boolean).join(' · ');
-    const server = this.data?.targets.find(item => item.id === project.targetId)?.label;
-    if (workspace) return [workspace.ownerName, server ?? (this.english ? 'Chat workspace' : 'Workspace chat'), (includeProject ? project.workspace : undefined) || workspace.path].filter(Boolean).join(' · ');
-    return server ? [server, project.workspace || '.'].join(' / ') : this.t('Workspace da configurare');
+    const target = execution ? execution.target : this.data?.targets.find(item => item.id === project.targetId);
+    if (!target) {
+      const state = project.targetId ? this.t('Server predefinito non disponibile') : this.t('Nessuna cartella predefinita');
+      return [workspace?.ownerName, state].filter(Boolean).join(' · ');
+    }
+    if (execution) return [workspace?.ownerName, target.label, includeProject ? execution.directory : undefined].filter(Boolean).join(' · ');
+    if (workspace) return [workspace.ownerName, target.label, (includeProject ? project.workspace : undefined) || workspace.path].filter(Boolean).join(' · ');
+    return [target.label, project.workspace || '.'].join(' / ');
   }
 
   private canManageProject(project?: Project): boolean {
