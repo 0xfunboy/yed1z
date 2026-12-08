@@ -1,5 +1,7 @@
 import { summaryDetails, executionDetails, type TraceAccess } from './turn-activity.ts';
-import type { Artifact, ChatMessage, Run } from '../../src/contracts.ts';
+import type { Artifact, ChatMessage, ChatMessageAction, Run } from '../../src/contracts.ts';
+import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
+import type { WebResearch } from '../../src/shared/web-research.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 
@@ -7,6 +9,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   modelLabel?: string;
   accountLabel?: string;
   inferenceBadge?: HTMLElement;
+  localInference?: boolean;
   artifacts: readonly Artifact[];
   run?: Run;
   labels: Record<string, string>;
@@ -24,7 +27,14 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
  * target or provider, and never interprets provider output as HTML. */
 export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTMLElement {
   const request = message.role === 'user';
+  const assistant = message.role === 'assistant';
   const service = message.source === 'service';
+  const chatTask = assistant && ui.run?.mode === 'chat' ? ui.run.tasks[0] : undefined;
+  const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== 'streaming' && message.text.includes('<tool_call>')
+    ? localToolAnswer(message.text) : undefined;
+  const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated
+    && legacyToolAnswer.blocks.every(block => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
+  const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : message.text;
   const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t('Servizio YED1Z') : ui.t('Orchestratore');
   const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
   article.dataset.messageId = message.id;
@@ -37,10 +47,10 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const timestamp = ui.el('time', 'timestamp', ui.time(message.createdAt));
   timestamp.dateTime = message.createdAt;
   meta.append(avatar, ui.el('strong', '', label), timestamp);
-  const canCopy = message.role === 'assistant' && !!message.text && message.status !== 'streaming';
+  const canCopy = assistant && !!answer.trim() && message.status !== 'streaming';
   const english = ui.document.documentElement.lang === 'en';
   if (canCopy) {
-    meta.append(ui.button('', () => ui.copyText(message.text), {
+    meta.append(ui.button('', () => ui.copyText(answer), {
       className: 'icon-button chat-message-copy', icon: 'copy', title: english ? 'Copy reply as Markdown' : 'Copia risposta in Markdown',
     }));
   }
@@ -49,7 +59,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     meta.append(ui.button('', ui.edit, { className: 'icon-button chat-message-edit', icon: 'edit', title }));
   }
   article.append(meta);
-  if (message.role === 'assistant' && (service || message.routeId)) {
+  if (assistant && (service || message.routeId)) {
     const route = ui.el('div', 'message-route');
     if (service) route.append(ui.el('span', 'service-label', ui.t('Nessuna inferenza')));
     else {
@@ -60,30 +70,14 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
     article.append(route);
   }
-  const actions = message.actions?.filter(action => !action.terminal);
-  if (actions?.length) {
-    const details = ui.el('details', 'message-actions');
-    const summary = ui.el('summary', 'actions-summary');
-    summary.append(ui.el('span', 'summary-badge', ui.t`⚡ AZIONI & COMANDI (${actions.length})`));
-    const list = ui.el('div', 'actions-list');
-    for (const act of actions) {
-      const item = ui.el('div', 'action-item');
-      const header = ui.el('div', 'action-header');
-      header.append(ui.el('code', 'action-cmd', act.title), ui.pill(['running','inProgress','observed'].includes(act.status ?? '') ? 'pending' : ['failed','denied','uncertain'].includes(act.status ?? '') ? 'error' : 'ready', act.status ?? (english ? 'Observed' : 'Osservato')));
-      item.append(header);
-      if (act.detail && act.detail !== act.title) {
-        const pre = ui.el('pre', 'action-detail');
-        pre.textContent = act.detail;
-        item.append(pre);
-      }
-      list.append(item);
-    }
-    details.append(summary, list);
-    article.append(details);
-  }
-  const failed = message.role === 'assistant' && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
-  const pendingText = ui.run?.phase === 'Ricerca sul web' ? ui.t('Ricerca sul web…') : ui.t('Preparazione della risposta…');
-  const body = ui.el('div', 'message-body'); body.append(renderMarkdown(ui.document, message.text || (message.status === 'streaming' && !failed ? pendingText : ''))); article.append(body);
+  const actions = (message.actions ?? chatTask?.actions)?.filter(action => !action.terminal);
+  const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
+  const searching = ui.run?.phase === 'Ricerca sul web' || actions?.some(action => action.title === 'web_search' && action.status === 'running');
+  const pendingText = searching ? ui.t('Ricerca sul web…') : ui.t('Preparazione della risposta…');
+  const body = ui.el('div', 'message-body');
+  body.append(renderMarkdown(ui.document, answer.trim() ? answer : message.status === 'streaming' && !failed ? pendingText : ''));
+  if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
+  article.append(body);
   if (canCopy) {
     for (const pre of body.querySelectorAll('pre')) {
       const code = pre.querySelector('code');
@@ -96,31 +90,26 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       frame.append(tools, pre);
     }
   }
-  if (message.role === 'assistant' && !service && ui.run && message.status !== 'streaming') {
-    if (ui.run.mode === 'chat') article.append(summaryDetails(message.reasoningSummary ?? ui.run.tasks[0]?.reasoningSummary, ui));
-    else for (const task of ui.run.tasks.filter(task => task.reasoningSummary)) article.append(summaryDetails(task.reasoningSummary, ui, (english ? 'Reasoning summary' : 'Sintesi del ragionamento') + ' · ' + task.label));
-    if (ui.readEvidence) {
+  if (actions?.length) article.append(toolActivity(actions, ui));
+  if (assistant && !service) {
+    const observed = message.webResearch;
+    const requestedQuery = ui.run?.webQuery;
+    const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : undefined;
+    const research = observed && (!requestedQuery || observed.query === requestedQuery) ? observed : currentResearch;
+    const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? undefined : research, ui);
+    if (sources) article.append(sources);
+    if (message.status !== 'streaming') {
+      const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui);
+      if (summary) article.append(summary);
+      else if (ui.run?.mode === 'mission') for (const task of ui.run.tasks) {
+        const detail = summaryDetails(task.reasoningSummary, ui, (english ? 'Reasoning summary' : 'Sintesi del ragionamento') + ' · ' + task.label);
+        if (detail) article.append(detail);
+      }
+    }
+    if (ui.run && ui.readEvidence) {
       const execution = executionDetails(ui.run, {readEvidence: ui.readEvidence, openArtifact: ui.openArtifact}, ui);
       if (execution) article.append(execution);
     }
-  }
-  if (message.webResearch?.sources.length) {
-    const research = message.webResearch, panel = ui.el('section', 'message-web-sources');
-    const observed = ui.el('time', '', ui.time(research.observedAt));
-    observed.dateTime = research.observedAt;
-    const meta = ui.el('div', 'web-source-heading');
-    meta.append(ui.el('strong', '', ui.t('Fonti web')), ui.el('span', '', ui.t`Estratti dei risultati · ${research.provider}`), observed);
-    const list = ui.el('ol');
-    for (const source of research.sources) {
-      let url: URL;
-      try { url = new URL(source.url); } catch { continue; }
-      if (!['https:', 'http:'].includes(url.protocol)) continue;
-      const item = ui.el('li'), link = ui.el('a', '', source.title);
-      link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      item.append(link, ui.el('small', '', url.hostname));
-      list.append(item);
-    }
-    if (list.childElementCount) { panel.append(meta, list); article.append(panel); }
   }
   if (failed) {
     const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
@@ -163,6 +152,60 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   }
   if (message.status === 'error' || message.status === 'cancelled') { const row = ui.el('div', 'response-metrics'); row.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta'))); article.append(row); }
   return article;
+}
+
+const actionStates: Record<string, [string, string]> = {
+  running: ['pending', 'In corso'],
+  inProgress: ['pending', 'In corso'],
+  succeeded: ['ready', 'Completato'],
+  completed: ['ready', 'Completato'],
+  failed: ['error', 'Fallito'],
+  denied: ['error', 'Rifiutato'],
+  uncertain: ['error', 'Esito incerto'],
+};
+
+function toolActivity(actions: ChatMessageAction[], ui: MessageViewContext): HTMLElement {
+  const panel = ui.el('details', 'turn-trace message-tool-activity');
+  panel.dataset.traceKey = 'tools';
+  panel.append(ui.el('summary', '', ui.t`Attività degli strumenti · ${actions.length}`));
+  const list = ui.el('ul', 'trace-tools');
+  for (const action of actions) {
+    const item = ui.el('li', 'trace-tool');
+    const header = ui.el('div', 'trace-tool-header');
+    const [state, label] = actionStates[action.status ?? ''] ?? ['unknown', 'Osservato'];
+    const title = action.title === 'web_search' ? ui.t('Ricerca sul web') : action.title;
+    header.append(ui.el('span', '', title), ui.pill(state, ui.t(label)));
+    item.append(header);
+    if (action.detail && action.detail !== action.title) item.append(ui.el('pre', 'trace-output', action.detail));
+    list.append(item);
+  }
+  panel.append(list);
+  return panel;
+}
+
+function webSourceDetails(research: WebResearch | undefined, ui: MessageViewContext): HTMLElement | undefined {
+  if (!research?.sources.length) return;
+  const list = ui.el('ol');
+  for (const source of research.sources) {
+    let url: URL;
+    try { url = new URL(source.url); } catch { continue; }
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) continue;
+    const item = ui.el('li'), link = ui.el('a', '', source.title || url.hostname);
+    link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    item.append(link, ui.el('small', '', url.hostname));
+    list.append(item);
+  }
+  if (!list.childElementCount) return;
+  const panel = ui.el('details', 'turn-trace message-web-sources');
+  panel.dataset.traceKey = 'web-sources';
+  panel.append(ui.el('summary', '', ui.t`Risultati della ricerca web · ${list.childElementCount}`));
+  const observed = ui.el('time', '', ui.time(research.observedAt));
+  observed.dateTime = research.observedAt;
+  const metadata = ui.el('div', 'web-source-heading');
+  metadata.append(ui.el('span', '', research.provider), observed);
+  if (research.query) metadata.append(ui.el('span', 'web-source-query', research.query));
+  panel.append(metadata, list);
+  return panel;
 }
 
 function renderMetrics(metrics: ChatMessage['metrics'], ui: MessageViewContext): HTMLElement {

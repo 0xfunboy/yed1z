@@ -1188,6 +1188,12 @@
   "Ricerca web attiva · il testo della richiesta viene inviato al motore di ricerca.": "Web search enabled · the search engine receives the request text.",
   "Fonti web": "Web sources",
   "Ricerca sul web…": "Searching the web…",
+  "Ricerca sul web": "Web search",
+  "Risultati della ricerca web · {0}": "Web search results · {0}",
+  "Attività degli strumenti · {0}": "Tool activity · {0}",
+  "Il modello ha restituito una chiamata in formato testuale.": "The model returned a tool call as text.",
+  "Rifiutato": "Denied",
+  "Esito incerto": "Outcome uncertain",
   "Estratti dei risultati · {0}": "Search snippets · {0}",
   "La ricerca web non ha restituito fonti. Prova con una domanda più specifica.": "Web search returned no sources. Try a more specific query.",
   "Il servizio di ricerca web non ha risposto. Riprova tra poco.": "Web search is unavailable. Try again shortly."

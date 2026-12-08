@@ -161,10 +161,9 @@ body:has(.control-room-interface) { padding: 0; }
 .message-table-scroll [data-align="center"] { text-align: center; }
 .message-table-scroll [data-align="right"] { text-align: right; }
 :root[data-theme] .control-room-shell .activity-compact { margin: 0; min-height: 34px; padding: 5px 9px; }
-.message-web-sources { margin-block-start: 10px; padding: 8px 10px; border: 1px solid var(--room-divider); font-size: 11px; }
 .web-source-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--muted); }
-.web-source-heading strong { color: var(--text); }
-.message-web-sources ol { display: grid; gap: 4px; margin: 6px 0 0; padding-inline-start: 18px; }
+.web-source-query { flex-basis: 100%; color: var(--text); overflow-wrap: anywhere; }
+.message-web-sources ol { display: grid; gap: 4px; padding-inline-start: 18px; }
 .message-web-sources a { color: var(--accent); overflow-wrap: anywhere; }
 .message-web-sources small { display: inline-block; margin-inline-start: 6px; color: var(--muted); overflow-wrap: anywhere; }
 
@@ -411,6 +410,9 @@ body:has(.control-room-interface) { padding: 0; }
 .trace-command { display: grid; gap: .3rem; padding-block: .45rem; }
 .trace-shell, .trace-output { margin: .22rem 0; padding: .45rem .6rem; border-inline-start: 2px solid var(--line); background: var(--nav); font: 12px/1.5 var(--mono); max-height: 23rem; overflow: auto; }
 .trace-summary { line-height: 1.55; }
+.trace-tools { display: grid; gap: 6px; list-style: none; padding: 0; }
+.trace-tool { min-width: 0; padding-block-start: 6px; border-block-start: 1px solid var(--line); }
+.trace-tool-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
 .trace-diff { max-width: 100%; min-width: 0; padding-block: .3rem; }
 .trace-diff-scroll { max-height: 56vh; overflow: auto; border: 1px solid var(--line); color: var(--text); background: var(--nav); font: 12px/1.6 var(--mono); }
 .trace-line { width: max-content; min-width: 100%; display: grid; grid-template-columns: 5ch 5ch 1fr; }

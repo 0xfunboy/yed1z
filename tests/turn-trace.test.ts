@@ -57,6 +57,7 @@ test('terminal details request exact evidence only on expansion, show actual com
         trace.querySelector('details')!.open=true;
         await new Promise(resolve=>setTimeout(resolve,12));
         assert.equal(calls,1); assert.match(trace.textContent!,/exit 2/);assert.match(trace.textContent!,/output/);
-        assert.match(summaryDetails(undefined,ui).textContent!,/non ha fornito/);
+        assert.equal(summaryDetails(undefined,ui), undefined);
+        assert.match(summaryDetails(providerSummary('codex','Public summary'),ui)?.textContent ?? '', /Public summary/);
     } finally { dom.window.close(); }
 });

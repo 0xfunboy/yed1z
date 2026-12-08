@@ -182,6 +182,12 @@ Per chiedere un programma da scaricare usa **Auto** o **Squadra**. Ad esempio, �
 
 «Dove sta il gioco che mi avevi promesso?» consulta le consegne registrate nella conversazione anche dopo un cambio di modello. Una consegna aggiunta successivamente da un operatore compare in un nuovo messaggio firmato dal servizio con il nome dell’operatore. I messaggi originari conservano data e contenuto.
 
+### Cercare sul web dalla chat
+
+Scrivi per esempio **«Cerca sul web Apollo 11»**. Con un modello locale che supporta gli strumenti, la chat mostra **Ricerca sul web…** quando parte la ricerca. Apri **Attività degli strumenti** per vedere lo stato e **Fonti web** per leggere la query, il provider, l’orario e gli estratti. Un modello senza strumenti può ricevere gli estratti direttamente dal coordinator.
+
+La ricerca usa il testo autorizzato nel turno corrente. Se il motore non trova fonti pertinenti, il messaggio mostra l’errore e permette di recuperare la domanda. La **Sintesi del ragionamento** compare quando il provider restituisce una sintesi esplicita. Le chiamate agli strumenti e i risultati osservati hanno i propri pannelli.
+
 ### Scaricare tutti i documenti della conversazione
 
 Al termine di ogni missione verificata, le scritture registrate dalla squadra e i file del candidato Git confluiscono in **File consegnati**, sotto l’ultimo messaggio. Da lì puoi scaricare un singolo file o l’intero ZIP con **Scarica tutto (.zip)**. Il pannello resta disponibile dopo nuovi turni, cambio di modello e riapertura dal web o da VS Code. «Mostrami tutti i documenti della conversazione» consulta lo stesso registro.

@@ -175,7 +175,10 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     for (const receipt of run.integration?.filter(item => item.taskId === task.id) ?? []) target.append(ui.el('p', 'fine-print', `${receipt.state} · ${receipt.detail}`));
   }
 
-  if (!historical && options.tab === 'output') target.append(summaryDetails(task.reasoningSummary, ui));
+  if (!historical && options.tab === 'output') {
+    const summary = summaryDetails(task.reasoningSummary, ui);
+    if (summary) target.append(summary);
+  }
   if (!historical && ['events','changes'].includes(options.tab) && options.openArtifact && options.readEvidence) {
     const panel = executionDetails(run, {openArtifact:options.openArtifact, readEvidence:options.readEvidence}, ui, task);
     if (panel) target.append(panel);

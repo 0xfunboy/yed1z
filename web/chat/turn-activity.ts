@@ -9,18 +9,15 @@ export interface TraceAccess {
     readEvidence(id: string): Promise<Evidence>;
     openArtifact(id: string, diff: boolean): Promise<void>;
 }
-export function summaryDetails(value: ProviderSummary | undefined, ui: Controls, title?: string): HTMLDetailsElement {
+export function summaryDetails(value: ProviderSummary | undefined, ui: Controls, title?: string): HTMLDetailsElement | undefined {
+    if (!value?.text.trim() || !['codex', 'openai-responses'].includes(value.source)) return;
     const en = ui.document.documentElement.lang === 'en';
     const panel = ui.el('details', 'turn-trace');
     panel.dataset.traceKey = 'summary-' + (title ?? '');
     panel.append(ui.el('summary', '', title ?? (en ? 'Model reasoning summary' : 'Sintesi del ragionamento')));
-    if (!value || !['codex', 'openai-responses'].includes(value.source)) {
-        panel.append(ui.el('p', 'fine-print', en ? 'The provider supplied no public summary for this response.' : 'Il provider non ha fornito una sintesi pubblica per questa risposta.'));
-    } else {
-        panel.append(ui.el('small', 'fine-print', value.source === 'codex' ? 'Codex CLI' : 'OpenAI Responses'),
-            ui.el('p', 'trace-summary', value.text));
-        if (value.truncated) panel.append(ui.el('small', 'fine-print', en ? 'Recorded excerpt' : 'Estratto registrato'));
-    }
+    panel.append(ui.el('small', 'fine-print', value.source === 'codex' ? 'Codex CLI' : 'OpenAI Responses'),
+        ui.el('p', 'trace-summary', value.text));
+    if (value.truncated) panel.append(ui.el('small', 'fine-print', en ? 'Recorded excerpt' : 'Estratto registrato'));
     return panel;
 }
 function terminalRow(receipt: TerminalReceipt, ui: Controls, source: string): HTMLElement {

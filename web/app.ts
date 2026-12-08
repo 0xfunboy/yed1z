@@ -1999,7 +1999,8 @@ export class ControlRoom {
         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
         const key = JSON.stringify([message, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, this.account(route?.accountId)?.label, inferenceOrigin(this.provider(route?.providerId)),
-          run?.operations?.map(op => [op.id, op.state, op.evidenceId]), run?.worktree?.reviewArtifactId, run?.tasks.map(task => [task.reasoningSummary, task.worktree?.reviewArtifactId,task.actions?.length]),
+          run?.operations?.map(op => [op.id, op.state, op.evidenceId]), run?.worktree?.reviewArtifactId,
+          run?.tasks.map(task => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions]), run?.webQuery, run?.webResearch,
           run?.sourceMessageId, run?.mode, run?.status, run?.phase === 'Ricerca sul web', run?.error, run?.errorCode, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
@@ -2116,6 +2117,7 @@ export class ControlRoom {
 
   private messageElement(message: ChatMessage): HTMLElement {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
+    const origin = inferenceOrigin(this.provider(route?.providerId));
     const run = this.data?.runs.find(item => item.id === message.runId);
     const original = chat?.messages.find(m => m.role === 'user' && m.runId === message.runId);
     const recover = original && !this.readingSharedChat && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original, run) : undefined;
@@ -2129,7 +2131,8 @@ export class ControlRoom {
       ...this.viewControls(),
       modelLabel: route?.label, accountLabel: this.account(route?.accountId)?.label,
       inferenceBadge: route && message.role === 'assistant' && message.source !== 'service'
-        ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : undefined,
+        ? this.inferenceBadge(origin) : undefined,
+      localInference: origin === 'local',
       artifacts: this.data?.artifacts ?? [], run, labels: this.labels,
       copyText: async text => {
         try {
