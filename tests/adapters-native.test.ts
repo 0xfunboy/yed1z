@@ -36,6 +36,7 @@ test('Codex plan chat uses a private ephemeral text turn, verified identity and 
     ['subscription-unknown', /saldo crediti verificabili/u],
     ['subscription-unsafe-thread', /runtime testuale ufficiale/u],
     ['subscription-hooks', /profilo ChatGPT testuale isolato/u],
+    ['subscription-endpoint-override', /profilo ChatGPT testuale isolato/u],
     ['workspace-external-mcp', /profilo ChatGPT testuale isolato/u],
   ] as const) {
     const a = await account(mode);

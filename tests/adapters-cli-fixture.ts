@@ -43,7 +43,9 @@ async function handle(message: Data): Promise<void> {
   if (message.method === 'initialized') return;
   if (message.method === 'config/read') return void reply(message.id, { config: { cli_auth_credentials_store: mode === 'wrong-store' ? 'keyring' : 'file', forced_login_method: 'chatgpt',
     features: Object.fromEntries(textFeatures.map(name => [name, mode === 'subscription-hooks' && name === 'hooks' || !process.argv.includes(`features.${name}=false`)])),
-    ...(isolated ? { model_provider: 'openai', chatgpt_base_url: 'https://chatgpt.com/backend-api/', openai_base_url: 'https://api.openai.com/v1', web_search: 'disabled' } : {}),
+    ...(isolated ? { model_provider: 'openai', chatgpt_base_url: 'https://chatgpt.com/backend-api/', web_search: 'disabled' } : {}),
+    ...(mode === 'subscription-endpoint-override' || process.argv.some(argument => argument.startsWith('openai_base_url='))
+      ? { openai_base_url: 'https://api.openai.com/v1' } : {}),
     ...(mode === 'workspace-external-mcp' ? { mcp_servers: { outside: { enabled: true } } } : {}) } });
   if (message.method === 'model/list') {
     if (mode === 'catalog-partial' && p.cursor) return void send({ id: message.id, error: { code: -32603, message: 'Catalogue unavailable' } });
