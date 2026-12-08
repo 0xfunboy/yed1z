@@ -1,0 +1,1089 @@
+{
+  "product": "OMNIREIN",
+  "version": "1.0.0-rc.6",
+  "revision": "054bbf8751b44af3a76ba2e47a61ec8644fafece",
+  "sourceRevision": "03e978a26110396358d0487738ffc4f1710f2e42",
+  "sourceTree": "2a696ef80eff166e8d302402db9b35e94af62e6a",
+  "artifactDigest": "ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+  "previousQualification": {
+    "historical": true,
+    "revision": "aed5af64795217b8be7af996a3c6717d30e1fe1b",
+    "runtimeArtifactDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "evidenceDirectory": "release/evidence/omnirein-chat-workbench-2026-12-08",
+    "vsixSha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a"
+  },
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "server.mjs",
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "package": {
+    "path": "artifacts/omnirein-1.0.0-rc.6.vsix",
+    "sha256": "1a672e67e6606e4fbaaf72698a08e9d986cc3ab0dbb03959aaf3a0f969a35a6e",
+    "bytes": 2149622
+  },
+  "testSuite": {
+    "tests": 840,
+    "pass": 840,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smokePassed": true,
+  "browser": {
+    "version": "158.0.8127.0",
+    "checks": 54,
+    "passed": true,
+    "modelCalls": 0,
+    "assets": {
+      "app.js": "939cd20bfb7616a94550a3eb63f212465d7138791441734c4825e306a5ca356d",
+      "style.css": "685fc24aa42334f9aeb64161fbf2b0ca96222d47a22e9bab4b8c2fbc64011d33",
+      "index.html": "71e9f82b60a285dc465ee5303604cff29ab12047dc2a29fffe55120f12697822"
+    }
+  },
+  "interactionQA": {
+    "runtimeArtifactDigest": "ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "vsix": "omnirein-1.0.0-rc.6.vsix",
+    "packageSha": "1a672e67e6606e4fbaaf72698a08e9d986cc3ab0dbb03959aaf3a0f969a35a6e",
+    "browser": "158.0.8127.0",
+    "editor": "1.146.0",
+    "installedAssetHashes": {
+      "app.js": "939cd20bfb7616a94550a3eb63f212465d7138791441734c4825e306a5ca356d",
+      "style.css": "685fc24aa42334f9aeb64161fbf2b0ca96222d47a22e9bab4b8c2fbc64011d33",
+      "index.html": "71e9f82b60a285dc465ee5303604cff29ab12047dc2a29fffe55120f12697822",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "limits": [
+      "Coordinator, project, conversation, messages and user are synthetic. No external provider or inference used.",
+      "The Microsoft VS Code server workbench runs in Chromium with the installed VSIX and its extension host."
+    ],
+    "surfaces": [
+      {
+        "label": "vscode",
+        "viewport": {
+          "w": 297,
+          "h": 794
+        },
+        "checks": [
+          {
+            "desc": "it full raster glyphs against unclipped native reference",
+            "passed": true
+          },
+          {
+            "desc": "it select leaves a complete line plus disclosure",
+            "passed": true
+          },
+          {
+            "desc": "it language and appearance centered on a common row",
+            "passed": true
+          },
+          {
+            "desc": "it settings without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "en full raster glyphs against unclipped native reference",
+            "passed": true
+          },
+          {
+            "desc": "en select leaves a complete line plus disclosure",
+            "passed": true
+          },
+          {
+            "desc": "en language and appearance centered on a common row",
+            "passed": true
+          },
+          {
+            "desc": "en settings without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "recent missions starts collapsed",
+            "passed": true
+          },
+          {
+            "desc": "only assigned missions grouped under their candidate",
+            "passed": true
+          },
+          {
+            "desc": "missioni without obscure abbreviation",
+            "passed": true
+          },
+          {
+            "desc": "agents page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "agents header actions grouped under copy",
+            "passed": true
+          },
+          {
+            "desc": "default roles clearly identified and text contrast at least 4.5:1",
+            "passed": true
+          },
+          {
+            "desc": "knowledge page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "knowledge header actions grouped under copy",
+            "passed": true
+          },
+          {
+            "desc": "releases page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "confirmation names selected project",
+            "passed": true
+          },
+          {
+            "desc": "dialog description spans full width below the aligned title and icons",
+            "passed": true
+          },
+          {
+            "desc": "cancel has initial keyboard focus",
+            "passed": true
+          },
+          {
+            "desc": "cancel preserves project and its conversation",
+            "passed": true
+          },
+          {
+            "desc": "active mission keeps the project intact and gives an actionable explanation",
+            "passed": true
+          },
+          {
+            "desc": "confirmed removal persisted after listing refresh",
+            "passed": true
+          },
+          {
+            "desc": "independent project and conversation preserved",
+            "passed": true
+          },
+          {
+            "desc": "workspace file survives project removal",
+            "passed": true
+          }
+        ],
+        "languages": [
+          {
+            "text": "Italiano",
+            "theme": "dark",
+            "line": 0,
+            "font": "13px",
+            "ink": 9,
+            "contentH": 26,
+            "contentW": 94,
+            "textW": 41.919921875,
+            "h": 36,
+            "buttonH": 36,
+            "centerDelta": 0,
+            "top": 217,
+            "scrollWidth": 297,
+            "clientWidth": 297,
+            "raster": {
+              "actual": {
+                "h": 9,
+                "pixels": 226,
+                "width": 41,
+                "centerY": 18.5,
+                "controlH": 36
+              },
+              "reference": {
+                "h": 9,
+                "pixels": 226,
+                "width": 41,
+                "centerY": 27.5,
+                "controlH": 54
+              }
+            }
+          },
+          {
+            "text": "English",
+            "theme": "light",
+            "line": 0,
+            "font": "13px",
+            "ink": 12,
+            "contentH": 26,
+            "contentW": 94,
+            "textW": 42.63720703125,
+            "h": 36,
+            "buttonH": 36,
+            "centerDelta": 0,
+            "top": 217,
+            "scrollWidth": 297,
+            "clientWidth": 297,
+            "raster": {
+              "actual": {
+                "h": 12,
+                "pixels": 240,
+                "width": 43,
+                "centerY": 20,
+                "controlH": 36
+              },
+              "reference": {
+                "h": 12,
+                "pixels": 240,
+                "width": 43,
+                "centerY": 29,
+                "controlH": 54
+              }
+            }
+          }
+        ],
+        "headers": [
+          {
+            "view": "agents",
+            "title": "Agenti del progetto",
+            "w": 269,
+            "x": 14,
+            "buttonText": "Modelli per task",
+            "buttonOffsetX": 0,
+            "buttonGapY": 10,
+            "column": "column"
+          },
+          {
+            "view": "knowledge",
+            "title": "Conoscenza del progetto",
+            "w": 269,
+            "x": 14,
+            "buttonText": "Aggiungi conoscenza",
+            "buttonOffsetX": 0,
+            "buttonGapY": 10,
+            "column": "column"
+          },
+          {
+            "view": "releases",
+            "title": "Una consegna dimostrabile.",
+            "w": 269,
+            "x": 14,
+            "buttonOffsetX": null,
+            "buttonGapY": null,
+            "column": "column"
+          }
+        ],
+        "missions": "Missioni recenti · 2\nVersione candidata · Edizione dicembre (1)\nPrepara edizione di dicembre\nRiorganizza la raccolta",
+        "teamStatus": "Squadra del progetto\nRuoli predefiniti\n\nIl piano assegna i task ai ruoli qui sotto. Tutti usano il budget della missione.\n\nModifica ruoli e limiti\nRicercatore\nSola lettura\n\nModello del progetto\n\n10 gi",
+        "roleLabelContrast": 12.76,
+        "deleteLayout": {
+          "descWidth": 247,
+          "usableWidth": 247,
+          "descriptionTop": 354.90625,
+          "titleBottom": 346.90625,
+          "iconsCenterDiff": 0.0078125
+        }
+      },
+      {
+        "label": "desktop",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "checks": [
+          {
+            "desc": "it full raster glyphs against unclipped native reference",
+            "passed": true
+          },
+          {
+            "desc": "it select leaves a complete line plus disclosure",
+            "passed": true
+          },
+          {
+            "desc": "it language and appearance centered on a common row",
+            "passed": true
+          },
+          {
+            "desc": "it settings without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "en full raster glyphs against unclipped native reference",
+            "passed": true
+          },
+          {
+            "desc": "en select leaves a complete line plus disclosure",
+            "passed": true
+          },
+          {
+            "desc": "en language and appearance centered on a common row",
+            "passed": true
+          },
+          {
+            "desc": "en settings without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "recent missions starts collapsed",
+            "passed": true
+          },
+          {
+            "desc": "only assigned missions grouped under their candidate",
+            "passed": true
+          },
+          {
+            "desc": "missioni without obscure abbreviation",
+            "passed": true
+          },
+          {
+            "desc": "agents page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "agents header actions grouped under copy",
+            "passed": true
+          },
+          {
+            "desc": "default roles clearly identified and text contrast at least 4.5:1",
+            "passed": true
+          },
+          {
+            "desc": "knowledge page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "knowledge header actions grouped under copy",
+            "passed": true
+          },
+          {
+            "desc": "releases page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "confirmation names selected project",
+            "passed": true
+          },
+          {
+            "desc": "dialog description spans full width below the aligned title and icons",
+            "passed": true
+          },
+          {
+            "desc": "cancel has initial keyboard focus",
+            "passed": true
+          },
+          {
+            "desc": "cancel preserves project and its conversation",
+            "passed": true
+          },
+          {
+            "desc": "active mission keeps the project intact and gives an actionable explanation",
+            "passed": true
+          },
+          {
+            "desc": "confirmed removal persisted after listing refresh",
+            "passed": true
+          },
+          {
+            "desc": "independent project and conversation preserved",
+            "passed": true
+          },
+          {
+            "desc": "workspace file survives project removal",
+            "passed": true
+          },
+          {
+            "desc": "200% equivalent reflow keyboard moves from language to appearance",
+            "passed": true
+          },
+          {
+            "desc": "200% equivalent reflow within a 1440-pixel desktop, reduced motion",
+            "passed": true
+          }
+        ],
+        "languages": [
+          {
+            "text": "Italiano",
+            "theme": "dark",
+            "line": 0,
+            "font": "13px",
+            "ink": 9,
+            "contentH": 26,
+            "contentW": 389,
+            "textW": 41.919921875,
+            "h": 36,
+            "buttonH": 36,
+            "centerDelta": 0,
+            "top": 181,
+            "scrollWidth": 1440,
+            "clientWidth": 1440,
+            "raster": {
+              "actual": {
+                "h": 9,
+                "pixels": 226,
+                "width": 41,
+                "centerY": 18.5,
+                "controlH": 36
+              },
+              "reference": {
+                "h": 9,
+                "pixels": 226,
+                "width": 41,
+                "centerY": 27.5,
+                "controlH": 54
+              }
+            }
+          },
+          {
+            "text": "English",
+            "theme": "light",
+            "line": 0,
+            "font": "13px",
+            "ink": 12,
+            "contentH": 26,
+            "contentW": 389,
+            "textW": 42.63720703125,
+            "h": 36,
+            "buttonH": 36,
+            "centerDelta": 0,
+            "top": 181,
+            "scrollWidth": 1440,
+            "clientWidth": 1440,
+            "raster": {
+              "actual": {
+                "h": 12,
+                "pixels": 240,
+                "width": 43,
+                "centerY": 20,
+                "controlH": 36
+              },
+              "reference": {
+                "h": 12,
+                "pixels": 240,
+                "width": 43,
+                "centerY": 29,
+                "controlH": 54
+              }
+            }
+          }
+        ],
+        "headers": [
+          {
+            "view": "agents",
+            "title": "Agenti del progetto",
+            "w": 1180,
+            "x": 152,
+            "buttonText": "Modelli per task",
+            "buttonOffsetX": 0,
+            "buttonGapY": 10,
+            "column": "row"
+          },
+          {
+            "view": "knowledge",
+            "title": "Conoscenza del progetto",
+            "w": 1180,
+            "x": 152,
+            "buttonText": "Aggiungi conoscenza",
+            "buttonOffsetX": 0,
+            "buttonGapY": 10,
+            "column": "row"
+          },
+          {
+            "view": "releases",
+            "title": "Una consegna dimostrabile.",
+            "w": 1180,
+            "x": 152,
+            "buttonOffsetX": null,
+            "buttonGapY": null,
+            "column": "row"
+          }
+        ],
+        "missions": "Missioni recenti · 2\nVersione candidata · Edizione dicembre (1)\nPrepara edizione di dicembre\nRiorganizza la raccolta",
+        "teamStatus": "Squadra del progetto\nRuoli predefiniti\n\nIl piano assegna i task ai ruoli qui sotto. Tutti usano il budget della missione.\n\nModifica ruoli e limiti\nRicercatore\nSola lettura\n\nModello del progetto\n\n10 gi",
+        "roleLabelContrast": 12.76,
+        "deleteLayout": {
+          "descWidth": 526,
+          "usableWidth": 526,
+          "descriptionTop": 420.40625,
+          "titleBottom": 412.40625,
+          "iconsCenterDiff": 0
+        },
+        "zoom": {
+          "cssWidth": 720,
+          "devicePixelRatio": 2,
+          "reducedMotion": true,
+          "overflow": 0
+        }
+      },
+      {
+        "label": "mobile",
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "checks": [
+          {
+            "desc": "it full raster glyphs against unclipped native reference",
+            "passed": true
+          },
+          {
+            "desc": "it select leaves a complete line plus disclosure",
+            "passed": true
+          },
+          {
+            "desc": "it language and appearance centered on a common row",
+            "passed": true
+          },
+          {
+            "desc": "it settings without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "en full raster glyphs against unclipped native reference",
+            "passed": true
+          },
+          {
+            "desc": "en select leaves a complete line plus disclosure",
+            "passed": true
+          },
+          {
+            "desc": "en language and appearance centered on a common row",
+            "passed": true
+          },
+          {
+            "desc": "en settings without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "recent missions starts collapsed",
+            "passed": true
+          },
+          {
+            "desc": "only assigned missions grouped under their candidate",
+            "passed": true
+          },
+          {
+            "desc": "missioni without obscure abbreviation",
+            "passed": true
+          },
+          {
+            "desc": "agents page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "agents header actions grouped under copy",
+            "passed": true
+          },
+          {
+            "desc": "default roles clearly identified and text contrast at least 4.5:1",
+            "passed": true
+          },
+          {
+            "desc": "knowledge page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "knowledge header actions grouped under copy",
+            "passed": true
+          },
+          {
+            "desc": "releases page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "confirmation names selected project",
+            "passed": true
+          },
+          {
+            "desc": "dialog description spans full width below the aligned title and icons",
+            "passed": true
+          },
+          {
+            "desc": "cancel has initial keyboard focus",
+            "passed": true
+          },
+          {
+            "desc": "cancel preserves project and its conversation",
+            "passed": true
+          },
+          {
+            "desc": "active mission keeps the project intact and gives an actionable explanation",
+            "passed": true
+          },
+          {
+            "desc": "confirmed removal persisted after listing refresh",
+            "passed": true
+          },
+          {
+            "desc": "independent project and conversation preserved",
+            "passed": true
+          },
+          {
+            "desc": "workspace file survives project removal",
+            "passed": true
+          }
+        ],
+        "languages": [
+          {
+            "text": "Italiano",
+            "theme": "dark",
+            "line": 0,
+            "font": "13px",
+            "ink": 9,
+            "contentH": 26,
+            "contentW": 140,
+            "textW": 41.919921875,
+            "h": 36,
+            "buttonH": 36,
+            "centerDelta": 0,
+            "top": 217,
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "raster": {
+              "actual": {
+                "h": 9,
+                "pixels": 226,
+                "width": 41,
+                "centerY": 18.5,
+                "controlH": 36
+              },
+              "reference": {
+                "h": 9,
+                "pixels": 226,
+                "width": 41,
+                "centerY": 27.5,
+                "controlH": 54
+              }
+            }
+          },
+          {
+            "text": "English",
+            "theme": "light",
+            "line": 0,
+            "font": "13px",
+            "ink": 12,
+            "contentH": 26,
+            "contentW": 140,
+            "textW": 42.63720703125,
+            "h": 36,
+            "buttonH": 36,
+            "centerDelta": 0,
+            "top": 217,
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "raster": {
+              "actual": {
+                "h": 12,
+                "pixels": 240,
+                "width": 43,
+                "centerY": 20,
+                "controlH": 36
+              },
+              "reference": {
+                "h": 12,
+                "pixels": 240,
+                "width": 43,
+                "centerY": 29,
+                "controlH": 54
+              }
+            }
+          }
+        ],
+        "headers": [
+          {
+            "view": "agents",
+            "title": "Agenti del progetto",
+            "w": 362,
+            "x": 14,
+            "buttonText": "Modelli per task",
+            "buttonOffsetX": 0,
+            "buttonGapY": 10,
+            "column": "column"
+          },
+          {
+            "view": "knowledge",
+            "title": "Conoscenza del progetto",
+            "w": 362,
+            "x": 14,
+            "buttonText": "Aggiungi conoscenza",
+            "buttonOffsetX": 0,
+            "buttonGapY": 10,
+            "column": "column"
+          },
+          {
+            "view": "releases",
+            "title": "Una consegna dimostrabile.",
+            "w": 362,
+            "x": 14,
+            "buttonOffsetX": null,
+            "buttonGapY": null,
+            "column": "column"
+          }
+        ],
+        "missions": "Missioni recenti · 2\nVersione candidata · Edizione dicembre (1)\nPrepara edizione di dicembre\nRiorganizza la raccolta",
+        "teamStatus": "Squadra del progetto\nRuoli predefiniti\n\nIl piano assegna i task ai ruoli qui sotto. Tutti usano il budget della missione.\n\nModifica ruoli e limiti\nRicercatore\nSola lettura\n\nModello del progetto\n\n10 gi",
+        "roleLabelContrast": 12.76,
+        "deleteLayout": {
+          "descWidth": 340,
+          "usableWidth": 340,
+          "descriptionTop": 379.703125,
+          "titleBottom": 371.703125,
+          "iconsCenterDiff": 0
+        }
+      },
+      {
+        "label": "web-panel",
+        "viewport": {
+          "w": 297,
+          "h": 768
+        },
+        "checks": [
+          {
+            "desc": "it full raster glyphs against unclipped native reference",
+            "passed": true
+          },
+          {
+            "desc": "it select leaves a complete line plus disclosure",
+            "passed": true
+          },
+          {
+            "desc": "it language and appearance centered on a common row",
+            "passed": true
+          },
+          {
+            "desc": "it settings without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "en full raster glyphs against unclipped native reference",
+            "passed": true
+          },
+          {
+            "desc": "en select leaves a complete line plus disclosure",
+            "passed": true
+          },
+          {
+            "desc": "en language and appearance centered on a common row",
+            "passed": true
+          },
+          {
+            "desc": "en settings without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "recent missions starts collapsed",
+            "passed": true
+          },
+          {
+            "desc": "only assigned missions grouped under their candidate",
+            "passed": true
+          },
+          {
+            "desc": "missioni without obscure abbreviation",
+            "passed": true
+          },
+          {
+            "desc": "agents page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "agents header actions grouped under copy",
+            "passed": true
+          },
+          {
+            "desc": "default roles clearly identified and text contrast at least 4.5:1",
+            "passed": true
+          },
+          {
+            "desc": "knowledge page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "knowledge header actions grouped under copy",
+            "passed": true
+          },
+          {
+            "desc": "releases page without horizontal scroll",
+            "passed": true
+          },
+          {
+            "desc": "confirmation names selected project",
+            "passed": true
+          },
+          {
+            "desc": "dialog description spans full width below the aligned title and icons",
+            "passed": true
+          },
+          {
+            "desc": "cancel has initial keyboard focus",
+            "passed": true
+          },
+          {
+            "desc": "cancel preserves project and its conversation",
+            "passed": true
+          },
+          {
+            "desc": "active mission keeps the project intact and gives an actionable explanation",
+            "passed": true
+          },
+          {
+            "desc": "confirmed removal persisted after listing refresh",
+            "passed": true
+          },
+          {
+            "desc": "independent project and conversation preserved",
+            "passed": true
+          },
+          {
+            "desc": "workspace file survives project removal",
+            "passed": true
+          }
+        ],
+        "languages": [
+          {
+            "text": "Italiano",
+            "theme": "dark",
+            "line": 0,
+            "font": "13px",
+            "ink": 9,
+            "contentH": 26,
+            "contentW": 94,
+            "textW": 41.919921875,
+            "h": 36,
+            "buttonH": 36,
+            "centerDelta": 0,
+            "top": 217,
+            "scrollWidth": 297,
+            "clientWidth": 297,
+            "raster": {
+              "actual": {
+                "h": 9,
+                "pixels": 226,
+                "width": 41,
+                "centerY": 18.5,
+                "controlH": 36
+              },
+              "reference": {
+                "h": 9,
+                "pixels": 226,
+                "width": 41,
+                "centerY": 27.5,
+                "controlH": 54
+              }
+            }
+          },
+          {
+            "text": "English",
+            "theme": "light",
+            "line": 0,
+            "font": "13px",
+            "ink": 12,
+            "contentH": 26,
+            "contentW": 94,
+            "textW": 42.63720703125,
+            "h": 36,
+            "buttonH": 36,
+            "centerDelta": 0,
+            "top": 217,
+            "scrollWidth": 297,
+            "clientWidth": 297,
+            "raster": {
+              "actual": {
+                "h": 12,
+                "pixels": 240,
+                "width": 43,
+                "centerY": 20,
+                "controlH": 36
+              },
+              "reference": {
+                "h": 12,
+                "pixels": 240,
+                "width": 43,
+                "centerY": 29,
+                "controlH": 54
+              }
+            }
+          }
+        ],
+        "headers": [
+          {
+            "view": "agents",
+            "title": "Agenti del progetto",
+            "w": 269,
+            "x": 14,
+            "buttonText": "Modelli per task",
+            "buttonOffsetX": 0,
+            "buttonGapY": 10,
+            "column": "column"
+          },
+          {
+            "view": "knowledge",
+            "title": "Conoscenza del progetto",
+            "w": 269,
+            "x": 14,
+            "buttonText": "Aggiungi conoscenza",
+            "buttonOffsetX": 0,
+            "buttonGapY": 10,
+            "column": "column"
+          },
+          {
+            "view": "releases",
+            "title": "Una consegna dimostrabile.",
+            "w": 269,
+            "x": 14,
+            "buttonOffsetX": null,
+            "buttonGapY": null,
+            "column": "column"
+          }
+        ],
+        "missions": "Missioni recenti · 2\nVersione candidata · Edizione dicembre (1)\nPrepara edizione di dicembre\nRiorganizza la raccolta",
+        "teamStatus": "Squadra del progetto\nRuoli predefiniti\n\nIl piano assegna i task ai ruoli qui sotto. Tutti usano il budget della missione.\n\nModifica ruoli e limiti\nRicercatore\nSola lettura\n\nModello del progetto\n\n10 gi",
+        "roleLabelContrast": 12.76,
+        "deleteLayout": {
+          "descWidth": 247,
+          "usableWidth": 247,
+          "descriptionTop": 341.90625,
+          "titleBottom": 333.90625,
+          "iconsCenterDiff": 0.0078125
+        }
+      }
+    ],
+    "rendererErrors": [],
+    "findings": [],
+    "checksPassed": 102,
+    "checksTotal": 102,
+    "ok": true,
+    "archivedScreenshots": {
+      "vscode-delete.png": "92d604a4c47209d738ea34053e567bdb69e5013c532196c2afa8762b3b5353b7",
+      "vscode-agents.png": "d4cd091e1ebec4a03c220e08ebf0936782adc8b6736b2b7bc36409a8869675c6",
+      "vscode-settings-en-light.png": "854c5694cd4b53b07ffde80cddf1ea041b9e713410c99db11b3811a9aaaa2369",
+      "vscode-settings-it-dark.png": "e1e6caa73c1573e2736dfbb6effa693cd7fe3a1e71a0d142952cc179668e7928",
+      "desktop-settings-zoom-200.png": "9d6d6393bbbc321f19805b782b64b33cf39fec9eed0c0d42d8e1c086948f958a",
+      "desktop-delete.png": "a19dd8a7d1b1b894ed1a37d8cbcfa19df6e80938314de07eed0be8958f29b5a3",
+      "desktop-agents.png": "8be1a3a0a923b2bf20aa634ac9b54b84ae5d2f975f435ffe014cc2d8d772f019",
+      "desktop-settings-en-light.png": "fb5032812931706f02ab8ab7e3e892e558db75e5a333bc7c1a3090defc0499f8",
+      "desktop-settings-it-dark.png": "d91da618b0e03fb77d5bcbc5eb4e486a8ebc46ea4308cea8535fd633c8bec7e6"
+    }
+  },
+  "screenshots": {
+    "vscode-delete.png": "92d604a4c47209d738ea34053e567bdb69e5013c532196c2afa8762b3b5353b7",
+    "vscode-agents.png": "d4cd091e1ebec4a03c220e08ebf0936782adc8b6736b2b7bc36409a8869675c6",
+    "vscode-settings-en-light.png": "854c5694cd4b53b07ffde80cddf1ea041b9e713410c99db11b3811a9aaaa2369",
+    "vscode-settings-it-dark.png": "e1e6caa73c1573e2736dfbb6effa693cd7fe3a1e71a0d142952cc179668e7928",
+    "desktop-settings-zoom-200.png": "9d6d6393bbbc321f19805b782b64b33cf39fec9eed0c0d42d8e1c086948f958a",
+    "desktop-delete.png": "a19dd8a7d1b1b894ed1a37d8cbcfa19df6e80938314de07eed0be8958f29b5a3",
+    "desktop-agents.png": "8be1a3a0a923b2bf20aa634ac9b54b84ae5d2f975f435ffe014cc2d8d772f019",
+    "desktop-settings-en-light.png": "fb5032812931706f02ab8ab7e3e892e558db75e5a333bc7c1a3090defc0499f8",
+    "desktop-settings-it-dark.png": "d91da618b0e03fb77d5bcbc5eb4e486a8ebc46ea4308cea8535fd633c8bec7e6"
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "vsixSha256": "1a672e67e6606e4fbaaf72698a08e9d986cc3ab0dbb03959aaf3a0f969a35a6e"
+  },
+  "publicReadback": {
+    "artifactDigest": "ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "checkedAt": "2026-12-08T02:14:46.791767+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "71e9f82b60a285dc465ee5303604cff29ab12047dc2a29fffe55120f12697822",
+        "/assets/app.js?v=939cd20bfb7616a9": "939cd20bfb7616a94550a3eb63f212465d7138791441734c4825e306a5ca356d",
+        "/assets/style.css?v=685fc24aa42334f9": "685fc24aa42334f9aeb64161fbf2b0ca96222d47a22e9bab4b8c2fbc64011d33",
+        "/cockpit": "fd06eea82a6010564cb3756183efc560bdeca0990aeebda6dd7cc54d65289a70",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "2ca71472816114d8af85c51455028259443313eea639e763729aa6148018ba15",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "71e9f82b60a285dc465ee5303604cff29ab12047dc2a29fffe55120f12697822",
+        "/assets/app.js?v=939cd20bfb7616a9": "939cd20bfb7616a94550a3eb63f212465d7138791441734c4825e306a5ca356d",
+        "/assets/style.css?v=685fc24aa42334f9": "685fc24aa42334f9aeb64161fbf2b0ca96222d47a22e9bab4b8c2fbc64011d33",
+        "/cockpit": "fd06eea82a6010564cb3756183efc560bdeca0990aeebda6dd7cc54d65289a70",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "2ca71472816114d8af85c51455028259443313eea639e763729aa6148018ba15",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "publicBrowser": {
+    "origin": "https://yed1z.ai",
+    "readOnly": true,
+    "expectedDigest": "ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "checks": {
+      "publicHealthDigest": true,
+      "authenticatedHome": true,
+      "settingsWithoutSelectedProject": true,
+      "generalSettings": true,
+      "ownerDeleteControlVisible": true,
+      "existingConversation": true,
+      "recentMissionsCollapsed": true,
+      "readableRoleSource": true,
+      "agentActionGroup": true
+    },
+    "hydrogen": [],
+    "forwardedMutations": 0,
+    "localNavigationWrites": 2,
+    "blockedEventStream": true,
+    "limits": [
+      "Current configuration only. No account login, model invocation or change to a project, conversation or provider policy."
+    ],
+    "language": {
+      "language": "Italiano",
+      "usableHeight": 26,
+      "centerDifference": 0
+    },
+    "agentActions": {
+      "offsetX": 0,
+      "belowIntro": 10
+    },
+    "ok": true,
+    "rendererErrors": 0,
+    "checkedAt": "2026-12-08T01:14:22.683Z"
+  },
+  "publicQwen": {
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T02:14:49.484408+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 3371
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 305
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-room-ui/runtime/6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "previousDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-project-order/runtime/ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "artifactDigest": "ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "previousVsixSha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a",
+    "oldDropSha256": "b5b73641a73d8f589cbaa88821f9eb3d96d9f8e1e443a9603be7627f61a38780",
+    "newDropSha256": "1c450145df0b3272f1b0f9a0fe1aa87ee2544c35fddbb0a8e00afa4350cf862d",
+    "vsixSha256": "1a672e67e6606e4fbaaf72698a08e9d986cc3ab0dbb03959aaf3a0f969a35a6e",
+    "deployedAt": "2026-12-08T02:14:18.905291+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "headSha": "054bbf8751b44af3a76ba2e47a61ec8644fafece",
+    "databaseId": 47960679075,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47960679075"
+  },
+  "rollbackBackup": "project-order-20261208T021406-cqi6end4"
+}

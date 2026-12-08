@@ -1,0 +1,662 @@
+{
+  "surfaces": [
+    {
+      "label": "desktop",
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "checks": [
+        {
+          "desc": "it full raster glyphs against unclipped native reference",
+          "passed": true
+        },
+        {
+          "desc": "it select leaves a complete line plus disclosure",
+          "passed": false
+        },
+        {
+          "desc": "it language and appearance centered on a common row",
+          "passed": true
+        },
+        {
+          "desc": "it settings without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "en full raster glyphs against unclipped native reference",
+          "passed": false
+        },
+        {
+          "desc": "en select leaves a complete line plus disclosure",
+          "passed": false
+        },
+        {
+          "desc": "en language and appearance centered on a common row",
+          "passed": true
+        },
+        {
+          "desc": "en settings without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "missioni without obscure abbreviation",
+          "passed": false
+        },
+        {
+          "desc": "agents page without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "agents header actions grouped under copy",
+          "passed": false
+        },
+        {
+          "desc": "knowledge page without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "knowledge header actions grouped under copy",
+          "passed": false
+        },
+        {
+          "desc": "releases page without horizontal scroll",
+          "passed": true
+        }
+      ],
+      "languages": [
+        {
+          "text": "Italiano",
+          "theme": "dark",
+          "line": 0,
+          "font": "13px",
+          "ink": 9,
+          "contentH": 14,
+          "contentW": 389,
+          "textW": 41.919921875,
+          "h": 36,
+          "buttonH": 36,
+          "centerDelta": 0,
+          "top": 181,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "raster": {
+            "actual": {
+              "h": 9,
+              "pixels": 226,
+              "width": 41,
+              "centerY": 19.5,
+              "controlH": 36
+            },
+            "reference": {
+              "h": 9,
+              "pixels": 226,
+              "width": 41,
+              "centerY": 27.5,
+              "controlH": 54
+            }
+          }
+        },
+        {
+          "text": "English",
+          "theme": "light",
+          "line": 0,
+          "font": "13px",
+          "ink": 12,
+          "contentH": 14,
+          "contentW": 389,
+          "textW": 42.63720703125,
+          "h": 36,
+          "buttonH": 36,
+          "centerDelta": 0,
+          "top": 181,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "raster": {
+            "actual": {
+              "h": 10,
+              "pixels": 229,
+              "width": 43,
+              "centerY": 20,
+              "controlH": 36
+            },
+            "reference": {
+              "h": 12,
+              "pixels": 240,
+              "width": 43,
+              "centerY": 29,
+              "controlH": 54
+            }
+          }
+        }
+      ],
+      "headers": [
+        {
+          "view": "agents",
+          "title": "Agenti del progetto",
+          "w": 1180,
+          "x": 152,
+          "buttonText": "Guida alla squadra",
+          "buttonOffsetX": 1028.265625,
+          "buttonGapY": -56.453125,
+          "column": "row"
+        },
+        {
+          "view": "knowledge",
+          "title": "Conoscenza del progetto",
+          "w": 1180,
+          "x": 152,
+          "buttonText": "Aggiungi conoscenza",
+          "buttonOffsetX": 1014.90625,
+          "buttonGapY": -31.546875,
+          "column": "row"
+        },
+        {
+          "view": "releases",
+          "title": "Una consegna dimostrabile.",
+          "w": 1180,
+          "x": 152,
+          "buttonOffsetX": null,
+          "buttonGapY": null,
+          "column": "row"
+        }
+      ],
+      "missions": "RC E MISSIONI\nEdizione dicembre · 1\nSenza RC · 1",
+      "teamStatus": "Squadra del progetto\nConfigurazione esistente\nModifica ruoli e limiti\n\nI ruoli definiscono incarichi e modelli ammessi. Le istanze nascono dal piano e condividono il budget della missione.\n\nRicercator"
+    },
+    {
+      "label": "mobile",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "checks": [
+        {
+          "desc": "it full raster glyphs against unclipped native reference",
+          "passed": true
+        },
+        {
+          "desc": "it select leaves a complete line plus disclosure",
+          "passed": false
+        },
+        {
+          "desc": "it language and appearance centered on a common row",
+          "passed": true
+        },
+        {
+          "desc": "it settings without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "en full raster glyphs against unclipped native reference",
+          "passed": false
+        },
+        {
+          "desc": "en select leaves a complete line plus disclosure",
+          "passed": false
+        },
+        {
+          "desc": "en language and appearance centered on a common row",
+          "passed": true
+        },
+        {
+          "desc": "en settings without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "missioni without obscure abbreviation",
+          "passed": false
+        },
+        {
+          "desc": "agents page without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "agents header actions grouped under copy",
+          "passed": true
+        },
+        {
+          "desc": "knowledge page without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "knowledge header actions grouped under copy",
+          "passed": true
+        },
+        {
+          "desc": "releases page without horizontal scroll",
+          "passed": true
+        }
+      ],
+      "languages": [
+        {
+          "text": "Italiano",
+          "theme": "dark",
+          "line": 0,
+          "font": "13px",
+          "ink": 9,
+          "contentH": 14,
+          "contentW": 140,
+          "textW": 41.919921875,
+          "h": 36,
+          "buttonH": 36,
+          "centerDelta": 0,
+          "top": 217,
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "raster": {
+            "actual": {
+              "h": 9,
+              "pixels": 226,
+              "width": 41,
+              "centerY": 19.5,
+              "controlH": 36
+            },
+            "reference": {
+              "h": 9,
+              "pixels": 226,
+              "width": 41,
+              "centerY": 27.5,
+              "controlH": 54
+            }
+          }
+        },
+        {
+          "text": "English",
+          "theme": "light",
+          "line": 0,
+          "font": "13px",
+          "ink": 12,
+          "contentH": 14,
+          "contentW": 140,
+          "textW": 42.63720703125,
+          "h": 36,
+          "buttonH": 36,
+          "centerDelta": 0,
+          "top": 217,
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "raster": {
+            "actual": {
+              "h": 10,
+              "pixels": 229,
+              "width": 43,
+              "centerY": 20,
+              "controlH": 36
+            },
+            "reference": {
+              "h": 12,
+              "pixels": 240,
+              "width": 43,
+              "centerY": 29,
+              "controlH": 54
+            }
+          }
+        }
+      ],
+      "headers": [
+        {
+          "view": "agents",
+          "title": "Agenti del progetto",
+          "w": 362,
+          "x": 14,
+          "buttonText": "Guida alla squadra",
+          "buttonOffsetX": 0,
+          "buttonGapY": 10,
+          "column": "column"
+        },
+        {
+          "view": "knowledge",
+          "title": "Conoscenza del progetto",
+          "w": 362,
+          "x": 14,
+          "buttonText": "Aggiungi conoscenza",
+          "buttonOffsetX": 0,
+          "buttonGapY": 10,
+          "column": "column"
+        },
+        {
+          "view": "releases",
+          "title": "Una consegna dimostrabile.",
+          "w": 362,
+          "x": 14,
+          "buttonOffsetX": null,
+          "buttonGapY": null,
+          "column": "column"
+        }
+      ],
+      "missions": "RC E MISSIONI\nEdizione dicembre · 1\nSenza RC · 1",
+      "teamStatus": "Squadra del progetto\nConfigurazione esistente\nModifica ruoli e limiti\n\nI ruoli definiscono incarichi e modelli ammessi. Le istanze nascono dal piano e condividono il budget della missione.\n\nRicercator"
+    },
+    {
+      "label": "web-panel",
+      "viewport": {
+        "w": 297,
+        "h": 768
+      },
+      "checks": [
+        {
+          "desc": "it full raster glyphs against unclipped native reference",
+          "passed": true
+        },
+        {
+          "desc": "it select leaves a complete line plus disclosure",
+          "passed": false
+        },
+        {
+          "desc": "it language and appearance centered on a common row",
+          "passed": true
+        },
+        {
+          "desc": "it settings without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "en full raster glyphs against unclipped native reference",
+          "passed": false
+        },
+        {
+          "desc": "en select leaves a complete line plus disclosure",
+          "passed": false
+        },
+        {
+          "desc": "en language and appearance centered on a common row",
+          "passed": true
+        },
+        {
+          "desc": "en settings without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "missioni without obscure abbreviation",
+          "passed": false
+        },
+        {
+          "desc": "agents page without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "agents header actions grouped under copy",
+          "passed": true
+        },
+        {
+          "desc": "knowledge page without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "knowledge header actions grouped under copy",
+          "passed": true
+        },
+        {
+          "desc": "releases page without horizontal scroll",
+          "passed": true
+        }
+      ],
+      "languages": [
+        {
+          "text": "Italiano",
+          "theme": "dark",
+          "line": 0,
+          "font": "13px",
+          "ink": 9,
+          "contentH": 14,
+          "contentW": 94,
+          "textW": 41.919921875,
+          "h": 36,
+          "buttonH": 36,
+          "centerDelta": 0,
+          "top": 217,
+          "scrollWidth": 297,
+          "clientWidth": 297,
+          "raster": {
+            "actual": {
+              "h": 9,
+              "pixels": 226,
+              "width": 41,
+              "centerY": 19.5,
+              "controlH": 36
+            },
+            "reference": {
+              "h": 9,
+              "pixels": 226,
+              "width": 41,
+              "centerY": 27.5,
+              "controlH": 54
+            }
+          }
+        },
+        {
+          "text": "English",
+          "theme": "light",
+          "line": 0,
+          "font": "13px",
+          "ink": 12,
+          "contentH": 14,
+          "contentW": 94,
+          "textW": 42.63720703125,
+          "h": 36,
+          "buttonH": 36,
+          "centerDelta": 0,
+          "top": 217,
+          "scrollWidth": 297,
+          "clientWidth": 297,
+          "raster": {
+            "actual": {
+              "h": 10,
+              "pixels": 229,
+              "width": 43,
+              "centerY": 20,
+              "controlH": 36
+            },
+            "reference": {
+              "h": 12,
+              "pixels": 240,
+              "width": 43,
+              "centerY": 29,
+              "controlH": 54
+            }
+          }
+        }
+      ],
+      "headers": [
+        {
+          "view": "agents",
+          "title": "Agenti del progetto",
+          "w": 269,
+          "x": 14,
+          "buttonText": "Guida alla squadra",
+          "buttonOffsetX": 0,
+          "buttonGapY": 10,
+          "column": "column"
+        },
+        {
+          "view": "knowledge",
+          "title": "Conoscenza del progetto",
+          "w": 269,
+          "x": 14,
+          "buttonText": "Aggiungi conoscenza",
+          "buttonOffsetX": 0,
+          "buttonGapY": 10,
+          "column": "column"
+        },
+        {
+          "view": "releases",
+          "title": "Una consegna dimostrabile.",
+          "w": 269,
+          "x": 14,
+          "buttonOffsetX": null,
+          "buttonGapY": null,
+          "column": "column"
+        }
+      ],
+      "missions": "RC E MISSIONI\nEdizione dicembre · 1\nSenza RC · 1",
+      "teamStatus": "Squadra del progetto\nConfigurazione esistente\nModifica ruoli e limiti\n\nI ruoli definiscono incarichi e modelli ammessi. Le istanze nascono dal piano e condividono il budget della missione.\n\nRicercator"
+    },
+    {
+      "label": "vscode",
+      "viewport": {
+        "w": 297,
+        "h": 794
+      },
+      "checks": [
+        {
+          "desc": "it full raster glyphs against unclipped native reference",
+          "passed": true
+        },
+        {
+          "desc": "it select leaves a complete line plus disclosure",
+          "passed": false
+        },
+        {
+          "desc": "it language and appearance centered on a common row",
+          "passed": true
+        },
+        {
+          "desc": "it settings without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "en full raster glyphs against unclipped native reference",
+          "passed": false
+        },
+        {
+          "desc": "en select leaves a complete line plus disclosure",
+          "passed": false
+        },
+        {
+          "desc": "en language and appearance centered on a common row",
+          "passed": true
+        },
+        {
+          "desc": "en settings without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "missioni without obscure abbreviation",
+          "passed": false
+        },
+        {
+          "desc": "agents page without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "agents header actions grouped under copy",
+          "passed": true
+        },
+        {
+          "desc": "knowledge page without horizontal scroll",
+          "passed": true
+        },
+        {
+          "desc": "knowledge header actions grouped under copy",
+          "passed": true
+        },
+        {
+          "desc": "releases page without horizontal scroll",
+          "passed": true
+        }
+      ],
+      "languages": [
+        {
+          "text": "Italiano",
+          "theme": "dark",
+          "line": 0,
+          "font": "13px",
+          "ink": 9,
+          "contentH": 14,
+          "contentW": 94,
+          "textW": 41.919921875,
+          "h": 36,
+          "buttonH": 36,
+          "centerDelta": 0,
+          "top": 217,
+          "scrollWidth": 297,
+          "clientWidth": 297,
+          "raster": {
+            "actual": {
+              "h": 9,
+              "pixels": 226,
+              "width": 41,
+              "centerY": 19.5,
+              "controlH": 36
+            },
+            "reference": {
+              "h": 9,
+              "pixels": 226,
+              "width": 41,
+              "centerY": 27.5,
+              "controlH": 54
+            }
+          }
+        },
+        {
+          "text": "English",
+          "theme": "light",
+          "line": 0,
+          "font": "13px",
+          "ink": 12,
+          "contentH": 14,
+          "contentW": 94,
+          "textW": 42.63720703125,
+          "h": 36,
+          "buttonH": 36,
+          "centerDelta": 0,
+          "top": 217,
+          "scrollWidth": 297,
+          "clientWidth": 297,
+          "raster": {
+            "actual": {
+              "h": 10,
+              "pixels": 229,
+              "width": 43,
+              "centerY": 20,
+              "controlH": 36
+            },
+            "reference": {
+              "h": 12,
+              "pixels": 240,
+              "width": 43,
+              "centerY": 29,
+              "controlH": 54
+            }
+          }
+        }
+      ],
+      "headers": [
+        {
+          "view": "agents",
+          "title": "Agenti del progetto",
+          "w": 269,
+          "x": 14,
+          "buttonText": "Guida alla squadra",
+          "buttonOffsetX": 0,
+          "buttonGapY": 10,
+          "column": "column"
+        },
+        {
+          "view": "knowledge",
+          "title": "Conoscenza del progetto",
+          "w": 269,
+          "x": 14,
+          "buttonText": "Aggiungi conoscenza",
+          "buttonOffsetX": 0,
+          "buttonGapY": 10,
+          "column": "column"
+        },
+        {
+          "view": "releases",
+          "title": "Una consegna dimostrabile.",
+          "w": 269,
+          "x": 14,
+          "buttonOffsetX": null,
+          "buttonGapY": null,
+          "column": "column"
+        }
+      ],
+      "missions": "RC E MISSIONI\nEdizione dicembre · 1\nSenza RC · 1",
+      "teamStatus": "Squadra del progetto\nConfigurazione esistente\nModifica ruoli e limiti\n\nI ruoli definiscono incarichi e modelli ammessi. Le istanze nascono dal piano e condividono il budget della missione.\n\nRicercator"
+    }
+  ],
+  "runtimeArtifactDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+  "vsixSha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a"
+}

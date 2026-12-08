@@ -1,6 +1,14 @@
 # OMNIREIN Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente dell’8 dicembre 2026 alle 01:52 Europe/Rome.**
+**Aggiornamento corrente dell’8 dicembre 2026 alle 02:14 Europe/Rome.**
+
+Nella Home, il titolare o un amministratore può scegliere **Elimina progetto** accanto a **Rinomina**. Il dialogo identifica il progetto e le conseguenze per i membri. La cartella sul server e il repository Git rimangono disponibili. Le missioni aperte e gli effetti incerti impediscono l’eliminazione. La modifica SQLite è additiva. Per un ripristino dei dati a un punto precedente serve il backup completo, da provare prima in isolamento.
+
+**Missioni recenti** elenca direttamente i lavori ordinari. Una versione candidata al rilascio (RC) è facoltativa e raggruppa le missioni che verificano quella versione. Nelle impostazioni, lingua e aspetto condividono la stessa riga. In Agenti, titolo, stato del profilo e azioni riferite alla squadra si leggono nello stesso gruppo.
+
+Il runtime pubblico `ee488b63b483` corrisponde alla revisione `054bbf8751b4`. Il VSIX corrispondente è installato su 01-EVO-X3. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Sono passati 840 test automatici, 54 scenari Chromium e 102 verifiche interattive su Web e pannello di VS Code. L’eliminazione è stata esercitata su progetti di prova. Dopo il rollout l’alias Qwen usato da Cooper ha risposto alle prove JSON e streaming con la chiave dell’operatore. Il backup privato `project-order-20261208T021406-cqi6end4` conserva i file per il ripristino. [Verifiche e identità del runtime](release/evidence/omnirein-project-order-2026-12-08/validation.json) · [VSIX](artifacts/omnirein-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente dell’8 dicembre 2026 alle 01:52 Europe/Rome.**
 
 Nella chat, l’icona dell’occhio permette all’autore di condividere titolo e messaggi con i membri del progetto e di renderli nuovamente privati. Il composer mostra la percentuale stimata di contesto e apre il comando per compattare la cronologia. Nella risposta trovi la sintesi del provider quando disponibile e puoi espandere i comandi e i diff registrati. Il selettore separa i provider, compreso GemRouter. Indietro riapre la schermata precedente. Dalla Home, le impostazioni del progetto si abilitano dopo averlo scelto.
 

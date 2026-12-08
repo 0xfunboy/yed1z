@@ -17,86 +17,87 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T00:52:39.159358+00:00",
-  "revision": "aed5af64795217b8be7af996a3c6717d30e1fe1b",
-  "qualificationRevision": "aed5af64795217b8be7af996a3c6717d30e1fe1b",
-  "sourceRevision": "fff46866bf963fcfd1d07a4855c892982a3f64b9",
-  "sourceTree": "5d94479f4a0c0f18adee232bc4bb4f11a999ec3c",
+  "generatedAt": "2026-12-08T01:14:18.905291+00:00",
+  "revision": "054bbf8751b44af3a76ba2e47a61ec8644fafece",
+  "qualificationRevision": "054bbf8751b44af3a76ba2e47a61ec8644fafece",
+  "sourceRevision": "03e978a26110396358d0487738ffc4f1710f2e42",
+  "sourceTree": "2a696ef80eff166e8d302402db9b35e94af62e6a",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+  "runtimeArtifactDigest": "ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/omnirein-1.0.0-rc.6.vsix",
-  "vsixSha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a",
-  "vsixBytes": 2147856,
+  "vsixSha256": "1a672e67e6606e4fbaaf72698a08e9d986cc3ab0dbb03959aaf3a0f969a35a6e",
+  "vsixBytes": 2149622,
   "validation": {
     "tests": {
-      "tests": 837,
-      "pass": 837,
+      "tests": 840,
+      "pass": 840,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
     },
     "chromium": 54,
-    "interactionChecks": 66,
+    "interactionChecks": 102,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/omnirein-chat-workbench-2026-12-08/validation.json"
+    "detail": "release/evidence/omnirein-project-order-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-conversation-branch/runtime/fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
-    "previousDigest": "fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-room-ui/runtime/6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
-    "artifactDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
-    "previousVsixSha256": "cc11c75861575f1084f17e6e171218dbc4ad98ec19865f00633f81176b4d2daf",
-    "oldDropSha256": "7fdb4085c21d9fdc709530774ade52a99a7ca53697790bd4ffcc2ffadbaf71b2",
-    "newDropSha256": "b5b73641a73d8f589cbaa88821f9eb3d96d9f8e1e443a9603be7627f61a38780",
-    "vsixSha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a",
-    "deployedAt": "2026-12-08T01:52:39.159358+01:00",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-room-ui/runtime/6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "previousDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-project-order/runtime/ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "artifactDigest": "ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "previousVsixSha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a",
+    "oldDropSha256": "b5b73641a73d8f589cbaa88821f9eb3d96d9f8e1e443a9603be7627f61a38780",
+    "newDropSha256": "1c450145df0b3272f1b0f9a0fe1aa87ee2544c35fddbb0a8e00afa4350cf862d",
+    "vsixSha256": "1a672e67e6606e4fbaaf72698a08e9d986cc3ab0dbb03959aaf3a0f969a35a6e",
+    "deployedAt": "2026-12-08T02:14:18.905291+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
+    "configUnchanged": true,
     "qwenAndBridgeProcessesPreserved": true,
     "backupDbQuickCheck": true,
     "publicQwenCatalogue": true,
     "ingressesAndStylesheetVerified": true,
     "publicAndLoopbackHtmlCssJsByteVerified": true,
     "masterKeyUnchanged": true,
-    "rollbackExecuted": false,
-    "configUnchangedExceptFourRemoteRunnerReferences": true
+    "rollbackExecuted": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "aed5af64795217b8be7af996a3c6717d30e1fe1b",
+    "head": "054bbf8751b44af3a76ba2e47a61ec8644fafece",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/omnirein-chat-workbench-2026-12-08/validation.json"
+    "release/evidence/omnirein-project-order-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/omnirein-chat-workbench-2026-12-08",
+  "evidenceDirectory": "release/evidence/omnirein-project-order-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/omnirein-chat-workbench-2026-12-08/validation.json",
+  "verification": "release/evidence/omnirein-project-order-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
     "historical": true,
-    "revision": "523466ac90f9b91325f39b75bc97978274a90386",
-    "runtimeArtifactDigest": "fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
-    "evidenceDirectory": "release/evidence/omnirein-conversation-branch-2026-12-08",
-    "vsixSha256": "cc11c75861575f1084f17e6e171218dbc4ad98ec19865f00633f81176b4d2daf"
+    "revision": "aed5af64795217b8be7af996a3c6717d30e1fe1b",
+    "runtimeArtifactDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "evidenceDirectory": "release/evidence/omnirein-chat-workbench-2026-12-08",
+    "vsixSha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a"
   },
   "ci": {
     "conclusion": "success",
-    "headSha": "aed5af64795217b8be7af996a3c6717d30e1fe1b",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47957442446"
+    "headSha": "054bbf8751b44af3a76ba2e47a61ec8644fafece",
+    "databaseId": 47960679075,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47960679075"
   },
   "limits": [
-    "Interactive Web and VS Code scenarios used a synthetic project and provider events.",
+    "Project deletion used synthetic data on an isolated coordinator. Public browser observations were read-only.",
     "Public Qwen JSON/SSE used the operator credential. Cooper’s existing bindings were checked separately.",
-    "Remote receipts were generated on physical hosts in isolated canary workspaces. Production journal checks used read-only access."
+    "Visual testing covers the recorded sizes, themes and clients."
   ],
   "priorArchive": {
     "historical": true,
