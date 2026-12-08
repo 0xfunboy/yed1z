@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T16:50:34.500115+01:00",
-  "revision": "bf7ef813961501a1973eec4dfe96025a932fb63f",
-  "qualificationRevision": "bf7ef813961501a1973eec4dfe96025a932fb63f",
-  "sourceRevision": "235fa2245941304437de0b7565e2470d892bfd43",
-  "sourceTree": "bf76dbad06f3271e2c1f1a3792a82857bd6b4e5f",
+  "generatedAt": "2026-12-08T17:09:18.846701+01:00",
+  "revision": "d4a1d1d491e5530a598e69e2774a4470f63aabb3",
+  "qualificationRevision": "d4a1d1d491e5530a598e69e2774a4470f63aabb3",
+  "sourceRevision": "9054154b9d9912c7536c1cbc42c32ccd73a32a7b",
+  "sourceTree": "a4dba826eed3fa0a07cdb5a58b6189a1cda290f2",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
+  "runtimeArtifactDigest": "2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "c30f004e58986f7c34e579327fd4215ede2608d1069d2033db813410e2ea79ab",
-  "vsixBytes": 2150805,
+  "vsixSha256": "f8dc26194ef556315e2dbaf213b423262ad3a6f38340a255e22c07e7eeac4952",
+  "vsixBytes": 2152931,
   "validation": {
     "tests": {
-      "tests": 889,
-      "pass": 889,
+      "tests": 895,
+      "pass": 895,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
@@ -41,20 +41,20 @@
     "chromium": 58,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-connections-effort-2026-12-08/validation.json"
+    "detail": "release/evidence/yed1z-provider-controls-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-picker-switch/runtime/0da9149cf4a7d747e03c31b2c6ae81efd932d9ed540a8a0d4060760373f07047",
-    "previousDigest": "0da9149cf4a7d747e03c31b2c6ae81efd932d9ed540a8a0d4060760373f07047",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-connections-effort/runtime/48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
-    "artifactDigest": "48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
-    "previousVsixSha256": "93452795888acc9021c3725b528803b2cc1fb45c0fddca00a32660d45abcce8a",
-    "oldDropSha256": "6bf8227a798122fd1353d972845d723e434f01919a644681595fa2d910f45fb5",
-    "newDropSha256": "f2cb5e2b4919204692ed1ec957dd6ae6723488515023d7d861f93cac40bada3a",
-    "vsixSha256": "c30f004e58986f7c34e579327fd4215ede2608d1069d2033db813410e2ea79ab",
-    "oldConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
-    "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
-    "deployedAt": "2026-12-08T16:50:34.500115+01:00",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-provider-controls/runtime/0197c6a02a45a77b2c2bf1ae5e593bdbf1b9db2f5c69a4b08e658355ac0f1e87",
+    "previousDigest": "0197c6a02a45a77b2c2bf1ae5e593bdbf1b9db2f5c69a4b08e658355ac0f1e87",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-provider-repair/runtime/2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
+    "artifactDigest": "2a935a508eefe3b417b1960a63044b52b23ece1331b3dc6e2d102b4be0bebe66",
+    "previousVsixSha256": "d30aa9ebc1e5df3802ffa73db5521edfbee93106b054c15027522e9ee7c7f8cd",
+    "oldDropSha256": "4ea877cb290a24b97cf4ce901245840a40f0ee6f02d7ddac9961adb731ebb585",
+    "newDropSha256": "35cf3293a4110ae5a3bcbac58eeafe6cda2d370e0d974e9ffde3810bd4824405",
+    "vsixSha256": "f8dc26194ef556315e2dbaf213b423262ad3a6f38340a255e22c07e7eeac4952",
+    "oldConfigSha256": "00a5629a8b7cf04ecc442a4ead8ed794d02e83941af0f9a7c0cba2a8e25ab60c",
+    "newConfigSha256": "00a5629a8b7cf04ecc442a4ead8ed794d02e83941af0f9a7c0cba2a8e25ab60c",
+    "deployedAt": "2026-12-08T17:09:18.846701+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "inferencePolicyVerified": true,
@@ -67,6 +67,7 @@
     "qwenAndBridgeProcessesPreserved": true,
     "backupDbQuickCheck": true,
     "publicQwenCatalogue": true,
+    "codexExtraCreditsEnabledProfiles": 1,
     "ingressesAndStylesheetVerified": true,
     "publicAndLoopbackHtmlCssJsByteVerified": true,
     "masterKeyUnchanged": true,
@@ -74,36 +75,38 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "bf7ef813961501a1973eec4dfe96025a932fb63f",
+    "head": "d4a1d1d491e5530a598e69e2774a4470f63aabb3",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-connections-effort-2026-12-08/validation.json"
+    "release/evidence/yed1z-provider-controls-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-connections-effort-2026-12-08",
+  "evidenceDirectory": "release/evidence/yed1z-provider-controls-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-connections-effort-2026-12-08/validation.json",
+  "verification": "release/evidence/yed1z-provider-controls-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "ed690376707f1e4fb8bd92c61d926f5e78b8a805",
-    "runtimeArtifactDigest": "0da9149cf4a7d747e03c31b2c6ae81efd932d9ed540a8a0d4060760373f07047",
-    "evidenceDirectory": "release/evidence/yed1z-picker-switch-2026-12-08",
-    "vsixSha256": "93452795888acc9021c3725b528803b2cc1fb45c0fddca00a32660d45abcce8a"
+    "revision": "bf7ef813961501a1973eec4dfe96025a932fb63f",
+    "runtimeArtifactDigest": "48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
+    "evidenceDirectory": "release/evidence/yed1z-connections-effort-2026-12-08",
+    "vsixSha256": "c30f004e58986f7c34e579327fd4215ede2608d1069d2033db813410e2ea79ab"
   },
   "ci": {
     "conclusion": "success",
-    "databaseId": 48098389492,
-    "headSha": "bf7ef813961501a1973eec4dfe96025a932fb63f",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48098389492"
+    "databaseId": 48102196625,
+    "headSha": "d4a1d1d491e5530a598e69e2774a4470f63aabb3",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48102196625"
   },
   "limits": [
-    "The official Codex catalogue was refreshed through the linked CLI. Codex and Antigravity generations were not requested in production for this release.",
-    "The selector exposes exact model-specific effort choices. The installed Qwen4 35B service starts with reasoning disabled.",
-    "Public Qwen JSON and SSE checks used an operator key. Cooper’s three existing credential bindings and both engine and bridge processes were preserved."
+    "Codex extra credits are permitted for the single verified, authorized personal profile. Automatic purchases remain controlled by its OpenAI account settings.",
+    "Claude Pro uses the original personal CLI session and Anthropic Remote Control. The coordinator does not route requests using the subscription.",
+    "Production provider actions were verified up to confirmation and cancelled. Positive archive, history, reseed, lease and authorization tests used fixtures.",
+    "The public Qwen JSON and SSE checks used an operator key. Cooper’s three existing credential bindings and both engine and bridge processes were preserved.",
+    "The connected Antigravity account still receives a verification requirement from the official client. The coordinator records chat failure and shows the official verification step."
   ],
   "priorArchive": {
     "historical": true,

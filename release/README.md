@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Controlli dei provider](evidence/yed1z-provider-controls-2026-12-08/validation.json) | Codex, diagnosi Antigravity, avvio di Claude Code, rimozione provider e continuità Qwen. |
 | [Connessioni, ragionamento e Squadra](evidence/yed1z-connections-effort-2026-12-08/validation.json) | Schede native, livelli per modello, pannelli stretti, Qwen pubblico e VS Code. |
 | [Selettore e cambio modello in chat](evidence/yed1z-picker-switch-2026-12-08/validation.json) | Filtri a tutta larghezza, contesto nel cambio modello, sito pubblico, VS Code e prova Qwen pubblica. |
 | [Abbonamenti personali Codex e Claude](evidence/yed1z-native-subscriptions-2026-12-08/validation.json) | Chat Codex con verifica di quota, Claude Pro da terminale, comando Controllo remoto in VS Code e prova Qwen pubblica. |
