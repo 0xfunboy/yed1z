@@ -1,0 +1,832 @@
+{
+  "product": "OMNIREIN",
+  "version": "1.0.0-rc.6",
+  "revision": "523466ac90f9b91325f39b75bc97978274a90386",
+  "sourceRevision": "5502b98e4bc7df2e1a31d0d9794a8609decfbe5b",
+  "sourceTree": "36e3242af0c525969631bc594a567104e3c2dd28",
+  "artifactDigest": "fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
+  "changedRuntimeFiles": [
+    "server.mjs",
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "package": {
+    "path": "artifacts/omnirein-1.0.0-rc.6.vsix",
+    "sha256": "cc11c75861575f1084f17e6e171218dbc4ad98ec19865f00633f81176b4d2daf",
+    "bytes": 2140228
+  },
+  "previousQualification": {
+    "historical": true,
+    "revision": "657d6a010b18574b7bd736a879c5833cbdbcff46",
+    "runtimeArtifactDigest": "27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+    "vsixSha256": "c65f83c56446dcc4706c5f98a7ab5ff532e1d07f790c73a627b0f07f62960e40",
+    "evidenceDirectory": "release/evidence/omnirein-execution-context-2026-12-08"
+  },
+  "testSuite": {
+    "tests": 827,
+    "pass": 827,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smokePassed": true,
+  "browser": {
+    "version": "158.0.8127.0",
+    "checks": 54,
+    "passed": true,
+    "modelCalls": 0,
+    "assets": {
+      "app.js": "5dd2133ac1baf11484dcdb6e6e05c7c0e4704eac804f38b8a3b17c7c72270649",
+      "style.css": "d6a03da72bc92cb9f0c2bbc66006fefeed91baa38940f61e158bf8ff4909f01a",
+      "index.html": "7242dd00081681b5784b410c59b5a6cc5136cc3ce516fb979732c908d05a5c6e"
+    }
+  },
+  "interactionQA": {
+    "artifactDigest": "fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
+    "vsixSha256": "cc11c75861575f1084f17e6e171218dbc4ad98ec19865f00633f81176b4d2daf",
+    "editorVersion": "1.146.0",
+    "chromiumVersion": "158.0.8127.0",
+    "ok": true,
+    "webErrors": [],
+    "editorErrors": [],
+    "conditions": [
+      "Coordinator, project, conversation, messages and user are synthetic. No external provider or inference used.",
+      "The Microsoft VS Code server workbench runs in Chromium with the installed VSIX and its extension host."
+    ],
+    "baseline": {
+      "artifactDigest": "27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+      "widths": [
+        1440,
+        390,
+        297
+      ],
+      "languages": [
+        "it",
+        "en"
+      ],
+      "sourceTitleInDialog": false,
+      "navigationBorderPixels": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "surfaces": [
+      {
+        "label": "desktop",
+        "language": "it",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "nav": {
+          "box": {
+            "x": 312,
+            "y": 135,
+            "w": 860,
+            "h": 38
+          },
+          "context": {
+            "x": 312,
+            "y": 89,
+            "w": 860,
+            "h": 40
+          },
+          "border": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollDelta": 0,
+          "pageOverflow": 0,
+          "buttons": [
+            {
+              "x": 317,
+              "y": 139,
+              "w": 60.03125,
+              "h": 30,
+              "label": "Percorso"
+            },
+            {
+              "x": 381.03125,
+              "y": 139,
+              "w": 114.75,
+              "h": 30,
+              "label": "Aggiungi developer"
+            },
+            {
+              "x": 499.78125,
+              "y": 139,
+              "w": 50.015625,
+              "h": 30,
+              "label": "Cluster"
+            },
+            {
+              "x": 1098.3125,
+              "y": 139,
+              "w": 68.6875,
+              "h": 30,
+              "label": "Crea ramo"
+            }
+          ]
+        },
+        "defaultAnchor": "m4",
+        "beforeTitle": true,
+        "preview": "Il ramo include i messaggi da 1 a 2.\nPossiamo organizzare il catalogo per argomento.",
+        "cancellationPreservedParentAndCount": true,
+        "originGeometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 55
+        },
+        "origin": "Origine del ramo · Revisione del catalogo\n· messaggio 2",
+        "copied": 2,
+        "branchName": "Alternative desktop it",
+        "scrolledPixels": 1459,
+        "returnedToExactMessage": true
+      },
+      {
+        "label": "desktop",
+        "language": "en",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "nav": {
+          "box": {
+            "x": 312,
+            "y": 135,
+            "w": 860,
+            "h": 38
+          },
+          "context": {
+            "x": 312,
+            "y": 89,
+            "w": 860,
+            "h": 40
+          },
+          "border": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollDelta": 0,
+          "pageOverflow": 0,
+          "buttons": [
+            {
+              "x": 317,
+              "y": 139,
+              "w": 54.703125,
+              "h": 30,
+              "label": "Journey"
+            },
+            {
+              "x": 375.703125,
+              "y": 139,
+              "w": 89.390625,
+              "h": 30,
+              "label": "Add developer"
+            },
+            {
+              "x": 469.09375,
+              "y": 139,
+              "w": 50.015625,
+              "h": 30,
+              "label": "Cluster"
+            },
+            {
+              "x": 1078.953125,
+              "y": 139,
+              "w": 88.046875,
+              "h": 30,
+              "label": "Create branch"
+            }
+          ]
+        },
+        "defaultAnchor": "m4",
+        "beforeTitle": true,
+        "preview": "The branch includes messages 1 through 2.\nPossiamo organizzare il catalogo per argomento.",
+        "cancellationPreservedParentAndCount": true,
+        "originGeometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 50
+        },
+        "origin": "Branch origin · Revisione del catalogo\n· message 2",
+        "copied": 2,
+        "branchName": "Alternative desktop en",
+        "scrolledPixels": 1459,
+        "returnedToExactMessage": true
+      },
+      {
+        "label": "mobile",
+        "language": "it",
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "nav": {
+          "box": {
+            "x": 14,
+            "y": 171,
+            "w": 362,
+            "h": 38
+          },
+          "context": {
+            "x": 14,
+            "y": 125,
+            "w": 362,
+            "h": 40
+          },
+          "border": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollDelta": 0,
+          "pageOverflow": 0,
+          "buttons": [
+            {
+              "x": 19,
+              "y": 175,
+              "w": 60.03125,
+              "h": 30,
+              "label": "Percorso"
+            },
+            {
+              "x": 83.03125,
+              "y": 175,
+              "w": 114.75,
+              "h": 30,
+              "label": "Aggiungi developer"
+            },
+            {
+              "x": 201.78125,
+              "y": 175,
+              "w": 50.015625,
+              "h": 30,
+              "label": "Cluster"
+            },
+            {
+              "x": 302.3125,
+              "y": 175,
+              "w": 68.6875,
+              "h": 30,
+              "label": "Crea ramo"
+            }
+          ]
+        },
+        "defaultAnchor": "m4",
+        "beforeTitle": true,
+        "preview": "Il ramo include i messaggi da 1 a 2.\nPossiamo organizzare il catalogo per argomento.",
+        "cancellationPreservedParentAndCount": true,
+        "originGeometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 55
+        },
+        "origin": "Origine del ramo · Revisione del catalogo\n· messaggio 2",
+        "copied": 2,
+        "branchName": "Alternative mobile it",
+        "scrolledPixels": 1455,
+        "returnedToExactMessage": true
+      },
+      {
+        "label": "mobile",
+        "language": "en",
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "nav": {
+          "box": {
+            "x": 14,
+            "y": 171,
+            "w": 362,
+            "h": 38
+          },
+          "context": {
+            "x": 14,
+            "y": 125,
+            "w": 362,
+            "h": 40
+          },
+          "border": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollDelta": 0,
+          "pageOverflow": 0,
+          "buttons": [
+            {
+              "x": 19,
+              "y": 175,
+              "w": 54.703125,
+              "h": 30,
+              "label": "Journey"
+            },
+            {
+              "x": 77.703125,
+              "y": 175,
+              "w": 89.390625,
+              "h": 30,
+              "label": "Add developer"
+            },
+            {
+              "x": 171.09375,
+              "y": 175,
+              "w": 50.015625,
+              "h": 30,
+              "label": "Cluster"
+            },
+            {
+              "x": 282.953125,
+              "y": 175,
+              "w": 88.046875,
+              "h": 30,
+              "label": "Create branch"
+            }
+          ]
+        },
+        "defaultAnchor": "m4",
+        "beforeTitle": true,
+        "preview": "The branch includes messages 1 through 2.\nPossiamo organizzare il catalogo per argomento.",
+        "cancellationPreservedParentAndCount": true,
+        "originGeometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 50
+        },
+        "origin": "Branch origin · Revisione del catalogo\n· message 2",
+        "copied": 2,
+        "branchName": "Alternative mobile en",
+        "scrolledPixels": 1455,
+        "returnedToExactMessage": true
+      },
+      {
+        "label": "web-panel",
+        "language": "it",
+        "viewport": {
+          "w": 297,
+          "h": 768
+        },
+        "nav": {
+          "box": {
+            "x": 14,
+            "y": 171,
+            "w": 269,
+            "h": 45.6875
+          },
+          "context": {
+            "x": 14,
+            "y": 125,
+            "w": 269,
+            "h": 40
+          },
+          "border": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollDelta": 0,
+          "pageOverflow": 0,
+          "buttons": [
+            {
+              "x": 19,
+              "y": 178.84375,
+              "w": 52.125,
+              "h": 30,
+              "label": "Percorso"
+            },
+            {
+              "x": 75.125,
+              "y": 175,
+              "w": 90.625,
+              "h": 37.6875,
+              "label": "Aggiungi developer"
+            },
+            {
+              "x": 169.75,
+              "y": 178.84375,
+              "w": 52.125,
+              "h": 30,
+              "label": "Cluster"
+            },
+            {
+              "x": 225.875,
+              "y": 175,
+              "w": 52.125,
+              "h": 37.6875,
+              "label": "Crea ramo"
+            }
+          ]
+        },
+        "defaultAnchor": "m4",
+        "beforeTitle": true,
+        "preview": "Il ramo include i messaggi da 1 a 2.\nPossiamo organizzare il catalogo per argomento.",
+        "cancellationPreservedParentAndCount": true,
+        "originGeometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 55
+        },
+        "origin": "Origine del ramo · Revisione del catalogo\n· messaggio 2",
+        "copied": 2,
+        "branchName": "Alternative web-panel it",
+        "scrolledPixels": 1598,
+        "returnedToExactMessage": true
+      },
+      {
+        "label": "web-panel",
+        "language": "en",
+        "viewport": {
+          "w": 297,
+          "h": 768
+        },
+        "nav": {
+          "box": {
+            "x": 14,
+            "y": 171,
+            "w": 269,
+            "h": 45.6875
+          },
+          "context": {
+            "x": 14,
+            "y": 125,
+            "w": 269,
+            "h": 40
+          },
+          "border": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollDelta": 0,
+          "pageOverflow": 0,
+          "buttons": [
+            {
+              "x": 19,
+              "y": 178.84375,
+              "w": 52.125,
+              "h": 30,
+              "label": "Journey"
+            },
+            {
+              "x": 75.125,
+              "y": 178.84375,
+              "w": 90.625,
+              "h": 30,
+              "label": "Add developer"
+            },
+            {
+              "x": 169.75,
+              "y": 178.84375,
+              "w": 52.125,
+              "h": 30,
+              "label": "Cluster"
+            },
+            {
+              "x": 225.875,
+              "y": 175,
+              "w": 52.125,
+              "h": 37.6875,
+              "label": "Create branch"
+            }
+          ]
+        },
+        "defaultAnchor": "m4",
+        "beforeTitle": true,
+        "preview": "The branch includes messages 1 through 2.\nPossiamo organizzare il catalogo per argomento.",
+        "cancellationPreservedParentAndCount": true,
+        "originGeometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 50
+        },
+        "origin": "Branch origin · Revisione del catalogo\n· message 2",
+        "copied": 2,
+        "branchName": "Alternative web-panel en",
+        "scrolledPixels": 1598,
+        "returnedToExactMessage": true
+      },
+      {
+        "label": "vscode",
+        "language": "it",
+        "viewport": {
+          "w": 297,
+          "h": 794
+        },
+        "nav": {
+          "box": {
+            "x": 14,
+            "y": 171,
+            "w": 269,
+            "h": 45.6875
+          },
+          "context": {
+            "x": 14,
+            "y": 125,
+            "w": 269,
+            "h": 40
+          },
+          "border": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollDelta": 0,
+          "pageOverflow": 0,
+          "buttons": [
+            {
+              "x": 19,
+              "y": 178.84375,
+              "w": 52.125,
+              "h": 30,
+              "label": "Percorso"
+            },
+            {
+              "x": 75.125,
+              "y": 175,
+              "w": 90.625,
+              "h": 37.6875,
+              "label": "Aggiungi developer"
+            },
+            {
+              "x": 169.75,
+              "y": 178.84375,
+              "w": 52.125,
+              "h": 30,
+              "label": "Cluster"
+            },
+            {
+              "x": 225.875,
+              "y": 175,
+              "w": 52.125,
+              "h": 37.6875,
+              "label": "Crea ramo"
+            }
+          ]
+        },
+        "defaultAnchor": "m4",
+        "beforeTitle": true,
+        "preview": "Il ramo include i messaggi da 1 a 2.\nPossiamo organizzare il catalogo per argomento.",
+        "cancellationPreservedParentAndCount": true,
+        "originGeometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 55
+        },
+        "origin": "Origine del ramo · Revisione del catalogo\n· messaggio 2",
+        "copied": 2,
+        "branchName": "Alternative vscode it",
+        "scrolledPixels": 1572,
+        "returnedToExactMessage": true
+      },
+      {
+        "label": "vscode",
+        "language": "en",
+        "viewport": {
+          "w": 297,
+          "h": 794
+        },
+        "nav": {
+          "box": {
+            "x": 14,
+            "y": 171,
+            "w": 269,
+            "h": 45.6875
+          },
+          "context": {
+            "x": 14,
+            "y": 125,
+            "w": 269,
+            "h": 40
+          },
+          "border": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "scrollDelta": 0,
+          "pageOverflow": 0,
+          "buttons": [
+            {
+              "x": 19,
+              "y": 178.84375,
+              "w": 52.125,
+              "h": 30,
+              "label": "Journey"
+            },
+            {
+              "x": 75.125,
+              "y": 178.84375,
+              "w": 90.625,
+              "h": 30,
+              "label": "Add developer"
+            },
+            {
+              "x": 169.75,
+              "y": 178.84375,
+              "w": 52.125,
+              "h": 30,
+              "label": "Cluster"
+            },
+            {
+              "x": 225.875,
+              "y": 175,
+              "w": 52.125,
+              "h": 37.6875,
+              "label": "Create branch"
+            }
+          ]
+        },
+        "defaultAnchor": "m4",
+        "beforeTitle": true,
+        "preview": "The branch includes messages 1 through 2.\nPossiamo organizzare il catalogo per argomento.",
+        "cancellationPreservedParentAndCount": true,
+        "originGeometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 50
+        },
+        "origin": "Branch origin · Revisione del catalogo\n· message 2",
+        "copied": 2,
+        "branchName": "Alternative vscode en",
+        "scrolledPixels": 1572,
+        "returnedToExactMessage": true
+      }
+    ],
+    "installedAssetHashes": {
+      "app.js": "5dd2133ac1baf11484dcdb6e6e05c7c0e4704eac804f38b8a3b17c7c72270649",
+      "style.css": "d6a03da72bc92cb9f0c2bbc66006fefeed91baa38940f61e158bf8ff4909f01a",
+      "index.html": "7242dd00081681b5784b410c59b5a6cc5136cc3ce516fb979732c908d05a5c6e",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "screenshots": {
+      "web-panel-origin.png": "9262e418c9200815c8310f0e4ae3ac89fd23609d46f8970fe7652ffc6c5af0b7",
+      "web-panel-preview.png": "b553e0708d1800ba7c8c2a3415ac6fdb09d0efdec5e08860aef67a5575899484",
+      "mobile-origin.png": "2d021b16d34c6a6c6d2f25ca01767ef48a27dd6aa9ad50a1a1af97a7301ef939",
+      "mobile-preview.png": "a7606d2245a1a2bce358f0794bb6984a24d7653c1206fc89f71b842d94517f80",
+      "desktop-origin.png": "4d413dcae760af6e337fb523cc08041f98f04ab7a3b081a0b9f3ea9630bec7f1",
+      "desktop-preview.png": "9139091d0d0aa90da90b4a4f8bb8b9760daae958a9bfc014e5b9a0979f6902f3",
+      "vscode-origin.png": "5664b1c855b677f6913704c87c3dd0ad52ed203a0ce549cee1a32fdbc4ab576f",
+      "vscode-workbench.png": "2b6fc4a00f0dea4623d86ebaeb897b667e45ccc1f8892857e66a0545a5a3f977",
+      "vscode-preview.png": "e92799fc252f50918631f697046600460a94f84c6b687dc8895e298baeb9e94d",
+      "vscode-long-parent.png": "41fe229d9a757e4f5a4a2a6a7d86673c69c1dad9e4c1234990379a097274ead5"
+    },
+    "longParentTitle": [
+      {
+        "language": "it",
+        "viewport": {
+          "w": 297,
+          "h": 794
+        },
+        "geometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 232,
+          "anchor": {
+            "w": 75.375,
+            "x": 196.625,
+            "right": 272
+          }
+        },
+        "returnedToAnchor": true
+      },
+      {
+        "language": "en",
+        "viewport": {
+          "w": 297,
+          "h": 794
+        },
+        "geometry": {
+          "boxHeight": 31,
+          "buttonHeight": 30,
+          "overflow": 0,
+          "bodyScroll": 0,
+          "fullLabelLength": 227,
+          "anchor": {
+            "w": 66.03125,
+            "x": 205.96875,
+            "right": 272
+          }
+        },
+        "returnedToAnchor": true
+      }
+    ]
+  },
+  "publicReadback": {
+    "artifactDigest": "fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
+    "checkedAt": "2026-12-08T01:31:02.559075+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "7242dd00081681b5784b410c59b5a6cc5136cc3ce516fb979732c908d05a5c6e",
+        "/assets/app.js?v=5dd2133ac1baf114": "5dd2133ac1baf11484dcdb6e6e05c7c0e4704eac804f38b8a3b17c7c72270649",
+        "/assets/style.css?v=d6a03da72bc92cb9": "d6a03da72bc92cb9f0c2bbc66006fefeed91baa38940f61e158bf8ff4909f01a",
+        "/cockpit": "65c5eb27788f7d22ddffb9fb08e4de3e2243eca174d0ccfce27d38c35d8a8e82",
+        "/assets/cockpit.js?v=2f914c7a1bf9395c": "2f914c7a1bf9395ce43e109cf12153b89bbacf4f53ad162275becc94f6a0ba56",
+        "/": "7d1e4d2a3aecf77d30c7dfdab070446a50de794934d150b7ea2e863156644e99",
+        "/static/hud.js?v=459cee314460b0ae": "459cee314460b0ae8472b97b9b423cf71b62d74206203f6a5ad55b2c51c547a5",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "7242dd00081681b5784b410c59b5a6cc5136cc3ce516fb979732c908d05a5c6e",
+        "/assets/app.js?v=5dd2133ac1baf114": "5dd2133ac1baf11484dcdb6e6e05c7c0e4704eac804f38b8a3b17c7c72270649",
+        "/assets/style.css?v=d6a03da72bc92cb9": "d6a03da72bc92cb9f0c2bbc66006fefeed91baa38940f61e158bf8ff4909f01a",
+        "/cockpit": "65c5eb27788f7d22ddffb9fb08e4de3e2243eca174d0ccfce27d38c35d8a8e82",
+        "/assets/cockpit.js?v=2f914c7a1bf9395c": "2f914c7a1bf9395ce43e109cf12153b89bbacf4f53ad162275becc94f6a0ba56",
+        "/": "7d1e4d2a3aecf77d30c7dfdab070446a50de794934d150b7ea2e863156644e99",
+        "/static/hud.js?v=459cee314460b0ae": "459cee314460b0ae8472b97b9b423cf71b62d74206203f6a5ad55b2c51c547a5",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "screenshots": {
+    "desktop-preview.png": "9139091d0d0aa90da90b4a4f8bb8b9760daae958a9bfc014e5b9a0979f6902f3",
+    "vscode-origin.png": "5664b1c855b677f6913704c87c3dd0ad52ed203a0ce549cee1a32fdbc4ab576f"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-execution-context/runtime/27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+    "previousDigest": "27d0b208fb7caab757b2fed97bb7c3039eb5f20bb0e06ed04384d8949a429547",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-conversation-branch/runtime/fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
+    "artifactDigest": "fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
+    "previousVsixSha256": "c65f83c56446dcc4706c5f98a7ab5ff532e1d07f790c73a627b0f07f62960e40",
+    "oldDropSha256": "1b20a6af9d751ec34ea79f9c762ef1af3ca0a1a0ab7d22f743348435e97be59f",
+    "newDropSha256": "7fdb4085c21d9fdc709530774ade52a99a7ca53697790bd4ffcc2ffadbaf71b2",
+    "vsixSha256": "cc11c75861575f1084f17e6e171218dbc4ad98ec19865f00633f81176b4d2daf",
+    "deployedAt": "2026-12-08T01:31:02.085906+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "vsixSha256": "cc11c75861575f1084f17e6e171218dbc4ad98ec19865f00633f81176b4d2daf"
+  },
+  "publicQwenWithOwnerCredential": {
+    "model": "qwen38-uncensored-gufo",
+    "catalogue": 200,
+    "checks": [
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 246
+      },
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 202
+      }
+    ]
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 47954296085,
+    "headSha": "523466ac90f9b91325f39b75bc97978274a90386",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47954296085"
+  },
+  "rollbackBackup": "conversation-branch-20261208T013057-z2xjh0_q"
+}

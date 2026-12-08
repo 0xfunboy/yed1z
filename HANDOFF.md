@@ -1,6 +1,12 @@
 # OMNIREIN Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente dell’8 dicembre 2026 alle 01:19 Europe/Rome.**
+**Aggiornamento corrente dell’8 dicembre 2026 alle 01:31 Europe/Rome.**
+
+Il riquadro delle azioni riunisce Percorso, Aggiungi developer, Cluster e Crea ramo. Il dialogo mostra la conversazione di origine, il numero dell’ultimo messaggio da copiare e la sua anteprima. Con **Crea e apri ramo** la nuova conversazione si apre nello stesso progetto. Il collegamento Origine del ramo riporta al messaggio scelto. Il sito pubblico usa il runtime `fced2b75`, revisione `523466a`. Il VSIX corrispondente è installato su 01-EVO-X3. In una finestra di VS Code già aperta esegui **Developer: Reload Window**.
+
+Il backup privato `conversation-branch-20261208T013057-z2xjh0_q` conserva i file per il ripristino. [Verifiche e identità del runtime](release/evidence/omnirein-conversation-branch-2026-12-08/validation.json) · [VSIX](artifacts/omnirein-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente dell’8 dicembre 2026 alle 01:19 Europe/Rome.**
 
 Aprendo una conversazione completata si leggono direttamente i messaggi. Il riquadro di contesto riunisce i dettagli dell’esecuzione, l’esportazione e il contesto dell’attività. Il sito pubblico usa il runtime `27d0b208`, revisione `657d6a0`. Il VSIX corrispondente è installato su 01-EVO-X3. In una finestra di VS Code già aperta esegui **Developer: Reload Window**.
 
