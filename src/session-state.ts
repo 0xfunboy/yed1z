@@ -56,7 +56,10 @@ export class SessionState {
   draft(user: User, projectId: string, conversationId: string): ConversationDraft {
     const key = this.draftId(user, projectId, conversationId);
     const current = this.store.get<ConversationDraft>('ui-draft', key) ?? { projectId, conversationId, text: '', attachmentIds: [], routeId: '', revision: 0 };
-    return { ...current, attachmentIds: current.attachmentIds.filter(id => {
+    const retired = this.catalog?.retiredRoute(current.routeId);
+    const routing = retired ? { strategy: 'auto' as const, intentRouting: true, fallbackRouteIds: [] }
+      : current.routing && { ...current.routing, fallbackRouteIds: current.routing.fallbackRouteIds.filter(id => !this.catalog?.retiredRoute(id)) };
+    return { ...current, ...(retired && { routeId: '' }), routing, attachmentIds: current.attachmentIds.filter(id => {
       const artifact = this.store.get<Artifact>('artifact', id);
       return artifact?.ownerId === user.id && artifact.projectId === projectId;
     }) };

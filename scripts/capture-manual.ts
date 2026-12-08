@@ -27,15 +27,15 @@ try {
   git('add','README.md');git('-c','user.name=Guide fixture','-c','user.email=guide@localhost','commit','-m','Create Atlas');
   git('remote','add','origin','https://github.com/example/atlas.git');
   const hydrogen={model:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen',capabilities:['chat','tools']};
-  const config={...defaultConfig(),port:0,providers:[
-    {id:'atlas-gemrouter',kind:'openai-compatible' as const,label:'GemRouter',enabled:true,resourceGroupIds:[],nodeIds:[],tag:'gemrouter' as const,baseUrl:'http://127.0.0.1:1/v1',models:[hydrogen]},
+  const config={...defaultConfig(),port:0,cliAndLocalOnly:true,isolatedAntigravityText:true,providers:[
+    {id:'atlas-primary',kind:'openai-compatible' as const,label:'Qwen locale',enabled:true,resourceGroupIds:[],nodeIds:[],tag:'local' as const,baseUrl:'http://127.0.0.1:1/v1',models:[{model:'qwen-local',label:'Qwen locale',capabilities:['chat']}]},
     {id:'atlas-acp',kind:'antigravity' as const,label:'Antigravity CLI',enabled:true,resourceGroupIds:[],nodeIds:[],models:[hydrogen]},
     {id:'atlas-strix',kind:'openai-compatible' as const,label:'Dual Strix',enabled:true,resourceGroupIds:[],nodeIds:['atlas-node'],tag:'local' as const,baseUrl:'http://127.0.0.1:1/v1',models:[{model:'qwen38-uncensored-gufo',label:'Qwen · Dual Strix',capabilities:['chat','tools']}]}
   ],nodes:[{id:'atlas-node',label:'Coordinator',kind:'strix' as const,capabilities:['execution']}],links:[],resourceGroups:[],
   targets:[{id:'atlas-target',nodeId:'atlas-node',kind:'local' as const,label:'Coordinator',workspaceRoot,commands:[]}]};
   app = new Application({directory:path.join(directory,'state'),config,staticDir:path.join(buildRoot,'dist/web'),complete:async()=>{throw Error('Unexpected inference');}});
   const { user,token }=app.store.createUser('Operatore Atlas','operator'); app.catalog.seed(user);
-  const models=app.catalog.models(user), primary=models.find(m=>m.providerId==='atlas-gemrouter')!, coder=models.find(m=>m.providerId==='atlas-acp')!, reviewer=models.find(m=>m.providerId==='atlas-strix')!;
+  const models=app.catalog.models(user), primary=models.find(m=>m.providerId==='atlas-primary')!, coder=models.find(m=>m.providerId==='atlas-acp')!, reviewer=models.find(m=>m.providerId==='atlas-strix')!;
   assert(primary && coder && reviewer);
   // Availability in these images is fixture data, never a measurement of an account.
   app.store.put('model',{...coder,enabled:true,discoveryStatus:'present'});
@@ -71,13 +71,13 @@ try {
     await writeFile(path.join(output,'guide-'+id+'.webp'),Buffer.from(image.data,'base64'));
     process.stdout.write(id+' '+clip.width+' × '+clip.height+'\n');
   }
-  async function view(id:string){await page.locator('button.nav-item[data-view="'+id+'"]').click();}
+  async function view(id:string){await page.goto(origin+'/control#project='+project.id+'&conversation='+conversation.id+'&run='+runId+'&view='+id);}
   await view('models');await page.locator('#catalog-search').fill('hydrogen');
   await page.locator('.catalog-toolbar').waitFor();await capture('models','#page-view',600);
   await view('connections');await page.getByRole('button',{name:'Collega un account',exact:true}).click();
-  await page.locator('[data-preset="gemrouter"]').click();await capture('connections','dialog[open]',595);
+  await page.locator('[data-preset="claude-cli"]').click();await capture('connections','dialog[open]',595);
   await page.keyboard.press('Escape');await view('workspace');
-  await page.getByRole('heading',{name:'Account Git personali'}).waitFor();
+  await page.getByText('Account per la sincronizzazione',{exact:true}).click();
   await page.getByText('Aggiungi un account Git',{exact:true}).click();
   await capture('workspace','.workspace-git',690);
   await view('agents');await page.locator('.agent-roster').waitFor();

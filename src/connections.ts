@@ -7,6 +7,7 @@ import { Catalog } from './catalog.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import { discoverModels } from './adapters/index.ts';
 import { nativeAccountBusy } from './adapters/native.ts';
+import { isClaudeConsoleKey } from './adapters/claude-cli.ts';
 import { antigravityLoginCommand } from './adapters/antigravity-profile.ts';
 import { effectiveAccessPolicy, isAccessQuarantined } from './provider-access.ts';
 import { AppError, assert, endpoint, hash, id, now, object, safeError, str, textList } from './util.ts';
@@ -14,6 +15,7 @@ import { AppError, assert, endpoint, hash, id, now, object, safeError, str, text
 const PRESETS: ConnectionPreset[] = [
   { id: 'codex', label: 'Codex', kind: 'codex', authentication: 'device-login', docsUrl: 'https://developers.openai.com/codex/cli', description: 'Accesso ufficiale con un profilo privato per account.' },
   { id: 'antigravity', label: 'Antigravity', kind: 'antigravity', authentication: 'runtime-login', docsUrl: 'https://antigravity.google/docs/ide/extensions/acp', description: 'Login ufficiale Google in un profilo CLI dedicato, con modelli rilevati via ACP.' },
+  { id: 'claude-cli', label: 'Claude Code', kind: 'claude-cli', authentication: 'api-key', docsUrl: 'https://code.claude.com/docs/en/authentication', description: 'CLI ufficiale con una chiave personale Claude Console.' },
   { id: 'openai', label: 'OpenAI API', kind: 'openai-responses', authentication: 'api-key', defaultUrl: 'https://api.openai.com/v1', description: 'Chiave API e discovery dei modelli.' },
   { id: 'gemini', label: 'Gemini API', kind: 'gemini', authentication: 'api-key', defaultUrl: 'https://generativelanguage.googleapis.com/v1beta', description: 'Chiave API Google e catalogo Gemini.' },
   { id: 'anthropic', label: 'Claude API', kind: 'anthropic', authentication: 'api-key', defaultUrl: 'https://api.anthropic.com/v1', description: 'Chiave Claude Console e catalogo Anthropic.' },
@@ -24,6 +26,8 @@ const PRESETS: ConnectionPreset[] = [
 ];
 const SCOPE = 'Solo Ollama e LM Studio su loopback del coordinator, più gli endpoint già configurati e visibili. Nessuna scansione della rete.';
 const NATIVE = new Set(['codex', 'antigravity']);
+const LOCAL_PRESETS = new Set(['ollama', 'lmstudio', 'custom']);
+const TEAM_PRESETS = new Set([...NATIVE, 'claude-cli', ...LOCAL_PRESETS]);
 const allowedFields = new Set(['preset', 'providerId', 'accountId', 'createAccount', 'label', 'accountLabel', 'baseUrl', 'secret', 'shared', 'quotaDomain', 'requestId', 'nodeIds', 'resourceGroupIds', 'modelIds']);
 interface Enrollment { id: string; ownerId: string; providerId: string; accountId: string; createdAt: string; }
 interface NativeLogin {
@@ -54,7 +58,7 @@ function baseUrl(value: string, preset: ConnectionPreset): string {
   return parsed;
 }
 async function executableAvailable(provider: Provider): Promise<boolean> {
-  const command = provider.command ?? (provider.kind === 'antigravity' ? 'agy' : 'codex');
+  const command = provider.command ?? (provider.kind === 'antigravity' ? 'agy' : provider.kind === 'claude-cli' ? 'claude' : 'codex');
   const candidates = path.isAbsolute(command) || command.includes(path.sep) ? [path.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map(folder => path.join(folder, command));
   for (const candidate of candidates) try { await access(candidate, constants.X_OK); return true; } catch { /* Try the next configured PATH entry. */ }
   return false;
@@ -68,12 +72,13 @@ export class Connections {
   constructor(catalog: Catalog) { this.catalog = catalog; }
   private visible(user: User): Provider[] {
     const accountProviders = new Set(this.catalog.accounts(user).map(account => account.providerId));
-    return this.catalog.store.all<Provider>('provider').filter(provider => provider.ownerId === user.id || accountProviders.has(provider.id) || this.catalog.config.providers.some(p => p.id === provider.id));
+    return this.catalog.store.all<Provider>('provider').filter(provider => this.catalog.sourceAllowed(provider) &&
+      (provider.ownerId === user.id || accountProviders.has(provider.id) || this.catalog.config.providers.some(p => p.id === provider.id)));
   }
   options(user: User): ConnectionOptions {
     assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può collegare account.');
     const accounts = this.catalog.accounts(user), models = this.catalog.models(user);
-    return { presets: operator(user) ? structuredClone(PRESETS) : [], configured: this.visible(user).filter(p => operator(user) || !NATIVE.has(p.kind)).map(provider => ({ provider: publicProvider(provider), accounts: accounts.filter(a => a.providerId === provider.id), modelCount: models.filter(m => m.providerId === provider.id).length })), detectionScope: SCOPE };
+    return { presets: operator(user) ? structuredClone(PRESETS.filter(p => !this.catalog.config.cliAndLocalOnly || TEAM_PRESETS.has(p.id))) : [], configured: this.visible(user).filter(p => operator(user) || !NATIVE.has(p.kind)).map(provider => ({ provider: publicProvider(provider), accounts: accounts.filter(a => a.providerId === provider.id), modelCount: models.filter(m => m.providerId === provider.id).length })), detectionScope: SCOPE };
   }
   private managedAccount(user: User, id: string) {
     assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Serve il permesso di modifica.');
@@ -102,6 +107,7 @@ export class Connections {
     // Saving a credential is distinct from renaming or reading a catalogue.
     const secret = optional(input.secret,'Chiave API',65536);
     if (secret) {
+      assert(provider.kind !== 'claude-cli' || isClaudeConsoleKey(secret), 400, 'CLAUDE_AUTH', 'Inserisci una chiave Claude Console. I token di abbonamento non sono accettati.');
       assert(!NATIVE.has(provider.kind), 400, 'NATIVE_AUTH', 'Usa l’accesso ufficiale del provider.');
       assert(!this.catalog.config.providers.find(item=>item.id===provider.id)?.secretEnv || !account.configuredDefault,
         409, 'CONFIGURED_PROVIDER', 'La chiave di questo account è impostata sul coordinator.');
@@ -260,13 +266,16 @@ export class Connections {
     const selected = presetId(body.preset) ?? (provider ? presetFor(provider) : undefined);
     assert(selected, 400, 'PRESET', 'Scegli il tipo di connessione.');
     const preset = PRESETS.find(p => p.id === selected)!;
+    assert(!this.catalog.config.cliAndLocalOnly || TEAM_PRESETS.has(selected), 409, 'INFERENCE_SOURCE', 'Questa installazione usa le CLI ufficiali e i server di inferenza locali.');
     if (provider) assert(provider.kind === preset.kind, 400, 'PRESET', 'Tipo di connessione non corrispondente.');
     const native = NATIVE.has(preset.kind);
-    if (native) assert(operator(user), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
+    const claude = preset.kind === 'claude-cli';
+    if (native || claude) assert(operator(user), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
     const secret = optional(body.secret, 'Credenziale', 65536);
+    assert(!claude || isClaudeConsoleKey(secret ?? (account ? store.secret(account.id) : undefined)), 400, 'CLAUDE_AUTH', 'Inserisci una chiave Claude Console personale. I token di abbonamento non sono accettati.');
     assert(!native || !secret, 400, 'NATIVE_AUTH', 'Per questa CLI usa il login ufficiale, senza incollare API key o token.');
     const suppliedUrl = optional(body.baseUrl, 'URL', 4000);
-    const url = native ? undefined : provider && (!suppliedUrl || endpoint(suppliedUrl) === endpoint(provider.baseUrl)) ? endpoint(provider.baseUrl) : baseUrl(suppliedUrl ?? preset.defaultUrl ?? '', preset);
+    const url = native || claude ? undefined : provider && (!suppliedUrl || endpoint(suppliedUrl) === endpoint(provider.baseUrl)) ? endpoint(provider.baseUrl) : baseUrl(suppliedUrl ?? preset.defaultUrl ?? '', preset);
     if (provider && url) assert(endpoint(provider.baseUrl) === url, 409, 'ENDPOINT_CHANGED', 'L’endpoint è cambiato: avvia una nuova connessione per non modificare gli account già collegati.');
     if (!provider) {
       const candidates = this.visible(user).filter(p => p.kind === preset.kind && (native || p.baseUrl === url) && (native || p.ownerId === user.id || this.catalog.config.providers.some(seed => seed.id === p.id)));
@@ -312,15 +321,16 @@ export class Connections {
     if (!provider) {
       assert(operator(user), 403, 'FORBIDDEN', 'Un operatore deve prima configurare questo endpoint.');
       assert(store.all<Provider>('provider').filter(p => p.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite connessioni raggiunto.');
-      provider = { id: id('prv'), ownerId: user.id, label, kind: preset.kind, baseUrl: url, ...(native ? { command: preset.kind === 'codex' ? 'codex' : 'agy' } : {}), nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === 'gemrouter' ? 'gemrouter' : ['ollama', 'lmstudio'].includes(selected) ? 'local' : 'cloud' };
+      provider = { id: id('prv'), ownerId: user.id, label, kind: preset.kind, baseUrl: url, ...(native || claude ? { command: claude ? 'claude' : preset.kind === 'codex' ? 'codex' : 'agy' } : {}), nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === 'gemrouter' ? 'gemrouter' : ['ollama', 'lmstudio'].includes(selected) || this.catalog.config.cliAndLocalOnly && selected === 'custom' ? 'local' : 'cloud' };
     }
+    assert(this.catalog.sourceAllowed(provider), 409, 'INFERENCE_SOURCE', 'Indica un endpoint di inferenza locale raggiungibile dal coordinator.');
     if (!account && !creating) {
       account = ownedAccounts.find(a => a.label === accountLabel && !a.removedAt);
       assert(account || !ownedAccounts.some(a=>a.label===accountLabel && a.removedAt), 409, 'ACCOUNT_REMOVED', 'Aggiungi un nuovo account per collegarti ancora.');
     }
     assert(!account || !this.catalog.catalogBusy(account.id), 409, 'CATALOG_BUSY', 'Aggiornamento del catalogo in corso. Riprova al termine per modificare questo account.');
     const reusedAccount = !!account;
-    const shared = native ? false : body.shared === undefined ? account?.shared ?? false : body.shared === true;
+    const shared = native || claude ? false : body.shared === undefined ? account?.shared ?? false : body.shared === true;
     assert(body.shared === undefined || typeof body.shared === 'boolean', 400, 'INVALID', 'Condivisione account non valida.');
     assert(!shared || operator(user), 403, 'FORBIDDEN', 'La condivisione di account richiede un operatore.');
     if (!account) {
@@ -364,6 +374,7 @@ export class Connections {
     const retry: ConnectionResult['nextAction'] = { kind: 'retry', label: 'Riprova', accountId: account.id };
     if (isAccessQuarantined(account)) return result('quarantined', account.accessIssue!.message);
     const disableNative = () => { const current = store.require<Account>('account', account!.id); current.status = 'unknown'; store.put('account', current); for (const route of store.all<ModelRoute>('model').filter(m => m.accountId === current.id)) store.put('model', { ...route, enabled: false }); };
+    if (claude && !await executableAvailable(provider)) return result('setup-required', 'Installa Claude Code sul coordinator e riprova su questo account.', [], { kind: 'configure-runtime', label: 'Installa Claude Code', command: 'claude --version', docsUrl: 'https://code.claude.com/docs/en/overview', accountId: account.id });
     if (native && !await executableAvailable(provider)) {
       disableNative();
       return result('setup-required', `La CLI ${preset.label} non è disponibile al processo del coordinator. Installa la CLI ufficiale o configura il percorso dell’eseguibile nel servizio.`, [], { kind: 'configure-runtime', label: 'Guida alla CLI', command: preset.kind === 'codex' ? 'codex --version' : 'agy acp --help', docsUrl: preset.docsUrl, accountId: account.id });
@@ -381,6 +392,7 @@ export class Connections {
         return result('login-required', preset.kind === 'codex' ? 'Completa l’accesso ufficiale a Codex; i modelli saranno rilevati al termine.' : 'Apri Google per questo account. Al termine il coordinator verifica la sessione e rileva i modelli.', discovered.warnings, nextAction);
       }
       if (discovered.standby) return result('standby', 'Modelli già configurati. Il motore è in standby e verrà attivato dalla sua ricetta alla prima richiesta.', discovered.warnings);
+      if (claude) return result('unverified', 'Claude Code ha caricato la chiave. Haiku, Sonnet e Opus sono alias dichiarati. Una chat diretta verificherà l’accesso al modello scelto.', discovered.warnings);
       const cooldown = this.catalog.effectiveQuota(discovered.account)?.cooldownUntil;
       if (discovered.account.status === 'cooldown' || (cooldown && Date.parse(cooldown) > Date.now())) return result('unavailable', 'Account collegato; la quota osservata dell’account o del suo dominio richiede attesa.', discovered.warnings, retry);
       if (!discovered.models.length && manualIds.length) { this.manualModels(provider, account, manualIds); return result('unverified', 'Modelli salvati manualmente. La prima richiesta verificherà il percorso di inferenza.', discovered.warnings); }

@@ -89,10 +89,9 @@ Per i modelli locali cerca il nome della macchina. Sotto **aireward-llm** trovi 
 |---|---|
 | Codex ufficiale | Profilo CLI sul coordinator, abilitato a usare il runtime ufficiale. Completa il [device login](#login-codex). |
 | Antigravity ufficiale | Profilo CLI sul coordinator, consenso Google e risposta al login in corso. Vedi [accesso Antigravity](#login-antigravity). |
-| OpenAI API, Gemini API | I preset impostano gli endpoint ufficiali: inserisci la chiave del servizio. Per un URL diverso scegli **Altro endpoint**. Sono connessioni API indipendenti dai profili CLI. |
+| Claude Code CLI | Per la chat YED1Z usa la CLI sul coordinator con una chiave personale Claude Console. Per l’abbonamento esegui il [login direttamente nel terminale](#login-claude). |
 | Ollama, LM Studio | Indica la base raggiungibile dal coordinator. Il rilevamento cerca i servizi locali previsti e gli endpoint già configurati. Per un altro host inserisci il suo indirizzo o quello del bridge. |
-| GemRouter | Indica la base OpenAI-compatible dell’istanza e la chiave del profilo. La configurazione collaudata usa il percorso `/v1`. |
-| Altro endpoint | Indica l’URL del servizio compatibile e la credenziale richiesta. Un motore privo di catalogo può usare ID modello dichiarati esplicitamente dall’operatore. |
+| Altro server locale | Indica l’URL del servizio compatibile e la credenziale richiesta. Un motore privo di catalogo può usare ID modello dichiarati esplicitamente dall’operatore. |
 
 Nelle opzioni avanzate puoi distinguere il nome della connessione e l’etichetta dell’account, associare nodi e gruppi di risorse o specificare ID modello. La ricerca rapida verifica la raggiungibilità del catalogo. Per provare anche la generazione usa un turno di chat con la rotta selezionata oppure il comando di prova del gateway. Se il servizio risponde 401/403, riapri **Verifica account** e correggi la credenziale del profilo esistente. Il progetto e la sessione yed1z rimangono utilizzabili.
 
@@ -111,6 +110,13 @@ Per una missione Codex serve un workspace sul target locale autorizzato. I tool 
 Scegli **Accedi ad Antigravity** dalla scheda del profilo oppure l’azione di login proposta dal wizard. Completa il consenso all’indirizzo Google ufficiale. Quando viene richiesto, riporta il codice o la pagina di ritorno nella finestra del login attivo. La risposta va nel campo dedicato all’operazione. Al termine il coordinator verifica la sessione e richiede i modelli al runtime ACP. Se il consenso scade, annulla quel login e avviane uno nuovo per lo stesso profilo.
 
 I nuovi profili hanno directory distinte. Un profilo storico può apparire come profilo del servizio. Il semplice avvio della pagina Google dimostra la raggiungibilità del flusso di accesso. Per attestare che quello specifico account può servire inferenza occorrono completamento del consenso, discovery autenticata e generazione riuscita. [Prove reali e limiti dei provider](CONSEGNA-1.0-RC1.md)
+
+<a id="login-claude"></a>
+### Login Claude Code
+
+Su `01-EVO-X3` apri il terminale SSH e controlla `claude --version`. Per usare il tuo abbonamento nella CLI esegui `claude auth login`, completa il consenso sul sito Anthropic e controlla lo stato con `claude auth status --text`. Apri il progetto desiderato e avvia `claude`.
+
+Per usare Claude dalla chat YED1Z, apri **Collega un account → Claude Code CLI** e inserisci una **chiave personale Claude Console**. La CLI conferma il metodo di autenticazione in locale. Una chat diretta verifica se Haiku, Sonnet o Opus risponde. Gli alias vengono proposti dalla configurazione e i limiti dell’abbonamento da 5 ore e 7 giorni non sono letti da questa integrazione. [Accesso ufficiale](https://code.claude.com/docs/en/authentication) · [Condizioni di integrazione](https://code.claude.com/docs/en/legal-and-compliance)
 
 <a id="account"></a>
 ## Account, deleghe e quote

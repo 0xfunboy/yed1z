@@ -2,7 +2,7 @@ import type { Message, ToolDefinition, ToolCall, ChatToolDelta, Usage, ProviderM
 
 export type { Message, ToolDefinition, ToolCall, Usage, ProviderMetadata, RuntimeEvent, ApprovalRequest };
 export type { ChatContentPart, ChatToolDelta } from './vendor/core/types.ts';
-export type AdapterKind = 'cluster' | 'openai-compatible' | 'gemrouter' | 'ollama' | 'openai-responses' | 'gemini' | 'codex' | 'antigravity' | 'anthropic';
+export type AdapterKind = 'cluster' | 'openai-compatible' | 'gemrouter' | 'ollama' | 'openai-responses' | 'gemini' | 'codex' | 'antigravity' | 'anthropic' | 'claude-cli';
 
 /** Trusted server configuration. Secrets are supplied separately, never returned in catalog data. */
 export interface AdapterConnection {
@@ -40,7 +40,7 @@ export interface QuotaObservation {
   retryAfterMs?: number;
   buckets?: Array<{ id: string; label: string; windows: Array<{ name: string; usedPercent: number; remainingPercent: number; windowMinutes?: number; resetsAt?: number }> }>;
 }
-export interface DiscoveryResult { models: DiscoveredModel[]; quota: QuotaObservation; warnings: string[]; }
+export interface DiscoveryResult { models: DiscoveredModel[]; quota: QuotaObservation; warnings: string[]; declaredOnly?: boolean; }
 export interface InferenceMetrics {
   totalMs: number;
   ttftMs?: number;

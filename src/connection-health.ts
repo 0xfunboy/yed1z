@@ -107,6 +107,11 @@ export class ConnectionHealth {
     if (!['codex', 'antigravity'].includes(provider.kind)) checks.readOnly = { state: 'declared', detail: 'Strumenti applicati dal coordinator secondo il ruolo', source: 'configuration' };
     const evidence=this.observed(route);
     Object.assign(checks,evidence);
+    if (provider.kind === 'claude-cli') {
+      checks.catalog = { state: 'declared', detail: 'Alias ufficiale Claude Code, verificabile con una conversazione', source: 'configuration' };
+      checks.tools = { state: 'unavailable', detail: 'Chat testuale senza strumenti', source: 'configuration' };
+      checks.readOnly = { state: 'unavailable', detail: 'Questa CLI non accede al workspace di progetto', source: 'configuration' };
+    }
     const checkedAt=Object.values(evidence).map(c=>c.observedAt).filter((at):at is string=>!!at).sort().at(-1);
     // Unsupported runtime contracts cannot be promoted by a successful text response.
     if (provider.kind === 'antigravity') checks.readOnly = { state: 'unavailable', detail: 'Sola lettura del workspace non garantita; il profilo testuale isolato richiede un preflight a ogni avvio', source: 'runtime' };

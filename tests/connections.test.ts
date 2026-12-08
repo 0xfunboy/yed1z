@@ -13,8 +13,10 @@ import { Scheduler } from '../src/scheduler.ts';
 import { RouteRouter } from '../src/routing.ts';
 import { defaultConfig, loadConfig, routeResources, type Config, type SeedProvider } from '../src/config.ts';
 import { loginNative, runNativeAgent } from '../src/adapters/native.ts';
-import { discoverModels } from '../src/adapters/inference.ts';
-import type { Account, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
+import { complete, discoverModels } from '../src/adapters/inference.ts';
+import { personalConversationModel, personalProjectModels } from '../src/model-accounts.ts';
+import { SessionState } from '../src/session-state.ts';
+import type { Account, Conversation, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
 import type { ConnectionInput } from '../src/connection-types.ts';
 import { AppError, now } from '../src/util.ts';
 
@@ -42,6 +44,79 @@ async function fixture(t: test.TestContext, providers: Config['providers'] = [])
 }
 const isError = (code: string) => (error: unknown) => error instanceof AppError && error.code === code;
 const models = { data: [{ id: 'fixture-chat', capabilities: ['chat', 'tools'], context_window: 32768 }, { id: 'fixture-embedding', capabilities: ['embedding'] }] };
+
+test('CLI and local policy retires legacy sources without rewriting conversations or changing local aliases', async t => {
+  const provider = (id: string, tag: SeedProvider['tag']): SeedProvider => ({ id, label: id, tag, baseUrl: 'http://127.0.0.1:1/v1',
+    kind: 'openai-compatible', nodeIds: [], resourceGroupIds: [], enabled: true, models: [{ model: id, label: id, capabilities: ['chat'] }] });
+  const f = await fixture(t, [provider('legacy-router', 'gemrouter'), provider('local-qwen', 'cluster')]);
+  const retired = f.catalog.models(f.owner).find(route => route.providerId === 'legacy-router')!;
+  const local = f.catalog.models(f.owner).find(route => route.providerId === 'local-qwen')!;
+  const project = { id: 'project', ownerId: f.owner.id, memberIds: [], name: 'Project', routes: { primary: retired.id, coder: local.id },
+    verifyRecipeIds: [], createdAt: now(), updatedAt: now() } satisfies Project;
+  const chat = { id: 'conversation', projectId: project.id, ownerId: f.owner.id, routeId: retired.id, accountSelection: 'pinned', title: 'Legacy',
+    messages: [{ id: 'message', role: 'assistant', routeId: retired.id, text: 'Previous reply', createdAt: now() }], createdAt: now(), updatedAt: now() } satisfies Conversation;
+  f.store.put('project',project);
+  f.store.put('conversation',chat);
+  const session = new SessionState(f.store, f.catalog);
+  session.saveDraft(f.owner, project.id, chat.id, {text:'Draft text',routeId:retired.id,routing:{strategy:'pinned',fallbackRouteIds:[]},expectedRevision:0});
+  f.config.cliAndLocalOnly = true;
+  const visible = f.catalog.models(f.owner);
+  assert.deepEqual(visible.map(route => route.id), [local.id]);
+  assert.throws(() => f.catalog.resolve(f.owner, retired.id), isError('NOT_FOUND'));
+  await assert.rejects(f.catalog.discover(f.owner, retired.accountId, signal()), isError('INFERENCE_SOURCE'));
+  await assert.rejects(f.connections.connect(f.owner, { preset: 'gemrouter' }, signal()), isError('INFERENCE_SOURCE'));
+  await assert.rejects(f.connections.connect(f.owner, { preset: 'custom', baseUrl: 'https://external.example.com/v1' }, signal()), isError('INFERENCE_SOURCE'));
+  assert.deepEqual(f.connections.options(f.owner).presets.map(preset => preset.id).sort(), ['antigravity','claude-cli','codex','custom','lmstudio','ollama']);
+  assert.deepEqual(personalProjectModels(f.catalog, f.owner, project).routes, { coder: local.id });
+  const continued = personalConversationModel(f.catalog, chat, visible);
+  assert.equal(continued.routeId, undefined);
+  assert.equal(continued.intentRouting, true);
+  assert.equal(continued.messages[0].routeId, retired.id);
+  assert.equal(chat.routeId, retired.id);
+  const draft = session.draft(f.owner, project.id, chat.id);
+  assert.equal(draft.text, 'Draft text');
+  assert.equal(draft.routeId, '');
+  assert.equal(draft.routing?.intentRouting, true);
+});
+
+test('Claude Code declares three aliases, rejects subscription tokens and keeps the official CLI turn text-only', async t => {
+  const f = await fixture(t);
+  f.config.cliAndLocalOnly = true;
+  const binary = path.join(f.directory, 'claude-fixture');
+  const key = 'sk-ant-api-fixture-console-key';
+  await writeFile(binary, `#!${process.execPath}
+const args = process.argv.slice(2);
+if (process.env.ANTHROPIC_API_KEY !== ${JSON.stringify(key)} || process.env.CLAUDE_CODE_OAUTH_TOKEN || process.env.HOME !== process.cwd()) process.exit(2);
+if (args[0] === 'auth') console.log(JSON.stringify({ loggedIn: true, authMethod: 'api_key' }));
+else {
+  if (!args.includes('--bare') || !args.includes('--no-session-persistence') || !args.includes('--strict-mcp-config') || args[args.indexOf('--tools') + 1] !== '' || args[args.indexOf('--model') + 1] !== 'sonnet') process.exit(3);
+  let prompt = '';
+  process.stdin.on('data', chunk => { prompt += chunk });
+  process.stdin.on('end', () => {
+    if (!prompt.includes('[USER]\\nFixture request')) process.exit(4);
+    console.log(JSON.stringify({ type: 'result', is_error: false, result: 'Fixture reply', usage: { input_tokens: 11, output_tokens: 2 } }));
+  });
+}
+`, {mode:0o700});
+  const provider = f.store.put<Provider>('provider', { id: 'claude', ownerId: f.owner.id, kind: 'claude-cli', command: binary,
+    label: 'Claude Code CLI', createdAt: now(), nodeIds: [], resourceGroupIds: [], enabled: true });
+  await assert.rejects(f.connections.connect(f.owner, { providerId: provider.id, preset: 'claude-cli', secret: 'sk-ant-oat-fixture' }, signal()), isError('CLAUDE_AUTH'));
+  assert.equal(f.store.all('account').length, 0);
+  const result = await f.connections.connect(f.owner, { providerId: provider.id, preset: 'claude-cli', secret: key, shared: true }, signal());
+  assert.equal(result.status, 'unverified');
+  assert.equal(result.account.shared, false);
+  assert.deepEqual(result.models.map(model => model.model).sort(), ['haiku', 'opus', 'sonnet']);
+  assert.ok(result.models.every(model => model.discoveryStatus === 'unverified' && model.enabled));
+  assert(!JSON.stringify(result).includes(key));
+  assert.deepEqual(f.catalog.models(f.other), []);
+  const route = result.models.find(model => model.model === 'sonnet')!;
+  const { connection, secret } = f.catalog.resolve(f.owner, route.id);
+  const router = new RouteRouter(f.catalog);
+  assert.equal(router.availability(f.owner, { purpose:'coder', accessUse:'orchestration' }).find(item => item.routeId === route.id)?.status, 'unavailable');
+  const request = { connection, secret, model: { id: 'sonnet' }, messages: [{ role: 'user' as const, content: 'Fixture request' }], signal: signal(), onText: () => {} };
+  assert.equal((await complete(request)).text, 'Fixture reply');
+  await assert.rejects(complete({ ...request, model: {id:'arbitrary'} }), /chat testuale/);
+});
 
 test('one connect discovers all HTTP models; concurrent and repeated enrollment reuses provider/account without exposing secrets', async t => {
   let calls = 0;

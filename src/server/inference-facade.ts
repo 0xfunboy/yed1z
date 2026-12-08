@@ -55,7 +55,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
                 owned_by: m.providerId, name: m.label, underlying_model: m.mayaAbliteration?.baseModel ?? m.model,
                 ...(m.mayaAbliteration ? {variant: 'abliterated'} : {}), context_length: m.contextWindow,
                 aliases: [...aliases].filter(([, routes]) => routes.some(route => route.id === m.id)).map(([name]) => name),
-                endpoints: ['codex', 'antigravity'].includes(provider.kind) ? ['conversation'] : ['conversation', 'chat/completions', 'responses'] };
+                endpoints: ['codex', 'antigravity', 'claude-cli'].includes(provider.kind) ? ['conversation'] : ['conversation', 'chat/completions', 'responses'] };
         });
         const byId = new Map(data.map(record => [record.id, record]));
         const stableIds = legacyCatalogEntries(aliases).filter(entry => !byId.has(entry.id))
@@ -81,7 +81,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     // underlying name here. Explicit route IDs still receive their usual policy errors.
     const httpMatches = candidates.filter(route => {
         const kind = context.store.require<Provider>('provider', route.providerId).kind;
-        return kind !== 'antigravity' && kind !== 'codex';
+        return kind !== 'antigravity' && kind !== 'codex' && kind !== 'claude-cli';
     });
     const matches = httpMatches.length ? httpMatches : candidates;
     const preferences = routingPreferences(user, context.catalog, input.routing, { strategy: 'pinned', fallbackRouteIds: [] });
@@ -89,6 +89,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     assert(matches.length <= 1 || (family && accountsForModel(context.catalog, matches[0], matches, familyScope).length === matches.length), 400, 'AMBIGUOUS_MODEL', 'Più account offrono questo modello. Usa l’ID della rotta restituito da /v1/models.');
     const route = matches[0];
     assert(route, 404, 'MODEL', 'Modello non trovato.');
+    assert(context.store.require<Provider>('provider', route.providerId).kind !== 'claude-cli', 409, 'CLI_CONVERSATION_ONLY', 'Claude Code è disponibile nella chat personale della Control Room.');
     const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
     // Incoming UTF-8 JSON already fits the byte limit. A decoded string cannot contain
     // more UTF-16 code units than that envelope. Tokenization belongs to the engine.
@@ -137,7 +138,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     const exhaustedAccounts = new Set<string>();
     let remaining = family ? accountsForModel(context.catalog, route, available, familyScope).filter(candidate => {
         const kind = context.store.require<Provider>('provider', candidate.providerId).kind;
-        return kind !== 'codex' && kind !== 'antigravity';
+        return kind !== 'codex' && kind !== 'antigravity' && kind !== 'claude-cli';
     }).map(r => r.id) : [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
     // A single local generation can hold the hardware through a long prefill.
     // Let a pinned chat stream queue through that work, within the edge's HTTP timeout.

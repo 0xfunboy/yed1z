@@ -3948,9 +3948,10 @@ export class ControlRoom {
       empty.open = openGroups.has('claude');
       empty.append(this.modelSectionHeading({id:'claude',title:'Claude',order:0},true));
       const line = this.el('div','catalog-coverage',this.english ? 'No Claude models in your team catalogue.' : 'Nessun modello Claude nel tuo catalogo del team.');
-      const connection = data.providers.find(provider => provider.kind === 'anthropic' && provider.enabled);
+      const preset = data.cliAndLocalOnly ? 'claude-cli' : 'anthropic';
+      const connection = data.providers.find(provider => provider.kind === preset && provider.enabled);
       if (this.canWrite && (this.operator || connection))
-        line.append(this.button(this.english ? 'Connect Claude' : 'Collega Claude', () => this.connectionDialog(connection, 'anthropic'), {className:'button small',icon:'plug'}));
+        line.append(this.button(this.english ? 'Connect Claude' : 'Collega Claude', () => this.connectionDialog(connection, preset), {className:'button small',icon:'plug'}));
       empty.append(line); page.append(empty);
     }
     if (!filtered.length) {
@@ -5086,7 +5087,7 @@ export class ControlRoom {
     render();search.focus();
   }
 
-  private connectionDialog(existing?: Provider, initialPreset?: 'anthropic'): void {
+  private connectionDialog(existing?: Provider, initialPreset?: 'anthropic' | 'claude-cli'): void {
     if (!this.data || !this.canWrite) return;
     const title = existing
       ? (this.english ? `Add an account · ${existing.label}` : `Aggiungi account · ${existing.label}`) : this.t('Collega un account');
@@ -5118,6 +5119,9 @@ export class ControlRoom {
       body.append(this.info(provider?.kind === 'antigravity'
         ? (this.english ? 'Personal interactive use requires the official runtime and the isolated environment verified by the coordinator. A valid login does not grant orchestration, delegation or automatic rotation.' : 'L’uso personale interattivo richiede il runtime ufficiale e l’ambiente isolato verificato dal coordinator. Il login valido non autorizza orchestrazione, deleghe o rotazione automatica.')
         : this.t('Le capacità del runtime vengono osservate durante una conversazione nel workspace autorizzato.')));
+    }
+    else if (provider?.kind === 'claude-cli') {
+      body.append(this.info(this.english ? 'Start a direct chat with this model to verify access.' : 'Avvia una chat diretta con questo modello per verificare l’accesso.'));
     }
     else if (this.canWrite && ((model.effectiveCapabilities ?? model.capabilities).includes('chat') || (!model.capabilities.length && (!model.capabilitySource || model.capabilitySource==='unknown')))) {
       const probes = this.el('div', 'row');

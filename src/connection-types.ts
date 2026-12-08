@@ -1,6 +1,6 @@
 import type { Account, ModelRoute, Provider, ProviderKind } from './contracts.ts';
 
-export type ConnectionPresetId = 'codex' | 'antigravity' | 'openai' | 'gemini' | 'anthropic' | 'ollama' | 'lmstudio' | 'gemrouter' | 'custom';
+export type ConnectionPresetId = 'codex' | 'antigravity' | 'claude-cli' | 'openai' | 'gemini' | 'anthropic' | 'ollama' | 'lmstudio' | 'gemrouter' | 'custom';
 export interface ConnectionPreset {
   id: ConnectionPresetId;
   label: string;

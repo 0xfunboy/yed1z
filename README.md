@@ -118,15 +118,16 @@ La home è il cockpit del Gateway originale. Puoi osservare i due Strix, il nodo
 
 ## Account, quote e scelta del motore
 
+L’installazione del team pubblica le CLI ufficiali e i motori locali. Le fonti esterne ritirate rimangono soltanto come riferimenti storici.
+
 In **Account e connessioni** colleghi un provider, scegli il profilo e interroghi il suo catalogo. La rotta identifica il modello offerto da **quell’account**. Due account possono esporre lo stesso nome di modello e avere quote, autorizzazioni e disponibilità differenti. Il modello può cambiare fra un turno e il successivo mantenendo storia e allegati nel progetto.
 
 | Fonte | Collegamento | Evidenza RC5 del 29 novembre, salvo indicazione storica |
 |---|---|---|
 | Codex | Login ufficiale, profilo privato per account, catalogo e finestre di quota del runtime. | Catalogo e chat riusciti sul profilo principale. Il profilo secondario senza sessione richiede ancora il login del titolare. |
 | Antigravity | Login Google dalla Control Room tramite CLI ufficiale e scoperta via ACP. Ogni nuovo account ha il proprio profilo. | Catalogo e chat Hydrogen riusciti su tre profili già autenticati. La chat testuale isolata non certifica letture arbitrarie del workspace. |
-| GemRouter | Base compatibile OpenAI e credenziale del profilo. La scoperta alimenta il selettore. | Hydrogen presente; una chat riuscita, una in timeout e prova tool rifiutata. Il catalogo da solo non certifica le capacità. |
+| Claude Code CLI | Chat testuale con una chiave Claude Console personale. Per l’abbonamento, accesso dal terminale ufficiale. | Haiku, Sonnet e Opus sono alias da verificare nella chat. [Accessi CLI](docs/GUIDA-PRODOTTO.md#login-claude) |
 | Motori locali e remoti | Endpoint compatibile OpenAI oppure Ollama, diretto o tramite bridge installato sul nodo. | Chat pubbliche Qwen Dual Strix e GLM standard/abliterato riuscite; GLM echo-tool verificato. DeepSeek e Qwen CUDA conservano le prove storiche RC4; non sono stati caricati in questo rollout. |
-| Altri endpoint supportati | Preset e adapter distinti per Chat Completions, Responses e Gemini API. | Usa la scoperta e poi una breve generazione per verificare le capacità della combinazione scelta. |
 
 Con una scelta **fissa**, il coordinator conserva la rotta richiesta. In **Auto**, competono la preferita e le sole alternative autorizzate. Il router considera ruoli, capacità del modello, quota osservata, concorrenza dell’account e risorse fisiche. Se due engine condividono la stessa memoria GPU, la prenotazione copre tutti i gruppi necessari. Una GPU indipendente può rispondere mentre l’altra ha una coda.
 
@@ -244,7 +245,7 @@ flowchart LR
 ```
 
 - **Aggiungere un nodo.** Un motore raggiungibile può essere collegato direttamente. Su un’altra macchina puoi avviare `dist/node-bridge.mjs` e raggiungerlo da un tunnel SSH. Il bridge usa credenziali distinte per il collegamento al coordinator e per l’engine a monte. Associa alla rotta i gruppi fisici realmente occupati. [Procedura per il nodo di inferenza](docs/NODO-INFERENZA.md)
-- **Eseguire sul nodo.** Il runner SSH riceve operazioni per un target registrato. Sul nodo, la configurazione locale stabilisce la radice del workspace e le ricette permesse. Il template del cluster descrive i due Strix, la RTX 3090 e GemRouter. [Esecuzione distribuita](docs/EXECUTION.md) · [Configurazione di esempio](examples/strix-cluster.json)
+- **Eseguire sul nodo.** Il runner SSH riceve operazioni per un target registrato. Sul nodo, la configurazione locale stabilisce la radice del workspace e le ricette permesse. Il template del cluster descrive i due Strix e la RTX 3090. [Esecuzione distribuita](docs/EXECUTION.md) · [Configurazione di esempio](examples/strix-cluster.json)
 - **Usare un client compatibile.** Configura la base `https://yed1z.ai/v1` o la tua origine locale. Richiedi `GET /v1/models` con la chiave personale e usa un ID restituito. La facciata espone `POST /v1/chat/completions` e `POST /v1/responses`. Il test con Codex CLI ha verificato lettura di un file tramite Responses e Qwen reale. [Contratti e compatibilità](docs/RIFERIMENTO-FUNZIONI.md) · [Canary ripetibile](scripts/canary-codex-local.ts)
 
 ## Esercizio, dati e licenza

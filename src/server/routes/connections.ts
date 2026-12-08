@@ -55,7 +55,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         assert(Object.keys(input).every(k => k === 'tools'), 400, 'INVALID', 'Opzione di verifica non valida.');
         assert(input.tools === undefined || typeof input.tools === 'boolean', 400, 'INVALID', 'Verifica strumenti non valida.');
         const route = context.catalog.resolve(user, key);
-        assert(!['codex', 'antigravity'].includes(route.provider.kind), 409, 'NATIVE_PROBE', 'Per la CLI usa una conversazione nel workspace autorizzato: il catalogo non certifica i permessi del runtime.');
+        assert(!['codex', 'antigravity', 'claude-cli'].includes(route.provider.kind), 409, 'NATIVE_PROBE', 'Per verificare la CLI usa una conversazione. Il catalogo non certifica l’accesso al modello.');
         const disconnected=new AbortController();
         res.once('close',()=>disconnected.abort());
         const scope = AbortSignal.any([disconnected.signal,context.shutdown, AbortSignal.timeout(60000)]);
@@ -151,6 +151,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
             p.tag = b.tag as Provider['tag'];
         }
         assert(p.nodeIds.every(n => context.config.nodes.some(x => x.id === n)) && p.resourceGroupIds.every(g => context.config.resourceGroups.some(x => x.id === g)), 400, 'RESOURCE', 'Risorsa sconosciuta.');
+        assert(context.catalog.sourceAllowed(p), 409, 'INFERENCE_SOURCE', 'Questa installazione usa le CLI ufficiali e i server di inferenza locali.');
         context.store.put('provider', p);
         context.changed(user);
         json(res, 201, p);

@@ -15,9 +15,9 @@ const slots: Record<TeamProvider, Record<TeamTier, string[]>> = {
         strong: ['gpt-6.2-astra', 'gpt-6-astra']
     },
     claude: {
-        light: ['claude-haiku-5-5', 'claude-haiku-4-5', 'claude-3-5-haiku'],
-        balanced: ['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-sonnet-4-5'],
-        strong: ['claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6']
+        light: ['haiku', 'claude-haiku-5-5', 'claude-haiku-4-5', 'claude-3-5-haiku'],
+        balanced: ['sonnet', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-sonnet-4-5'],
+        strong: ['opus', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6']
     },
     antigravity: {
         light: ['gemini-4-hydrogen', 'gemini-3.8-flash'],
@@ -29,7 +29,7 @@ const efforts = { light: 'low', balanced: 'medium', strong: 'high' } as const;
 
 export function teamProvider(provider: Pick<Provider, 'kind' | 'tag'> | undefined, model: string): TeamProvider | undefined {
     if (provider?.kind === 'codex' || provider?.kind === 'antigravity') return provider.kind;
-    if (provider?.kind === 'anthropic' || (provider && !['local', 'cluster'].includes(provider.tag ?? '') && /^claude-/i.test(model))) return 'claude';
+    if (provider?.kind === 'claude-cli' || provider?.kind === 'anthropic' || (provider && !['local', 'cluster'].includes(provider.tag ?? '') && /^claude-/i.test(model))) return 'claude';
 }
 
 function modelKey(model: string, provider: TeamProvider): string {
@@ -39,7 +39,7 @@ function modelKey(model: string, provider: TeamProvider): string {
 }
 export function teamReasoningEffort(provider: Provider, route: ModelRoute): TeamModelProfile['effort'] | undefined {
     const family = teamProvider(provider, route.model);
-    if (!family || family === 'claude' && provider.kind !== 'anthropic') return;
+    if (!family || family === 'claude' && provider.kind !== 'anthropic' && provider.kind !== 'claude-cli') return;
     const key = modelKey(route.model, family);
     const tier = (Object.keys(slots[family]) as TeamTier[]).find(level => slots[family][level].includes(key));
     if (provider.kind === 'anthropic' && /^(?:claude-haiku-4|claude-3)/u.test(key)) return;

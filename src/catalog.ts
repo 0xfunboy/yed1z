@@ -2,6 +2,7 @@ import { routeTopology } from './model-identity.ts';
 import { workspaceEffects } from './resource-quarantine.ts';
 import path from 'node:path';
 import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
+import { isClaudeConsoleKey } from './adapters/claude-cli.ts';
 import { discoverModels,embed,inspectNative,loginNative,sampleTelemetry } from './adapters/index.ts';
 import { LifecycleNotAdmitted,ensureHttpEngine,isEngineReady,waitEngineReady } from './adapters/lifecycle.ts';
 import { observedSubnet,sampleLink,type LinkMeasurement } from './adapters/link-telemetry.ts';
@@ -15,6 +16,7 @@ import { acquireGitLifecycleFence } from './execution/git-lifecycle.ts';
 import { assertWorkspaceNotQuarantined,execute } from './execution/index.ts';
 import { combineObservation } from './hardware-observations.ts';
 import { InferenceLoadMonitor } from './inference-load.ts';
+import { inferenceSourceAllowed } from './inference-sources.ts';
 import { lifecycleJournal,lifecycleResources } from './lifecycle-journal.ts';
 import type { ProviderLoadObservation } from './load-types.ts';
 import { QuotaCredits } from './quota-credit.ts';
@@ -96,6 +98,15 @@ export class Catalog {
         const configured = this.config.providers.find(p => p.id === route.providerId)?.models?.find(m => m.model === route.model);
         return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
     }
+    sourceAllowed(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'>): boolean {
+        return inferenceSourceAllowed(provider, this.config.cliAndLocalOnly);
+    }
+    retiredRoute(id: string | undefined): boolean {
+        if (!id || !this.config.cliAndLocalOnly) return false;
+        const route = this.store.get<ModelRoute>('model', id);
+        const provider = route && this.store.get<Provider>('provider', route.providerId);
+        return !!provider && !this.sourceAllowed(provider);
+    }
     seed(user: User): void {
         // A removed provider may still have account routes in the persistent store.
         for (const route of this.store.all<ModelRoute>('model')) {
@@ -103,6 +114,7 @@ export class Catalog {
                 this.store.put('model', { ...route, enabled: false });
         }
         for (const seed of this.config.providers) {
+            if (!this.sourceAllowed(seed)) continue;
             const previous = this.store.get<Provider>('provider', seed.id);
             const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
             const p: Provider = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
@@ -156,6 +168,8 @@ export class Catalog {
     }
     canUseAccount(user: User, account: Account): boolean {
         if (account.removedAt) return false;
+        const provider = this.store.get<Provider>('provider', account.providerId);
+        if (!provider || !this.sourceAllowed(provider)) return false;
         const policy = this.accountAccess(account).accessPolicy!;
         return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
     }
@@ -234,6 +248,8 @@ export class Catalog {
     }
     addAccount(user: User, providerId: string, label: string, secret?: string, shared = false): Account {
         const p = this.store.require<Provider>('provider', providerId);
+        assert(this.sourceAllowed(p), 409, 'INFERENCE_SOURCE', 'Sorgente di inferenza disabilitata su questa installazione.');
+        if (p.kind === 'claude-cli') assert(!shared && isClaudeConsoleKey(secret), 400, 'CLAUDE_AUTH', 'Claude Code richiede una chiave Claude Console personale.');
         assert(p.ownerId === user.id || this.config.providers.some(s => s.id === p.id) || this.store.all<Account>('account').some(a => a.providerId === p.id && a.shared), 404, 'NOT_FOUND', 'Connessione non disponibile.');
         const native = p.kind === 'codex' || p.kind === 'antigravity';
         if (native) {
@@ -319,6 +335,7 @@ export class Catalog {
         const account = this.store.own<Account>(user, 'account', accountId);
         assert(!account.removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
         const provider = this.store.require<Provider>('provider', account.providerId), connection = this.connection(provider, account);
+        assert(provider.enabled && this.sourceAllowed(provider), 409, 'INFERENCE_SOURCE', 'Sorgente di inferenza disabilitata su questa installazione.');
         if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
         const accessPolicy=effectiveAccessPolicy(provider,account);
         assert(accessPolicy.permissions.interactive,403,'PROVIDER_ACCESS_POLICY',accessPolicy.reason);
@@ -355,7 +372,7 @@ export class Catalog {
         for (const account of eligible) {
             signal.throwIfAborted();
             const provider = this.store.get<Provider>('provider', account.providerId);
-            if (!provider?.enabled || this.config.providers.some(p => p.id === provider.id && p.activation)) continue;
+            if (!provider?.enabled || !this.sourceAllowed(provider) || this.config.providers.some(p => p.id === provider.id && p.activation)) continue;
             const native = provider.kind === 'codex' || provider.kind === 'antigravity';
             if (provider.kind === 'antigravity' && !effectiveAccessPolicy(provider,account).permissions.interactive) continue;
             if (!native && (provider.tag === 'local' || provider.tag === 'cluster' || provider.kind === 'ollama')) continue;
@@ -483,7 +500,7 @@ export class Catalog {
                     const configured = seed?.models?.find(model => model.model === m.id);
                     const label = m.label === m.id && configured ? configured.label : m.label;
                     const declared = keepDeclaration ? old!.capabilities : !m.capabilities.length ? configured?.capabilities : undefined;
-                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
+                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
                 });
             }
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);
@@ -491,7 +508,7 @@ export class Catalog {
         const suggestion = isAuthenticated && provider.kind === 'antigravity' ? await antigravitySuggestedLabel(connection) : undefined;
         const current = this.store.require<Account>('account', accountId);
         delete current.catalogProblem;
-        if (isAuthenticated) current.catalogObservedAt = now();
+        if (isAuthenticated && !result.declaredOnly) current.catalogObservedAt = now();
         if (suggestion) {
             current.suggestedLabel = suggestion;
             if (current.automaticLabel) {
@@ -504,7 +521,8 @@ export class Catalog {
         }
         // A public HTTP catalog cannot repair rejected generation credentials.
         if (result.authenticated === true && current.accessIssue?.kind === 'authentication') delete current.accessIssue;
-        current.status = current.accessIssue ? 'error' : Date.parse(current.quota?.cooldownUntil ?? '') > Date.now() ? 'cooldown' : ('authenticated' in result && result.authenticated !== true) ? 'unknown' : 'ready';
+        current.status = current.accessIssue ? 'error' : Date.parse(current.quota?.cooldownUntil ?? '') > Date.now() ? 'cooldown' :
+            result.declaredOnly && current.status !== 'ready' || ('authenticated' in result && result.authenticated !== true) ? 'unknown' : 'ready';
         this.store.put('account', current);
         return { models, account: current, warnings: result.warnings };
     }

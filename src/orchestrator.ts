@@ -145,10 +145,15 @@ export class Orchestrator {
             }
         }
         const storedProject = this.store.projectFor(user, conversation.projectId);
+        if (this.catalog.retiredRoute(conversation.routeId)) {
+            delete conversation.routeId;
+            delete conversation.accountSelection;
+            conversation.intentRouting = true;
+        }
         const editor = input.editorScope, editorRoot = editor?.proof?.windowRoot === true;
         const models = this.catalog.models(user).filter(model => !editorRoot ||
             !['codex', 'antigravity'].includes(this.store.get<Provider>('provider', model.providerId)?.kind ?? ''));
-        let defaultRouting = storedProject.routing;
+        let defaultRouting = personalProjectModels(this.catalog, user, storedProject, models).routing;
         const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : undefined;
         const inheritsTeamPolicy = !!this.config.defaultConversationModel && conversation.intentRouting === true;
         if (conversation.accountSelection && !inheritsTeamPolicy && (!input.routeId || input.routeId === conversation.routeId || input.routeId === personalSavedRoute)) {

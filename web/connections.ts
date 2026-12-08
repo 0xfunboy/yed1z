@@ -7,7 +7,7 @@ import { readinessElement } from './readiness.ts';
 import type { RouteReadiness } from '../src/connection-types.ts';
 
 interface WizardOptions {
-  body: HTMLElement; dialog: HTMLDialogElement; api: ClientApi; data: Bootstrap; existing?: Provider; existingAccount?: Account; initialPreset?: 'anthropic';
+  body: HTMLElement; dialog: HTMLDialogElement; api: ClientApi; data: Bootstrap; existing?: Provider; existingAccount?: Account; initialPreset?: 'anthropic' | 'claude-cli';
   connected(result: ConnectResult, selectedRoute?: string): Promise<void>;
   canUse(model: ModelRoute, provider: Provider): boolean;
   login(accountId: string, fallback?: { command?: string; docsUrl?: string }): Promise<void>;
@@ -20,16 +20,17 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const t = translator(document);
   const english = document.documentElement.lang === 'en';
   const presets = [
-    { id: 'codex', label: 'Codex', detail: t('Accedi con il tuo account'), mark: '>_', url: '' },
-    { id: 'antigravity', label: 'Antigravity', detail: t('Collega la CLI ufficiale'), mark: 'A', url: '' },
+    { id: 'codex', label: 'Codex CLI', detail: t('Accedi con il tuo account'), mark: '>_', url: '' },
+    { id: 'antigravity', label: 'Antigravity CLI', detail: t('Collega la CLI ufficiale'), mark: 'A', url: '' },
+    { id: 'claude-cli', label: 'Claude Code CLI', detail: t('Chiave Claude Console'), mark: 'CL', url: '' },
     { id: 'openai', label: 'OpenAI API', detail: t('Basta la tua API key'), mark: 'OAI', url: 'https://api.openai.com/v1' },
     { id: 'gemini', label: 'Gemini API', detail: t('Basta la tua API key'), mark: '✦', url: 'https://generativelanguage.googleapis.com/v1beta' },
     { id: 'anthropic', label: 'Claude API', detail: t('Chiave Claude Console'), mark: 'CL', url: 'https://api.anthropic.com/v1' },
     { id: 'ollama', label: 'Ollama', detail: t('Modelli sulla tua rete'), mark: 'OL', url: 'http://127.0.0.1:11434' },
     { id: 'lmstudio', label: 'LM Studio', detail: t('Modelli sulla tua rete'), mark: 'LM', url: 'http://127.0.0.1:1234/v1' },
     { id: 'gemrouter', label: 'GemRouter', detail: t('Un altro fornitore di inferenza'), mark: 'GR', url: '' },
-    { id: 'custom', label: t('Altro endpoint'), detail: t('API compatibile OpenAI'), mark: 'API', url: '' },
-  ];
+    { id: 'custom', label: data.cliAndLocalOnly ? (english ? 'Other local server' : 'Altro server locale') : t('Altro endpoint'), detail: t('API compatibile OpenAI'), mark: 'API', url: '' },
+  ].filter(preset => !data.cliAndLocalOnly || ['codex', 'claude-cli', 'antigravity', 'ollama', 'lmstudio', 'custom'].includes(preset.id));
   const message = (error: unknown) => error instanceof Error ? error.message : t('Collegamento non riuscito.');
   const operator = ['admin', 'operator'].includes(data.user.role);
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] => {
@@ -100,15 +101,21 @@ export function mountConnectionWizard(options: WizardOptions): void {
     detected.replaceChildren();
     const existing = data.providers.find(provider => choice.value === `existing:${provider.id}`);
     const preset = presets.find(preset => preset.id === choice.value);
-    const kind = existing?.kind ?? choice.value, native = ['codex', 'antigravity'].includes(kind);
+    const kind = existing?.kind ?? choice.value, native = ['codex', 'antigravity'].includes(kind), claude = kind === 'claude-cli';
     const repairing = existing && existing.id === options.existingAccount?.providerId ? options.existingAccount : undefined;
     requestId = newId(); accountId = repairing?.id; providerId = existing?.id; secret.value = ''; resultPanel.hidden = true; error.hidden = true;
     for (const tile of choices.querySelectorAll<HTMLButtonElement>('[data-preset]')) { const active = tile.dataset.preset === choice.value; tile.classList.toggle('selected', active); tile.setAttribute('aria-pressed', String(active)); }
     selected.replaceChildren(element('strong', '', repairing ? `${existing!.label} · ${repairing.label}` : existing?.label ?? preset?.label ?? t('Scegli un servizio')), element('p', '', kind === 'codex' ? t('Usa il login ufficiale. Non servono URL o API key.') : kind === 'antigravity' ? t('Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.') : repairing ? t('Puoi verificare la chiave salvata o inserirne una nuova per questo account.') : t('Il coordinator verifica la connessione e legge il catalogo.')));
     const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing);
     if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));
-    url.value = existing?.baseUrl ?? preset?.url ?? ''; url.required = !native && !existing; urlField.hidden = native || !!existing || ['openai', 'gemini', 'anthropic'].includes(choice.value);
-    secretField.hidden = native; shared.disabled = native; shared.checked = !native && repairing?.shared === true;
+    if (claude) {
+      selected.querySelector('p')!.textContent = english ? 'For this chat, use your own Claude Console key with the official CLI on the coordinator. For your Claude subscription, sign in directly in a terminal.' : 'Per questa chat usa la tua chiave Claude Console con la CLI ufficiale sul coordinator. Per l’abbonamento Claude, accedi direttamente da terminale.';
+      const guide = element('a', '', english ? 'Claude Code sign-in guide' : 'Guida all’accesso a Claude Code');
+      guide.href = 'https://code.claude.com/docs/en/authentication'; guide.target = '_blank'; guide.rel = 'noopener noreferrer';
+      selected.append(guide);
+    }
+    url.value = existing?.baseUrl ?? preset?.url ?? ''; url.required = !native && !claude && !existing; urlField.hidden = native || claude || !!existing || ['openai', 'gemini', 'anthropic'].includes(choice.value);
+    secretField.hidden = native; shared.disabled = native || claude; shared.checked = !native && !claude && repairing?.shared === true;
     if (api.native) requestSecret.checked = !repairing;
     nodeChecks.hidden = native || !!existing; groupChecks.hidden = native || !!existing;
     for (const check of nodeChecks.querySelectorAll<HTMLInputElement>('input')) check.checked = existing?.nodeIds.includes(check.value) ?? false;
@@ -121,13 +128,13 @@ export function mountConnectionWizard(options: WizardOptions): void {
       : t('Se lo lasci vuoto viene creato un nome automatico.');
     quotaDomain.value = repairing?.quotaDomain ?? ''; quotaDomain.closest('label')!.hidden = kind === 'antigravity';
     const fixedNative = native && !!options.existing;
-    advanced.hidden = native;
+    advanced.hidden = native || claude;
     choices.hidden = !!repairing || fixedNative; existingChoices.hidden = !!repairing || fixedNative || !data.providers.length && operator; detection.hidden = !!repairing || fixedNative;
     form.querySelector<HTMLElement>('.wizard-step')!.hidden = choices.hidden && existingChoices.hidden;
     if (native && !repairing) {
       selected.querySelector('p')!.textContent = english ? 'A separate local profile will open the official sign-in for this account.' : 'Un profilo separato avvierà l’accesso ufficiale per questo account.';
     }
-    submit.textContent = repairing ? t('Verifica account') : kind === 'codex' ? t('Accedi con Codex') : kind === 'antigravity' ? t('Accedi con Google') : t('Collega e trova modelli');
+    submit.textContent = repairing ? t('Verifica account') : kind === 'codex' ? t('Accedi con Codex') : kind === 'antigravity' ? t('Accedi con Google') : claude ? (english ? 'Connect Claude Code' : 'Collega Claude Code') : t('Collega e trova modelli');
     submit.disabled = !choice.value;
   }
   choice.addEventListener('change', apply); apply();
@@ -193,7 +200,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
       for (const readiness of (result.readiness ?? []).slice(0, 1)) {
         const details = readinessElement(document, readiness);
         const model = result.models.find(model => model.id === readiness.routeId);
-        if (model && !['codex', 'antigravity'].includes(result.provider.kind) && model.enabled && options.canUse(model, result.provider)) {
+        if (model && !['codex', 'antigravity', 'claude-cli'].includes(result.provider.kind) && model.enabled && options.canUse(model, result.provider)) {
           const verify = element('button', 'button small subtle', t`Prova ${model.label}`); verify.type = 'button';
           verify.title = t('Esegue una breve richiesta: può consumare quota o caricare il modello.');
           verify.addEventListener('click', () => {

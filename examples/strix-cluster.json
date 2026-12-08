@@ -7,12 +7,12 @@
   "secureCookies": true,
   "publicDashboard": true,
   "demo": false,
+  "cliAndLocalOnly": true,
   "telemetryIntervalMs": 10000,
   "nodes": [
     {"id":"strix01","label":"01-EVO-X3","kind":"strix","host":"01-EVO-X3","capabilities":["coordinator","inference","execution"],"telemetry":{"kind":"native","targetId":"coordinator"}},
     {"id":"strix02","label":"02-EVO-X3","kind":"strix","host":"02-evo-x3-tb","capabilities":["inference","execution"],"telemetry":{"kind":"native","targetId":"strix02"}},
-    {"id":"aireward","label":"aireward-llm · RTX 3090","kind":"cuda","host":"192.168.178.47","capabilities":["inference"],"telemetry":{"kind":"native","targetId":"cuda-node"}},
-    {"id":"gemrouter","label":"GemRouter","kind":"cloud","capabilities":["inference"]}
+    {"id":"aireward","label":"aireward-llm · RTX 3090","kind":"cuda","host":"192.168.178.47","capabilities":["inference"],"telemetry":{"kind":"native","targetId":"cuda-node"}}
   ],
   "links": [
     {"id":"tb","from":"strix01","to":"strix02","label":"Thunderbolt · configurato","address":"10.55.0.2","status":"configured"},
@@ -49,11 +49,6 @@
       "id":"local-encoder","label":"Encoder locale CPU","kind":"openai-compatible","tag":"local","baseUrl":"http://127.0.0.1:18462/v1","enabled":true,
       "inferenceHostNodeIds":["strix01"],"inferenceDevice":"cpu","nodeIds":[],"resourceGroupIds":[],"maxConcurrent":1,"maxEmbeddingChars":120,
       "models":[{"model":"paraphrase-multilingual-MiniLM-L12-v2","label":"MiniLM multilingue","contextWindow":512,"capabilities":["embedding"]}]
-    },
-    {
-      "id":"gemrouter-inference","label":"GemRouter","kind":"openai-compatible","tag":"gemrouter","baseUrl":"https://gemr.airewardrop.xyz/v1","enabled":true,
-      "nodeIds":["gemrouter"],"resourceGroupIds":[],"secretEnv":"GEMROUTER_API_KEY","sharedAccount":false,
-      "models":[{"model":"gemini-3.8-flash","label":"Gemini 3.8 Flash · GemRouter","capabilities":["chat"]}]
     },
     {
       "id":"strix-deepseek","label":"DeepSeek · Dual Strix","kind":"openai-compatible","tag":"cluster","baseUrl":"http://127.0.0.1:18231/v1","enabled":true,

@@ -108,6 +108,8 @@ export class RouteRouter {
         const candidate: Candidate = { route, provider, account, groups: [...new Set([...hardware, accountGroup])] };
         const deny = (code: string, reason: string, status: RouteAvailability['status'] = 'unavailable') => { candidate.unavailable = { code, reason, status }; return candidate; };
         if (!this.catalog.canUseAccount(user,account)) return deny('NOT_FOUND', 'Modello non disponibile.');
+        if (provider.kind === 'claude-cli' && (options.accessUse !== 'interactive' || options.purpose !== 'chat'))
+            return deny('CLI_CONVERSATION_ONLY', 'Claude Code è disponibile nella chat personale della Control Room.');
         if (options.ownCodexOnly && provider.kind === 'codex' && (account.ownerId !== user.id || account.status !== 'ready'))
             return deny('PROVIDER_ACCESS_POLICY', 'La scelta automatica usa i profili Codex personali attivi del richiedente.');
         if (account.accessIssue) return deny(isAccessQuarantined(account) ? 'PROVIDER_SUSPENDED' : 'PROVIDER_AUTH_REQUIRED', account.accessIssue.message);

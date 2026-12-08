@@ -25,12 +25,23 @@ export function personalModelId(catalog: Catalog, routeId: string, visible: Mode
 }
 
 export function personalConversationModel(catalog: Catalog, conversation: Conversation, models: ModelRoute[]): Conversation {
+    if (catalog.retiredRoute(conversation.routeId))
+        return {...conversation, routeId: undefined, accountSelection: undefined, intentRouting: true};
     if (conversation.accountSelection !== 'same-model' || !conversation.routeId) return conversation;
     return {...conversation, routeId:personalModelId(catalog, conversation.routeId, models)};
 }
 
 export function personalProjectModels(catalog: Catalog, user: User, project: Project, visible?: ModelRoute[], selection = project.routing): Project {
     visible ??= catalog.models(user);
+    if (catalog.config.cliAndLocalOnly) {
+        const primaryRetired = catalog.retiredRoute(project.routes.primary);
+        const routes = Object.fromEntries(Object.entries(project.routes).filter(([, id]) => !catalog.retiredRoute(id)));
+        const fallbackRouteIds = selection?.fallbackRouteIds.filter(id => !catalog.retiredRoute(id)) ?? [];
+        const routing = primaryRetired ? { ...selection, strategy: 'auto' as const, intentRouting: true, accountSelection: undefined, fallbackRouteIds }
+            : selection && { ...selection, fallbackRouteIds };
+        project = {...project, routes, routing};
+        selection = routing;
+    }
     if (project.taskModelPool) {
         const pool: NonNullable<Project['taskModelPool']> = {};
         const allowed = new Set(visible.map(route => route.id));

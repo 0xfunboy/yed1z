@@ -3,6 +3,7 @@ import { AdapterError,baseURL,checkedJSON,cleanLabel,endpoint,headers,integer,pi
 import { addUsageMetrics,baseMetrics } from './metrics.ts';
 import { enrichOllamaModels } from './ollama-info.ts';
 import { completeOllama } from './ollama.ts';
+import { completeClaudeCli, inspectClaudeCli } from './claude-cli.ts';
 import type { AdapterConnection,DiscoveredModel,DiscoveryResult,EmbeddingResult,EmbedRequest,InferenceRequest,InferenceResult,ModelSelection } from './types.ts';
 import type { Profile } from './vendor/core/types.ts';
 import { createHttpCompleter,HttpProviderError } from './vendor/providers/http.ts';
@@ -11,7 +12,7 @@ export { AdapterError } from './http-utils.ts';
 export { addUsageMetrics,baseMetrics } from './metrics.ts';
 export function profile(connection: AdapterConnection, model: ModelSelection): Profile {
   const kind = connection.kind === 'cluster' || connection.kind === 'gemrouter' ? 'openai-compatible' : connection.kind;
-  if (kind === 'ollama') throw new Error('Ollama uses its native adapter.');
+  if (kind === 'ollama' || kind === 'claude-cli') throw new Error('This provider uses its own adapter.');
   return { id: connection.id, name: connection.label, kind, accountId: connection.accountId ?? connection.id, model: model.id,
     ...(connection.kind === 'openai-compatible' && connection.maya ? { maya: connection.maya } : {}),
     contextWindow: model.contextWindow, maxOutputTokens: model.maxOutputTokens, temperature: model.temperature,
@@ -25,6 +26,7 @@ export function profile(connection: AdapterConnection, model: ModelSelection): P
 /** One model invocation only. Scheduling/retries/tool execution belong to the orchestrator. */
 export async function complete(request: InferenceRequest): Promise<InferenceResult> {
   if (request.connection.kind === 'ollama') return completeOllama(request);
+  if (request.connection.kind === 'claude-cli') return completeClaudeCli(request);
   if (['codex', 'antigravity'].includes(request.connection.kind)) throw new AdapterError('Use runNativeAgent for an official coding-agent runtime.');
   baseURL(request.connection); // Reject query credentials before the shared transport.
   request.signal.throwIfAborted();
@@ -57,6 +59,7 @@ export async function complete(request: InferenceRequest): Promise<InferenceResu
 export async function discoverModels(connection: AdapterConnection, secret?: string, providedSignal?: AbortSignal, options: { metadata?: boolean } = {}): Promise<DiscoveryResult> {
   if (['codex', 'antigravity'].includes(connection.kind)) throw new AdapterError('Use inspectNative for official CLI model discovery.');
   const signal = providedSignal ? AbortSignal.any([providedSignal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000);
+  if (connection.kind === 'claude-cli') return inspectClaudeCli(connection, secret, signal);
   const models = new Map<string, DiscoveredModel>(); let quota = unknownQuota(); const warnings: string[] = [];
   let pageToken: string | undefined; const cursors = new Set<string>();
   for (let page = 0; page < 20; page++) {

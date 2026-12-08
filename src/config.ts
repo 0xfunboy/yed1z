@@ -39,6 +39,7 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
     maxEmbeddingChars?: number;
 }
 export interface Config {
+    cliAndLocalOnly?: boolean;
     /** Dedicated loopback endpoint for bounded, tool-free request classification. */
     intentClassifier?: { baseUrl: string; model: string; timeoutMs: number };
     /** Additional trusted Git HTTP(S) origins. Plain HTTP requires explicit loopback. */
@@ -69,8 +70,7 @@ export interface Config {
 export const defaultConfig = (): Config => ({ bind: '127.0.0.1', port: 8081, secureCookies: false, demo: false, publicDashboard: true, telemetryIntervalMs: 10000, nodes: [
         { id: 'strix01', label: '01-EVO-X3', kind: 'strix', host: '01-EVO-X3', capabilities: ['coordinator', 'inference', 'execution'] },
         { id: 'strix02', label: '02-EVO-X3', kind: 'strix', host: '02-evo-x3-tb', capabilities: ['inference'] },
-        { id: 'aireward', label: 'aireward-llm · RTX 3090', kind: 'cuda', host: '192.168.178.47', capabilities: ['inference'] },
-        { id: 'gemrouter', label: 'GemRouter', kind: 'cloud', capabilities: ['inference'] }
+        { id: 'aireward', label: 'aireward-llm · RTX 3090', kind: 'cuda', host: '192.168.178.47', capabilities: ['inference'] }
     ], links: [{ id: 'tb', from: 'strix01', to: 'strix02', label: 'Thunderbolt · alias SSH configurato', address: '10.55.0.2', status: 'configured' }, { id: 'lan', from: 'strix01', to: 'aireward', label: 'LAN · stato da verificare', address: '192.168.178.47', status: 'configured' }], resourceGroups: [{ id: 'strix01-memory', label: 'Memoria Strix 01', nodeIds: ['strix01'], capacity: 1 }, { id: 'strix02-memory', label: 'Memoria Strix 02', nodeIds: ['strix02'], capacity: 1 }, { id: 'cuda3090-memory', label: 'Memoria RTX 3090', nodeIds: ['aireward'], capacity: 1 }], targets: [], providers: [] });
 export function loadConfig(file: string): Config {
     const raw = object(JSON.parse(readFileSync(file, 'utf8')));
@@ -96,6 +96,7 @@ export function loadConfig(file: string): Config {
         });
     }
     assert(cfg.isolatedAntigravityText === undefined || typeof cfg.isolatedAntigravityText === 'boolean', 400, 'CONFIG', 'isolatedAntigravityText deve essere booleano.');
+    assert(cfg.cliAndLocalOnly === undefined || typeof cfg.cliAndLocalOnly === 'boolean', 400, 'CONFIG', 'cliAndLocalOnly deve essere booleano.');
     assert(cfg.requireConfiguredTargetGrants === undefined || typeof cfg.requireConfiguredTargetGrants === 'boolean', 400, 'CONFIG', 'requireConfiguredTargetGrants deve essere booleano.');
     if (cfg.defaultChatModel !== undefined) cfg.defaultChatModel = str(cfg.defaultChatModel, 'Modello chat predefinito').trim();
     for (const key of ['defaultConversationModel', 'defaultMissionPlanner'] as const) {
@@ -165,7 +166,7 @@ export function loadConfig(file: string): Config {
         if (p.maxConcurrent !== undefined) p.maxConcurrent = integer(p.maxConcurrent, 4, 1, 16);
         if (p.maxEmbeddingChars !== undefined)
             assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, 'CONFIG', 'maxEmbeddingChars deve essere un intero tra 32 e 4096.');
-        assert(['openai-compatible', 'openai-responses', 'ollama', 'gemini', 'codex', 'antigravity', 'anthropic'].includes(p.kind), 400, 'CONFIG', 'Provider non valido.');
+        assert(['openai-compatible', 'openai-responses', 'ollama', 'gemini', 'codex', 'antigravity', 'anthropic', 'claude-cli'].includes(p.kind), 400, 'CONFIG', 'Provider non valido.');
         if (p.baseUrl)
             p.baseUrl = endpoint(p.baseUrl);
         for (const model of p.models ?? []) if (model.aliases !== undefined)

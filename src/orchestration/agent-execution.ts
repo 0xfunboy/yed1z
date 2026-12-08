@@ -1,6 +1,6 @@
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
 import type { Orchestrator } from '../orchestrator.ts';
-import type { AgentTask, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
+import type { Account, AgentTask, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
 import { availableTaskModels, offeredTaskModels, plannedTaskRequirements, resolveTaskModel } from '../task-model-pool.ts';
 import { accountsForModel } from '../model-accounts.ts';
 import { compatibleModelProfile, RouteRouter, type RouteReservation } from '../routing.ts';
@@ -411,6 +411,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 continue;
             }
             new ConnectionHealth(this.catalog).record(route, { chat: { state: 'verified', detail: 'Turno di conversazione completato', source: 'generation' }, identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' }, ...(result.toolCalls.length ? { tools: { state: 'verified' as const, detail: 'Tool call osservato durante un turno', source: 'generation' as const } } : {}), metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Uso non riportato', source: 'generation' } }, user.id);
+            if (provider.kind === 'claude-cli') {
+                const current = this.store.require<Account>('account', account.id);
+                if (!current.removedAt && current.status === 'unknown') this.store.put('account', { ...current, status: 'ready' });
+            }
             last = { ...resultMetrics(result), queueMs, contextMs, loadMs };
             this.emit(run, 'inference.completed', 'Risposta del modello ricevuta', { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
             if (result.usage) {

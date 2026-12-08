@@ -121,7 +121,7 @@ export interface Telemetry extends HardwareMeasurements {
     details?: Record<string, unknown>;
     error?: string;
 }
-export type ProviderKind = 'openai-compatible' | 'openai-responses' | 'ollama' | 'gemini' | 'codex' | 'antigravity' | 'anthropic';
+export type ProviderKind = 'openai-compatible' | 'openai-responses' | 'ollama' | 'gemini' | 'codex' | 'antigravity' | 'anthropic' | 'claude-cli';
 export interface Provider {
     id: string;
     label: string;
@@ -785,6 +785,7 @@ export interface ProjectExecutionContext {
 }
 export interface DeliveryNotice { runId: string; projectId: string; goal: string; digest: string; }
 export interface Bootstrap {
+    cliAndLocalOnly?: boolean;
     teamModels?: Record<string, import('./shared/team-models.ts').TeamModelProfile>;
     conversationDefaults?: { preferredRouteId?: string };
     defaultMissionPlannerRouteId?: string;

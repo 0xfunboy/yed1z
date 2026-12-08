@@ -5,7 +5,7 @@ export type InferenceOrigin = 'local' | 'cloud' | 'endpoint';
 
 export function inferenceOrigin(provider: Provider | undefined): InferenceOrigin {
   if (!provider) return 'endpoint';
-  if (['gemrouter', 'codex', 'antigravity'].includes(provider.kind) || provider.tag === 'gemrouter') return 'cloud';
+  if (['gemrouter', 'codex', 'antigravity', 'claude-cli'].includes(provider.kind) || provider.tag === 'gemrouter') return 'cloud';
   if (localModel(provider)) return 'local';
   if (provider.tag === 'cloud' || ['openai-responses', 'gemini', 'anthropic'].includes(provider.kind)) return 'cloud';
   return 'endpoint';
@@ -15,6 +15,7 @@ export function catalogSource(provider: Provider | undefined, nodes: NodeConfig[
   if (!provider) return '';
   if (provider.kind === 'antigravity') return 'Antigravity';
   if (provider.kind === 'codex') return 'Codex';
+  if (provider.kind === 'claude-cli') return 'Claude Code CLI';
   if (provider.tag === 'gemrouter') return 'GemRouter';
   const hardware = localModel(provider) ? nodes.filter(node => provider.nodeIds.includes(node.id)) : [];
   if (hardware.length > 1 && hardware.every(node => node.kind === 'strix')) return 'Dual Strix';
@@ -50,7 +51,7 @@ export function modelDirectory(data: Bootstrap, english: boolean) {
   const cloudSections = new Map<string, string>();
   const gemRouterInstances = new Map<string, string>();
   for (const provider of [...data.providers].sort((a,b) => a.id.localeCompare(b.id))) {
-    if (provider.kind === 'codex' || provider.kind === 'antigravity') {
+    if (['codex', 'antigravity', 'claude-cli'].includes(provider.kind)) {
       cloudSections.set(provider.id, 'service:' + provider.kind);
     } else if (provider.tag === 'gemrouter' && provider.baseUrl && URL.canParse(provider.baseUrl)) {
       const url = new URL(provider.baseUrl);
@@ -66,7 +67,7 @@ export function modelDirectory(data: Bootstrap, english: boolean) {
     const provider = providers.get(route.providerId);
     if (!provider) continue;
     const origin = inferenceOrigin(provider);
-    let section: ModelSection = {id: cloudSections.get(provider.id) ?? 'provider:' + provider.id, title: catalogSource(provider, data.nodes), order: provider.kind === 'anthropic' ? 0 : 2};
+    let section: ModelSection = {id: cloudSections.get(provider.id) ?? 'provider:' + provider.id, title: catalogSource(provider, data.nodes), order: ['anthropic', 'claude-cli'].includes(provider.kind) ? 0 : 2};
     if (origin === 'local') {
       const ids = inferenceNodeIds(route, provider, data.resourceGroups);
       const hosts = ids.map(id => nodes.get(id));

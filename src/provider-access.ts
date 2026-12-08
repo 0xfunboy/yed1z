@@ -24,6 +24,10 @@ const DISABLED = { interactive: false, orchestrate: false, delegate: false, rota
  * authentication selection. Metadata claiming such a mode cannot enable it. */
 export function effectiveAccessPolicy(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'hasSecret' | 'accessPolicy'>): ProviderAccessPolicy {
     const stored = account.accessPolicy;
+    if (provider.kind === 'claude-cli') return {
+        version: 1, authKind: 'api', source: 'configuration', permissions: { ...(account.hasSecret ? PERSONAL : DISABLED) },
+        reason: 'Claude Code usa una chiave personale Claude Console per la chat testuale del titolare.'
+    };
     if (provider.kind === 'antigravity') {
         const unsupported = stored && !['unknown', 'consumer'].includes(stored.authKind);
         return {
