@@ -1,0 +1,586 @@
+{
+  "revision": "23cb4a5a9952e5b43fae00e17d075f6a60f9824d",
+  "sourceRevision": "37b54bec4c53402d058a19238e8f0b16383bc172",
+  "artifactDigest": "dbf62e9c223f41687791259236322134319f7956815032e5e0ec64107ccc19e7",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "testSuite": {
+    "tests": 849,
+    "pass": 849,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "browserScenarios": 54,
+  "browserChecks": [
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "clientValidation": {
+    "editorVersion": "1.146.0",
+    "checks": 48,
+    "surfaces": [
+      {
+        "surface": "vscode",
+        "checks": [
+          {
+            "desc": "main chat exposes three-dot options without the project gear",
+            "passed": true
+          },
+          {
+            "desc": "no status, workspace or team controls above transcript",
+            "passed": true
+          },
+          {
+            "desc": "export-conversation belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "conversation-visibility belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "context-info belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "branch-thread belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "closing branch dialog restores the chat options button",
+            "passed": true
+          },
+          {
+            "desc": "team execution details start collapsed",
+            "passed": true
+          },
+          {
+            "desc": "open-journey is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "add-developer is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "open-cluster is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "idle conversation does not display a run banner",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "desktop",
+        "checks": [
+          {
+            "desc": "main chat exposes three-dot options without the project gear",
+            "passed": true
+          },
+          {
+            "desc": "no status, workspace or team controls above transcript",
+            "passed": true
+          },
+          {
+            "desc": "export-conversation belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "conversation-visibility belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "context-info belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "branch-thread belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "closing branch dialog restores the chat options button",
+            "passed": true
+          },
+          {
+            "desc": "team execution details start collapsed",
+            "passed": true
+          },
+          {
+            "desc": "open-journey is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "add-developer is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "open-cluster is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "idle conversation does not display a run banner",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "mobile",
+        "checks": [
+          {
+            "desc": "main chat exposes three-dot options without the project gear",
+            "passed": true
+          },
+          {
+            "desc": "no status, workspace or team controls above transcript",
+            "passed": true
+          },
+          {
+            "desc": "export-conversation belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "conversation-visibility belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "context-info belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "branch-thread belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "closing branch dialog restores the chat options button",
+            "passed": true
+          },
+          {
+            "desc": "team execution details start collapsed",
+            "passed": true
+          },
+          {
+            "desc": "open-journey is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "add-developer is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "open-cluster is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "idle conversation does not display a run banner",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "surface": "web-panel",
+        "checks": [
+          {
+            "desc": "main chat exposes three-dot options without the project gear",
+            "passed": true
+          },
+          {
+            "desc": "no status, workspace or team controls above transcript",
+            "passed": true
+          },
+          {
+            "desc": "export-conversation belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "conversation-visibility belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "context-info belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "branch-thread belongs to the conversation menu",
+            "passed": true
+          },
+          {
+            "desc": "closing branch dialog restores the chat options button",
+            "passed": true
+          },
+          {
+            "desc": "team execution details start collapsed",
+            "passed": true
+          },
+          {
+            "desc": "open-journey is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "add-developer is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "open-cluster is reachable in Squadra",
+            "passed": true
+          },
+          {
+            "desc": "idle conversation does not display a run banner",
+            "passed": true
+          }
+        ]
+      }
+    ]
+  },
+  "publicBrowser": {
+    "chromium": "158.0.8127.0",
+    "pages": [
+      {
+        "route": "/",
+        "title": "YED1Z // DUAL_STRIX_HALO_WORKSTATION_HUD",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/cockpit",
+        "title": "Fleet · YED1Z Control Room",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/control",
+        "title": "YED1Z · Control Room",
+        "brand": "YED1Z",
+        "guestLogin": true
+      }
+    ]
+  },
+  "publicChatNavigation": {
+    "origin": "https://yed1z.ai",
+    "readOnly": true,
+    "expectedDigest": "dbf62e9c223f41687791259236322134319f7956815032e5e0ec64107ccc19e7",
+    "checks": {
+      "publicHealthDigest": true,
+      "authenticatedHome": true,
+      "directChatColumn": true,
+      "conversationOptions": true,
+      "teamProjectTools": true
+    },
+    "forwardedMutations": 0,
+    "localNavigationWrites": 1,
+    "blockedEventStream": true,
+    "limits": [
+      "Current configuration only. No account login, model invocation or change to a project, conversation or provider policy."
+    ],
+    "ok": true,
+    "rendererErrors": 0,
+    "checkedAt": "2026-12-08T11:41:29.204Z"
+  },
+  "publicAssets": {
+    "artifactDigest": "dbf62e9c223f41687791259236322134319f7956815032e5e0ec64107ccc19e7",
+    "checkedAt": "2026-12-08T12:39:47.005776+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "ee693905fc31ae32fa98ce60b4ad81b33ffee5b92c6d927ee64e7e127fb59749",
+        "/assets/app.js?v=6ea73503e396dd73": "6ea73503e396dd7376cfa5cbbb1f4316a152b65938bf75c30a1a722c8d1d9a79",
+        "/assets/style.css?v=0d2ff797a706d6f8": "0d2ff797a706d6f8715d2ed907f8fccba322ff15816dd07a81466186e2582da0",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "ee693905fc31ae32fa98ce60b4ad81b33ffee5b92c6d927ee64e7e127fb59749",
+        "/assets/app.js?v=6ea73503e396dd73": "6ea73503e396dd7376cfa5cbbb1f4316a152b65938bf75c30a1a722c8d1d9a79",
+        "/assets/style.css?v=0d2ff797a706d6f8": "0d2ff797a706d6f8715d2ed907f8fccba322ff15816dd07a81466186e2582da0",
+        "/cockpit": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/static/app.js?v=a991183758277ef2": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "publicQwen": {
+    "artifactDigest": "dbf62e9c223f41687791259236322134319f7956815032e5e0ec64107ccc19e7",
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T12:40:45.247027+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 307
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 261
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "fcb0df3e71563230012f608885935eb2afee37ec5d2f0eb1dc88f4810b1fe3b6"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-composer-caption/runtime/fa0458ad7ae446a2ff75772b0500ca01d3e5fc02b93669e773ee7ac92006d323",
+    "previousDigest": "fa0458ad7ae446a2ff75772b0500ca01d3e5fc02b93669e773ee7ac92006d323",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-chat-navigation/runtime/dbf62e9c223f41687791259236322134319f7956815032e5e0ec64107ccc19e7",
+    "artifactDigest": "dbf62e9c223f41687791259236322134319f7956815032e5e0ec64107ccc19e7",
+    "previousVsixSha256": "efa14baf778130f798e754797f5a9292f2618fa1cf5dbae17fc807403419b7a5",
+    "oldDropSha256": "2cbc5ade53bbad28ba257e4134d530412e4f9d42fe693146bab13ddbe00a24a6",
+    "newDropSha256": "f0127e70f7d13fb7508a04601d9fc620fca546be7bdc66cf98637fe4a5b9cfbe",
+    "vsixSha256": "fcb0df3e71563230012f608885935eb2afee37ec5d2f0eb1dc88f4810b1fe3b6",
+    "deployedAt": "2026-12-08T12:39:46.536247+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48051801159,
+    "headSha": "7e41e4d4f29ea4849c55e1d4f6a45f58bffc55b3",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48051801159"
+  }
+}

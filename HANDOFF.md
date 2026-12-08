@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 12:14 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 12:39 Europe/Rome.**
+
+La chat diretta lascia lo stato della risposta nel thread. Il menu con i tre puntini riunisce le opzioni della conversazione. Contesto di esecuzione, percorso, membri, cluster e stato delle missioni sono riuniti nel pannello Squadra. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `dbf62e9c223f` corrisponde a `23cb4a5a9952`.
+
+Verificati i titoli e le intestazioni pubbliche in Chromium e il pannello in VS Code 1.146.0. La suite ha superato 849 test. Il VSIX corrispondente è installato su 01-EVO-X3. L’alias pubblico Qwen ha risposto in JSON e streaming con la chiave dell’operatore. Il backup privato `chat-navigation-20261208T123941-kk1fsehk` conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-chat-navigation-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 12:14 Europe/Rome.**
 
 Nel composer della chat diretta sono state rimosse la descrizione della modalità e la scritta con le scorciatoie. Il footer vuoto ha altezza zero. Le scorciatoie da tastiera conservano il comportamento esistente. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `fa0458ad7ae4` corrisponde a `e1bf06f952a5`.
 

@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T12:14:56.479395+01:00",
-  "revision": "e1bf06f952a554625aa376ccfac5605bb2135063",
-  "qualificationRevision": "e1bf06f952a554625aa376ccfac5605bb2135063",
-  "sourceRevision": "4e0d0797a9ee5d5dc32bc70be4bf6a20b751302f",
-  "sourceTree": "1be066cde8b257edb0259ee24db6ed34733a10e7",
+  "generatedAt": "2026-12-08T12:39:46.536247+01:00",
+  "revision": "23cb4a5a9952e5b43fae00e17d075f6a60f9824d",
+  "qualificationRevision": "23cb4a5a9952e5b43fae00e17d075f6a60f9824d",
+  "sourceRevision": "37b54bec4c53402d058a19238e8f0b16383bc172",
+  "sourceTree": "0c8979f3e6e7078a794b81979fc8e5fe924961ef",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "fa0458ad7ae446a2ff75772b0500ca01d3e5fc02b93669e773ee7ac92006d323",
+  "runtimeArtifactDigest": "dbf62e9c223f41687791259236322134319f7956815032e5e0ec64107ccc19e7",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "efa14baf778130f798e754797f5a9292f2618fa1cf5dbae17fc807403419b7a5",
-  "vsixBytes": 2151975,
+  "vsixSha256": "fcb0df3e71563230012f608885935eb2afee37ec5d2f0eb1dc88f4810b1fe3b6",
+  "vsixBytes": 2151554,
   "validation": {
     "tests": {
       "tests": 849,
@@ -39,21 +39,21 @@
       "skipped": 0
     },
     "chromium": 54,
-    "interactionChecks": 16,
+    "interactionChecks": 48,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-composer-caption-2026-12-08/validation.json"
+    "detail": "release/evidence/yed1z-chat-navigation-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-panel-spacing/runtime/119a09c32df8078a7b440491854385127209275ba0d85a36007a68b4338a92d3",
-    "previousDigest": "119a09c32df8078a7b440491854385127209275ba0d85a36007a68b4338a92d3",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-composer-caption/runtime/fa0458ad7ae446a2ff75772b0500ca01d3e5fc02b93669e773ee7ac92006d323",
-    "artifactDigest": "fa0458ad7ae446a2ff75772b0500ca01d3e5fc02b93669e773ee7ac92006d323",
-    "previousVsixSha256": "3ccf023d67da6c35e7fd0d2a8978ae83bd739ef048e84bc1f8feb981bbda9213",
-    "oldDropSha256": "a33388d0377baee19b01b66978969589289c38337079288853ebdb41f3380354",
-    "newDropSha256": "2cbc5ade53bbad28ba257e4134d530412e4f9d42fe693146bab13ddbe00a24a6",
-    "vsixSha256": "efa14baf778130f798e754797f5a9292f2618fa1cf5dbae17fc807403419b7a5",
-    "deployedAt": "2026-12-08T12:14:56.479395+01:00",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-composer-caption/runtime/fa0458ad7ae446a2ff75772b0500ca01d3e5fc02b93669e773ee7ac92006d323",
+    "previousDigest": "fa0458ad7ae446a2ff75772b0500ca01d3e5fc02b93669e773ee7ac92006d323",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-chat-navigation/runtime/dbf62e9c223f41687791259236322134319f7956815032e5e0ec64107ccc19e7",
+    "artifactDigest": "dbf62e9c223f41687791259236322134319f7956815032e5e0ec64107ccc19e7",
+    "previousVsixSha256": "efa14baf778130f798e754797f5a9292f2618fa1cf5dbae17fc807403419b7a5",
+    "oldDropSha256": "2cbc5ade53bbad28ba257e4134d530412e4f9d42fe693146bab13ddbe00a24a6",
+    "newDropSha256": "f0127e70f7d13fb7508a04601d9fc620fca546be7bdc66cf98637fe4a5b9cfbe",
+    "vsixSha256": "fcb0df3e71563230012f608885935eb2afee37ec5d2f0eb1dc88f4810b1fe3b6",
+    "deployedAt": "2026-12-08T12:39:46.536247+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "configUnchanged": true,
@@ -67,34 +67,34 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "e1bf06f952a554625aa376ccfac5605bb2135063",
+    "head": "23cb4a5a9952e5b43fae00e17d075f6a60f9824d",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-composer-caption-2026-12-08/validation.json"
+    "release/evidence/yed1z-chat-navigation-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-composer-caption-2026-12-08",
+  "evidenceDirectory": "release/evidence/yed1z-chat-navigation-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-composer-caption-2026-12-08/validation.json",
+  "verification": "release/evidence/yed1z-chat-navigation-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "817101befef8ab7e3f2844a0f57bc63c087b8c31",
-    "runtimeArtifactDigest": "119a09c32df8078a7b440491854385127209275ba0d85a36007a68b4338a92d3",
-    "evidenceDirectory": "release/evidence/yed1z-panel-spacing-2026-12-08",
-    "vsixSha256": "3ccf023d67da6c35e7fd0d2a8978ae83bd739ef048e84bc1f8feb981bbda9213"
+    "revision": "e1bf06f952a554625aa376ccfac5605bb2135063",
+    "runtimeArtifactDigest": "fa0458ad7ae446a2ff75772b0500ca01d3e5fc02b93669e773ee7ac92006d323",
+    "evidenceDirectory": "release/evidence/yed1z-composer-caption-2026-12-08",
+    "vsixSha256": "efa14baf778130f798e754797f5a9292f2618fa1cf5dbae17fc807403419b7a5"
   },
   "ci": {
     "conclusion": "success",
-    "databaseId": 48047785552,
-    "headSha": "e1bf06f952a554625aa376ccfac5605bb2135063",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48047785552"
+    "databaseId": 48051801159,
+    "headSha": "7e41e4d4f29ea4849c55e1d4f6a45f58bffc55b3",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48051801159"
   },
   "limits": [
-    "The Chromium and VS Code measurements exercise the same synthetic chat. Public browser observations are read-only.",
+    "The Chromium and VS Code interaction checks use synthetic projects and conversations. Public browser observations are read-only.",
     "The live Qwen JSON/SSE request used the operator credential. Cooper’s existing bindings were checked separately."
   ],
   "priorArchive": {
