@@ -20,7 +20,7 @@ function setup(t: any, response?: (method: string, path: string, body?: any) => 
   const calls: Array<{ method: string; path: string; body?: any }> = [], navigate: string[] = [];
   const api: ClientApi = { native: true, subscribe: () => () => {}, editorFolder: async () => editor, async request(method, path, body) { calls.push({ method, path, body }); return await (response ? response(method, path, body) : path === '/api/workbench/servers' ? servers : proof); } };
   let refreshed = 0;
-  const view = mountWorkbench(root, api, { productName: 'OMNIREIN', navigate: v => navigate.push(v), configureProject() {}, refresh() { refreshed++; } });
+  const view = mountWorkbench(root, api, { navigate: v => navigate.push(v), configureProject() {}, refresh() { refreshed++; } });
   const state = fixture(); view.update(state, state.projects[0], 'control', state.conversations[0]?.id);
   const button = (label: string) => { const node = [...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === label); assert.ok(node, label); return node; };
   t.after(() => { view.dispose(); dom.window.close(); });

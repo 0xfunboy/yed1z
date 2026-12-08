@@ -60,7 +60,7 @@ Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una ric
 
 ## Superfici diverse, continuità comune
 
-Il portale Web e le dashboard usano il nome YED1Z. L’estensione per VS Code si chiama OMNIREIN. Le due superfici usano il logo trasparente da `web/logo.png`. L’estensione mantiene l’identificativo `funboy.haloforge` per gli aggiornamenti e il recupero delle preferenze e credenziali esistenti.
+Il portale Web, le dashboard e l’estensione VS Code usano il nome YED1Z. Le due superfici usano il logo trasparente da `web/logo.png`. L’estensione mantiene l’identificativo `funboy.haloforge` per gli aggiornamenti e il recupero delle preferenze e credenziali esistenti.
 
 | Superficie | Responsabilità dell’interfaccia |
 |---|---|

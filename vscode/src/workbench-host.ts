@@ -13,7 +13,7 @@ export async function editorFolder(interactive = true): Promise<WorkspaceEditorP
   const active = uri && vscode.workspace.getWorkspaceFolder(uri);
   const chosen = folders.length === 1 ? folders[0] : active && folders.includes(active) ? active : !interactive ? folders[0] : (await vscode.window.showQuickPick(folders.map(folder => ({
     label: folder.name, description: folder.uri.fsPath, folder,
-  })), { title: 'OMNIREIN · Cartella dell’editor da verificare sul server' }))?.folder;
+  })), { title: 'YED1Z · Cartella dell’editor da verificare sul server' }))?.folder;
   if (!chosen) return;
   const canonical = await realpath(chosen.uri.fsPath);
   if (!(await stat(canonical)).isDirectory()) throw new Error('La cartella dell’editor non è disponibile.');
@@ -46,7 +46,7 @@ export async function openVerifiedProjectFolder(directory: string): Promise<Edit
 
 export async function chooseEditorFolder(): Promise<EditorFolderHandoff> {
   const folders = await vscode.window.showOpenDialog({
-    title: 'OMNIREIN · Scegli la cartella del progetto', openLabel: 'Apri cartella',
+    title: 'YED1Z · Scegli la cartella del progetto', openLabel: 'Apri cartella',
     canSelectMany: false, canSelectFiles: false, canSelectFolders: true,
     defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri,
   });
@@ -59,7 +59,7 @@ export async function chooseEditorFolder(): Promise<EditorFolderHandoff> {
 /** Explicit file chooser; never scans keys, follows Include, or runs ProxyCommand. */
 export async function importSshConfig(): Promise<string | undefined> {
   if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile il workspace prima di importare una configurazione SSH.');
-  const files = await vscode.window.showOpenDialog({ title: 'OMNIREIN · Importa alias SSH (solo config, nessuna chiave)', canSelectMany: false, canSelectFiles: true, canSelectFolders: false });
+  const files = await vscode.window.showOpenDialog({ title: 'YED1Z · Importa alias SSH (solo config, nessuna chiave)', canSelectMany: false, canSelectFiles: true, canSelectFolders: false });
   if (!files?.length) return;
   const bytes = await vscode.workspace.fs.readFile(files[0]!);
   if (bytes.length > 128000) throw new Error('Il file SSH config supera 128 KB.');

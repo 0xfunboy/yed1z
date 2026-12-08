@@ -1,8 +1,8 @@
-# OMNIREIN per VS Code
+# YED1Z per VS Code
 
-Installa il VSIX della stessa release del coordinator, poi scegli **OMNIREIN: Collega il gateway** e inserisci l’origine e la tua chiave personale. Per il servizio condiviso usa `https://yed1z.ai`. Per un’origine già salvata puoi conservare la chiave lasciando vuoto il relativo campo.
+Installa il VSIX della stessa release del coordinator, poi scegli **YED1Z: Collega il gateway** e inserisci l’origine e la tua chiave personale. Per il servizio condiviso usa `https://yed1z.ai`. Per un’origine già salvata puoi conservare la chiave lasciando vuoto il relativo campo.
 
-Apri **OMNIREIN: Apri Control Room** dalla palette. La Home è la stessa del sito e permette di scegliere un progetto oppure aprire **Tutte le impostazioni**. Apri **Pannello laterale** per vedere le conversazioni e **Squadra** per i task. In **Workspace e Git**, la sezione **Integrazione con VS Code** apre le viste native dell’editor. L’identificativo dell’estensione è `funboy.haloforge`.
+Apri **YED1Z: Apri Control Room** dalla palette. La Home è la stessa del sito e permette di scegliere un progetto oppure aprire **Tutte le impostazioni**. Apri **Pannello laterale** per vedere le conversazioni e **Squadra** per i task. In **Workspace e Git**, la sezione **Integrazione con VS Code** apre le viste native dell’editor. L’identificativo dell’estensione è `funboy.haloforge`.
 
 La chiave del gateway è conservata nel SecretStorage dell'host VS Code. In
 Remote SSH, URL localhost e storage dell'estensione sono relativi a quell'host.
@@ -36,7 +36,7 @@ dall’extension host tramite input protetto. Il webview invia soltanto la richi
 di inserimento o la scelta esplicita di rimozione; non riceve il token. Un
 workspace non attendibile non può creare o modificare i profili.
 
-**OMNIREIN: Apri portale nel browser** apre la stessa origine del gateway. Il
+**YED1Z: Apri portale nel browser** apre la stessa origine del gateway. Il
 browser usa la propria sessione di accesso: il comando non trasferisce la
 chiave da SecretStorage a un URL o alla pagina.
 

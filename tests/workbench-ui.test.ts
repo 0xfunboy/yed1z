@@ -17,7 +17,7 @@ function setup(t: any, handler?: (method: string, path: string, body?: any) => u
   dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new dom.window.Event('close')); };
   const calls: Array<{method:string;path:string;body:any}> = [], copied: string[] = [], navigated: string[] = [];
   const api: ClientApi = { native: false, subscribe: () => () => {}, copyText: text => copied.push(text), async request(method,path,body) { calls.push({method,path,body}); return await handler?.(method,path,body) as any; } };
-  const view = mountWorkbench(root, api, { productName: 'YED1Z', navigate: path => navigated.push(path), configureProject() {}, refresh() {} });
+  const view = mountWorkbench(root, api, { navigate: path => navigated.push(path), configureProject() {}, refresh() {} });
   const state = fixture(); state.workbenchFeatures = { workspaceGit:true, catalogRefresh:true, serverExplorer:true } as any;
   view.update(state,state.projects[0],'control');
   if (!restoreLayout) root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();

@@ -2,7 +2,7 @@
 
 ## 1.0.0-rc.6
 
-L’estensione **OMNIREIN** e il portale **YED1Z** condividono la Control Room per chat, modelli,
+Il portale e l’estensione **YED1Z** condividono la Control Room per chat, modelli,
 agenti e consegne. Da **Workspace e Git**, l’integrazione con VS Code apre le
 viste native di Explorer, Source Control e Remote Explorer.
 
@@ -220,12 +220,12 @@ Il primo `init` stampa una volta la chiave dell’amministratore. Apri `http://1
 Installa il VSIX con **Extensions → Install from VSIX…**. Da un clone del repository puoi costruirlo con i comandi di sviluppo riportati sotto. Da terminale, per il pacchetto appena generato:
 
 ```bash
-code --install-extension artifacts/omnirein-1.0.0-rc.6.vsix --force
+code --install-extension artifacts/yed1z-1.0.0-rc.6.vsix --force
 ```
 
-In Remote SSH apri la finestra connessa al server su cui vuoi usare OMNIREIN. Dopo un aggiornamento, **Developer: Reload Window** ricarica il pannello e il nome nella barra attività.
+In Remote SSH apri la finestra connessa al server su cui vuoi usare YED1Z. Dopo un aggiornamento, **Developer: Reload Window** ricarica il pannello e il nome nella barra attività.
 
-Al primo collegamento esegui **OMNIREIN: Collega il gateway**, indica l’origine, per esempio `https://yed1z.ai`, e la chiave. Il SecretStorage dell’extension host conserva la credenziale. Con Remote SSH, `localhost` è relativo all’host remoto. **Aggiungi selezione al contesto** allega il testo evidenziato al progetto. **Apri portale nel browser** porta alla Control Room. [Comandi e permessi dell’editor](docs/GUIDA-PRODOTTO.md#vscode)
+Al primo collegamento esegui **YED1Z: Collega il gateway**, indica l’origine, per esempio `https://yed1z.ai`, e la chiave. Il SecretStorage dell’extension host conserva la credenziale. Con Remote SSH, `localhost` è relativo all’host remoto. **Aggiungi selezione al contesto** allega il testo evidenziato al progetto. **Apri portale nel browser** porta alla Control Room. [Comandi e permessi dell’editor](docs/GUIDA-PRODOTTO.md#vscode)
 
 ## Collegare hardware e client
 

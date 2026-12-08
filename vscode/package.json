@@ -1,6 +1,6 @@
 {
   "name": "haloforge",
-  "displayName": "OMNIREIN",
+  "displayName": "YED1Z",
   "description": "Il tuo orchestratore, le squadre di agenti, i progetti e l'infrastruttura distribuita nello stesso spazio di lavoro.",
   "version": "1.0.0-rc.6",
   "publisher": "funboy",
@@ -34,26 +34,26 @@
     "commands": [
       {
         "command": "haloforge.open",
-        "title": "OMNIREIN: Apri Control Room"
+        "title": "YED1Z: Apri Control Room"
       },
       {
         "command": "yed1z.configure",
-        "title": "OMNIREIN: Collega il gateway"
+        "title": "YED1Z: Collega il gateway"
       },
       {
         "command": "haloforge.addSelection",
-        "title": "OMNIREIN: Aggiungi selezione al contesto"
+        "title": "YED1Z: Aggiungi selezione al contesto"
       },
       {
         "command": "yed1z.openPortal",
-        "title": "OMNIREIN: Apri portale nel browser"
+        "title": "YED1Z: Apri portale nel browser"
       }
     ],
     "viewsContainers": {
       "activitybar": [
         {
           "id": "haloforge",
-          "title": "OMNIREIN",
+          "title": "YED1Z",
           "icon": "media/icon.svg"
         }
       ]
@@ -63,7 +63,7 @@
         {
           "type": "webview",
           "id": "haloforge.chat",
-          "name": "Control Room"
+          "name": "YED1Z"
         }
       ]
     },

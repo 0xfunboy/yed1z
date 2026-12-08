@@ -295,14 +295,14 @@ Un progetto privo di ricetta di produzione può rendere verificabile la modifica
 <a id="vscode"></a>
 ## Pannello VS Code e Remote SSH
 
-Installa il VSIX distribuito insieme a questa versione del coordinator. In ambiente Remote SSH installalo sul target dell’extension host. Dalla palette scegli **OMNIREIN: Collega il gateway**, inserisci l’origine del coordinator, per esempio `https://yed1z.ai`, e la chiave personale. La chiave viene salvata nel SecretStorage dell’host associata a quell’origine. Un indirizzo loopback punta alla macchina su cui gira l’extension host.
+Installa il VSIX distribuito insieme a questa versione del coordinator. In ambiente Remote SSH installalo sul target dell’extension host. Dalla palette scegli **YED1Z: Collega il gateway**, inserisci l’origine del coordinator, per esempio `https://yed1z.ai`, e la chiave personale. La chiave viene salvata nel SecretStorage dell’host associata a quell’origine. Un indirizzo loopback punta alla macchina su cui gira l’extension host.
 
 | Comando o funzione | Come usarlo |
 |---|---|
-| **OMNIREIN: Apri Control Room** | Apre il pannello OMNIREIN nell’Activity Bar. Scegli lo stesso progetto del browser per riprenderne conversazioni, missioni e prove autorizzate. |
-| **OMNIREIN: Collega il gateway** | Imposta o cambia origine e credenziale. Per un’origine già nota il dialogo consente di conservare la chiave salvata. |
-| **OMNIREIN: Aggiungi selezione al contesto** | Seleziona il testo nell’editor e usa il menu contestuale o la palette. Il pannello riceve quella selezione come allegato. È richiesto un workspace attendibile. |
-| **OMNIREIN: Apri portale nel browser** | Apre la Control Room Web del gateway configurato. La sessione Web usa il proprio login. |
+| **YED1Z: Apri Control Room** | Apre il pannello YED1Z nell’Activity Bar. Scegli lo stesso progetto del browser per riprenderne conversazioni, missioni e prove autorizzate. |
+| **YED1Z: Collega il gateway** | Imposta o cambia origine e credenziale. Per un’origine già nota il dialogo consente di conservare la chiave salvata. |
+| **YED1Z: Aggiungi selezione al contesto** | Seleziona il testo nell’editor e usa il menu contestuale o la palette. Il pannello riceve quella selezione come allegato. È richiesto un workspace attendibile. |
+| **YED1Z: Apri portale nel browser** | Apre la Control Room Web del gateway configurato. La sessione Web usa il proprio login. |
 | **Evidenze e file** | Apri gli artefatti dal pannello. Le azioni di salvataggio usano il dialogo nativo. Le patch si aprono come documento diff testuale nell’editor; non è un confronto nativo affiancato fra due revisioni. |
 
 In modalità limitata puoi consultare monitor e cronologia e regolare l’aspetto. Invio di attività, allegati e modifiche al gateway richiedono un workspace attendibile. Consultazione, download ed esportazioni rimangono consentiti. In una barra stretta usa il menu per cambiare sezione e **Squadra** per il dettaglio degli agenti. Le finestre supportano tabulazione ed Escape con ritorno al controllo di apertura. [Estensione VS Code](../vscode/README.md)

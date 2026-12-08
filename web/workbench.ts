@@ -7,7 +7,6 @@ import { openDialog } from './ui/dialog.ts';
 export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
 export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void; }
 export interface WorkbenchOptions {
-  productName: string;
   navigate(view: string): void;
   configureProject(): void;
   refresh(): void | Promise<void>;
@@ -121,7 +120,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const logo = el('span', undefined, 'product-logo');
     logo.setAttribute('aria-hidden', 'true');
     mark.append(logo);
-    brand.append(mark, el('span', options.productName, 'wb-product-name'));
+    brand.append(mark, el('span', 'YED1Z', 'wb-product-name'));
     menu.replaceChildren(brand);
     const menus: Array<[string, Array<[string, () => void, boolean?]>]> = [
       ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project]]],
