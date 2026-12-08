@@ -7755,7 +7755,7 @@
     add("TTFT", seconds(metrics.ttftMs), " s", 2);
     add(ui.t("durata"), seconds(metrics.durationMs), " s", 2);
     add(ui.t("Ragionamento"), seconds(metrics.thinkingMs), " s", 2);
-    panel.append(values, ui.el("span", "fine-print", ui.t`Fonte ${metrics.source === "unknown" ? ui.t("non disponibile") : metrics.source}`));
+    panel.append(values);
     return panel;
   }
 
