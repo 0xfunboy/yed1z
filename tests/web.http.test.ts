@@ -71,6 +71,7 @@ test('web reale: login cookie, progetto member, memoria e conversazione attraver
   const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Ciao, applica il nostro metodo.'; input.dispatchEvent(new f.dom.window.Event('input')); f.submit(f.root.querySelector('#composer')!);
   await eventually(() => f.app.store.all<Conversation>('conversation')[0]?.messages.some(message => message.role === 'assistant' && message.status === 'complete') === true, 'Chat completion failed');
   await f.client.refresh(); assert.match(f.root.querySelector('#messages')!.textContent!, /Risposta dalla fixture HTTP/);
+  f.root.querySelector<HTMLButtonElement>('#chat-options')!.click();
   f.root.querySelector<HTMLButtonElement>('#context-info')!.click(); assert.match(f.root.querySelector('dialog')!.textContent!, /Metodo corretto/);
   const request = f.requests.find(item => item.path.endsWith('/messages'))!; assert.equal(request.status, 202); assert.equal(request.body.mode, 'chat');
   assert.equal(f.root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat'); assert.equal(f.root.querySelector<HTMLButtonElement>('#mission-settings')!.disabled, true);

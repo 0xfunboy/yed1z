@@ -102,9 +102,9 @@ async function navigate(page: any, view: string) {
     ]).get(view);
     if (settings) {
         const [section, it, en] = settings;
-        const open = page.locator('#open-settings');
-        if (await open.isVisible()) await open.click();
-        else await page.locator('#wb-activitybar [data-activity="settings"]').click();
+        const settingsActivity = page.locator('[data-activity="settings"]:visible');
+        if (!await settingsActivity.count()) await page.locator('#mobile-menu').click();
+        await settingsActivity.click();
         const group = page.locator(`#settings-${section}`);
         if (await group.getAttribute('open') === null) await group.locator('summary').click();
         const name = await page.locator('html').getAttribute('lang') === 'en' ? en : it;
@@ -262,28 +262,21 @@ try {
             await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
             if(await page.locator('html').getAttribute('lang')!==language)await page.locator('#language-switch').click();
             await page.waitForFunction((value:string)=>document.documentElement.lang===value,language);
-            const executionContext=page.locator('#execution-context');
+            const executionContext=page.locator('#agent-drawer #execution-context');
             assert.equal(await executionContext.evaluate((node:HTMLDetailsElement)=>node.open),false);
-            const box = page.getByRole('group', {name: language === 'en' ? 'Execution context' : 'Contesto di esecuzione', exact: true});
-            const bounds = await box.boundingBox();
+            assert.equal(await page.locator('.conversation #execution-context').count(),0);
+            await page.locator('#wb-toggle-team').click();
             const summary = executionContext.locator('summary');
-            const label = await summary.boundingBox();
-            const exportAction = await box.locator('#export-conversation').boundingBox();
-            const contextAction = await box.locator('#context-info').boundingBox();
-            assert.ok(bounds && label && exportAction && contextAction);
-            assert.ok(await box.evaluate((node: HTMLElement) => parseFloat(getComputedStyle(node).borderTopWidth) > 0));
-            assert.ok(bounds.x < label.x && label.x + label.width <= exportAction.x && exportAction.x + exportAction.width <= contextAction.x);
-            assert.ok(contextAction.x + contextAction.width < bounds.x + bounds.width);
-            for (const action of [exportAction, contextAction]) {
-                assert.ok(Math.abs((action.y + action.height / 2) - (label.y + label.height / 2)) <= 1);
-            }
             await summary.press('Enter');
+            await executionContext.locator('#open-journey').waitFor({state:'visible'});
+            await executionContext.locator('#open-cluster').waitFor({state:'visible'});
             const strip=page.locator('#execution-location');await strip.waitFor({state:'visible'});
             assert.equal(await strip.locator('code').innerText(),'/projects/team/Eliza/nested-checkout');
             assert.ok((await strip.innerText()).includes('SSH'));
             const serverName=application!.config.nodes.find(node=>node.id==='strix02')!.label;
             assert.ok((await strip.innerText()).includes(serverName));
             await layout(page,`server-workspace-chat-${language}-${width}`);
+            await page.locator('#close-team').click();
             const workspaceLink=strip.getByRole('button',{name:language==='en'?'Workspace and Git':'Workspace e Git',exact:true});
             await workspaceLink.focus();await page.keyboard.press('Enter');
             const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
@@ -636,6 +629,7 @@ try {
         const reader = await context.newPage(); observe(reader, 'branch-reader');
         try {
             await reader.goto(`${origin}/control#project=${project.id}&conversation=${source.id}&view=control`);
+            await reader.locator('#chat-options').click();
             await reader.locator('#branch-thread').click();
             const dialog = reader.locator('.branch-dialog');
             assert.equal(await dialog.locator('.branch-source-title').innerText(), source.title);
@@ -712,9 +706,15 @@ try {
             assert.equal(await chat.getByRole('heading', {name:'Il tuo orchestratore'}).count(), 0);
             for (const width of [320, 1440]) {
                 await ui.setViewportSize({width,height:900});
-                for (const action of ['#export-conversation', '#context-info']) {
-                    await chat.locator(action).click({trial:true});
+                assert.equal(await chat.locator('#export-conversation, #context-info, #open-cluster').count(),0);
+                assert.equal(await ui.locator('#project-settings').isVisible(),false);
+                await ui.locator('#chat-options').press('Enter');
+                const options = ui.getByRole('dialog',{name:'Opzioni conversazione', exact:true});
+                for (const action of ['#export-conversation', '#context-info', '#branch-thread', '#conversation-visibility']) {
+                    await options.locator(action).click({trial:true});
                 }
+                await ui.keyboard.press('Escape');
+                assert.equal(await ui.locator(':focus').getAttribute('id'),'chat-options');
             }
             await ui.locator('[data-activity="conversations"]:visible').click();
             const sidebarChat = await checkPreview('#history');
@@ -745,8 +745,8 @@ try {
             await ui.locator('#team-body .task-counts').filter({hasText:'128'}).waitFor({state:'attached'});
             await ui.locator('#close-team').waitFor({state:'visible'});
             assert.equal(await ui.locator('#wb-toggle-team').getAttribute('aria-expanded'), 'true');
-            await ui.locator('#close-team').click();
-            const disclosure=ui.locator('#activity-strip .activity-disclosure');
+            assert.equal(await ui.locator('.conversation #activity-strip').count(),0);
+            const disclosure=ui.locator('#agent-drawer #activity-strip .activity-disclosure');
             assert.equal(await disclosure.evaluate((node:HTMLDetailsElement)=>node.open),false);
             await disclosure.locator('summary').focus();await ui.keyboard.press('Enter');
             await ui.waitForFunction(()=>document.querySelector<HTMLDetailsElement>('#activity-strip .activity-disclosure')?.open);
@@ -754,7 +754,6 @@ try {
             application!.store.emit({ownerId:user.id,projectId:project.id,type:'state.changed'});await updated;
             await ui.waitForFunction(()=>document.querySelector<HTMLDetailsElement>('#activity-strip .activity-disclosure')?.open&&document.activeElement?.hasAttribute('data-activity-toggle'));
             await ui.keyboard.press('Enter');
-            await ui.locator('#wb-toggle-team').click();
             assert.equal(await ui.locator('#team-body .task-card').count(),24);
             await ui.locator('#team-body .task-page-controls').getByRole('button',{name:'Successive',exact:true}).click();
             await ui.locator('#team-body [data-task-id="qa-task-24"]').waitFor();
@@ -908,13 +907,15 @@ try {
         const sizes: unknown[] = [];
         try {
             await compact.goto(`${origin}/control#project=${sshProject.id}&conversation=${nativeConversation.id}&view=control`, {waitUntil:'domcontentloaded'});
-            const execution = compact.locator('#execution-context');
+            await compact.locator('#wb-toggle-team').click();
+            const execution = compact.locator('#agent-drawer #execution-context');
             await execution.locator('summary').waitFor({state:'visible'});
             assert.equal(await execution.evaluate((node:HTMLDetailsElement)=>node.open),false);
             assert.equal(await compact.locator('#execution-location').isVisible(),false);
             await execution.locator('summary').click();
             await compact.locator('#host-context').filter({hasText:editorPath}).waitFor({state:'visible'});
             await execution.locator('summary').click();
+            await compact.locator('#close-team').click();
             await compact.locator('#composer-next').waitFor();
             for (const [width,height] of [[280,600],[300,900],[300,600],[300,500],[300,450],[480,600],[480,450],[1440,900]]) {
                 await compact.setViewportSize({width,height}); await settled(compact);
@@ -925,15 +926,9 @@ try {
                     assert.ok(box && box.y>=0 && box.y+box.height<=height+1 && box.x>=0 && box.x+box.width<=width, `Narrow editor hides ${selector}: ${JSON.stringify({width,height,box})}`);
                 }
                 assert.ok(await compact.locator('.wb-product-name').evaluate((name: HTMLElement) => name.scrollWidth <= name.clientWidth + 1), 'YED1Z wordmark is clipped');
-                const actions = compact.locator('.work-nav[role="group"]');
-                const group = await actions.boundingBox(), contextBox = await compact.locator('.conversation-tools').boundingBox();
-                assert.ok(group && contextBox && group.x === contextBox.x && group.width === contextBox.width);
-                assert.ok(await actions.evaluate((node: HTMLElement) => parseFloat(getComputedStyle(node).borderTopWidth) > 0 && node.scrollWidth <= node.clientWidth + 1));
-                for (const selector of ['#open-journey', '#add-developer', '#open-cluster', '#branch-thread']) {
-                    const box = await actions.locator(selector).boundingBox();
-                    assert.ok(box && box.x >= group.x && box.x + box.width <= group.x + group.width
-                        && box.y >= group.y && box.y + box.height <= Math.min(height, group.y + group.height), 'Project action clipped: ' + selector);
-                }
+                assert.equal(await compact.locator('.conversation .execution-context, .conversation #activity-strip').count(),0);
+                const options=await compact.locator('#chat-options').boundingBox();
+                assert.ok(options && options.x>=0 && options.x+options.width<=width);
                 sizes.push({width,height,executionContextClosed:await execution.evaluate((node:HTMLDetailsElement)=>!node.open),composerAndSendVisible:true});
             }
             return {surface:'Chromium with native RPC fixture over real HTTP',sizes,nativeExtensionHost:false,styleOverrides:false,modelCalls};
@@ -945,11 +940,13 @@ try {
             await ui.setViewportSize({width:480,height:900});
             await ui.goto(`${origin}/control#project=${sshProject.id}&view=control`,{waitUntil:'domcontentloaded'});
             await ui.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
+            await ui.locator('#wb-toggle-team').click();
             await ui.locator('#execution-context > summary').click();
             const strip=ui.locator('#execution-location');await strip.waitFor({state:'visible'});
             assert.equal(await strip.locator('code').innerText(),'/projects/team/Eliza/nested-checkout');
             assert.ok((await strip.getAttribute('data-execution-key'))?.includes('/projects/team/Eliza/nested-checkout'));
             assert.ok((await ui.locator('#project-workspace').getAttribute('title'))?.includes('team/Eliza/nested-checkout'));
+            await ui.locator('#close-team').click();
             const logout=ui.locator('#user-action');
             if(!await logout.isVisible())await ui.locator('#mobile-menu').click();
             const loggedOut=ui.waitForResponse((response:any)=>response.url().endsWith('/api/logout')&&response.request().method()==='POST');

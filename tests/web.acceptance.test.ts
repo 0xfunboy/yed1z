@@ -474,7 +474,7 @@ test('accesso OAuth effimero non finisce nella conversazione e non apre URL non 
 
 test('esportazione da VSCode usa la finestra native e conserva il testo della conversazione', async t => {
   const api = new FixtureApi(); api.native = true; const { click, flush } = await setup(t, api);
-  click('#export-conversation'); await flush(); assert.match(api.saved!.name, /\.json$/); assert.equal(JSON.parse(api.saved!.content).id, 'c1');
+  click('#chat-options'); click('#export-conversation'); await flush(); assert.match(api.saved!.name, /\.json$/); assert.equal(JSON.parse(api.saved!.content).id, 'c1');
 });
 
 test('renderer Markdown lascia HTML inerte e rifiuta link eseguibili o con credenziali', () => {
@@ -578,6 +578,12 @@ test('la chat lascia la risposta conclusa nella cronologia e mostra soltanto il 
   await app.refresh();
   assert.equal(strip.hidden, true);
   assert.equal(strip.childElementCount, 0);
+  const runningChat: Run = {...completed, id:'working', status:'executing', createdAt:'2098-01-01T00:00:00Z'};
+  api.state.runs.push(runningChat);
+  await app.refresh();
+  assert.equal(strip.hidden, true, 'Ordinary chat activity never gets a separate banner');
+  runningChat.status = 'succeeded';
+  assert.equal(strip.closest('#agent-drawer')?.id, 'agent-drawer');
   const reply = root.querySelector<HTMLElement>('#messages .message.assistant')!;
   assert.match(reply.textContent!, /Qwen/);
   assert.equal(reply.querySelector('.message-activity')?.textContent, 'Risposta ricevuta');
@@ -987,7 +993,7 @@ test('il percorso apre eventi durevoli, filtra il grafo alla transizione selezio
   assert.equal(root.querySelectorAll('.journey-graph .graph-task').length, 1);
   assert.equal(root.querySelector('#journal-event-12')!.getAttribute('aria-current'), 'true');
   click('#journey-live'); assert.equal(root.querySelectorAll('.journey-graph .graph-task').length, 2);
-  click('[data-view="control"]'); click('#branch-thread');
+  click('[data-view="control"]'); click('#chat-options'); click('#branch-thread');
   assert.equal(root.querySelector('.branch-source-title')!.textContent, 'Portale distribuito');
   const anchor = root.querySelector<HTMLSelectElement>('select[name="messageId"]')!;
   assert.equal(anchor.value, 'm2');
@@ -1179,7 +1185,7 @@ test('a revoked checkpoint cannot reopen its dialog from a late response', async
   api.request = async <T>(method: string, path: string, body?: unknown): Promise<T> =>
     path.endsWith('/checkpoint') ? await pending as T : original<T>(method, path, body);
   const { root, click, flush } = await setup(t, api);
-  click('#context-info');
+  click('#chat-options'); click('#context-info');
   api.emit({ projectId: 'p1', data: { knowledgeChanged: true } });
   finish({ revision: 1, messageRefs: [], objective: 'withdrawn objective' });
   await flush();

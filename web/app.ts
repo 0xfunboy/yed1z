@@ -361,7 +361,7 @@ export class ControlRoom {
   private agentViewControls(): AgentViewControls { return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels }; }
 
   private installIcons(): void {
-    const ids: Record<string, IconName> = { 'user-action': 'login', 'open-home': 'home', 'open-settings': 'settings', 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'mobile-menu': 'left', 'project-settings': 'settings', 'show-team': 'people', 'close-banner': 'close', 'export-conversation': 'download', 'context-info': 'layers', 'attach-file': 'paperclip', 'web-search': 'globe', 'mission-settings': 'sliders', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'login', 'quick-connect': 'plug', 'appearance-settings': 'appearance' };
+    const ids: Record<string, IconName> = { 'user-action': 'login', 'open-home': 'home', 'chat-options': 'more', 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'mobile-menu': 'left', 'project-settings': 'settings', 'show-team': 'people', 'close-banner': 'close', 'attach-file': 'paperclip', 'web-search': 'globe', 'mission-settings': 'sliders', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'login', 'quick-connect': 'plug', 'appearance-settings': 'appearance' };
     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
     this.q('#team-title').prepend(this.icon('people'));
     const navigation: Record<View, IconName> = { control: 'conversations', journey: 'git', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'git', servers: 'remote', manual: 'info', settings: 'settings' };
@@ -396,7 +396,9 @@ export class ControlRoom {
       this.win.history.replaceState(this.win.history.state, '', '#' + hash);
       this.q(this.choosingHome && previous.view === 'control' ? '#native-start-title' : '#page-title').focus();
     });
-    this.q('#open-settings').addEventListener('click', () => this.openSettings());
+    this.q('#chat-options').addEventListener('click', () => {
+      if (this.conversation) this.conversationOptions(this.conversation, true);
+    });
     const followHash = () => { if (this.data) this.applyShortcut(); };
     this.win.addEventListener('hashchange', followHash);
     this.disposers.push(() => this.win.removeEventListener('hashchange', followHash));
@@ -460,13 +462,18 @@ export class ControlRoom {
     this.q('#message-input').addEventListener('click', () => { if (this.data?.user.id === 'guest') this.showLogin(); });
     this.q('#mode-select').addEventListener('change', () => this.updateComposer());
     this.q('#stop').addEventListener('click', () => { const run = this.activeChat ?? this.activeMission; if (run) void this.runAction(run, 'cancel'); });
-    this.q('#open-journey').addEventListener('click', () => this.openProjectJourney());
-    this.q('#add-developer').addEventListener('click', () => this.projectPeopleDialog());
-    this.q('#open-cluster').addEventListener('click', () => { this.win.history.replaceState(this.win.history.state,'','#view=infrastructure'); this.setView('infrastructure'); });
-    this.q('#conversation-visibility').addEventListener('click', () => {
-      if (this.conversation) this.visibilityDialog(this.conversation);
+    this.q('#open-journey').addEventListener('click', () => {
+      this.setTeamDrawer(false);
+      this.openProjectJourney();
+      this.q('#page-title').focus({ preventScroll: true });
     });
-    this.q('#branch-thread').addEventListener('click', () => this.branchDialog());
+    this.q('#add-developer').addEventListener('click', () => this.projectPeopleDialog());
+    this.q('#open-cluster').addEventListener('click', () => {
+      this.setTeamDrawer(false);
+      this.win.history.replaceState(this.win.history.state, '', '#view=infrastructure');
+      this.setView('infrastructure');
+      this.q('#page-title').focus({ preventScroll: true });
+    });
     this.q('#attach-file').addEventListener('click', () => this.attachmentDialog());
     this.q('#web-search').addEventListener('click', () => {
       const text = this.q<HTMLTextAreaElement>('#message-input').value;
@@ -481,9 +488,7 @@ export class ControlRoom {
       this.nextApproval = { key:this.routingKey, permissions:{ write:automatic, commands:automatic, deploy:false } };
       this.updateComposer();
     });
-    this.q('#context-info').addEventListener('click', () => { const task = this.currentRun?.tasks.findLast(item => item.context); if (task?.context) this.contextDialog(task.context); else void this.checkpointDialog().catch(error => this.showBanner(this.errorMessage(error), true)); });
     this.q('#composer-context').addEventListener('click', () => this.composerContextDialog());
-    this.q('#export-conversation').addEventListener('click', () => { if (this.conversation) void this.fullChat(this.conversation).then(chat=>this.downloadJson(`${safeFilename(chat.title)}.json`,chat)).catch(error => this.showBanner(this.errorMessage(error), true)); });
     this.q('#user-action').addEventListener('click', () => { if (!this.data || this.data.user.id === 'guest') this.showLogin(); else void this.logout(); });
     this.q('#guest-login-btn').addEventListener('click', () => this.showLogin());
     const closeNavigation = () => this.setPanelOpen('sidebar', false);
@@ -794,14 +799,18 @@ export class ControlRoom {
         else if (run?.tasks.some(task => task.routeId && this.route(task.routeId))) this.runRoutesDialog(run);
         else this.modelDialog();
       } else if (destination === 'evidence') { if (run) this.openRun(run, 'journey'); else this.setView('releases'); }
-      else { this.setView('control'); if (destination === 'team') this.setTeamDrawer(true); else this.q('#message-input').focus(); }
+      else {
+        this.setView('control');
+        this.setTeamDrawer(destination === 'team');
+        if (destination !== 'team') this.q('#message-input').focus();
+      }
     } });
   }
   private renderActivity(): void {
     if (!this.data) return;
     const host = this.q('#activity-strip'), focused = host.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
     const runs = this.conversationRuns;
-    const openRuns = runs.filter(run => !closedRunStatuses.has(run.status));
+    const openRuns = runs.filter(run => run.mode === 'mission' && !closedRunStatuses.has(run.status));
     const latest = runs[0];
     const run = openRuns.find(item => item.id === this.runId) ?? openRuns[0] ?? (latest?.status === 'failed' ? latest : undefined);
     host.hidden = !run;
@@ -1213,7 +1222,7 @@ export class ControlRoom {
       this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:'control',project:conversation.projectId,conversation:conversation.id}));
     }
     this.render();
-    if (fromStart) this.q(this.readingSharedChat ? '#conversation-visibility' : '#message-input').focus();
+    if (fromStart) this.q(this.readingSharedChat ? '#chat-options' : '#message-input').focus();
   }
 
   private openRun(run: Run, view: 'control' | 'journey'): void {
@@ -1782,7 +1791,7 @@ export class ControlRoom {
     body.append(change);
   }
 
-  private conversationOptions(conversation: Conversation): void {
+  private conversationOptions(conversation: Conversation, fromChat = false): void {
     const epoch = this.identityEpoch;
     const { dialog, body } = this.modal(this.t('Opzioni conversazione'), conversation.title, 'conversation-options-dialog');
     dialog.dataset.managedConversation = conversation.id;
@@ -1792,7 +1801,7 @@ export class ControlRoom {
     const error = this.el('p', 'form-error'); error.setAttribute('role', 'alert'); error.hidden = true;
     let deleted = false;
     dialog.addEventListener('close', () => {
-      if (this.identityEpoch !== epoch || this.disposed || this.projectId !== conversation.projectId) return;
+      if (fromChat || this.identityEpoch !== epoch || this.disposed || this.projectId !== conversation.projectId) return;
       if (!(this.homeHistory ?? this.conversationHistory).focus(deleted || !latest() ? this.conversationId : conversation.id, !deleted && !!latest())) this.historySearch.focus();
     });
     const cancel = () => this.button(this.t('Annulla'), () => dialog.close(), {className: 'button subtle'});
@@ -1836,14 +1845,52 @@ export class ControlRoom {
       back.focus();
     };
     const actions = this.el('div', 'history-command-list');
+    if (fromChat) {
+      const openAction = (action: () => void) => {
+        dialog.close();
+        this.q('#chat-options').focus();
+        action();
+      };
+      if (this.data?.workbenchFeatures?.conversationVisibility) {
+        const shared = conversation.visibility === 'project';
+        const label = shared ? (this.english ? 'Visibility: project members' : 'Visibilità: membri del progetto')
+          : (this.english ? 'Visibility: private' : 'Visibilità: privata');
+        const visibility = this.button(label, () => openAction(() => {
+          const chat = latest();
+          if (chat) this.visibilityDialog(chat);
+        }), { icon: shared ? 'eye' : 'eyeOff', title: label });
+        visibility.id = 'conversation-visibility';
+        actions.append(visibility);
+      }
+      if (!this.readingSharedChat) {
+        const context = this.button(this.t("Contesto dell'ultima attività"), () => openAction(() => {
+          const report = this.currentRun?.tasks.findLast(task => task.context)?.context;
+          if (report) this.contextDialog(report);
+          else void this.checkpointDialog().catch(error => this.showBanner(this.errorMessage(error), true));
+        }), { icon: 'layers' });
+        context.id = 'context-info';
+        actions.append(context);
+      }
+      if (canManage && conversation.messages.length) {
+        const branch = this.button(this.t('Crea ramo'), () => openAction(() => this.branchDialog()), { icon: 'git' });
+        branch.id = 'branch-thread';
+        actions.append(branch);
+      }
+    }
     if(canManage && this.project && this.data?.workbenchFeatures?.projectJourney){
       const project=this.project;
       actions.append(this.button(this.english?'Share a handoff':'Condividi un passaggio',()=>{dialog.close();void this.editHandoff(project,conversation);},{icon:'people'}));
     }
     if (canManage && this.data?.workbenchFeatures?.conversationRename) actions.append(this.button(this.t('Rinomina'), rename, {icon:'edit'}));
-    actions.append(this.button(this.t('Esporta conversazione'), async () => {
-      const c = latest(); if (c) await this.downloadJson(safeFilename(c.title) + '.json', c);
-    }, {icon:'download'}));
+    const exportChat = this.button(this.t('Esporta conversazione'), async () => {
+      const c = latest();
+      if (c) {
+        try { const full = await this.fullChat(c); await this.downloadJson(safeFilename(full.title) + '.json', full); }
+        catch (error) { this.showBanner(this.errorMessage(error), true); }
+      }
+    }, {icon:'download'});
+    exportChat.id = fromChat ? 'export-conversation' : '';
+    actions.append(exportChat);
     if (canManage) {
       const busy = this.data?.runs.some(r => r.conversationId === conversation.id && !closedRunStatuses.has(r.status));
       const remove = this.button(this.t('Elimina conversazione'), deletion, {icon:'trash', className:'button danger', disabled:busy});
@@ -1911,23 +1958,13 @@ export class ControlRoom {
     if (changed) this.renderedMessages.clear();
     const next: HTMLElement[] = [];
     this.q('.conversation').setAttribute('aria-label', conversation ? this.t`Conversazione · ${conversation.title}` : this.t('Conversazione'));
-    const visibility = this.q<HTMLButtonElement>('#conversation-visibility');
-    visibility.hidden = !conversation || !this.data?.workbenchFeatures?.conversationVisibility;
-    if (!visibility.hidden) {
-      const shared = conversation?.visibility === 'project';
-      const label = shared ? (this.english ? 'Visibility: project members' : 'Visibilità: membri del progetto')
-        : (this.english ? 'Visibility: private' : 'Visibilità: privata');
-      if (visibility.title !== label) {
-        visibility.title = label; visibility.setAttribute('aria-label',label);
-        visibility.replaceChildren(this.icon(shared ? 'eye' : 'eyeOff'));
-      }
-    }
+    this.q('#chat-options').hidden = !conversation || this.view !== 'control' || this.choosingHome;
+    this.q<HTMLButtonElement>('#project-settings').hidden = this.view === 'control';
+    this.q('#execution-context').hidden = !this.project;
     const reader = this.readingSharedChat;
     this.q('#shared-chat-note').hidden = !reader;
     this.q('#shared-chat-note').textContent = this.english ? 'Shared conversation · read only' : 'Conversazione condivisa · sola lettura';
     this.q('.composer-wrap').hidden = reader;
-    this.q('#context-info').hidden = reader;
-    this.q('#branch-thread').hidden = !conversation?.messages.length || !this.canWrite || reader;
     this.q('#open-journey').hidden = !this.project;
     const people=this.q<HTMLButtonElement>('#add-developer');
     people.hidden=!this.project || !this.data?.workbenchFeatures?.projectDevelopers;
@@ -2202,7 +2239,7 @@ export class ControlRoom {
     if (!this.project || !this.canWrite || this.choosingHome || this.readingSharedChat) return [];
     return [
       ['model', '#model-picker', this.english ? 'Choose a model' : 'Scegli un modello'],
-      ['context', '#context-info', this.english ? 'View conversation context' : 'Vedi il contesto della conversazione'],
+      ['context', '#composer-context', this.english ? 'View conversation context' : 'Vedi il contesto della conversazione'],
       ['permissions', '#mission-settings', this.english ? 'Review mission permissions' : 'Gestisci i permessi della missione'],
       ['journey', '#open-journey', this.english ? 'Open the project journey' : 'Apri il percorso del progetto'],
     ].flatMap(([name, selector, label]) => {
@@ -2502,6 +2539,8 @@ export class ControlRoom {
     if (view !== 'workspace') this.editorPanel = undefined;
     if (view !== 'settings') this.settingsPanel = undefined;
     this.view = view;
+    this.q('#chat-options').hidden = view !== 'control' || !this.conversation || this.choosingHome;
+    this.q('#project-settings').hidden = view === 'control';
     const closeSidebar = this.win.innerWidth <= 720 && this.q('#shell').classList.contains('sidebar-open');
     this.syncView();
     if (closeSidebar) this.setPanelOpen('sidebar', false);

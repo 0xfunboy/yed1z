@@ -68,7 +68,7 @@ body:has(.control-room-interface) { padding: 0; }
 .settings-actions .form-field { min-width: 0; margin: 0; }
 .settings-actions .button { min-height: var(--room-control); text-align: start; white-space: normal; }
 .editor-workspace-section { margin-top: 12px; }
-#shell[data-home] #open-settings, #shell[data-home] #show-team { display: none; }
+#shell[data-home] #show-team { display: none; }
 /* The fleet expands into individual readings on wider browser windows. */
 .fleet-compact { display: none; }
 :root[data-theme] .workbench-shell .fleet-ribbon { min-height: 44px; padding: 3px var(--room-gutter); gap: 4px; }
@@ -77,42 +77,22 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .workbench-shell .fleet-mini strong { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-theme] .workbench-shell .fleet-mini .status-dot { display: inline-block; margin-inline-end: 4px; }
 
-/* One track for the request, reply, mission status and composer. */
+/* Keep the conversation focused on its transcript and composer. */
 :root[data-theme] .control-room-shell .conversation { background: var(--bg); }
-:root[data-theme] .control-room-shell :is(.execution-location, .project-trail, .activity-strip, .messages, .composer-wrap) { padding-inline: var(--room-reading-inset); }
-:root[data-theme] .control-room-shell :is(.conversation-tools, .work-nav) {
-  margin: 6px var(--room-reading-inset) 0; border: 1px solid var(--room-divider); background: var(--panel);
+:root[data-theme] .control-room-shell :is(.messages, .composer-wrap) { padding-inline: var(--room-reading-inset); }
+#chat-branch-origin {
+  margin: 6px var(--room-reading-inset) 0; min-width: 0;
 }
-.conversation-tools {
-  --context-action-size: 30px;
-  --context-gap: 4px;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; flex: 0 0 auto;
-}
-.conversation-tools .conversation-actions {
-  grid-area: 1 / 2; justify-self: end; gap: var(--context-gap); padding: var(--context-gap);
-}
-.conversation-tools .icon-button {
-  width: var(--context-action-size); min-width: var(--context-action-size);
-  height: var(--context-action-size); min-height: var(--context-action-size); padding: 0;
-}
-:root[data-theme] .control-room-shell .work-nav {
-  container: chat-actions / inline-size;
-  flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 2px 4px;
-  margin-block-end: 6px;
-  min-height: 0; padding: 3px 4px; overflow: visible;
-}
-:root[data-theme] .control-room-shell .work-nav .text-button {
-  min-width: 0; min-height: 30px; padding: 4px 6px; color: var(--text);
-  font-size: 12px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere;
-}
-.work-nav .text-button:hover { background: var(--hover); }
-.work-nav #chat-branch-origin {
-  flex-basis: 100%; min-width: 0; border-top: 1px solid var(--room-divider);
-}
-.work-nav .branch-origin {
+#chat-branch-origin .branch-origin {
   max-width: 100%; margin: 0; text-align: start; overflow-wrap: anywhere;
 }
-.work-nav button.branch-origin { display: flex; align-items: center; gap: 4px; }
+#chat-branch-origin button { display: flex; align-items: center; gap: 4px; }
+.team-execution-tools { border-block-end: 1px solid var(--room-divider); }
+.team-project-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; }
+.team-project-actions .text-button { min-height: 28px; padding-inline: 5px; }
+:root[data-theme] .control-room-shell .team-panel .activity-strip {
+  padding: 4px 12px; max-height: 28dvh; overflow: auto; flex: 0 0 auto;
+}
 .branch-origin .branch-parent-label {
   min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
@@ -125,21 +105,10 @@ body:has(.control-room-interface) { padding: 0; }
   background: var(--panel); overflow-wrap: anywhere;
 }
 .branch-dialog .branch-preview blockquote { margin: 4px 0; white-space: pre-wrap; }
-@container chat-actions (max-width: 20rem) {
-  :root[data-theme] .control-room-shell .work-nav > .text-button {
-    flex: 1 1 0; padding-inline: 2px; margin-inline: 0; font-size: 11px; justify-content: center;
-  }
-  :root[data-theme] .control-room-shell .work-nav > #add-developer { flex-grow: 1.8; }
-}
 :root[data-theme] .control-room-shell .project-trail { min-height: 24px; padding-block: 4px; }
-.conversation-tools .execution-context { grid-area: 1 / 1 / 2 / -1; min-width: 0; }
-.execution-context > summary {
-  display: flex; align-items: center; min-height: calc(var(--context-action-size) + 2 * var(--context-gap));
-  margin-inline-end: calc(2 * var(--context-action-size) + 3 * var(--context-gap));
-  padding: 4px 10px; color: var(--text); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere;
-}
-.conversation-tools:has(#conversation-visibility:not([hidden])) > .execution-context > summary {
-  margin-inline-end: calc(3 * var(--context-action-size) + 4 * var(--context-gap));
+.team-execution-tools > summary {
+  display: flex; align-items: center; min-height: 36px;
+  padding: 4px 12px; color: var(--text); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere;
 }
 .shared-chat-note {
   margin: 0; border-top: 1px solid var(--room-divider);

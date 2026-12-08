@@ -109,7 +109,7 @@ test('branch selection can page back to the first message and keeps the selected
   const api = new WindowApi();
   api.state.conversations[0]!.messages.at(-1)!.status = 'streaming';
   const {root,click,dom} = await setup(t,api);
-  click('#branch-thread');
+  click('#chat-options'); click('#branch-thread');
   const select = root.querySelector<HTMLSelectElement>('.branch-dialog select[name=messageId]')!;
   assert.equal(select.value,'m118');
   assert.equal(select.querySelector('option[value=m119]'),null);
@@ -137,7 +137,7 @@ test('a newly created branch appears in the cached Home and sidebar history', as
   const api = new PagedHistory();
   api.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,conversationPaging:true,projectJourney:true};
   const {root,click,flush} = await setup(t,api);
-  click('#branch-thread');
+  click('#chat-options'); click('#branch-thread');
   click('.branch-dialog button[type=submit]'); await flush();
   assert.ok(root.querySelector('#history [data-conversation-id="branch-1"]'));
   click('#open-home'); click('[data-start-project="p1"]');
@@ -315,13 +315,16 @@ test('the chat visibility button publishes and withdraws in place; a project rea
   const api=new VisibilityApi();
   api.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,conversationVisibility:true};
   const {root,click}=await setup(t,api);
+  const menu = () => click('#chat-options');
   const control=()=>root.querySelector<HTMLButtonElement>('#conversation-visibility')!;
-  assert.match(control().title,/privat/i);
+  menu(); assert.match(control().title,/privat/i);
   click('#conversation-visibility');
   click('dialog[open] .button.primary');
-  await until(()=>api.state.conversations[0]?.visibility==='project' && /proget|project/i.test(control().title),'Published visibility');
+  await until(()=>api.state.conversations[0]?.visibility==='project' && !root.querySelector('dialog[open]'),'Published visibility');
+  menu(); assert.match(control().title,/proget|project/i);
   click('#conversation-visibility');click('dialog[open] .button.primary');
-  await until(()=>api.state.conversations[0]?.visibility==='private' && /privat/i.test(control().title),'Withdrew visibility');
+  await until(()=>api.state.conversations[0]?.visibility==='private' && !root.querySelector('dialog[open]'),'Withdrew visibility');
+  menu(); assert.match(control().title,/privat/i);
 
   const reader=new VisibilityApi();
   reader.state.workbenchFeatures=api.state.workbenchFeatures;
@@ -329,8 +332,9 @@ test('the chat visibility button publishes and withdraws in place; a project rea
   const client=await setup(t,reader);
   assert.match(client.root.querySelector('#messages')!.textContent!,/contesto da mantenere/);
   assert.equal(client.root.querySelector<HTMLElement>('.composer-wrap')!.hidden,true);
-  assert.equal(client.root.querySelector<HTMLElement>('#context-info')!.hidden,true);
-  assert.equal(client.root.querySelector<HTMLElement>('#branch-thread')!.hidden,true);
+  client.click('#chat-options');
+  assert.equal(client.root.querySelector('#context-info'),null);
+  assert.equal(client.root.querySelector('#branch-thread'),null);
   assert.ok(!reader.calls.some(call=>call.path.includes('/drafts/c1')||call.path.includes('/c1/deliveries')));
   client.click('#conversation-visibility');
   assert.equal(client.root.querySelector('dialog[open] .button.primary'),null);
