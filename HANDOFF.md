@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 13:26 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 14:01 Europe/Rome.**
+
+L’azione **Usa abbonamento Claude** apre il binario ufficiale nel terminale integrato di VS Code. Mostra macchina e cartella prima dell’avvio e richiede una sessione personale valida sulla stessa macchina. Sul Web l’azione mostra il percorso tramite VS Code o SSH. La sessione nativa resta nel terminale e le quote dell’abbonamento restano fuori dalla coda delle missioni. Il runtime pubblico `3ce7d764bbf8` corrisponde a `26a8fb4a1258`. [Guida ai collegamenti](docs/GUIDA-PRODOTTO.md#login-claude).
+
+La suite ha superato 852 test. Il VSIX corrispondente è installato su 01-EVO-X3. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. L'alias pubblico Qwen ha risposto in JSON e streaming con la chiave dell'operatore. Il backup privato del rollout conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-claude-subscription-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 13:26 Europe/Rome.**
 
 La configurazione attiva ammette Codex CLI, Antigravity CLI, Claude Code e inferenza locale. GemRouter è stato rimosso dalla configurazione, dal catalogo attivo e dal nuovo collegamento. Le conversazioni storiche conservano messaggi e provenienza. Un nuovo turno con una vecchia rotta GemRouter torna al modello automatico del progetto. Il runtime pubblico `5ea7c11219a6` corrisponde a `11375079e978`.
 
