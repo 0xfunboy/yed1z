@@ -170,7 +170,7 @@ body:has(.control-room-interface) { padding: 0; }
   min-width: 0; padding: 8px; margin-block-start: 4px;
   border: 1px solid var(--room-divider); background: var(--bg);
 }
-.measure-values { display: flex; flex-wrap: wrap; gap: 5px; margin-block-end: 4px; }
+.measure-values { display: flex; flex-wrap: wrap; gap: 5px; }
 .measure-values .stat-chip { max-width: 100%; overflow-wrap: anywhere; }
 .message-code { min-width: 0; margin-block: .75em; border: 1px solid var(--line); }
 .message-code-tools {

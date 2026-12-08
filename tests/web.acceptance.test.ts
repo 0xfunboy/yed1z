@@ -448,6 +448,7 @@ test('request and response expose the metrics for their own turn only in the foo
     assert.equal(measurements.hidden, false);
     assert.match(measurements.textContent!, /Input 184 token/);
     assert.match(measurements.textContent!, /Output 0 token/);
+    assert.doesNotMatch(measurements.textContent!, /Fonte provider|Source provider/u);
   }
   assert.equal(root.querySelector('[data-message-id="m2"] .message-header .message-meta strong')?.textContent, 'YED1Z');
   assert.equal(root.querySelector('[data-message-id="m3"] .measure-details'), null);
