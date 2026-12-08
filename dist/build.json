@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 1264075,
-      "sha256": "2bd60685254e23acd2dd5269ef9dc763026f543ebead6f651ffe3443818b60ee"
+      "bytes": 1264880,
+      "sha256": "397c9a0447f568506ff169cc004bd65d4cad18276105a02ca184c495f311d386"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -211,7 +211,7 @@
       "sha256": "8f32a44aa60c7c4cdef54e2f92cabbd16047fe87a0cb5ee000cc4a4a8cd6e650"
     }
   ],
-  "artifactDigest": "20153b9f664307b5d9426e871a5a26ac80ee3b18fa4aca44da4ff86d132be093",
+  "artifactDigest": "0da9149cf4a7d747e03c31b2c6ae81efd932d9ed540a8a0d4060760373f07047",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

@@ -3655,6 +3655,10 @@ function permissionKind(value2) {
   if (value2 === "fetch") return "network";
   return "other";
 }
+var verificationBanner = "\u26A0 Verification Required";
+function normalizeBanner(text2) {
+  return text2.replaceAll("\uFE0F", "").trim();
+}
 var AntigravityBackend = class {
   options;
   constructor(options = {}) {
@@ -3671,10 +3675,17 @@ var AntigravityBackend = class {
     let finished = false;
     let promptResponse;
     let text2 = "";
+    let emittedTextLength = 0;
     let textBytes = 0;
     let thinkingStart;
     let thinkingEnd;
     const actions = [];
+    const emitText = () => {
+      if (emittedTextLength === text2.length) return;
+      const delta = text2.slice(emittedTextLength);
+      emittedTextLength = text2.length;
+      request.onEvent({ type: "text", text: delta });
+    };
     const rpc = new JsonRpcProcess({
       label: "Antigravity",
       command: request.profile.command || "agy",
@@ -3691,7 +3702,7 @@ var AntigravityBackend = class {
             textBytes += Buffer.byteLength(content2.text);
             if (textBytes > 8 * 1024 * 1024) throw new Error("Antigravity response exceeded the 8 MiB limit.");
             text2 += content2.text;
-            request.onEvent({ type: "text", text: content2.text });
+            if (emittedTextLength || !verificationBanner.startsWith(normalizeBanner(text2))) emitText();
           }
         } else if (update.sessionUpdate === "agent_thought_chunk") {
           const content2 = record2(update.content);
@@ -3769,10 +3780,17 @@ var AntigravityBackend = class {
       const response = record2(await promptResponse);
       finished = true;
       if (response.stopReason === "cancelled") throw cancelled();
+      if (normalizeBanner(text2) === verificationBanner) {
+        throw Object.assign(new Error("Antigravity richiede una verifica dell\u2019account. Completala nel client ufficiale Antigravity oppure scegli un altro modello in questa chat."), {
+          code: "ANTIGRAVITY_VERIFICATION_REQUIRED",
+          status: 409
+        });
+      }
       if (response.stopReason !== "end_turn" && response.stopReason !== "refusal") {
         const stop2 = response.stopReason === "max_tokens" || response.stopReason === "max_turn_requests" ? response.stopReason : "unsupported stop reason";
         throw new Error(`Antigravity stopped before completing the task (${stop2}).`);
       }
+      emitText();
       if (response.stopReason === "refusal") request.onEvent({ type: "status", text: "Antigravity declined this request." });
       return {
         text: text2,
