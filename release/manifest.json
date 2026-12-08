@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-08T14:59:18.596485+01:00",
-  "revision": "5f669e5c07ade9f782c9cad86bf9eea871d069aa",
-  "qualificationRevision": "5f669e5c07ade9f782c9cad86bf9eea871d069aa",
-  "sourceRevision": "8dece63b94f5da2f53023fb68d8540e91d9b330a",
-  "sourceTree": "f69eeeaa593c89db704b8dbd727d7aedba402bfd",
+  "generatedAt": "2026-12-08T15:04:33.400395+01:00",
+  "revision": "ef5423e7d94beb8bbd3091a3af304fd2c33e23cc",
+  "qualificationRevision": "ef5423e7d94beb8bbd3091a3af304fd2c33e23cc",
+  "sourceRevision": "be2912ca47239743b47665d62f66ed31e1cee53b",
+  "sourceTree": "b7e38bcad4db186eaef816cad9a39cdb035f22e9",
   "revisionMeaning": "Qualified application bytes. Documentation and archive metadata commits are distinct.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "16834fb8c74a197fa48a3f303e7dd3bd5dfd16b34ae79d3165473d812b2f20e4",
+  "runtimeArtifactDigest": "7d5e0d348dc1751530ca605ce091fed35c1c01d8534d27a02d31292170a57d91",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "9d0a9d8a63e7b139bf4e0a14168bece6c7791d1aedfa7fca697f2c2e11fa35cb",
-  "vsixBytes": 2140442,
+  "vsixSha256": "92cd9a9a2c7be7e227b82fa7b7bb8dc1d94412605d50984eaa861f957ba32668",
+  "vsixBytes": 2140418,
   "validation": {
     "tests": {
       "tests": 871,
@@ -41,20 +41,20 @@
     "chromium": 56,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-engine-room-2026-12-08/validation.json"
+    "detail": "release/evidence/yed1z-metrics-caption-2026-12-08/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-message-layout/runtime/5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
-    "previousDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-engine-room/runtime/16834fb8c74a197fa48a3f303e7dd3bd5dfd16b34ae79d3165473d812b2f20e4",
-    "artifactDigest": "16834fb8c74a197fa48a3f303e7dd3bd5dfd16b34ae79d3165473d812b2f20e4",
-    "previousVsixSha256": "e65f0f3fd9a7cb29192ada687bb9d3184fa91951fb1f3867379b8170bebd124f",
-    "oldDropSha256": "2fde87863ea31375e34ea67640f4dc8f427e8bff4ce783dbf5abb5b28c72d67f",
-    "newDropSha256": "2df7ff66c7a5171e9551b52f1b429f8f097efc6712df852afa478de158b5956c",
-    "vsixSha256": "9d0a9d8a63e7b139bf4e0a14168bece6c7791d1aedfa7fca697f2c2e11fa35cb",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-engine-room/runtime/16834fb8c74a197fa48a3f303e7dd3bd5dfd16b34ae79d3165473d812b2f20e4",
+    "previousDigest": "16834fb8c74a197fa48a3f303e7dd3bd5dfd16b34ae79d3165473d812b2f20e4",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-metrics-caption/runtime/7d5e0d348dc1751530ca605ce091fed35c1c01d8534d27a02d31292170a57d91",
+    "artifactDigest": "7d5e0d348dc1751530ca605ce091fed35c1c01d8534d27a02d31292170a57d91",
+    "previousVsixSha256": "9d0a9d8a63e7b139bf4e0a14168bece6c7791d1aedfa7fca697f2c2e11fa35cb",
+    "oldDropSha256": "2df7ff66c7a5171e9551b52f1b429f8f097efc6712df852afa478de158b5956c",
+    "newDropSha256": "106f572d5d8ad2e4ed8bb4b62ee921f6efa97366823c4985f9054c05143fcd6f",
+    "vsixSha256": "92cd9a9a2c7be7e227b82fa7b7bb8dc1d94412605d50984eaa861f957ba32668",
     "oldConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
     "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
-    "deployedAt": "2026-12-08T14:59:18.596485+01:00",
+    "deployedAt": "2026-12-08T15:04:33.400395+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "inferencePolicyVerified": true,
@@ -74,31 +74,31 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "5f669e5c07ade9f782c9cad86bf9eea871d069aa",
+    "head": "ef5423e7d94beb8bbd3091a3af304fd2c33e23cc",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-engine-room-2026-12-08/validation.json"
+    "release/evidence/yed1z-metrics-caption-2026-12-08/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-engine-room-2026-12-08",
+  "evidenceDirectory": "release/evidence/yed1z-metrics-caption-2026-12-08",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-engine-room-2026-12-08/validation.json",
+  "verification": "release/evidence/yed1z-metrics-caption-2026-12-08/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "991b1e7430cd19b82f513e0447827794bb9de8f2",
-    "runtimeArtifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
-    "evidenceDirectory": "release/evidence/yed1z-message-layout-2026-12-08",
-    "vsixSha256": "e65f0f3fd9a7cb29192ada687bb9d3184fa91951fb1f3867379b8170bebd124f"
+    "revision": "5f669e5c07ade9f782c9cad86bf9eea871d069aa",
+    "runtimeArtifactDigest": "16834fb8c74a197fa48a3f303e7dd3bd5dfd16b34ae79d3165473d812b2f20e4",
+    "evidenceDirectory": "release/evidence/yed1z-engine-room-2026-12-08",
+    "vsixSha256": "9d0a9d8a63e7b139bf4e0a14168bece6c7791d1aedfa7fca697f2c2e11fa35cb"
   },
   "ci": {
     "conclusion": "success",
-    "databaseId": 48076020687,
-    "headSha": "5f669e5c07ade9f782c9cad86bf9eea871d069aa",
-    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48076020687"
+    "databaseId": 48077065354,
+    "headSha": "ef5423e7d94beb8bbd3091a3af304fd2c33e23cc",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48077065354"
   },
   "limits": [
     "Chromium and native VS Code interaction checks use seeded isolated chats and zero model requests.",

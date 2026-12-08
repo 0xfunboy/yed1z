@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 14:59 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 15:04 Europe/Rome.**
+
+Il pannello **Misure** di domande e risposte mostra i dati del turno senza la riga **Fonte provider**. Il runtime pubblico `7d5e0d348dc1` corrisponde a `ef5423e7d94b`.
+
+Verificato sul sito pubblico e in italiano e inglese su Chromium e VS Code. Superati 871 test e 56 scenari Chromium. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. [Evidenze](release/evidence/yed1z-metrics-caption-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 14:59 Europe/Rome.**
 
 **Engine Room** nella barra superiore della Control Room apre la dashboard hardware Quantum // Halo nel browser. Su Web apre una nuova scheda e conserva la conversazione aperta con la sua bozza. In VS Code apre la dashboard del gateway configurato. Nelle finestre strette il collegamento è riconoscibile dall’icona del server. Il runtime pubblico `16834fb8c74a` corrisponde a `5f669e5c07ad`.
 
