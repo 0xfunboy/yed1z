@@ -1,3 +1,4 @@
+import { providerSummary } from '../../../shared/turn-trace.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type {
   ChatToolDelta, CompletionRequest, CompletionResult, HttpCompleter, Message,
@@ -525,7 +526,9 @@ function responsesJson(value: JsonObject, request: CompletionRequest, url: URL, 
   const finishReason = status === 'incomplete' ? string(object(value.incomplete_details).reason) || 'incomplete' : status || 'completed';
   const toolCalls = checkedCalls(output.filter(item => item.type === 'function_call').map(item => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status === 'incomplete' ? 'incomplete' : finishReason);
   emitRemainder(text, streamed, request);
-  return { text, toolCalls, finishReason, usage: responsesUsage(value.usage), providerMetadata: metadata(request, url, output) };
+  const summary = output.filter(item => item.type === 'reasoning').flatMap(item => array(item.summary).map(object))
+    .filter(part => part.type === 'summary_text' && typeof part.text === 'string').map(part => part.text).join('\n\n');
+  return { text, toolCalls, finishReason, reasoningSummary: providerSummary('openai-responses', summary), usage: responsesUsage(value.usage), providerMetadata: metadata(request, url, output) };
 }
 async function responsesStream(events: AsyncIterable<{ event?: string; data: string }>, request: CompletionRequest, url: URL): Promise<CompletionResult> {
   let text = '';

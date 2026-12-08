@@ -483,7 +483,7 @@ export class Orchestrator {
         message.text = result.text;
         message.routeId = task.routeId;
         message.metrics = result.metrics;
-        message.thinking = task.thinking;
+        message.reasoningSummary = task.reasoningSummary;
         message.thinkingMs = task.thinkingMs;
         message.actions = task.actions;
         message.webResearch = run.webResearch;

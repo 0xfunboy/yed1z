@@ -19,7 +19,7 @@ for (const native of [false, true]) {
     click('#language-switch');
     assert.equal(root.querySelector('#mission-settings')?.getAttribute('aria-label'),'Autonomy and limits');
     const result = openDialog(root, {title:'Example',closeLabel:'Close'});
-    const close = result.dialog.querySelector<HTMLButtonElement>('.dialog-header button')!;
+    const close = result.dialog.querySelector<HTMLButtonElement>('.dialog-header [aria-label="Close"]')!;
     assert.equal(close.firstElementChild?.getAttribute('data-icon'),'close');
     assert.equal(close.getAttribute('aria-label'),'Close');
     close.click(); assert.equal(result.dialog.open,false);
@@ -42,4 +42,31 @@ test('model catalogue retains one page heading in English and Italian', async t 
     assert.equal(root.querySelector('#page-view .page-intro .eyebrow'),null);
     click('#language-switch');
   }
+});
+
+for (const native of [false, true]) test(`Project navigation and dialog back keep their scope in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new FixtureApi(); api.native = native;
+  const {root,click,buttonText,dom} = await setup(t,api,undefined,'#view=home');
+  for (const selector of ['[data-view="journey"]','[data-view="workspace"]','[data-activity="git"]','#wb-project-setup']) {
+    assert.equal(root.querySelector<HTMLButtonElement>(selector)!.disabled,true,selector);
+  }
+  click('#home-settings');
+  assert.equal(root.querySelector<HTMLButtonElement>('#settings-project .button')?.disabled, false);
+  assert.equal(buttonText('Workspace e Git',root.querySelector('#settings-project')!).disabled,true);
+  assert.equal(buttonText('Account e connessioni',root.querySelector('#settings-models')!).disabled,false);
+  click('#view-back');
+  assert.equal(root.querySelector<HTMLElement>('#native-start')!.hidden,false);
+  click('[data-start-project="p1"]');
+  assert.equal(root.querySelector<HTMLButtonElement>('[data-view="journey"]')!.disabled,false);
+  click('[data-view="control"]'); click('#model-picker');
+  const picker = root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
+  const search = picker.querySelector<HTMLInputElement>('input[type=search]')!;
+  search.value = 'gemrouter'; search.dispatchEvent(new dom.window.Event('input'));
+  const connect = buttonText('Collega un account',picker); connect.focus(); connect.click();
+  const child = root.querySelector<HTMLDialogElement>('.connection-dialog')!;
+  child.querySelector<HTMLButtonElement>('.dialog-back')!.click();
+  assert.equal(picker.open,true);
+  assert.equal(search.value,'gemrouter');
+  assert.equal(picker.querySelectorAll('.model-option').length,1);
+  assert.equal(root.querySelector('.connection-dialog'),null);
 });

@@ -541,7 +541,7 @@ test('il picker mostra occupazione reale e mantiene il modello scelto sotto rota
   const { root, click, dom, flush } = await setup(t, api); click('#model-picker');
   const dialog = root.querySelector('dialog')!;
   assert.match(dialog.querySelector('[data-route-id="qwen"]')!.textContent!, /Occupato/); assert.match(dialog.textContent!, /2 in coda/);
-  assert.equal(dialog.querySelector<HTMLElement>('.fallback-choices')!.hidden, true);
+  assert.equal(dialog.querySelector<HTMLElement>('.routing-alternatives')!.hidden, true);
   (dialog.querySelector('[data-route-id="qwen"]') as HTMLButtonElement).click(); await flush();
   const input = root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Spiegami come funziona il contesto.'; input.dispatchEvent(new dom.window.Event('input')); root.querySelector('form#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   const request = api.calls.find(call => call.path.endsWith('/messages'))!;
@@ -1206,7 +1206,7 @@ test('catalogo con modelli omonimi distingue account e ruoli, e usa la rotta sce
   assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value,'chat');
   click('[data-view="agents"]');
   assert.equal(root.querySelectorAll('[data-agent-role]').length,4);
-  assert.equal([...root.querySelectorAll('#agent-pick-coder option')].filter(option => option.textContent?.includes('Hydrogen')).length,1);
+  assert.equal([...root.querySelectorAll('#agent-pick-coder option')].filter(option => option.textContent?.includes('Hydrogen')).length,2);
   assert.equal(root.querySelector('#agent-pick-reviewer option[value="native-hydrogen"]'),null);
 });
 
@@ -1320,8 +1320,9 @@ test('un solo Sonnet e Opus per la chat, quote osservate distinte e ruoli nativi
   const {root,app,click,dom,flush} = await setup(t,api); click('#model-picker');
   const dialog = root.querySelector<HTMLDialogElement>('dialog')!;
   const choices = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.model-option'));
-  assert.match(choices[0]!.textContent!, /Opus.*SOTA/);
-  assert.match(choices[1]!.textContent!, /Sonnet/);
+  const native = dialog.querySelectorAll('[data-model-section="provider:acp"] .model-option');
+  assert.match(native[0]!.textContent!, /Opus.*SOTA/);
+  assert.match(native[1]!.textContent!, /Sonnet/);
   for (const name of ['Opus','Sonnet']) {
     const hits = choices.filter(row => row.querySelector('strong')!.textContent!.includes(name)); assert.equal(hits.length,1);
     const text = hits[0]!.textContent!;

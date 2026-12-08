@@ -81,6 +81,7 @@
   "Usa un’alternativa autorizzata disponibile": "Use an available authorized alternative",
   "Attendi il modello selezionato": "Wait for the selected model",
   "Instradamento quando il modello è occupato": "Routing when the model is busy",
+  "Stesso modello, account automatico nel provider scelto.": "Same model, automatic account within the selected provider.",
   "Comportamento": "Behavior",
   "Automatico": "Automatic",
   "Attesa massima (secondi)": "Maximum wait (seconds)",

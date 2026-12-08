@@ -336,7 +336,7 @@ test('Antigravity readonly remains unavailable and a personal writer requires ex
     const coder=await f.router.reserve({user:f.owner,preferredRouteId:f.routes.native.id,nativeAllowed:true,accessUse:'interactive',purpose:'coder',signal:signal()});assert.equal(coder.provider.kind,'antigravity');coder.release();
 });
 
-test('model account pools select the greatest comparable observed quota across providers, then priority, without admitting outsiders', async t => {
+test('chat scopes accounts to its chosen provider while API model pools honor quota across authorized HTTP providers', async t => {
     const f = await fixture(t);
     const base = f.routes.cloud;
     const original = f.store.require<Account>('account', base.accountId);
@@ -360,9 +360,13 @@ test('model account pools select the greatest comparable observed quota across p
     f.store.put('account',{...manualAccount,quota:undefined});
     f.store.put('model',{...manual,accountRouting:{...manual.accountRouting!,estimate:{remainingPercent:100,validUntil:new Date(Date.now()+3600000).toISOString()}}});
     const request = {user:f.owner,preferredRouteId:base.id,accountSelection:'same-model' as const,strategy:'auto' as const,purpose:'chat' as const,signal:signal()};
-    const lease = await f.router.reserve(request);
+    const anchored = await f.router.reserve(request);
+    assert.equal(anchored.chosenRouteId,base.id);
+    anchored.release();
+    const apiRequest = {...request, familyScope:'api-model' as const};
+    const lease = await f.router.reserve(apiRequest);
     assert.equal(lease.chosenRouteId,third.id);
-    const simultaneous = await f.router.reserve(request);
+    const simultaneous = await f.router.reserve(apiRequest);
     assert.equal(simultaneous.chosenRouteId,second.id);
     simultaneous.release();
     lease.release();

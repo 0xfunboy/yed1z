@@ -18,11 +18,11 @@ async function eventually(predicate: () => boolean, description: string): Promis
 }
 
 /** JSDOM supplies DOM; requests, cookies and SSE reach the real server on loopback. */
-async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member') {
+async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', reply = 'Risposta dalla fixture HTTP') {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'yed1z-web-http-'));
   const config = defaultConfig(); config.port = 0; config.telemetryIntervalMs = 300000;
   config.providers = [{ id: 'fixture', label: 'Inference fixture', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: [], enabled: true, models: [{ model: 'fixture-chat', label: 'Fixture chat', capabilities: ['chat'] }] }];
-  const app = new Application({ directory, config, complete: async request => { request.onText('Risposta dalla fixture HTTP'); return { text: 'Risposta dalla fixture HTTP', toolCalls: [], usage: { inputTokens: 5, outputTokens: 4 }, metrics: { totalMs: 12, sources: { usage: 'provider', ttft: 'gateway', prefill: 'unknown', decode: 'unknown', context: 'unknown' } }, quota: { state: 'unknown', source: 'unknown', observedAt: new Date().toISOString() } }; } });
+  const app = new Application({ directory, config, complete: async request => { request.onText(reply); return { text: reply, toolCalls: [], usage: { inputTokens: 5, outputTokens: 4 }, metrics: { totalMs: 12, sources: { usage: 'provider', ttft: 'gateway', prefill: 'unknown', decode: 'unknown', context: 'unknown' } }, quota: { state: 'unknown', source: 'unknown', observedAt: new Date().toISOString() } }; } });
   const administrator = app.store.createUser('Operatore', 'admin'); app.catalog.seed(administrator.user);
   const identity = role === 'admin' ? administrator : app.store.createUser('Utente web', 'member');
   const port = await app.listen(); const origin = `http://127.0.0.1:${port}`;
@@ -56,7 +56,8 @@ async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member') 
 }
 
 test('web reale: login cookie, progetto member, memoria e conversazione attraversano API/SSE/SQLite', async t => {
-  const f = await realUi(t, 'member');
+  const original = 'Risposta dalla fixture HTTP' + ' inizio'.repeat(100) + 'MIDDLE-ONLY' + ' fine'.repeat(100);
+  const f = await realUi(t, 'member', original);
   f.root.querySelector<HTMLButtonElement>('#new-project')!.click();
   const projectDialog = f.root.querySelector('dialog')!; projectDialog.querySelector<HTMLInputElement>('input[type="text"]')!.value = 'Progetto dall’interfaccia'; f.submit(projectDialog.querySelector('form')!);
   await eventually(() => !f.root.querySelector('dialog'), 'Project creation UI failed');
@@ -73,6 +74,23 @@ test('web reale: login cookie, progetto member, memoria e conversazione attraver
   f.root.querySelector<HTMLButtonElement>('#context-info')!.click(); assert.match(f.root.querySelector('dialog')!.textContent!, /Metodo corretto/);
   const request = f.requests.find(item => item.path.endsWith('/messages'))!; assert.equal(request.status, 202); assert.equal(request.body.mode, 'chat');
   assert.equal(f.root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat'); assert.equal(f.root.querySelector<HTMLButtonElement>('#mission-settings')!.disabled, true);
+  f.root.querySelector<HTMLDialogElement>('dialog')!.close();
+  const meter = f.root.querySelector<HTMLButtonElement>('#composer-context')!;
+  assert.match(meter.textContent!, /(?:≈\d+|<1)%/);
+  meter.click();
+  f.button('Compatta contesto').click();
+  await eventually(() => f.root.querySelector('dialog [role="status"]')?.textContent?.includes('Risposte compattate: 1') === true, 'Compaction feedback absent');
+  assert(f.requests.some(item => item.method === 'POST' && item.path.endsWith('/compact') && item.status === 200));
+  f.root.querySelector<HTMLDialogElement>('dialog')!.close();
+  input.value = 'Riprendi il lavoro sul primo messaggio.';
+  input.dispatchEvent(new f.dom.window.Event('input')); f.submit(f.root.querySelector('#composer')!);
+  await eventually(() => f.app.store.all<Conversation>('conversation')[0]?.messages.filter(message => message.role === 'assistant' && message.status === 'complete').length === 2, 'Follow-up never finished');
+  const chat = f.app.store.all<Conversation>('conversation')[0]!;
+  assert.equal(chat.messages[1]?.text, original);
+  const manifest = f.app.store.contextManifests(f.identity.user, chat.messages.at(-1)!.runId!, { includeMessages:true })[0]!;
+  const replyExcerpt = manifest.assembledMessages?.find(message => message.role === 'assistant');
+  assert(replyExcerpt?.content.includes('middle of reply omitted') && !replyExcerpt.content.includes('MIDDLE-ONLY'));
+  assert.equal(manifest.report.sources.find(source => source.id === chat.messages[1]!.id)?.representation, 'checkpoint');
   assert.ok(f.requests.every(item => item.status < 400 || item.path === '/api/bootstrap'));
 });
 

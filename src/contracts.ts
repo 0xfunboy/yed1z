@@ -307,6 +307,7 @@ export interface Metrics {
 export interface ChatMessageAction {
     title: string;
     kind?: 'command' | 'tool' | 'file' | 'status';
+    terminal?: import('./shared/turn-trace.ts').TerminalReceipt;
     detail?: string;
     status?: string;
 }
@@ -323,7 +324,9 @@ export interface ChatMessage {
     source?: 'model' | 'service';
     /** User request to which an operator subsequently attached a delivery. */
     deliveryForMessageId?: string;
+    /** Historical, unclassified private text. Do not present. */
     thinking?: string;
+    reasoningSummary?: import('./shared/turn-trace.ts').ProviderSummary;
     thinkingMs?: number;
     actions?: ChatMessageAction[];
     webResearch?: WebResearch;
@@ -356,7 +359,11 @@ export interface ProjectJourneyThread {
 export interface ProjectJourneyNote { id: string; authorId: string; authorName: string; text: string; createdAt: string; }
 export interface ProjectJourneyPage<T> { items: T[]; nextCursor: string | null; }
 export interface ProjectJourneyDetail extends ProjectJourneyPage<ProjectJourneyRun> { thread: ProjectJourneyThread; }
+export type ConversationVisibility = 'private' | 'project';
 export interface Conversation {
+    /** Coordinator projection. Missing on legacy/private transcripts. */
+    visibility?: ConversationVisibility;
+    visibilityRevision?: number;
     intentRouting?: boolean;
     /** Changes when a previous part of the transcript is replaced. */
     historyRevision?: number;
@@ -495,7 +502,9 @@ export interface AgentTask {
     startedAt?: string;
     endedAt?: string;
     metrics?: Metrics;
+    /** Historical, unclassified private text. Do not present. */
     thinking?: string;
+    reasoningSummary?: import('./shared/turn-trace.ts').ProviderSummary;
     thinkingMs?: number;
     actions?: ChatMessageAction[];
     context?: ContextReport;
@@ -698,6 +707,8 @@ export interface ContextCheckpoint {
     /** Exact references to original messages; automatic checkpoints do not copy source text. */
     messageRefs: Array<{ id: string; sha256: string; role: ChatMessage['role'] }>;
     intentMessageIds: string[];
+    /** Validated assistant replies to represent by head/tail excerpts in future prompts. */
+    compactedReplyIds?: string[];
     sourceRefs: KnowledgeCitation[];
     coversThroughMessageId?: string;
     semanticCoverage: 'user-intents-only' | 'operator-specified';
@@ -780,7 +791,7 @@ export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { serverExplorer?: boolean; editorWorkspace?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { contextCompaction?: boolean; serverExplorer?: boolean; editorWorkspace?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

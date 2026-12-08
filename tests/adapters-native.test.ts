@@ -28,7 +28,8 @@ test('native Codex turn relays approvals, captures usage, captures reasoning and
   try {
     const result = await runNativeAgent({ connection: a.connection, model: { id: 'fixture-model' }, cwd: a.home, prompt: 'Inspect', readOnly: false, signal: signal(), requestTimeoutMs: 1500, turnTimeoutMs: 3000,
       approve: async approval => { approvals++; assert.equal(approval.kind, 'command'); return true; }, onEvent: event => events.push(event) });
-    assert.equal(result.text, 'Hello. Approved.'); assert.equal(result.thinking, 'Model reasoning process'); assert.equal(approvals, 1); assert.equal(result.usage?.inputTokens, 12); assert.equal(result.quota.buckets?.[0].windows[0].usedPercent, 25); assert(!JSON.stringify({ result, events }).includes('PRIVATE_'));
+    assert.equal(result.text, 'Hello. Approved.'); assert.deepEqual(result.reasoningSummary, {source:'codex', text:'Inspected the project tree.', truncated:false});
+    assert.equal(result.actions?.[0]?.terminal?.output, ' M index.ts'); assert.equal(result.actions?.[0]?.terminal?.exitCode, 0); assert.equal(approvals, 1); assert.equal(result.usage?.inputTokens, 12); assert.equal(result.quota.buckets?.[0].windows[0].usedPercent, 25); assert(!JSON.stringify({ result, events }).includes('PRIVATE_'));
   } finally { await a.close(); }
 });
 

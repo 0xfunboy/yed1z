@@ -84,6 +84,8 @@ export interface ExecutionApproval {
   digest: string;
 }
 export interface ExecutionEvidence {
+  patch?: {text: string; truncated: boolean; path: string};
+  terminal?: import('../shared/turn-trace.ts').TerminalReceipt;
   kind: string;
   targetId: string;
   workspace: string;

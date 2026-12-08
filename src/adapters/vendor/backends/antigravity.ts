@@ -36,7 +36,6 @@ export class AntigravityBackend implements ExternalBackend {
     let promptResponse: Promise<unknown> | undefined;
     let text = '';
     let textBytes = 0;
-    let thinkingText = '';
     let thinkingStart: number | undefined;
     let thinkingEnd: number | undefined;
     const actions: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }> = [];
@@ -62,8 +61,7 @@ export class AntigravityBackend implements ExternalBackend {
           if (content.type === 'text' && typeof content.text === 'string') {
             thinkingStart ??= performance.now();
             thinkingEnd = performance.now();
-            thinkingText += content.text;
-            request.onEvent({ type: 'thinking', text: content.text });
+
           }
         } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
           const toolName = string(update.name) || string(update.title) || string(update.kind) || 'tool';
@@ -142,7 +140,7 @@ export class AntigravityBackend implements ExternalBackend {
       return {
         text,
         sessionId,
-        ...(thinkingText ? { thinking: thinkingText, thinkingMs: thinkingStart !== undefined ? (thinkingEnd ?? performance.now()) - thinkingStart : undefined } : {}),
+        ...(thinkingStart !== undefined ? { thinkingMs: (thinkingEnd ?? performance.now()) - thinkingStart } : {}),
         ...(actions.length ? { actions } : {})
       };
     };

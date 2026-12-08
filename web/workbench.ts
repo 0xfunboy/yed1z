@@ -68,7 +68,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (saved.activity === 'search') layout.activity = 'explorer';
   } catch { /* Layout storage is optional; it never holds project data. */ }
   let lastChromeKey = '';
-  const chromeKey = () => JSON.stringify([identity, project?.name, data?.version, doc.documentElement.lang]);
+  const chromeKey = () => JSON.stringify([identity, project?.id, project?.name, data?.version, shell.hasAttribute('data-awaiting-chat'), doc.documentElement.lang]);
   const saveLayout = () => { try { win.localStorage.setItem(layoutKey, JSON.stringify(layout)); } catch { /* Private browsing. */ } };
   const applyLayout = () => {
     shell.style.setProperty('--wb-sidebar-width', `${layout.sidebar}px`); shell.style.setProperty('--wb-inspector-width', `${layout.inspector}px`);
@@ -90,6 +90,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const activities: readonly Activity[] = ['conversations', 'explorer', 'git', 'remote', 'settings'];
   const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), git: 'Git', remote: t('Server remoti', 'Remote explorer'), settings: t('Impostazioni', 'Settings'), conversations: t('Conversazioni', 'Conversations') })[id];
   const activate = (activity: Activity) => {
+    if (!project && (activity === 'explorer' || activity === 'git')) return;
     layout.activity = activity; saveLayout();
     if (activity === 'settings') { navigate('settings'); return; }
     if (activity === 'git') navigate('workspace');
@@ -107,6 +108,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const bar = q(selector); bar.replaceChildren();
       for (const id of activities) {
         const node = iconButton(activityLabel(id), () => activate(id), id);
+        if (!project && (id === 'explorer' || id === 'git')) {
+          node.disabled = true; node.title = t('Apri prima un progetto', 'Open a project first');
+        }
         node.dataset.activity = id; node.setAttribute('aria-pressed', String(layout.activity === id)); bar.append(node);
       }
     }
@@ -118,21 +122,21 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     mark.append(logo);
     brand.append(mark, el('span', 'OMNIREIN', 'wb-product-name'));
     menu.replaceChildren(brand);
-    const menus: Array<[string, Array<[string, () => void]>]> = [
-      ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click()]]],
-      [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }], [t('Impostazioni progetto', 'Project settings'), options.configureProject]]],
-      [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector], [t('Ripristina disposizione', 'Reset layout'), () => {
+    const menus: Array<[string, Array<[string, () => void, boolean?]>]> = [
+      ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project]]],
+      [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()], [t('Impostazioni progetto', 'Project settings'), options.configureProject, !project]]],
+      [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')], [t('Ripristina disposizione', 'Reset layout'), () => {
         Object.assign(layout, { sidebar: 260, inspector: 300 }); applyLayout(); saveLayout();
         setPanelOpen('sidebar', false); setPanelOpen('team', false);
-      }], ...(['explorer', 'remote', 'settings'] as Activity[]).map(id => [activityLabel(id), () => activate(id)] as [string, () => void])]],
-      [t('Vai', 'Go'), [[t('Chat', 'Chat'), () => navigate('control')], [t('Percorso del progetto', 'Project Journey'), () => navigate('journey')], [t('Consegne e rilasci', 'Deliveries and releases'), () => navigate('releases')]]],
+      }], ...(['explorer', 'remote', 'settings'] as Activity[]).map(id => [activityLabel(id), () => activate(id), id === 'explorer' && !project] as [string, () => void, boolean])]],
+      [t('Vai', 'Go'), [[t('Chat', 'Chat'), () => navigate('control'), !project], [t('Percorso del progetto', 'Project Journey'), () => navigate('journey'), !project], [t('Consegne e rilasci', 'Deliveries and releases'), () => navigate('releases'), !project]]],
       [t('Aiuto', 'Help'), [[t('Manuale interattivo', 'Interactive manual'), () => navigate('manual')], [t('Account e connessioni', 'Accounts and connections'), () => navigate('connections')]]],
     ];
     for (const [label, entries] of menus) {
       const details = el('details', undefined, 'wb-menu'), summary = el('summary', label), list = el('div', undefined, 'wb-menu-items');
       summary.setAttribute('aria-haspopup', 'menu');
       list.setAttribute('role', 'menu');
-      for (const [text, action] of entries) { const item = button(text, () => { details.open = false; summary.focus(); action(); }); item.setAttribute('role', 'menuitem'); list.append(item); }
+      for (const [text, action, disabled] of entries) { const item = button(text, () => { details.open = false; summary.focus(); action(); }); item.setAttribute('role', 'menuitem'); item.disabled = !!disabled; if (disabled) item.title = t('Apri prima un progetto', 'Open a project first'); list.append(item); }
       details.append(summary, list);
       details.addEventListener('toggle', () => {
         if (details.open) for (const other of menu.querySelectorAll<HTMLDetailsElement>('.wb-menu[open]')) if (other !== details) other.open = false;
@@ -588,6 +592,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       select.value = initial.id;
       let listing: DirectoryListing | undefined, request = 0, connected = '';
       const selectedServer = () => available.servers.find(item => item.id === select.value)!;
+      modal.addEventListener('omnirein-back', event => {
+        const previous = modal.querySelector<HTMLButtonElement>('[data-change-folder]');
+        if (previous) { event.preventDefault(); previous.click(); }
+      });
       const choose = button(picker.projectId ? t('Usa questa cartella per il progetto', 'Use this folder for project') : t('Seleziona cartella', 'Select folder'), () => { void selectFolder(); }); choose.classList.add('primary'); choose.disabled = true;
       const controls = el('div', undefined, 'wb-picker-path'); controls.append(path, iconButton(t('Vai alla cartella', 'Go to folder'), () => { void load(path.value); }, 'folder'), iconButton(t('Copia percorso', 'Copy path'), () => { if (listing) void copy(listing.path); }, 'copy'));
       const footer = el('div', undefined, 'wb-binding-footer');
@@ -653,6 +661,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
             footer.replaceChildren(choose);
             void load(selection.path);
           });
+          back.dataset.changeFolder = '';
           const confirm = button(t('Conferma associazione','Confirm binding'),()=>{
             confirm.disabled=back.disabled=true;
             void (async()=>{

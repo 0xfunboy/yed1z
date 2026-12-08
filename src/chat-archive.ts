@@ -1,29 +1,82 @@
-import type { Conversation, HistoryPage, User } from './contracts.ts';
+import type { ChatMessage, Conversation, ConversationVisibility, HistoryPage, User } from './contracts.ts';
 import type { Store } from './store.ts';
+import { notifyProjectMembers } from './project-developers.ts';
 import { AppError, assert, hash } from './util.ts';
 
+// Keep grants separate from the transcript. A finishing run can hold an earlier
+// chat object and persist it after its owner has withdrawn access.
+const grantPrefix = 'chat_visibility_';
+const grant = `FROM entities g WHERE g.id='${grantPrefix}'||c.id AND g.kind='conversation-visibility'
+ AND g.owner=c.owner AND g.project=c.project`;
+const shared = `EXISTS (SELECT 1 ${grant} AND json_extract(g.data,'$.visibility')='project')`;
+const revision = `COALESCE((SELECT json_extract(g.data,'$.revision') ${grant}),0) AS visibilityRevision`;
 const visible = `FROM entities c JOIN entities p ON c.project=p.id AND p.kind='project'
- WHERE c.kind='conversation' AND c.owner=? AND (p.owner=? OR ?='admin' OR EXISTS
- (SELECT 1 FROM json_each(p.data,'$.memberIds') m WHERE m.value=?))`;
-const args = (user: User) => [user.id, user.id, user.role, user.id];
-const summary = "json_remove(c.data,'$.messages') AS metadata, json_array_length(c.data,'$.messages') AS total";
+ WHERE c.kind='conversation' AND (c.owner=? OR ${shared}) AND
+ (p.owner=? OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') m WHERE m.value=?)
+ OR (?='admin' AND c.owner=?))`;
+const args = (user: User) => [user.id, user.id, user.id, user.role, user.id];
+const summary = `json_remove(c.data,'$.messages') AS metadata, json_array_length(c.data,'$.messages') AS total, ${shared} AS shared, ${revision}`;
 
-function metadata(row: Record<string, unknown>): Conversation {
-    const total = Number(row.total);
-    return {...JSON.parse(String(row.metadata)), messages: [], messageWindow: {total, before: total}};
+function ownerMessage(message: ChatMessage): ChatMessage {
+    const {thinking: _legacyReasoning, ...visible} = message;
+    return visible;
 }
 
-/** Private index. SQL removes the transcript before passing rows to the application. */
+function projectMessage({id, role, text, createdAt, status}: ChatMessage): ChatMessage {
+    return {id, role, text, createdAt, ...(status && {status})};
+}
+
+function projectConversation(c: Conversation, user: User, isShared: boolean, visibilityRevision: number): Conversation {
+    const visibility = isShared ? 'project' : 'private';
+    if (c.ownerId === user.id) return { ...c, messages:c.messages.map(ownerMessage), visibility, visibilityRevision };
+    const {id, ownerId, projectId, title, createdAt, updatedAt, historyRevision, messageWindow} = c;
+    return {id, ownerId, projectId, title, createdAt, updatedAt, historyRevision, messageWindow,
+        visibility, messages:c.messages.map(projectMessage)};
+}
+
+function metadata(row: Record<string, unknown>, user: User): Conversation {
+    const total = Number(row.total);
+    return projectConversation({...JSON.parse(String(row.metadata)), messages: [], messageWindow: {total, before: total}}, user, !!row.shared, Number(row.visibilityRevision));
+}
+
+export function readableConversationProject(store: Store, user: User, id: string): string {
+    const row = store.db.prepare(`SELECT c.project ${visible} AND c.id=?`).get(...args(user), id);
+    assert(row,404,'NOT_FOUND','Conversazione non disponibile.');
+    return String(row.project);
+}
+
+export function readableConversation(store: Store, user: User, id: string): Conversation {
+    const row = store.db.prepare(`SELECT c.data,${shared} AS shared,${revision} ${visible} AND c.id=?`).get(...args(user), id);
+    assert(row,404,'NOT_FOUND','Conversazione non disponibile.');
+    return projectConversation(JSON.parse(String(row.data)),user,!!row.shared,Number(row.visibilityRevision));
+}
+
+export function setConversationVisibility(store: Store, user: User, id: string, value: unknown, expected: unknown): ConversationVisibility {
+    assert(value === 'private' || value === 'project',400,'VISIBILITY','Scegli una visibilità valida.');
+    assert(Number.isSafeInteger(expected) && Number(expected) >= 0,400,'VISIBILITY','Revisione della visibilità richiesta.');
+    const chat = store.own<Conversation>(user,'conversation',id);
+    assert(user.role !== 'viewer',403,'FORBIDDEN','Il lettore può consultare la conversazione.');
+    const project = store.projectFor(user,chat.projectId), key = grantPrefix + id;
+    const previous = store.get<{revision:number;visibility:ConversationVisibility}>('conversation-visibility',key);
+    const previousRevision = previous?.revision ?? 0;
+    assert(expected === previousRevision,409,'VISIBILITY_CHANGED','La visibilità è cambiata in un’altra finestra. Riapri la conversazione.');
+    if (value === (previous?.visibility ?? 'private')) return value;
+    store.put('conversation-visibility',{id:key,ownerId:user.id,projectId:project.id,conversationId:id,visibility:value,revision:previousRevision+1});
+    notifyProjectMembers(store,user,project,[]);
+    return value;
+}
+
+/** Authorized index. SQL removes the transcript before passing rows to the application. */
 export function archiveIndex(store: Store, user: User, limit=24, selected='') {
     assert(Number.isSafeInteger(limit) && limit>0 && limit<=250,400,'CHAT_LIMIT','Dimensione della pagina non valida.');
-    // Only IDs of the user's own visible threads leave SQLite for off-page rows.
+    // Only authorized IDs leave SQLite for off-page rows.
     const ids = store.db.prepare('SELECT c.id,c.project '+visible+' ORDER BY c.updated DESC,c.id').all(...args(user));
     const totals: Record<string,number> = Object.create(null);
     for(const row of ids) totals[String(row.project)]=(totals[String(row.project)] ?? 0)+1;
     const conversations = store.db.prepare(`WITH ranked AS (SELECT c.id,
         row_number() OVER (PARTITION BY c.project ORDER BY c.updated DESC,c.id) AS n ${visible})
         SELECT ${summary} FROM ranked JOIN entities c ON c.id=ranked.id
-        WHERE ranked.n<=? OR c.id=? ORDER BY c.updated DESC,c.id`).all(...args(user),limit,selected).map(metadata);
+        WHERE ranked.n<=? OR c.id=? ORDER BY c.updated DESC,c.id`).all(...args(user),limit,selected).map(row => metadata(row,user));
     return {conversations,chatArchive:{ids:ids.map(row=>String(row.id)),totals}};
 }
 
@@ -63,7 +116,7 @@ export function conversationPage(store: Store, user: User, options: {
     const rows = store.db.prepare(`SELECT ${summary},c.id,${created} AS created ${filter}
         ORDER BY ${created} DESC,c.id DESC LIMIT ?`).all(...values, limit + 1);
     const hasMore = rows.length > limit, page = rows.slice(0, limit), last = page.at(-1);
-    return { items: page.map(metadata), total, hasMore,
+    return { items: page.map(row => metadata(row,user)), total, hasMore,
         nextCursor: hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString('base64url') : null };
 }
 
@@ -71,7 +124,7 @@ export function messagePage(store: Store, user: User, id: string, cursor: string
     if (cursor !== null) assert(/^\d{1,10}$/.test(cursor), 400,'CURSOR','Cursore dei messaggi non valido.');
     const row = store.db.prepare('SELECT '+summary+' '+visible+' AND c.id=?').get(...args(user),id);
     assert(row,404,'NOT_FOUND','Conversazione non disponibile.');
-    const chat = metadata(row), total = chat.messageWindow!.total;
+    const chat = metadata(row, user), total = chat.messageWindow!.total;
     const end = cursor === null ? total : Math.min(Number(cursor), total);
     const start = Math.max(0,end-40);
     const query = store.db.prepare(`SELECT m.value AS message FROM entities c, json_each(c.data,'$.messages') m
@@ -80,12 +133,15 @@ export function messagePage(store: Store, user: User, id: string, cursor: string
     for (const item of query.iterate(id,start,end)) {
         const json=String(item.message), size=Buffer.byteLength(json);
         if (bytes && bytes+size>1024*1024) break;
-        bytes += size; chat.messages.unshift(JSON.parse(json));
+        bytes += size;
+        const message = JSON.parse(json) as ChatMessage;
+        chat.messages.unshift(chat.ownerId === user.id ? ownerMessage(message) : projectMessage(message));
     }
     chat.messageWindow = {total,before:end-chat.messages.length};
     return chat;
 }
 
 export function legacyChats(store: Store, user: User): Conversation[] {
-    return store.db.prepare('SELECT c.data '+visible+' ORDER BY c.rowid').all(...args(user)).map(row=>JSON.parse(String(row.data)));
+    return store.db.prepare(`SELECT c.data,${shared} AS shared,${revision} ${visible} ORDER BY c.rowid`).all(...args(user))
+        .map(row => projectConversation(JSON.parse(String(row.data)),user,!!row.shared,Number(row.visibilityRevision)));
 }

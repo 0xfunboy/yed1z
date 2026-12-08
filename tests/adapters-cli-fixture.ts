@@ -21,6 +21,7 @@ async function handle(message: Data): Promise<void> {
       return;
     }
     if (message.id !== 'approval') return;
+    if (message.result.decision === 'accept') notify('item/completed', {item:{type:'commandExecution',id:'cmd',command:'git status --short',cwd:process.cwd(),status:'completed',aggregatedOutput:' M index.ts',exitCode:0}});
     notify('item/agentMessage/delta', { itemId: 'answer', delta: message.result.decision === 'accept' ? 'Approved.' : 'Denied.' });
     if (mode !== 'usage-unknown') {
       const total = mode === 'usage-zero' ? { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 } : { inputTokens: 12, outputTokens: 4, cachedInputTokens: 0 };
@@ -63,7 +64,8 @@ async function handle(message: Data): Promise<void> {
       call('workspace-read', {});
       return;
     }
-    notify('item/reasoning/textDelta', { delta: 'Model reasoning process' });
+    notify('item/reasoning/textDelta', { delta: 'PRIVATE_INTERNAL_REASONING' });
+    notify('item/reasoning/summaryTextDelta', { delta: 'Inspected the project tree.' });
     notify('item/agentMessage/delta', { itemId: 'answer', delta: 'Hello. ' });
     if (mode === 'hang') return;
     send({ id: 'approval', method: 'item/commandExecution/requestApproval', params: { threadId, turnId, itemId: 'command', command: 'git status --short', cwd: process.cwd(), availableDecisions: ['accept', 'decline', 'cancel'] } }); return;

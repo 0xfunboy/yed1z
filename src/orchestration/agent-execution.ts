@@ -1,3 +1,4 @@
+import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { AgentTask, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
 import { availableTaskModels, offeredTaskModels, plannedTaskRequirements, resolveTaskModel } from '../task-model-pool.ts';
@@ -216,7 +217,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             let nativeMaximum = 0;
             const nativeStarted = performance.now();
             let text = '';
-            let thinkingText = '';
             const collectedActions: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }> = [];
             this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs }, task.id);
             if (!readOnly) { await this.assertWorkspaceWritable(project); if (!task.worktree) await this.captureResource(project, run); }
@@ -273,12 +273,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         onText?.(event.text);
                         this.ephemeral(run, 'task.delta', { delta: event.text }, task.id);
                     }
-                    else if (event.type === 'thinking' && event.text) {
-                        thinkingText += event.text;
-                        this.ephemeral(run, 'task.thinking', { delta: event.text }, task.id);
-                    }
+                    else if (event.type === 'summary') sawNonTextOutput = true;
                     else if (event.type === 'tool') {
-                        collectedActions.push({ title: event.name ?? 'tool', detail: event.detail, status: 'completed' });
+                        collectedActions.push({ title: event.name ?? 'tool', detail: event.detail, status: 'observed' });
                         this.emit(run, 'task.status', event.detail ?? event.name, { name: event.name }, task.id);
                     }
                     else if (event.type === 'quota') onQuota(normalizeNativeQuota(event.quota));
@@ -298,7 +295,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 };
                 task.output = result.text;
                 task.metrics = metrics;
-                task.thinking = result.thinking ?? (thinkingText || undefined);
+                task.reasoningSummary = result.reasoningSummary;
                 task.thinkingMs = result.thinkingMs;
                 task.actions = result.actions ?? (collectedActions.length ? collectedActions : undefined);
                 task.status = 'succeeded';
@@ -370,10 +367,12 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 this.reserveCall(run, task);
                 this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs }, task.id);
                 startedHttp = true;
+                const display = visibleAnswerStream(delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); });
                 result = await reservation.invoke(packed.inputTokens+maximum,()=>{ assertRoundAuthorized(round); return this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, reasoningEffort: teamReasoningEffort(provider, route) },
                     secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
                     onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
-                    onText: delta => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); } }); });
+                    onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } }); });
+                display.finish();
                 if(task.role==='reviewer' && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store,run,task.id,packed.messages);
             }
             catch (error) {
@@ -424,24 +423,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             run.budget.outputTokensUsed += result.usage?.outputTokens ?? estimateTokens(result.text + result.toolCalls.map(c => c.arguments).join(''));
             if (result.finishReason && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS'].includes(result.finishReason))
                 throw new AppError(409, 'OUTPUT_LIMIT', 'Output troncato dal limite del modello; nessuna falsa dichiarazione di completamento.');
-            messages.push({ role: 'assistant', content: result.text, toolCalls: result.toolCalls.length ? result.toolCalls : undefined, providerMetadata: result.providerMetadata });
-            output += result.text;
+            const visible = visibleAnswer(result.text);
+            messages.push({ role: 'assistant', content: visible, toolCalls: result.toolCalls.length ? result.toolCalls : undefined, providerMetadata: result.providerMetadata });
+            output += visible;
             if (!result.toolCalls.length) {
-                let cleanText = output;
-                let thinkText: string | undefined;
-                const m = output.match(/<think>([\s\S]*?)<\/think>/);
-                if (m) {
-                    thinkText = m[1].trim();
-                    cleanText = output.replace(/<think>[\s\S]*?<\/think>/, '').trim();
-                }
-                task.thinking = thinkText;
-                task.output = cleanText;
+                task.reasoningSummary = result.reasoningSummary;
+                task.output = output;
                 task.metrics = completeUsage ? { ...last, ...totals, totalTokens: totals.inputTokens + totals.outputTokens, ...(round > 0 ? { contextUsed: undefined, contextSource: undefined } : {}) } : last;
                 task.status = 'succeeded';
                 task.endedAt = now();
                 this.store.put('run', run);
                 this.emit(run, 'task.updated', task.label, { status: task.status }, task.id);
-                return { text: cleanText, metrics: task.metrics };
+                return { text: output, metrics: task.metrics };
             }
             assert(target && tools.length, 409, 'TOOLS', 'Il modello ha richiesto tool per un passaggio senza strumenti autorizzati.');
             task.actions = task.actions ?? [];

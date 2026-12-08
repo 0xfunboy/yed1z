@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import { visibleAnswer, visibleAnswerStream } from '../src/orchestration/visible-answer.ts';
+import { writePatch } from '../src/execution/write-patch.ts';
+import { providerSummary, terminalReceipt } from '../src/shared/turn-trace.ts';
+import { executionDetails, summaryDetails } from '../web/chat/turn-activity.ts';
+import { diffView } from '../web/chat/diff-view.ts';
+import type { ViewControls } from '../web/ui/controls.ts';
+import type { Evidence, Run } from '../src/contracts.ts';
+
+test('private tagged model output never reaches the streamed or completed harness answer', () => {
+    const raw = ' <think>private thoughts</think>Answer';
+    for (let split = 0; split <= raw.length; split++) {
+        const chunks: string[] = [], stream = visibleAnswerStream(text => chunks.push(text));
+        stream.write(raw.slice(0,split)); stream.write(raw.slice(split)); stream.finish();
+        assert.equal(chunks.join(''), 'Answer');
+    }
+    assert.equal(visibleAnswer('<think>incomplete'), '');
+    assert.equal(visibleAnswer('Example: `<think>sample</think>`'), 'Example: `<think>sample</think>`');
+    assert.equal(providerSummary('codex','a'.repeat(12_001))?.truncated, true);
+});
+
+test('recorded unified diff uses old and new gutters, stays inert and paginates large patches', () => {
+    const dom = new JSDOM('<html lang="it"></html>'), doc = dom.window.document;
+    try {
+        const patch = writePatch('src/a.ts', 'before\ntail\n', '<img onerror=alert()>\ntail\n');
+        const view = diffView(doc, patch.text);
+        assert.equal(view.querySelector('.remove span')?.textContent,'1');
+        assert.equal(view.querySelector('.add span:nth-child(2)')?.textContent,'1');
+        assert.equal(view.querySelectorAll('img').length,0);
+        const creation = writePatch('new.txt', undefined, 'new');
+        assert.match(creation.text, /--- \/dev\/null\n\+\+\+ b\/new.txt\n@@ -0,0 \+1,1 @@/);
+        assert.match(creation.text,/No newline at end of file/);
+        assert(writePatch('huge.txt',undefined,'a'.repeat(20000)).truncated);
+        const long = diffView(doc, 'line\n'.repeat(700));
+        assert.equal(long.querySelectorAll('.trace-line').length,350);
+        long.querySelector('button')!.click();
+        assert.equal(long.querySelectorAll('.trace-line').length,700); assert(long.querySelector('button')!.hidden);
+    } finally { dom.window.close(); }
+});
+
+test('terminal details request exact evidence only on expansion, show actual command and tolerate missing records', async () => {
+    const dom = new JSDOM('<html lang="it"></html>'), doc = dom.window.document;
+    const ui = {document:doc, time:()=> '12:00', el(tag:string,cls?:string,content?:string){const el=doc.createElement(tag);el.className=cls??'';el.textContent=content??'';return el;}} as ViewControls;
+    try {
+        const receipt = terminalReceipt(['git','status','--token','private-value'],'/workspace','output\n',false,2);
+        assert(!receipt.command.includes('private-value'));
+        const run = {id:'r',tasks:[{id:'t',label:'Coder'}],operations:[
+          {id:'op',taskId:'t',kind:'command',state:'failed',label:'run_command',evidenceId:'e'},
+          {id:'denied',taskId:'t',kind:'command',state:'denied',label:'another command'}]} as unknown as Run;
+        let calls = 0;
+        const trace = executionDetails(run, {openArtifact:async()=>{},readEvidence:async id => {
+            calls++;assert.equal(id,'e');return {id,runId:'r',taskId:'t',details:{execution:[{terminal:receipt,targetId:'node'}]}} as Evidence;
+        }},ui)!;
+        assert.equal(calls,0); assert.match(trace.textContent!,/Rifiutata/);
+        trace.querySelector('details')!.open=true;
+        await new Promise(resolve=>setTimeout(resolve,12));
+        assert.equal(calls,1); assert.match(trace.textContent!,/exit 2/);assert.match(trace.textContent!,/output/);
+        assert.match(summaryDetails(undefined,ui).textContent!,/non ha fornito/);
+    } finally { dom.window.close(); }
+});

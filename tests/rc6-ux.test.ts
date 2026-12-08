@@ -201,20 +201,20 @@ function personalModelFixture() {
   return api;
 }
 
-test('model picker groups API and personal profiles without creating a pool; cancel keeps routing and a personal choice pins only that account', async t => {
+test('model picker separates API access and groups the personal profiles of one provider; cancel keeps routing and a personal choice pins only that account', async t => {
   const api=personalModelFixture(),state=api.state;
   state.projects[0]!.routes.primary='remote';
   state.projects[0]!.routing={strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[],optimization:'least-cost',maxWaitMs:1200};
   const choices=pickerModelChoices(state,state.models,()=>true,'remote');
-  assert.equal(choices.length,1);assert.equal(choices[0]!.accessChoices.length,3);assert.equal(choices[0]!.label,'Gemini 4 Hydrogen');
+  assert.equal(choices.length,2);assert.equal(choices.find(row=>row.model.providerId==='cluster')!.accessChoices.length,2);assert.equal(choices[0]!.label,'Gemini 4 Hydrogen');
   const {root,click,buttonText,flush,dom}=await setup(t,api);
-  click('#model-picker');assert.equal(root.querySelectorAll('.model-choice-dialog .model-option').length,1);
-  click('.model-choice-dialog .model-option');assert.equal(root.querySelectorAll('.model-access-dialog [data-access-route-id]').length,3);
+  click('#model-picker');assert.equal(root.querySelectorAll('.model-choice-dialog .model-option').length,2);
+  click('[data-route-id="qwen"]');assert.equal(root.querySelectorAll('.model-access-dialog [data-access-route-id]').length,2);
   buttonText('Torna ai modelli').click();await flush();
   assert.equal(root.querySelectorAll('.model-access-dialog').length,0);
   assert.match(root.querySelector('.model-policy-summary')!.textContent!,/Stesso modello, account automatico/);
   assert.deepEqual(state.projects[0]!.routing,{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[],optimization:'least-cost',maxWaitMs:1200});
-  click('.model-choice-dialog .model-option');click('[data-access-route-id="hydrogen-personal-second"]');await flush();
+  click('[data-route-id="qwen"]');click('[data-access-route-id="hydrogen-personal-second"]');await flush();
   assert.equal(root.querySelectorAll('.model-choice-dialog,.model-access-dialog').length,0);
   const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='chat';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
   const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Spiegami la differenza fra due tipi di dati';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
@@ -225,13 +225,13 @@ test('model picker groups API and personal profiles without creating a pool; can
 });
 
 test('the explicit API choice preserves authorized alternatives and sends a valid routing policy', async t => {
-  const api=personalModelFixture();api.state.projects[0]!.routing={strategy:'pinned',fallbackRouteIds:['qwen'],optimization:'least-cost',maxWaitMs:1200};
+  const api=personalModelFixture();api.state.projects[0]!.routing={strategy:'auto',fallbackRouteIds:['qwen'],optimization:'least-cost',maxWaitMs:1200};
   const {root,click,buttonText,flush,dom}=await setup(t,api);
   const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='mission';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
-  click('#model-picker');click('.model-choice-dialog .model-option');
-  assert.equal(root.querySelector<HTMLButtonElement>('[data-access-route-id="hydrogen-personal-second"]')!.disabled,true);
-  assert.match(root.querySelector('.model-access-dialog')!.textContent!,/non disponibile per missioni/);
-  click('[data-access-route-id="remote"]');await flush();
+  click('#model-picker');
+  assert.equal(root.querySelector<HTMLButtonElement>('[data-route-id="qwen"]')!.disabled,true);
+  assert.match(root.querySelector('[data-route-id="qwen"]')!.textContent!,/non disponibile per missioni/);
+  click('[data-route-id="remote"]');await flush();
   click('#model-picker');assert.match(root.querySelector('.model-policy-summary')!.textContent!,/alternative autorizzate/);
   buttonText('Applica regole al modello attuale').click();await flush();
   mode.value='chat';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
@@ -245,19 +245,20 @@ test('mixed model availability reflects the usable API pool while busy personal 
   const api=personalModelFixture();
   for (const report of api.state.interactiveRouteAvailability!) report.status='busy';
   const choices=pickerModelChoices(api.state,api.state.models,()=>true,'qwen');
-  assert.equal(choices[0]!.busy,false);
+  assert.equal(choices.find(c=>c.model.providerId==='gemrouter')!.busy,false);
+  assert.equal(choices.find(c=>c.model.providerId==='cluster')!.busy,true);
   const {root,click}=await setup(t,api);click('#model-picker');
-  const option=root.querySelector<HTMLButtonElement>('.model-choice-dialog .model-option')!;
-  assert.equal(option.disabled,false);assert.doesNotMatch(option.textContent!,/Occupato/);
-  option.click();assert.match(root.querySelector('[data-access-route-id="qwen"]')!.textContent!,/Occupato/);
-  assert.equal(root.querySelector<HTMLButtonElement>('[data-access-route-id="remote"]')!.disabled,false);
+  const apiModel=root.querySelector<HTMLButtonElement>('[data-route-id="remote"]')!;
+  assert.equal(apiModel.disabled,false);assert.doesNotMatch(apiModel.textContent!,/Occupato/);
+  click('[data-route-id="qwen"]');assert.match(root.querySelector('[data-access-route-id="qwen"]')!.textContent!,/Occupato/);
+  assert.equal(root.querySelector('[data-access-route-id="remote"]'),null);
 });
 
 test('a mixed model with failed API tools cannot advertise a usable mission through personal chat profiles', async t => {
   const api=personalModelFixture();api.state.models.find(route=>route.id==='remote')!.effectiveCapabilities=['chat'];
   const {root,dom,click}=await setup(t,api);
   const mode=root.querySelector<HTMLSelectElement>('#mode-select')!;mode.value='mission';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
-  click('#model-picker');const option=root.querySelector<HTMLButtonElement>('.model-choice-dialog .model-option')!;
+  click('#model-picker');const option=root.querySelector<HTMLButtonElement>('[data-route-id="remote"]')!;
   assert.equal(option.disabled,true);assert.match(option.textContent!,/Strumenti non disponibili/);
   assert.equal(root.querySelector('.model-access-dialog'),null);
 });

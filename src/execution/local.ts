@@ -1,3 +1,5 @@
+import { writePatch } from './write-patch.ts';
+import { terminalReceipt } from '../shared/turn-trace.ts';
 import { isWorkspaceMutation } from './types.ts';
 import { executeRemoteGit } from './remote-git.ts';
 import { isRemoteGit } from './remote-git-types.ts';
@@ -38,7 +40,7 @@ async function runRecipe(request: ExecutionRequest, workspace: Workspace, comman
   } else cwd = await workspace.resolve(command.cwd ?? '.');
   request.onEvent?.({ type: 'execution', targetId: request.target.id, kind: command.verification ? 'verify' : 'command', message: command.label });
   const result = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request.recordProcess });
-  return { ok: result.ok, output: result.output, exitCode: result.exitCode, evidence: [{ ...result, output: undefined, kind: command.verification ? 'verification' : 'command', targetId: request.target.id, workspace: request.workspace ?? '.', recipeId: command.id } as ExecutionEvidence] };
+  return { ok: result.ok, output: result.output, exitCode: result.exitCode, evidence: [{ ...result, output: undefined, terminal: terminalReceipt(command.argv, cwd, result.output, result.truncated, result.exitCode), kind: command.verification ? 'verification' : 'command', targetId: request.target.id, workspace: request.workspace ?? '.', recipeId: command.id } as ExecutionEvidence] };
 }
 async function approval(request: ExecutionRequest, kind: 'write' | 'command' | 'deployment', title: string, detail: string): Promise<boolean> {
   request.signal.throwIfAborted();
@@ -165,7 +167,9 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     const detail = `Target: ${request.target.id}\nWorkspace: ${request.workspace ?? '.'}\nFile: ${op.path}\n\n--- Before\n${before ?? '(new file)'}\n\n+++ After\n${op.content}`;
     if (!await approval(request, 'write', `Write ${op.path}`, detail)) return denied();
     await workspace.write(op.path, op.content, before);
-    return { ...result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === undefined ? null : sha256(before), sha256: sha256(op.content) }), changedFiles: [op.path] };
+    const saved = result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === undefined ? null : sha256(before), sha256: sha256(op.content) });
+    saved.evidence[0]!.patch = writePatch(op.path, before, op.content);
+    return { ...saved, changedFiles: [op.path] };
   }
   if (op.kind === 'command' || op.kind === 'verify') {
     const command = recipe(request, op.recipeId);

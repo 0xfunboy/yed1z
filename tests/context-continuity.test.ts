@@ -105,6 +105,37 @@ function run(ownerId: string, projectId: string, number: number): Run {
     return { id: 'r-' + String(number).padStart(5, '0'), ownerId, projectId, conversationId: 'conversation', goal: 'RC fixture', mode: 'mission', routeId: 'route', status: 'succeeded', phase: 'verified', tasks: [], iteration: 0, maxIterations: 2, maxParallel: 2, budget: { maxModelCalls: 20, maxOutputTokens: 1000, callsUsed: 1, outputTokensUsed: 10 }, permissions: { write: true, commands: true, deploy: false }, createdAt: stamp, updatedAt: stamp };
 }
 
+test('manual compaction survives restart and new turns, retains provenance and explicit intent, and rejects stale or foreign edits', async t => {
+    const f = await fixture(t);
+    const chat = f.conversation, last = chat.messages.at(-1)!.id;
+    const baseline = compile(chat.messages);
+    const state = f.store.saveConversationCheckpoint(f.owner, chat.id, {objective: 'Keep Torino as deployment city.', expectedRevision: 0});
+    assert.throws(() => f.store.compactConversation(f.colleague, chat.id, last, state.revision), {code:'NOT_FOUND'});
+    assert.throws(() => f.store.compactConversation(f.owner, chat.id, 'stale-last-message', state.revision), {code:'CONVERSATION_CHANGED'});
+    assert.throws(() => f.store.compactConversation(f.owner, chat.id, last, 0), {code:'CHECKPOINT_CONFLICT'});
+    const result = f.store.compactConversation(f.owner, chat.id, last, state.revision);
+    assert.equal(result.replyCount, 60);
+    assert(result.estimatedTokensSaved > 0);
+    const persisted = f.reopen().conversationCheckpoint(f.owner, chat.id)!;
+    assert.equal(persisted.revision, result.revision);
+    assert.equal(persisted.objective, state.objective);
+    assert.deepEqual(f.store.require<Conversation>('conversation', chat.id).messages, chat.messages);
+    assert.equal(f.store.compactConversation(f.owner, chat.id, last, result.revision).replyCount, 0);
+    const updated = {...chat, messages:[...chat.messages, {...chat.messages[0]!, id:'new-user', runId:'new-run', text:'Latest correction'}]};
+    f.store.put('conversation', updated);
+    const next = compile(updated.messages, {checkpoint:f.store.refreshConversationCheckpoint(f.owner, chat.id)});
+    assert(next.report.estimatedTokens < baseline.report.estimatedTokens);
+    assert.equal(next.report.coverage?.checkpointMessages, 60);
+    assert(next.messages.some(message => message.content === 'Latest correction'));
+    assert(next.messages.some(message => message.content === chat.messages[118]!.text));
+    const source = next.report.sources.find(source => source.id === chat.messages[1]!.id)!;
+    assert.equal(source.representation, 'checkpoint');
+    assert.equal(source.sha256, hash(chat.messages[1]!.text));
+    const liveRun = {...run(f.owner.id, f.project.id, 0), conversationId:chat.id, status:'running' as const};
+    f.store.put('run',liveRun);
+    assert.throws(() => f.store.compactConversation(f.owner,chat.id,'new-user',result.revision), {code:'ACTIVE_RUN'});
+});
+
 test('keyset history reaches 1000 runs and 5000 evidences, respects ownership and survives updates between pages', async t => {
     const f = await fixture(t);
     f.store.transaction(() => {

@@ -28,6 +28,8 @@ export interface RouteRequirements {
     creditTokens?: number;
     plannedWorker?: {antigravityWriter: boolean};
     accountSelection?: 'same-model';
+    /** The public API can explicitly pool an upstream model name across authorized HTTP providers. */
+    familyScope?: 'provider' | 'api-model';
     purpose?: RoutePurpose;
     requiredCapabilities?: string[];
     minimumContextTokens?: number;
@@ -305,7 +307,7 @@ export class RouteRouter {
             if (denied) throw new AppError(403, 'PROVIDER_ACCESS_POLICY', denied);
             // A fallback from a shared project may belong to another user. Filter
             // it privately; do not reveal that account or its reason for denial.
-            const allowedIds = family ? accountsForModel(this.catalog, original, visible.values()).map(route => route.id) : ids;
+            const allowedIds = family ? accountsForModel(this.catalog, original, visible.values(), request.familyScope).map(route => route.id) : ids;
             let candidates = allowedIds.flatMap(id => {
                 const route = visible.get(id);
                 if (!route || request.excludedAccountIds?.has(route.accountId) || excluded.has(id) || !compatibleModelProfile(original, route)) return [];
@@ -384,7 +386,7 @@ export class RouteRouter {
                     candidate = this.candidate(user, this.catalog.store.require<ModelRoute>('model', lease.choiceId), options);
                 }
                 if (candidate.unavailable) throw new AppError(candidate.unavailable.code === 'QUOTA' ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
-                if (family && !accountsForModel(this.catalog, original, [candidate.route]).length) throw new AppError(409, 'DISABLED', 'Il modello è cambiato durante l’attesa.');
+                if (family && !accountsForModel(this.catalog, original, [candidate.route], request.familyScope).length) throw new AppError(409, 'DISABLED', 'Il modello è cambiato durante l’attesa.');
                 const grantedGroups = eligible.find(item => item.route.id === lease.choiceId)!.groups;
                 if (candidate.groups.length !== grantedGroups.length || candidate.groups.some(group => !grantedGroups.includes(group))) {
                     lease.release();

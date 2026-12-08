@@ -3,6 +3,7 @@ import { routingInput } from './request-policy.ts';
 import type { Catalog } from './catalog.ts';
 import type { ConversationDraft, PickerPreference, WorkspacePosition } from './session-types.ts';
 import { MAX_MESSAGE_CHARS } from './message-limits.ts';
+import { readableConversationProject } from './chat-archive.ts';
 import { Store } from './store.ts';
 import { assert, hash, now, object, str, textList } from './util.ts';
 
@@ -33,8 +34,8 @@ export class SessionState {
     this.store.projectFor(user, value.projectId);
     assert(['control', 'journey', 'infrastructure', 'knowledge', 'connections', 'releases', 'models', 'agents', 'workspace', 'servers', 'manual', 'settings'].includes(value.view), 400, 'POSITION', 'Vista non valida.');
     if (value.conversationId) {
-      const conversation = this.store.own<Conversation>(user, 'conversation', value.conversationId);
-      assert(conversation.projectId === value.projectId, 404, 'NOT_FOUND', 'Conversazione non disponibile.');
+      const projectId = readableConversationProject(this.store,user,value.conversationId);
+      assert(projectId === value.projectId, 404, 'NOT_FOUND', 'Conversazione non disponibile.');
     }
     if (value.runId) {
       const run = this.store.own<Run>(user, 'run', value.runId);

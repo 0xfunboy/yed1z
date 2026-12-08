@@ -4,14 +4,14 @@ import { modelIdentity } from './model-identity.ts';
 import { routeQuotaSignal } from './account-routing-policy.ts';
 import { assert } from './util.ts';
 
-export function accountsForModel(catalog: Catalog, anchor: ModelRoute, visible: Iterable<ModelRoute>): ModelRoute[] {
+export function accountsForModel(catalog: Catalog, anchor: ModelRoute, visible: Iterable<ModelRoute>, scope: 'provider' | 'api-model' = 'provider'): ModelRoute[] {
     const providers = new Map(catalog.store.all<Provider>('provider').map(provider => [provider.id, provider]));
     const identity = (route: ModelRoute) => {
         const provider = providers.get(route.providerId);
         return provider && modelIdentity(route, provider);
     };
     const key = identity(anchor);
-    return key ? Array.from(visible).filter(route => identity(route) === key) : [];
+    return key ? Array.from(visible).filter(route => (scope === 'api-model' || route.providerId === anchor.providerId) && identity(route) === key) : [];
 }
 
 /** Only persisted project/conversation preferences may refer to another user's

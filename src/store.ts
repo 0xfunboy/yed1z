@@ -5,7 +5,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { purgeJourneyThread } from './project-journey.ts';
 import type { AgentTask, Approval, Artifact, ContextCheckpoint, ContextManifest, ContextReport, Conversation, Evidence, HistoryPage, KnowledgeCitation, Memory, Project, Run, RunEvent, User } from './contracts.ts';
-import { checkpointDraft, estimateTokens, type ContextMessage } from './context.ts';
+import { checkpointDraft, compactReply, estimateTokens, type ContextMessage } from './context.ts';
 import { AppError, assert, hash, id, now, str } from './util.ts';
 import { accessibleRun } from './run-access.ts';
 import { contextPresentation, presentRun } from './run-presentation.ts';
@@ -138,7 +138,7 @@ export class Store {
             this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
                 WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`)
                 .run('Conversazione eliminata. Sono disponibili digest e provenienza del prompt.', ...scope);
-            this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite')
+            this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite','conversation-visibility')
                 AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
             this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
@@ -239,16 +239,45 @@ export class Store {
         const history = conversation.messages.filter(message => message.runId !== options.excludeRunId || !options.excludeRunId);
         if (!history.some(message => message.status !== 'streaming')) return undefined;
         const draft = checkpointDraft(history), previous = this.latestCheckpoint(conversationId);
+        let compactedReplyIds: string[] | undefined;
         if (previous && !previous.invalidatedAt) {
             try {
                 this.validateCheckpoint(user, conversation, previous);
                 if (previous.method === 'explicit' || previous.historyDigest === draft.historyDigest) return previous;
+                compactedReplyIds = previous.compactedReplyIds;
             } catch { /* A changed/removed source is never copied into a replacement checkpoint. */ }
         }
         const checkpoint: ContextCheckpoint = { ...draft, id: id('ctx'), conversationId, projectId: conversation.projectId, ownerId: user.id,
-            revision: (previous?.revision ?? 0) + 1, createdAt: now() };
+            revision: (previous?.revision ?? 0) + 1, createdAt: now(), ...(compactedReplyIds?.length ? { compactedReplyIds } : {}) };
         this.put('context-checkpoint', checkpoint);
         return checkpoint;
+    }
+    compactConversation(user: User, conversationId: string, lastMessageId: string, expectedRevision: number): { revision: number; replyCount: number; estimatedTokensSaved: number } {
+        const chat = this.own<Conversation>(user, 'conversation', conversationId);
+        assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Serve il permesso di modificare la conversazione.');
+        assert(!this.conversationHasOpenRuns(chat), 409, 'ACTIVE_RUN', 'Il contesto può essere compattato al termine delle attività aperte.');
+        assert(chat.messages.at(-1)?.id === lastMessageId && !chat.messages.some(message => message.status === 'streaming'),
+            409, 'CONVERSATION_CHANGED', 'Attendi la fine della risposta e riapri il contesto della chat.');
+        const previous = this.conversationCheckpoint(user, conversationId);
+        assert((previous?.revision ?? 0) === expectedRevision, 409, 'CHECKPOINT_CONFLICT', 'Il contesto è cambiato. Riaprilo per aggiornarlo.');
+        const compacted = new Set(previous?.compactedReplyIds), added: string[] = [];
+        let estimatedTokensSaved = 0;
+        for (const message of chat.messages) {
+            if (message.role !== 'assistant' || compacted.has(message.id)) continue;
+            const excerpt = compactReply(message.text);
+            if (excerpt === message.text) continue;
+            added.push(message.id);
+            estimatedTokensSaved += estimateTokens(message.text) - estimateTokens(excerpt);
+        }
+        if (!added.length) return { revision: expectedRevision, replyCount: 0, estimatedTokensSaved: 0 };
+        const draft = checkpointDraft(chat.messages);
+        const checkpoint: ContextCheckpoint = { ...draft, ...previous, id: id('ctx'), ownerId: user.id, conversationId, projectId: chat.projectId,
+            revision: expectedRevision + 1, createdAt: now(), historyDigest: draft.historyDigest, coversThroughMessageId: draft.coversThroughMessageId,
+            messageRefs: draft.messageRefs, intentMessageIds: draft.intentMessageIds, compactedReplyIds: [...compacted, ...added] };
+        this.validateCheckpoint(user, chat, checkpoint);
+        this.put('context-checkpoint', checkpoint);
+        this.emit({ ownerId: user.id, projectId: chat.projectId, type: 'context.checkpoint.saved', data: { conversationId, checkpointId: checkpoint.id, revision: checkpoint.revision } });
+        return { revision: checkpoint.revision, replyCount: added.length, estimatedTokensSaved };
     }
     saveConversationCheckpoint(user: User, conversationId: string, input: {
         objective: string; constraints?: string[]; decisions?: string[]; superseded?: string[]; openWork?: string[];
@@ -265,10 +294,14 @@ export class Store {
         const messages = conversation.messages.filter(message => selected.has(message.id) && message.status !== 'streaming');
         assert(messages.length === selected.size, 400, 'CHECKPOINT', 'Il checkpoint cita messaggi assenti o incompleti.');
         const draft = checkpointDraft(messages);
+        const compacted = new Set(previous?.invalidatedAt ? [] : previous?.compactedReplyIds);
+        const oldHashes = new Map(previous?.messageRefs.map(ref => [ref.id, ref.sha256]));
+        const compactedReplyIds = draft.messageRefs.filter(ref => compacted.has(ref.id) && ref.sha256 === oldHashes.get(ref.id)).map(ref => ref.id);
         const checkpoint: ContextCheckpoint = { ...draft, id: id('ctx'), conversationId, projectId: conversation.projectId, ownerId: user.id,
             revision: (previous?.revision ?? 0) + 1, createdAt: now(), method: 'explicit', semanticCoverage: 'operator-specified',
             objective: str(input.objective, 'Obiettivo', 12000, true), constraints: list(input.constraints), decisions: list(input.decisions),
-            superseded: list(input.superseded), openWork: list(input.openWork), sourceRefs: input.sourceRefs ?? [] };
+            superseded: list(input.superseded), openWork: list(input.openWork), sourceRefs: input.sourceRefs ?? [],
+            ...(compactedReplyIds.length ? { compactedReplyIds } : {}) };
         assert(JSON.stringify(checkpoint).length <= 256000, 413, 'CHECKPOINT', 'Checkpoint oltre il limite.');
         assert(Array.isArray(checkpoint.sourceRefs) && checkpoint.sourceRefs.length <= 128, 400, 'CHECKPOINT', 'Fonti checkpoint non valide.');
         this.validateCheckpoint(user, conversation, checkpoint);

@@ -1,0 +1,36 @@
+/** Only populated from fields explicitly identified as summaries by the protocol. */
+export interface ProviderSummary {
+    source: 'codex' | 'openai-responses';
+    text: string;
+    truncated: boolean;
+}
+
+export const summaryLimit = 12_000;
+export function providerSummary(source: ProviderSummary['source'], text: string): ProviderSummary | undefined {
+    if (!text.trim()) return;
+    return { source, text: text.slice(0, summaryLimit), truncated: text.length > summaryLimit };
+}
+
+export interface TerminalReceipt {
+    command: string;
+    cwd?: string;
+    output?: string;
+    outputTruncated: boolean;
+    exitCode?: number | null;
+}
+
+function redact(value: string): string {
+    return value.replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [redacted]')
+        .replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, '$1[redacted]')
+        .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[redacted]@')
+        .replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, '[redacted]');
+}
+export function terminalReceipt(command: string | string[], cwd: string | undefined, output: string | undefined, truncated: boolean, exitCode?: number | null): TerminalReceipt {
+    // Render argv for inspection, preserving each argument boundary. The receipt is never executable.
+    const display = Array.isArray(command) ? command.map(arg => /^[a-z0-9/:.,_=@%+-]+$/i.test(arg) ? arg : JSON.stringify(arg)).join(' ') : command;
+    const clean = output === undefined ? undefined : redact(output);
+    return {
+        command: redact(display).slice(0, 2048) + (display.length > 2048 ? '…' : ''),
+        cwd, output: clean?.slice(-4096), outputTruncated: truncated || (clean?.length ?? 0) > 4096, exitCode,
+    };
+}

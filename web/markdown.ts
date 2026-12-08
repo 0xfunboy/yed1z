@@ -84,7 +84,15 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
     }
     positions.push({ viewport, left: previous.scrollLeft, focus });
   }
+  const previousTrace = new Map(Array.from(current.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')).map(panel => [panel.dataset.traceKey, panel]));
+  let traceFocus: HTMLElement | null = null;
+  for (const panel of replacement.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')) {
+    const previous = previousTrace.get(panel.dataset.traceKey);
+    if (previous?.open) panel.open = true;
+    if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
+  }
   current.replaceWith(replacement);
+  traceFocus?.focus({preventScroll:true});
   for (const { viewport, left, focus } of positions) {
     focus?.focus({ preventScroll: true });
     viewport.scrollLeft = left;

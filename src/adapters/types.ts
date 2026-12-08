@@ -54,6 +54,7 @@ export interface InferenceMetrics {
 }
 export interface InferenceResult {
   text: string;
+  reasoningSummary?: import('../shared/turn-trace.ts').ProviderSummary;
   reasoningContent?: string;
   toolCalls: ToolCall[];
   usage?: Usage;
@@ -104,7 +105,7 @@ export interface NativeResult {
   sessionId: string;
   usage?: Usage;
   quota: QuotaObservation;
-  thinking?: string;
+  reasoningSummary?: import('../shared/turn-trace.ts').ProviderSummary;
   thinkingMs?: number;
-  actions?: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }>;
+  actions?: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string; terminal?: import('../shared/turn-trace.ts').TerminalReceipt }>;
 }

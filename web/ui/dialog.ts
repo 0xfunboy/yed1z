@@ -28,7 +28,16 @@ export function openDialog(root: HTMLElement, options: DialogOptions): { dialog:
   close.title = options.closeLabel; close.setAttribute('aria-label', options.closeLabel);
   close.append(createIcon(document, 'close'));
   close.addEventListener('click', () => dialog.close());
-  header.append(copy, close);
+  const back = document.createElement('button');
+  back.type = 'button'; back.className = 'icon-button dialog-back';
+  back.title = document.documentElement.lang === 'en' ? 'Back' : 'Indietro';
+  back.setAttribute('aria-label', back.title);
+  back.append(createIcon(document, 'back'));
+  back.addEventListener('click', () => {
+    const event = new document.defaultView!.Event('omnirein-back', { cancelable: true });
+    if (dialog.dispatchEvent(event)) dialog.close();
+  });
+  header.append(back, copy, close);
   const body = document.createElement('div'); body.className = 'dialog-body';
   dialog.append(header, body); root.append(dialog);
   dialog.addEventListener('close', () => {
@@ -36,7 +45,8 @@ export function openDialog(root: HTMLElement, options: DialogOptions): { dialog:
     const focused = document.activeElement;
     const restore = !focused || focused === document.body || focused === document.documentElement || dialog.contains(focused);
     dialog.remove();
-    if (restore && active?.isConnected && !root.querySelector('dialog[open]')) active.focus();
+    const top = Array.from(root.querySelectorAll('dialog[open]')).at(-1);
+    if (restore && active?.isConnected && (!top || top.contains(active))) active.focus();
   });
   if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
   return { dialog, body };

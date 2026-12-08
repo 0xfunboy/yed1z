@@ -38,7 +38,7 @@ export function pickerModelChoices(data: Bootstrap, routes: ModelRoute[], compat
             eligibleAccounts: 0, observedAvailable: 0, manualAvailable: 0, unreported: 0, busy: false, queue: 0, compatible: compatible(model), archivedCatalogueEntry: true });
     }
     for (const choice of choices) {
-        const key = modelIdentity(choice.model, providers.get(choice.model.providerId)!);
+        const key = JSON.stringify([choice.model.providerId, modelIdentity(choice.model, providers.get(choice.model.providerId)!)]);
         const members = grouped.get(key) ?? []; members.push(choice); grouped.set(key, members);
     }
     return [...grouped].map(([key, members]) => {
@@ -68,7 +68,7 @@ export function modelChoices(data: Bootstrap, routes: ModelRoute[], compatible: 
     for (const route of routes) {
         const provider = providers.get(route.providerId), account = accounts.get(route.accountId);
         if (!route.enabled || route.archived || route.discoveryStatus === 'missing' || !account || account.providerId !== route.providerId || !provider?.enabled) continue;
-        const key = modelIdentity(route,provider) + (account.accessPolicy?.permissions.rotate === false ? ':account:' + account.id : '');
+        const key = JSON.stringify([route.providerId, modelIdentity(route,provider)]) + (account.accessPolicy?.permissions.rotate === false ? ':account:' + account.id : '');
         const members = byModel.get(key) ?? [];
         members.push(route); byModel.set(key,members);
     }

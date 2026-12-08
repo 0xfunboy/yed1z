@@ -49,7 +49,7 @@ export function modelDirectory(data: Bootstrap, english: boolean) {
   for (const route of data.models) {
     const provider = providers.get(route.providerId);
     if (!provider) continue;
-    const id = route.model.toLowerCase();
+    const source = catalogSource(provider, data.nodes);
     let section: ModelSection;
     if (inferenceOrigin(provider) === 'local') {
       const explicitHosts = provider.inferenceHostNodeIds;
@@ -59,16 +59,11 @@ export function modelDirectory(data: Bootstrap, english: boolean) {
       ])].sort();
       const names = ids.map(id => nodes.get(id)?.label ?? id).join(' + ');
       const dualStrix = ids.length === 2 && ids.every(id => nodes.get(id)?.kind === 'strix');
-      section = {id: 'local:' + JSON.stringify(ids), order: 1, title: dualStrix ? 'Dual Strix' : names || (english ? 'Unassigned machine' : 'Macchina non indicata'), nodes: dualStrix ? names : undefined};
-    } else if (/(?:^|\/)claude(?:[-. :]|$)/.test(id) || provider.kind === 'anthropic') {
-      section = {id:'claude', title:'Claude', order:0};
-    } else if (/(?:^|\/)gpt(?:[-. :]|$)/.test(id) || provider.kind === 'codex') {
-      section = {id:'gpt', title:'GPT', order:2};
-    } else if (/(?:^|\/)gemini(?:[-. :]|$)/.test(id)) {
-      section = {id:'gemini', title:'Gemini', order:2};
-    } else if (/(?:^|\/)gemma(?:[-. :]|$)/.test(id)) {
-      section = {id:'gemma', title:'Gemma', order:2};
-    } else section = {id:'provider:' + provider.id, title:provider.label, order:3};
+      const machine = dualStrix ? 'Dual Strix' : names || (english ? 'Unassigned machine' : 'Macchina non indicata');
+      section = {id: 'provider:' + provider.id, order: 1, title: provider.label, nodes: dualStrix ? machine + ' · ' + names : machine};
+    } else {
+      section = {id: 'provider:' + provider.id, title: source, order: provider.kind === 'anthropic' ? 0 : 2};
+    }
     entries.set(route.id, section);
   }
   function sectionFor(route: ModelRoute): ModelSection {

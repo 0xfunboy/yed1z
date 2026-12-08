@@ -8,6 +8,8 @@ import {
   type BackendOptions,
 } from './rpc.ts';
 
+import { providerSummary, summaryLimit, terminalReceipt } from '../../../shared/turn-trace.ts';
+
 type Data = Record<string, unknown>;
 
 function tokenUsage(value: unknown): Usage | undefined {
@@ -47,7 +49,7 @@ export class CodexBackend implements ExternalBackend {
     let thinkingText = '';
     let thinkingStart: number | undefined;
     let thinkingEnd: number | undefined;
-    const actions: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }> = [];
+    const actions: NonNullable<ExternalResult['actions']> = [];
     // Thread totals must never be charged again when resuming a saved thread.
     let baseline: Usage | undefined = request.resumeId ? undefined : { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
     const messages = new Map<string, string>();
@@ -73,6 +75,9 @@ export class CodexBackend implements ExternalBackend {
       const status = string(turn.status);
       if (status === 'inProgress') return;
       if (Array.isArray(turn.items)) {
+        const summaries = turn.items.map(record).filter(item => item.type === 'reasoning' && Array.isArray(item.summary))
+          .flatMap(item => (item.summary as unknown[]).filter((part): part is string => typeof part === 'string'));
+        if (summaries.length) thinkingText = summaries.join('\n\n').slice(0, summaryLimit + 1);
         for (const item of turn.items) {
           const data = record(item);
           const id = string(data.id);
@@ -119,13 +124,13 @@ export class CodexBackend implements ExternalBackend {
       if (method === 'turn/completed') { finish(record(params.turn)); return; }
       if (method === 'item/agentMessage/delta') {
         append(string(params.itemId) || 'assistant', string(params.delta));
-      } else if (method === 'item/reasoning/textDelta' || method === 'item/reasoning/summaryTextDelta') {
+      } else if (method === 'item/reasoning/summaryTextDelta') {
         const delta = string(params.delta);
         if (delta) {
           thinkingStart ??= performance.now();
           thinkingEnd = performance.now();
-          thinkingText += delta;
-          request.onEvent({ type: 'thinking', text: delta });
+          thinkingText += delta.slice(0, Math.max(0, summaryLimit + 1 - thinkingText.length));
+          request.onEvent({ type: 'summary' });
         }
       } else if (method === 'item/started' || method === 'item/completed') {
         const item = record(params.item);
@@ -135,15 +140,18 @@ export class CodexBackend implements ExternalBackend {
         const supportedTools = ['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch', 'imageView', 'collabAgentToolCall'];
         if (supportedTools.includes(type)) {
           if (method === 'item/started' && toolItems.size < 256) toolItems.set(id, item);
-          const cmd = typeof item.command === 'string' ? item.command : undefined;
-          const status = type === 'dynamicToolCall' && item.success === false ? 'failed' : string(item.status) ?? (method === 'item/started' ? 'inProgress' : 'completed');
-          const detail = preview({ status, command: item.command, cwd: item.cwd, tool: item.tool, server: item.server }).slice(0, 4000);
+          const command = item.command ?? toolItems.get(id)?.command;
+          const terminal = type === 'commandExecution' && typeof command === 'string' && method === 'item/completed'
+            ? terminalReceipt(command, string(item.cwd ?? toolItems.get(id)?.cwd) || undefined, typeof item.aggregatedOutput === 'string' ? item.aggregatedOutput : undefined, false, typeof item.exitCode === 'number' ? item.exitCode : undefined) : undefined;
+          const status = type === 'dynamicToolCall' && item.success === false ? 'failed' : string(item.status) || (method === 'item/started' ? 'inProgress' : 'completed');
+          const detail = preview({ status, command: terminal?.command, cwd: item.cwd, tool: item.tool, server: item.server }).slice(0, 4000);
           request.onEvent({ type: 'tool', name: type, detail });
-          if (method === 'item/completed' || !toolItems.has(id)) {
+          if (method === 'item/completed' && actions.length < 256) {
             actions.push({
-              title: cmd ? `${type}: ${cmd}` : type,
+              title: terminal?.command ?? type,
               kind: type === 'commandExecution' ? 'command' : type === 'fileChange' ? 'file' : 'tool',
-              detail: cmd || detail,
+              detail: terminal ? undefined : detail,
+              terminal,
               status
             });
           }
@@ -261,6 +269,7 @@ export class CodexBackend implements ExternalBackend {
         threadId, cwd: request.cwd, input: [{ type: 'text', text: request.prompt, text_elements: [] }],
         approvalPolicy: 'on-request', approvalsReviewer: 'user', sandboxPolicy, ...modelOverride,
         ...(request.profile.reasoningEffort ? { effort: request.profile.reasoningEffort } : {}),
+        summary: 'auto',
       }, { signal }));
       const turn = record(started.turn);
       turnId = string(turn.id);
@@ -274,7 +283,7 @@ export class CodexBackend implements ExternalBackend {
         text: [...messages.values()].join('\n\n'),
         sessionId: threadId,
         ...(usage ? { usage } : {}),
-        ...(thinkingText ? { thinking: thinkingText, thinkingMs: thinkingStart !== undefined ? (thinkingEnd ?? performance.now()) - thinkingStart : undefined } : {}),
+        ...(thinkingText ? { reasoningSummary: providerSummary('codex', thinkingText), thinkingMs: thinkingStart !== undefined ? (thinkingEnd ?? performance.now()) - thinkingStart : undefined } : {}),
         ...(actions.length ? { actions } : {})
       };
     };

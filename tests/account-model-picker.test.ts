@@ -131,9 +131,12 @@ test('the chat picker exposes Hydrogen via API and archived personal access with
   Object.assign(api.state.models.find(model=>model.id==='remote')!,{model:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen'});
   const ui = await setup(t, api);
   ui.click('#model-picker');
-  const grouped = Array.from(ui.root.querySelectorAll<HTMLButtonElement>('.model-option')).find(option=>option.textContent?.includes('Gemini 4 Hydrogen'))!;
-  assert.match(grouped.textContent!,/1 account automatici.*1 profilo personale.*da attivare/);
-  grouped.click();
+  const personal = ui.root.querySelector<HTMLButtonElement>('[data-route-id="agy-0"]')!;
+  assert.match(personal.textContent!,/1 profilo personale.*da attivare/);
+  const apiRow = ui.root.querySelector('[data-route-id="remote"]')!;
+  assert.match(apiRow.textContent!,/1 account abilitato/);
+  assert.notEqual(personal.closest('section'), apiRow.closest('section'));
+  personal.click();
   ui.click('[data-access-route-id="agy-0"]');
   await ui.flush();
   assert.ok(ui.root.querySelector('[data-activate-route-id="agy-0"]'));

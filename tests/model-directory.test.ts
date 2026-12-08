@@ -19,11 +19,11 @@ for (const native of [false, true]) test(`Claude, installed hosts and cloud shar
   api.state.defaultMissionPlannerRouteId='qwen';
   const ui = await setup(t,api);
   ui.click('[data-view="models"]');
-  const expected=['claude','local:["strix01","strix02"]','local:["cuda"]','gemini'];
+  const expected=['provider:cpu','provider:cluster','provider:gemrouter'];
   assert.deepEqual(groups(ui.root),expected);
-  assert.match(ui.root.querySelector('[data-model-section="claude"]')!.textContent!,new RegExp(cloud!.label));
-  assert.match(ui.root.querySelector('.model-group-nodes')!.textContent!,/01-EVO-X3 \+ 02-EVO-X3/);
-  assert.match(ui.root.querySelector('[data-catalog-route="cpu-route"] .catalog-provenance')!.textContent!,/CPU/);
+  assert.match(ui.root.querySelector('[data-model-section="provider:gemrouter"]')!.textContent!,new RegExp(cloud!.label));
+  assert.match(ui.root.querySelector('[data-model-section="provider:cluster"] .model-group-nodes')!.textContent!,/01-EVO-X3 \+ 02-EVO-X3/);
+  assert.match(ui.root.querySelector('[data-catalog-route="cpu-route"]')!.closest('[data-model-section]')!.textContent!,/CPU/);
   ui.click('[data-view="control"]');ui.click('#model-picker');
   const dialog=ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
   assert.deepEqual(groups(dialog),expected);
@@ -31,11 +31,11 @@ for (const native of [false, true]) test(`Claude, installed hosts and cloud shar
   assert.match(automatic.textContent!,/Chat e pianificazione/);
   assert.equal(automatic.textContent!.split(route.label).length-1,1);
 
-  assert.match(dialog.querySelector('[data-route-id="claude-route"]')!.textContent!,/GemRouter/);
-  assert.match(dialog.querySelector('[data-route-id="cpu-route"]')!.textContent!,/CPU/);
+  assert.match(dialog.querySelector('[data-route-id="claude-route"]')!.closest('section')!.textContent!,/GemRouter/);
+  assert.match(dialog.querySelector('[data-route-id="cpu-route"]')!.closest('section')!.textContent!,/CPU/);
   const search=dialog.querySelector<HTMLInputElement>('input[type=search]')!;
   search.value='02-EVO-X3'; search.dispatchEvent(new ui.dom.window.Event('input'));
-  assert.deepEqual(groups(dialog),['local:["strix01","strix02"]']);
+  assert.deepEqual(groups(dialog),['provider:cluster']);
   assert.ok(dialog.querySelector('[data-route-id="qwen"]'));
 });
 

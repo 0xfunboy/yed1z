@@ -92,6 +92,16 @@ test('read-only role cannot write or execute; model cannot select deployment too
   await assert.rejects(executeTool({name:'write_file',arguments:{path:'bad',content:'bad'}},request,true),/unavailable/);
   await assert.rejects(executeTool({name:'deploy',arguments:{recipeId:'prod'}},request),/unavailable/);
 });
+test('runner writes carry the applied diff and terminal receipts come only from an executed recipe', async t => {
+  const f=await fixture(t);
+  const write=await f.run({kind:'write',path:'observed.txt',content:'visible\n'});
+  assert.equal(write.evidence[0]?.patch?.text,'--- /dev/null\n+++ b/observed.txt\n@@ -0,0 +1,1 @@\n+visible\n');
+  const command=await f.run({kind:'verify',recipeId:'fail'}), actual=command.evidence[0]?.terminal;
+  assert.equal(actual?.exitCode,2); assert.equal(actual?.cwd,f.root); assert.match(actual?.command??'',/console.error/);
+  assert.match(actual?.output??'',/bad/);
+  const denied=await f.run({kind:'command',recipeId:'test'},async()=>false);assert.equal(denied.evidence.length,0);
+});
+
 test('model command tools cannot invoke deployment, rollback or controller-only recipes',async t=>{
   const f=await fixture(t);f.target.deployments=[{id:'prod',label:'Production',verify:['test'],steps:['marker'],rollback:['rollback'],health:{url:'http://127.0.0.1:1/'}}];f.target.commands.push({id:'switch-model',label:'Infrastructure switch',argv:[process.execPath,'-e','console.log("switch")'],controllerOnly:true});
   const tools=toolDefinitions(f.target),command=tools.find(tool=>tool.name==='run_command')!;

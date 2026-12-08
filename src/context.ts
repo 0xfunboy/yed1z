@@ -5,6 +5,13 @@ import { AppError } from './util.ts';
 import type { WebResearch } from './shared/web-research.ts';
 export interface ContextMessage { role: 'system' | 'user' | 'assistant'; content: string; }
 export const estimateTokens = (text: string) => Math.ceil(Buffer.byteLength(text, 'utf8') / 3) + 8;
+/** An extract from the original reply. Keep complete messages intact in the transcript. */
+export function compactReply(text: string): string {
+    if (text.length <= 640) return text;
+    const head = text.slice(0, 320).replace(/[\uD800-\uDBFF]$/u, '');
+    const tail = text.slice(-160).replace(/^[\uDC00-\uDFFF]/u, '');
+    return head + '\n[… middle of reply omitted …]\n' + tail;
+}
 export const promptTokenBudget = (contextWindow: number, reservedTokens: number) => Math.max(1, Math.floor(contextWindow * 0.85) - reservedTokens);
 export interface ContextInput {
     project: Project;
@@ -97,7 +104,18 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
             else excluded.set(message.id, 'Risposta senza turno utente nella cronologia disponibile');
         }
     }
-    const groupTokens = (group: ChatMessage[]) => group.reduce((total, message) => total + estimateTokens(message.text), 0);
+    const excerpts = new Map<string, string>();
+    if (checkpointValid && checkpoint?.compactedReplyIds) {
+        const refs = new Set(checkpoint.messageRefs.map(ref => ref.id));
+        for (const id of checkpoint.compactedReplyIds) {
+            const message = known.get(id);
+            if (refs.has(id) && message?.role === 'assistant') {
+                const excerpt = compactReply(message.text);
+                if (excerpt !== message.text) excerpts.set(id, excerpt);
+            }
+        }
+    }
+    const groupTokens = (group: ChatMessage[]) => group.reduce((total, message) => total + estimateTokens(excerpts.get(message.id) ?? message.text), 0);
     const lastTurn = groupTokens(groups.at(-1) ?? []);
     const keptForHistory = used + lastTurn <= budget ? lastTurn : 0;
     used += keptForHistory;
@@ -150,18 +168,20 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
     for (const message of input.history) {
         const intent = compactedById.get(message.id);
         if (intent !== undefined) messages.push({ role: 'user', content: intent });
-        if (included.has(message.id)) messages.push({ role: message.role === 'system' ? 'user' : message.role, content: message.text });
-        const full = included.has(message.id), viaCheckpoint = represented.has(message.id);
-        sources.push({ id: message.id, kind: 'history', title: 'Cronologia', estimatedTokens: full ? estimateTokens(message.text) : viaCheckpoint ? estimateTokens(compacted.find(item => item.id === message.id)!.text) : estimateTokens(message.text), included: full || viaCheckpoint,
+        const excerpt = included.has(message.id) ? excerpts.get(message.id) : undefined;
+        if (included.has(message.id)) messages.push({ role: message.role === 'system' ? 'user' : message.role, content: excerpt ?? message.text });
+        const full = included.has(message.id) && excerpt === undefined, viaCheckpoint = represented.has(message.id) || excerpt !== undefined;
+        sources.push({ id: message.id, kind: 'history', title: 'Cronologia', estimatedTokens: estimateTokens(excerpt ?? intent ?? message.text), included: full || viaCheckpoint,
             representation: full ? 'full' : viaCheckpoint ? 'checkpoint' : 'omitted', sha256: sha256(message.text),
-            reason: full ? 'Turno completo incluso' : viaCheckpoint ? `Intento utente esatto dal checkpoint ${checkpoint!.revision}; risposta non rappresentata` : excluded.get(message.id) ?? 'Messaggio non rappresentato' });
+            reason: excerpt !== undefined ? `Compattazione manuale, revisione ${checkpoint!.revision}. Estratti iniziale e finale della risposta originale.` : full ? 'Turno completo incluso' : viaCheckpoint ? `Intento utente esatto dal checkpoint ${checkpoint!.revision}; risposta non rappresentata` : excluded.get(message.id) ?? 'Messaggio non rappresentato' });
     }
     messages.push({ role: 'user', content: input.goal });
     sources.push({ id: 'goal', kind: 'instruction', title: 'Richiesta attuale', estimatedTokens: goalTokens, included: true, reason: 'Sempre preservata' });
     const omittedMessageIds = input.history.filter(message => !included.has(message.id) && !represented.has(message.id)).map(message => message.id);
+    const excerptCount = [...excerpts.keys()].filter(id => included.has(id)).length;
     return { messages, report: { budgetTokens: budget, estimatedTokens: used, reservedOutputTokens: reserved, ...(reservedTools ? { reservedToolTokens: reservedTools } : {}),
-        estimator: 'UTF-8 bytes / 3 + overhead; stima con margine, non tokenizer del modello', sources, truncated: sources.some(source => !source.included),
-        coverage: { totalMessages: input.history.length, includedMessages: included.size, checkpointMessages: represented.size, omittedMessages: omittedMessageIds.length, omittedMessageIds },
+        estimator: 'UTF-8 bytes / 3 + overhead; stima con margine, non tokenizer del modello', sources, truncated: excerptCount > 0 || sources.some(source => !source.included),
+        coverage: { totalMessages: input.history.length, includedMessages: included.size - excerptCount, checkpointMessages: represented.size + excerptCount, omittedMessages: omittedMessageIds.length, omittedMessageIds },
         ...(checkpoint ? { checkpoint: { id: checkpoint.id, revision: checkpoint.revision, method: checkpoint.method, valid: checkpointValid,
             ...(!checkpointValid ? { reason: 'I messaggi di origine sono cambiati o non fanno parte di questo ramo; checkpoint non usato' } : {}) } } : {}) } };
 }

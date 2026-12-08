@@ -73,6 +73,7 @@ export interface CompletionRequest {
 }
 export interface CompletionResult {
   text: string;
+  reasoningSummary?: import('../../../shared/turn-trace.ts').ProviderSummary;
   reasoningContent?: string;
   toolCalls: ToolCall[];
   usage?: Usage;
@@ -86,7 +87,7 @@ export interface CompletionResult {
 export interface HttpCompleter { complete(request: CompletionRequest): Promise<CompletionResult>; }
 
 export interface RuntimeEvent {
-  type: 'text' | 'tool' | 'status' | 'usage' | 'quota' | 'thinking';
+  type: 'text' | 'tool' | 'status' | 'usage' | 'quota' | 'summary';
   text?: string;
   name?: string;
   detail?: string;
@@ -118,9 +119,9 @@ export interface ExternalResult {
   text: string;
   sessionId: string;
   usage?: Usage;
-  thinking?: string;
+  reasoningSummary?: import('../../../shared/turn-trace.ts').ProviderSummary;
   thinkingMs?: number;
-  actions?: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }>;
+  actions?: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string; terminal?: import('../../../shared/turn-trace.ts').TerminalReceipt }>;
 }
 export interface ExternalBackend { run(request: ExternalRequest): Promise<ExternalResult>; }
 

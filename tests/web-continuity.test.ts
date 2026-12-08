@@ -298,3 +298,43 @@ test('agent detail keeps keyboard focus and opened attempts while its live task 
   assert.equal(root.querySelector<HTMLDetailsElement>('#task-detail details[data-detail-section="attempts"]')!.open, true);
   assert.equal(root.querySelector('[data-task-tab="context"]')!.getAttribute('aria-pressed'), 'true');
 });
+
+test('the chat visibility button publishes and withdraws in place; a project reader sees a read-only transcript until revocation', async t => {
+  class VisibilityApi extends FixtureApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if(method==='PATCH' && path==='/api/conversations/c1/visibility'){
+        this.calls.push({method,path,body});
+        const chat=this.state.conversations[0]!;
+        assert.equal(body.expectedRevision,chat.visibilityRevision ?? 0);
+        chat.visibility=body.visibility;chat.visibilityRevision=body.expectedRevision+1;
+        return {visibility:body.visibility} as T;
+      }
+      return super.request<T>(method,path,body);
+    }
+  }
+  const api=new VisibilityApi();
+  api.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,conversationVisibility:true};
+  const {root,click}=await setup(t,api);
+  const control=()=>root.querySelector<HTMLButtonElement>('#conversation-visibility')!;
+  assert.match(control().title,/privat/i);
+  click('#conversation-visibility');
+  click('dialog[open] .button.primary');
+  await until(()=>api.state.conversations[0]?.visibility==='project' && /proget|project/i.test(control().title),'Published visibility');
+  click('#conversation-visibility');click('dialog[open] .button.primary');
+  await until(()=>api.state.conversations[0]?.visibility==='private' && /privat/i.test(control().title),'Withdrew visibility');
+
+  const reader=new VisibilityApi();
+  reader.state.workbenchFeatures=api.state.workbenchFeatures;
+  reader.state.conversations[0]!.ownerId='colleague';reader.state.conversations[0]!.visibility='project';
+  const client=await setup(t,reader);
+  assert.match(client.root.querySelector('#messages')!.textContent!,/contesto da mantenere/);
+  assert.equal(client.root.querySelector<HTMLElement>('.composer-wrap')!.hidden,true);
+  assert.equal(client.root.querySelector<HTMLElement>('#context-info')!.hidden,true);
+  assert.equal(client.root.querySelector<HTMLElement>('#branch-thread')!.hidden,true);
+  assert.ok(!reader.calls.some(call=>call.path.includes('/drafts/c1')||call.path.includes('/c1/deliveries')));
+  client.click('#conversation-visibility');
+  assert.equal(client.root.querySelector('dialog[open] .button.primary'),null);
+  reader.state.conversations=[];
+  reader.emit({type:'state.changed'});
+  await until(()=>!client.root.querySelector('dialog[open]') && !client.root.querySelector('#messages')!.textContent?.includes('contesto da mantenere'),'Revoked chat and dialog disappear');
+});

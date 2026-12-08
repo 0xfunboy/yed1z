@@ -1,3 +1,4 @@
+import { summaryDetails, executionDetails, type TraceAccess } from './turn-activity.ts';
 import type { Artifact, ChatMessage, Run } from '../../src/contracts.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
@@ -10,7 +11,8 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   run?: Run;
   labels: Record<string, string>;
   downloadArtifact(artifact: Artifact): Promise<void>;
-  openArtifact(id: string): Promise<void>;
+  openArtifact(id: string, diff?: boolean): Promise<void>;
+  readEvidence?: TraceAccess['readEvidence'];
   openRun(run: Run): void;
   copyText(text: string): Promise<void>;
   share?: () => void;
@@ -58,15 +60,16 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
     article.append(route);
   }
-  if (message.actions?.length) {
+  const actions = message.actions?.filter(action => !action.terminal);
+  if (actions?.length) {
     const details = ui.el('details', 'message-actions');
     const summary = ui.el('summary', 'actions-summary');
-    summary.append(ui.el('span', 'summary-badge', ui.t`⚡ AZIONI & COMANDI (${message.actions.length})`));
+    summary.append(ui.el('span', 'summary-badge', ui.t`⚡ AZIONI & COMANDI (${actions.length})`));
     const list = ui.el('div', 'actions-list');
-    for (const act of message.actions) {
+    for (const act of actions) {
       const item = ui.el('div', 'action-item');
       const header = ui.el('div', 'action-header');
-      header.append(ui.el('code', 'action-cmd', act.title), ui.pill(act.status === 'inProgress' ? 'pending' : act.status === 'failed' ? 'error' : 'ready', act.status ?? ui.t('completato')));
+      header.append(ui.el('code', 'action-cmd', act.title), ui.pill(['running','inProgress','observed'].includes(act.status ?? '') ? 'pending' : ['failed','denied','uncertain'].includes(act.status ?? '') ? 'error' : 'ready', act.status ?? (english ? 'Observed' : 'Osservato')));
       item.append(header);
       if (act.detail && act.detail !== act.title) {
         const pre = ui.el('pre', 'action-detail');
@@ -91,6 +94,14 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       tools.append(ui.button(english ? 'Copy code' : 'Copia codice', () => ui.copyText(code.textContent ?? ''), {className: 'button small subtle', icon: 'copy'}));
       pre.replaceWith(frame);
       frame.append(tools, pre);
+    }
+  }
+  if (message.role === 'assistant' && !service && ui.run && message.status !== 'streaming') {
+    if (ui.run.mode === 'chat') article.append(summaryDetails(message.reasoningSummary ?? ui.run.tasks[0]?.reasoningSummary, ui));
+    else for (const task of ui.run.tasks.filter(task => task.reasoningSummary)) article.append(summaryDetails(task.reasoningSummary, ui, (english ? 'Reasoning summary' : 'Sintesi del ragionamento') + ' · ' + task.label));
+    if (ui.readEvidence) {
+      const execution = executionDetails(ui.run, {readEvidence: ui.readEvidence, openArtifact: ui.openArtifact}, ui);
+      if (execution) article.append(execution);
     }
   }
   if (message.webResearch?.sources.length) {

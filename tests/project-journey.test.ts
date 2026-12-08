@@ -208,3 +208,118 @@ test('an open live stream only receives a project invalidation for a colleague a
         assert.doesNotMatch(after,/SECRET|journey.updated|run.updated/);
     } finally { stop.abort(); await reader.cancel().catch(()=>{}); }
 });
+
+test('canonical chat visibility follows membership on every read and a running writer cannot restore a revoked grant', async t => {
+    const {app, api, alice, bob, viewer, eve, project, thread} = await fixture(t);
+    const outsider = app.store.createUser('Outside admin','admin');
+    const before = structuredClone(thread);
+    before.messages = Array.from({length:64},(_,i) => ({
+        id:'msg_'+i,role:i%2 ? 'assistant' : 'user',text:'Turn '+i,createdAt:now(),routeId:'PRIVATE-route',
+        thinking:'PRIVATE-legacy',reasoningSummary:{source:'codex',text:'PRIVATE-summary',truncated:false},actions:[{title:'PRIVATE-command'}],runId:'PRIVATE-run',attachmentIds:['PRIVATE-file']
+    }));
+    before.branch = {conversationId:'PRIVATE-parent',messageId:'PRIVATE-source',createdAt:now()};
+    app.store.put('conversation',before);
+    const url = '/api/conversations/'+thread.id, toggle = (token:string,visibility:string,expectedRevision:number) =>
+        api(token,url+'/visibility','PATCH',{visibility,expectedRevision});
+    assert.equal((await api(bob.token,url)).status,404);
+    assert.equal((await api(alice.token,url)).data.visibility,'private');
+    assert.doesNotMatch(JSON.stringify((await api(alice.token,url+'/window')).data),/PRIVATE-legacy/);
+    assert.equal((await toggle(alice.token,'project',0)).status,200);
+    for(const token of [bob.token,viewer.token]) {
+        const full = await api(token,url);
+        assert.equal(full.status,200); assert.equal(full.data.messages.length,64);
+        assert.equal(full.data.visibility,'project'); assert.doesNotMatch(JSON.stringify(full.data),/PRIVATE-/);
+        const index = (await api(token,'/api/bootstrap?threads=index')).data;
+        assert.ok(index.chatArchive.ids.includes(thread.id)); assert.ok(index.conversations.some((c:Conversation)=>c.id===thread.id));
+        const legacy=(await api(token,'/api/bootstrap')).data.conversations.find((c:Conversation)=>c.id===thread.id);
+        assert.equal(legacy.messages.length,64); assert.doesNotMatch(JSON.stringify(legacy),/PRIVATE-/);
+        const search=(await api(token,'/api/conversations?q=Turn%2022')).data;
+        assert.equal(search.total,1); assert.doesNotMatch(JSON.stringify(search),/PRIVATE-/);
+        const page=(await api(token,url+'/window')).data, previous=(await api(token,url+'/window?before='+page.messageWindow.before)).data;
+        assert.deepEqual([...previous.messages,...page.messages],full.data.messages);
+        assert.equal((await api(token,'/api/me/position','PATCH',{view:'control',projectId:project.id,conversationId:thread.id})).status,200);
+        assert.equal((await api(token,'/api/projects/'+project.id+'/drafts/'+thread.id)).status,404);
+        assert.equal((await api(token,url+'/checkpoint')).status,404);
+        assert.equal((await api(token,url+'/deliveries')).status,404);
+        for(const [path,method,body] of [[url,'PATCH',{title:'Other'}],[url+'/branch','POST',{messageId:'msg_0'}],
+            [url+'/messages','POST',{text:'Other'}],[url+'/visibility','PATCH',{visibility:'private',expectedRevision:1}],[url,'DELETE',undefined]] as const) {
+            assert.ok([403,404].includes((await api(token,path,method,body)).status),method+' '+path);
+        }
+    }
+    for(const token of [eve.token,outsider.token]) {
+        assert.equal((await api(token,url)).status,404);
+        assert.equal((await api(token,'/api/conversations?q=Turn%2022')).data.total,0);
+    }
+    const branch=(await api(alice.token,url+'/branch','POST',{messageId:'msg_7'})).data;
+    assert.equal((await api(viewer.token,'/api/conversations/'+branch.id)).status,404);
+    app.store.put('project',{...project,memberIds:[bob.user.id]});
+    assert.equal((await api(viewer.token,url+'/window?before=24')).status,404);
+    assert.equal((await api(viewer.token,'/api/me/position')).data,null);
+    assert.equal((await toggle(alice.token,'private',1)).status,200);
+    assert.equal((await toggle(alice.token,'project',0)).status,409,'an old form cannot republish after a full grant/revoke cycle');
+    app.store.put('conversation',{...before,updatedAt:now()}); // a writer captured the conversation while it was shared
+    for(const path of [url,url+'/window?before=24']) assert.equal((await api(bob.token,path)).status,404);
+    assert.equal((await api(bob.token,'/api/conversations?q=Turn%2022')).data.total,0);
+    assert.ok(!(await api(bob.token,'/api/bootstrap?threads=index')).data.chatArchive.ids.includes(thread.id));
+    const notifications=app.store.replay(bob.user.id).filter(e=>e.type==='state.changed');
+    assert.ok(notifications.length>=2);
+    assert.doesNotMatch(JSON.stringify(notifications),/PRIVATE-|SECRET|Turn 22/);
+});
+
+test('sharing never grants viewer streaming of private traces; revocation blocks old URLs and replay', async t => {
+    const {app, url, api, alice, viewer, project, thread, other, detail} = await fixture(t);
+    const stop = new AbortController();
+    const res = await fetch(url+'/api/events',{headers:{authorization:'Bearer '+viewer.token},signal:stop.signal});
+    const reader=res.body!.getReader(), decoder=new TextDecoder();
+    async function through(marker:string) {
+        const timeout=setTimeout(()=>stop.abort(),3000);
+        let text='';
+        try {
+            while(!text.includes(marker)){
+                const part=await reader.read();
+                assert.equal(part.done,false); text+=decoder.decode(part.value,{stream:true});
+            }
+            return text;
+        } finally {clearTimeout(timeout);}
+    }
+    const route='/api/conversations/'+thread.id;
+    try {
+        await through(': connected');
+        const announce=(marker:string)=>{
+            app.store.emit({ownerId:alice.user.id,projectId:project.id,type:'message.delta',data:{messageId:thread.messages[0].id,delta:'PRIVATE live content'}});
+            app.store.emit({ownerId:alice.user.id,projectId:project.id,type:'task.delta',data:{delta:'PRIVATE terminal log'}});
+            app.store.emit({ownerId:viewer.user.id,type:marker});
+        };
+        assert.equal((await api(alice.token,route+'/visibility','PATCH',{visibility:'project',expectedRevision:0})).status,200);
+        announce('probe.shared');
+        const frames=await through('probe.shared');
+        assert.match(frames,/state.changed/);assert.doesNotMatch(frames,/PRIVATE|SECRET|message\.delta|task\.delta/);
+        assert.equal((await api(viewer.token,detail+'/continue','POST',{})).status,403);
+        assert.equal((await api(viewer.token,'/api/conversations/'+other.id)).status,404);
+        assert.equal((await api(viewer.token,'/api/projects/'+other.projectId+'/journey/'+thread.id)).status,404);
+        assert.equal((await api(alice.token,route+'/visibility','PATCH',{visibility:'private',expectedRevision:1})).status,200);
+        announce('probe.private');
+        assert.doesNotMatch(await through('probe.private'),/PRIVATE|SECRET|message\.delta|task\.delta/);
+        assert.equal((await api(viewer.token,route+'/window?before=1')).status,404);
+        assert.equal((await api(viewer.token,route)).status,404);
+        assert.ok(!(await api(viewer.token,'/api/bootstrap?threads=index&selected='+thread.id)).data.chatArchive.ids.includes(thread.id));
+        assert.ok(!(await api(viewer.token,'/api/bootstrap')).data.conversations.some((c:Conversation)=>c.id===thread.id));
+        assert.doesNotMatch(JSON.stringify(app.store.replay(viewer.user.id,0,500,true)),/PRIVATE|SECRET|message\.delta|task\.delta/);
+        // An independent mission grant exposes task events, never transcript deltas.
+        const mission=app.store.put('run',{id:id('run'),projectId:project.id,ownerId:alice.user.id,conversationId:thread.id,
+            createdAt:now(),updatedAt:now(),goal:'Testing',mode:'chat',status:'succeeded',tasks:[]});
+        const grant=await api(alice.token,'/api/runs/'+mission.id+'/grants','PUT',{expectedRevision:0,grants:[{userId:viewer.user.id,capabilities:['view']}]});
+        assert.equal(grant.status,200);
+        app.store.emit({ownerId:alice.user.id,projectId:project.id,runId:mission.id,type:'message.delta',data:{delta:'PRIVATE transcript'}});
+        app.store.emit({ownerId:alice.user.id,projectId:project.id,runId:mission.id,type:'task.updated',text:'Task finished'});
+        app.store.emit({ownerId:viewer.user.id,type:'probe.granted'});
+        const allowed=await through('probe.granted');
+        assert.match(allowed,/Task finished/);assert.doesNotMatch(allowed,/PRIVATE|message\.delta/);
+        const history=await api(viewer.token,'/api/runs/'+mission.id+'/events?after=0');
+        assert.equal(history.status,200);
+        assert.match(JSON.stringify(history.data),/Task finished/);
+        assert.doesNotMatch(JSON.stringify(history.data),/PRIVATE|message\.delta/);
+        assert.equal((await api(viewer.token,route)).status,404);
+
+    } finally {stop.abort(); await reader.cancel().catch(()=>{});}
+});

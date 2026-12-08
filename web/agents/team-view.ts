@@ -1,3 +1,4 @@
+import { executionDetails, summaryDetails, type TraceAccess } from '../chat/turn-activity.ts';
 import type { Account, AgentTask, Bootstrap, ContextReport, ModelRoute, Project, Run, RunEvent } from '../../src/contracts.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
@@ -47,6 +48,7 @@ interface DetailOptions {
   taskSteerDialog(task: AgentTask): void;
   textDialog(title: string, text: string): void;
   openArtifact?(id: string, diff: boolean): Promise<void>;
+  readEvidence?: TraceAccess['readEvidence'];
   discussion?(parent: HTMLElement, run: Run, task: AgentTask): void;
 }
 
@@ -173,6 +175,11 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     for (const receipt of run.integration?.filter(item => item.taskId === task.id) ?? []) target.append(ui.el('p', 'fine-print', `${receipt.state} · ${receipt.detail}`));
   }
 
+  if (!historical && options.tab === 'output') target.append(summaryDetails(task.reasoningSummary, ui));
+  if (!historical && ['events','changes'].includes(options.tab) && options.openArtifact && options.readEvidence) {
+    const panel = executionDetails(run, {openArtifact:options.openArtifact, readEvidence:options.readEvidence}, ui, task);
+    if (panel) target.append(panel);
+  }
   const evidence = options.data?.evidence.filter(item => task.evidenceIds.includes(item.id)) ?? [];
   if (task.attempts?.length) {
     const history = ui.el('details', 'advanced'); history.dataset.detailSection = 'attempts'; history.append(ui.el('summary', '', ui.t('Tentativi')));

@@ -295,13 +295,14 @@ test('Responses native adapter retains structured context metadata for subsequen
     assert.equal(req.url, '/v1/responses'); const payload = await body(req); assert.equal(payload.model, 'responses-fixture');
     assert.deepEqual(payload.tool_choice, { type: 'function', name: 'colors' });
     assert.equal(payload.parallel_tool_calls, false); assert.equal(payload.tools[0].strict, true);
-    json(res, { id: 'resp-fixture', status: 'completed', output: [{ type: 'message', id: 'msg1', role: 'assistant', content: [{ type: 'output_text', text: 'Done' }] }], usage: { input_tokens: 5, output_tokens: 2 } });
+    json(res, { id: 'resp-fixture', status: 'completed', output: [{type:'reasoning',encrypted_content:'private',content:[{type:'reasoning_text',text:'private'}],summary:[{type:'summary_text',text:'Recorded summary'}]}, { type: 'message', id: 'msg1', role: 'assistant', content: [{ type: 'output_text', text: 'Done' }] }], usage: { input_tokens: 5, output_tokens: 2 } });
   });
   try {
     const result = await complete({ connection: conn(app.url + '/v1', 'openai-responses'),
       model: { id: 'responses-fixture', toolChoice: { type: 'function', function: { name: 'colors' } }, parallelToolCalls: false },
       messages: [{ role: 'user', content: 'hi' }], tools: [{ name: 'colors', description: '', parameters: { type: 'object' }, strict: true }],
       signal: signal(), onText: () => {} });
+    assert.deepEqual(result.reasoningSummary, {source:'openai-responses',text:'Recorded summary',truncated:false});
     assert.equal(result.text, 'Done'); assert.equal(result.providerMetadata?.kind, 'openai-responses'); assert.equal(result.usage?.inputTokens, 5);
   } finally { await app.close(); }
 });

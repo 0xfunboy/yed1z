@@ -43,6 +43,9 @@ export function openEventStream(context: EventStreamContext, req: IncomingMessag
     const write = (event: RunEvent) => {
         const current = actor();
         if (!current) return;
+        // A mission grant authorizes its task stream. A canonical chat update
+        // belongs to the author; project readers reload the authorized projection.
+        if (event.type === 'message.delta' && current.id !== event.ownerId) return;
         const run = event.runId ? context.store.get<Run>('run', event.runId) : undefined;
         const delivery = run && canRunAccess(context.store, current, run, 'view')
             ? event : journeyStreamEvent(context.store, current, event);

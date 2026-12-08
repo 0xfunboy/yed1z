@@ -3,6 +3,7 @@ const paths = {
   activity: 'M2 12h4l3-8 5 16 3-8h5',
   appearance: 'M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18',
   arrow: 'M5 12h14m-6-6 6 6-6 6',
+  back: 'M20 12H4m7-7-7 7 7 7',
   book: 'M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z',
   check: 'm5 12 4 4L19 6',
   checkSquare: 'M9 11l3 3L22 4M21 12v8H3V2h12',

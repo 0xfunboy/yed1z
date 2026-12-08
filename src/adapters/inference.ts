@@ -42,7 +42,7 @@ export async function complete(request: InferenceRequest): Promise<InferenceResu
       if (metrics.decodeTokensPerSecond !== undefined) metrics.sources.decode = 'engine';
     }
     const quota = quotaFromLimits(result.limits ?? { remainingRequests: result.remainingRequests });
-    return { text: result.text, ...(result.reasoningContent !== undefined ? { reasoningContent: result.reasoningContent } : {}),
+    return { text: result.text, reasoningSummary: result.reasoningSummary, ...(result.reasoningContent !== undefined ? { reasoningContent: result.reasoningContent } : {}),
       toolCalls: result.toolCalls, usage: result.usage, finishReason: result.finishReason, providerMetadata: result.providerMetadata, metrics, quota };
   } catch (error) {
     request.signal.throwIfAborted();
