@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Spaziatura chat e Git](evidence/yed1z-panel-spacing-2026-12-08/validation.json) | Misure del riquadro azioni e del riepilogo Git nel browser e in VS Code. |
 | [Cartella predefinita e barra attività](evidence/yed1z-default-folder-2026-12-08/validation.json) | Selezione, conferma e stato del progetto, Web e VS Code. |
 | [YED1Z in VS Code](evidence/yed1z-editor-brand-2026-12-08/validation.json) | Nome installato, comandi nell’editor, parità con il portale e controlli Qwen. |
 | [Portale YED1Z](evidence/yed1z-portal-brand-2026-12-08/validation.json) | Nome pubblico nelle dashboard e nella Control Room, branding OMNIREIN in VS Code e controlli Qwen. |

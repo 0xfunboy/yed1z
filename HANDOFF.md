@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 12:06 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 12:11 Europe/Rome.**
+
+Il riquadro delle azioni del progetto ha 6 px di spazio sopra e sotto nella chat. Il riepilogo **Repository Git** usa un padding più compatto e salta le righe vuote del riepilogo. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `119a09c32df8` corrisponde a `817101befef8`.
+
+Verificati i titoli e le intestazioni pubbliche in Chromium e il pannello in VS Code 1.146.0. La suite ha superato 849 test. Il VSIX corrispondente è installato su 01-EVO-X3. L’alias pubblico di Qwen ha risposto in JSON e streaming con la chiave dell’operatore. Il backup privato `panel-spacing-20261208T121107-21uji1i2` conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-panel-spacing-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 12:06 Europe/Rome.**
 
 Esplora file e Git mostrano il cursore di divieto quando manca un progetto. **Imposta cartella predefinita** apre il selettore dei server autorizzati dalla Home e dalla barra laterale del progetto. L’associazione richiede la conferma della cartella verificata. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `c30e7751bc42` corrisponde a `0a47c01342e0`.
 
