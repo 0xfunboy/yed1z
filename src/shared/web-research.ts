@@ -5,7 +5,7 @@ export interface WebSource {
 }
 
 export interface WebResearch {
-    provider: 'Bing' | 'Brave' | 'Documentation';
+    provider: 'Bing' | 'Brave' | 'DuckDuckGo' | 'Documentation';
     observedAt: string;
     query?: string;
     evidenceId?: string;

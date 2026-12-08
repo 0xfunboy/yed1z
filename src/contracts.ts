@@ -787,7 +787,7 @@ export interface DeliveryNotice { runId: string; projectId: string; goal: string
 export interface Bootstrap {
     cliAndLocalOnly?: boolean;
     includedUsageOnly?: boolean;
-    webSearchProvider?: 'Bing' | 'Brave';
+    webSearchProvider?: 'DuckDuckGo' | 'Brave';
     managedInferenceTeam?: boolean;
     teamModels?: Record<string, import('./shared/team-models.ts').TeamModelProfile>;
     conversationDefaults?: { preferredRouteId?: string };

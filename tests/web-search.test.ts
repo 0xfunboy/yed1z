@@ -3,24 +3,32 @@ import test from 'node:test';
 import { assertWebSearchArguments, formatWebToolResult, searchWeb } from '../src/web-search.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
 
-const unrelated = '<item><title>Ora esatta</title><link>https://example.com/time</link><description>L’ora attuale in Italia</description></item>';
-const relevant = '<item><title>OpenTelemetry JavaScript</title><link>https://opentelemetry.io/docs/languages/js/</link><description>Getting started with the &lt;b&gt;JavaScript SDK&lt;/b&gt;</description></item>';
+const result = (title: string, href: string, excerpt: string) =>
+    `<a rel="nofollow" class="result__a" href="${href}">${title}</a><a href="${href}" class="result__snippet">${excerpt}</a>`;
+const htmlResults = (...rows: string[]) => new Response(`<html><body>${rows.join('')}</body></html>`, {headers:{'Content-Type':'text/html'}});
+const unrelated = result('Ora esatta', 'https://example.com/time', 'L’ora attuale in Italia');
+const relevant = result('OpenTelemetry JavaScript',
+    '//duckduckgo.com/l/?uddg=https%3A%2F%2Fopentelemetry.io%2Fdocs%2Flanguages%2Fjs%2F&amp;rut=fixture',
+    'Getting started with the <b>JavaScript SDK</b>');
 
-test('Bing keeps only relevant source excerpts and sends the current query once', async t => {
+test('DuckDuckGo reads only the confirmed query and unwraps matching search excerpts without fetching result links', async t => {
     const token = process.env.BRAVE_SEARCH_API_KEY;
     delete process.env.BRAVE_SEARCH_API_KEY;
     t.after(() => { if (token !== undefined) process.env.BRAVE_SEARCH_API_KEY = token; });
     const query = 'Come iniziare con l’OpenTelemetry JavaScript SDK?';
     const queries: string[] = [];
-    t.mock.method(globalThis, 'fetch', async (input: URL) => {
-        assert.equal(input.origin, 'https://www.bing.com');
+    t.mock.method(globalThis, 'fetch', async (input: URL, init: RequestInit) => {
+        assert.equal(input.origin, 'https://html.duckduckgo.com');
+        assert.equal(input.pathname, '/html/');
+        assert.equal(init.redirect, 'error');
         queries.push(input.searchParams.get('q')!);
-        return new Response(`<rss><channel>${unrelated}${relevant}</channel></rss>`, {
-            headers: { 'Content-Type': 'application/rss+xml' }
-        });
+        return htmlResults(unrelated, relevant,
+            result('OpenTelemetry JavaScript', 'https://lookalike.duckduckgo.com.example/l/?uddg=https%3A%2F%2Finvalid.example%2F', 'JavaScript SDK'),
+            result('OpenTelemetry JavaScript', '//duckduckgo.com/l/?uddg=http%3A%2F%2F127.0.0.1%2F', 'JavaScript SDK'));
     });
     const research = await searchWeb(query, new AbortController().signal);
     assert.deepEqual(queries, [query]);
+    assert.equal(research.provider, 'DuckDuckGo');
     assert.equal(research.query, query);
     assert.deepEqual(research.sources, [{ title: 'OpenTelemetry JavaScript', url: 'https://opentelemetry.io/docs/languages/js/', excerpt: 'Getting started with the JavaScript SDK' }]);
     const toolResult = formatWebToolResult(research);
@@ -49,13 +57,25 @@ test('a generic NASA homepage is excluded and the result with more query terms c
     const token = process.env.BRAVE_SEARCH_API_KEY;
     delete process.env.BRAVE_SEARCH_API_KEY;
     t.after(() => { if (token !== undefined) process.env.BRAVE_SEARCH_API_KEY = token; });
-    t.mock.method(globalThis, 'fetch', async () => new Response(`<rss><channel>
-        <item><title>NASA Home</title><link>https://www.nasa.gov</link><description>Explore space science</description></item>
-        <item><title>Apollo 11</title><link>https://example.com/apollo-11</link><description>Mission overview</description></item>
-        <item><title>Apollo 11 Moon landing</title><link>https://www.nasa.gov/mission/apollo-11/</link><description>The NASA mission and its landing date</description></item>
-        </channel></rss>`, { headers: { 'Content-Type': 'application/rss+xml' } }));
+    t.mock.method(globalThis, 'fetch', async () => htmlResults(
+        result('NASA Home', 'https://www.nasa.gov', 'Explore space science'),
+        result('Apollo 11', 'https://example.com/apollo-11', 'Mission overview'),
+        result('Apollo 11 Moon landing', 'https://www.nasa.gov/mission/apollo-11/', 'The NASA mission and its landing date')));
     const research = await searchWeb('NASA Apollo 11 first Moon landing date', new AbortController().signal);
     assert.deepEqual(research.sources.map(item => item.title), ['Apollo 11 Moon landing', 'Apollo 11']);
+});
+
+test('a provider verification page is unavailable and never retried or returned as a result', async t => {
+    const token = process.env.BRAVE_SEARCH_API_KEY;
+    delete process.env.BRAVE_SEARCH_API_KEY;
+    t.after(() => { if (token !== undefined) process.env.BRAVE_SEARCH_API_KEY = token; });
+    const statuses = [202, 200];
+    const fetches = t.mock.method(globalThis, 'fetch', async () => new Response(
+        '<html><body><form id="challenge-form"><p>Verification required</p></form></body></html>',
+        {status:statuses.shift(),headers:{'Content-Type':'text/html'}}));
+    for (let i = 0; i < 2; i++)
+        await assert.rejects(searchWeb('Apollo 11', new AbortController().signal), {code:'WEB_SEARCH_UNAVAILABLE'});
+    assert.equal(fetches.mock.callCount(), 2);
 });
 
 test('web_search accepts only an empty parameter object', () => {
@@ -102,12 +122,9 @@ test('unknown documentation searches lead with the product and discard unrelated
     delete process.env.BRAVE_SEARCH_API_KEY;
     t.after(() => { if (token !== undefined) process.env.BRAVE_SEARCH_API_KEY = token; });
     t.mock.method(globalThis, 'fetch', async (url: URL) => {
-        assert.equal(url.origin, 'https://www.bing.com');
+        assert.equal(url.origin, 'https://html.duckduckgo.com');
         assert.equal(url.searchParams.get('q'), 'OpenTelemetry JavaScript documentation');
-        return new Response(`<rss><channel>
-            <item><title>Google Docs</title><link>https://docs.google.com/</link><description>Online documents</description></item>
-            ${relevant}
-            </channel></rss>`, { headers:{'Content-Type':'application/rss+xml'} });
+        return htmlResults(result('Google Docs', 'https://docs.google.com/', 'Online documents'), relevant);
     });
     const research = await searchWeb('le docs di OpenTelemetry JavaScript', new AbortController().signal);
     assert.equal(research.query, 'le docs di OpenTelemetry JavaScript');
