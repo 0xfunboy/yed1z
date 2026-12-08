@@ -286,7 +286,7 @@ export class Application {
             resourceUsage: this.scheduler.snapshot(),
             routeAvailability: new RouteRouter(this.catalog).availability(user),
             interactiveRouteAvailability: new RouteRouter(this.catalog).availability(user, {
-                purpose:'chat',accessUse:'interactive',accessAccountRotation:false,
+                purpose:'chat',accessUse:'interactive',accessAccountRotation:false,isolatedChat:true,
                 nativeAllowed:['admin','operator'].includes(user.role) && this.config.targets.some(target=>target.kind==='local')
             }),
             residency: this.config.providers.filter(p=>providerIds.has(p.id) && (p.activation || p.residency)).map(p=>({

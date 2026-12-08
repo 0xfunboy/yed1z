@@ -35,6 +35,8 @@ export interface RouteRequirements {
     minimumContextTokens?: number;
     /** Granted only after the caller has checked trusted role and local target. */
     nativeAllowed?: boolean;
+    /** Direct text chat can run outside the project filesystem. */
+    isolatedChat?: boolean;
     minimumQualityTier?: number;
 }
 export interface RoutingRequest extends RouteRequirements {
@@ -88,6 +90,11 @@ export class RouteRouter {
         return user;
     }
 
+    private nativeTargetAllowed(provider: Provider, options: RouteRequirements): boolean {
+        return options.nativeAllowed !== false || (provider.kind === 'codex' && this.catalog.config.includedUsageOnly === true &&
+            options.isolatedChat === true && options.purpose === 'chat' && options.accessUse === 'interactive');
+    }
+
     private candidate(user: User, route: ModelRoute, options: RouteRequirements = {}, queueLocalWork = false): Candidate {
         const provider = this.catalog.store.require<Provider>('provider', route.providerId);
         const stored = this.catalog.store.require<Account>('account', route.accountId);
@@ -108,14 +115,16 @@ export class RouteRouter {
         const candidate: Candidate = { route, provider, account, groups: [...new Set([...hardware, accountGroup])] };
         const deny = (code: string, reason: string, status: RouteAvailability['status'] = 'unavailable') => { candidate.unavailable = { code, reason, status }; return candidate; };
         if (!this.catalog.canUseAccount(user,account)) return deny('NOT_FOUND', 'Modello non disponibile.');
-        const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account);
+        const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexNoReloadDenial(provider, account);
         if (billingDenial) return deny('INCLUDED_USAGE_ONLY', billingDenial, 'disabled');
         if (provider.kind === 'claude-cli' && (options.accessUse !== 'interactive' || options.purpose !== 'chat'))
             return deny('CLI_CONVERSATION_ONLY', 'Claude Code è disponibile nella chat personale della Control Room.');
         if (options.ownCodexOnly && provider.kind === 'codex' && (account.ownerId !== user.id || account.status !== 'ready'))
             return deny('PROVIDER_ACCESS_POLICY', 'La scelta automatica usa i profili Codex personali attivi del richiedente.');
+        if (options.ownCodexOnly && this.catalog.config.includedUsageOnly && provider.kind === 'codex' && !account.codexIncludedUsage?.eligible)
+            return deny('INCLUDED_USAGE_ONLY', 'La scelta automatica usa la quota inclusa attestata dal runtime Codex.');
         if (account.accessIssue) return deny(isAccessQuarantined(account) ? 'PROVIDER_SUSPENDED' : 'PROVIDER_AUTH_REQUIRED', account.accessIssue.message);
-        const accessDenied = accessPolicyDenial(provider, account, user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === 'same-model');
+        const accessDenied = accessPolicyDenial(provider, this.catalog.accountAccess(account), user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === 'same-model');
         if (accessDenied) return deny('PROVIDER_ACCESS_POLICY', accessDenied);
         if (!route.enabled || !provider.enabled) return deny('DISABLED', 'Connessione disabilitata.', 'disabled');
         if (this.catalog.isSaturated(route.id)) return deny('MODEL_CAPACITY', capacityMessage, 'cooldown');
@@ -130,7 +139,7 @@ export class RouteRouter {
         if (native && !['admin', 'operator'].includes(user.role)) return deny('TRUSTED_EXECUTION', 'La CLI richiede un operatore fidato.');
         if (provider.kind === 'antigravity' && options.plannedWorker && (options.purpose !== 'coder' || !options.plannedWorker.antigravityWriter))
             return deny('READ_ONLY_UNSUPPORTED','Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.');
-        if (native && options.nativeAllowed === false) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
+        if (native && !this.nativeTargetAllowed(provider, options)) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
         const isolatedText = this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === 'chat' || options.purpose === 'primary');
         if (provider.kind === 'antigravity' && options.purpose && options.purpose !== 'coder' && !isolatedText) return deny('READ_ONLY_UNSUPPORTED', 'Antigravity è disponibile per task di sviluppo autorizzati; la sola lettura non è garantita dal runtime.');
         if (options.minimumQualityTier !== undefined && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
@@ -305,9 +314,12 @@ export class RouteRouter {
             const originalProvider = this.catalog.store.require<Provider>('provider', original.providerId);
             if (['codex','antigravity'].includes(originalProvider.kind) && !['admin','operator'].includes(user.role))
                 throw new AppError(403,'TRUSTED_EXECUTION','La CLI richiede un operatore fidato.');
-            if (['codex','antigravity'].includes(originalProvider.kind) && options.nativeAllowed === false)
+            if (['codex','antigravity'].includes(originalProvider.kind) && !this.nativeTargetAllowed(originalProvider, options))
                 throw new AppError(409,'NATIVE_TARGET','Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
-            const denied = accessPolicyDenial(originalProvider, originalAccount, user.id, options.accessUse, options.accessAccountRotation);
+            const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount)
+                ?? this.catalog.codexNoReloadDenial(originalProvider, originalAccount);
+            if (subscriptionDenial) throw new AppError(409, 'INCLUDED_USAGE_ONLY', subscriptionDenial);
+            const denied = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount), user.id, options.accessUse, options.accessAccountRotation);
             if (denied) throw new AppError(403, 'PROVIDER_ACCESS_POLICY', denied);
             // A fallback from a shared project may belong to another user. Filter
             // it privately; do not reveal that account or its reason for denial.

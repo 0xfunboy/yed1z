@@ -79,7 +79,7 @@ test('CLI and local policy retires legacy sources without rewriting conversation
   assert.equal(draft.routing?.intentRouting, true);
 });
 
-test('included usage shares configured engines with exactly the selected team and blocks paid or unproven dispatch', async t => {
+test('included usage shares configured engines with the team and confines Codex to personal chat', async t => {
   const provider = (id: string, kind: SeedProvider['kind']): SeedProvider => ({
     id, kind, label: id, tag: kind === 'openai-compatible' ? 'local' : undefined,
     baseUrl: kind === 'openai-compatible' ? 'http://127.0.0.1:1/v1' : undefined,
@@ -109,15 +109,24 @@ test('included usage shares configured engines with exactly the selected team an
   assert.equal(f.catalog.models(f.viewer).length, 0);
   assert.equal(f.catalog.canUseAccount(f.other, personal), false);
   assert.equal(f.catalog.canUseAccount(f.owner, consoleAccount), false);
-  assert.equal(f.catalog.retiredRoute(codex.id), true);
-  await assert.rejects(router.reserve({ user: f.owner, preferredRouteId: codex.id, strategy: 'pinned', purpose: 'chat', nativeAllowed: true, signal: signal() }), isError('INCLUDED_USAGE_ONLY'));
+  const nativeChat = { user: f.owner, preferredRouteId: codex.id, strategy: 'pinned', purpose: 'chat', accessUse: 'interactive',
+    isolatedChat: true, nativeAllowed: false, signal: signal() } as const;
+  assert.equal(f.catalog.retiredRoute(codex.id), false);
+  await assert.rejects(router.reserve(nativeChat), isError('INCLUDED_USAGE_ONLY'));
+  f.config.codexNoReloadProfiles = { [personal.id]: 'a'.repeat(64) };
+  assert.equal(f.catalog.accounts(f.owner).find(account => account.id === personal.id)?.accessPolicy?.permissions.interactive, true);
+  const codexLease = await router.reserve(nativeChat);
+  assert.equal(codexLease.connection.codexNoReloadIdentity, 'a'.repeat(64));
+  codexLease.release();
+  await assert.rejects(router.reserve({ ...nativeChat, user: f.other }), isError('NOT_FOUND'));
+  await assert.rejects(router.reserve({ ...nativeChat, purpose:'coder', accessUse:'orchestration', nativeAllowed:true }), isError('PROVIDER_ACCESS_POLICY'));
   await assert.rejects(f.catalog.discover(f.owner, consoleAccount.id, signal()), isError('INFERENCE_SOURCE'));
   for (const preset of ['claude-cli', 'anthropic', 'openai', 'gemini', 'gemrouter', 'custom'] as const) {
     await assert.rejects(f.connections.connect(f.owner, { preset, baseUrl: 'http://127.0.0.1:8080/v1' }, signal()), isError('INCLUDED_USAGE_ONLY'));
   }
   assert.deepEqual(f.connections.options(f.owner).presets.map(preset => preset.id).sort(), ['antigravity', 'codex']);
-  assert.equal(f.catalog.subscriptionDispatchDenial({kind:'antigravity'}, {nativeProfile:'isolated'}), undefined);
-  assert.ok(f.catalog.subscriptionDispatchDenial({kind:'antigravity'}, {nativeProfile:'service'}));
+  assert.equal(f.catalog.subscriptionDispatchDenial({kind:'antigravity'}, {nativeProfile:'isolated',hasSecret:false}), undefined);
+  assert.ok(f.catalog.subscriptionDispatchDenial({kind:'antigravity'}, {nativeProfile:'service',hasSecret:false}));
   assert.equal(f.store.get<Account>('account', consoleAccount.id)?.hasSecret, true);
 });
 

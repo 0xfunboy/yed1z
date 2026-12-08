@@ -41,6 +41,7 @@ export function chooseTeamRoute(catalog: Catalog, user: User, project: Project, 
     const expectedModels = new Map(catalog.config.providers.map(provider => [provider.id, provider.activation?.expectedModel]));
     const availability = new Map(new RouteRouter(catalog).availability(user, {
         purpose: mission ? 'primary' : 'chat', accessUse: mission ? 'orchestration' : 'interactive',
+        isolatedChat: !mission,
         accessAccountRotation: true, ownCodexOnly: true, requiredCapabilities: mission ? ['tools'] : [],
         nativeAllowed: catalog.config.targets.some(target => target.id === project.targetId && target.kind === 'local'),
         minimumQualityTier: routing.minimumQualityTier, minimumContextTokens: promptTokens

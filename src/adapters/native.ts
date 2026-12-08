@@ -1,9 +1,11 @@
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { withAntigravityText } from './antigravity-text.ts';
 import { CodexBackend } from './vendor/backends/codex.ts';
 import { AntigravityBackend } from './vendor/backends/antigravity.ts';
 import { inspectCodex } from './vendor/inspect.ts';
+import type { CodexIncludedUsage } from './vendor/backends/codex-entitlement.ts';
 import { loginCodex } from './vendor/login.ts';
 import { inspectAntigravity } from './antigravity-inspect.ts';
 import { googleLogin, type LoginPrompt } from './antigravity-login.ts';
@@ -42,6 +44,11 @@ async function accountKey(connection: AdapterConnection): Promise<string> {
   if (!info.isDirectory() || info.isSymbolicLink() || real !== path.resolve(configured) || (process.platform !== 'win32' && ((info.mode & 0o077) !== 0 || (process.getuid && info.uid !== process.getuid())))) throw new Error('Native account directory must be owned by the service user, private (0700) and not a symlink.');
   return `${connection.kind}:${real}`;
 }
+async function withCodexTextDirectory<T>(run: (cwd: string) => Promise<T>): Promise<T> {
+  const directory = await mkdtemp(path.join(await realpath(tmpdir()), 'yed1z-codex-text-'));
+  try { return await run(directory); }
+  finally { await rm(directory, { recursive: true, force: true }); }
+}
 export async function nativeAccountBusy(connection: AdapterConnection): Promise<boolean> {
   return queues.has(await accountKey(connection));
 }
@@ -69,6 +76,18 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
   const key = await accountKey(request.connection);
   return exclusive(key, request.signal, async () => {
     if (request.isolatedText) {
+      if (request.connection.kind === 'codex' && request.connection.includedUsageOnly) {
+        return withCodexTextDirectory(async cwd => {
+          const backend = new CodexBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
+          let quota = unknownQuota();
+          const result = await backend.run({ profile: profile(request.connection, request.model), cwd, prompt: request.prompt,
+            readOnly: request.readOnly, includedUsageOnly: true, codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
+            workspaceTools: request.workspaceTools, resumeId: request.resumeId,
+            signal: request.signal, approve: async () => false,
+            onEvent: event => { if (event.type === 'quota') quota = normalizeNativeQuota(event.quota); request.onEvent(event); } });
+          return { ...result, quota };
+        });
+      }
       if (request.connection.kind !== 'antigravity' || !request.readOnly || request.workspaceTools || request.resumeId) throw new Error('Invalid isolated text request.');
       return withAntigravityText(request.connection, request.signal, async launch => {
         const backend = new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
@@ -85,16 +104,18 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
     return { ...result, quota };
   });
 }
-export async function inspectNative(options: { connection: AdapterConnection; cwd: string; signal: AbortSignal; timeoutMs?: number }): Promise<DiscoveryResult & { authenticated: boolean; capabilities: Record<string, unknown>; catalogComplete?: boolean; accountChecked?: boolean }> {
+export async function inspectNative(options: { connection: AdapterConnection; cwd: string; signal: AbortSignal; timeoutMs?: number }): Promise<DiscoveryResult & { authenticated: boolean; capabilities: Record<string, unknown>; catalogComplete?: boolean; accountChecked?: boolean; includedUsageCheck?: CodexIncludedUsage }> {
   const key = await accountKey(options.connection);
   if (options.connection.kind === 'antigravity') return exclusive(key, options.signal, () => inspectAntigravity(options));
   return exclusive(key, options.signal, async () => {
-    const result = await inspectCodex(profile(options.connection, { id: '' }), options.cwd, options.signal, options.timeoutMs ?? 30_000);
+    const inspect = (cwd: string) => inspectCodex(profile(options.connection, { id: '' }), cwd, options.signal,
+      options.timeoutMs ?? 30_000, options.connection.includedUsageOnly);
+    const result = await (options.connection.includedUsageOnly ? withCodexTextDirectory(inspect) : inspect(options.cwd));
     const models = (Array.isArray(result.models) ? result.models : []).map(value => {
       const row = record(value); const contextWindow = count(row.context_window);
       return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...(contextWindow ? { contextWindow } : {}), capabilities: ['chat', 'tools'] as Array<'chat' | 'tools'>, capabilitySource: 'provider' as const };
     }).filter(row => row.id);
-    return { models, quota: normalizeNativeQuota(result.quota), warnings: Array.isArray(result.warnings) ? result.warnings.filter(v => typeof v === 'string') as string[] : [], authenticated: record(result.account).state === 'authenticated', capabilities: record(result.capabilities), catalogComplete: result.catalogComplete === true, accountChecked: result.accountChecked === true };
+    return { models, quota: normalizeNativeQuota(result.quota), warnings: Array.isArray(result.warnings) ? result.warnings.filter(v => typeof v === 'string') as string[] : [], authenticated: record(result.account).state === 'authenticated', capabilities: record(result.capabilities), catalogComplete: result.catalogComplete === true, accountChecked: result.accountChecked === true, includedUsageCheck: result.includedUsageCheck };
   });
 }
 export async function loginNative(options: { connection: AdapterConnection; cwd: string; signal: AbortSignal; onAuth: (event: LoginPrompt & { loginId?: string }) => void; timeoutMs?: number }): Promise<{ authenticated: boolean; invalidateSessions: boolean }> {

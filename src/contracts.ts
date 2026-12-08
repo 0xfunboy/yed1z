@@ -182,6 +182,8 @@ export interface Account {
     catalogAttemptedAt?: string;
     catalogObservedAt?: string;
     catalogProblem?: 'unreachable' | 'incomplete';
+    /** Coarse observation from the official Codex runtime. No balance or identity is persisted here. */
+    codexIncludedUsage?: { eligible: boolean; reason?: string; observedAt: string };
     quota?: Quota;
     /** Explicit operator mapping. A label only groups accounts under the same owner. */
     quotaDomain?: string;

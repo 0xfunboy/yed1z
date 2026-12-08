@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, chmod } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,38 @@ test('native discovery uses official app-server protocol and returns only saniti
     const result = await inspectNative({ connection: a.connection, cwd: a.home, signal: signal(), timeoutMs: 1500 });
     assert.equal(result.authenticated, true); assert.equal(result.models[0].id, 'fixture-model'); assert.equal(result.quota.state, 'known'); assert.equal(result.quota.buckets?.[0].windows[0].remainingPercent, 75); assert(!JSON.stringify(result).includes('PRIVATE_'));
   } finally { await a.close(); }
+});
+
+test('Codex plan chat uses a private ephemeral text turn, verified identity and included quota only', async () => {
+  for (const [mode, pattern] of [
+    ['subscription', undefined],
+    ['subscription-extra', /crediti extra/u],
+    ['subscription-api', /piano ChatGPT personale/u],
+    ['subscription-enterprise', /piano ChatGPT personale/u],
+    ['subscription-exhausted', /quota inclusa di Codex è esaurita/u],
+    ['subscription-unknown', /saldo crediti verificabili/u],
+    ['subscription-unsafe-thread', /runtime testuale ufficiale/u],
+    ['subscription-hooks', /profilo ChatGPT testuale isolato/u],
+    ['workspace-external-mcp', /profilo ChatGPT testuale isolato/u],
+  ] as const) {
+    const a = await account(mode);
+    const codexNoReloadIdentity = createHash('sha256').update('private_email').digest('hex');
+    const connection = { ...a.connection, includedUsageOnly: true, codexNoReloadIdentity };
+    const request = { connection, isolatedText: true, model: { id: 'fixture-model' }, cwd: a.home, prompt: 'A short answer.', readOnly: true,
+      signal: signal(), requestTimeoutMs: 2000, turnTimeoutMs: 4000, approve: async () => assert.fail('No tool approvals in plan chat'),
+      onEvent: () => {} };
+    try {
+      const discovery = await inspectNative({ connection, cwd: a.home, signal: signal(), timeoutMs: 2000 });
+      assert.equal(discovery.includedUsageCheck?.eligible, !pattern || mode === 'subscription-unsafe-thread', mode);
+      assert(!JSON.stringify(discovery).includes('PRIVATE_'));
+      if (pattern) { await assert.rejects(runNativeAgent(request), pattern); continue; }
+      await assert.rejects(runNativeAgent({ ...request, connection: { ...connection, codexNoReloadIdentity: 'different' } }), /conferma del titolare/u);
+      const result = await runNativeAgent(request);
+      assert.equal(result.text, 'Included plan confirmed.');
+      assert.equal(result.quota.buckets?.[0].windows[0].usedPercent, 25);
+      await assert.rejects(runNativeAgent({ ...request, readOnly: false }), /chat testuale/u);
+    } finally { await a.close(); }
+  }
 });
 
 test('native Codex turn relays approvals, captures usage, captures reasoning and observes quota', async () => {

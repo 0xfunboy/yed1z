@@ -107,6 +107,10 @@ export class ConnectionHealth {
     if (!['codex', 'antigravity'].includes(provider.kind)) checks.readOnly = { state: 'declared', detail: 'Strumenti applicati dal coordinator secondo il ruolo', source: 'configuration' };
     const evidence=this.observed(route);
     Object.assign(checks,evidence);
+    if (provider.kind === 'codex' && this.catalog.config.includedUsageOnly) {
+      checks.tools = { state: 'unavailable', detail: 'Chat testuale senza strumenti di progetto.', source: 'configuration' };
+      checks.readOnly = { state: 'unavailable', detail: 'La chat isolata non accede al workspace di progetto.', source: 'configuration' };
+    }
     if (provider.kind === 'claude-cli') {
       checks.catalog = { state: 'declared', detail: 'Alias ufficiale Claude Code, verificabile con una conversazione', source: 'configuration' };
       checks.tools = { state: 'unavailable', detail: 'Chat testuale senza strumenti', source: 'configuration' };

@@ -1,6 +1,7 @@
 import type { Profile } from './core/types.ts';
 import { JsonRpcProcess, RpcMethodError, record, string, bounded } from './backends/rpc.ts';
 import { codexArgs, confirmCodexProfile } from './backends/codex-profile.ts';
+import { codexIncludedUsage, type CodexIncludedUsage } from './backends/codex-entitlement.ts';
 import { NATIVE_CLIENT_INFO } from '../client-info.ts';
 
 type Data = Record<string, unknown>;
@@ -39,17 +40,21 @@ export function quotaSnapshot(value: unknown): Data {
     buckets, scope: 'reported-windows', observed_at };
 }
 
-export async function inspectCodex(profile: Profile, cwd: string, signal: AbortSignal, timeoutMs: number): Promise<Data> {
+export async function inspectCodex(profile: Profile, cwd: string, signal: AbortSignal, timeoutMs: number,
+  includedUsage = false): Promise<Data & { includedUsageCheck?: CodexIncludedUsage }> {
   const warnings: string[] = [];
   const models: ObservedModel[] = [];
   let catalogComplete = false;
   let accountChecked = false;
   let account: Data = { label: profile.name, state: 'unknown' };
   let quota: Data = quotaSnapshot({});
+  let accountRead: unknown, limits: unknown;
+  let profileConfirmed = false;
   const login_help = 'On the server, run the official codex login command in the same isolated account directory configured for this profile. No credentials are returned by inspection.';
   const rpc = new JsonRpcProcess({
     label: 'Codex inspection', command: profile.command || 'codex',
-    args: codexArgs(profile), cwd, env: profile.env,
+    args: codexArgs(profile, false, false, includedUsage), cwd,
+    env: includedUsage ? { CODEX_HOME: profile.env?.CODEX_HOME ?? '' } : profile.env,
     requestTimeoutMs: timeoutMs, omitJsonRpcVersion: true,
     onNotification: () => {},
     onRequest: async () => { throw new RpcMethodError('Inspection does not authorize tools or interactive actions.'); },
@@ -60,7 +65,8 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
       capabilities: { experimentalApi: false, requestAttestation: false },
     }, { signal });
     rpc.notify('initialized');
-    await confirmCodexProfile(rpc, initialized, profile.env?.CODEX_HOME, signal);
+    await confirmCodexProfile(rpc, initialized, profile.env?.CODEX_HOME, signal, false, includedUsage ? cwd : undefined, includedUsage);
+    profileConfirmed = true;
     // Each read is independent; unavailable quota does not erase a valid model catalog.
     const reads = await Promise.allSettled([
       (async () => {
@@ -88,13 +94,14 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
       })(),
       (async () => {
         const result = record(await rpc.request('account/read', { refreshToken: false }, { signal }));
+        accountRead = result;
         const identity = record(result.account);
-        const authenticated = identity.type === 'chatgpt' || identity.type === 'apiKey' || identity.type === 'amazonBedrock';
+        const authenticated = identity.type === 'chatgpt' || (!includedUsage && (identity.type === 'apiKey' || identity.type === 'amazonBedrock'));
         account = { label: profile.name, state: authenticated ? 'authenticated' : result.requiresOpenaiAuth === true ? 'unauthenticated' : 'unknown' };
         accountChecked = authenticated || result.requiresOpenaiAuth === true && !result.account;
       })(),
       (async () => {
-        try { quota = quotaSnapshot(await rpc.request('account/rateLimits/read', {}, { signal })); }
+        try { limits = await rpc.request('account/rateLimits/read', {}, { signal }); quota = quotaSnapshot(limits); }
         catch (error) { quota = quotaSnapshot({}); throw error; }
       })(),
     ]);
@@ -108,7 +115,9 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
     warnings.push('Unable to inspect the official Codex runtime. Check its executable, version and local login.');
   } finally { rpc.dispose(); }
   signal.throwIfAborted();
-  return { models, catalogComplete, accountChecked, quota, account, ...(warnings.length ? { warnings } : {}),
+  const includedUsageCheck = !includedUsage ? undefined : profileConfirmed ? codexIncludedUsage(accountRead, limits)
+    : { eligible: false as const, reason: 'Codex non ha confermato il profilo ChatGPT testuale isolato sul coordinator.' };
+  return { models, catalogComplete, accountChecked, quota, account, includedUsageCheck, ...(warnings.length ? { warnings } : {}),
     ...(account.state !== 'authenticated' ? { login_help } : {}),
     capabilities: { modes: ['chat', 'agent', 'plan'], inspect: true, login: Boolean(profile.env?.CODEX_HOME), live_streaming: true, approval_boundary: 'official-runtime' } };
 }

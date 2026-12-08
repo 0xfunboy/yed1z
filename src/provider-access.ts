@@ -24,6 +24,11 @@ const DISABLED = { interactive: false, orchestrate: false, delegate: false, rota
  * authentication selection. Metadata claiming such a mode cannot enable it. */
 export function effectiveAccessPolicy(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'hasSecret' | 'accessPolicy'>, includedUsageOnly?: boolean): ProviderAccessPolicy {
     const stored = account.accessPolicy;
+    if (provider.kind === 'codex' && includedUsageOnly) return {
+        version: 1, authKind: 'consumer', source: 'configuration',
+        permissions: { interactive: stored?.permissions.interactive !== false, orchestrate: false, delegate: false, rotate: stored?.permissions.rotate !== false },
+        reason: 'Chat personale con login ChatGPT. Il runtime controlla quota e crediti prima di inviare la richiesta.'
+    };
     if (provider.kind === 'claude-cli') return {
         version: 1, authKind: 'api', source: 'configuration', permissions: { ...(account.hasSecret ? PERSONAL : DISABLED) },
         reason: 'Claude Code usa una chiave personale Claude Console per la chat testuale del titolare.'
@@ -46,7 +51,7 @@ export function effectiveAccessPolicy(provider: Pick<Provider, 'kind'>, account:
         source: 'configuration', permissions: {
             interactive: stored?.permissions.interactive !== false,
             orchestrate: stored?.permissions.orchestrate !== false,
-            delegate: !(includedUsageOnly && provider.kind === 'codex') && stored?.permissions.delegate !== false,
+            delegate: stored?.permissions.delegate !== false,
             rotate: stored?.permissions.rotate !== false
         },
         reason: provider.kind === 'codex' ? 'Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato.'

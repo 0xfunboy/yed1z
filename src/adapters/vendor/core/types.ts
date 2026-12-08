@@ -110,6 +110,8 @@ export interface ExternalRequest {
   prompt: string;
   resumeId?: string;
   readOnly: boolean;
+  includedUsageOnly?: boolean;
+  codexNoReloadIdentity?: string;
   workspaceTools?: ExternalWorkspaceTools;
   signal: AbortSignal;
   onEvent: (event: RuntimeEvent) => void;

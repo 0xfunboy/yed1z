@@ -1,5 +1,6 @@
 import type { ExternalBackend, ExternalRequest, ExternalResult, Usage } from '../core/types.ts';
 import { codexArgs, confirmCodexProfile } from './codex-profile.ts';
+import { codexAccountIdentity, codexIncludedUsage } from './codex-entitlement.ts';
 import { quotaSnapshot } from '../inspect.ts';
 import { NATIVE_CLIENT_INFO } from '../../client-info.ts';
 import { providerAccessFailure } from '../../../provider-access.ts';
@@ -34,6 +35,9 @@ export class CodexBackend implements ExternalBackend {
 
   async run(request: ExternalRequest): Promise<ExternalResult> {
     if (request.signal.aborted) throw cancelled();
+    const includedUsage = request.includedUsageOnly === true;
+    if (includedUsage && (!request.readOnly || request.resumeId || request.workspaceTools))
+      throw Object.assign(new Error('Il piano Codex è disponibile per chat testuale senza strumenti del progetto.'), { code: 'INCLUDED_USAGE_ONLY' });
     const controller = new AbortController();
     const signal = AbortSignal.any([request.signal, controller.signal]);
     const scopedRequest = { ...request, signal };
@@ -139,6 +143,10 @@ export class CodexBackend implements ExternalBackend {
         if (type === 'agentMessage' && method === 'item/completed' && id && !messages.has(id)) append(id, string(item.text));
         const supportedTools = ['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch', 'imageView', 'collabAgentToolCall'];
         if (supportedTools.includes(type)) {
+          if (includedUsage) {
+            completion.reject(new Error('Codex ha richiesto uno strumento fuori dalla chat testuale.'));
+            return;
+          }
           if (method === 'item/started' && toolItems.size < 256) toolItems.set(id, item);
           const command = item.command ?? toolItems.get(id)?.command;
           const terminal = type === 'commandExecution' && typeof command === 'string' && method === 'item/completed'
@@ -179,8 +187,8 @@ export class CodexBackend implements ExternalBackend {
 
     const rpc = new JsonRpcProcess({
       label: 'Codex', command: request.profile.command || 'codex',
-      args: codexArgs(request.profile, false, Boolean(workspaceTools)),
-      cwd: request.cwd, env: request.profile.env,
+      args: codexArgs(request.profile, false, Boolean(workspaceTools), includedUsage),
+      cwd: request.cwd, env: includedUsage ? { CODEX_HOME: request.profile.env?.CODEX_HOME ?? '' } : request.profile.env,
       requestTimeoutMs: this.options.requestTimeoutMs,
       omitJsonRpcVersion: true,
       onNotification: notification,
@@ -234,14 +242,28 @@ export class CodexBackend implements ExternalBackend {
         capabilities: { experimentalApi: Boolean(workspaceTools), requestAttestation: false },
       }, { signal });
       rpc.notify('initialized');
-      await confirmCodexProfile(rpc, initialized, request.profile.env?.CODEX_HOME, signal, false, workspaceTools ? request.cwd : undefined);
+      await confirmCodexProfile(rpc, initialized, request.profile.env?.CODEX_HOME, signal, false,
+        workspaceTools || includedUsage ? request.cwd : undefined, includedUsage);
+      if (includedUsage) {
+        const [account, limits] = await Promise.all([
+          rpc.request('account/read', { refreshToken: false }, { signal }),
+          rpc.request('account/rateLimits/read', {}, { signal }),
+        ]);
+        const access = codexIncludedUsage(account, limits);
+        if (!access.eligible) throw Object.assign(new Error(access.reason), { code: 'INCLUDED_USAGE_ONLY' });
+        if (!request.codexNoReloadIdentity || codexAccountIdentity(account) !== request.codexNoReloadIdentity)
+          throw Object.assign(new Error('Per questo profilo Codex serve la conferma del titolare che la ricarica automatica è disattivata.'), { code: 'INCLUDED_USAGE_ONLY' });
+        knownQuotaObserved = true;
+        request.onEvent({type:'quota', quota: { ...quotaSnapshot(limits), source: 'codex_app_server', partial: false }});
+      }
       const model = request.profile.model.trim();
       const modelOverride = model && model !== 'default' && model !== 'current' ? { model } : {};
       const policy = {
         cwd: request.cwd,
-        approvalPolicy: 'on-request',
+        approvalPolicy: includedUsage ? 'never' : 'on-request',
         approvalsReviewer: 'user',
         sandbox: request.readOnly ? 'read-only' : 'workspace-write',
+        ...(includedUsage ? { modelProvider: 'openai', ephemeral: true, allowProviderModelFallback: false } : {}),
         ...modelOverride,
       };
       const thread = record(await rpc.request(request.resumeId ? 'thread/resume' : 'thread/start', {
@@ -260,6 +282,12 @@ export class CodexBackend implements ExternalBackend {
       if (thread.approvalsReviewer && thread.approvalsReviewer !== 'user') {
         throw new Error('Codex did not route approvals to the user. Check the official CLI approval settings.');
       }
+      if (includedUsage) {
+        if (thread.modelProvider !== 'openai' || thread.approvalPolicy !== 'never' || record(thread.thread).ephemeral !== true
+          || thread.cwd !== request.cwd || record(thread.sandbox).networkAccess !== false
+          || (modelOverride.model && thread.model !== modelOverride.model))
+          throw Object.assign(new Error('Codex non ha confermato il runtime testuale ufficiale.'), { code: 'NATIVE_WORKSPACE_SETUP' });
+      }
       const sandboxPolicy = request.readOnly
         ? { type: 'readOnly', networkAccess: false }
         : { type: 'workspaceWrite', writableRoots: [request.cwd], networkAccess: false,
@@ -267,7 +295,7 @@ export class CodexBackend implements ExternalBackend {
       capturing = true;
       const started = record(await rpc.request('turn/start', {
         threadId, cwd: request.cwd, input: [{ type: 'text', text: request.prompt, text_elements: [] }],
-        approvalPolicy: 'on-request', approvalsReviewer: 'user', sandboxPolicy, ...modelOverride,
+        approvalPolicy: policy.approvalPolicy, approvalsReviewer: 'user', sandboxPolicy, ...modelOverride,
         ...(request.profile.reasoningEffort ? { effort: request.profile.reasoningEffort } : {}),
         summary: 'auto',
       }, { signal }));

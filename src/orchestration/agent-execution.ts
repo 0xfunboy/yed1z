@@ -105,6 +105,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 optimization: run.routing?.optimization, inputTokensEstimate: run.routing?.inputTokensEstimate, outputTokensEstimate: run.routing?.outputTokensEstimate, minimumQualityTier: run.routing?.minimumQualityTier,
                 purpose: run.mode === 'chat' ? 'chat' : (task.role === 'coder' || task.role === 'researcher' || task.role === 'reviewer' ? task.role : 'primary'),
                 nativeAllowed: !editorRoot && !httpAlternatives && localTarget?.kind === 'local' && ['admin', 'operator'].includes(user.role),
+                isolatedChat: run.mode === 'chat' && !httpAlternatives,
                 creditTokens: Math.max(1, estimateTokens(task.instruction)),
                 minimumContextTokens: estimateTokens(task.instruction) + 1500,
                 priority: run.mode === 'chat' ? 'interactive' : 'normal',
@@ -156,7 +157,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const usesWebTool = (chosen: ModelRoute) => !!options?.researchWeb && localToolProtocol(provider) &&
             (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools');
         if (options?.researchWeb && !usesWebTool(route)) await options.researchWeb();
-        const isolatedText = this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary');
+        const isolatedCodex = this.config.includedUsageOnly === true && provider.kind === 'codex' && readOnly && run.mode === 'chat';
+        const isolatedText = isolatedCodex || (this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary'));
         if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
             assert(!readOnly, 409, 'ACP_READ_ONLY', 'Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.');
             assert(run.worktree && run.permissions.write && run.permissions.commands, 409, 'ACP_PERMISSIONS', 'Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.');
@@ -180,7 +182,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (isolatedText) instructions.push('Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.');
             if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
-            if (editorRoot) instructions.push(`The open VS Code workspace root is ${JSON.stringify(run.spec?.editorWorkspace?.path)}. Use paths relative to it. Inspect the requested file or folder directly, and use create_directory to create a folder. Shell commands and deployment recipes are unavailable for this workspace.`);
+            if (editorRoot && !isolatedText) instructions.push(`The open VS Code workspace root is ${JSON.stringify(run.spec?.editorWorkspace?.path)}. Use paths relative to it. Inspect the requested file or folder directly, and use create_directory to create a folder. Shell commands and deployment recipes are unavailable for this workspace.`);
             if (run.mode === 'mission' && provider.kind === 'codex') instructions.push('For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.');
             if (run.mode === 'mission' && readOnly && !(chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools') && !['codex', 'antigravity'].includes(provider.kind)) {
                 instructions.push('This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.');
@@ -219,13 +221,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let contextMs = retrievalMs + Date.now() - compileStarted;
         this.emit(run, 'context.ready', 'Contesto pronto', { includedSources: compiled.report.sources.filter(s => s.included).length, estimatedTokens: compiled.report.estimatedTokens, contextMs }, task.id);
         if (['codex', 'antigravity'].includes(provider.kind)) {
-            assert(!editorRoot, 409, 'EDITOR_MODEL', 'La root dell’editor usa un modello HTTP e gli strumenti di workspace del gateway.');
+            assert(!editorRoot || isolatedCodex, 409, 'EDITOR_MODEL', 'La root dell’editor usa un modello HTTP e gli strumenti di workspace del gateway.');
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le CLI native richiedono un operatore fidato e un profilo dedicato.');
-            const target = this.target(project);
-            assert(target.kind === 'local', 409, 'NATIVE_TARGET', 'La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.');
-            const root = await realpath(target.workspaceRoot);
-            const cwd = await realpath(path.resolve(root, project.workspace ?? '.'));
-            assert(cwd === root || cwd.startsWith(root + path.sep), 403, 'WORKSPACE', 'Workspace fuori dal target.');
+            const target = isolatedCodex ? undefined : this.target(project);
+            let cwd = this.store.directory;
+            if (target) {
+                assert(target.kind === 'local', 409, 'NATIVE_TARGET', 'La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.');
+                const root = await realpath(target.workspaceRoot);
+                cwd = await realpath(path.resolve(root, project.workspace ?? '.'));
+                assert(cwd === root || cwd.startsWith(root + path.sep), 403, 'WORKSPACE', 'Workspace fuori dal target.');
+            }
             const nativeRole = effectiveTaskRole(this.store, run, task);
             if (nativeRole) assert((readOnly ? READ_TOOLS : NATIVE_WRITE_TOOLS).every(tool => nativeRole.tools.includes(tool)), 409, 'NATIVE_ROLE_SCOPE', 'Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.');
             this.reserveCall(run, task);
@@ -241,7 +246,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             checkAssignment(route.id);
             this.assertCurrentInputs(user, conversation, compiled.report, run);
             const operation = readOnly ? undefined : this.beginOperation(run, task, 'native', provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
-            const workspaceTools = run.mode === 'mission' && provider.kind === 'codex' ? {
+            const workspaceTools = target && run.mode === 'mission' && provider.kind === 'codex' ? {
                 definitions: [...toolDefinitions(target, true), ...(nativeRole ? teamToolDefinitions(nativeRole.mayDelegate) : [])],
                 execute: async (tool: string, args: Record<string, unknown>, toolSignal: AbortSignal) => {
                     try {

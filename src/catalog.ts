@@ -110,11 +110,16 @@ export class Catalog {
     teamCanAccess(user: User, provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'>): boolean {
         return !this.managedTeamSource(provider) || this.config.inferenceTeamUserIds!.includes(user.id);
     }
-    subscriptionDispatchDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'nativeProfile'>): string | undefined {
+    subscriptionDispatchDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'nativeProfile' | 'hasSecret'>): string | undefined {
         if (!this.config.includedUsageOnly) return;
-        if (provider.kind === 'codex') return 'Inferenza Codex in pausa: la CLI non conferma il blocco degli extra a consumo.';
+        if (provider.kind === 'codex' && (account.nativeProfile !== 'isolated' || account.hasSecret))
+            return 'Codex richiede un profilo personale isolato con accesso ChatGPT.';
         if (provider.kind === 'antigravity' && account.nativeProfile !== 'isolated')
             return 'Questo profilo Antigravity richiede un account isolato con extra disabilitati.';
+    }
+    codexNoReloadDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'id'>): string | undefined {
+        if (this.config.includedUsageOnly && provider.kind === 'codex' && !this.config.codexNoReloadProfiles?.[account.id])
+            return 'Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all’amministratore YED1Z.';
     }
     retiredRoute(id: string | undefined): boolean {
         if (!id || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
@@ -162,10 +167,12 @@ export class Catalog {
     accountAccess(account: Account): Account {
         const provider = this.store.require<Provider>('provider', account.providerId);
         const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
-        const denial = this.subscriptionDispatchDenial(provider, account);
+        const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
         if (denial) {
             accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
             accessPolicy.reason = denial;
+        } else if (this.config.includedUsageOnly && provider.kind === 'codex' && !account.codexIncludedUsage?.eligible && account.codexIncludedUsage?.reason) {
+            accessPolicy.reason = account.codexIncludedUsage.reason;
         }
         if (provider.kind === 'antigravity' && !account.accessPolicy) {
             // Additive lazy migration: keep identity, profile, historical grants and
@@ -229,7 +236,9 @@ export class Catalog {
     }
     withObservedCapabilities(route: ModelRoute): ModelRoute {
         const {effectiveCapabilities:_,...declared}=route;
-        const effective=new ConnectionHealth(this).effectiveCapabilities(declared);
+        const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
+        const provider = this.store.get<Provider>('provider', route.providerId);
+        const effective = this.config.includedUsageOnly && provider?.kind === 'codex' ? observed.filter(capability => capability === 'chat') : observed;
         return effective.length===declared.capabilities.length && effective.every(cap=>declared.capabilities.includes(cap)) ? declared : {...declared,effectiveCapabilities:effective};
     }
     models(user: User): ModelRoute[] {
@@ -246,7 +255,7 @@ export class Catalog {
     } {
         const route = this.store.require<ModelRoute>('model', routeId), provider = this.store.require<Provider>('provider', route.providerId), account = this.store.require<Account>('account', route.accountId);
         assert(this.canUseAccount(user,account), 404, 'NOT_FOUND', 'Modello non disponibile.');
-        const billingDenial = this.subscriptionDispatchDenial(provider, account);
+        const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
         if (billingDenial) throw new AppError(409, 'INCLUDED_USAGE_ONLY', billingDenial);
         this.assertAccessAvailable(account);
         assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, 'DISABLED', 'Connessione o profilo modello disabilitato.');
@@ -267,6 +276,7 @@ export class Catalog {
         if (p.kind === 'codex') {
             const dir = privateRuntimeDirectory(path.join(this.store.directory, 'accounts', a.id));
             connection.env = { ...connection.env, CODEX_HOME: dir };
+            if (connection.includedUsageOnly) connection.codexNoReloadIdentity = this.config.codexNoReloadProfiles?.[a.id];
         }
         if (p.kind === 'antigravity' && a.nativeProfile === 'isolated') {
             return bindAntigravityProfile(connection, path.join(this.store.directory, 'accounts', a.id, 'antigravity'));
@@ -428,7 +438,8 @@ export class Catalog {
         const accountId = account.id;
         const sampleOrder=this.credits.sampling();
         const seed = this.config.providers.find(p => p.id === provider.id);
-        let discovered: (Awaited<ReturnType<typeof discoverModels>> & { authenticated?: boolean; catalogComplete?: boolean; accountChecked?: boolean }) | undefined;
+        let discovered: (Awaited<ReturnType<typeof discoverModels>> & { authenticated?: boolean; catalogComplete?: boolean; accountChecked?: boolean;
+            includedUsageCheck?: { eligible: boolean; reason?: string } }) | undefined;
         try {
             discovered = ['codex', 'antigravity'].includes(provider.kind) ? await inspectNative({ connection, cwd: this.store.directory, signal }) : await discoverModels(connection, this.store.secret(account.id), signal);
         }
@@ -500,6 +511,11 @@ export class Catalog {
         const result = discovered;
         if (peers.length) result.models = result.models.filter(m => !siblingIds.has(m.id));
         this.quota(account, result.quota,sampleOrder);
+        if (provider.kind === 'codex' && this.config.includedUsageOnly && result.includedUsageCheck) {
+            const current = this.store.require<Account>('account', accountId);
+            current.codexIncludedUsage = { ...result.includedUsageCheck, observedAt: now() };
+            this.store.put('account', current);
+        }
         if (provider.kind === 'codex' && (result.accountChecked === false || result.authenticated && result.catalogComplete === false)) {
             const current = this.store.require<Account>('account', accountId);
             current.catalogProblem = 'incomplete';

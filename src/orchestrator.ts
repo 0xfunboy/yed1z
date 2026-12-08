@@ -153,8 +153,11 @@ export class Orchestrator {
             conversation.intentRouting = true;
         }
         const editor = input.editorScope, editorRoot = editor?.proof?.windowRoot === true;
-        const models = this.catalog.models(user).filter(model => !editorRoot ||
-            !['codex', 'antigravity'].includes(this.store.get<Provider>('provider', model.providerId)?.kind ?? ''));
+        const models = this.catalog.models(user).filter(model => {
+            if (!editorRoot) return true;
+            const kind = this.store.get<Provider>('provider', model.providerId)?.kind;
+            return kind !== 'antigravity' && (kind !== 'codex' || this.config.includedUsageOnly === true);
+        });
         let defaultRouting = personalProjectModels(this.catalog, user, storedProject, models).routing;
         const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : undefined;
         const inheritsTeamPolicy = !!this.config.defaultConversationModel && conversation.intentRouting === true;
@@ -208,6 +211,8 @@ export class Orchestrator {
             if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
         }
         if (intent.mode === 'mission') {
+            if (this.config.includedUsageOnly && route && this.store.require<Provider>('provider', route.providerId).kind === 'codex')
+                throw new AppError(409, 'PROVIDER_ACCESS_POLICY', 'Questo profilo Codex è disponibile per Chat diretta. Per eseguire una missione scegli un modello abilitato alla squadra.');
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le missioni eseguono codice del progetto: è richiesto un operatore fidato.');
             assert(project.targetId, 409, 'WORKSPACE', 'Configura il target di esecuzione del progetto.');
             assert(editorRoot || project.verifyRecipeIds.length > 0, 409, 'VERIFICATION', 'Configura almeno una ricetta di verifica eseguibile prima di avviare una missione.');

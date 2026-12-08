@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, stat, truncate } from 'node:fs
 import { createServer, type RequestListener } from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { Application } from '../src/server.ts';
@@ -473,6 +474,39 @@ test('untrusted member cannot enter mission or native-CLI execution even with a 
   const nativeRun=f.app.orchestrator.start(f.bob.user,conversation.id,{text:'Read project',routeId:native.id,mode:'chat'});await f.app.orchestrator.idle(nativeRun.id);const nativeState=f.app.store.require<Run>('run',nativeRun.id);assert.equal(nativeState.status,'failed');assert.match(nativeState.error??'',/operatore fidato/);assert.equal(nativeState.budget.callsUsed,0);
   await assert.rejects(f.app.catalog.discover(f.bob.user,accountId,signal()),errorCode('TRUSTED_EXECUTION'));
   await assert.rejects(f.app.catalog.login(f.bob.user,accountId,()=>{},signal()),errorCode('TRUSTED_EXECUTION'));
+});
+
+test('a personal Codex subscription answers the conversation HTTP API with no workspace and preserves billing denials', async t => {
+  const f = await fixture(t, { completion: async () => assert.fail('A selected Codex subscription must not fall back to HTTP inference.') });
+  f.config.includedUsageOnly = true;
+  f.app.store.put('project', { ...f.project, targetId: undefined, workspace: undefined, verifyRecipeIds: [] });
+  const cli = fileURLToPath(new URL('./adapters-cli-fixture.ts', import.meta.url));
+  const providerId = id('prv');
+  f.app.store.put('provider', {
+    id: providerId, ownerId: f.alice.user.id, label: 'Codex', kind: 'codex', command: process.execPath, args: [cli, 'subscription'],
+    nodeIds: [], resourceGroupIds: [], enabled: true, createdAt: now()
+  });
+  const account = f.app.catalog.addAccount(f.alice.user, providerId, 'Codex Pro');
+  const discovered = await f.app.catalog.discover(f.alice.user, account.id, signal());
+  const route = discovered.models.find(model => model.model === 'fixture-model')!;
+  assert.equal(discovered.account.codexIncludedUsage?.eligible, true);
+  const conversation = f.conversation();
+  const endpoint = `/api/conversations/${conversation.id}/messages`;
+  const prompt = { text: 'Explain a binary search in two sentences.', routeId: route.id, mode: 'chat' };
+  assert.equal((await f.api(endpoint, { body: prompt })).data.code, 'INCLUDED_USAGE_ONLY');
+  f.config.codexNoReloadProfiles = { [account.id]: createHash('sha256').update('private_email').digest('hex') };
+  const chat = await f.api(endpoint, { body: prompt });
+  assert.equal(chat.status, 202);
+  await f.app.orchestrator.idle(chat.data.id);
+  const run = f.app.store.require<Run>('run', chat.data.id);
+  assert.equal(run.status, 'succeeded', run.error);
+  const reply = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
+  assert.equal(reply?.text, 'Included plan confirmed.');
+  assert.equal(reply?.routeId, route.id);
+  const mission = await f.api(endpoint, { body: { ...prompt, mode: 'mission', text: 'Implement a file and run the test.' } });
+  assert.equal(mission.data.code, 'PROVIDER_ACCESS_POLICY');
+  const other = f.conversation(f.bob.user);
+  assert.equal((await f.api(`/api/conversations/${other.id}/messages`, { token:f.bob.token, body:prompt })).status, 404);
 });
 test('explicit model/account switch preserves history when the first account reaches its quota',async t=>{
   const requests:InferenceRequest[]=[];const f=await fixture(t,{completion:async request=>{requests.push(request);const text=`Reply from ${request.model.id}`;request.onText(text);return result(text);}}),conversation=f.conversation();
