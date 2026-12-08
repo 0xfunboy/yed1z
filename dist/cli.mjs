@@ -281,16 +281,16 @@ var WorkspaceQuarantinedError = class extends Error {
   }
 };
 async function canonicalLocal(candidate) {
-  const missing = [];
+  const missing2 = [];
   let current = candidate;
   for (; ; ) {
     try {
-      return path.join(await realpath(current), ...missing.reverse());
+      return path.join(await realpath(current), ...missing2.reverse());
     } catch (error) {
       if (!["ENOENT", "ENOTDIR"].includes(String(error.code))) throw error;
       const parent = path.dirname(current);
       if (parent === current) throw error;
-      missing.push(path.basename(current));
+      missing2.push(path.basename(current));
       current = parent;
     }
   }
@@ -611,6 +611,13 @@ var PERSONAL = { interactive: true, orchestrate: false, delegate: false, rotate:
 var DISABLED = { interactive: false, orchestrate: false, delegate: false, rotate: false };
 function effectiveAccessPolicy(provider, account, includedUsageOnly) {
   const stored = account.accessPolicy;
+  if (provider.kind === "codex" && includedUsageOnly) return {
+    version: 1,
+    authKind: "consumer",
+    source: "configuration",
+    permissions: { interactive: stored?.permissions.interactive !== false, orchestrate: false, delegate: false, rotate: stored?.permissions.rotate !== false },
+    reason: "Chat personale con login ChatGPT. Il runtime controlla quota e crediti prima di inviare la richiesta."
+  };
   if (provider.kind === "claude-cli") return {
     version: 1,
     authKind: "api",
@@ -636,7 +643,7 @@ function effectiveAccessPolicy(provider, account, includedUsageOnly) {
     permissions: {
       interactive: stored?.permissions.interactive !== false,
       orchestrate: stored?.permissions.orchestrate !== false,
-      delegate: !(includedUsageOnly && provider.kind === "codex") && stored?.permissions.delegate !== false,
+      delegate: stored?.permissions.delegate !== false,
       rotate: stored?.permissions.rotate !== false
     },
     reason: provider.kind === "codex" ? "Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato." : "Endpoint di inferenza configurato dal titolare; deleghe, budget e quote del coordinator restano applicati."
@@ -2186,7 +2193,8 @@ async function embeddingResponse(request, texts, signal) {
 }
 
 // src/adapters/native.ts
-import { lstat as lstat2, realpath as realpath4 } from "node:fs/promises";
+import { lstat as lstat2, mkdtemp as mkdtemp3, realpath as realpath4, rm as rm3 } from "node:fs/promises";
+import { tmpdir as tmpdir3 } from "node:os";
 import path5 from "node:path";
 
 // src/adapters/antigravity-text.ts
@@ -2484,20 +2492,53 @@ var JsonRpcProcess = class _JsonRpcProcess {
 };
 
 // src/adapters/vendor/backends/codex-profile.ts
-function codexArgs(profile2, login = false, workspaceBound = false) {
+var chatgptUrl = "https://chatgpt.com/backend-api/";
+var openaiUrl = "https://api.openai.com/v1";
+var textFeatures = [
+  "apps",
+  "plugins",
+  "hooks",
+  "shell_tool",
+  "shell_snapshot",
+  "unified_exec",
+  "multi_agent",
+  "multi_agent_v2",
+  "memories",
+  "goals",
+  "skill_search",
+  "skill_mcp_dependency_install"
+];
+function codexArgs(profile2, login = false, workspaceBound = false, includedUsage = false) {
   const args = [...profile2.args ?? ["app-server", "--listen", "stdio://"]];
   if (profile2.env?.CODEX_HOME) args.push("-c", 'cli_auth_credentials_store="file"');
-  if (login) args.push("-c", 'forced_login_method="chatgpt"');
+  if (login || includedUsage) args.push("-c", 'forced_login_method="chatgpt"');
+  if (includedUsage) args.push(
+    "-c",
+    'model_provider="openai"',
+    "-c",
+    `chatgpt_base_url="${chatgptUrl}"`,
+    "-c",
+    `openai_base_url="${openaiUrl}"`,
+    "-c",
+    'web_search="disabled"',
+    ...textFeatures.flatMap((feature) => ["-c", `features.${feature}=false`])
+  );
   if (workspaceBound) args.push("-c", "features.apps=false", "-c", "features.plugins=false");
   return args;
 }
-async function confirmCodexProfile(rpc, initialized, directory, signal, login = false, workspace) {
+async function confirmCodexProfile(rpc, initialized, directory, signal, login = false, workspace, includedUsage = false) {
   if (!directory || record2(initialized).codexHome !== directory) {
     throw new Error("Codex did not confirm the isolated account directory. Check the official CLI configuration.");
   }
   const effective = record2(record2(await rpc.request("config/read", { includeLayers: false, cwd: workspace }, { signal })).config);
-  if (effective.cli_auth_credentials_store !== "file" || login && effective.forced_login_method !== "chatgpt") {
+  if (effective.cli_auth_credentials_store !== "file" || (login || includedUsage) && effective.forced_login_method !== "chatgpt") {
     throw new Error("Codex did not confirm the isolated file credential store for this account.");
+  }
+  if (includedUsage) {
+    const features = record2(effective.features);
+    if (effective.model_provider !== "openai" || effective.chatgpt_base_url !== chatgptUrl || effective.openai_base_url !== openaiUrl || effective.web_search !== "disabled" || Object.hasOwn(record2(effective.model_providers), "openai") || textFeatures.some((feature) => features[feature] !== false) || Object.values(record2(effective.mcp_servers)).some((server) => record2(server).enabled !== false)) {
+      throw Object.assign(new Error("Codex non ha confermato il profilo ChatGPT testuale isolato sul coordinator."), { code: "NATIVE_WORKSPACE_SETUP" });
+    }
   }
   if (workspace) {
     const features = record2(effective.features);
@@ -2506,6 +2547,36 @@ async function confirmCodexProfile(rpc, initialized, directory, signal, login = 
       throw Object.assign(new Error("Codex did not confirm restricted workspace tools. Disable configured external MCP servers in the managed workspace profile."), { code: "NATIVE_WORKSPACE_SETUP" });
     }
   }
+}
+
+// src/adapters/vendor/backends/codex-entitlement.ts
+var personalPlans = /* @__PURE__ */ new Set(["free", "go", "plus", "pro", "prolite"]);
+var missing = "Codex non ha comunicato quota inclusa e saldo crediti verificabili. Riprova dopo l\u2019aggiornamento dell\u2019account.";
+var creditsAvailable = "Codex segnala crediti extra disponibili. L\u2019uso incluso richiede saldo extra a zero e ricarica automatica disattivata.";
+function codexIncludedUsage(accountRead, limits) {
+  const account = record2(record2(accountRead).account);
+  if (account.type !== "chatgpt" || !personalPlans.has(String(account.planType)))
+    return { eligible: false, reason: "Accedi a Codex con un piano ChatGPT personale nel profilo ufficiale di YED1Z." };
+  const response = record2(limits);
+  const byLimit = record2(response.rateLimitsByLimitId);
+  const baseline = record2(response.rateLimits ?? byLimit.codex);
+  const credits = record2(baseline.credits ?? record2(byLimit.codex).credits);
+  for (const observation of [credits, ...Object.values(byLimit).map((value2) => record2(record2(value2).credits))]) {
+    if (observation.hasCredits === true || observation.unlimited === true || typeof observation.balance === "string" && Number(observation.balance) > 0) {
+      return { eligible: false, reason: creditsAvailable };
+    }
+  }
+  if (credits.hasCredits !== false || credits.unlimited !== false || credits.balance != null && (typeof credits.balance !== "string" || !/^0+(?:\.0+)?$/u.test(credits.balance)))
+    return { eligible: false, reason: missing };
+  if (baseline.planType != null && !personalPlans.has(String(baseline.planType)))
+    return { eligible: false, reason: missing };
+  const windows = [baseline.primary, baseline.secondary].filter((window) => window != null).map((window) => record2(window).usedPercent);
+  if (baseline.spendControlReached === true || typeof baseline.rateLimitReachedType === "string" || windows.some((value2) => typeof value2 === "number" && value2 >= 100)) {
+    return { eligible: false, reason: "La quota inclusa di Codex \xE8 esaurita. Attendi il ripristino indicato nell\u2019account." };
+  }
+  if (!windows.length || windows.some((value2) => typeof value2 !== "number" || !Number.isFinite(value2) || value2 < 0))
+    return { eligible: false, reason: missing };
+  return { eligible: true };
 }
 
 // package.json
@@ -2582,20 +2653,22 @@ function quotaSnapshot(value2) {
     observed_at
   };
 }
-async function inspectCodex(profile2, cwd, signal, timeoutMs) {
+async function inspectCodex(profile2, cwd, signal, timeoutMs, includedUsage = false) {
   const warnings = [];
   const models = [];
   let catalogComplete = false;
   let accountChecked = false;
   let account = { label: profile2.name, state: "unknown" };
   let quota = quotaSnapshot({});
+  let accountRead, limits;
+  let profileConfirmed = false;
   const login_help = "On the server, run the official codex login command in the same isolated account directory configured for this profile. No credentials are returned by inspection.";
   const rpc = new JsonRpcProcess({
     label: "Codex inspection",
     command: profile2.command || "codex",
-    args: codexArgs(profile2),
+    args: codexArgs(profile2, false, false, includedUsage),
     cwd,
-    env: profile2.env,
+    env: includedUsage ? { CODEX_HOME: profile2.env?.CODEX_HOME ?? "" } : profile2.env,
     requestTimeoutMs: timeoutMs,
     omitJsonRpcVersion: true,
     onNotification: () => {
@@ -2610,7 +2683,8 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
       capabilities: { experimentalApi: false, requestAttestation: false }
     }, { signal });
     rpc.notify("initialized");
-    await confirmCodexProfile(rpc, initialized, profile2.env?.CODEX_HOME, signal);
+    await confirmCodexProfile(rpc, initialized, profile2.env?.CODEX_HOME, signal, false, includedUsage ? cwd : void 0, includedUsage);
+    profileConfirmed = true;
     const reads = await Promise.allSettled([
       (async () => {
         let cursor;
@@ -2643,14 +2717,16 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
       })(),
       (async () => {
         const result2 = record2(await rpc.request("account/read", { refreshToken: false }, { signal }));
+        accountRead = result2;
         const identity = record2(result2.account);
-        const authenticated = identity.type === "chatgpt" || identity.type === "apiKey" || identity.type === "amazonBedrock";
+        const authenticated = identity.type === "chatgpt" || !includedUsage && (identity.type === "apiKey" || identity.type === "amazonBedrock");
         account = { label: profile2.name, state: authenticated ? "authenticated" : result2.requiresOpenaiAuth === true ? "unauthenticated" : "unknown" };
         accountChecked = authenticated || result2.requiresOpenaiAuth === true && !result2.account;
       })(),
       (async () => {
         try {
-          quota = quotaSnapshot(await rpc.request("account/rateLimits/read", {}, { signal }));
+          limits = await rpc.request("account/rateLimits/read", {}, { signal });
+          quota = quotaSnapshot(limits);
         } catch (error) {
           quota = quotaSnapshot({});
           throw error;
@@ -2671,12 +2747,14 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
     rpc.dispose();
   }
   signal.throwIfAborted();
+  const includedUsageCheck = !includedUsage ? void 0 : profileConfirmed ? codexIncludedUsage(accountRead, limits) : { eligible: false, reason: "Codex non ha confermato il profilo ChatGPT testuale isolato sul coordinator." };
   return {
     models,
     catalogComplete,
     accountChecked,
     quota,
     account,
+    includedUsageCheck,
     ...warnings.length ? { warnings } : {},
     ...account.state !== "authenticated" ? { login_help } : {},
     capabilities: { modes: ["chat", "agent", "plan"], inspect: true, login: Boolean(profile2.env?.CODEX_HOME), live_streaming: true, approval_boundary: "official-runtime" }
@@ -3052,6 +3130,14 @@ async function accountKey(connection) {
   if (!info.isDirectory() || info.isSymbolicLink() || real !== path5.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   return `${connection.kind}:${real}`;
 }
+async function withCodexTextDirectory(run) {
+  const directory = await mkdtemp3(path5.join(await realpath4(tmpdir3()), "yed1z-codex-text-"));
+  try {
+    return await run(directory);
+  } finally {
+    await rm3(directory, { recursive: true, force: true });
+  }
+}
 async function nativeAccountBusy(connection) {
   return queues.has(await accountKey(connection));
 }
@@ -3077,13 +3163,20 @@ async function inspectNative(options) {
   const key2 = await accountKey(options.connection);
   if (options.connection.kind === "antigravity") return exclusive(key2, options.signal, () => inspectAntigravity(options));
   return exclusive(key2, options.signal, async () => {
-    const result2 = await inspectCodex(profile(options.connection, { id: "" }), options.cwd, options.signal, options.timeoutMs ?? 3e4);
+    const inspect2 = (cwd) => inspectCodex(
+      profile(options.connection, { id: "" }),
+      cwd,
+      options.signal,
+      options.timeoutMs ?? 3e4,
+      options.connection.includedUsageOnly
+    );
+    const result2 = await (options.connection.includedUsageOnly ? withCodexTextDirectory(inspect2) : inspect2(options.cwd));
     const models = (Array.isArray(result2.models) ? result2.models : []).map((value2) => {
       const row = record(value2);
       const contextWindow = count2(row.context_window);
       return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...contextWindow ? { contextWindow } : {}, capabilities: ["chat", "tools"], capabilitySource: "provider" };
     }).filter((row) => row.id);
-    return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities), catalogComplete: result2.catalogComplete === true, accountChecked: result2.accountChecked === true };
+    return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities), catalogComplete: result2.catalogComplete === true, accountChecked: result2.accountChecked === true, includedUsageCheck: result2.includedUsageCheck };
   });
 }
 async function loginNative(options) {
@@ -3565,6 +3658,10 @@ var ConnectionHealth = class {
     if (!["codex", "antigravity"].includes(provider.kind)) checks.readOnly = { state: "declared", detail: "Strumenti applicati dal coordinator secondo il ruolo", source: "configuration" };
     const evidence = this.observed(route);
     Object.assign(checks, evidence);
+    if (provider.kind === "codex" && this.catalog.config.includedUsageOnly) {
+      checks.tools = { state: "unavailable", detail: "Chat testuale senza strumenti di progetto.", source: "configuration" };
+      checks.readOnly = { state: "unavailable", detail: "La chat isolata non accede al workspace di progetto.", source: "configuration" };
+    }
     if (provider.kind === "claude-cli") {
       checks.catalog = { state: "declared", detail: "Alias ufficiale Claude Code, verificabile con una conversazione", source: "configuration" };
       checks.tools = { state: "unavailable", detail: "Chat testuale senza strumenti", source: "configuration" };
@@ -3649,7 +3746,7 @@ var Workspace = class {
     this.root = root;
     this.signal = signal;
   }
-  async resolve(relative, missing = false) {
+  async resolve(relative, missing2 = false) {
     this.signal.throwIfAborted();
     relativePath(relative);
     const root = await realpath5(this.root), target = path6.resolve(root, relative);
@@ -3660,7 +3757,7 @@ var Workspace = class {
       try {
         if ((await lstat3(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
       } catch (error) {
-        if (missing && error.code === "ENOENT") break;
+        if (missing2 && error.code === "ENOENT") break;
         throw error;
       }
     }
@@ -3849,8 +3946,8 @@ function writePatch(path19, before, after) {
 }
 
 // src/execution/remote-git.ts
-import { mkdtemp as mkdtemp3, rm as rm3 } from "node:fs/promises";
-import { tmpdir as tmpdir3 } from "node:os";
+import { mkdtemp as mkdtemp4, rm as rm4 } from "node:fs/promises";
+import { tmpdir as tmpdir4 } from "node:os";
 import path8 from "node:path";
 
 // src/execution/git-workspace.ts
@@ -4190,7 +4287,7 @@ async function executeRemoteGit(request) {
   if (op.kind === "git-inspect") return result2({ checkout: await inspect(root, op.origins, request.signal), resource });
   const repository = endpoint4(op.repository, op.origins), branch = validBranch(op.branch);
   assert(op.auth === void 0 || typeof op.auth === "string" && op.auth.length <= 6e3 && /^Authorization: Basic [A-Za-z0-9+/]+={0,2}$/u.test(op.auth), 400, "GIT_AUTH", "Credenziale Git non valida.");
-  const temp = await mkdtemp3(path8.join(tmpdir3(), "yed1z-git-account-"));
+  const temp = await mkdtemp4(path8.join(tmpdir4(), "yed1z-git-account-"));
   const local = { signal: request.signal };
   const remote = { ...local, network: true, auth: op.auth };
   const observe = async () => {
@@ -4261,7 +4358,7 @@ async function executeRemoteGit(request) {
     }
     return result2({ head: op.expected, resource });
   } finally {
-    await rm3(temp, { recursive: true, force: true });
+    await rm4(temp, { recursive: true, force: true });
   }
 }
 
@@ -4494,7 +4591,7 @@ import path12 from "node:path";
 // src/execution/artifacts.ts
 import { createHash as createHash5 } from "node:crypto";
 import { constants as constants3 } from "node:fs";
-import { chmod, lstat as lstat6, mkdir as mkdir3, mkdtemp as mkdtemp4, open as open3, readdir as readdir4, rm as rm4, writeFile } from "node:fs/promises";
+import { chmod, lstat as lstat6, mkdir as mkdir3, mkdtemp as mkdtemp5, open as open3, readdir as readdir4, rm as rm5, writeFile } from "node:fs/promises";
 import path11 from "node:path";
 import os3 from "node:os";
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -4569,7 +4666,7 @@ async function artifactManifest(root, signal) {
   return collect(root, signal);
 }
 async function stageArtifact(root, signal) {
-  const parent = await mkdtemp4(path11.join(os3.tmpdir(), "yed1z-artifact-"));
+  const parent = await mkdtemp5(path11.join(os3.tmpdir(), "yed1z-artifact-"));
   await chmod(parent, 448);
   const stagedRoot = path11.join(parent, "content"), manifestPath = path11.join(parent, "manifest.json");
   await mkdir3(stagedRoot, { mode: 448 });
@@ -4580,7 +4677,7 @@ async function stageArtifact(root, signal) {
     }
     await thaw(parent).catch(() => {
     });
-    await rm4(parent, { recursive: true, force: true });
+    await rm5(parent, { recursive: true, force: true });
   };
   try {
     const manifest = await collect(root, signal, stagedRoot);
@@ -6138,6 +6235,16 @@ function loadConfig(file) {
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.cliAndLocalOnly === void 0 || typeof cfg.cliAndLocalOnly === "boolean", 400, "CONFIG", "cliAndLocalOnly deve essere booleano.");
   assert(cfg.includedUsageOnly === void 0 || typeof cfg.includedUsageOnly === "boolean", 400, "CONFIG", "includedUsageOnly deve essere booleano.");
+  if (cfg.codexNoReloadProfiles !== void 0) {
+    const bindings = Object.entries(object3(cfg.codexNoReloadProfiles));
+    assert(
+      bindings.length <= 128 && bindings.every(([account, identity]) => /^acc_[a-zA-Z0-9_-]{1,196}$/u.test(account) && typeof identity === "string" && /^[a-f0-9]{64}$/u.test(identity)),
+      400,
+      "CONFIG",
+      "La conferma ricarica Codex richiede un ID account e il digest SHA-256 dell\u2019identit\xE0."
+    );
+    cfg.codexNoReloadProfiles = Object.fromEntries(bindings);
+  }
   assert(cfg.inferenceTeamUserIds === void 0 || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 && cfg.inferenceTeamUserIds.every((value2) => typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,200}$/.test(value2)) && new Set(cfg.inferenceTeamUserIds).size === cfg.inferenceTeamUserIds.length, 400, "CONFIG", "Gli ID degli utenti del team di inferenza devono essere distinti e validi.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
@@ -6432,6 +6539,9 @@ var RouteRouter = class {
     if (user.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 prenotare o avviare inferenza.");
     return user;
   }
+  nativeTargetAllowed(provider, options) {
+    return options.nativeAllowed !== false || provider.kind === "codex" && this.catalog.config.includedUsageOnly === true && options.isolatedChat === true && options.purpose === "chat" && options.accessUse === "interactive";
+  }
   candidate(user, route, options = {}, queueLocalWork = false) {
     const provider = this.catalog.store.require("provider", route.providerId);
     const stored = this.catalog.store.require("account", route.accountId);
@@ -6453,14 +6563,16 @@ var RouteRouter = class {
       return candidate;
     };
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
-    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account);
+    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexNoReloadDenial(provider, account);
     if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
       return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
     if (options.ownCodexOnly && provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready"))
       return deny("PROVIDER_ACCESS_POLICY", "La scelta automatica usa i profili Codex personali attivi del richiedente.");
+    if (options.ownCodexOnly && this.catalog.config.includedUsageOnly && provider.kind === "codex" && !account.codexIncludedUsage?.eligible)
+      return deny("INCLUDED_USAGE_ONLY", "La scelta automatica usa la quota inclusa attestata dal runtime Codex.");
     if (account.accessIssue) return deny(isAccessQuarantined(account) ? "PROVIDER_SUSPENDED" : "PROVIDER_AUTH_REQUIRED", account.accessIssue.message);
-    const accessDenied = accessPolicyDenial(provider, account, user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === "same-model");
+    const accessDenied = accessPolicyDenial(provider, this.catalog.accountAccess(account), user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === "same-model");
     if (accessDenied) return deny("PROVIDER_ACCESS_POLICY", accessDenied);
     if (!route.enabled || !provider.enabled) return deny("DISABLED", "Connessione disabilitata.", "disabled");
     if (this.catalog.isSaturated(route.id)) return deny("MODEL_CAPACITY", capacityMessage, "cooldown");
@@ -6475,7 +6587,7 @@ var RouteRouter = class {
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
       return deny("READ_ONLY_UNSUPPORTED", "Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.");
-    if (native && options.nativeAllowed === false) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
+    if (native && !this.nativeTargetAllowed(provider, options)) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
     const isolatedText = this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === "chat" || options.purpose === "primary");
     if (provider.kind === "antigravity" && options.purpose && options.purpose !== "coder" && !isolatedText) return deny("READ_ONLY_UNSUPPORTED", "Antigravity \xE8 disponibile per task di sviluppo autorizzati; la sola lettura non \xE8 garantita dal runtime.");
     if (options.minimumQualityTier !== void 0 && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
@@ -6642,9 +6754,11 @@ var RouteRouter = class {
       const originalProvider = this.catalog.store.require("provider", original.providerId);
       if (["codex", "antigravity"].includes(originalProvider.kind) && !["admin", "operator"].includes(user.role))
         throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
-      if (["codex", "antigravity"].includes(originalProvider.kind) && options.nativeAllowed === false)
+      if (["codex", "antigravity"].includes(originalProvider.kind) && !this.nativeTargetAllowed(originalProvider, options))
         throw new AppError(409, "NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
-      const denied2 = accessPolicyDenial(originalProvider, originalAccount, user.id, options.accessUse, options.accessAccountRotation);
+      const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexNoReloadDenial(originalProvider, originalAccount);
+      if (subscriptionDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", subscriptionDenial);
+      const denied2 = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount), user.id, options.accessUse, options.accessAccountRotation);
       if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
       const allowedIds = family ? accountsForModel(this.catalog, original, visible.values(), request.familyScope).map((route) => route.id) : ids;
       let candidates = allowedIds.flatMap((id2) => {
@@ -6875,9 +6989,14 @@ var Catalog = class {
   }
   subscriptionDispatchDenial(provider, account) {
     if (!this.config.includedUsageOnly) return;
-    if (provider.kind === "codex") return "Inferenza Codex in pausa: la CLI non conferma il blocco degli extra a consumo.";
+    if (provider.kind === "codex" && (account.nativeProfile !== "isolated" || account.hasSecret))
+      return "Codex richiede un profilo personale isolato con accesso ChatGPT.";
     if (provider.kind === "antigravity" && account.nativeProfile !== "isolated")
       return "Questo profilo Antigravity richiede un account isolato con extra disabilitati.";
+  }
+  codexNoReloadDenial(provider, account) {
+    if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id])
+      return "Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all\u2019amministratore YED1Z.";
   }
   retiredRoute(id2) {
     if (!id2 || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
@@ -6923,10 +7042,12 @@ var Catalog = class {
   accountAccess(account) {
     const provider = this.store.require("provider", account.providerId);
     const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
-    const denial = this.subscriptionDispatchDenial(provider, account);
+    const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
     if (denial) {
       accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
       accessPolicy.reason = denial;
+    } else if (this.config.includedUsageOnly && provider.kind === "codex" && !account.codexIncludedUsage?.eligible && account.codexIncludedUsage?.reason) {
+      accessPolicy.reason = account.codexIncludedUsage.reason;
     }
     if (provider.kind === "antigravity" && !account.accessPolicy) {
       const current = this.store.require("account", account.id);
@@ -6988,7 +7109,9 @@ var Catalog = class {
   }
   withObservedCapabilities(route) {
     const { effectiveCapabilities: _, ...declared } = route;
-    const effective = new ConnectionHealth(this).effectiveCapabilities(declared);
+    const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
+    const provider = this.store.get("provider", route.providerId);
+    const effective = this.config.includedUsageOnly && provider?.kind === "codex" ? observed.filter((capability) => capability === "chat") : observed;
     return effective.length === declared.capabilities.length && effective.every((cap) => declared.capabilities.includes(cap)) ? declared : { ...declared, effectiveCapabilities: effective };
   }
   models(user) {
@@ -6998,7 +7121,7 @@ var Catalog = class {
   resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
-    const billingDenial = this.subscriptionDispatchDenial(provider, account);
+    const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
     if (billingDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", billingDenial);
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
@@ -7028,6 +7151,7 @@ var Catalog = class {
     if (p.kind === "codex") {
       const dir = privateRuntimeDirectory(path14.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
+      if (connection.includedUsageOnly) connection.codexNoReloadIdentity = this.config.codexNoReloadProfiles?.[a.id];
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
       return bindAntigravityProfile(connection, path14.join(this.store.directory, "accounts", a.id, "antigravity"));
@@ -7244,6 +7368,11 @@ var Catalog = class {
     const result2 = discovered;
     if (peers.length) result2.models = result2.models.filter((m) => !siblingIds.has(m.id));
     this.quota(account, result2.quota, sampleOrder);
+    if (provider.kind === "codex" && this.config.includedUsageOnly && result2.includedUsageCheck) {
+      const current2 = this.store.require("account", accountId);
+      current2.codexIncludedUsage = { ...result2.includedUsageCheck, observedAt: now() };
+      this.store.put("account", current2);
+    }
     if (provider.kind === "codex" && (result2.accountChecked === false || result2.authenticated && result2.catalogComplete === false)) {
       const current2 = this.store.require("account", accountId);
       current2.catalogProblem = "incomplete";

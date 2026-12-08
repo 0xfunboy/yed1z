@@ -428,6 +428,13 @@ var PERSONAL = { interactive: true, orchestrate: false, delegate: false, rotate:
 var DISABLED = { interactive: false, orchestrate: false, delegate: false, rotate: false };
 function effectiveAccessPolicy(provider, account, includedUsageOnly) {
   const stored = account.accessPolicy;
+  if (provider.kind === "codex" && includedUsageOnly) return {
+    version: 1,
+    authKind: "consumer",
+    source: "configuration",
+    permissions: { interactive: stored?.permissions.interactive !== false, orchestrate: false, delegate: false, rotate: stored?.permissions.rotate !== false },
+    reason: "Chat personale con login ChatGPT. Il runtime controlla quota e crediti prima di inviare la richiesta."
+  };
   if (provider.kind === "claude-cli") return {
     version: 1,
     authKind: "api",
@@ -453,7 +460,7 @@ function effectiveAccessPolicy(provider, account, includedUsageOnly) {
     permissions: {
       interactive: stored?.permissions.interactive !== false,
       orchestrate: stored?.permissions.orchestrate !== false,
-      delegate: !(includedUsageOnly && provider.kind === "codex") && stored?.permissions.delegate !== false,
+      delegate: stored?.permissions.delegate !== false,
       rotate: stored?.permissions.rotate !== false
     },
     reason: provider.kind === "codex" ? "Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato." : "Endpoint di inferenza configurato dal titolare; deleghe, budget e quote del coordinator restano applicati."
@@ -896,16 +903,16 @@ var WorkspaceQuarantinedError = class extends Error {
   }
 };
 async function canonicalLocal(candidate) {
-  const missing = [];
+  const missing2 = [];
   let current = candidate;
   for (; ; ) {
     try {
-      return path.join(await realpath(current), ...missing.reverse());
+      return path.join(await realpath(current), ...missing2.reverse());
     } catch (error) {
       if (!["ENOENT", "ENOTDIR"].includes(String(error.code))) throw error;
       const parent = path.dirname(current);
       if (parent === current) throw error;
-      missing.push(path.basename(current));
+      missing2.push(path.basename(current));
       current = parent;
     }
   }
@@ -2455,7 +2462,8 @@ async function embeddingResponse(request, texts, signal) {
 }
 
 // src/adapters/native.ts
-import { lstat as lstat3, realpath as realpath5 } from "node:fs/promises";
+import { lstat as lstat3, mkdtemp as mkdtemp4, realpath as realpath5, rm as rm4 } from "node:fs/promises";
+import { tmpdir as tmpdir4 } from "node:os";
 import path6 from "node:path";
 
 // src/adapters/antigravity-text.ts
@@ -3009,20 +3017,53 @@ var JsonRpcProcess = class _JsonRpcProcess {
 };
 
 // src/adapters/vendor/backends/codex-profile.ts
-function codexArgs(profile2, login = false, workspaceBound = false) {
+var chatgptUrl = "https://chatgpt.com/backend-api/";
+var openaiUrl = "https://api.openai.com/v1";
+var textFeatures = [
+  "apps",
+  "plugins",
+  "hooks",
+  "shell_tool",
+  "shell_snapshot",
+  "unified_exec",
+  "multi_agent",
+  "multi_agent_v2",
+  "memories",
+  "goals",
+  "skill_search",
+  "skill_mcp_dependency_install"
+];
+function codexArgs(profile2, login = false, workspaceBound = false, includedUsage = false) {
   const args2 = [...profile2.args ?? ["app-server", "--listen", "stdio://"]];
   if (profile2.env?.CODEX_HOME) args2.push("-c", 'cli_auth_credentials_store="file"');
-  if (login) args2.push("-c", 'forced_login_method="chatgpt"');
+  if (login || includedUsage) args2.push("-c", 'forced_login_method="chatgpt"');
+  if (includedUsage) args2.push(
+    "-c",
+    'model_provider="openai"',
+    "-c",
+    `chatgpt_base_url="${chatgptUrl}"`,
+    "-c",
+    `openai_base_url="${openaiUrl}"`,
+    "-c",
+    'web_search="disabled"',
+    ...textFeatures.flatMap((feature) => ["-c", `features.${feature}=false`])
+  );
   if (workspaceBound) args2.push("-c", "features.apps=false", "-c", "features.plugins=false");
   return args2;
 }
-async function confirmCodexProfile(rpc, initialized, directory, signal, login = false, workspace) {
+async function confirmCodexProfile(rpc, initialized, directory, signal, login = false, workspace, includedUsage = false) {
   if (!directory || record2(initialized).codexHome !== directory) {
     throw new Error("Codex did not confirm the isolated account directory. Check the official CLI configuration.");
   }
   const effective = record2(record2(await rpc.request("config/read", { includeLayers: false, cwd: workspace }, { signal })).config);
-  if (effective.cli_auth_credentials_store !== "file" || login && effective.forced_login_method !== "chatgpt") {
+  if (effective.cli_auth_credentials_store !== "file" || (login || includedUsage) && effective.forced_login_method !== "chatgpt") {
     throw new Error("Codex did not confirm the isolated file credential store for this account.");
+  }
+  if (includedUsage) {
+    const features = record2(effective.features);
+    if (effective.model_provider !== "openai" || effective.chatgpt_base_url !== chatgptUrl || effective.openai_base_url !== openaiUrl || effective.web_search !== "disabled" || Object.hasOwn(record2(effective.model_providers), "openai") || textFeatures.some((feature) => features[feature] !== false) || Object.values(record2(effective.mcp_servers)).some((server) => record2(server).enabled !== false)) {
+      throw Object.assign(new Error("Codex non ha confermato il profilo ChatGPT testuale isolato sul coordinator."), { code: "NATIVE_WORKSPACE_SETUP" });
+    }
   }
   if (workspace) {
     const features = record2(effective.features);
@@ -3031,6 +3072,43 @@ async function confirmCodexProfile(rpc, initialized, directory, signal, login = 
       throw Object.assign(new Error("Codex did not confirm restricted workspace tools. Disable configured external MCP servers in the managed workspace profile."), { code: "NATIVE_WORKSPACE_SETUP" });
     }
   }
+}
+
+// src/adapters/vendor/backends/codex-entitlement.ts
+import { createHash as createHash2 } from "node:crypto";
+var personalPlans = /* @__PURE__ */ new Set(["free", "go", "plus", "pro", "prolite"]);
+var missing = "Codex non ha comunicato quota inclusa e saldo crediti verificabili. Riprova dopo l\u2019aggiornamento dell\u2019account.";
+var creditsAvailable = "Codex segnala crediti extra disponibili. L\u2019uso incluso richiede saldo extra a zero e ricarica automatica disattivata.";
+function codexAccountIdentity(accountRead) {
+  const account = record2(record2(accountRead).account);
+  const email = typeof account.email === "string" ? account.email.trim().toLowerCase() : "";
+  if (account.type === "chatgpt" && email && email.length <= 320)
+    return createHash2("sha256").update(email).digest("hex");
+}
+function codexIncludedUsage(accountRead, limits) {
+  const account = record2(record2(accountRead).account);
+  if (account.type !== "chatgpt" || !personalPlans.has(String(account.planType)))
+    return { eligible: false, reason: "Accedi a Codex con un piano ChatGPT personale nel profilo ufficiale di YED1Z." };
+  const response = record2(limits);
+  const byLimit = record2(response.rateLimitsByLimitId);
+  const baseline = record2(response.rateLimits ?? byLimit.codex);
+  const credits = record2(baseline.credits ?? record2(byLimit.codex).credits);
+  for (const observation of [credits, ...Object.values(byLimit).map((value2) => record2(record2(value2).credits))]) {
+    if (observation.hasCredits === true || observation.unlimited === true || typeof observation.balance === "string" && Number(observation.balance) > 0) {
+      return { eligible: false, reason: creditsAvailable };
+    }
+  }
+  if (credits.hasCredits !== false || credits.unlimited !== false || credits.balance != null && (typeof credits.balance !== "string" || !/^0+(?:\.0+)?$/u.test(credits.balance)))
+    return { eligible: false, reason: missing };
+  if (baseline.planType != null && !personalPlans.has(String(baseline.planType)))
+    return { eligible: false, reason: missing };
+  const windows = [baseline.primary, baseline.secondary].filter((window) => window != null).map((window) => record2(window).usedPercent);
+  if (baseline.spendControlReached === true || typeof baseline.rateLimitReachedType === "string" || windows.some((value2) => typeof value2 === "number" && value2 >= 100)) {
+    return { eligible: false, reason: "La quota inclusa di Codex \xE8 esaurita. Attendi il ripristino indicato nell\u2019account." };
+  }
+  if (!windows.length || windows.some((value2) => typeof value2 !== "number" || !Number.isFinite(value2) || value2 < 0))
+    return { eligible: false, reason: missing };
+  return { eligible: true };
 }
 
 // package.json
@@ -3107,20 +3185,22 @@ function quotaSnapshot(value2) {
     observed_at
   };
 }
-async function inspectCodex(profile2, cwd, signal, timeoutMs) {
+async function inspectCodex(profile2, cwd, signal, timeoutMs, includedUsage = false) {
   const warnings = [];
   const models = [];
   let catalogComplete = false;
   let accountChecked = false;
   let account = { label: profile2.name, state: "unknown" };
   let quota = quotaSnapshot({});
+  let accountRead, limits;
+  let profileConfirmed = false;
   const login_help = "On the server, run the official codex login command in the same isolated account directory configured for this profile. No credentials are returned by inspection.";
   const rpc = new JsonRpcProcess({
     label: "Codex inspection",
     command: profile2.command || "codex",
-    args: codexArgs(profile2),
+    args: codexArgs(profile2, false, false, includedUsage),
     cwd,
-    env: profile2.env,
+    env: includedUsage ? { CODEX_HOME: profile2.env?.CODEX_HOME ?? "" } : profile2.env,
     requestTimeoutMs: timeoutMs,
     omitJsonRpcVersion: true,
     onNotification: () => {
@@ -3135,7 +3215,8 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
       capabilities: { experimentalApi: false, requestAttestation: false }
     }, { signal });
     rpc.notify("initialized");
-    await confirmCodexProfile(rpc, initialized, profile2.env?.CODEX_HOME, signal);
+    await confirmCodexProfile(rpc, initialized, profile2.env?.CODEX_HOME, signal, false, includedUsage ? cwd : void 0, includedUsage);
+    profileConfirmed = true;
     const reads = await Promise.allSettled([
       (async () => {
         let cursor;
@@ -3168,14 +3249,16 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
       })(),
       (async () => {
         const result2 = record2(await rpc.request("account/read", { refreshToken: false }, { signal }));
+        accountRead = result2;
         const identity = record2(result2.account);
-        const authenticated = identity.type === "chatgpt" || identity.type === "apiKey" || identity.type === "amazonBedrock";
+        const authenticated = identity.type === "chatgpt" || !includedUsage && (identity.type === "apiKey" || identity.type === "amazonBedrock");
         account = { label: profile2.name, state: authenticated ? "authenticated" : result2.requiresOpenaiAuth === true ? "unauthenticated" : "unknown" };
         accountChecked = authenticated || result2.requiresOpenaiAuth === true && !result2.account;
       })(),
       (async () => {
         try {
-          quota = quotaSnapshot(await rpc.request("account/rateLimits/read", {}, { signal }));
+          limits = await rpc.request("account/rateLimits/read", {}, { signal });
+          quota = quotaSnapshot(limits);
         } catch (error) {
           quota = quotaSnapshot({});
           throw error;
@@ -3196,12 +3279,14 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs) {
     rpc.dispose();
   }
   signal.throwIfAborted();
+  const includedUsageCheck = !includedUsage ? void 0 : profileConfirmed ? codexIncludedUsage(accountRead, limits) : { eligible: false, reason: "Codex non ha confermato il profilo ChatGPT testuale isolato sul coordinator." };
   return {
     models,
     catalogComplete,
     accountChecked,
     quota,
     account,
+    includedUsageCheck,
     ...warnings.length ? { warnings } : {},
     ...account.state !== "authenticated" ? { login_help } : {},
     capabilities: { modes: ["chat", "agent", "plan"], inspect: true, login: Boolean(profile2.env?.CODEX_HOME), live_streaming: true, approval_boundary: "official-runtime" }
@@ -3228,6 +3313,9 @@ var CodexBackend = class {
   }
   async run(request) {
     if (request.signal.aborted) throw cancelled();
+    const includedUsage = request.includedUsageOnly === true;
+    if (includedUsage && (!request.readOnly || request.resumeId || request.workspaceTools))
+      throw Object.assign(new Error("Il piano Codex \xE8 disponibile per chat testuale senza strumenti del progetto."), { code: "INCLUDED_USAGE_ONLY" });
     const controller = new AbortController();
     const signal = AbortSignal.any([request.signal, controller.signal]);
     const scopedRequest = { ...request, signal };
@@ -3329,6 +3417,10 @@ var CodexBackend = class {
         if (type === "agentMessage" && method === "item/completed" && id2 && !messages.has(id2)) append2(id2, string2(item.text));
         const supportedTools = ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "webSearch", "imageView", "collabAgentToolCall"];
         if (supportedTools.includes(type)) {
+          if (includedUsage) {
+            completion.reject(new Error("Codex ha richiesto uno strumento fuori dalla chat testuale."));
+            return;
+          }
           if (method === "item/started" && toolItems.size < 256) toolItems.set(id2, item);
           const command = item.command ?? toolItems.get(id2)?.command;
           const terminal3 = type === "commandExecution" && typeof command === "string" && method === "item/completed" ? terminalReceipt(command, string2(item.cwd ?? toolItems.get(id2)?.cwd) || void 0, typeof item.aggregatedOutput === "string" ? item.aggregatedOutput : void 0, false, typeof item.exitCode === "number" ? item.exitCode : void 0) : void 0;
@@ -3370,9 +3462,9 @@ var CodexBackend = class {
     const rpc = new JsonRpcProcess({
       label: "Codex",
       command: request.profile.command || "codex",
-      args: codexArgs(request.profile, false, Boolean(workspaceTools)),
+      args: codexArgs(request.profile, false, Boolean(workspaceTools), includedUsage),
       cwd: request.cwd,
-      env: request.profile.env,
+      env: includedUsage ? { CODEX_HOME: request.profile.env?.CODEX_HOME ?? "" } : request.profile.env,
       requestTimeoutMs: this.options.requestTimeoutMs,
       omitJsonRpcVersion: true,
       onNotification: notification,
@@ -3427,14 +3519,35 @@ var CodexBackend = class {
         capabilities: { experimentalApi: Boolean(workspaceTools), requestAttestation: false }
       }, { signal });
       rpc.notify("initialized");
-      await confirmCodexProfile(rpc, initialized, request.profile.env?.CODEX_HOME, signal, false, workspaceTools ? request.cwd : void 0);
+      await confirmCodexProfile(
+        rpc,
+        initialized,
+        request.profile.env?.CODEX_HOME,
+        signal,
+        false,
+        workspaceTools || includedUsage ? request.cwd : void 0,
+        includedUsage
+      );
+      if (includedUsage) {
+        const [account, limits] = await Promise.all([
+          rpc.request("account/read", { refreshToken: false }, { signal }),
+          rpc.request("account/rateLimits/read", {}, { signal })
+        ]);
+        const access4 = codexIncludedUsage(account, limits);
+        if (!access4.eligible) throw Object.assign(new Error(access4.reason), { code: "INCLUDED_USAGE_ONLY" });
+        if (!request.codexNoReloadIdentity || codexAccountIdentity(account) !== request.codexNoReloadIdentity)
+          throw Object.assign(new Error("Per questo profilo Codex serve la conferma del titolare che la ricarica automatica \xE8 disattivata."), { code: "INCLUDED_USAGE_ONLY" });
+        knownQuotaObserved = true;
+        request.onEvent({ type: "quota", quota: { ...quotaSnapshot(limits), source: "codex_app_server", partial: false } });
+      }
       const model = request.profile.model.trim();
       const modelOverride = model && model !== "default" && model !== "current" ? { model } : {};
       const policy = {
         cwd: request.cwd,
-        approvalPolicy: "on-request",
+        approvalPolicy: includedUsage ? "never" : "on-request",
         approvalsReviewer: "user",
         sandbox: request.readOnly ? "read-only" : "workspace-write",
+        ...includedUsage ? { modelProvider: "openai", ephemeral: true, allowProviderModelFallback: false } : {},
         ...modelOverride
       };
       const thread = record2(await rpc.request(request.resumeId ? "thread/resume" : "thread/start", {
@@ -3451,6 +3564,10 @@ var CodexBackend = class {
       if (thread.approvalsReviewer && thread.approvalsReviewer !== "user") {
         throw new Error("Codex did not route approvals to the user. Check the official CLI approval settings.");
       }
+      if (includedUsage) {
+        if (thread.modelProvider !== "openai" || thread.approvalPolicy !== "never" || record2(thread.thread).ephemeral !== true || thread.cwd !== request.cwd || record2(thread.sandbox).networkAccess !== false || modelOverride.model && thread.model !== modelOverride.model)
+          throw Object.assign(new Error("Codex non ha confermato il runtime testuale ufficiale."), { code: "NATIVE_WORKSPACE_SETUP" });
+      }
       const sandboxPolicy = request.readOnly ? { type: "readOnly", networkAccess: false } : {
         type: "workspaceWrite",
         writableRoots: [request.cwd],
@@ -3463,7 +3580,7 @@ var CodexBackend = class {
         threadId,
         cwd: request.cwd,
         input: [{ type: "text", text: request.prompt, text_elements: [] }],
-        approvalPolicy: "on-request",
+        approvalPolicy: policy.approvalPolicy,
         approvalsReviewer: "user",
         sandboxPolicy,
         ...modelOverride,
@@ -3880,10 +3997,10 @@ async function inspectAntigravity(options) {
 import { spawn as spawn2 } from "node:child_process";
 
 // src/util.ts
-import { createHash as createHash2, randomUUID as randomUUID4 } from "node:crypto";
+import { createHash as createHash3, randomUUID as randomUUID4 } from "node:crypto";
 var now = () => (/* @__PURE__ */ new Date()).toISOString();
 var id = (prefix = "id") => `${prefix}_${randomUUID4().replaceAll("-", "")}`;
-var hash = (text2) => createHash2("sha256").update(text2).digest("hex");
+var hash = (text2) => createHash3("sha256").update(text2).digest("hex");
 var AppError = class extends Error {
   status;
   code;
@@ -4052,6 +4169,14 @@ async function accountKey(connection) {
   if (!info.isDirectory() || info.isSymbolicLink() || real !== path6.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   return `${connection.kind}:${real}`;
 }
+async function withCodexTextDirectory(run) {
+  const directory = await mkdtemp4(path6.join(await realpath5(tmpdir4()), "yed1z-codex-text-"));
+  try {
+    return await run(directory);
+  } finally {
+    await rm4(directory, { recursive: true, force: true });
+  }
+}
 async function nativeAccountBusy(connection) {
   return queues.has(await accountKey(connection));
 }
@@ -4081,6 +4206,29 @@ async function runNativeAgent(request) {
   const key2 = await accountKey(request.connection);
   return exclusive(key2, request.signal, async () => {
     if (request.isolatedText) {
+      if (request.connection.kind === "codex" && request.connection.includedUsageOnly) {
+        return withCodexTextDirectory(async (cwd) => {
+          const backend = new CodexBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
+          let quota2 = unknownQuota();
+          const result3 = await backend.run({
+            profile: profile(request.connection, request.model),
+            cwd,
+            prompt: request.prompt,
+            readOnly: request.readOnly,
+            includedUsageOnly: true,
+            codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
+            workspaceTools: request.workspaceTools,
+            resumeId: request.resumeId,
+            signal: request.signal,
+            approve: async () => false,
+            onEvent: (event) => {
+              if (event.type === "quota") quota2 = normalizeNativeQuota(event.quota);
+              request.onEvent(event);
+            }
+          });
+          return { ...result3, quota: quota2 };
+        });
+      }
       if (request.connection.kind !== "antigravity" || !request.readOnly || request.workspaceTools || request.resumeId) throw new Error("Invalid isolated text request.");
       return withAntigravityText(request.connection, request.signal, async (launch) => {
         const backend = new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
@@ -4122,13 +4270,20 @@ async function inspectNative(options) {
   const key2 = await accountKey(options.connection);
   if (options.connection.kind === "antigravity") return exclusive(key2, options.signal, () => inspectAntigravity(options));
   return exclusive(key2, options.signal, async () => {
-    const result2 = await inspectCodex(profile(options.connection, { id: "" }), options.cwd, options.signal, options.timeoutMs ?? 3e4);
+    const inspect2 = (cwd) => inspectCodex(
+      profile(options.connection, { id: "" }),
+      cwd,
+      options.signal,
+      options.timeoutMs ?? 3e4,
+      options.connection.includedUsageOnly
+    );
+    const result2 = await (options.connection.includedUsageOnly ? withCodexTextDirectory(inspect2) : inspect2(options.cwd));
     const models = (Array.isArray(result2.models) ? result2.models : []).map((value2) => {
       const row = record(value2);
       const contextWindow = count2(row.context_window);
       return { id: cleanLabel(row.id), label: cleanLabel(row.name, cleanLabel(row.id)), ...contextWindow ? { contextWindow } : {}, capabilities: ["chat", "tools"], capabilitySource: "provider" };
     }).filter((row) => row.id);
-    return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities), catalogComplete: result2.catalogComplete === true, accountChecked: result2.accountChecked === true };
+    return { models, quota: normalizeNativeQuota(result2.quota), warnings: Array.isArray(result2.warnings) ? result2.warnings.filter((v) => typeof v === "string") : [], authenticated: record(result2.account).state === "authenticated", capabilities: record(result2.capabilities), catalogComplete: result2.catalogComplete === true, accountChecked: result2.accountChecked === true, includedUsageCheck: result2.includedUsageCheck };
   });
 }
 async function loginNative(options) {
@@ -4410,6 +4565,10 @@ var ConnectionHealth = class {
     if (!["codex", "antigravity"].includes(provider.kind)) checks.readOnly = { state: "declared", detail: "Strumenti applicati dal coordinator secondo il ruolo", source: "configuration" };
     const evidence = this.observed(route);
     Object.assign(checks, evidence);
+    if (provider.kind === "codex" && this.catalog.config.includedUsageOnly) {
+      checks.tools = { state: "unavailable", detail: "Chat testuale senza strumenti di progetto.", source: "configuration" };
+      checks.readOnly = { state: "unavailable", detail: "La chat isolata non accede al workspace di progetto.", source: "configuration" };
+    }
     if (provider.kind === "claude-cli") {
       checks.catalog = { state: "declared", detail: "Alias ufficiale Claude Code, verificabile con una conversazione", source: "configuration" };
       checks.tools = { state: "unavailable", detail: "Chat testuale senza strumenti", source: "configuration" };
@@ -4523,13 +4682,13 @@ function decodeOutput(content2, encoding) {
 
 // src/execution/workspace.ts
 import { constants as constants3 } from "node:fs";
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 import { lstat as lstat4, mkdir as mkdir2, open as open2, readdir as readdir2, readlink, realpath as realpath6 } from "node:fs/promises";
 var MAX_FILE_BYTES = 5e5;
 var WORKTREE_DIRECTORY = "yed1z-worktrees";
 var WORKBENCH_TRASH = ".yed1z-trash";
 var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKBENCH_TRASH, WORKTREE_DIRECTORY]);
-var sha256 = (value2) => createHash3("sha256").update(value2).digest("hex");
+var sha256 = (value2) => createHash4("sha256").update(value2).digest("hex");
 function protectedPath(relative2) {
   return relative2.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
@@ -4560,7 +4719,7 @@ var Workspace = class {
     this.root = root;
     this.signal = signal;
   }
-  async resolve(relative2, missing = false) {
+  async resolve(relative2, missing2 = false) {
     this.signal.throwIfAborted();
     relativePath(relative2);
     const root = await realpath6(this.root), target = path8.resolve(root, relative2);
@@ -4571,7 +4730,7 @@ var Workspace = class {
       try {
         if ((await lstat4(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
       } catch (error) {
-        if (missing && error.code === "ENOENT") break;
+        if (missing2 && error.code === "ENOENT") break;
         throw error;
       }
     }
@@ -4669,7 +4828,7 @@ var Workspace = class {
   }
 };
 async function workspaceDigest(workspace, files) {
-  const manifest = createHash3("sha256");
+  const manifest = createHash4("sha256");
   let entries = 0;
   let bytes = 0;
   async function visit(directory, depth) {
@@ -4700,7 +4859,7 @@ async function workspaceDigest(workspace, files) {
       try {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
-        const content2 = createHash3("sha256");
+        const content2 = createHash4("sha256");
         if (info.size > 0) {
           const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
           for await (const chunk of stream) content2.update(chunk);
@@ -4845,8 +5004,8 @@ function writePatch(path31, before, after) {
 }
 
 // src/execution/remote-git.ts
-import { mkdtemp as mkdtemp4, rm as rm4 } from "node:fs/promises";
-import { tmpdir as tmpdir4 } from "node:os";
+import { mkdtemp as mkdtemp5, rm as rm5 } from "node:fs/promises";
+import { tmpdir as tmpdir5 } from "node:os";
 import path10 from "node:path";
 
 // src/execution/git-workspace.ts
@@ -4856,7 +5015,7 @@ import path9 from "node:path";
 
 // src/execution/process.ts
 import { spawn as spawn3 } from "node:child_process";
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash5 } from "node:crypto";
 var MAX_OUTPUT = 96e3;
 var GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]);const p=cp.spawn(a[0],a.slice(1),{stdio:"inherit",shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
 function cleanEnvironment() {
@@ -4889,7 +5048,7 @@ async function runProcess(argv, options) {
       stdio: ["pipe", "pipe", "pipe", options.onProcess ? "pipe" : "ignore"]
     });
     let output2 = "", size = 0, timedOut = false, cancelled2 = false, stopping = false;
-    const digest2 = createHash4("sha256");
+    const digest2 = createHash5("sha256");
     const append2 = (chunk) => {
       size += chunk.length;
       digest2.update(chunk);
@@ -5186,7 +5345,7 @@ async function executeRemoteGit(request) {
   if (op.kind === "git-inspect") return result2({ checkout: await inspect(root, op.origins, request.signal), resource });
   const repository = endpoint4(op.repository, op.origins), branch = validBranch(op.branch);
   assert(op.auth === void 0 || typeof op.auth === "string" && op.auth.length <= 6e3 && /^Authorization: Basic [A-Za-z0-9+/]+={0,2}$/u.test(op.auth), 400, "GIT_AUTH", "Credenziale Git non valida.");
-  const temp = await mkdtemp4(path10.join(tmpdir4(), "yed1z-git-account-"));
+  const temp = await mkdtemp5(path10.join(tmpdir5(), "yed1z-git-account-"));
   const local = { signal: request.signal };
   const remote = { ...local, network: true, auth: op.auth };
   const observe = async () => {
@@ -5257,7 +5416,7 @@ async function executeRemoteGit(request) {
     }
     return result2({ head: op.expected, resource });
   } finally {
-    await rm4(temp, { recursive: true, force: true });
+    await rm5(temp, { recursive: true, force: true });
   }
 }
 
@@ -5488,9 +5647,9 @@ import { lstat as lstat8, mkdir as mkdir5, realpath as realpath9 } from "node:fs
 import path14 from "node:path";
 
 // src/execution/artifacts.ts
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 import { constants as constants4 } from "node:fs";
-import { chmod, lstat as lstat7, mkdir as mkdir4, mkdtemp as mkdtemp5, open as open3, readdir as readdir4, rm as rm5, writeFile as writeFile2 } from "node:fs/promises";
+import { chmod, lstat as lstat7, mkdir as mkdir4, mkdtemp as mkdtemp6, open as open3, readdir as readdir4, rm as rm6, writeFile as writeFile2 } from "node:fs/promises";
 import path13 from "node:path";
 import os3 from "node:os";
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -5525,7 +5684,7 @@ async function collect(root, signal, destination) {
       try {
         const opened = await source2.stat();
         if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error("Artifact changed while opening a file.");
-        const digest3 = createHash5("sha256");
+        const digest3 = createHash6("sha256");
         let readBytes = 0;
         if (before.size) {
           for await (const raw of source2.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
@@ -5558,14 +5717,14 @@ async function collect(root, signal, destination) {
     }
   }
   await visit(root, 0);
-  const digest2 = createHash5("sha256").update(JSON.stringify({ schema: 1, entries })).digest("hex");
+  const digest2 = createHash6("sha256").update(JSON.stringify({ schema: 1, entries })).digest("hex");
   return { schema: 1, digest: digest2, entries, bytes };
 }
 async function artifactManifest(root, signal) {
   return collect(root, signal);
 }
 async function stageArtifact(root, signal) {
-  const parent = await mkdtemp5(path13.join(os3.tmpdir(), "yed1z-artifact-"));
+  const parent = await mkdtemp6(path13.join(os3.tmpdir(), "yed1z-artifact-"));
   await chmod(parent, 448);
   const stagedRoot = path13.join(parent, "content"), manifestPath = path13.join(parent, "manifest.json");
   await mkdir4(stagedRoot, { mode: 448 });
@@ -5576,7 +5735,7 @@ async function stageArtifact(root, signal) {
     }
     await thaw(parent).catch(() => {
     });
-    await rm5(parent, { recursive: true, force: true });
+    await rm6(parent, { recursive: true, force: true });
   };
   try {
     const manifest = await collect(root, signal, stagedRoot);
@@ -7373,6 +7532,16 @@ function loadConfig(file) {
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
   assert(cfg.cliAndLocalOnly === void 0 || typeof cfg.cliAndLocalOnly === "boolean", 400, "CONFIG", "cliAndLocalOnly deve essere booleano.");
   assert(cfg.includedUsageOnly === void 0 || typeof cfg.includedUsageOnly === "boolean", 400, "CONFIG", "includedUsageOnly deve essere booleano.");
+  if (cfg.codexNoReloadProfiles !== void 0) {
+    const bindings = Object.entries(object3(cfg.codexNoReloadProfiles));
+    assert(
+      bindings.length <= 128 && bindings.every(([account, identity]) => /^acc_[a-zA-Z0-9_-]{1,196}$/u.test(account) && typeof identity === "string" && /^[a-f0-9]{64}$/u.test(identity)),
+      400,
+      "CONFIG",
+      "La conferma ricarica Codex richiede un ID account e il digest SHA-256 dell\u2019identit\xE0."
+    );
+    cfg.codexNoReloadProfiles = Object.fromEntries(bindings);
+  }
   assert(cfg.inferenceTeamUserIds === void 0 || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 && cfg.inferenceTeamUserIds.every((value2) => typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,200}$/.test(value2)) && new Set(cfg.inferenceTeamUserIds).size === cfg.inferenceTeamUserIds.length, 400, "CONFIG", "Gli ID degli utenti del team di inferenza devono essere distinti e validi.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
@@ -7676,6 +7845,9 @@ var RouteRouter = class {
     if (user.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 prenotare o avviare inferenza.");
     return user;
   }
+  nativeTargetAllowed(provider, options) {
+    return options.nativeAllowed !== false || provider.kind === "codex" && this.catalog.config.includedUsageOnly === true && options.isolatedChat === true && options.purpose === "chat" && options.accessUse === "interactive";
+  }
   candidate(user, route, options = {}, queueLocalWork = false) {
     const provider = this.catalog.store.require("provider", route.providerId);
     const stored = this.catalog.store.require("account", route.accountId);
@@ -7697,14 +7869,16 @@ var RouteRouter = class {
       return candidate;
     };
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
-    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account);
+    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexNoReloadDenial(provider, account);
     if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
       return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
     if (options.ownCodexOnly && provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready"))
       return deny("PROVIDER_ACCESS_POLICY", "La scelta automatica usa i profili Codex personali attivi del richiedente.");
+    if (options.ownCodexOnly && this.catalog.config.includedUsageOnly && provider.kind === "codex" && !account.codexIncludedUsage?.eligible)
+      return deny("INCLUDED_USAGE_ONLY", "La scelta automatica usa la quota inclusa attestata dal runtime Codex.");
     if (account.accessIssue) return deny(isAccessQuarantined(account) ? "PROVIDER_SUSPENDED" : "PROVIDER_AUTH_REQUIRED", account.accessIssue.message);
-    const accessDenied = accessPolicyDenial(provider, account, user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === "same-model");
+    const accessDenied = accessPolicyDenial(provider, this.catalog.accountAccess(account), user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === "same-model");
     if (accessDenied) return deny("PROVIDER_ACCESS_POLICY", accessDenied);
     if (!route.enabled || !provider.enabled) return deny("DISABLED", "Connessione disabilitata.", "disabled");
     if (this.catalog.isSaturated(route.id)) return deny("MODEL_CAPACITY", capacityMessage, "cooldown");
@@ -7719,7 +7893,7 @@ var RouteRouter = class {
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
       return deny("READ_ONLY_UNSUPPORTED", "Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.");
-    if (native && options.nativeAllowed === false) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
+    if (native && !this.nativeTargetAllowed(provider, options)) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
     const isolatedText = this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === "chat" || options.purpose === "primary");
     if (provider.kind === "antigravity" && options.purpose && options.purpose !== "coder" && !isolatedText) return deny("READ_ONLY_UNSUPPORTED", "Antigravity \xE8 disponibile per task di sviluppo autorizzati; la sola lettura non \xE8 garantita dal runtime.");
     if (options.minimumQualityTier !== void 0 && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
@@ -7886,9 +8060,11 @@ var RouteRouter = class {
       const originalProvider = this.catalog.store.require("provider", original.providerId);
       if (["codex", "antigravity"].includes(originalProvider.kind) && !["admin", "operator"].includes(user.role))
         throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
-      if (["codex", "antigravity"].includes(originalProvider.kind) && options.nativeAllowed === false)
+      if (["codex", "antigravity"].includes(originalProvider.kind) && !this.nativeTargetAllowed(originalProvider, options))
         throw new AppError(409, "NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
-      const denied2 = accessPolicyDenial(originalProvider, originalAccount, user.id, options.accessUse, options.accessAccountRotation);
+      const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexNoReloadDenial(originalProvider, originalAccount);
+      if (subscriptionDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", subscriptionDenial);
+      const denied2 = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount), user.id, options.accessUse, options.accessAccountRotation);
       if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
       const allowedIds = family ? accountsForModel(this.catalog, original, visible2.values(), request.familyScope).map((route) => route.id) : ids;
       let candidates2 = allowedIds.flatMap((id2) => {
@@ -8119,9 +8295,14 @@ var Catalog = class {
   }
   subscriptionDispatchDenial(provider, account) {
     if (!this.config.includedUsageOnly) return;
-    if (provider.kind === "codex") return "Inferenza Codex in pausa: la CLI non conferma il blocco degli extra a consumo.";
+    if (provider.kind === "codex" && (account.nativeProfile !== "isolated" || account.hasSecret))
+      return "Codex richiede un profilo personale isolato con accesso ChatGPT.";
     if (provider.kind === "antigravity" && account.nativeProfile !== "isolated")
       return "Questo profilo Antigravity richiede un account isolato con extra disabilitati.";
+  }
+  codexNoReloadDenial(provider, account) {
+    if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id])
+      return "Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all\u2019amministratore YED1Z.";
   }
   retiredRoute(id2) {
     if (!id2 || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
@@ -8167,10 +8348,12 @@ var Catalog = class {
   accountAccess(account) {
     const provider = this.store.require("provider", account.providerId);
     const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
-    const denial = this.subscriptionDispatchDenial(provider, account);
+    const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
     if (denial) {
       accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
       accessPolicy.reason = denial;
+    } else if (this.config.includedUsageOnly && provider.kind === "codex" && !account.codexIncludedUsage?.eligible && account.codexIncludedUsage?.reason) {
+      accessPolicy.reason = account.codexIncludedUsage.reason;
     }
     if (provider.kind === "antigravity" && !account.accessPolicy) {
       const current = this.store.require("account", account.id);
@@ -8232,7 +8415,9 @@ var Catalog = class {
   }
   withObservedCapabilities(route) {
     const { effectiveCapabilities: _, ...declared } = route;
-    const effective = new ConnectionHealth(this).effectiveCapabilities(declared);
+    const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
+    const provider = this.store.get("provider", route.providerId);
+    const effective = this.config.includedUsageOnly && provider?.kind === "codex" ? observed.filter((capability) => capability === "chat") : observed;
     return effective.length === declared.capabilities.length && effective.every((cap) => declared.capabilities.includes(cap)) ? declared : { ...declared, effectiveCapabilities: effective };
   }
   models(user) {
@@ -8242,7 +8427,7 @@ var Catalog = class {
   resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
-    const billingDenial = this.subscriptionDispatchDenial(provider, account);
+    const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexNoReloadDenial(provider, account);
     if (billingDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", billingDenial);
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
@@ -8272,6 +8457,7 @@ var Catalog = class {
     if (p.kind === "codex") {
       const dir = privateRuntimeDirectory(path18.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
+      if (connection.includedUsageOnly) connection.codexNoReloadIdentity = this.config.codexNoReloadProfiles?.[a.id];
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
       return bindAntigravityProfile(connection, path18.join(this.store.directory, "accounts", a.id, "antigravity"));
@@ -8488,6 +8674,11 @@ var Catalog = class {
     const result2 = discovered;
     if (peers.length) result2.models = result2.models.filter((m) => !siblingIds.has(m.id));
     this.quota(account, result2.quota, sampleOrder);
+    if (provider.kind === "codex" && this.config.includedUsageOnly && result2.includedUsageCheck) {
+      const current2 = this.store.require("account", accountId);
+      current2.codexIncludedUsage = { ...result2.includedUsageCheck, observedAt: now() };
+      this.store.put("account", current2);
+    }
     if (provider.kind === "codex" && (result2.accountChecked === false || result2.authenticated && result2.catalogComplete === false)) {
       const current2 = this.store.require("account", accountId);
       current2.catalogProblem = "incomplete";
@@ -10338,7 +10529,7 @@ function storedVector(raw) {
 }
 
 // src/execution/worktree.ts
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import { lstat as lstat9, mkdir as mkdir6, realpath as realpath10 } from "node:fs/promises";
 import path21 from "node:path";
 var GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
@@ -10517,7 +10708,7 @@ async function inspectReleaseTree(target, info, profile2, signal) {
     assert(obj?.objectType === "blob", 409, "RC_REVIEW_PATH", "File critico assente dal candidato: " + file);
     const bytes = await workspace.readOutput(file);
     assert(bytes.length <= 5e5 && !bytes.includes(0), 409, "RC_REVIEW_PATH", "La revisione del sorgente richiede un file di testo entro 500 KB.");
-    const gitHash = createHash6(obj.objectId.length === 40 ? "sha1" : "sha256").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
+    const gitHash = createHash7(obj.objectId.length === 40 ? "sha1" : "sha256").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
     assert(gitHash === obj.objectId, 409, "RC_REVIEW_CHANGED", "I byte del file critico differiscono dal commit candidato: " + file);
     critical.set(file, sha256(bytes));
   }
@@ -12502,8 +12693,8 @@ function requestedNames(goal) {
 }
 function hasRequestedOutput(goal, files) {
   const named = requestedNames(goal);
-  const missing = named.filter((name) => !files.some((file) => file.path === name || !name.includes("/") && file.path.endsWith("/" + name)));
-  if (missing.length) throw new AppError(409, "DELIVERY_MISSING", "File richiesti assenti dalla consegna: " + missing.join(", ") + ". Generali in una cartella del progetto accessibile al runner; i percorsi protetti e le cache di build sono esclusi.");
+  const missing2 = named.filter((name) => !files.some((file) => file.path === name || !name.includes("/") && file.path.endsWith("/" + name)));
+  if (missing2.length) throw new AppError(409, "DELIVERY_MISSING", "File richiesti assenti dalla consegna: " + missing2.join(", ") + ". Generali in una cartella del progetto accessibile al runner; i percorsi protetti e le cache di build sono esclusi.");
   const counts = { due: 2, two: 2, tre: 3, three: 3, quattro: 4, four: 4 };
   const count5 = /(?<![\p{L}\p{N}_.-])(\d{1,3}|due|two|tre|three|quattro|four)\s+(?:documenti|documents|file|files|reports|relazioni)\b/iu.exec(goal)?.[1].toLowerCase();
   if (count5 && files.length < (counts[count5] ?? Number(count5))) return false;
@@ -12837,6 +13028,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
         minimumQualityTier: run.routing?.minimumQualityTier,
         purpose: run.mode === "chat" ? "chat" : task.role === "coder" || task.role === "researcher" || task.role === "reviewer" ? task.role : "primary",
         nativeAllowed: !editorRoot && !httpAlternatives && localTarget?.kind === "local" && ["admin", "operator"].includes(user.role),
+        isolatedChat: run.mode === "chat" && !httpAlternatives,
         creditTokens: Math.max(1, estimateTokens(task.instruction)),
         minimumContextTokens: estimateTokens(task.instruction) + 1500,
         priority: run.mode === "chat" ? "interactive" : "normal",
@@ -12884,7 +13076,8 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
     let { route, provider, account, connection, secret } = reservation;
     const usesWebTool = (chosen) => !!options?.researchWeb && localToolProtocol(provider) && (chosen.effectiveCapabilities ?? chosen.capabilities).includes("tools");
     if (options?.researchWeb && !usesWebTool(route)) await options.researchWeb();
-    const isolatedText = this.config.isolatedAntigravityText === true && provider.kind === "antigravity" && readOnly && (run.mode === "chat" || task.role === "primary");
+    const isolatedCodex = this.config.includedUsageOnly === true && provider.kind === "codex" && readOnly && run.mode === "chat";
+    const isolatedText = isolatedCodex || this.config.isolatedAntigravityText === true && provider.kind === "antigravity" && readOnly && (run.mode === "chat" || task.role === "primary");
     if (run.mode === "mission" && provider.kind === "antigravity" && !isolatedText) {
       assert(!readOnly, 409, "ACP_READ_ONLY", "Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.");
       assert(run.worktree && run.permissions.write && run.permissions.commands, 409, "ACP_PERMISSIONS", "Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.");
@@ -12910,7 +13103,7 @@ ${role.instructions}`);
       if (isolatedText) instructions.push("Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.");
       if (readOnly) instructions.push("Read-only task; do not propose tool side effects.");
       else instructions.push("Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.");
-      if (editorRoot) instructions.push(`The open VS Code workspace root is ${JSON.stringify(run.spec?.editorWorkspace?.path)}. Use paths relative to it. Inspect the requested file or folder directly, and use create_directory to create a folder. Shell commands and deployment recipes are unavailable for this workspace.`);
+      if (editorRoot && !isolatedText) instructions.push(`The open VS Code workspace root is ${JSON.stringify(run.spec?.editorWorkspace?.path)}. Use paths relative to it. Inspect the requested file or folder directly, and use create_directory to create a folder. Shell commands and deployment recipes are unavailable for this workspace.`);
       if (run.mode === "mission" && provider.kind === "codex") instructions.push("For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.");
       if (run.mode === "mission" && readOnly && !(chosen.effectiveCapabilities ?? chosen.capabilities).includes("tools") && !["codex", "antigravity"].includes(provider.kind)) {
         instructions.push("This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.");
@@ -12968,13 +13161,16 @@ ${task.instruction}`,
     let contextMs = retrievalMs + Date.now() - compileStarted;
     this.emit(run, "context.ready", "Contesto pronto", { includedSources: compiled.report.sources.filter((s) => s.included).length, estimatedTokens: compiled.report.estimatedTokens, contextMs }, task.id);
     if (["codex", "antigravity"].includes(provider.kind)) {
-      assert(!editorRoot, 409, "EDITOR_MODEL", "La root dell\u2019editor usa un modello HTTP e gli strumenti di workspace del gateway.");
+      assert(!editorRoot || isolatedCodex, 409, "EDITOR_MODEL", "La root dell\u2019editor usa un modello HTTP e gli strumenti di workspace del gateway.");
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Le CLI native richiedono un operatore fidato e un profilo dedicato.");
-      const target2 = this.target(project);
-      assert(target2.kind === "local", 409, "NATIVE_TARGET", "La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.");
-      const root = await realpath11(target2.workspaceRoot);
-      const cwd = await realpath11(path22.resolve(root, project.workspace ?? "."));
-      assert(cwd === root || cwd.startsWith(root + path22.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
+      const target2 = isolatedCodex ? void 0 : this.target(project);
+      let cwd = this.store.directory;
+      if (target2) {
+        assert(target2.kind === "local", 409, "NATIVE_TARGET", "La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.");
+        const root = await realpath11(target2.workspaceRoot);
+        cwd = await realpath11(path22.resolve(root, project.workspace ?? "."));
+        assert(cwd === root || cwd.startsWith(root + path22.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
+      }
       const nativeRole = effectiveTaskRole(this.store, run, task);
       if (nativeRole) assert((readOnly ? READ_TOOLS : NATIVE_WRITE_TOOLS).every((tool) => nativeRole.tools.includes(tool)), 409, "NATIVE_ROLE_SCOPE", "Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.");
       this.reserveCall(run, task);
@@ -12993,7 +13189,7 @@ ${task.instruction}`,
       checkAssignment(route.id);
       this.assertCurrentInputs(user, conversation, compiled.report, run);
       const operation = readOnly ? void 0 : this.beginOperation(run, task, "native", provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
-      const workspaceTools2 = run.mode === "mission" && provider.kind === "codex" ? {
+      const workspaceTools2 = target2 && run.mode === "mission" && provider.kind === "codex" ? {
         definitions: [...toolDefinitions(target2, true), ...nativeRole ? teamToolDefinitions(nativeRole.mayDelegate) : []],
         execute: async (tool, args2, toolSignal) => {
           try {
@@ -13427,6 +13623,7 @@ function chooseTeamRoute(catalog, user, project, models, text2, workload, missio
   const availability = new Map(new RouteRouter(catalog).availability(user, {
     purpose: mission ? "primary" : "chat",
     accessUse: mission ? "orchestration" : "interactive",
+    isolatedChat: !mission,
     accessAccountRotation: true,
     ownCodexOnly: true,
     requiredCapabilities: mission ? ["tools"] : [],
@@ -14749,7 +14946,11 @@ var Orchestrator = class {
       conversation.intentRouting = true;
     }
     const editor = input.editorScope, editorRoot = editor?.proof?.windowRoot === true;
-    const models = this.catalog.models(user).filter((model) => !editorRoot || !["codex", "antigravity"].includes(this.store.get("provider", model.providerId)?.kind ?? ""));
+    const models = this.catalog.models(user).filter((model) => {
+      if (!editorRoot) return true;
+      const kind = this.store.get("provider", model.providerId)?.kind;
+      return kind !== "antigravity" && (kind !== "codex" || this.config.includedUsageOnly === true);
+    });
     let defaultRouting = personalProjectModels(this.catalog, user, storedProject, models).routing;
     const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : void 0;
     const inheritsTeamPolicy = !!this.config.defaultConversationModel && conversation.intentRouting === true;
@@ -14806,6 +15007,8 @@ var Orchestrator = class {
       if (!routing?.accountSelection && (routing?.strategy === "pinned" || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
     }
     if (intent.mode === "mission") {
+      if (this.config.includedUsageOnly && route && this.store.require("provider", route.providerId).kind === "codex")
+        throw new AppError(409, "PROVIDER_ACCESS_POLICY", "Questo profilo Codex \xE8 disponibile per Chat diretta. Per eseguire una missione scegli un modello abilitato alla squadra.");
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Le missioni eseguono codice del progetto: \xE8 richiesto un operatore fidato.");
       assert(project.targetId, 409, "WORKSPACE", "Configura il target di esecuzione del progetto.");
       assert(editorRoot || project.verifyRecipeIds.length > 0, 409, "VERIFICATION", "Configura almeno una ricetta di verifica eseguibile prima di avviare una missione.");
@@ -16426,10 +16629,10 @@ function publicBootstrap(version, config2, catalog, store) {
 }
 
 // src/runtime-identity.ts
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 import { readdirSync, readFileSync as readFileSync3 } from "node:fs";
 import path27 from "node:path";
-var hash2 = (value2) => createHash7("sha256").update(value2).digest("hex");
+var hash2 = (value2) => createHash8("sha256").update(value2).digest("hex");
 function runtimeIdentity(root) {
   const files = [];
   function visit(relative2) {
@@ -19191,8 +19394,8 @@ async function syncRemoteGit(context) {
 }
 
 // src/workspace-git.ts
-import { mkdtemp as mkdtemp6, rm as rm6 } from "node:fs/promises";
-import { hostname as hostname3, tmpdir as tmpdir5 } from "node:os";
+import { mkdtemp as mkdtemp7, rm as rm7 } from "node:fs/promises";
+import { hostname as hostname3, tmpdir as tmpdir6 } from "node:os";
 import path29 from "node:path";
 
 // src/execution/process-identity.ts
@@ -19388,7 +19591,7 @@ var WorkspaceGit = class {
       } else assert(clone ? c.state === "empty" : c.state === "repository" && c.branch && c.head && c.repository, 409, "GIT_CHECKOUT", "Serve un checkout Git con origin abilitato e ramo attivo, oppure una cartella vuota per la clonazione.");
       const url2 = endpoint4(oldReceipt?.repository ?? (clone ? str(b.repository, "Repository", 1200) : c.repository), this.origins);
       const branch = validBranch(oldReceipt?.branch ?? (clone ? b.branch : c.branch));
-      temp = await mkdtemp6(path29.join(tmpdir5(), "yed1z-git-account-"));
+      temp = await mkdtemp7(path29.join(tmpdir6(), "yed1z-git-account-"));
       const local = { signal }, remote = { signal, network: true, auth: this.auth(currentProfile, url2) };
       await checked(temp, ["init", "--bare", "--template=", "."], local);
       const upstream = await this.remoteHead(temp, url2, branch, remote);
@@ -19482,7 +19685,7 @@ var WorkspaceGit = class {
     } finally {
       if (op) active4.delete(op.id);
       releaseFence?.();
-      if (temp) await rm6(temp, { recursive: true, force: true }).catch(() => {
+      if (temp) await rm7(temp, { recursive: true, force: true }).catch(() => {
       });
       unlock();
     }
@@ -19711,6 +19914,7 @@ var Application = class {
         purpose: "chat",
         accessUse: "interactive",
         accessAccountRotation: false,
+        isolatedChat: true,
         nativeAllowed: ["admin", "operator"].includes(user.role) && this.config.targets.some((target) => target.kind === "local")
       }),
       residency: this.config.providers.filter((p) => providerIds.has(p.id) && (p.activation || p.residency)).map((p) => ({
