@@ -111,7 +111,7 @@ export class RouteRouter {
         const native = provider.kind === 'codex' || provider.kind === 'antigravity';
         const accountGroup = 'account:' + account.id;
         const configured = provider.maxConcurrent ?? 4;
-        const capacity = native ? 1 : (Number.isSafeInteger(configured) && configured >= 1 && configured <= 16 ? configured : 1);
+        const capacity = native || provider.claudeSubscription ? 1 : (Number.isSafeInteger(configured) && configured >= 1 && configured <= 16 ? configured : 1);
         this.catalog.scheduler.ensureGroup({ id: accountGroup, label: 'Account · ' + account.label, nodeIds: [], capacity }, true);
         const candidate: Candidate = { route, provider, account, groups: [...new Set([...hardware, accountGroup])] };
         const deny = (code: string, reason: string, status: RouteAvailability['status'] = 'unavailable') => { candidate.unavailable = { code, reason, status }; return candidate; };

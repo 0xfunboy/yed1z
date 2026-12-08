@@ -23,6 +23,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   share?: () => void;
   edit?: () => void;
   recover?: () => void;
+  reauthenticate?: () => Promise<void>;
 }
 
 /** Presentation receives already-authorized actions. It cannot choose a project,
@@ -124,11 +125,15 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const title = antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
       : queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
     const description = antigravityVerification
-      ? (english ? 'Open the official Antigravity client with this account and complete the verification Google shows.' : 'Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google.')
+      ? ui.reauthenticate
+        ? (english ? 'Sign in with the same account and complete the verification Google shows.' : 'Accedi con lo stesso account e completa la verifica mostrata da Google.')
+        : (english ? 'Open the official Antigravity client with this account and complete the verification Google shows.' : 'Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google.')
       : capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.') : ui.t(ui.run?.error || 'Puoi recuperare la domanda e riprovare.');
     notice.append(ui.el('strong', '', title), ui.el('p', '', description));
     const next = ui.el('div', 'row chat-failure-actions');
-    if (antigravityVerification) {
+    if (antigravityVerification && ui.reauthenticate) {
+      next.append(ui.button(english ? 'Sign in again' : 'Accedi di nuovo', ui.reauthenticate, {className:'button small primary',icon:'login'}));
+    } else if (antigravityVerification) {
       const link = ui.el('a', 'button small subtle', english ? 'Open Antigravity' : 'Apri Antigravity');
       link.href = 'https://antigravity.google.com/';
       link.target = '_blank'; link.rel = 'noopener noreferrer';

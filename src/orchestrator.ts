@@ -229,7 +229,10 @@ export class Orchestrator {
             if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length)) this.catalog.resolve(user, routeId);
         }
         if (intent.mode === 'mission') {
-            if (this.config.includedUsageOnly && route && this.store.require<Provider>('provider', route.providerId).kind === 'codex')
+            const provider = route && this.store.require<Provider>('provider', route.providerId);
+            if (provider?.claudeSubscription)
+                throw new AppError(409, 'PROVIDER_ACCESS_POLICY', 'Claude Code personale è disponibile per Chat diretta. Per la missione scegli un modello disponibile per la squadra.');
+            if (this.config.includedUsageOnly && provider?.kind === 'codex')
                 throw new AppError(409, 'PROVIDER_ACCESS_POLICY', 'Questo profilo Codex è disponibile per Chat diretta. Per eseguire una missione scegli un modello abilitato alla squadra.');
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le missioni eseguono codice del progetto: è richiesto un operatore fidato.');
             assert(project.targetId, 409, 'WORKSPACE', 'Configura il target di esecuzione del progetto.');

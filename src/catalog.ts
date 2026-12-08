@@ -99,19 +99,37 @@ export class Catalog {
         const configured = this.config.providers.find(p => p.id === route.providerId)?.models?.find(m => m.model === route.model);
         return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
     }
-    sourceAllowed(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl' | 'archivedAt'>): boolean {
+    sourceAllowed(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl' | 'archivedAt' | 'claudeSubscription'>): boolean {
         const { cliAndLocalOnly, includedUsageOnly } = this.config;
-        if (provider.archivedAt || !inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
+        if (provider.archivedAt) return false;
+        if (provider.kind === 'claude-cli') {
+            const seed = this.config.providers.find(item => item.id === provider.id && item.enabled && item.kind === provider.kind);
+            if (seed?.claudePersonalProfile?.extraUsageDisabled === true)
+                return provider.claudeSubscription === true || provider === seed;
+            if (provider.claudeSubscription) return false;
+        }
+        if (!inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly)) return false;
         return !includedUsageOnly || !localInferenceSource(provider) || this.config.providers.some(item =>
             item.id === provider.id && item.enabled && item.baseUrl === provider.baseUrl && item.kind === provider.kind);
     }
     managedTeamSource(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'>): boolean {
         return !!this.config.inferenceTeamUserIds && localInferenceSource(provider);
     }
-    teamCanAccess(user: User, provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'>): boolean {
+    teamCanAccess(user: User, provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl' | 'claudeSubscription'>): boolean {
+        if (provider.claudeSubscription) return this.claudePersonalProfile(provider)?.ownerId === user.id && ['admin', 'operator'].includes(user.role);
         return !this.managedTeamSource(provider) || this.config.inferenceTeamUserIds!.includes(user.id);
     }
-    subscriptionDispatchDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'nativeProfile' | 'hasSecret'>): string | undefined {
+    private claudePersonalProfile(provider: Pick<Provider, 'id' | 'kind' | 'claudeSubscription'>) {
+        if (provider.kind === 'claude-cli' && provider.claudeSubscription)
+            return this.config.providers.find(item => item.id === provider.id && item.kind === provider.kind && item.enabled)?.claudePersonalProfile;
+    }
+    subscriptionDispatchDenial(provider: Provider, account: Account): string | undefined {
+        if (provider.claudeSubscription) {
+            const profile = this.claudePersonalProfile(provider);
+            if (profile?.extraUsageDisabled !== true || provider.ownerId !== profile.ownerId || account.ownerId !== profile.ownerId ||
+                !account.configuredDefault || account.shared || account.hasSecret || this.store.secret(account.id))
+                return 'Claude Code richiede il profilo ufficiale configurato per il titolare, con utilizzo extra disattivato.';
+        }
         if (!this.config.includedUsageOnly) return;
         if (provider.kind === 'codex' && (account.nativeProfile !== 'isolated' || account.hasSecret))
             return 'Codex richiede un profilo personale isolato con accesso ChatGPT.';
@@ -127,7 +145,8 @@ export class Catalog {
         if (this.config.includedUsageOnly && provider.kind === 'codex' && account.nativeProfile === 'isolated' && !account.hasSecret)
             return this.config.codexExtraCreditsProfiles?.[account.id];
     }
-    isolatedConversationRoute(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'nativeProfile'>): boolean {
+    isolatedConversationRoute(provider: Provider, account: Account): boolean {
+        if (provider.claudeSubscription) return !this.subscriptionDispatchDenial(provider, account);
         return account.nativeProfile === 'isolated' &&
             (provider.kind === 'codex' && this.config.includedUsageOnly === true ||
                 provider.kind === 'antigravity' && this.config.isolatedAntigravityText === true);
@@ -136,7 +155,7 @@ export class Catalog {
         if (!id) return false;
         const route = this.store.get<ModelRoute>('model', id);
         const provider = route && this.store.get<Provider>('provider', route.providerId);
-        if (provider?.archivedAt) return true;
+        if (provider?.archivedAt || provider?.claudeSubscription && !this.sourceAllowed(provider)) return true;
         if (!(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
         const account = route && this.store.get<Account>('account', route.accountId);
         return !!provider && (!this.sourceAllowed(provider) || !!account && !!this.subscriptionDispatchDenial(provider, account));
@@ -151,9 +170,19 @@ export class Catalog {
             if (!this.sourceAllowed(seed)) continue;
             const previous = this.store.get<Provider>('provider', seed.id);
             if (previous?.archivedAt) continue;
-            const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
-            const p: Provider = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
+            const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, claudePersonalProfile, ...rest } = seed;
+            const owner = claudePersonalProfile ? this.store.get<User>('user', claudePersonalProfile.ownerId) : user;
+            if (!owner || claudePersonalProfile && (!['admin', 'operator'].includes(owner.role) || previous && previous.ownerId !== owner.id)) continue;
+            const p: Provider = { ...rest, claudeSubscription: claudePersonalProfile ? true : undefined, ownerId: previous?.ownerId ?? owner.id, createdAt: previous?.createdAt ?? now() };
             this.store.put('provider', p);
+            if (claudePersonalProfile) {
+                const configured = this.store.all<Account>('account').find(a => a.providerId === p.id && a.ownerId === p.ownerId && a.configuredDefault);
+                if (!configured) {
+                    const account: Account = { id: id('acc'), providerId: p.id, ownerId: owner.id, label: 'Personale', configuredDefault: true, shared: false, status: 'unknown', hasSecret: false };
+                    this.store.put('account', account);
+                }
+                continue;
+            }
             const native = p.kind === 'codex' || p.kind === 'antigravity';
             const secret = !native && secretEnv ? process.env[secretEnv] : undefined;
             const accounts = this.store.all<Account>('account').filter(a => a.providerId === p.id && a.ownerId === p.ownerId);
@@ -216,6 +245,7 @@ export class Catalog {
         if (account.removedAt) return false;
         const provider = this.store.get<Provider>('provider', account.providerId);
         if (!provider || !this.sourceAllowed(provider)) return false;
+        if (provider.claudeSubscription) return this.teamCanAccess(user, provider) && !this.subscriptionDispatchDenial(provider, account);
         if (this.managedTeamSource(provider)) return this.teamCanAccess(user, provider);
         const policy = this.accountAccess(account).accessPolicy!;
         return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
@@ -307,12 +337,18 @@ export class Catalog {
         if (p.kind === 'antigravity' && a.nativeProfile === 'isolated') {
             return bindAntigravityProfile(connection, path.join(this.store.directory, 'accounts', a.id, 'antigravity'));
         }
+        const claude = this.claudePersonalProfile(p);
+        if (claude && !this.subscriptionDispatchDenial(p, a)) {
+            connection.isolatedProfilePath = claude.directory;
+            connection.claudeSubscription = { identityHash: claude.identityHash };
+        }
         return connection;
     }
     addAccount(user: User, providerId: string, label: string, secret?: string, shared = false): Account {
         const p = this.store.require<Provider>('provider', providerId);
         assert(this.sourceAllowed(p), 409, 'INFERENCE_SOURCE', 'Sorgente di inferenza disabilitata su questa installazione.');
         assert(this.teamCanAccess(user, p), 404, 'NOT_FOUND', 'Connessione non disponibile.');
+        assert(!p.claudeSubscription, 409, 'CONFIGURED_PROVIDER', 'Il profilo Claude Code personale è già associato al suo titolare.');
         if (p.kind === 'claude-cli') assert(!shared && isClaudeConsoleKey(secret), 400, 'CLAUDE_AUTH', 'Claude Code richiede una chiave Claude Console personale.');
         assert(p.ownerId === user.id || this.config.providers.some(s => s.id === p.id) || this.store.all<Account>('account').some(a => a.providerId === p.id && a.shared), 404, 'NOT_FOUND', 'Connessione non disponibile.');
         const native = p.kind === 'codex' || p.kind === 'antigravity';
@@ -406,6 +442,8 @@ export class Catalog {
         const provider = this.store.require<Provider>('provider', account.providerId);
         assert(provider.enabled && this.sourceAllowed(provider), 409, 'INFERENCE_SOURCE', 'Sorgente di inferenza disabilitata su questa installazione.');
         assert(this.teamCanAccess(user, provider), 404, 'NOT_FOUND', 'Connessione non disponibile.');
+        const denial = provider.claudeSubscription && this.subscriptionDispatchDenial(provider, account);
+        assert(!denial, 409, 'INCLUDED_USAGE_ONLY', denial || 'Profilo personale non disponibile.');
         const connection = this.connection(provider, account);
         if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
         const accessPolicy=effectiveAccessPolicy(provider,account);
@@ -599,7 +637,7 @@ export class Catalog {
         // A public HTTP catalog cannot repair rejected generation credentials.
         if (result.authenticated === true && current.accessIssue?.kind === 'authentication') delete current.accessIssue;
         current.status = current.accessIssue ? 'error' : Date.parse(current.quota?.cooldownUntil ?? '') > Date.now() ? 'cooldown' :
-            result.declaredOnly && current.status !== 'ready' || ('authenticated' in result && result.authenticated !== true) ? 'unknown' : 'ready';
+            result.declaredOnly && current.status !== 'ready' && result.authenticated !== true || ('authenticated' in result && result.authenticated !== true) ? 'unknown' : 'ready';
         this.store.put('account', current);
         return { models: models.map(model => this.withObservedCapabilities(model)), account: current, warnings: result.warnings };
     }

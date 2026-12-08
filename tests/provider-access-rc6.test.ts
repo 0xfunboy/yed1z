@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type RequestListener } from 'node:http';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
@@ -11,6 +11,7 @@ import { ConnectionHealth } from '../src/connection-health.ts';
 import { effectiveAccessPolicy } from '../src/provider-access.ts';
 import type { Account, ModelRoute, Provider } from '../src/contracts.ts';
 import { VERSION } from '../src/version.ts';
+import { claudeSubscriptionIdentity } from '../src/adapters/claude-cli.ts';
 
 async function upstream(t:test.TestContext, handler:RequestListener) {
     const server=createServer(handler);
@@ -34,6 +35,70 @@ async function fixture(t:test.TestContext, providers:SeedProvider[]) {
 }
 const seed=(baseUrl:string):SeedProvider=>({id:'http',label:'Fixture HTTP',kind:'openai-compatible',baseUrl,enabled:true,nodeIds:[],resourceGroupIds:[],models:[{model:'m',label:'M'}]});
 const denied=(code:string)=>(error:unknown)=>(error as {code?:string})?.code===code;
+
+test('owner changes model to personal Claude Code and back in the same private conversation', async t => {
+    let turns = 0;
+    const endpoint = await upstream(t, (req, res) => {
+        req.resume(); req.on('end', () => {
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: ++turns === 1 ? 'marker-local' : 'marker-return' }, finish_reason: 'stop' }] }));
+        });
+    });
+    const f = await fixture(t, [{ ...seed(endpoint), tag: 'local' }]);
+    const profile = path.join(f.directory, 'claude-profile');
+    const binary = path.join(f.directory, 'fixture-claude');
+    await mkdir(profile, { mode: 0o700 });
+    const identity = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro', email: 'owner@example.test', orgId: 'native-org' };
+    await writeFile(binary, `#!${process.execPath}
+if (process.argv[2] === 'auth') {
+    console.log(${JSON.stringify(JSON.stringify(identity))});
+} else {
+    let input = '';
+    for await (const chunk of process.stdin) input += chunk;
+    const context = JSON.parse(input);
+    if (!context.some(turn => turn.role === 'assistant' && turn.content.trim() === 'marker-local')) process.exit(2);
+    console.log(JSON.stringify({ type: 'result', is_error: false, result: 'marker-claude' }));
+}
+`, { mode: 0o700 });
+    f.app.config.includedUsageOnly = true;
+    f.app.config.providers.push({ id: 'claude-personal', kind: 'claude-cli', label: 'Claude Code', tag: 'cloud',
+        enabled: true, command: binary, nodeIds: [], resourceGroupIds: [], sharedAccount: false,
+        claudePersonalProfile: { ownerId: f.owner.user.id, directory: profile, identityHash: claudeSubscriptionIdentity(identity)!, extraUsageDisabled: true } });
+    f.app.catalog.seed(f.owner.user);
+    const account = f.app.catalog.accounts(f.owner.user).find(item => item.providerId === 'claude-personal')!;
+    const discovered = await f.app.catalog.discover(f.owner.user, account.id, AbortSignal.timeout(10000));
+    assert.equal(discovered.account.status, 'ready');
+    assert.deepEqual(discovered.models.map(route => route.model).sort(), ['haiku', 'opus', 'sonnet']);
+    const route = discovered.models.find(model => model.model === 'haiku')!;
+    const local = f.app.catalog.models(f.owner.user).find(model => model.providerId === 'http')!;
+    const peer = await fetch(f.url + '/api/bootstrap', { headers: { Authorization: `Bearer ${f.peer.token}` } });
+    const peerState = await peer.json();
+    assert.ok(!peerState.providers.some((provider: Provider) => provider.id === route.providerId));
+    assert.ok(!peerState.models.some((model: ModelRoute) => model.id === route.id));
+    assert.equal((await f.request(`/api/accounts/${account.id}/delegates`, { shared: true, userIds: [f.peer.user.id] }, 'PUT')).status, 403);
+    assert.equal((await f.request('/v1/chat/completions', { model: route.id, messages: [{ role: 'user', content: 'Use CLI' }] })).status, 409);
+    assert.ok(!JSON.stringify((await f.request('/api/bootstrap')).data).includes(profile), 'The native profile directory stays on the server');
+
+    const project = (await f.request('/api/projects', { name: 'Owner session' })).data;
+    const convo = (await f.request('/api/conversations', { projectId: project.id, visibility: 'private' })).data;
+    const thread = `/api/conversations/${convo.id}`;
+    for (const [model, expected] of [[local, 'marker-local'], [route, 'marker-claude'], [local, 'marker-return']] as const) {
+        const run = await f.request(thread + '/messages', { mode: 'chat', routeId: model.id, text: 'Write the verification marker for this turn.', routing: { strategy: 'pinned', fallbackRouteIds: [] } });
+        assert.ok(run.status < 300, JSON.stringify(run.data));
+        const until = Date.now() + 10000;
+        while (true) {
+            const message = (await f.request(thread)).data.messages.find((item: { role: string; runId: string }) => item.role === 'assistant' && item.runId === run.data.id);
+            if (message?.status === 'complete') {
+                assert.equal(message.routeId, model.id);
+                assert.equal(message.text, expected);
+                break;
+            }
+            assert.ok(Date.now() < until, JSON.stringify((await f.request(`/api/runs/${run.data.id}`)).data));
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+    }
+    assert.equal(turns, 2);
+});
 
 test('RC6 personal ACP is pinned to its owner, cannot become an orchestrator or delegated pool, and migration retains identity',async t=>{
     const f=await fixture(t,[{id:'agy',label:'ACP',kind:'antigravity',enabled:true,nodeIds:[],resourceGroupIds:[],models:[{model:'current',label:'Current'}]}]);

@@ -22,7 +22,7 @@ export interface Activation {
     expectedModel: string;
     timeoutMs?: number;
 }
-export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
+export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt' | 'claudeSubscription'> {
     models?: Array<{
         model: string;
         label: string;
@@ -40,6 +40,12 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt'> {
     residency?: ResidencyPolicy;
     activation?: Activation;
     maxEmbeddingChars?: number;
+    claudePersonalProfile?: {
+        ownerId: string;
+        directory: string;
+        identityHash: string;
+        extraUsageDisabled: true;
+    };
 }
 export interface Config {
     cliAndLocalOnly?: boolean;
@@ -181,6 +187,7 @@ export function loadConfig(file: string): Config {
             }
         }
     }
+    const claudeIdentities = new Set<string>();
     for (const p of cfg.providers) {
         if (p.loadProbe) validateLoadProbe(p.loadProbe);
         if (p.residency) validateResidency(p,cfg);
@@ -188,6 +195,19 @@ export function loadConfig(file: string): Config {
         if (p.maxEmbeddingChars !== undefined)
             assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, 'CONFIG', 'maxEmbeddingChars deve essere un intero tra 32 e 4096.');
         assert(['openai-compatible', 'openai-responses', 'ollama', 'gemini', 'codex', 'antigravity', 'anthropic', 'claude-cli'].includes(p.kind), 400, 'CONFIG', 'Provider non valido.');
+        if (p.claudePersonalProfile !== undefined) {
+            const profile = object(p.claudePersonalProfile);
+            const ownerId = str(profile.ownerId, 'Titolare Claude Code', 200);
+            const directory = str(profile.directory, 'Directory Claude Code', 4096);
+            const identityHash = str(profile.identityHash, 'Identità Claude Code', 64);
+            assert(p.kind === 'claude-cli' && p.tag === 'cloud' && p.sharedAccount === false && !p.secretEnv && !p.env && !p.args &&
+                typeof p.command === 'string' && path.isAbsolute(p.command) && !p.baseUrl && !p.activation && !p.residency && !p.loadProbe &&
+                path.isAbsolute(directory) && /^[a-f0-9]{64}$/u.test(identityHash) && profile.extraUsageDisabled === true && !claudeIdentities.has(identityHash),
+            400, 'CONFIG', 'Claude Code personale richiede un solo profilo nativo privato per identità, con utilizzo extra disattivato.');
+            assert(!p.models?.length, 400, 'CONFIG', 'Il catalogo della sessione Claude Code personale è fornito dal runtime.');
+            claudeIdentities.add(identityHash);
+            p.claudePersonalProfile = { ownerId, directory, identityHash, extraUsageDisabled: true };
+        }
         if (p.baseUrl)
             p.baseUrl = endpoint(p.baseUrl);
         for (const model of p.models ?? []) if (model.aliases !== undefined)

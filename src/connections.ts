@@ -90,6 +90,7 @@ export class Connections {
     const account = this.catalog.store.own<Account>(user, 'account', id);
     assert(!account.removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
     const provider = this.catalog.store.require<Provider>('provider', account.providerId);
+    if (provider.claudeSubscription) assert(this.catalog.canUseAccount(user, account), 404, 'NOT_FOUND', 'Account non disponibile.');
     assert(!NATIVE.has(provider.kind) || operator(user), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
     if (account.label === 'Principale' && provider.ownerId === user.id && this.catalog.config.providers.some(item => item.id === provider.id) &&
       !this.catalog.store.all<Account>('account').some(item=>item.providerId===provider.id && item.ownerId===user.id && item.configuredDefault))
@@ -113,6 +114,7 @@ export class Connections {
     // Saving a credential is distinct from renaming or reading a catalogue.
     const secret = optional(input.secret,'Chiave API',65536);
     if (secret) {
+      assert(!provider.claudeSubscription, 409, 'CONFIGURED_PROVIDER', 'Claude Code personale usa l’accesso ufficiale sul coordinator.');
       assert(!this.catalog.config.includedUsageOnly, 409, 'INCLUDED_USAGE_ONLY', 'La credenziale di un motore locale si configura sul coordinator.');
       assert(provider.kind !== 'claude-cli' || isClaudeConsoleKey(secret), 400, 'CLAUDE_AUTH', 'Inserisci una chiave Claude Console. I token di abbonamento non sono accettati.');
       assert(!NATIVE.has(provider.kind), 400, 'NATIVE_AUTH', 'Usa l’accesso ufficiale del provider.');

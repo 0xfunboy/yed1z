@@ -49,6 +49,48 @@ test('Antigravity verification points to the official client and recovers the us
   assert.ok(api.calls.every(call=>!(call.method==='POST' && call.path.endsWith('/messages'))));
 });
 
+test('Antigravity verification signs the owner back into the failed profile without reopening the picker or resending', async t => {
+  const loginPath = '/api/accounts/personal/login';
+  class RetryApi extends AccountCatalogApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (path === loginPath) {
+        this.calls.push({method,path,body});
+        return {accountId:'personal',status:method === 'GET' ? 'idle' : 'pending'} as T;
+      }
+      return super.request<T>(method,path,body);
+    }
+  }
+  for (const ownerId of ['u1','u2']) await t.test(ownerId === 'u1' ? 'owner' : 'another account', async t => {
+    const api = new RetryApi();
+    Object.assign(api.state.accounts.find(account => account.id === 'personal')!, {ownerId,nativeProfile:'isolated'});
+    Object.assign(api.state.models.find(model => model.id === 'agy-0')!, {archived:false,enabled:true});
+    const run = { ...runFixture('failed'), mode:'chat' as const, errorCode:'ANTIGRAVITY_VERIFICATION_REQUIRED' };
+    run.tasks[0]!.attempts = [{id:'attempt',number:1,requestedRouteId:'qwen',routeId:'agy-0',status:'failed',startedAt:now}];
+    api.state.runs = [run];
+    const thread = api.state.conversations[0]!;
+    Object.assign(thread.messages[0]!, {runId:run.id});
+    Object.assign(thread.messages[1]!, {runId:run.id,status:'error',text:''});
+    const ui = await setup(t, api);
+    const notice = ui.root.querySelector<HTMLElement>('.chat-failure')!;
+    if (ownerId !== 'u1') {
+      assert.equal(notice.querySelector('button.primary'),null);
+      assert.equal(notice.querySelector('a')?.href,'https://antigravity.google.com/');
+      return;
+    }
+    const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    input.value = 'Bozza da conservare';
+    input.dispatchEvent(new ui.dom.window.Event('input'));
+    ui.buttonText('Accedi di nuovo', notice).click();
+    await ui.flush();
+    assert.deepEqual(api.calls.filter(call => call.path.endsWith('/login')).map(call => [call.method,call.path]), [['GET',loginPath],['POST',loginPath]]);
+    api.emit({type:'account.login',data:{accountId:'personal',status:'complete'}});
+    await ui.flush();
+    assert.equal(ui.root.querySelector('dialog[open]'),null);
+    assert.equal(ui.root.querySelector<HTMLTextAreaElement>('#message-input')!.value,'Bozza da conservare');
+    assert.ok(api.calls.every(call=>!(call.method==='POST' && call.path.endsWith('/messages'))));
+  });
+});
+
 for (const native of [false, true]) test(`reasoning choices follow the model and are sent with the turn in ${native ? 'VS Code' : 'Web'}`, async t => {
   const api = new FixtureApi();
   api.native = native;
@@ -413,6 +455,68 @@ test('a manually configured HTTP model without an enumerable catalogue remains s
   ui.click('[data-route-id="qwen"]');await ui.flush();
   assert.equal(ui.root.querySelector('.model-choice-dialog'),null);
   assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path.startsWith('/api/models/')),false);
+});
+
+for (const native of [false, true]) test(`Claude personal uses the current chat in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  api.state.includedUsageOnly = true;
+  api.state.projects[0]!.targetId = undefined;
+  api.state.projects[0]!.workspace = undefined;
+  api.state.providers.push({
+    id: 'claude-personal', ownerId: 'u1', label: 'Claude Code CLI', kind: 'claude-cli', claudeSubscription: true,
+    enabled: true, nodeIds: [], resourceGroupIds: [], createdAt: now,
+  });
+  api.state.accounts.push({
+    id: 'claude-owner', providerId: 'claude-personal', ownerId: 'u1', label: 'Private profile', shared: false,
+    status: 'ready', hasSecret: false, accessPolicy: {
+      version: 1, authKind: 'consumer', source: 'runtime', reason: 'Abbonamento personale',
+      permissions: { interactive: true, orchestrate: false, delegate: false, rotate: false },
+    },
+  });
+  api.state.models.push({
+    id: 'personal-sonnet', providerId: 'claude-personal', accountId: 'claude-owner', model: 'sonnet', label: 'Claude Sonnet',
+    nodeIds: [], resourceGroupIds: [], capabilities: ['chat'], supportedReasoningEfforts: ['low', 'medium', 'high'],
+    enabled: true, discoveryStatus: 'present',
+  });
+  api.state.teamModels = teamModelProfiles(api.state.models, api.state.providers);
+  api.state.routeAvailability = [{routeId:'personal-sonnet',status:'disabled',reason:'Solo chat diretta',queueCount:0,observedAt:now}];
+  api.state.interactiveRouteAvailability = [{routeId:'personal-sonnet',status:'available',reason:'Abbonamento personale',queueCount:0,observedAt:now}];
+  const ui = await setup(t, api);
+  ui.click('#model-picker');
+  const picker = ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog[open]')!;
+  const option = picker.querySelector<HTMLButtonElement>('[data-route-id="personal-sonnet"]')!;
+  assert.equal(option.disabled, false);
+  assert.match(option.textContent!, /Claude Sonnet.*Abbonamento personale · chat diretta/);
+  assert.doesNotMatch(option.textContent!, /Private profile/);
+  assert.equal(option.closest('[data-model-section]')?.querySelector('[data-inference-origin="cloud"]')?.textContent, 'Cloud');
+  assert.equal(picker.querySelector('[data-model-section="claude:subscription"]'), null);
+  picker.querySelector<HTMLInputElement>('#make-default-orchestrator')!.checked = true;
+  option.click(); await ui.flush();
+  assert.equal(ui.root.querySelector('.model-choice-dialog[open]'), null);
+  assert.equal(ui.root.querySelector('.model-access-dialog[open]'), null);
+  assert.equal(ui.root.querySelector('#model-label')!.textContent, 'Claude Sonnet');
+  assert.equal(ui.root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat');
+  assert.equal(ui.root.querySelector<HTMLOptionElement>('#mode-select [value=mission]')!.disabled, true);
+  const effort = ui.root.querySelector<HTMLSelectElement>('#reasoning-effort')!;
+  effort.value = 'high';
+  effort.dispatchEvent(new ui.dom.window.Event('change'));
+  const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Continua la spiegazione del turno precedente.';
+  input.dispatchEvent(new ui.dom.window.Event('input'));
+  ui.click('#send'); await ui.flush();
+  const call = api.calls.find(entry => entry.method === 'POST' && entry.path.endsWith('/messages'));
+  assert.equal(call?.path, '/api/conversations/c1/messages');
+  assert.equal(call?.body.routeId, 'personal-sonnet');
+  assert.equal(call?.body.mode, 'chat');
+  assert.equal(call?.body.reasoningEffort, 'high');
+  assert.deepEqual(call?.body.routing, {strategy:'pinned',fallbackRouteIds:[],intentRouting:false});
+  assert.equal(api.calls.some(entry => entry.method === 'PATCH' && entry.path === '/api/projects/p1'), false);
+  ui.click('#model-picker');
+  ui.click('dialog[open] [data-route-id="qwen"]');
+  await ui.flush();
+  assert.match(ui.root.querySelector('#model-label')!.textContent!, /Qwen/);
+  assert.equal(ui.root.querySelector<HTMLOptionElement>('#mode-select [value=auto]')!.disabled, false);
 });
 
 test('activation response cannot change selection after project or identity changes',async t=>{

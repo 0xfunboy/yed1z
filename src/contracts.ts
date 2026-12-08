@@ -141,6 +141,8 @@ export interface Provider {
     tag?: 'gemrouter' | 'cluster' | 'cloud' | 'local';
     ownerId: string;
     createdAt: string;
+    /** A coordinator-bound Claude Code sign-in for the operator's own text chat. */
+    claudeSubscription?: true;
 }
 export interface Quota {
     observedAt: string;

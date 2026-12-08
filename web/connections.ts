@@ -30,6 +30,7 @@ export function connectionInventory(data: Pick<Bootstrap, 'providers' | 'account
   }));
   const connectedKinds = new Set(entries.filter(entry => entry.accounts.length).map(entry => nativeConnectionKind(entry.provider)));
   return entries.filter(({ provider, accounts }) => {
+    if (provider.claudeSubscription) return accounts.length > 0;
     const kind = nativeConnectionKind(provider);
     // Keep an unlinked native provider available until another instance has an account.
     return !kind || accounts.length > 0 || !connectedKinds.has(kind);
@@ -65,16 +66,19 @@ export function mountConnectionWizard(options: WizardOptions): void {
   };
   const form = element('form', 'connection-wizard'); body.append(form);
   const choice = element('select', 'provider-select'); choice.setAttribute('aria-label', t('Servizio da collegare'));
-  const configured = connectionInventory(data).filter(({ provider }) => operator || !nativeConnectionKind(provider));
+  const configured = connectionInventory(data).filter(({ provider }) => !provider.claudeSubscription && (operator || !nativeConnectionKind(provider)));
   for (const { provider } of configured) {
     const option = element('option', '', t`${connectionLabel(provider)} · altro account`); option.value = `existing:${provider.id}`; choice.append(option);
   }
   if (operator) for (const preset of presets) { const option = element('option', '', preset.label); option.value = preset.id; choice.append(option); }
   const choices = element('div', 'provider-tiles'); choices.setAttribute('aria-label', t('Scegli il provider'));
   const personalClaude = data.includedUsageOnly ? options.openClaudeSubscription : undefined;
+  const managedClaude = operator && data.accounts.some(account => account.ownerId === data.user.id && !account.removedAt &&
+    data.providers.some(provider => provider.id === account.providerId && provider.claudeSubscription));
   const tiles = operator ? [...presets] : [];
   if (personalClaude) tiles.push({ id: 'claude-subscription', label: 'Claude Code CLI',
-    detail: english ? 'Open the official Claude session' : 'Apri la sessione ufficiale Claude', mark: 'CL', url: '' });
+    detail: managedClaude ? (english ? 'Models in your personal subscription' : 'Modelli del tuo abbonamento personale')
+      : (english ? 'Open the official Claude session' : 'Apri la sessione ufficiale Claude'), mark: 'CL', url: '' });
   for (const preset of tiles) {
     const button = element('button', 'provider-tile'); button.type = 'button'; button.dataset.preset = preset.id;
     const copy = element('span'); copy.append(element('strong', '', preset.label), element('small', '', preset.detail));

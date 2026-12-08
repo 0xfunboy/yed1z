@@ -22,12 +22,16 @@ const DISABLED = { interactive: false, orchestrate: false, delegate: false, rota
 
 /** The installed native adapter does not implement Gemini API/Cloud/Enterprise
  * authentication selection. Metadata claiming such a mode cannot enable it. */
-export function effectiveAccessPolicy(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'hasSecret' | 'accessPolicy'>, includedUsageOnly?: boolean): ProviderAccessPolicy {
+export function effectiveAccessPolicy(provider: Pick<Provider, 'kind' | 'claudeSubscription'>, account: Pick<Account, 'hasSecret' | 'accessPolicy'>, includedUsageOnly?: boolean): ProviderAccessPolicy {
     const stored = account.accessPolicy;
     if (provider.kind === 'codex' && includedUsageOnly) return {
         version: 1, authKind: 'consumer', source: 'configuration',
         permissions: { interactive: stored?.permissions.interactive !== false, orchestrate: false, delegate: false, rotate: stored?.permissions.rotate !== false },
         reason: 'Chat personale con login ChatGPT. Il runtime controlla quota e crediti prima di inviare la richiesta.'
+    };
+    if (provider.kind === 'claude-cli' && provider.claudeSubscription) return {
+        version: 1, authKind: 'consumer', source: 'configuration', permissions: { ...(account.hasSecret ? DISABLED : PERSONAL) },
+        reason: 'Abbonamento Claude Code del titolare, disponibile nella sua chat testuale.'
     };
     if (provider.kind === 'claude-cli') return {
         version: 1, authKind: 'api', source: 'configuration', permissions: { ...(account.hasSecret ? PERSONAL : DISABLED) },
@@ -59,7 +63,7 @@ export function effectiveAccessPolicy(provider: Pick<Provider, 'kind'>, account:
     };
 }
 
-export function accessPolicyDenial(provider: Pick<Provider, 'kind'>, account: Account, actorId: string,
+export function accessPolicyDenial(provider: Pick<Provider, 'kind' | 'claudeSubscription'>, account: Account, actorId: string,
     use: ProviderAccessUse = 'orchestration', automatedSelection = false): string | undefined {
     const policy = effectiveAccessPolicy(provider, account);
     if (account.ownerId !== actorId && !policy.permissions.delegate) return 'Il profilo del provider è personale e non può essere delegato.';

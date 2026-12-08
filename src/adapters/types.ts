@@ -17,6 +17,7 @@ export interface AdapterConnection {
   env?: Record<string, string>;
   /** Service-managed native profile directory, never supplied by a client. */
   isolatedProfilePath?: string;
+  claudeSubscription?: { identityHash: string };
   includedUsageOnly?: boolean;
   /** Digest of the Codex identity whose owner confirmed automatic reload is disabled. */
   codexNoReloadIdentity?: string;
