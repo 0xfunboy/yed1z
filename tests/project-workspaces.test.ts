@@ -61,6 +61,29 @@ test('operator workspaces group only visible projects; creating, sharing and rev
     assert.ok(!revoked.approvals.some(a=>a.id==='old-check'));
 });
 
+test('a project can be renamed during a run while its execution configuration stays locked', async t => {
+    const f = await fixture(t);
+    const created = await f.create(f.owner.token, { memberIds: [f.collaborator.user.id] });
+    assert.equal(created.status, 201);
+    const project = created.data, url = '/api/projects/' + project.id;
+    const run = { id: 'ongoing', ownerId: f.owner.user.id, projectId: project.id, status: 'executing' };
+    f.app.store.put('run', run);
+    const lastEvent = (userId: string) => f.app.store.replay(userId).at(-1)?.id ?? 0;
+    const before = lastEvent(f.collaborator.user.id), privateCursor = lastEvent(f.stranger.user.id);
+    const changed = await f.api<Project>(f.owner.token, url, 'PATCH', { name: 'Updated name' });
+    assert.equal(changed.status, 200); assert.equal(changed.data.name, 'Updated name');
+    assert.deepEqual({ ...changed.data, name: project.name, updatedAt: project.updatedAt }, project);
+    const notice = f.app.store.replay(f.collaborator.user.id, before).at(-1)!;
+    assert.equal(notice.type, 'state.changed'); assert.equal(notice.projectId, undefined); assert.equal(notice.data, undefined);
+    assert.equal(lastEvent(f.stranger.user.id), privateCursor);
+    assert.equal((await f.api(f.collaborator.token, url, 'PATCH', { name: 'Denied' })).status, 403);
+    assert.equal((await f.api(f.stranger.token, url, 'PATCH', { name: 'Denied' })).status, 404);
+    const blocked = await f.api<{ code: string }>(f.owner.token, url, 'PATCH', { name: 'Denied', workspace: 'moved' });
+    assert.equal(blocked.status, 409); assert.equal(blocked.data.code, 'ACTIVE_RUN');
+    assert.equal(f.app.store.require<Project>('project', project.id).name, 'Updated name');
+    assert.deepEqual(f.app.store.require('run', run.id), run);
+});
+
 test('same, parent and child paths collide across local aliases and simultaneous claims; disjoint projects keep working',async t=>{
     const f=await fixture(t);
     const claimed=await Promise.all(['local','local-alias'].map(targetId=>f.create(f.admin.token,{targetId,workspace:'existing/repo'})));

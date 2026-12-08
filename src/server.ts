@@ -692,10 +692,22 @@ export class Application {
         }
 
         if (segments[1] === 'projects' && segments.length === 3 && method === 'PATCH') {
-            const p = this.store.projectFor(user, key);
-            assert(p.ownerId === user.id || user.role === 'admin', 403, 'FORBIDDEN', 'Modifica riservata al responsabile del progetto.');
-            assert(!this.store.all<Run>('run').some(r => r.projectId === key && !closed.has(r.status)), 409, 'ACTIVE_RUN', 'Concludi i task aperti prima di cambiare configurazione.');
             const b = await body(req);
+            const actor = this.store.require<User>('user', user.id);
+            const p = this.store.projectFor(actor, key);
+            assert(actor.role !== 'viewer' && (p.ownerId === actor.id || actor.role === 'admin'), 403, 'FORBIDDEN', 'Modifica riservata al responsabile del progetto.');
+            if (Object.keys(b).length === 1 && Object.hasOwn(b, 'name')) {
+                const name = str(b.name, 'Nome', 120);
+                if (name !== p.name) {
+                    p.name = name;
+                    p.updatedAt = now();
+                    this.store.put('project', p);
+                    notifyProjectMembers(this.store, actor, p, []);
+                }
+                json(res, 200, p.taskModelPool ? personalProjectModels(this.catalog,actor,p) : p);
+                return;
+            }
+            assert(!this.store.all<Run>('run').some(r => r.projectId === key && !closed.has(r.status)), 409, 'ACTIVE_RUN', 'Concludi i task aperti prima di cambiare configurazione.');
             const previousMembers = [...(p.memberIds ?? [])];
             const original = structuredClone(p);
             this.configureProject(user, p, b);
