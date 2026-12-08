@@ -1,0 +1,928 @@
+{
+  "product": "OMNIREIN",
+  "version": "1.0.0-rc.6",
+  "revision": "c2bda7cd61926a1a8223d831a40af0b82d9e2389",
+  "sourceRevision": "951213b18aa55fa2f78a1a405fef0fa9ffa6b59f",
+  "sourceTree": "0014d9b18eccf265a04083956afba0832ee538fb",
+  "artifactDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+  "previousQualification": {
+    "historical": true,
+    "dossierCommit": "72897bf79157ee7f1391dad1e3a56f39ad8ac4a4",
+    "revision": "054bbf8751b44af3a76ba2e47a61ec8644fafece",
+    "runtimeArtifactDigest": "ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "evidenceDirectory": "release/evidence/omnirein-project-order-2026-12-08",
+    "vsixSha256": "1a672e67e6606e4fbaaf72698a08e9d986cc3ab0dbb03959aaf3a0f969a35a6e"
+  },
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html"
+  ],
+  "webAssetsCompared": 23,
+  "package": {
+    "path": "artifacts/omnirein-1.0.0-rc.6.vsix",
+    "sha256": "23586114c12be37922846c06fdcf9934a503d90349d6de7f08d6411416fdf295",
+    "bytes": 2149714
+  },
+  "testSuite": {
+    "tests": 842,
+    "pass": 842,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smokePassed": true,
+  "browser": {
+    "version": "158.0.8127.0",
+    "checks": 54,
+    "passed": true,
+    "modelCalls": 0,
+    "assets": {
+      "app.js": "811b8c46b3c0d7cc945a49f13fc88613dc6579d9590ab76d751b926c8e4884a6",
+      "style.css": "685fc24aa42334f9aeb64161fbf2b0ca96222d47a22e9bab4b8c2fbc64011d33",
+      "index.html": "414837f2d5af9ee3ef060a92e2976c4671d3b617e95ce2d7485bdb4f79a66c80"
+    }
+  },
+  "interactionQA": {
+    "runtimeArtifactDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+    "vsix": "omnirein-1.0.0-rc.6.vsix",
+    "packageSha": "23586114c12be37922846c06fdcf9934a503d90349d6de7f08d6411416fdf295",
+    "browser": "158.0.8127.0",
+    "editor": "1.146.0",
+    "installedAssetHashes": {
+      "app.js": "811b8c46b3c0d7cc945a49f13fc88613dc6579d9590ab76d751b926c8e4884a6",
+      "style.css": "685fc24aa42334f9aeb64161fbf2b0ca96222d47a22e9bab4b8c2fbc64011d33",
+      "index.html": "414837f2d5af9ee3ef060a92e2976c4671d3b617e95ce2d7485bdb4f79a66c80",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "limits": [
+      "Coordinator, project, conversation, messages and user are synthetic. No external provider or inference used.",
+      "The Microsoft VS Code server workbench runs in Chromium with the installed VSIX and its extension host."
+    ],
+    "surfaces": [
+      {
+        "label": "vscode",
+        "viewport": {
+          "w": 297,
+          "h": 794
+        },
+        "contexts": [
+          {
+            "language": "it",
+            "homeLabels": {
+              "editor-project": {
+                "label": "Operatore QA · Nessuna cartella predefinita",
+                "accessibleName": "Progetto dell’editor"
+              },
+              "server-project": {
+                "label": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "accessibleName": "Progetto sul server"
+              },
+              "missing-server": {
+                "label": "Operatore QA · Server predefinito non disponibile",
+                "accessibleName": "Progetto in attesa del server"
+              }
+            },
+            "workspaces": {
+              "editor-project": {
+                "scope": "Operatore QA · Nessuna cartella predefinita",
+                "group": "Operatore QA · Nessuna cartella predefinita",
+                "execution": "Operatore QA · Nessuna cartella predefinita\nWorkspace e Git"
+              },
+              "server-project": {
+                "scope": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "group": "Operatore QA · Server Atlante QA",
+                "execution": "Workspace del progetto · Server Atlante QA · coordinator\n<fixture>/atlante\nWorkspace e Git"
+              }
+            }
+          },
+          {
+            "language": "en",
+            "homeLabels": {
+              "editor-project": {
+                "label": "Operatore QA · No default folder",
+                "accessibleName": "Progetto dell’editor"
+              },
+              "server-project": {
+                "label": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "accessibleName": "Progetto sul server"
+              },
+              "missing-server": {
+                "label": "Operatore QA · Default server unavailable",
+                "accessibleName": "Progetto in attesa del server"
+              }
+            },
+            "workspaces": {
+              "editor-project": {
+                "scope": "Operatore QA · No default folder",
+                "group": "Operatore QA · No default folder",
+                "execution": "Operatore QA · No default folder\nWorkspace and Git"
+              },
+              "server-project": {
+                "scope": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "group": "Operatore QA · Server Atlante QA",
+                "execution": "Project workspace · Server Atlante QA · coordinator\n<fixture>/atlante\nWorkspace and Git"
+              }
+            }
+          }
+        ],
+        "checks": [
+          {
+            "desc": "home accessible name and workspace description editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description server-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width server-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows full configured directory it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description missing-server it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width missing-server it",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "unset folder appears exactly once without an empty directory row it",
+            "passed": true
+          },
+          {
+            "desc": "native extension reports the actual open editor folder independently it",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree server-project it",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context server-project it",
+            "passed": true
+          },
+          {
+            "desc": "configured chat shows verified folder it",
+            "passed": true
+          },
+          {
+            "desc": "home fits without horizontal scrolling it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description server-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width server-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows full configured directory en",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description missing-server en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width missing-server en",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "unset folder appears exactly once without an empty directory row en",
+            "passed": true
+          },
+          {
+            "desc": "native extension reports the actual open editor folder independently en",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree server-project en",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context server-project en",
+            "passed": true
+          },
+          {
+            "desc": "configured chat shows verified folder en",
+            "passed": true
+          },
+          {
+            "desc": "home fits without horizontal scrolling en",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "label": "desktop",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "contexts": [
+          {
+            "language": "it",
+            "homeLabels": {
+              "editor-project": {
+                "label": "Operatore QA · Nessuna cartella predefinita",
+                "accessibleName": "Progetto dell’editor"
+              },
+              "server-project": {
+                "label": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "accessibleName": "Progetto sul server"
+              },
+              "missing-server": {
+                "label": "Operatore QA · Server predefinito non disponibile",
+                "accessibleName": "Progetto in attesa del server"
+              }
+            },
+            "workspaces": {
+              "editor-project": {
+                "scope": "Operatore QA · Nessuna cartella predefinita",
+                "group": "Operatore QA · Nessuna cartella predefinita",
+                "execution": "Operatore QA · Nessuna cartella predefinita\nWorkspace e Git"
+              },
+              "server-project": {
+                "scope": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "group": "Operatore QA · Server Atlante QA",
+                "execution": "Workspace del progetto · Server Atlante QA · coordinator\n<fixture>/atlante\nWorkspace e Git"
+              }
+            }
+          },
+          {
+            "language": "en",
+            "homeLabels": {
+              "editor-project": {
+                "label": "Operatore QA · No default folder",
+                "accessibleName": "Progetto dell’editor"
+              },
+              "server-project": {
+                "label": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "accessibleName": "Progetto sul server"
+              },
+              "missing-server": {
+                "label": "Operatore QA · Default server unavailable",
+                "accessibleName": "Progetto in attesa del server"
+              }
+            },
+            "workspaces": {
+              "editor-project": {
+                "scope": "Operatore QA · No default folder",
+                "group": "Operatore QA · No default folder",
+                "execution": "Operatore QA · No default folder\nWorkspace and Git"
+              },
+              "server-project": {
+                "scope": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "group": "Operatore QA · Server Atlante QA",
+                "execution": "Project workspace · Server Atlante QA · coordinator\n<fixture>/atlante\nWorkspace and Git"
+              }
+            }
+          }
+        ],
+        "checks": [
+          {
+            "desc": "home accessible name and workspace description editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description server-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width server-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows full configured directory it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description missing-server it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width missing-server it",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "unset folder appears exactly once without an empty directory row it",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree server-project it",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context server-project it",
+            "passed": true
+          },
+          {
+            "desc": "configured chat shows verified folder it",
+            "passed": true
+          },
+          {
+            "desc": "home fits without horizontal scrolling it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description server-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width server-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows full configured directory en",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description missing-server en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width missing-server en",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "unset folder appears exactly once without an empty directory row en",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree server-project en",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context server-project en",
+            "passed": true
+          },
+          {
+            "desc": "configured chat shows verified folder en",
+            "passed": true
+          },
+          {
+            "desc": "home fits without horizontal scrolling en",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "label": "mobile",
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "contexts": [
+          {
+            "language": "it",
+            "homeLabels": {
+              "editor-project": {
+                "label": "Operatore QA · Nessuna cartella predefinita",
+                "accessibleName": "Progetto dell’editor"
+              },
+              "server-project": {
+                "label": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "accessibleName": "Progetto sul server"
+              },
+              "missing-server": {
+                "label": "Operatore QA · Server predefinito non disponibile",
+                "accessibleName": "Progetto in attesa del server"
+              }
+            },
+            "workspaces": {
+              "editor-project": {
+                "scope": "Operatore QA · Nessuna cartella predefinita",
+                "group": "Operatore QA · Nessuna cartella predefinita",
+                "execution": "Operatore QA · Nessuna cartella predefinita\nWorkspace e Git"
+              },
+              "server-project": {
+                "scope": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "group": "Operatore QA · Server Atlante QA",
+                "execution": "Workspace del progetto · Server Atlante QA · coordinator\n<fixture>/atlante\nWorkspace e Git"
+              }
+            }
+          },
+          {
+            "language": "en",
+            "homeLabels": {
+              "editor-project": {
+                "label": "Operatore QA · No default folder",
+                "accessibleName": "Progetto dell’editor"
+              },
+              "server-project": {
+                "label": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "accessibleName": "Progetto sul server"
+              },
+              "missing-server": {
+                "label": "Operatore QA · Default server unavailable",
+                "accessibleName": "Progetto in attesa del server"
+              }
+            },
+            "workspaces": {
+              "editor-project": {
+                "scope": "Operatore QA · No default folder",
+                "group": "Operatore QA · No default folder",
+                "execution": "Operatore QA · No default folder\nWorkspace and Git"
+              },
+              "server-project": {
+                "scope": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "group": "Operatore QA · Server Atlante QA",
+                "execution": "Project workspace · Server Atlante QA · coordinator\n<fixture>/atlante\nWorkspace and Git"
+              }
+            }
+          }
+        ],
+        "checks": [
+          {
+            "desc": "home accessible name and workspace description editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description server-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width server-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows full configured directory it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description missing-server it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width missing-server it",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "unset folder appears exactly once without an empty directory row it",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree server-project it",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context server-project it",
+            "passed": true
+          },
+          {
+            "desc": "configured chat shows verified folder it",
+            "passed": true
+          },
+          {
+            "desc": "home fits without horizontal scrolling it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description server-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width server-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows full configured directory en",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description missing-server en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width missing-server en",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "unset folder appears exactly once without an empty directory row en",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree server-project en",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context server-project en",
+            "passed": true
+          },
+          {
+            "desc": "configured chat shows verified folder en",
+            "passed": true
+          },
+          {
+            "desc": "home fits without horizontal scrolling en",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "label": "web-panel",
+        "viewport": {
+          "w": 297,
+          "h": 768
+        },
+        "contexts": [
+          {
+            "language": "it",
+            "homeLabels": {
+              "editor-project": {
+                "label": "Operatore QA · Nessuna cartella predefinita",
+                "accessibleName": "Progetto dell’editor"
+              },
+              "server-project": {
+                "label": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "accessibleName": "Progetto sul server"
+              },
+              "missing-server": {
+                "label": "Operatore QA · Server predefinito non disponibile",
+                "accessibleName": "Progetto in attesa del server"
+              }
+            },
+            "workspaces": {
+              "editor-project": {
+                "scope": "Operatore QA · Nessuna cartella predefinita",
+                "group": "Operatore QA · Nessuna cartella predefinita",
+                "execution": "Operatore QA · Nessuna cartella predefinita\nWorkspace e Git"
+              },
+              "server-project": {
+                "scope": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "group": "Operatore QA · Server Atlante QA",
+                "execution": "Workspace del progetto · Server Atlante QA · coordinator\n<fixture>/atlante\nWorkspace e Git"
+              }
+            }
+          },
+          {
+            "language": "en",
+            "homeLabels": {
+              "editor-project": {
+                "label": "Operatore QA · No default folder",
+                "accessibleName": "Progetto dell’editor"
+              },
+              "server-project": {
+                "label": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "accessibleName": "Progetto sul server"
+              },
+              "missing-server": {
+                "label": "Operatore QA · Default server unavailable",
+                "accessibleName": "Progetto in attesa del server"
+              }
+            },
+            "workspaces": {
+              "editor-project": {
+                "scope": "Operatore QA · No default folder",
+                "group": "Operatore QA · No default folder",
+                "execution": "Operatore QA · No default folder\nWorkspace and Git"
+              },
+              "server-project": {
+                "scope": "Operatore QA · Server Atlante QA · <fixture>/atlante",
+                "group": "Operatore QA · Server Atlante QA",
+                "execution": "Project workspace · Server Atlante QA · coordinator\n<fixture>/atlante\nWorkspace and Git"
+              }
+            }
+          }
+        ],
+        "checks": [
+          {
+            "desc": "home accessible name and workspace description editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description server-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width server-project it",
+            "passed": true
+          },
+          {
+            "desc": "home shows full configured directory it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description missing-server it",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width missing-server it",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context editor-project it",
+            "passed": true
+          },
+          {
+            "desc": "unset folder appears exactly once without an empty directory row it",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree server-project it",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context server-project it",
+            "passed": true
+          },
+          {
+            "desc": "configured chat shows verified folder it",
+            "passed": true
+          },
+          {
+            "desc": "home fits without horizontal scrolling it",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description server-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width server-project en",
+            "passed": true
+          },
+          {
+            "desc": "home shows full configured directory en",
+            "passed": true
+          },
+          {
+            "desc": "home accessible name and workspace description missing-server en",
+            "passed": true
+          },
+          {
+            "desc": "home shows correct visible state in available width missing-server en",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context editor-project en",
+            "passed": true
+          },
+          {
+            "desc": "unset folder appears exactly once without an empty directory row en",
+            "passed": true
+          },
+          {
+            "desc": "sidebar label selected option and group agree server-project en",
+            "passed": true
+          },
+          {
+            "desc": "chat execution details name correct context server-project en",
+            "passed": true
+          },
+          {
+            "desc": "configured chat shows verified folder en",
+            "passed": true
+          },
+          {
+            "desc": "home fits without horizontal scrolling en",
+            "passed": true
+          }
+        ]
+      }
+    ],
+    "rendererErrors": [],
+    "findings": [],
+    "checksPassed": 114,
+    "checksTotal": 114,
+    "ok": true,
+    "archivedScreenshots": {
+      "vscode-workspace-editor-project-it.png": "1de70e02f8712f71bc9529bdd344d7ff518e813152d442b28e21097f2030753d",
+      "web-panel-workspace-server-project-en.png": "53d434f81979f3e55cc0aad8569d89a64901d327bd24e77d05ae23e331668681",
+      "mobile-workspace-home-en.png": "288a6b61833900234f08489d590ea18e362c67bb4834e5f11f3357c9f4bce684",
+      "desktop-workspace-home-it.png": "e9fbfeb7d3ef55462acecb54734984e746630b4d68b626c0e9d7f91ebac6018f"
+    }
+  },
+  "screenshots": {
+    "vscode-workspace-editor-project-it.png": "1de70e02f8712f71bc9529bdd344d7ff518e813152d442b28e21097f2030753d",
+    "web-panel-workspace-server-project-en.png": "53d434f81979f3e55cc0aad8569d89a64901d327bd24e77d05ae23e331668681",
+    "mobile-workspace-home-en.png": "288a6b61833900234f08489d590ea18e362c67bb4834e5f11f3357c9f4bce684",
+    "desktop-workspace-home-it.png": "e9fbfeb7d3ef55462acecb54734984e746630b4d68b626c0e9d7f91ebac6018f"
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "vsixSha256": "23586114c12be37922846c06fdcf9934a503d90349d6de7f08d6411416fdf295"
+  },
+  "publicReadback": {
+    "artifactDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+    "checkedAt": "2026-12-08T02:20:33.964844+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "414837f2d5af9ee3ef060a92e2976c4671d3b617e95ce2d7485bdb4f79a66c80",
+        "/assets/app.js?v=811b8c46b3c0d7cc": "811b8c46b3c0d7cc945a49f13fc88613dc6579d9590ab76d751b926c8e4884a6",
+        "/assets/style.css?v=685fc24aa42334f9": "685fc24aa42334f9aeb64161fbf2b0ca96222d47a22e9bab4b8c2fbc64011d33",
+        "/cockpit": "fd06eea82a6010564cb3756183efc560bdeca0990aeebda6dd7cc54d65289a70",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "2ca71472816114d8af85c51455028259443313eea639e763729aa6148018ba15",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "414837f2d5af9ee3ef060a92e2976c4671d3b617e95ce2d7485bdb4f79a66c80",
+        "/assets/app.js?v=811b8c46b3c0d7cc": "811b8c46b3c0d7cc945a49f13fc88613dc6579d9590ab76d751b926c8e4884a6",
+        "/assets/style.css?v=685fc24aa42334f9": "685fc24aa42334f9aeb64161fbf2b0ca96222d47a22e9bab4b8c2fbc64011d33",
+        "/cockpit": "fd06eea82a6010564cb3756183efc560bdeca0990aeebda6dd7cc54d65289a70",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "2ca71472816114d8af85c51455028259443313eea639e763729aa6148018ba15",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "publicBrowser": {
+    "origin": "https://yed1z.ai",
+    "readOnly": true,
+    "expectedDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+    "checks": {
+      "publicHealthDigest": true,
+      "authenticatedHome": true,
+      "homeProjectsDescribeCurrentWorkspace": true,
+      "projectNamesAndDescriptionsAccessible": true,
+      "labelsAgreeWithCoordinator": true,
+      "legacyChatOnlyTextRemoved": true,
+      "existingChatShowsWorkspaceState": true,
+      "chatHasSingleLocationLabel": true
+    },
+    "forwardedMutations": 0,
+    "localNavigationWrites": 1,
+    "blockedEventStream": true,
+    "limits": [
+      "Current configuration only. No account login, model invocation or change to a project, conversation or provider policy.",
+      "No accessible public project has a missing server. Confirmed in isolated fixtures."
+    ],
+    "availableProjectStates": {
+      "noConfiguredFolder": 1,
+      "configuredServer": 2,
+      "unavailableServer": 0
+    },
+    "ok": true,
+    "rendererErrors": 0,
+    "checkedAt": "2026-12-08T01:20:37.113Z"
+  },
+  "publicQwen": {
+    "artifactDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T02:20:37.590209+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 541
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 306
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-project-order/runtime/ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "previousDigest": "ee488b63b483592b8eb8c5f740f954e12e007b83adb382b145a4024ae7a609da",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-workspace-label/runtime/dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+    "artifactDigest": "dc4143dc4c30d071673dc9dd022d16c6e30c60872d6f81de337814abf262779b",
+    "previousVsixSha256": "1a672e67e6606e4fbaaf72698a08e9d986cc3ab0dbb03959aaf3a0f969a35a6e",
+    "oldDropSha256": "1c450145df0b3272f1b0f9a0fe1aa87ee2544c35fddbb0a8e00afa4350cf862d",
+    "newDropSha256": "34ec1f78cb8eac0259d3d29117cc196f5c1f7e74815649ff88b071f863b5cb6d",
+    "vsixSha256": "23586114c12be37922846c06fdcf9934a503d90349d6de7f08d6411416fdf295",
+    "deployedAt": "2026-12-08T02:20:33.491030+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "configUnchanged": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "headSha": "c2bda7cd61926a1a8223d831a40af0b82d9e2389",
+    "databaseId": 47961610424,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47961610424"
+  },
+  "rollbackBackup": "workspace-label-20261208T022028-lmvyjm_b"
+}

@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Cartella predefinita del progetto e contesto editor](evidence/omnirein-workspace-label-2026-12-08/validation.json) | Etichetta del workspace, confronto dei byte Web e VSIX, verifiche in Chromium e VS Code e controlli pubblici. |
 | [Gestione progetti, missioni e layout condiviso](evidence/omnirein-project-order-2026-12-08/validation.json) | Eliminazione con conferma, selettore lingua e gerarchia di squadra, misure in Chromium e VS Code e controlli pubblici. |
 | [Contesto, visibilità e attività della chat](evidence/omnirein-chat-workbench-2026-12-08/validation.json) | Web e VS Code, modelli per provider, diff e terminale, prove SSH e verifica delle API pubbliche. |
 | [Azioni del progetto e origine dei rami](evidence/omnirein-conversation-branch-2026-12-08/validation.json) | Ramo della conversazione, origine, azioni del progetto, verifiche Web e VS Code e pubblicazione. |

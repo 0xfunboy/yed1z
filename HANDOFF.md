@@ -1,6 +1,14 @@
 # OMNIREIN Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente dell’8 dicembre 2026 alle 02:14 Europe/Rome.**
+**Aggiornamento corrente dell’8 dicembre 2026 alle 02:20 Europe/Rome.**
+
+La Home mostra la cartella predefinita accanto al nome di ciascun progetto. Con un server associato indica la macchina e il percorso disponibili. In assenza di una cartella predefinita lo segnala esplicitamente. L’estensione indica separatamente quando il progetto corrisponde alla cartella aperta nell’editor.
+
+Il runtime pubblico `dc4143dc4c30` corrisponde alla revisione `c2bda7cd6192`. Sul nodo 01-EVO-X3 è installato il VSIX corrispondente. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Passati 842 test automatici, 54 scenari Chromium e 114 controlli visivi e di interazione. I 23 asset Web inclusi nel VSIX coincidono con quelli del runtime. La prova pubblica di Qwen con la credenziale dell’operatore comprende risposta JSON e streaming.
+
+Il backup privato `workspace-label-20261208T022028-lmvyjm_b` contiene lo stato verificato con SQLite, il drop-in systemd e il VSIX precedente. Il rollback del solo runtime ripristina `ee488b63b483`; la migrazione additiva introdotta nella consegna precedente è compatibile con entrambi i runtime. [Verifiche e identità del runtime](release/evidence/omnirein-workspace-label-2026-12-08/validation.json) · [VSIX](artifacts/omnirein-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente dell’8 dicembre 2026 alle 02:14 Europe/Rome.**
 
 Nella Home, il titolare o un amministratore può scegliere **Elimina progetto** accanto a **Rinomina**. Il dialogo identifica il progetto e le conseguenze per i membri. La cartella sul server e il repository Git rimangono disponibili. Le missioni aperte e gli effetti incerti impediscono l’eliminazione. La modifica SQLite è additiva. Per un ripristino dei dati a un punto precedente serve il backup completo, da provare prima in isolamento.
 
