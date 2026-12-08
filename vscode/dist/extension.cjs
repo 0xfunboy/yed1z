@@ -467,6 +467,15 @@ var import_node_fs = require("node:fs");
 var import_node_os = require("node:os");
 var import_node_path = __toESM(require("node:path"), 1);
 var import_node_util = require("node:util");
+
+// src/shared/team-models.ts
+var claudeSubscriptionModels = [
+  { id: "opus", label: "Claude Opus" },
+  { id: "sonnet", label: "Claude Sonnet" },
+  { id: "haiku", label: "Claude Haiku" }
+];
+
+// vscode/src/claude-subscription.ts
 var exec = (0, import_node_util.promisify)(import_node_child_process.execFile);
 var billingOverrides = [
   "ANTHROPIC_API_KEY",
@@ -479,12 +488,12 @@ var billingOverrides = [
 ];
 var runInTerminal = `
 const { spawn } = require('node:child_process');
-const [executable, ...overrides] = process.argv.slice(1);
+const [executable, model, ...overrides] = process.argv.slice(1);
 const denied = new Set(overrides);
 const env = Object.fromEntries(Object.entries(process.env)
     .filter(([name]) => !denied.has(name.toUpperCase())));
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(executable, [], { stdio: 'inherit', env });
+const child = spawn(executable, model ? ['--model', model] : [], { stdio: 'inherit', env });
 child.on('error', () => { console.error('Unable to start Claude Code.'); process.exitCode = 1; });
 child.on('exit', (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0); });
 `;
@@ -501,7 +510,9 @@ async function findClaude() {
   }
   throw new Error("Installa Claude Code sulla macchina collegata a VS Code e riprova.");
 }
-async function openClaudeSubscription() {
+async function openClaudeSubscription(modelId) {
+  const model = claudeSubscriptionModels.find((item) => item.id === modelId);
+  if (modelId !== void 0 && !model) throw new Error("Modello Claude Code non valido.");
   if (!vscode3.workspace.isTrusted) throw new Error("Rendi attendibile la cartella in VS Code per aprire Claude Code.");
   const folders = (vscode3.workspace.workspaceFolders ?? []).filter((folder2) => ["file", "vscode-remote"].includes(folder2.uri.scheme));
   const active = vscode3.window.activeTextEditor?.document.uri;
@@ -514,7 +525,7 @@ async function openClaudeSubscription() {
   const launch = "Apri Claude Code";
   if (await vscode3.window.showInformationMessage("Aprire Claude Code con il tuo abbonamento?", {
     modal: true,
-    detail: (0, import_node_os.hostname)() + " \xB7 " + cwd
+    detail: [model?.label, (0, import_node_os.hostname)(), cwd].filter(Boolean).join(" \xB7 ")
   }, launch) !== launch) return false;
   const env3 = { ...process.env };
   for (const key of Object.keys(env3)) if (billingOverrides.includes(key.toUpperCase())) delete env3[key];
@@ -530,7 +541,7 @@ async function openClaudeSubscription() {
     name: "Claude Code \xB7 Abbonamento",
     cwd: folder.uri,
     shellPath: process.execPath,
-    shellArgs: ["-e", runInTerminal, "--", executable, ...billingOverrides],
+    shellArgs: ["-e", runInTerminal, "--", executable, model?.id ?? "", ...billingOverrides],
     strictEnv: true,
     isTransient: true,
     env: { ...env3, ELECTRON_RUN_AS_NODE: "1", TERM: "xterm-256color", COLORTERM: "truecolor" }
@@ -654,7 +665,7 @@ var CommandView = class {
     }
     if (message.type === "openClaudeSubscription" && typeof message.id === "string" && message.id.length <= 120) {
       try {
-        const opened = await openClaudeSubscription();
+        const opened = await openClaudeSubscription(message.model);
         await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data: opened });
       } catch (error) {
         await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: {
