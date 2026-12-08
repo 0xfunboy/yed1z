@@ -1,0 +1,686 @@
+{
+  "product": "OMNIREIN",
+  "version": "1.0.0-rc.6",
+  "revision": "aed5af64795217b8be7af996a3c6717d30e1fe1b",
+  "sourceRevision": "fff46866bf963fcfd1d07a4855c892982a3f64b9",
+  "sourceTree": "5d94479f4a0c0f18adee232bc4bb4f11a999ec3c",
+  "artifactDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+  "previousQualification": {
+    "historical": true,
+    "revision": "523466ac90f9b91325f39b75bc97978274a90386",
+    "runtimeArtifactDigest": "fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
+    "evidenceDirectory": "release/evidence/omnirein-conversation-branch-2026-12-08",
+    "vsixSha256": "cc11c75861575f1084f17e6e171218dbc4ad98ec19865f00633f81176b4d2daf"
+  },
+  "changedRuntimeFiles": [
+    "classic/hud.js",
+    "classic/index.html",
+    "cli.mjs",
+    "runner.mjs",
+    "server.mjs",
+    "web/app.js",
+    "web/cockpit.html",
+    "web/cockpit.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "package": {
+    "path": "artifacts/omnirein-1.0.0-rc.6.vsix",
+    "sha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a",
+    "bytes": 2147856
+  },
+  "testSuite": {
+    "tests": 837,
+    "pass": 837,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smokePassed": true,
+  "browser": {
+    "version": "158.0.8127.0",
+    "checks": 54,
+    "passed": true,
+    "modelCalls": 0,
+    "assets": {
+      "app.js": "f8a1fd8a65b1e951338e9de40f03e9909f4559003d2e3b74acac7f7b7c71d747",
+      "style.css": "1f52d3df9e1384f94e628c064606440e6283fc8bb8dacd273106cc959840e2e7",
+      "index.html": "22404f4fdadff8523e43cb0aa673e4613b6947406d21efc832fd66a2280356f5"
+    }
+  },
+  "interactionQA": {
+    "runtimeArtifactDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "vsix": "omnirein-1.0.0-rc.6.vsix",
+    "packageSha": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a",
+    "browser": "158.0.8127.0",
+    "editor": "1.146.0",
+    "installedAssetHashes": {
+      "app.js": "f8a1fd8a65b1e951338e9de40f03e9909f4559003d2e3b74acac7f7b7c71d747",
+      "style.css": "1f52d3df9e1384f94e628c064606440e6283fc8bb8dacd273106cc959840e2e7",
+      "index.html": "22404f4fdadff8523e43cb0aa673e4613b6947406d21efc832fd66a2280356f5",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "limits": [
+      "Coordinator, project, conversation, messages and user are synthetic. No external provider or inference used.",
+      "The Microsoft VS Code server workbench runs in Chromium with the installed VSIX and its extension host."
+    ],
+    "surfaces": [
+      {
+        "label": "vscode",
+        "viewport": {
+          "w": 297,
+          "h": 794
+        },
+        "checks": [
+          {
+            "desc": "language and appearance horizontally aligned",
+            "passed": true
+          },
+          {
+            "desc": "Back returns from Appearance to Settings",
+            "passed": true
+          },
+          {
+            "desc": "project-specific settings disabled before choosing a project",
+            "passed": true
+          },
+          {
+            "desc": "context estimate in composer",
+            "passed": true
+          },
+          {
+            "desc": "budget sources expand",
+            "passed": true
+          },
+          {
+            "desc": "shared visibility and return to private",
+            "passed": true
+          },
+          {
+            "desc": "same model in two actual providers",
+            "passed": true
+          },
+          {
+            "desc": "local filter removes cloud",
+            "passed": true
+          },
+          {
+            "desc": "both footer actions equally wide and inline",
+            "passed": true
+          },
+          {
+            "desc": "no page overflow in model picker",
+            "passed": true
+          },
+          {
+            "desc": "keyboard Back from Connect account returns to model picker",
+            "passed": true
+          },
+          {
+            "desc": "pinned mode hides alternatives",
+            "passed": true
+          },
+          {
+            "desc": "auto mode exposes alternatives",
+            "passed": true
+          },
+          {
+            "desc": "public reasoning summary",
+            "passed": true
+          },
+          {
+            "desc": "terminal receipt exact command",
+            "passed": true
+          },
+          {
+            "desc": "diff exposes edited line",
+            "passed": true
+          },
+          {
+            "desc": "no page overflow on trace",
+            "passed": true
+          }
+        ],
+        "general": {
+          "deltaY": 0,
+          "heights": [
+            36,
+            36
+          ]
+        },
+        "providerIds": [
+          "provider:cloud-two",
+          "provider:gemroute-qa",
+          "provider:test-local"
+        ],
+        "footer": [
+          {
+            "x": 41.796875,
+            "y": 819.609375,
+            "w": 102.703125,
+            "h": 86
+          },
+          {
+            "x": 152.5,
+            "y": 819.609375,
+            "w": 102.703125,
+            "h": 86
+          }
+        ]
+      },
+      {
+        "label": "desktop",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "checks": [
+          {
+            "desc": "language and appearance horizontally aligned",
+            "passed": true
+          },
+          {
+            "desc": "Back returns from Appearance to Settings",
+            "passed": true
+          },
+          {
+            "desc": "project-specific settings disabled before choosing a project",
+            "passed": true
+          },
+          {
+            "desc": "context estimate in composer",
+            "passed": true
+          },
+          {
+            "desc": "budget sources expand",
+            "passed": true
+          },
+          {
+            "desc": "shared visibility and return to private",
+            "passed": true
+          },
+          {
+            "desc": "same model in two actual providers",
+            "passed": true
+          },
+          {
+            "desc": "local filter removes cloud",
+            "passed": true
+          },
+          {
+            "desc": "both footer actions equally wide and inline",
+            "passed": true
+          },
+          {
+            "desc": "no page overflow in model picker",
+            "passed": true
+          },
+          {
+            "desc": "keyboard Back from Connect account returns to model picker",
+            "passed": true
+          },
+          {
+            "desc": "pinned mode hides alternatives",
+            "passed": true
+          },
+          {
+            "desc": "auto mode exposes alternatives",
+            "passed": true
+          },
+          {
+            "desc": "public reasoning summary",
+            "passed": true
+          },
+          {
+            "desc": "terminal receipt exact command",
+            "passed": true
+          },
+          {
+            "desc": "diff exposes edited line",
+            "passed": true
+          },
+          {
+            "desc": "no page overflow on trace",
+            "passed": true
+          }
+        ],
+        "general": {
+          "deltaY": 0,
+          "heights": [
+            36,
+            36
+          ]
+        },
+        "providerIds": [
+          "provider:cloud-two",
+          "provider:gemroute-qa",
+          "provider:test-local"
+        ],
+        "footer": [
+          {
+            "x": 473.796875,
+            "y": 772.96875,
+            "w": 242.203125,
+            "h": 36
+          },
+          {
+            "x": 724,
+            "y": 772.96875,
+            "w": 242.203125,
+            "h": 36
+          }
+        ]
+      },
+      {
+        "label": "mobile",
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "checks": [
+          {
+            "desc": "language and appearance horizontally aligned",
+            "passed": true
+          },
+          {
+            "desc": "Back returns from Appearance to Settings",
+            "passed": true
+          },
+          {
+            "desc": "context estimate in composer",
+            "passed": true
+          },
+          {
+            "desc": "budget sources expand",
+            "passed": true
+          },
+          {
+            "desc": "shared visibility and return to private",
+            "passed": true
+          },
+          {
+            "desc": "same model in two actual providers",
+            "passed": true
+          },
+          {
+            "desc": "local filter removes cloud",
+            "passed": true
+          },
+          {
+            "desc": "both footer actions equally wide and inline",
+            "passed": true
+          },
+          {
+            "desc": "no page overflow in model picker",
+            "passed": true
+          },
+          {
+            "desc": "keyboard Back from Connect account returns to model picker",
+            "passed": true
+          },
+          {
+            "desc": "pinned mode hides alternatives",
+            "passed": true
+          },
+          {
+            "desc": "auto mode exposes alternatives",
+            "passed": true
+          },
+          {
+            "desc": "public reasoning summary",
+            "passed": true
+          },
+          {
+            "desc": "terminal receipt exact command",
+            "passed": true
+          },
+          {
+            "desc": "diff exposes edited line",
+            "passed": true
+          },
+          {
+            "desc": "no page overflow on trace",
+            "passed": true
+          }
+        ],
+        "general": {
+          "deltaY": 0,
+          "heights": [
+            36,
+            36
+          ]
+        },
+        "providerIds": [
+          "provider:cloud-two",
+          "provider:gemroute-qa",
+          "provider:test-local"
+        ],
+        "footer": [
+          {
+            "x": 41.796875,
+            "y": 750.703125,
+            "w": 149.203125,
+            "h": 50
+          },
+          {
+            "x": 199,
+            "y": 750.703125,
+            "w": 149.203125,
+            "h": 50
+          }
+        ]
+      },
+      {
+        "label": "web-panel",
+        "viewport": {
+          "w": 297,
+          "h": 768
+        },
+        "checks": [
+          {
+            "desc": "language and appearance horizontally aligned",
+            "passed": true
+          },
+          {
+            "desc": "Back returns from Appearance to Settings",
+            "passed": true
+          },
+          {
+            "desc": "context estimate in composer",
+            "passed": true
+          },
+          {
+            "desc": "budget sources expand",
+            "passed": true
+          },
+          {
+            "desc": "shared visibility and return to private",
+            "passed": true
+          },
+          {
+            "desc": "same model in two actual providers",
+            "passed": true
+          },
+          {
+            "desc": "local filter removes cloud",
+            "passed": true
+          },
+          {
+            "desc": "both footer actions equally wide and inline",
+            "passed": true
+          },
+          {
+            "desc": "no page overflow in model picker",
+            "passed": true
+          },
+          {
+            "desc": "keyboard Back from Connect account returns to model picker",
+            "passed": true
+          },
+          {
+            "desc": "pinned mode hides alternatives",
+            "passed": true
+          },
+          {
+            "desc": "auto mode exposes alternatives",
+            "passed": true
+          },
+          {
+            "desc": "public reasoning summary",
+            "passed": true
+          },
+          {
+            "desc": "terminal receipt exact command",
+            "passed": true
+          },
+          {
+            "desc": "diff exposes edited line",
+            "passed": true
+          },
+          {
+            "desc": "no page overflow on trace",
+            "passed": true
+          }
+        ],
+        "general": {
+          "deltaY": 0,
+          "heights": [
+            36,
+            36
+          ]
+        },
+        "providerIds": [
+          "provider:cloud-two",
+          "provider:gemroute-qa",
+          "provider:test-local"
+        ],
+        "footer": [
+          {
+            "x": 41.796875,
+            "y": 802.03125,
+            "w": 102.703125,
+            "h": 86
+          },
+          {
+            "x": 152.5,
+            "y": 802.03125,
+            "w": 102.703125,
+            "h": 86
+          }
+        ]
+      }
+    ],
+    "rendererErrors": [],
+    "findings": [],
+    "checksPassed": 66,
+    "checksTotal": 66,
+    "ok": true,
+    "archivedScreenshots": {
+      "desktop-settings.png": "8cd393612c91bdadb02bb689108c9915e36e438ef17820a5775a9423ecb83728",
+      "desktop-providers.png": "f85ab58279277337f1df4c15fcfdbf5475539cd0c3b1e47834fb9de07d48b613",
+      "mobile-context.png": "6eb4c332af1b571a3ba17031a42804a009bc5a7acde9c4b0fce17a752946b76c",
+      "vscode-trace.png": "0563710094dd56f2f6661b8a98275aa6f115c61bcea9549ae82a5b461949dd90",
+      "vscode-diff.png": "826516506b0593ddd1baab21c9be9029d04dc5072cbd4fbe306e4eea22b2a823"
+    }
+  },
+  "screenshots": {
+    "desktop-settings.png": "8cd393612c91bdadb02bb689108c9915e36e438ef17820a5775a9423ecb83728",
+    "desktop-providers.png": "f85ab58279277337f1df4c15fcfdbf5475539cd0c3b1e47834fb9de07d48b613",
+    "mobile-context.png": "6eb4c332af1b571a3ba17031a42804a009bc5a7acde9c4b0fce17a752946b76c",
+    "vscode-trace.png": "0563710094dd56f2f6661b8a98275aa6f115c61bcea9549ae82a5b461949dd90",
+    "vscode-diff.png": "826516506b0593ddd1baab21c9be9029d04dc5072cbd4fbe306e4eea22b2a823"
+  },
+  "physicalSshCanary": {
+    "runnerSha256": "264c78df1ff0f51a6400912655db6755e06c92a9bd6a2180d0ec2161525a6085",
+    "hosts": {
+      "02-evo-x3-tb": {
+        "hostname": "02-EVO-X3",
+        "generation": 1,
+        "receipts": 41,
+        "failedCommandExitCode": 7,
+        "argvAndOutput": true,
+        "appliedPatch": true,
+        "deniedBeforeWrite": true,
+        "protocol": 2,
+        "journalBindingsPreserved": true
+      },
+      "aireward-llm": {
+        "hostname": "aireward-llm",
+        "generation": 1,
+        "receipts": 37,
+        "failedCommandExitCode": 7,
+        "argvAndOutput": true,
+        "appliedPatch": true,
+        "deniedBeforeWrite": true,
+        "protocol": 2,
+        "journalBindingsPreserved": true
+      }
+    },
+    "conditions": "Isolated temporary workspace and journals on two physical SSH hosts."
+  },
+  "sshProductionReadback": {
+    "runnerSha256": "264c78df1ff0f51a6400912655db6755e06c92a9bd6a2180d0ec2161525a6085",
+    "hosts": {
+      "02-evo-x3-tb": {
+        "hostname": "02-EVO-X3",
+        "generation": 1,
+        "receipts": 41,
+        "journalBindingsPreserved": true,
+        "runtimeReferenceVerified": true
+      },
+      "aireward-llm": {
+        "hostname": "aireward-llm",
+        "generation": 1,
+        "receipts": 37,
+        "journalBindingsPreserved": true,
+        "runtimeReferenceVerified": true
+      }
+    },
+    "aliases": [
+      {
+        "targetId": "strix02",
+        "host": "02-evo-x3-tb",
+        "listed": true,
+        "generatedReceipt": "list"
+      },
+      {
+        "targetId": "strix02-home",
+        "host": "02-evo-x3-tb",
+        "listed": true,
+        "generatedReceipt": "list"
+      },
+      {
+        "targetId": "cuda-node",
+        "host": "aireward-llm",
+        "listed": true,
+        "generatedReceipt": "list"
+      },
+      {
+        "targetId": "cuda-node-home",
+        "host": "aireward-llm",
+        "listed": true,
+        "generatedReceipt": "list"
+      }
+    ],
+    "configChange": "4 remoteRunner paths only"
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "vsixSha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a"
+  },
+  "publicReadback": {
+    "artifactDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "checkedAt": "2026-12-08T01:52:53.431801+01:00",
+    "origins": {
+      "http://127.0.0.1:8081": {
+        "/control": "22404f4fdadff8523e43cb0aa673e4613b6947406d21efc832fd66a2280356f5",
+        "/assets/app.js?v=f8a1fd8a65b1e951": "f8a1fd8a65b1e951338e9de40f03e9909f4559003d2e3b74acac7f7b7c71d747",
+        "/assets/style.css?v=1f52d3df9e1384f9": "1f52d3df9e1384f94e628c064606440e6283fc8bb8dacd273106cc959840e2e7",
+        "/cockpit": "fd06eea82a6010564cb3756183efc560bdeca0990aeebda6dd7cc54d65289a70",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "2ca71472816114d8af85c51455028259443313eea639e763729aa6148018ba15",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      },
+      "https://yed1z.ai": {
+        "/control": "22404f4fdadff8523e43cb0aa673e4613b6947406d21efc832fd66a2280356f5",
+        "/assets/app.js?v=f8a1fd8a65b1e951": "f8a1fd8a65b1e951338e9de40f03e9909f4559003d2e3b74acac7f7b7c71d747",
+        "/assets/style.css?v=1f52d3df9e1384f9": "1f52d3df9e1384f94e628c064606440e6283fc8bb8dacd273106cc959840e2e7",
+        "/cockpit": "fd06eea82a6010564cb3756183efc560bdeca0990aeebda6dd7cc54d65289a70",
+        "/assets/cockpit.js?v=0153162abab6675b": "0153162abab6675b2b68f5665b9579f1bb1d7eb14e50f39188923b04d613bc3a",
+        "/": "2ca71472816114d8af85c51455028259443313eea639e763729aa6148018ba15",
+        "/static/hud.js?v=2fb03a8628e79877": "2fb03a8628e798778ec3afa72084adbebe9e93c056533e8ca9e140151751c00e",
+        "/assets/logo.png?v=fd10414f7e359dc3": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+      }
+    },
+    "method": "GET"
+  },
+  "publicBrowser": {
+    "origin": "https://yed1z.ai",
+    "readOnly": true,
+    "expectedDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "checks": {
+      "publicHealthDigest": true,
+      "authenticatedHome": true,
+      "settingsWithoutSelectedProject": true,
+      "generalSettings": true,
+      "existingConversation": true,
+      "visibilityDialogAndBack": true,
+      "contextDialog": true,
+      "contextValueAvailable": true,
+      "hydrogenSearch": true,
+      "pickerBack": true
+    },
+    "hydrogen": [
+      {
+        "provider": "Antigravity",
+        "rows": 1
+      },
+      {
+        "provider": "GemRouter",
+        "rows": 1
+      }
+    ],
+    "forwardedMutations": 0,
+    "localNavigationWrites": 1,
+    "blockedEventStream": true,
+    "limits": [
+      "Current configuration only. No account login, model invocation or change to a project, conversation or provider policy."
+    ],
+    "ok": true,
+    "rendererErrors": 0,
+    "checkedAt": "2026-12-08T00:53:03.823Z"
+  },
+  "publicQwen": {
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T01:52:53.439430+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 219
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 219
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-conversation-branch/runtime/fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
+    "previousDigest": "fced2b75864708f7e6946a786dd28f82050ce514d73905d6c1c1e9f26ae93950",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-room-ui/runtime/6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "artifactDigest": "6fb66e32b189dc41b842611c5fad64afbecd8f16ba9516d1fc5f81efa0c3472e",
+    "previousVsixSha256": "cc11c75861575f1084f17e6e171218dbc4ad98ec19865f00633f81176b4d2daf",
+    "oldDropSha256": "7fdb4085c21d9fdc709530774ade52a99a7ca53697790bd4ffcc2ffadbaf71b2",
+    "newDropSha256": "b5b73641a73d8f589cbaa88821f9eb3d96d9f8e1e443a9603be7627f61a38780",
+    "vsixSha256": "a19b09a494869cc5679d2c35d51d0b5c713ebebe1c70d3603ccd556b1211cf4a",
+    "deployedAt": "2026-12-08T01:52:39.159358+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false,
+    "configUnchangedExceptFourRemoteRunnerReferences": true
+  },
+  "ci": {
+    "conclusion": "success",
+    "headSha": "aed5af64795217b8be7af996a3c6717d30e1fe1b",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/47957442446"
+  },
+  "rollbackBackup": "room-ui-20261208T015232-ga26qzu3"
+}
