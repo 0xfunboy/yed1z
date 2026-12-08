@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 14:38 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 14:51 Europe/Rome.**
+
+Domande e risposte hanno un’intestazione e un piè di pagina separati dal testo. Il mittente della risposta è **YED1Z** e il riquadro mantiene modello, account e sede dell’inferenza. Nel piè di pagina **Condividi** apre la conferma di condivisione, **Risposta** apre i dettagli del turno e **Misure** mostra su richiesta i dati disponibili. Riaprire una chat parte dall’ultimo scambio e conserva la bozza. Il runtime pubblico `5da4a4f4dd2b` corrisponde a `991b1e7430cd`.
+
+Superati 871 test, 56 scenari Chromium e la prova nel pannello VS Code 1.146.0 da 297 px. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte esegui **Developer: Reload Window**. Catalogo, risposta JSON e SSE dell’alias di Cooper verificati con la chiave dell’operatore. Il backup privato conserva stato, configurazione systemd e VSIX precedente. [Evidenze](release/evidence/yed1z-message-layout-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 14:38 Europe/Rome.**
 
 La chat esegue la ricerca Web autorizzata anche con i modelli locali che supportano gli strumenti. Su Qwen 3.8 Gufo la ricerca è stata osservata fra la chiamata strutturata e il turno che usa i risultati. La Control Room e VS Code mostrano attività, fonti e sintesi del provider in pannelli separati. Il runtime pubblico `da5baf3aa8b6` corrisponde a `9bb225c8d9fe`. [Come usare la ricerca](docs/GUIDA-PRODOTTO.md#cercare-sul-web-dalla-chat).
 

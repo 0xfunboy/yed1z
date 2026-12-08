@@ -1,0 +1,609 @@
+{
+  "revision": "991b1e7430cd19b82f513e0447827794bb9de8f2",
+  "sourceRevision": "fa191994f4f660db5d29635ff7841cbbba4063a5",
+  "artifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "testSuite": {
+    "tests": 871,
+    "pass": 871,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "browserScenarios": [
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "long-chat-opens-on-the-latest-reply",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "browserLayout": {
+    "artifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+    "version": "159.0.8154.6",
+    "modelCalls": 0,
+    "tests": [
+      {
+        "width": 320,
+        "scheme": "dark",
+        "language": "it",
+        "layout": {
+          "document": 320,
+          "viewport": 320,
+          "chat": 300,
+          "messageWidth": 300
+        },
+        "initial": {
+          "top": 6438,
+          "total": 6998,
+          "height": 560,
+          "lastAnswerVisible": true
+        },
+        "results": {
+          "answer": {
+            "geometry": {
+              "topBorder": 1,
+              "bottomBorder": 1,
+              "order": true,
+              "overflow": 0
+            },
+            "measureCount": 12,
+            "keyboardFocusRetained": true,
+            "shareConfirmation": true,
+            "selectedResponse": true
+          },
+          "question": {
+            "geometry": {
+              "topBorder": 1,
+              "bottomBorder": 1,
+              "order": true,
+              "overflow": 0
+            },
+            "measureCount": 12,
+            "keyboardFocusRetained": true,
+            "shareConfirmation": true,
+            "selectedResponse": true
+          }
+        },
+        "second": {
+          "top": 6438,
+          "total": 6998,
+          "height": 560,
+          "lastAnswerVisible": true
+        },
+        "reopened": {
+          "top": 6438,
+          "total": 6998,
+          "height": 560,
+          "lastAnswerVisible": true
+        },
+        "preservedDraft": true
+      },
+      {
+        "width": 480,
+        "scheme": "light",
+        "language": "en",
+        "layout": {
+          "document": 480,
+          "viewport": 480,
+          "chat": 460,
+          "messageWidth": 460
+        },
+        "initial": {
+          "top": 5229,
+          "total": 5823,
+          "height": 594,
+          "lastAnswerVisible": true
+        },
+        "results": {
+          "answer": {
+            "geometry": {
+              "topBorder": 1,
+              "bottomBorder": 1,
+              "order": true,
+              "overflow": 0
+            },
+            "measureCount": 12,
+            "keyboardFocusRetained": true,
+            "shareConfirmation": true,
+            "selectedResponse": true
+          },
+          "question": {
+            "geometry": {
+              "topBorder": 1,
+              "bottomBorder": 1,
+              "order": true,
+              "overflow": 0
+            },
+            "measureCount": 12,
+            "keyboardFocusRetained": true,
+            "shareConfirmation": true,
+            "selectedResponse": true
+          }
+        },
+        "second": {
+          "top": 5229,
+          "total": 5823,
+          "height": 594,
+          "lastAnswerVisible": true
+        },
+        "reopened": {
+          "top": 5229,
+          "total": 5823,
+          "height": 594,
+          "lastAnswerVisible": true
+        },
+        "preservedDraft": true
+      },
+      {
+        "width": 1280,
+        "scheme": "dark",
+        "language": "it",
+        "layout": {
+          "document": 1280,
+          "viewport": 1280,
+          "chat": 1216,
+          "messageWidth": 1216
+        },
+        "initial": {
+          "top": 5458,
+          "total": 6109,
+          "height": 651,
+          "lastAnswerVisible": true
+        },
+        "results": {
+          "answer": {
+            "geometry": {
+              "topBorder": 1,
+              "bottomBorder": 1,
+              "order": true,
+              "overflow": 0
+            },
+            "measureCount": 12,
+            "keyboardFocusRetained": true,
+            "shareConfirmation": true,
+            "selectedResponse": true
+          },
+          "question": {
+            "geometry": {
+              "topBorder": 1,
+              "bottomBorder": 1,
+              "order": true,
+              "overflow": 0
+            },
+            "measureCount": 12,
+            "keyboardFocusRetained": true,
+            "shareConfirmation": true,
+            "selectedResponse": true
+          }
+        },
+        "second": {
+          "top": 5458,
+          "total": 6109,
+          "height": 651,
+          "lastAnswerVisible": true
+        },
+        "reopened": {
+          "top": 5458,
+          "total": 6109,
+          "height": 651,
+          "lastAnswerVisible": true
+        },
+        "preservedDraft": true
+      }
+    ]
+  },
+  "editorLayout": {
+    "artifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+    "packageSha": "e65f0f3fd9a7cb29192ada687bb9d3184fa91951fb1f3867379b8170bebd124f",
+    "modelCalls": 0,
+    "browser": "159.0.8154.6",
+    "editor": "1.146.0",
+    "assets": {
+      "app.js": "544867b3baf16a13c44bdceb8461bf1e87a38d634e1a05728014e26eb0d44feb",
+      "style.css": "aeaf45d533f3274ba59c752a4b3bbbe3d48960d4e97e297768bfcc1a013ee338",
+      "index.html": "841ad00a469caaad00719093f05adeaa72f228a58360078a96c2d26f04c5482e",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "workflow": {
+      "initial": {
+        "top": 6576,
+        "total": 7030,
+        "height": 454,
+        "lastAnswerVisible": true
+      },
+      "results": {
+        "answer": {
+          "geometry": {
+            "topBorder": 1,
+            "bottomBorder": 1,
+            "order": true,
+            "overflow": 0
+          },
+          "measureCount": 12,
+          "keyboardFocusRetained": true,
+          "shareConfirmation": true,
+          "selectedResponse": true
+        },
+        "question": {
+          "geometry": {
+            "topBorder": 1,
+            "bottomBorder": 1,
+            "order": true,
+            "overflow": 0
+          },
+          "measureCount": 12,
+          "keyboardFocusRetained": true,
+          "shareConfirmation": true,
+          "selectedResponse": true
+        }
+      },
+      "second": {
+        "top": 6576,
+        "total": 7030,
+        "height": 454,
+        "lastAnswerVisible": true
+      },
+      "reopened": {
+        "top": 6576,
+        "total": 7030,
+        "height": 454,
+        "lastAnswerVisible": true
+      },
+      "preservedDraft": true
+    },
+    "panelLayout": {
+      "width": 297,
+      "document": 297,
+      "chat": 277,
+      "messageWidth": 277
+    },
+    "rendererErrors": []
+  },
+  "publicBrowser": {
+    "chromium": "158.0.8127.0",
+    "pages": [
+      {
+        "route": "/",
+        "title": "YED1Z // DUAL_STRIX_HALO_WORKSTATION_HUD",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/cockpit",
+        "title": "Fleet · YED1Z Control Room",
+        "brand": "YED1Z",
+        "guestLogin": false
+      },
+      {
+        "route": "/control",
+        "title": "YED1Z · Control Room",
+        "brand": "YED1Z",
+        "guestLogin": true
+      }
+    ]
+  },
+  "publicReadOnlyChat": {
+    "artifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+    "rendererErrors": 0,
+    "surfaces": [
+      {
+        "width": 390,
+        "completedReply": true,
+        "toolObserved": true,
+        "searchQuery": "Apollo 11",
+        "sources": 5,
+        "threeFooterActionsBothDirections": true,
+        "keyboardMeasureDisclosure": true,
+        "disclosuresInitiallyClosed": true
+      },
+      {
+        "width": 1440,
+        "completedReply": true,
+        "toolObserved": true,
+        "searchQuery": "Apollo 11",
+        "sources": 5,
+        "threeFooterActionsBothDirections": true,
+        "keyboardMeasureDisclosure": true,
+        "disclosuresInitiallyClosed": true
+      }
+    ],
+    "writes": 0,
+    "ok": true
+  },
+  "publicQwen": {
+    "artifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+    "model": "qwen38-uncensored-gufo",
+    "credential": "operator (funboy)",
+    "startedAt": "2026-12-08T14:54:06.499644+01:00",
+    "checks": [
+      {
+        "stream": false,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 330
+      },
+      {
+        "stream": true,
+        "status": 200,
+        "terminal": true,
+        "elapsedMs": 211
+      }
+    ],
+    "catalogue": 200,
+    "cooperLegacyBindings": 3
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "e65f0f3fd9a7cb29192ada687bb9d3184fa91951fb1f3867379b8170bebd124f"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-local-tools/runtime/da5baf3aa8b6fcbf1899b2365e8761ebc2c30a45b3d9b867f7ff50fc1451ac8b",
+    "previousDigest": "da5baf3aa8b6fcbf1899b2365e8761ebc2c30a45b3d9b867f7ff50fc1451ac8b",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-message-layout/runtime/5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+    "artifactDigest": "5da4a4f4dd2b06550f664f763e64e202d0107ec5d983922ecc4802db1ebf43ca",
+    "previousVsixSha256": "0c9f37f161d07373f0c50473fda5b8cc959e8a70d1f87311aa25674ae79b1bf9",
+    "oldDropSha256": "68c795dfe526e4e3e6b1208eabb22dae9a2e68bf09c88e39a4e452a56778ae64",
+    "newDropSha256": "2fde87863ea31375e34ea67640f4dc8f427e8bff4ce783dbf5abb5b28c72d67f",
+    "vsixSha256": "e65f0f3fd9a7cb29192ada687bb9d3184fa91951fb1f3867379b8170bebd124f",
+    "oldConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
+    "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
+    "deployedAt": "2026-12-08T14:51:42.366868+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "inferencePolicyVerified": true,
+    "includedUsagePolicyVerified": true,
+    "inferenceTeamMembers": [
+      "funboy",
+      "cooper",
+      "math"
+    ],
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48074590535,
+    "headSha": "991b1e7430cd19b82f513e0447827794bb9de8f2",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48074590535"
+  },
+  "limits": [
+    "Chromium and native VS Code interaction checks use seeded isolated chats and zero model requests.",
+    "Public browser checks read an existing private QA chat on the deployed bundle and block upstream writes.",
+    "Cooper’s authorization was checked by binding count and equality of preserved credential records. The public catalogue used an operator credential."
+  ]
+}

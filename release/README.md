@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Intestazione, azioni e posizione della chat](evidence/yed1z-message-layout-2026-12-08/validation.json) | Azioni nei messaggi, misure su richiesta e apertura sull’ultimo scambio in Web e VS Code. |
 | [Strumenti dei modelli locali](evidence/yed1z-local-tools-2026-12-08/validation.json) | Ciclo tool e ricerca Qwen, citazioni, Web, VS Code e compatibilità Copilot. |
 | [Modelli Claude e Codex nel selettore](evidence/yed1z-subscription-picker-2026-12-08/validation.json) | Modelli personali, avvio Sonnet in VS Code, stato Codex e compatibilità Qwen. |
 | [Politica senza uso a consumo](evidence/yed1z-included-usage-2026-12-08/validation.json) | Motori condivisi per team, blocco connessioni a consumo e compatibilità Qwen. |
