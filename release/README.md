@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Origine delle risposte](evidence/yed1z-turn-provenance-2026-12-08/validation.json) | Autore, provider e modello in chat, continuità fra fonti e verifica di Antigravity. |
 | [Claude Code personale](evidence/yed1z-claude-personal-2026-12-08/validation.json) | Cambio di modello nella stessa chat, login Claude del titolare e recupero Antigravity. |
 | [Selezione diretta Antigravity](evidence/yed1z-model-only-2026-12-08/validation.json) | Un clic sul modello, conservazione della bozza, cambio modello nella stessa conversazione e continuità Qwen. |
 | [Controlli dei provider](evidence/yed1z-provider-controls-2026-12-08/validation.json) | Codex, diagnosi Antigravity, avvio di Claude Code, rimozione provider e continuità Qwen. |

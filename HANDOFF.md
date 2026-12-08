@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 17:39 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 17:50 Europe/Rome.**
+
+Le richieste mostrano l’autore e le risposte mostrano il provider e il modello effettivo. Il saluto in Chat diretta con modello selezionato chiama quell’inferenza. I messaggi di stato restano attribuiti al Servizio YED1Z. Il collaudo ha alternato Qwen, Codex, Antigravity, Claude Haiku e Qwen nella stessa conversazione. Qwen, Codex e Claude hanno risposto. La CLI di Antigravity richiede ancora la verifica Google. [Guida alla chat](docs/GUIDA-PRODOTTO.md#chat)
+
+Superati 905 test, 58 scenari Chromium e la prova a pannello stretto in VS Code 1.146.0. Verificata la selezione sul sito pubblico e la risposta dell’API Qwen in JSON e streaming. Il runtime pubblico `7f4aff8612c5` corrisponde a `f0098a9abf05`. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte usa **Reload Window**. [Evidenze](release/evidence/yed1z-turn-provenance-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 17:39 Europe/Rome.**
 
 Claude Haiku, Sonnet e Opus compaiono nel selettore della chat testuale del titolare del profilo Claude Code Pro. Il coordinator usa il binario ufficiale, rilegge l’identità prima della generazione e conserva la conversazione passando da un modello all’altro. Il profilo resta personale. Il collaudo pubblico ha completato Qwen, Codex, Claude Haiku e ancora Qwen, con la risposta precedente nel prompt di ciascun turno. Per Antigravity la CLI ufficiale richiede ancora la verifica Google. La risposta fallita offre **Accedi di nuovo** per il profilo usato. [Guida a Claude](docs/GUIDA-PRODOTTO.md#login-claude) · [Guida ad Antigravity](docs/GUIDA-PRODOTTO.md#login-antigravity)
 

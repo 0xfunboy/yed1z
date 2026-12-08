@@ -1,0 +1,600 @@
+{
+  "revision": "f0098a9abf05464361170fc84d0658e985302dca",
+  "sourceRevision": "f3d5c2d45edc94f79ed2b786962d3e4efd2f783c",
+  "artifactDigest": "7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "server.mjs",
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "testSuite": {
+    "tests": 905,
+    "pass": 905,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "browserScenarios": [
+    {
+      "name": "control-room-opens-directly-on-key-login",
+      "passed": true
+    },
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "share-note-action-padding-and-counter",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "long-chat-opens-on-the-latest-reply",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "editor": {
+    "artifactDigest": "7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
+    "vsix": "yed1z-1.0.0-rc.6.vsix",
+    "packageSha": "8fa47461899170d2f1ce5216a0e8d2379f5fe1404ce99831fb6442d3b9385344",
+    "modelCalls": 0,
+    "browser": "159.0.8154.6",
+    "editor": "1.146.0",
+    "assets": {
+      "app.js": "5a450705a1a1b8990cb56f151e67d9ec7be9fbd24a7d85e3463fbdcde940f4fa",
+      "style.css": "00d7e945372f62bfc61f9fbf91179ad3cc2020ccf56983d51f7095b387505ee2",
+      "index.html": "317b0d0d21a9f291b873e2d31e776d9da2d5591128ee0e6a3867a45200c4044b",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "replyProvenance": {
+      "provider": true,
+      "model": true,
+      "author": true,
+      "historicalLabel": true
+    },
+    "picker": {
+      "clicked": 1,
+      "labelOnly": true,
+      "draftPreserved": true,
+      "profileDialog": false,
+      "pickerClosed": true,
+      "directChat": true,
+      "archivedRouteUnchanged": true,
+      "promptSubmitted": false
+    },
+    "claude": {
+      "sameThread": true,
+      "pickerClosed": true,
+      "draftPreserved": true,
+      "directChat": true,
+      "profileDialog": false
+    },
+    "panelWidth": 297,
+    "rendererErrors": []
+  },
+  "livePicker": {
+    "artifactDigest": "7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
+    "bootstrapArtifactDigest": "7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
+    "surface": "Public Chromium",
+    "errors": 0,
+    "persistedBrowserWrites": 0,
+    "checks": [
+      {
+        "width": 320,
+        "personalProfiles": 1,
+        "sonnetOptions": 1,
+        "extraProfileDialog": false,
+        "modelOnlyLabel": true,
+        "chatMode": true,
+        "sameConversation": true,
+        "preservedDraft": true,
+        "pinnedModelDraft": true,
+        "readyToSend": true,
+        "localDrafts": 1,
+        "interceptedPosition": 1
+      },
+      {
+        "width": 1440,
+        "personalProfiles": 1,
+        "sonnetOptions": 1,
+        "extraProfileDialog": false,
+        "modelOnlyLabel": true,
+        "chatMode": true,
+        "sameConversation": true,
+        "preservedDraft": true,
+        "pinnedModelDraft": true,
+        "readyToSend": true,
+        "localDrafts": 1,
+        "interceptedPosition": 1
+      }
+    ],
+    "observedProviderChat": "unknown",
+    "appSha256": "5a450705a1a1b8990cb56f151e67d9ec7be9fbd24a7d85e3463fbdcde940f4fa",
+    "ok": true
+  },
+  "liveConversation": {
+    "artifactDigest": "7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
+    "turns": [
+      {
+        "model": "qwen38-uncensored-gufo",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": true,
+        "labels": {
+          "providerLabel": "Qwen · Dual Strix",
+          "modelLabel": "qwen38-uncensored-gufo",
+          "origin": "local"
+        }
+      },
+      {
+        "model": "gpt-6.1-sol",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": true,
+        "labels": {
+          "providerLabel": "Codex ufficiale",
+          "modelLabel": "GPT-6.1-Sol",
+          "origin": "cloud"
+        }
+      },
+      {
+        "model": "gemini-4-hydrogen",
+        "run": "failed",
+        "reply": "error",
+        "code": "ANTIGRAVITY_VERIFICATION_REQUIRED",
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": false
+      },
+      {
+        "model": "haiku",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": true,
+        "labels": {
+          "providerLabel": "Claude Code",
+          "modelLabel": "Claude Haiku",
+          "origin": "cloud"
+        }
+      },
+      {
+        "model": "qwen38-uncensored-gufo",
+        "run": "succeeded",
+        "reply": "complete",
+        "code": null,
+        "routePreserved": true,
+        "sameConversation": true,
+        "firstUserTurnInPrompt": true,
+        "predecessorRecorded": true,
+        "marker": true,
+        "labels": {
+          "providerLabel": "Qwen · Dual Strix",
+          "modelLabel": "qwen38-uncensored-gufo",
+          "origin": "local"
+        }
+      }
+    ],
+    "requestAuthorVerified": true,
+    "browser": [
+      {
+        "width": 320,
+        "labels": 4,
+        "author": true
+      },
+      {
+        "width": 1440,
+        "labels": 4,
+        "author": true
+      }
+    ],
+    "publicQwen": {
+      "id": "qwen38-uncensored-gufo",
+      "jsonStatus": 200,
+      "sseStatus": 200,
+      "completeSSE": true
+    },
+    "fullFiveModelChain": false,
+    "ok": true,
+    "cleaned": true
+  },
+  "liveTeamAttribution": {
+    "operatorVerified": true,
+    "sharedLocalCatalogue": true,
+    "privateClaudeExcluded": true,
+    "explicitGreetingUsedSelectedModel": true,
+    "coordinatorStatusUsedNoModel": true,
+    "authorPreserved": true,
+    "replyLabels": {
+      "providerLabel": "Qwen · Dual Strix",
+      "modelLabel": "qwen38-uncensored-gufo",
+      "origin": "local"
+    },
+    "cleaned": true
+  },
+  "antigravityOfficialUsageProbe": {
+    "officialCliVersion": "1.5.26",
+    "officialCommand": "agy usage --json",
+    "existingIsolatedProfile": true,
+    "providerPaidUsageAllowed": false,
+    "generationAttempts": 0,
+    "reauthStarted": false,
+    "workspaceMounted": false,
+    "permittedDestinations": [
+      "daily-cloudcode-pa.googleapis.com",
+      "www.googleapis.com",
+      "play.googleapis.com"
+    ],
+    "deniedDestinations": [
+      "lh3.googleusercontent.com"
+    ],
+    "runtimeLogCategories": [
+      "provider-permission-denied",
+      "provider-verification"
+    ],
+    "authClasses": [
+      "verification-required",
+      "sign-in-needed"
+    ],
+    "authActionDomains": [
+      "accounts.google.com"
+    ],
+    "authActionKinds": [
+      "account-sign-in"
+    ],
+    "jsonOutput": false,
+    "exitCode": 1,
+    "quotaObservation": false
+  },
+  "antigravityOfficialHeadlessProbe": {
+    "officialCliVersion": "1.5.26",
+    "officialCommand": "agy -p",
+    "model": "gemini-4-hydrogen",
+    "workspaceReadOnly": true,
+    "hardIsolation": true,
+    "settingsReadOnly": true,
+    "toolDenyRules": [
+      "read_file(*)",
+      "write_file(*)",
+      "read_url(*)",
+      "execute_url(*)",
+      "command(*)",
+      "mcp(*)"
+    ],
+    "syntheticMarkerReturned": false,
+    "existingIsolatedProfile": true,
+    "providerPaidUsageAllowed": false,
+    "generationAttempts": 1,
+    "reauthStarted": false,
+    "workspaceMounted": false,
+    "permittedDestinations": [
+      "www.googleapis.com",
+      "daily-cloudcode-pa.googleapis.com",
+      "aicode.googleapis.com",
+      "play.googleapis.com"
+    ],
+    "deniedDestinations": [
+      "lh3.googleusercontent.com"
+    ],
+    "runtimeLogCategories": [
+      "provider-permission-denied",
+      "provider-verification"
+    ],
+    "authClasses": [
+      "verification-required",
+      "sign-in-needed"
+    ],
+    "authActionDomains": [
+      "accounts.google.com"
+    ],
+    "authActionKinds": [
+      "account-sign-in"
+    ],
+    "jsonOutput": true,
+    "exitCode": 1,
+    "headlessStatus": "ERROR",
+    "outputTokens": 0,
+    "errorSummary": [
+      "error: Eligibility check failed: Your current account is not eligible for Antigravity. Verify your account to continue.",
+      "Alternatively, try signing in with another personal Google account."
+    ],
+    "initialErrorCategories": [
+      "runtime-error"
+    ],
+    "safeStartupCodes": []
+  },
+  "previousQualification": {
+    "revision": "f21913bee4c9b0c923dbca4ed53fc60a2abc0528",
+    "runtimeArtifactDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+    "evidenceDirectory": "release/evidence/yed1z-claude-personal-2026-12-08",
+    "vsixSha256": "8e06b6beb0e7dc543b8393d6739d8541a8a3ffb6a10586dfc1d4ff6c6e9d7a66"
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "8fa47461899170d2f1ce5216a0e8d2379f5fe1404ce99831fb6442d3b9385344"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-claude-personal/runtime/2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+    "previousDigest": "2b9f3767d6e6a4c9786ba39a4176b7c8f3cb6de42e55f078ce8d739e4977f8d1",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-turn-provenance/runtime/7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
+    "artifactDigest": "7f4aff8612c58e8287ed84b1c824f127ede3d72530876abbc2deb32a6fb0ab72",
+    "previousVsixSha256": "8e06b6beb0e7dc543b8393d6739d8541a8a3ffb6a10586dfc1d4ff6c6e9d7a66",
+    "oldDropSha256": "2dd7e543daf68a8b2d5b175ca51cd23b6ca73957f31dd8fc2a52d3ffdea23349",
+    "newDropSha256": "3fecc676951f53f1fc7e213dbae7cee4ade25ca05a57ea616145327901c4e28b",
+    "vsixSha256": "8fa47461899170d2f1ce5216a0e8d2379f5fe1404ce99831fb6442d3b9385344",
+    "oldConfigSha256": "b51b7eeda2c7d3fbcace00af9eba2318ec8fb0eb4e87090a8171d6b74f485fd3",
+    "newConfigSha256": "b51b7eeda2c7d3fbcace00af9eba2318ec8fb0eb4e87090a8171d6b74f485fd3",
+    "deployedAt": "2026-12-08T17:50:27.425853+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "inferencePolicyVerified": true,
+    "includedUsagePolicyVerified": true,
+    "inferenceTeamMembers": [
+      "funboy",
+      "cooper",
+      "math"
+    ],
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "codexExtraCreditsEnabledProfiles": 1,
+    "claudeOwnerOnly": true,
+    "claudeCatalogAliases": 3,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48110875402,
+    "headSha": "f0098a9abf05464361170fc84d0658e985302dca",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48110875402"
+  },
+  "limits": [
+    "YED1Z shares centrally provisioned local routes across the authorized team. First-party cloud subscriptions are available only to their individual verified owners.",
+    "Claude extra usage is disabled in the account settings according to its owner. The native CLI confirms the subscription identity before inference and receives no API key. It does not expose a machine-readable extra-usage toggle or quota windows here.",
+    "The public Antigravity canary was blocked by the official runtime pending account verification. Four turns completed in the same conversation with verified prompt provenance.",
+    "The public Qwen JSON and SSE checks used an operator key. Three Cooper bindings and the original engine and bridge processes were preserved."
+  ]
+}
