@@ -14,6 +14,17 @@
 
   // web/en.json
   var en_default = {
+    Impostazioni: "Settings",
+    Lingua: "Language",
+    Generali: "General",
+    "Team del progetto": "Project team",
+    "Account e modelli": "Accounts and models",
+    Infrastruttura: "Infrastructure",
+    "Contesto di esecuzione": "Execution context",
+    "Integrazione con VS Code": "VS Code integration",
+    "Sfoglia cartelle del server\u2026": "Browse server folders\u2026",
+    "Usa una cartella aperta in VS Code\u2026": "Use a folder open in VS Code\u2026",
+    "Stato dell\u2019infrastruttura": "Infrastructure status",
     "Modello automatico": "Automatic model",
     "Sceglie un modello autorizzato in base alla richiesta.": "Choose an authorized model for this request.",
     "Conversazioni \xB7 base {0}": "Conversations \xB7 default {0}",
@@ -139,7 +150,7 @@
     "Crea il primo progetto": "Create your first project",
     "Mostra {0} messaggi precedenti": "Show {0} earlier messages",
     Progetto: "Project",
-    "Servizio yed1z": "yed1z service",
+    "Servizio OMNIREIN": "OMNIREIN service",
     "Nessuna inferenza": "No inference",
     "Modello precedente": "Previous model",
     "\u26A1 AZIONI & COMANDI ({0})": "\u26A1 ACTIONS & COMMANDS ({0})",
@@ -161,7 +172,7 @@
     "Modello fisso": "Fixed model",
     "Routing \xB7 {0} alternative": "Routing \xB7 {0} alternatives",
     "Invia una nuova istruzione alla squadra": "Send a new instruction to the team",
-    "Invia al servizio yed1z": "Send to the yed1z service",
+    "Invia al servizio OMNIREIN": "Send to the OMNIREIN service",
     "Invia all\u2019orchestratore": "Send to the orchestrator",
     "Richiesta ricevuta, avvio\u2026": "Request received, starting\u2026",
     "Risposta immediata del servizio \xB7 nessuna inferenza.": "Immediate service response \xB7 no inference.",
@@ -422,7 +433,7 @@
     "Download non riuscito.": "Download failed.",
     "Scarica documento": "Download document",
     "Scarica JSON per Copilot Chat": "Download JSON for Copilot Chat",
-    "Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave yed1z.": "Add the yed1z group to your VS Code models and set your yed1z key.",
+    "Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave personale.": "Add the yed1z group to your VS Code models and set your personal key.",
     "Dimentica questo allegato?": "Forget this attachment?",
     "Il file \u201C{0}\u201D verr\xE0 eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.": "\u201C{0}\u201D and its index will be deleted. The file cannot be removed while in use.",
     "Elimina documento": "Delete document",
@@ -769,7 +780,7 @@
     "Scegli la connessione": "Choose a connection",
     "Rileva servizi locali e configurati": "Detect local and configured services",
     "Indirizzo del servizio": "Service address",
-    "Raggiungibile dal coordinator yed1z, anche quando usi VS Code.": "Reachable from the yed1z coordinator, including when using VS Code.",
+    "Raggiungibile dal coordinator OMNIREIN, anche quando usi VS Code.": "Reachable from the OMNIREIN coordinator, including when using VS Code.",
     "Incolla la API key": "Paste API key",
     "Richiedi la chiave nella finestra protetta di VS Code.": "Request the key in the secure VS Code window.",
     "API key, se richiesta": "API key, if required",
@@ -819,6 +830,7 @@
     Sezioni: "Sections",
     "Cerca nelle tue conversazioni\u2026": "Search your conversations\u2026",
     "Chiudi navigazione": "Close navigation",
+    "Pannello laterale": "Sidebar",
     "Apri navigazione": "Open navigation",
     "Stato dell'infrastruttura": "Infrastructure status",
     "Chiudi avviso": "Close notification",
@@ -841,12 +853,18 @@
     "IL TUO PROGETTO": "YOUR PROJECT",
     "Progetto attivo": "Active project",
     "Scegli un progetto": "Select a project",
+    "Scegli una conversazione": "Select a conversation",
+    "Scegli un progetto e una conversazione.": "Select a project and a conversation.",
+    "Conversazione non disponibile.": "Conversation unavailable.",
+    Progetti: "Projects",
+    "Tutte le impostazioni": "All settings",
+    "Cartella aperta nell\u2019editor": "Open editor folder",
+    "Chiedi al titolare di un progetto di condividerlo con te.": "Ask a project owner to share a project with you.",
     Conoscenza: "Knowledge",
     CONVERSAZIONI: "CONVERSATIONS",
     "Cerca una conversazione": "Find a conversation",
     "Connessione\u2026": "Connecting\u2026",
     COLLEGAMENTO: "CONNECTING",
-    "Il tuo orchestratore": "Your orchestrator",
     "Un obiettivo. Una squadra. Tutto sotto controllo.": "One goal. One team. You\u2019re in control.",
     Percorso: "Journey",
     "Parla con il tuo orchestratore": "Talk to your orchestrator",
@@ -1068,6 +1086,9 @@
     "Eliminare questa conversazione?": "Delete this conversation?",
     "Eliminerai definitivamente i messaggi e la bozza di questo thread. Le missioni, i file, le prove e i rami gi\xE0 creati restano nel progetto.": "This permanently deletes the messages and draft in this thread. Missions, files, evidence and existing branches remain in the project.",
     Rinomina: "Rename",
+    "Rinomina progetto": "Rename project",
+    "Rinomina il progetto \u201C{0}\u201D": "Rename project \u201C{0}\u201D",
+    "Nome del progetto aggiornato.": "Project name updated.",
     "Elimina conversazione": "Delete conversation",
     "Concludi le attivit\xE0 aperte prima di eliminare il thread.": "Finish the open activities before deleting the thread.",
     "Missione archiviata": "Historical mission",
@@ -1209,7 +1230,7 @@
   }
   function downloadFilename(input) {
     const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
-    const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "yed1z";
+    const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "OMNIREIN";
     if (name.length <= 180) return name;
     const extension = name.match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] ?? "";
     return name.slice(0, 180 - extension.length) + extension;
@@ -1710,7 +1731,6 @@
     appearance: "M12 3a9 9 0 1 0 0 18V3zm0 0a9 9 0 0 1 0 18",
     arrow: "M5 12h14m-6-6 6 6-6 6",
     book: "M3 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H3zM21 3h-6a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h6z",
-    brand: "M5.5 4 12 15 18.5 4M12 15v5",
     check: "m5 12 4 4L19 6",
     checkSquare: "M9 11l3 3L22 4M21 12v8H3V2h12",
     chevron: "M9 5l7 7-7 7",
@@ -1731,6 +1751,7 @@
     git: "M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
     globe: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M2 12h20 M12 2c5 5 5 15 0 20-5-5-5-15 0-20z",
     grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    home: "m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7",
     info: "M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
     layers: "m12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6",
     left: "M4 4h16v16H4z M9 4v16",
@@ -2002,7 +2023,6 @@
     const selected = element("div", "connect-selected");
     const existingChoices = element("details", "advanced existing-connections");
     existingChoices.append(element("summary", "", t("Usa una connessione gi\xE0 configurata")), field(t("Connessione"), choice));
-    existingChoices.open = !!options.existing || !operator;
     if (!data.providers.length && operator) existingChoices.hidden = true;
     form.append(element("p", "wizard-step", t("Scegli la connessione")), choices, existingChoices, selected);
     const detection = element("div", "connection-detection");
@@ -2016,7 +2036,7 @@
     }
     const url = input("url", "http://macchina:porta/v1");
     url.setAttribute("aria-label", t("Indirizzo del servizio"));
-    const urlField = field(t("Indirizzo del servizio"), url, t("Raggiungibile dal coordinator yed1z, anche quando usi VS Code."));
+    const urlField = field(t("Indirizzo del servizio"), url, t("Raggiungibile dal coordinator OMNIREIN, anche quando usi VS Code."));
     const secret = input("password", t("Incolla la API key"));
     secret.autocomplete = "off";
     secret.setAttribute("aria-label", "API key");
@@ -2704,7 +2724,7 @@
       keywords: "ssh config import include proxyjump windows remote explorer alias runner token private key chiave server condividi",
       summary: c("Importare un alias conserva la connessione desiderata; l\u2019esecuzione richiede un runner e una root autorizzati sul coordinator.", "Importing an alias preserves the intended connection; execution requires an authorized runner and root on the coordinator."),
       steps: [
-        c("In Server remoti scegli Importa SSH, carica il file config di OpenSSH o incolla il testo. Da VS Code apri Progetto ed editor e Gestisci server nel portale; carica l\xEC la configurazione SSH. Non caricare file di chiavi private.", "In Remote explorer choose Import SSH, load your OpenSSH config file or paste its text. From VS Code open Project and editor, then Manage servers in the portal; load the SSH configuration there. Do not upload private key files."),
+        c("Apri Server remoti sul sito o in VS Code. Dal menu Opzioni server scegli Importa SSH e carica il file config di OpenSSH oppure incolla gli alias.", "Open Remote explorer on the website or in VS Code. From Server options, choose Import SSH and upload your OpenSSH config file or paste the aliases."),
         c("Scegli Analizza alias. Controlla host, utente, porta e diagnostica. Include, wildcard e opzioni non supportate sono indicate. Importa solo gli alias che intendi usare.", "Choose Preview aliases. Review host, user, port and diagnostics. Include directives, wildcards and unsupported options are indicated. Import only the aliases you intend to use."),
         c("Un alias senza runner rimane in attesa. Se l\u2019alias \xE8 gi\xE0 disponibile al coordinator, l\u2019amministratore sceglie Prepara server, verifica l\u2019anteprima con identit\xE0, cartella e journal, quindi conferma Installa runner e registra server. Se mancano credenziali SSH o Node.js compatibile, il collegamento resta in attesa con un errore esplicito.", "An alias without a runner stays pending. If the alias is already available to the coordinator, the administrator chooses Prepare server, reviews the identity, folder and journal preview, then confirms Install runner and register server. If SSH credentials or compatible Node.js are missing, the connection stays pending with an explicit error."),
         c("Con Modifica aggiorni il nome e, se autorizzato, il target. Condividi server assegna permessi individuali; Archivia rimuove il collegamento operativo senza cancellare file remoti.", "Edit updates the name and, if authorized, the target. Share server grants individual permissions; Archive removes the operational connection without deleting remote files.")
@@ -2808,7 +2828,7 @@
       keywords: "ruolo role admin member viewer monitor telemetry chiave login tema inglese lingua",
       summary: c("L\u2019indirizzo e la chiave personale identificano l\u2019installazione e l\u2019utente. La dashboard hardware pu\xF2 essere consultabile anche come ospite.", "The address and personal key identify the installation and user. The hardware dashboard can also be accessible to guests."),
       steps: [
-        c("Dal monitor apri Control Room. Verifica l\u2019indirizzo del gateway nella barra del browser o nelle impostazioni dell\u2019estensione. Usa la tua chiave yed1z per accedere.", "Open Control Room from the monitor. Verify the gateway address in the browser or extension settings. Sign in using your personal yed1z key."),
+        c("Dal monitor apri Control Room. Verifica l\u2019indirizzo del gateway nella barra del browser o nelle impostazioni dell\u2019estensione. Usa la tua chiave personale per accedere.", "Open Control Room from the monitor. Verify the gateway address in the browser or extension settings. Sign in using your personal key."),
         c("Seleziona il progetto dalla navigazione. Il lettore pu\xF2 consultare le risorse autorizzate, il membro pu\xF2 usare la chat HTTP, l\u2019operatore pu\xF2 avviare missioni e l\u2019amministratore gestisce gli utenti.", "Select a project in navigation. A viewer can inspect authorized resources, a member can use HTTP chat, an operator can start missions and an administrator manages users."),
         c("Usa i controlli di lingua e aspetto per impostare IT/EN, tema e movimento. Su una finestra stretta apri il menu per accedere alle sezioni.", "Use language and appearance controls for IT/EN, theme and motion. Open the navigation menu in a narrow window.")
       ],
@@ -2935,10 +2955,10 @@
       title: c("Rinominare o eliminare una conversazione", "Rename or delete a conversation"),
       destination: "control",
       action: c("Apri le conversazioni", "Open conversations"),
-      keywords: "thread titolo tooltip cronologia elenco cancellare menu delete rename touch history",
+      keywords: "thread titolo cronologia elenco cancellare menu delete rename touch history",
       summary: c("Le azioni sono nel menu \u22EF di ciascuna conversazione del progetto.", "Use the \u22EF menu on each conversation in the project history."),
       steps: [
-        c("Passa sul titolo con il mouse o raggiungilo con Tab per leggerlo per intero. Sul telefono apri \u22EF.", "Hover over a title or focus it with Tab to read the full title. On a phone open \u22EF."),
+        c("Leggi l\u2019anteprima nella lista. Apri \u22EF accanto alla conversazione per vedere il titolo completo e le azioni disponibili.", "Read the preview in the list. Open \u22EF next to a conversation to see its full title and available actions."),
         c("Dal menu puoi esportare la conversazione, rinominarla o scegliere Elimina conversazione. Per eliminarla controlla il titolo e conferma nel dialogo.", "From the menu, export or rename the conversation, or choose Delete conversation. Check the title and confirm in the dialog to delete it.")
       ],
       check: c("Il coordinator protegge le missioni o gli effetti ancora aperti. Lo storico delle prove della missione resta disponibile nel progetto.", "The coordinator protects open missions or effects. Mission evidence remains available in the project.")
@@ -3149,7 +3169,7 @@
       action: c("Apri il thread", "Open the thread"),
       keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
       summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
-      steps: [c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201Cyed1z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201Cyed1z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Il pannello mostra progetto, conversazione, modello e composer. Il tema Sistema segue il tema di VS Code; una scelta esplicita chiaro/scuro continua a prevalere. Conversazioni apre lo storico; il menu Strumenti contiene agenti, Journey, conoscenza e consegne. Squadra apre il dettaglio dei task senza sottrarre una colonna permanente alla chat.", "The panel shows the project, conversation, model and composer. System theme follows VS Code; an explicit light/dark preference still takes priority. Conversations opens history; Harness tools contains agents, Journey, knowledge and deliveries. Team opens task details without taking a permanent column from chat."), c("File, Git, terminale, diff ed estensioni appartengono a VS Code. In Workspace puoi aprire Explorer, Source Control e Remote Explorer della finestra corrente. Le viste non disponibili restano disabilitate; Aggiorna viste dell\u2019editor ripete il controllo.", "Files, Git, terminal, diffs and extensions belong to VS Code. In Workspace you can open Explorer, Source Control and Remote Explorer for the current window. Unavailable views stay disabled; Refresh editor views checks them again."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Il cambio non \xE8 automatico. Per importare server o gestire le identit\xE0 Git del gateway apri il portale dal pannello: le credenziali native dell\u2019editor restano separate.", "Bind editor folder compares the machine and directory with the project server. The change is never automatic. To import servers or manage gateway Git identities open the portal from the panel: native editor credentials remain separate.")],
+      steps: [c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201COMNIREIN: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201COMNIREIN: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, la Home permette di scegliere un progetto oppure aprire Tutte le impostazioni. Il pannello laterale e Squadra si aprono dalla barra. In tema Sistema, il pannello usa il tema di VS Code.", "On the website and in VS Code, Home lets you choose a project or open All settings. Open the sidebar and Team from the toolbar. With System appearance, the panel follows the VS Code theme."), c("In Workspace e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Workspace and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
       check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
     },
     {
@@ -3186,7 +3206,7 @@
       action: c("Controlla gli ID modello", "Inspect model IDs"),
       keywords: "Copilot OpenAI-compatible /v1/models /v1/chat/completions Responses API JSON Bearer curl discovery",
       summary: c("Un client pu\xF2 usare direttamente le rotte HTTP autorizzate tramite il gateway di inferenza.", "A client can call authorized HTTP routes directly through the inference gateway."),
-      steps: [c("Dalla dashboard scarica la configurazione JSON per Copilot Chat e associa la tua chiave yed1z nel client. Per un altro client imposta la base /v1 del gateway di inferenza.", "Download the Copilot Chat JSON configuration from the dashboard and associate your yed1z key in the client. For another client set the inference gateway\u2019s /v1 base."), c("Richiedi GET /v1/models con autenticazione Bearer. Copia l\u2019ID esatto. Per pi\xF9 account con lo stesso nome seleziona l\u2019ID della rotta desiderata.", "Call GET /v1/models with Bearer authentication. Copy the exact ID. For multiple accounts with the same model name select the intended route ID."), c("Invia un messaggio breve a /v1/chat/completions, oppure usa Responses con una rotta compatibile. Attiva streaming, immagini o tool solo quando sono supportati.", "Send a short message to /v1/chat/completions, or use Responses on a compatible route. Enable streaming, images or tools when supported.")],
+      steps: [c("Dalla dashboard scarica la configurazione JSON per Copilot Chat e associa la tua chiave personale nel client. Per un altro client imposta la base /v1 del gateway di inferenza.", "Download the Copilot Chat JSON configuration from the dashboard and associate your personal key in the client. For another client set the inference gateway\u2019s /v1 base."), c("Richiedi GET /v1/models con autenticazione Bearer. Copia l\u2019ID esatto. Per pi\xF9 account con lo stesso nome seleziona l\u2019ID della rotta desiderata.", "Call GET /v1/models with Bearer authentication. Copy the exact ID. For multiple accounts with the same model name select the intended route ID."), c("Invia un messaggio breve a /v1/chat/completions, oppure usa Responses con una rotta compatibile. Attiva streaming, immagini o tool solo quando sono supportati.", "Send a short message to /v1/chat/completions, or use Responses on a compatible route. Enable streaming, images or tools when supported.")],
       check: c("Il catalogo del client dipende dalla chiave personale. Se un modello compare nella dashboard ma il client lo rifiuta, confronta l\u2019ID richiesto, l\u2019account e le capacit\xE0.", "A client\u2019s catalog depends on its personal key. If a dashboard model is rejected in the client, compare the requested ID, account and capabilities.")
     },
     {
@@ -4335,11 +4355,7 @@
   // web/conversation-history.ts
   var ConversationHistory = class {
     rows = /* @__PURE__ */ new Map();
-    hint;
-    anchor;
-    hideTimer;
     empty;
-    stop;
     list;
     activate;
     manage;
@@ -4348,51 +4364,8 @@
       this.activate = activate;
       this.manage = manage;
       const doc = list.ownerDocument;
-      this.stop = new doc.defaultView.AbortController();
       this.empty = doc.createElement("p");
       this.empty.className = "empty";
-      this.hint = doc.createElement("div");
-      this.hint.id = "history-title-tooltip";
-      this.hint.className = "history-title-tooltip";
-      this.hint.setAttribute("role", "tooltip");
-      this.hint.hidden = true;
-      list.closest("#shell").append(this.hint);
-      doc.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && this.anchor) {
-          this.hide();
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }, { capture: true, signal: this.stop.signal });
-      doc.addEventListener("scroll", () => this.hide(), { capture: true, passive: true, signal: this.stop.signal });
-      doc.defaultView.addEventListener("resize", () => this.hide(), { signal: this.stop.signal });
-    }
-    hide() {
-      clearTimeout(this.hideTimer);
-      this.anchor?.removeAttribute("aria-describedby");
-      this.anchor = void 0;
-      this.hint.hidden = true;
-      this.hint.textContent = "";
-    }
-    leave() {
-      clearTimeout(this.hideTimer);
-      this.hideTimer = setTimeout(() => {
-        if (this.list.ownerDocument.activeElement !== this.anchor) this.hide();
-      }, 140);
-    }
-    show(button) {
-      this.hide();
-      this.anchor = button;
-      this.hint.textContent = button.querySelector("strong")?.textContent ?? "";
-      button.setAttribute("aria-describedby", this.hint.id);
-      this.hint.hidden = false;
-      const rect = (button.closest(".history-row") ?? button).getBoundingClientRect();
-      const box = this.hint.getBoundingClientRect(), view = this.list.ownerDocument.defaultView;
-      const beside = rect.right + box.width + 12 <= view.innerWidth;
-      const left = beside ? rect.right + 8 : Math.max(6, Math.min(rect.left, view.innerWidth - box.width - 6));
-      const top = beside ? rect.top : rect.bottom + box.height + 8 < view.innerHeight ? rect.bottom + 4 : rect.top - box.height - 4;
-      this.hint.style.left = left + "px";
-      this.hint.style.top = Math.max(6, Math.min(top, view.innerHeight - box.height - 6)) + "px";
     }
     create(id) {
       const doc = this.list.ownerDocument;
@@ -4412,29 +4385,14 @@
       options.dataset.conversationOptions = id;
       options.append(createIcon(doc, "more"));
       options.setAttribute("aria-haspopup", "dialog");
-      open.addEventListener("click", () => {
-        this.hide();
-        this.activate(id);
-      });
-      open.addEventListener("pointerenter", (event) => {
-        if (event.pointerType !== "touch") this.show(open);
-      });
-      open.addEventListener("pointerleave", () => this.leave());
-      open.addEventListener("focus", () => this.show(open));
-      open.addEventListener("blur", () => this.hide());
-      options.addEventListener("click", () => {
-        this.hide();
-        this.manage(id);
-      });
-      options.addEventListener("pointerenter", () => this.hide());
-      options.addEventListener("focus", () => this.hide());
+      open.addEventListener("click", () => this.activate(id));
+      options.addEventListener("click", () => this.manage(id));
       row.append(open, options);
       return { row, open, title, detail, options };
     }
     update(conversations, selectedId, emptyMessage, detail, optionsLabel) {
       const visible = new Set(conversations.map((c2) => c2.id));
       for (const [id, item] of this.rows) if (!visible.has(id)) {
-        if (this.anchor === item.open) this.hide();
         item.row.remove();
         this.rows.delete(id);
       }
@@ -4448,17 +4406,12 @@
       for (const c2 of conversations) {
         const item = this.rows.get(c2.id) ?? this.create(c2.id);
         this.rows.set(c2.id, item);
-        if (item.title.textContent !== c2.title) {
-          item.title.textContent = c2.title;
-          if (this.anchor === item.open) this.show(item.open);
-        }
+        if (item.title.textContent !== c2.title) item.title.textContent = c2.title;
         const meta = detail(c2);
         if (item.detail.textContent !== meta) {
           item.detail.textContent = meta;
         }
-        const label = optionsLabel(c2.title);
-        item.options.setAttribute("aria-label", label);
-        item.options.title = label;
+        item.options.setAttribute("aria-label", optionsLabel(c2.title));
         item.open.classList.toggle("active", c2.id === selectedId);
         if (c2.id === selectedId) item.open.setAttribute("aria-current", "true");
         else item.open.removeAttribute("aria-current");
@@ -4477,14 +4430,8 @@
       return true;
     }
     clear() {
-      this.hide();
       this.rows.clear();
       this.list.replaceChildren();
-    }
-    dispose() {
-      this.clear();
-      this.stop.abort();
-      this.hint.remove();
     }
   };
 
@@ -5259,29 +5206,27 @@
   }
 
   // web/ui/shell.ts
-  function controlRoomShell(messageLimit, native = false) {
+  function controlRoomShell(messageLimit) {
     const projectPicker = `<label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select>`;
     const newProject = `<button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button>`;
     const appearance = `<button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button>`;
     const workflows = `<button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button>`;
-    const nativeToolbar = `<header class="topbar native-toolbar"><div class="native-project-strip"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button>${projectPicker}${newProject}<details class="native-actions" id="native-actions"><summary aria-label="Azioni progetto" title="Azioni progetto"></summary><div class="native-actions-menu"><div id="native-workspace-actions"></div><div class="native-settings-actions">${workflows}<button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button></div><div class="native-appearance-actions">${appearance}</div></div></details></div><div class="native-thread-strip"><button type="button" id="native-conversations" class="native-thread-button" aria-controls="navigation-sidebar"><span id="native-conversation-title">Conversazioni</span></button><button type="button" id="native-new-conversation" class="icon-button" aria-label="Nuova conversazione" title="Nuova conversazione"></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div><div class="native-page-heading"><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title">Chat e squadra</h1></div><small id="project-workspace" class="project-workspace sr-only"></small><details class="native-context" id="native-context"><summary id="native-context-label">Contesto di esecuzione</summary><div class="native-context-body"><p class="host-context" id="host-context" hidden></p><div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell\u2019infrastruttura"></section></div></details></header>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell control-room-shell ${native ? "native-harness" : "workbench-shell"}" id="shell">${native ? "" : '<header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav>'}<aside class="sidebar" aria-label="Progetti e conversazioni">
-      <div class="brand-row"><a href="#control" class="brand" aria-label="yed1z Control Room">yed1z<span class="brand-dot">.</span></a><span class="brand-tag">Control Room</span></div>
-      ${native ? `<div class="native-navigation-heading"><strong id="native-navigation-title">Il tuo harness</strong><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="native-drawer-tabs" role="tablist" aria-label="Navigazione harness"><button type="button" id="native-tab-conversations" role="tab" aria-controls="native-history" aria-selected="true">Conversazioni</button><button type="button" id="native-tab-sections" role="tab" aria-controls="native-sections" aria-selected="false" tabindex="-1">Strumenti</button></div><div id="native-sections" role="tabpanel" aria-labelledby="native-tab-sections" hidden>` : `<div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="wb-collapse-sidebar" class="icon-button" aria-label="Nascondi pannello laterale" title="Nascondi pannello laterale"></button><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section><div id="wb-legacy-nav">`}<nav class="nav" aria-label="Sezioni"><span class="nav-group" data-nav-area="chat">PROGETTO</span><button class="nav-item active" data-nav-area="chat" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-nav-area="chat" data-view="agents">Agenti</button><button class="nav-item" data-nav-area="chat" data-view="journey">Percorso del progetto</button><button class="nav-item" data-nav-area="chat" data-view="knowledge">Conoscenza</button><button class="nav-item" data-nav-area="chat" data-view="releases">Consegne e rilasci</button><span class="nav-group" data-nav-area="settings">CONFIGURAZIONE</span><button class="nav-item" data-nav-area="settings" data-view="models">Catalogo modelli</button><button class="nav-item" data-nav-area="settings" data-view="connections">Account e connessioni</button>${native ? '<button class="nav-item" data-view="workspace">Progetto ed editor</button>' : '<button type="button" class="nav-item" id="wb-project-setup" data-nav-area="settings">Impostazioni progetto</button><button type="button" class="nav-item" id="wb-workspace-setup" data-nav-area="settings">Server e cartella</button>'}<button class="nav-item" data-nav-area="settings" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-nav-area="settings" data-view="manual">Manuale interattivo</button></nav></div>
-      <div id="${native ? "native-history" : "wb-conversations"}" class="${native ? "native-history" : "wb-conversations"}" ${native ? 'role="tabpanel" aria-labelledby="native-tab-conversations"' : ""}><div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
+      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Progetti e conversazioni">
+      <div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section><div id="wb-legacy-nav"><nav class="nav" aria-label="Sezioni"><span class="nav-group" data-nav-area="chat">PROGETTO</span><button class="nav-item active" data-nav-area="chat" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-nav-area="chat" data-view="agents">Agenti</button><button class="nav-item" data-nav-area="chat" data-view="journey">Percorso del progetto</button><button class="nav-item" data-nav-area="chat" data-view="knowledge">Conoscenza</button><button class="nav-item" data-nav-area="chat" data-view="releases">Consegne e rilasci</button><span class="nav-group" data-nav-area="settings">CONFIGURAZIONE</span><button class="nav-item" data-nav-area="settings" data-view="models">Catalogo modelli</button><button class="nav-item" data-nav-area="settings" data-view="connections">Account e connessioni</button><button class="nav-item" data-nav-area="settings" data-view="settings">Impostazioni</button><button type="button" class="nav-item" id="wb-project-setup" data-nav-area="settings">Impostazioni del progetto</button><button type="button" class="nav-item" id="wb-workspace-setup" data-nav-area="settings">Server e cartella</button><button class="nav-item" data-nav-area="settings" data-view="workspace">Workspace e Git</button><button class="nav-item" data-nav-area="settings" data-view="servers">Server SSH</button><button class="nav-item" data-nav-area="settings" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-nav-area="settings" data-view="manual">Manuale interattivo</button></nav></div>
+      <div id="wb-conversations" class="wb-conversations"><div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
-      <section id="mission-navigation" class="mission-navigation" aria-label="RC e missioni" hidden></section></div><div class="sidebar-footer"><div class="avatar" id="user-avatar">y</div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div>${native ? "" : '<div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div>'}</aside>
+      <section id="mission-navigation" class="mission-navigation" aria-label="RC e missioni" hidden></section></div><div class="sidebar-footer"><div class="avatar" id="user-avatar" aria-hidden="true"></div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div><div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div></aside>
       <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-      <main class="workspace">${native ? nativeToolbar : `<header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title">Chat e squadra</h1></div></div><div class="topbar-actions"><button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button><div class="topbar-workflows"><button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>`}
-      <div id="preview-location" class="preview-location" hidden></div>${native ? "" : `<p class="host-context" id="host-context" hidden></p><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell'infrastruttura"></section>`}<div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
-      <div class="content" id="content">${native ? '<section class="native-start" id="native-start" aria-labelledby="native-start-title" hidden></section>' : ""}<section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione">${native ? "" : '<div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>'}<header class="conversation-heading"><div><h2><i class="role-orb"></i>Il tuo orchestratore</h2><p id="conversation-subtitle">Il contesto del progetto, una conversazione alla volta.</p></div><div class="conversation-actions"><button id="export-conversation" class="icon-button export-button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></header>
-      ${native ? "" : '<div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div>'}<div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
+      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title" tabindex="-1">Chat e squadra</h1></div></div><div class="topbar-actions">${appearance}<div class="topbar-workflows">${workflows}<button type="button" class="icon-button" id="open-settings" aria-label="Impostazioni" title="Impostazioni"></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
+      <div id="preview-location" class="preview-location" hidden></div><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
+      <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
+      <div class="conversation-tools"><details class="execution-context" id="execution-context"><summary id="execution-context-label">Contesto di esecuzione</summary><div class="execution-context-body"><p class="host-context" id="host-context" hidden></p><div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div><div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div><section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell\u2019infrastruttura"></section></div></details><div class="conversation-actions"><button id="export-conversation" class="icon-button" type="button" aria-label="Esporta conversazione" title="Esporta conversazione"></button><button id="context-info" class="icon-button" type="button" aria-label="Contesto dell'ultima attivit\xE0" title="Contesto dell'ultima attivit\xE0"></button></div></div><div class="work-nav" aria-label="Dettagli del progetto"><button class="text-button" id="open-journey" type="button">Percorso</button><button class="text-button" id="add-developer" type="button" hidden></button><button class="text-button" id="open-cluster" type="button">Cluster</button><button class="text-button" id="branch-thread" type="button" hidden>Crea ramo</button></div><div id="activity-strip" class="activity-strip"></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
       <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="web-search" class="icon-button" type="button" aria-label="Cerca sul web" aria-pressed="false"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button></div>
       <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div></div>
       <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
       </div></form><div class="composer-caption"><span id="composer-status" role="status">Il contesto resta nel progetto.</span><span class="keyboard-hint">Invio \u21B5 \xB7 A capo \u21E7\u21B5</span></div></div></section>
-      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti">${native ? "" : '<div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div>'}<header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main>${native ? "" : '<footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer>'}</div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
+      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div></header><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main><footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
   }
 
   // web/ui/dialog.ts
@@ -5358,21 +5303,27 @@
       node.classList.add("wb-icon-button");
       return node;
     };
-    let data, project, currentView = "control", identity = "", epoch = 0, paneRevision = 0, fileRequest = 0, disposed = false;
+    let data, project, currentView = "control", identity = "", epoch = 0, paneRevision = 0, fileRequest = 0, previewRequest = 0, serverRequest = 0, disposed = false;
+    let resumeExplorerSearch;
     let directory;
     const expandedFolders = /* @__PURE__ */ new Set();
     const treePages = /* @__PURE__ */ new Map();
     let currentFile, currentConversationId;
     const files = /* @__PURE__ */ new Map();
     const dialogs = /* @__PURE__ */ new Set(), cleanups = [];
-    let closeContext;
-    const layout = { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false, activity: "conversations" };
+    let contextMenuState;
+    const closeSidebarContext = () => {
+      if (contextMenuState?.anchor.closest(".sidebar")) contextMenuState.close();
+    };
+    const layout = { sidebar: 260, inspector: 300, activity: "conversations" };
+    const setPanelOpen = options.setPanelOpen ?? ((name, open) => {
+      shell.classList.toggle(`${name}-open`, open);
+      updatePanelToggles();
+    });
     try {
       const saved = JSON.parse(win.localStorage.getItem(layoutKey) ?? "{}");
       if (Number.isFinite(saved.sidebar)) layout.sidebar = Math.min(480, Math.max(200, saved.sidebar));
       if (Number.isFinite(saved.inspector)) layout.inspector = Math.min(480, Math.max(240, saved.inspector));
-      layout.collapsed = saved.collapsed === true;
-      layout.inspectorHidden = saved.inspectorHidden === true;
       if (["explorer", "git", "remote", "settings", "conversations"].includes(saved.activity)) layout.activity = saved.activity;
       if (saved.activity === "search") layout.activity = "explorer";
     } catch {
@@ -5388,8 +5339,6 @@
     const applyLayout = () => {
       shell.style.setProperty("--wb-sidebar-width", `${layout.sidebar}px`);
       shell.style.setProperty("--wb-inspector-width", `${layout.inspector}px`);
-      shell.classList.toggle("wb-sidebar-hidden", layout.collapsed);
-      shell.classList.toggle("wb-inspector-hidden", layout.inspectorHidden);
       q("#wb-sidebar-sash").setAttribute("aria-valuenow", String(layout.sidebar));
       q("#wb-inspector-sash").setAttribute("aria-valuenow", String(layout.inspector));
     };
@@ -5428,24 +5377,25 @@
     const projectPath = () => data?.executionContexts?.find((item) => item.projectId === project?.id)?.directory ?? project?.workspace ?? "";
     const activities = ["conversations", "explorer", "git", "remote", "settings"];
     const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", remote: t("Server remoti", "Remote explorer"), settings: t("Impostazioni", "Settings"), conversations: t("Conversazioni", "Conversations") })[id];
-    const focusNav = () => {
-      if (win.innerWidth <= 720 && !shell.classList.contains("sidebar-open")) q("#mobile-menu").click();
-    };
     const activate = (activity) => {
       layout.activity = activity;
-      layout.collapsed = false;
-      applyLayout();
       saveLayout();
+      if (activity === "settings") {
+        navigate("settings");
+        return;
+      }
       if (activity === "git") navigate("workspace");
       if (activity === "remote") navigate("servers");
       if (activity === "conversations" && !["control", "agents", "journey", "knowledge", "releases"].includes(currentView)) navigate("control");
+      setPanelOpen("sidebar", true);
       renderActivity();
-      focusNav();
     };
     const navigate = (view) => {
       showFile(void 0);
       options.navigate(view);
     };
+    const toggleSidebar = () => setPanelOpen("sidebar", !shell.classList.contains("sidebar-open"));
+    const toggleInspector = () => setPanelOpen("team", !shell.classList.contains("team-open"));
     function renderChrome() {
       for (const selector of ["#wb-activitybar", "#wb-mobile-activities"]) {
         const bar = q(selector);
@@ -5458,11 +5408,13 @@
         }
       }
       const menu = q("#wb-menubar");
+      const brand = el("div", void 0, "wb-brand");
       const mark = el("span", void 0, "wb-mark");
-      mark.setAttribute("role", "img");
-      mark.setAttribute("aria-label", "yed1z");
-      mark.append(svg("brand"));
-      menu.replaceChildren(mark);
+      const logo = el("span", void 0, "product-logo");
+      logo.setAttribute("aria-hidden", "true");
+      mark.append(logo);
+      brand.append(mark, el("span", "OMNIREIN", "wb-product-name"));
+      menu.replaceChildren(brand);
       const menus = [
         ["File", [[t("Apri cartella\u2026", "Open folder\u2026"), () => {
           void openFolderPicker({ projectId: project?.id });
@@ -5470,24 +5422,24 @@
         [t("Modifica", "Edit"), [[t("Copia percorso workspace", "Copy workspace path"), () => {
           if (projectPath()) void copy(projectPath());
         }], [t("Impostazioni progetto", "Project settings"), options.configureProject]]],
-        [t("Visualizza", "View"), [[t("Mostra/nascondi barra laterale", "Toggle primary sidebar"), () => {
-          layout.collapsed = !layout.collapsed;
+        [t("Visualizza", "View"), [[t("Mostra/nascondi barra laterale", "Toggle primary sidebar"), toggleSidebar], [t("Mostra/nascondi squadra", "Toggle team inspector"), toggleInspector], [t("Ripristina disposizione", "Reset layout"), () => {
+          Object.assign(layout, { sidebar: 260, inspector: 300 });
           applyLayout();
           saveLayout();
-        }], [t("Mostra/nascondi squadra", "Toggle team inspector"), toggleInspector], [t("Ripristina disposizione", "Reset layout"), () => {
-          Object.assign(layout, { sidebar: 260, inspector: 300, collapsed: false, inspectorHidden: false });
-          applyLayout();
-          saveLayout();
+          setPanelOpen("sidebar", false);
+          setPanelOpen("team", false);
         }], ...["explorer", "remote", "settings"].map((id) => [activityLabel(id), () => activate(id)])]],
         [t("Vai", "Go"), [[t("Chat", "Chat"), () => navigate("control")], [t("Percorso del progetto", "Project Journey"), () => navigate("journey")], [t("Consegne e rilasci", "Deliveries and releases"), () => navigate("releases")]]],
         [t("Aiuto", "Help"), [[t("Manuale interattivo", "Interactive manual"), () => navigate("manual")], [t("Account e connessioni", "Accounts and connections"), () => navigate("connections")]]]
       ];
       for (const [label, entries] of menus) {
         const details = el("details", void 0, "wb-menu"), summary = el("summary", label), list = el("div", void 0, "wb-menu-items");
+        summary.setAttribute("aria-haspopup", "menu");
         list.setAttribute("role", "menu");
         for (const [text, action] of entries) {
           const item = button(text, () => {
             details.open = false;
+            summary.focus();
             action();
           });
           item.setAttribute("role", "menuitem");
@@ -5496,36 +5448,34 @@
         details.append(summary, list);
         details.addEventListener("toggle", () => {
           if (details.open) {
-            for (const other of menu.querySelectorAll("details")) if (other !== details) other.open = false;
+            for (const other of menu.querySelectorAll(".wb-menu[open]")) if (other !== details) other.open = false;
           }
         });
         details.addEventListener("keydown", (event) => {
-          const items = [...list.querySelectorAll("button")];
-          if (event.key === "Escape") {
+          if (event.key === "Escape" && details.open) {
             details.open = false;
             summary.focus();
             event.preventDefault();
+            event.stopPropagation();
           }
-          if (["ArrowDown", "ArrowUp"].includes(event.key)) {
-            event.preventDefault();
-            details.open = true;
-            const at = items.indexOf(doc.activeElement);
-            items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
-          }
+          if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+          const items = [...list.querySelectorAll("button:not(:disabled)")];
+          if (!items.length) return;
+          event.preventDefault();
+          details.open = true;
+          const at = items.indexOf(doc.activeElement);
+          const last = items.length - 1;
+          if (event.key === "Home") items[0].focus();
+          else if (event.key === "End") items[last].focus();
+          else if (event.key === "ArrowDown") items[at === last ? 0 : at + 1].focus();
+          else items[at <= 0 ? last : at - 1].focus();
         });
         menu.append(details);
       }
-      const sidebar = iconButton(t("Pannello laterale", "Primary sidebar"), () => {
-        if (win.innerWidth <= 720) q("#mobile-menu").click();
-        else {
-          layout.collapsed = !layout.collapsed;
-          applyLayout();
-          saveLayout();
-        }
-      }, "left");
+      const sidebar = iconButton(t("Pannello laterale", "Sidebar"), toggleSidebar, "left");
       sidebar.id = "wb-toggle-sidebar";
       sidebar.setAttribute("aria-controls", "navigation-sidebar");
-      const inspector = iconButton(t("Squadra", "Team inspector"), toggleInspector, "right");
+      const inspector = iconButton(t("Squadra", "Team"), toggleInspector, "people");
       inspector.id = "wb-toggle-team";
       inspector.setAttribute("aria-controls", "agent-drawer");
       menu.append(sidebar, inspector);
@@ -5534,8 +5484,11 @@
       renderStatus();
     }
     function updatePanelToggles() {
-      q("#wb-toggle-sidebar")?.setAttribute("aria-expanded", String(win.innerWidth <= 720 ? shell.classList.contains("sidebar-open") : !layout.collapsed));
-      q("#wb-toggle-team")?.setAttribute("aria-expanded", String(currentView === "control" && (win.innerWidth <= 1020 ? shell.classList.contains("team-open") : !layout.inspectorHidden)));
+      q("#wb-toggle-sidebar")?.setAttribute("aria-expanded", String(shell.classList.contains("sidebar-open")));
+      const team = q("#wb-toggle-team");
+      if (!team) return;
+      team.setAttribute("aria-expanded", String(shell.classList.contains("team-open")));
+      team.disabled = shell.hasAttribute("data-awaiting-chat");
     }
     function renderStatus() {
       const status = q("#wb-statusbar");
@@ -5552,19 +5505,10 @@
       status.append(path);
       status.append(button(currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : t("Chat", "Chat"), () => showFile(void 0)));
     }
-    function toggleInspector() {
-      const opening = currentView !== "control";
-      if (opening) options.navigate("control");
-      if (win.innerWidth <= 1020) {
-        q(!opening && shell.classList.contains("team-open") ? "#close-team" : "#show-team").click();
-      } else {
-        layout.inspectorHidden = !opening && !layout.inspectorHidden;
-        applyLayout();
-        saveLayout();
-      }
-    }
     function renderActivity() {
       ++paneRevision;
+      resumeExplorerSearch = void 0;
+      closeSidebarContext();
       shell.dataset.wbActivity = layout.activity;
       for (const node of root.querySelectorAll("[data-activity]")) node.setAttribute("aria-pressed", String(node.dataset.activity === layout.activity));
       q("#wb-context-title").textContent = activityLabel(layout.activity);
@@ -5576,7 +5520,7 @@
       q("#wb-conversations").hidden = layout.activity !== "conversations";
       panel.hidden = isNavigation;
       panel.replaceChildren();
-      if (isNavigation) return;
+      if (isNavigation || !shell.classList.contains("sidebar-open")) return;
       if (!data) {
         info(panel, t("Accedi per continuare.", "Sign in to continue."));
         return;
@@ -5617,6 +5561,7 @@
     }
     async function renderProjectFiles() {
       const captured = epoch, revision = paneRevision, request = ++fileRequest, selected = project;
+      resumeExplorerSearch = void 0;
       if (!selected) return;
       const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
       const base = `/api/projects/${encodeURIComponent(selected.id)}/files`;
@@ -5725,6 +5670,7 @@
       };
       search.addEventListener("input", () => {
         clearTimeout(timer);
+        resumeExplorerSearch = void 0;
         const query = search.value.trim(), searchId = ++searchRevision;
         if (query.length < 2) {
           void loadBranch(tree, "");
@@ -5732,34 +5678,41 @@
         }
         tree.replaceChildren();
         info(tree, t("Ricerca dei file\u2026", "Searching files\u2026"));
-        timer = setTimeout(() => {
-          void (async () => {
-            try {
-              const result = await api.request("GET", base + "/find?" + new URLSearchParams({ q: query }));
-              if (!validPane() || searchId !== searchRevision) return;
-              renderTree(tree, { ...result, path: result.rootPath, omitted: 0 }, (entry) => {
-                if (entry.kind === "file") void openProjectFile(entry);
-                else {
-                  const segments = relativePath(entry.path, result.rootPath).split("/");
-                  for (let count = 1; count <= segments.length; count++) expandedFolders.add(segments.slice(0, count).join("/"));
-                  search.value = "";
-                  search.dispatchEvent(new win.Event("input"));
-                }
-              }, actions);
-              for (const row of tree.querySelectorAll(".wb-tree-row")) {
-                const path = relativePath(row.dataset.path ?? "", result.rootPath);
-                const parent = path.split("/").slice(0, -1).join("/");
-                if (parent) row.append(el("small", parent, "wb-search-parent"));
+        const current = () => validPane() && searchId === searchRevision;
+        const searchFiles = async () => {
+          if (!current()) return;
+          try {
+            const result = await api.request("GET", base + "/find?" + new URLSearchParams({ q: query }));
+            if (!current()) return;
+            renderTree(tree, { ...result, path: result.rootPath, omitted: 0 }, (entry) => {
+              if (entry.kind === "file") void openProjectFile(entry);
+              else {
+                const segments = relativePath(entry.path, result.rootPath).split("/");
+                for (let count = 1; count <= segments.length; count++) expandedFolders.add(segments.slice(0, count).join("/"));
+                search.value = "";
+                search.dispatchEvent(new win.Event("input"));
               }
-              if (!result.entries.length) info(tree, t("Nessun file trovato", "No files found"));
-              if (result.truncated) info(tree, t("Ricerca parziale. Prova con un nome pi\xF9 preciso.", "Partial search. Try a more specific name."));
-            } catch (reason) {
-              if (validPane() && searchId === searchRevision) {
-                tree.replaceChildren();
-                error(tree, reason);
-              }
+            }, actions);
+            for (const row of tree.querySelectorAll(".wb-tree-row")) {
+              const path = relativePath(row.dataset.path ?? "", result.rootPath);
+              const parent = path.split("/").slice(0, -1).join("/");
+              if (parent) row.append(el("small", parent, "wb-search-parent"));
             }
-          })();
+            if (!result.entries.length) info(tree, t("Nessun file trovato", "No files found"));
+            if (result.truncated) info(tree, t("Ricerca parziale. Prova con un nome pi\xF9 preciso.", "Partial search. Try a more specific name."));
+          } catch (reason) {
+            if (current()) {
+              tree.replaceChildren();
+              error(tree, reason);
+            }
+          }
+        };
+        timer = setTimeout(() => {
+          if (!current()) return;
+          if (shell.classList.contains("sidebar-open")) void searchFiles();
+          else resumeExplorerSearch = () => {
+            void searchFiles();
+          };
         }, 240);
       });
       async function trashFile(entry) {
@@ -5939,7 +5892,7 @@
       if (result.omitted) info(parent, t(`${result.omitted} voci non accessibili o filtrate.`, `${result.omitted} inaccessible or filtered entries.`));
     }
     function contextMenu(anchor, actions, x, y) {
-      closeContext?.();
+      contextMenuState?.close();
       const menu = el("div", void 0, "wb-context-menu");
       menu.setAttribute("role", "menu");
       const rect = anchor.getBoundingClientRect();
@@ -5948,7 +5901,7 @@
       const remove = () => {
         menu.remove();
         doc.removeEventListener("pointerdown", outside);
-        closeContext = void 0;
+        contextMenuState = void 0;
         if (anchor.isConnected) anchor.focus();
       };
       const outside = (event) => {
@@ -5966,6 +5919,7 @@
         const items = [...menu.querySelectorAll("button")];
         if (event.key === "Escape") {
           event.preventDefault();
+          event.stopPropagation();
           remove();
         }
         if (["ArrowDown", "ArrowUp"].includes(event.key)) {
@@ -5974,25 +5928,28 @@
           items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
         }
       });
-      (anchor.closest("dialog") ?? root).append(menu);
+      (anchor.closest('dialog, .sidebar[aria-modal="true"]') ?? root).append(menu);
       menu.querySelector("button")?.focus();
       doc.addEventListener("pointerdown", outside);
-      closeContext = remove;
+      contextMenuState = { anchor, close: remove };
     }
     async function openProjectFile(entry) {
       if (!project) return;
-      const captured = epoch, projectId = project.id;
+      const captured = epoch, revision = paneRevision, projectId = project.id, request = ++previewRequest;
+      const current = () => valid(captured) && revision === paneRevision && request === previewRequest;
+      const path = relativePath(entry.path, directory?.rootPath ?? projectPath());
       try {
-        const file = await api.request("GET", `/api/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(relativePath(entry.path, directory?.rootPath ?? projectPath()))}`);
-        if (!valid(captured) || project?.id !== projectId) return;
+        const file = await api.request("GET", `/api/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(path)}`);
+        if (!current()) return;
         files.set(entry.path, file);
         options.navigate("control");
         showFile(entry.path);
       } catch (reason) {
-        if (valid(captured)) error(panel, reason);
+        if (current()) error(panel, reason);
       }
     }
     function showFile(path) {
+      ++previewRequest;
       currentFile = path;
       const conversation = q(".conversation");
       conversation.dataset.document = path ? "file" : "chat";
@@ -6046,12 +6003,15 @@
       return result;
     }
     async function renderServers() {
-      const captured = epoch, revision = paneRevision;
+      if (layout.activity !== "remote") return;
+      const captured = epoch, revision = paneRevision, request = ++serverRequest;
+      const current = () => valid(captured) && revision === paneRevision && request === serverRequest;
       panel.replaceChildren();
+      if (!shell.classList.contains("sidebar-open")) return;
       info(panel, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
         const result = await getServers();
-        if (!valid(captured) || revision !== paneRevision) return;
+        if (!current()) return;
         panel.replaceChildren();
         const toolbar = el("div", void 0, "wb-panel-toolbar");
         if (result.canManage) toolbar.append(button(t("Aggiungi server", "Add server"), () => serverForm()));
@@ -6110,7 +6070,7 @@
         if (archived.childElementCount > 1) panel.append(archived);
         if (!result.servers.length) info(panel, t("Nessun server accessibile. Importa gli alias o registra un target autorizzato.", "No accessible servers. Import aliases or register an authorized target."));
       } catch (reason) {
-        if (valid(captured) && revision === paneRevision) {
+        if (current()) {
           panel.replaceChildren();
           error(panel, reason);
           panel.append(button(t("Riprova", "Retry"), () => {
@@ -6254,7 +6214,7 @@
     }
     function provisionServer(server) {
       const captured = epoch;
-      const { dialog: modal, body } = dialog(t("Prepara server SSH", "Prepare SSH server"), t("Il coordinator usa il proprio alias SSH e verifica la macchina. Dopo la conferma installa il runner yed1z e registra una cartella autorizzata.", "The coordinator uses its own SSH alias and verifies the machine. After confirmation it installs the yed1z runner and registers an authorized folder."));
+      const { dialog: modal, body } = dialog(t("Prepara server SSH", "Prepare SSH server"), t("Il coordinator usa il proprio alias SSH e verifica la macchina. Dopo la conferma installa il runner e registra una cartella autorizzata.", "The coordinator uses its own SSH alias and verifies the machine. After confirmation it installs the runner and registers an authorized folder."));
       const rootPath = el("input");
       rootPath.placeholder = t("Home dell\u2019utente SSH (predefinita)", "SSH user home (default)");
       const field = el("label", t("Cartella autorizzata sul server", "Authorized server folder"), "wb-field");
@@ -6634,18 +6594,112 @@
         }
       }
     }
-    async function bindEditor() {
-      if (!api.editorFolder || !project) return;
+    async function openEditorFolderPicker(picker = {}) {
       const captured = epoch;
+      const { dialog: modal, body } = dialog(t("Associa cartella dell\u2019editor", "Bind editor folder"));
+      const current = () => valid(captured) && modal.isConnected && modal.open;
+      body.append(el("p", t("Lettura cartella dell\u2019editor\u2026", "Reading editor folder\u2026"), "fine-print"));
       try {
-        const editor = await api.editorFolder();
-        if (editor && valid(captured)) await openFolderPicker({ projectId: project.id, initialPath: editor.path, editor });
+        const editor = picker.editor ?? await api.editorFolder?.();
+        if (!current()) return;
+        if (!editor) {
+          body.replaceChildren(el("p", t("Apri una cartella in VS Code e ripeti l\u2019associazione. Nessun progetto \xE8 stato modificato.", "Open a folder in VS Code and repeat binding. No project has been changed."), "fine-print"));
+          return;
+        }
+        const available = await getServers();
+        if (!current()) return;
+        body.replaceChildren();
+        const path = el("code", editor.path, "native-binding-path");
+        const select = el("select");
+        select.setAttribute("aria-label", t("Server autorizzato", "Authorized server"));
+        const eligible = available.servers.filter((server) => server.canBind && server.canBrowse && server.targetId);
+        for (const server of eligible) {
+          const item = el("option", `${server.label} \xB7 ${server.rootPath ?? ""}`);
+          item.value = server.id;
+          select.append(item);
+        }
+        const initial = eligible.find((server) => server.id === picker.serverId) ?? eligible.find((server) => server.targetId === project?.targetId) ?? eligible[0];
+        body.append(el("strong", t("Cartella aperta in VS Code", "Folder open in VS Code")), path);
+        if (!initial) {
+          body.append(el("p", t("Nessun server \xE8 autorizzato ad associare progetti per questo account. Chiedi al titolare del server l\u2019accesso developer.", "No server authorizes project binding for this account. Ask the server owner for developer access."), "fine-print"));
+          body.append(button(t("Configurazione esecuzione", "Execution configuration"), () => {
+            modal.close();
+            activate("remote");
+          }));
+          return;
+        }
+        select.value = initial.id;
+        const field = el("label", t("Server del runner", "Runner server"), "native-binding-field");
+        field.append(select);
+        body.append(field);
+        const feedback = el("div", void 0, "native-binding-feedback");
+        let request = 0;
+        const choose = button(t("Verifica associazione", "Verify binding"), () => {
+          void preview();
+        });
+        choose.classList.add("primary");
+        body.append(choose, feedback);
+        select.addEventListener("change", () => {
+          ++request;
+          feedback.replaceChildren();
+          choose.disabled = false;
+        });
+        async function currentEditor() {
+          const observed = await api.editorFolder?.();
+          if (!observed || observed.machineIdentity !== editor.machineIdentity || observed.path !== editor.path) throw new Error(t("La cartella dell\u2019editor \xE8 cambiata. Chiudi e ripeti l\u2019associazione dalla cartella corrente.", "The editor folder changed. Close and repeat binding from the current folder."));
+        }
+        async function preview() {
+          const sequence2 = ++request, selected = eligible.find((server) => server.id === select.value);
+          choose.disabled = true;
+          feedback.replaceChildren();
+          try {
+            await currentEditor();
+            if (!current() || sequence2 !== request) return;
+            const proof = picker.projectId ? await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/preview`, { serverId: selected.id, path: editor.path, editor }) : await api.request("POST", `/api/workbench/servers/${encodeURIComponent(selected.id)}/verify`, { path: editor.path });
+            if (!current() || sequence2 !== request) return;
+            const absolutePath = "absolutePath" in proof ? proof.absolutePath : proof.path;
+            if (proof.machineIdentity !== editor.machineIdentity || absolutePath !== editor.path || picker.projectId && (!("id" in proof) || typeof proof.id !== "string" || proof.editorMatch !== true)) throw new Error(t("La cartella dell\u2019editor non corrisponde al server verificato.", "The editor folder does not match the verified server."));
+            feedback.append(el("strong", t("Macchina e cartella corrispondono", "Machine and folder match")), el("code", absolutePath), el("p", proof.machineIdentity, "fine-print"));
+            feedback.append(el("p", picker.projectId ? t("I prossimi lavori useranno questa cartella. Conversazioni e prove esistenti restano conservate.", "Future work uses this folder. Existing conversations and evidence are retained.") : t("La cartella sar\xE0 proposta nel progetto. Il salvataggio eseguir\xE0 di nuovo la verifica prima dell\u2019associazione.", "The folder will be proposed for the project. Saving verifies it again before binding."), "fine-print"));
+            const confirm = button(picker.projectId ? t("Conferma associazione", "Confirm binding") : t("Usa questa cartella", "Use this folder"), () => {
+              void confirmBinding();
+            }, "check");
+            feedback.append(confirm);
+            confirm.focus();
+            async function confirmBinding() {
+              confirm.disabled = true;
+              try {
+                await currentEditor();
+                if (!current() || sequence2 !== request) return;
+                if ("id" in proof) await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/bind`, { previewId: proof.id });
+                if (!current() || sequence2 !== request) return;
+                const selection = { serverId: selected.id, targetId: selected.targetId, path: absolutePath, relativePath: proof.relativePath, editor };
+                picker.onSelect?.(selection);
+                modal.close();
+                if (picker.projectId) await options.refresh();
+              } catch (reason) {
+                if (current() && sequence2 === request) error(feedback, reason);
+              } finally {
+                if (current() && sequence2 === request) confirm.disabled = false;
+              }
+            }
+          } catch (reason) {
+            if (current() && sequence2 === request) error(feedback, reason);
+          } finally {
+            if (current() && sequence2 === request) choose.disabled = false;
+          }
+        }
       } catch (reason) {
-        if (valid(captured)) {
-          const { body } = dialog(t("Associazione editor", "Editor binding"));
+        if (current()) {
+          body.replaceChildren();
           error(body, reason);
         }
       }
+    }
+    async function bindEditor() {
+      if (!api.editorFolder) return;
+      if (data?.workbenchFeatures?.editorWorkspace && options.openEditorProject) await options.openEditorProject();
+      else if (project) await openEditorFolderPicker({ projectId: project.id });
     }
     function resize(handle, key, min) {
       handle.setAttribute("aria-valuemin", String(min));
@@ -6695,37 +6749,44 @@
     q("#wb-workspace-setup")?.addEventListener("click", () => {
       void openFolderPicker({ projectId: project?.id });
     });
-    q("#wb-collapse-sidebar").addEventListener("click", () => {
-      if (win.innerWidth <= 720) q("#close-navigation").click();
-      else {
-        layout.collapsed = true;
-        applyLayout();
-        saveLayout();
+    const closeMenus = (event) => {
+      for (const menu of q("#wb-menubar").querySelectorAll(".wb-menu[open]")) {
+        if (!menu.contains(event.target)) menu.open = false;
       }
+    };
+    doc.addEventListener("pointerdown", closeMenus);
+    doc.addEventListener("focusin", closeMenus);
+    cleanups.push(() => {
+      doc.removeEventListener("pointerdown", closeMenus);
+      doc.removeEventListener("focusin", closeMenus);
     });
-    const overlayObserver = new win.MutationObserver(() => {
-      updatePanelToggles();
-      const overlay = win.innerWidth <= 720 && shell.classList.contains("sidebar-open") || win.innerWidth <= 1020 && shell.classList.contains("team-open");
-      for (const id of ["#wb-menubar", "#wb-activitybar", "#wb-statusbar"]) q(id).inert = overlay;
+    let sidebarOpen = shell.classList.contains("sidebar-open");
+    const sidebarObserver = new win.MutationObserver(() => {
+      const open = shell.classList.contains("sidebar-open");
+      if (data && open && !sidebarOpen) {
+        if (!panel.hidden && !panel.childNodes.length) renderActivity();
+        const resume = resumeExplorerSearch;
+        resumeExplorerSearch = void 0;
+        resume?.();
+      }
+      if (!open && sidebarOpen) closeSidebarContext();
+      sidebarOpen = open;
     });
-    win.addEventListener("resize", updatePanelToggles);
-    cleanups.push(() => win.removeEventListener("resize", updatePanelToggles));
-    overlayObserver.observe(shell, { attributes: true, attributeFilter: ["class"] });
+    sidebarObserver.observe(shell, { attributes: true, attributeFilter: ["class"] });
     const languageObserver = new win.MutationObserver(() => {
       renderChrome();
       renderActivity();
     });
     languageObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["lang"] });
     const keyboard = (event) => {
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "e") {
+      if (api.native || !event.ctrlKey || root.querySelector('dialog[open], .team-panel[aria-modal="true"]')) return;
+      if (event.shiftKey && event.key.toLowerCase() === "e") {
         event.preventDefault();
         activate("explorer");
       }
-      if (event.ctrlKey && event.key.toLowerCase() === "b" && !event.shiftKey) {
+      if (!event.shiftKey && event.key.toLowerCase() === "b") {
         event.preventDefault();
-        layout.collapsed = !layout.collapsed;
-        applyLayout();
-        saveLayout();
+        toggleSidebar();
       }
     };
     root.addEventListener("keydown", keyboard);
@@ -6744,15 +6805,14 @@
         project = selected;
         currentView = view;
         const openServers = previousView !== view && view === "servers";
-        if (openServers) {
-          layout.activity = "remote";
-          layout.collapsed = false;
-          applyLayout();
-        }
-        const area = ["models", "connections", "manual", "infrastructure"].includes(view) ? "settings" : view === "workspace" ? "git" : view === "control" && layout.activity === "settings" ? "conversations" : void 0;
+        if (openServers) layout.activity = "remote";
+        const area = ["settings", "models", "connections", "manual", "infrastructure"].includes(view) ? "settings" : view === "workspace" ? "git" : view === "control" && layout.activity === "settings" ? "conversations" : void 0;
         const areaChanged = previousView !== view && area !== void 0 && layout.activity !== area;
         if (areaChanged) layout.activity = area;
-        if ((currentView !== "control" || currentConversationId !== conversationId) && currentFile) showFile(void 0);
+        if (previousView !== currentView || currentConversationId !== conversationId) {
+          if (currentFile) showFile(void 0);
+          else ++previewRequest;
+        }
         currentConversationId = conversationId;
         if (lastChromeKey !== chromeKey()) renderChrome();
         else updatePanelToggles();
@@ -6764,7 +6824,8 @@
       clear() {
         ++epoch;
         ++paneRevision;
-        closeContext?.();
+        resumeExplorerSearch = void 0;
+        contextMenuState?.close();
         for (const modal of dialogs) {
           if (typeof modal.close === "function") modal.close();
           modal.remove();
@@ -6786,281 +6847,12 @@
         this.clear();
         disposed = true;
         for (const cleanup of cleanups) cleanup();
-        overlayObserver.disconnect();
+        sidebarObserver.disconnect();
         languageObserver.disconnect();
         root.removeEventListener("keydown", keyboard);
       },
       openFolderPicker,
-      bindEditor
-    };
-  }
-
-  // web/native-harness.ts
-  function mountNativeHarness(root, api, options) {
-    const doc = root.ownerDocument, win = doc.defaultView;
-    const q = (selector) => root.querySelector(selector);
-    const t = (it, en) => doc.documentElement.lang === "en" ? en : it;
-    const el = (tag, text, className) => {
-      const node = doc.createElement(tag);
-      if (text !== void 0) node.textContent = text;
-      if (className) node.className = className;
-      return node;
-    };
-    const button = (label, action, className = "button") => {
-      const node = el("button", label, className);
-      node.type = "button";
-      node.addEventListener("click", action);
-      return node;
-    };
-    const listen = (node, type, action) => {
-      node.addEventListener(type, action);
-      cleanups.push(() => node.removeEventListener(type, action));
-    };
-    let data, project, conversationId;
-    let identity = "", epoch = 0, disposed = false, drawer = "conversations", actionsKey = "";
-    const cleanups = [], dialogs = /* @__PURE__ */ new Set();
-    const menu = q("#native-actions");
-    const valid = (captured, modal) => !disposed && captured === epoch && (!modal || modal.isConnected && modal.open);
-    const showError = (parent, error) => {
-      const node = el("p", error instanceof Error ? error.message : String(error), "form-error");
-      node.setAttribute("role", "alert");
-      parent.append(node);
-    };
-    const dialog = (title, description) => {
-      const result = openDialog(root, { title, description, closeLabel: t("Chiudi", "Close"), className: "native-binding-dialog" });
-      dialogs.add(result.dialog);
-      result.dialog.addEventListener("close", () => dialogs.delete(result.dialog), { once: true });
-      return result;
-    };
-    function selectDrawer(next, focus = false) {
-      const starting = q("#shell").hasAttribute("data-native-start");
-      drawer = starting ? "sections" : next;
-      for (const name of ["conversations", "sections"]) {
-        const selected = name === drawer, tab = q(`#native-tab-${name}`);
-        tab.hidden = starting && name === "conversations";
-        tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-        const panel = q(name === "conversations" ? "#native-history" : "#native-sections");
-        if (!q("#native-start").contains(panel)) panel.hidden = !selected;
-      }
-      if (focus) q(drawer === "conversations" ? "#history-search" : '#native-sections [aria-current="page"]')?.focus();
-    }
-    function openDrawer(next) {
-      q("#mobile-menu").click();
-      selectDrawer(next, true);
-    }
-    function render() {
-      const title = data?.conversations.find((item) => item.id === conversationId && item.projectId === project?.id)?.title ?? t("Nuova conversazione", "New conversation");
-      q("#native-conversation-title").textContent = title;
-      q("#native-conversations").title = title;
-      q("#native-conversations").setAttribute("aria-label", `${t("Conversazioni", "Conversations")}: ${title}`);
-      q("#native-tab-conversations").textContent = t("Conversazioni", "Conversations");
-      q("#native-tab-sections").textContent = t("Strumenti", "Harness tools");
-      q("#native-navigation-title").textContent = t("Il tuo harness", "Your harness");
-      if (!data?.workbenchFeatures?.editorWorkspace) q("#native-context-label").textContent = t("Contesto di esecuzione", "Execution context");
-      q("#native-new-conversation").title = t("Nuova conversazione", "New conversation");
-      q("#native-new-conversation").setAttribute("aria-label", t("Nuova conversazione", "New conversation"));
-      q("#native-actions summary").title = t("Azioni progetto", "Project actions");
-      q("#native-actions summary").setAttribute("aria-label", t("Azioni progetto", "Project actions"));
-      const manage = !!project && !!data && data.user.role !== "viewer" && (data.user.role === "admin" || project.ownerId === data.user.id);
-      const nextActionsKey = JSON.stringify([doc.documentElement.lang, identity, manage]);
-      selectDrawer(drawer);
-      if (actionsKey === nextActionsKey) return;
-      actionsKey = nextActionsKey;
-      const actions = q("#native-workspace-actions");
-      actions.replaceChildren();
-      if (api.editorFolder && !data?.workbenchFeatures?.editorWorkspace) {
-        const bind = button(t("Associa cartella dell\u2019editor\u2026", "Bind editor folder\u2026"), () => {
-          menu.open = false;
-          void bindEditor();
-        });
-        bind.disabled = !manage;
-        actions.append(bind);
-      }
-    }
-    async function openFolderPicker(picker = {}) {
-      const captured = epoch;
-      const { dialog: modal, body } = dialog(t("Associa cartella dell\u2019editor", "Bind editor folder"), t("Scegli la cartella in VS Code. Il coordinator verifica che il runner veda la stessa macchina e la stessa cartella prima di usarla per il progetto.", "Choose the folder in VS Code. The coordinator verifies that the runner sees the same machine and folder before using it for the project."));
-      body.append(el("p", t("Lettura cartella dell\u2019editor\u2026", "Reading editor folder\u2026"), "fine-print"));
-      try {
-        const editor = picker.editor ?? await api.editorFolder?.();
-        if (!valid(captured, modal)) return;
-        if (!editor) {
-          body.replaceChildren(el("p", t("Apri una cartella in VS Code e ripeti l\u2019associazione. Nessun progetto \xE8 stato modificato.", "Open a folder in VS Code and repeat binding. No project has been changed."), "fine-print"));
-          return;
-        }
-        const available = await api.request("GET", "/api/workbench/servers");
-        if (!valid(captured, modal)) return;
-        body.replaceChildren();
-        const path = el("code", editor.path, "native-binding-path");
-        const select = el("select");
-        select.setAttribute("aria-label", t("Server autorizzato", "Authorized server"));
-        const eligible = available.servers.filter((server) => server.canBind && server.canBrowse && server.targetId);
-        for (const server of eligible) {
-          const item = el("option", `${server.label} \xB7 ${server.rootPath ?? ""}`);
-          item.value = server.id;
-          select.append(item);
-        }
-        const initial = eligible.find((server) => server.id === picker.serverId) ?? eligible.find((server) => server.targetId === project?.targetId) ?? eligible[0];
-        body.append(el("strong", t("Cartella aperta in VS Code", "Folder open in VS Code")), path);
-        if (!initial) {
-          body.append(el("p", t("Nessun server \xE8 autorizzato ad associare progetti per questo account. Chiedi al titolare del server l\u2019accesso developer.", "No server authorizes project binding for this account. Ask the server owner for developer access."), "fine-print"));
-          body.append(button(t("Configurazione esecuzione", "Execution configuration"), () => {
-            modal.close();
-            options.navigate("servers");
-          }));
-          return;
-        }
-        select.value = initial.id;
-        const field = el("label", t("Server del runner", "Runner server"), "native-binding-field");
-        field.append(select);
-        body.append(field);
-        const feedback = el("div", void 0, "native-binding-feedback");
-        let request = 0;
-        const choose = button(t("Verifica associazione", "Verify binding"), () => {
-          void preview();
-        });
-        choose.classList.add("primary");
-        body.append(choose, feedback);
-        select.addEventListener("change", () => {
-          ++request;
-          feedback.replaceChildren();
-          choose.disabled = false;
-        });
-        async function currentEditor() {
-          const current = await api.editorFolder?.();
-          if (!current || current.machineIdentity !== editor.machineIdentity || current.path !== editor.path) throw new Error(t("La cartella dell\u2019editor \xE8 cambiata. Chiudi e ripeti l\u2019associazione dalla cartella corrente.", "The editor folder changed. Close and repeat binding from the current folder."));
-        }
-        async function preview() {
-          const sequence2 = ++request, selected = eligible.find((server) => server.id === select.value);
-          choose.disabled = true;
-          feedback.replaceChildren();
-          try {
-            await currentEditor();
-            if (!valid(captured, modal) || sequence2 !== request) return;
-            const proof = picker.projectId ? await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/preview`, { serverId: selected.id, path: editor.path, editor }) : await api.request("POST", `/api/workbench/servers/${encodeURIComponent(selected.id)}/verify`, { path: editor.path });
-            if (!valid(captured, modal) || sequence2 !== request) return;
-            const absolutePath = "absolutePath" in proof ? proof.absolutePath : proof.path;
-            if (proof.machineIdentity !== editor.machineIdentity || absolutePath !== editor.path || picker.projectId && (!("editorMatch" in proof) || proof.editorMatch !== true)) throw new Error(t("La cartella dell\u2019editor non corrisponde al server verificato.", "The editor folder does not match the verified server."));
-            feedback.append(el("strong", t("Macchina e cartella corrispondono", "Machine and folder match")), el("code", absolutePath), el("p", proof.machineIdentity, "fine-print"));
-            feedback.append(el("p", picker.projectId ? t("I prossimi lavori useranno questa cartella. Conversazioni e prove esistenti restano conservate.", "Future work uses this folder. Existing conversations and evidence are retained.") : t("La cartella sar\xE0 proposta nel progetto. Il salvataggio eseguir\xE0 di nuovo la verifica prima dell\u2019associazione.", "The folder will be proposed for the project. Saving verifies it again before binding."), "fine-print"));
-            const confirm = button(picker.projectId ? t("Conferma associazione", "Confirm binding") : t("Usa questa cartella", "Use this folder"), () => {
-              void confirmBinding();
-            });
-            feedback.append(confirm);
-            confirm.focus();
-            async function confirmBinding() {
-              confirm.disabled = true;
-              try {
-                await currentEditor();
-                if (!valid(captured, modal) || sequence2 !== request) return;
-                if ("id" in proof) await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/bind`, { previewId: proof.id });
-                if (!valid(captured, modal) || sequence2 !== request) return;
-                const selection = { serverId: selected.id, targetId: selected.targetId, path: absolutePath, relativePath: proof.relativePath, editor };
-                picker.onSelect?.(selection);
-                modal.close();
-                if (picker.projectId) await options.refresh();
-              } catch (error) {
-                if (valid(captured, modal) && sequence2 === request) showError(feedback, error);
-              } finally {
-                if (valid(captured, modal) && sequence2 === request) confirm.disabled = false;
-              }
-            }
-          } catch (error) {
-            if (valid(captured, modal) && sequence2 === request) showError(feedback, error);
-          } finally {
-            if (valid(captured, modal) && sequence2 === request) choose.disabled = false;
-          }
-        }
-      } catch (error) {
-        if (valid(captured, modal)) {
-          body.replaceChildren();
-          showError(body, error);
-        }
-      }
-    }
-    async function bindEditor() {
-      if (data?.workbenchFeatures?.editorWorkspace && options.openEditorProject) await options.openEditorProject();
-      else if (project) await openFolderPicker({ projectId: project.id });
-    }
-    listen(q("#mobile-menu"), "click", () => selectDrawer("conversations", true));
-    listen(q("#native-conversations"), "click", () => openDrawer("conversations"));
-    listen(q("#native-new-conversation"), "click", () => q("#new-conversation").click());
-    for (const name of ["conversations", "sections"]) {
-      const tab = q(`#native-tab-${name}`);
-      listen(tab, "click", () => selectDrawer(name));
-      listen(tab, "keydown", (raw) => {
-        const event = raw;
-        if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
-          event.preventDefault();
-          const next = event.key === "Home" ? "conversations" : event.key === "End" ? "sections" : name === "conversations" ? "sections" : "conversations";
-          selectDrawer(next);
-          q(`#native-tab-${drawer}`).focus();
-        }
-      });
-    }
-    listen(menu, "keydown", (raw) => {
-      const event = raw;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        menu.open = false;
-        q("#native-actions summary").focus();
-      }
-      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-        event.preventDefault();
-        menu.open = true;
-        const controls = [...menu.querySelectorAll("button:not(:disabled)")].filter((node) => !node.closest("[hidden]"));
-        const index = controls.indexOf(doc.activeElement);
-        controls[event.key === "Home" ? 0 : event.key === "End" ? controls.length - 1 : (index + (event.key === "ArrowDown" ? 1 : controls.length - 1)) % controls.length]?.focus();
-      }
-    });
-    listen(doc, "pointerdown", (event) => {
-      if (menu.open && !menu.contains(event.target)) menu.open = false;
-    });
-    listen(root, "keydown", (raw) => {
-      const event = raw;
-      if (event.altKey && event.shiftKey && event.key.toLowerCase() === "h" && !root.querySelector("dialog[open]")) {
-        event.preventDefault();
-        openDrawer("conversations");
-      }
-    });
-    const language = new win.MutationObserver(render);
-    language.observe(doc.documentElement, { attributes: true, attributeFilter: ["lang"] });
-    render();
-    return {
-      update(next, selected, view, thread) {
-        const key = JSON.stringify([next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace]);
-        if (identity && identity !== key) this.clear();
-        identity = key;
-        data = next;
-        project = selected;
-        conversationId = thread;
-        q("#shell").dataset.harnessView = view;
-        render();
-      },
-      clear() {
-        ++epoch;
-        identity = "";
-        actionsKey = "";
-        data = void 0;
-        project = void 0;
-        conversationId = void 0;
-        menu.open = false;
-        for (const modal of dialogs) {
-          modal.close();
-          modal.remove();
-        }
-        dialogs.clear();
-        render();
-      },
-      dispose() {
-        this.clear();
-        disposed = true;
-        language.disconnect();
-        for (const cleanup of cleanups) cleanup();
-      },
-      openFolderPicker,
+      openEditorFolderPicker,
       bindEditor
     };
   }
@@ -7161,6 +6953,7 @@
     portal.append(el("p", t("Il portale gestisce server autorizzati e sincronizzazioni Git dei progetti remoti. I profili Git del gateway restano separati dalle credenziali Git di VS Code.", "The portal manages authorized servers and Git synchronization for remote projects. Gateway Git profiles remain separate from VS Code Git credentials."), "fine-print"));
     for (const [view, label] of [["servers", t("Gestisci server nel portale", "Manage servers in the portal")], ["workspace", t("Gestisci Git remoto nel portale", "Manage remote Git in the portal")]])
       portal.append(action(label, () => api.openControlRoom?.({ view, projectId: options.project?.id }), !api.openControlRoom || view === "workspace" && !options.project));
+    if (api.configure) portal.append(action(t("Configura gateway VS Code", "Configure VS Code gateway"), () => api.configure?.()));
     panel.append(portal, feedback);
     return panel;
   }
@@ -7169,7 +6962,7 @@
   function renderMessage(message, ui) {
     const request = message.role === "user";
     const service = message.source === "service";
-    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio yed1z") : ui.t("Orchestratore");
+    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio OMNIREIN") : ui.t("Orchestratore");
     const article = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article.dataset.messageId = message.id;
     article.setAttribute("aria-label", label);
@@ -7177,7 +6970,7 @@
     const avatar = ui.el("span", "message-avatar");
     avatar.setAttribute("aria-hidden", "true");
     if (request) avatar.append(ui.icon("person"));
-    else avatar.textContent = "y";
+    else avatar.append(ui.el("span", "product-logo"));
     const timestamp = ui.el("time", "timestamp", ui.time(message.createdAt));
     timestamp.dateTime = message.createdAt;
     meta.append(avatar, ui.el("strong", "", label), timestamp);
@@ -7817,9 +7610,13 @@
   function renderAgentDetail(target, ui, options) {
     const { run, historical } = options;
     const sameTask = target.dataset.detailTask === options.selectedTaskId;
-    const focusTab = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement?.dataset.taskTab : void 0;
+    const routingOpened = options.tab === "routing" && (!sameTask || target.dataset.detailTab !== options.tab);
+    const active = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement : void 0;
+    const focusTab = active?.dataset.taskTab;
+    const focusSection = active?.matches("summary") ? active.parentElement?.dataset.detailSection : void 0;
     const expanded = sameTask ? [...target.querySelectorAll("details[data-detail-section][open]")].map((item) => item.dataset.detailSection) : [];
     target.dataset.detailTask = options.selectedTaskId;
+    target.dataset.detailTab = options.tab;
     const task = run?.tasks.find((item) => item.id === options.selectedTaskId);
     target.replaceChildren();
     target.hidden = !task;
@@ -7867,7 +7664,7 @@
     }
     const provenance = ui.el("details", "task-provenance");
     provenance.dataset.detailSection = "provenance";
-    provenance.open = options.tab === "routing";
+    provenance.open = routingOpened;
     provenance.append(ui.el("summary", "", (ui.document.documentElement.lang === "en" ? "Execution \xB7 " : "Esecuzione \xB7 ") + (coordinatorPlan ? "Coordinator" : route?.label ?? task.routeId)), routePanel);
     target.append(provenance);
     if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(ui.button(ui.t("Cambia modello"), () => options.modelDialog(task), { className: "text-button", disabled: !options.operator }));
@@ -7947,7 +7744,10 @@
       target.append(ui.el("div", "eyebrow", ui.t("EVIDENZE")));
       for (const item of evidence) target.append(ui.button(`${item.ok ? "\u2713" : "!"} ${item.title}`, () => options.textDialog(item.title, item.output), { className: "text-button" }));
     }
-    for (const details of target.querySelectorAll("details[data-detail-section]")) if (expanded.includes(details.dataset.detailSection)) details.open = true;
+    for (const details of target.querySelectorAll("details[data-detail-section]")) {
+      if (expanded.includes(details.dataset.detailSection)) details.open = true;
+      if (focusSection && details.dataset.detailSection === focusSection) details.querySelector("summary")?.focus({ preventScroll: true });
+    }
     if (focusTab) [...tabs.querySelectorAll("[data-task-tab]")].find((button) => button.dataset.taskTab === focusTab)?.focus({ preventScroll: true });
   }
   function renderTaskGraph(run, ui, options) {
@@ -8478,7 +8278,7 @@
   }
 
   // web/app.ts
-  var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "infrastructure", "servers", "manual"];
+  var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "infrastructure", "servers", "manual", "settings"];
   var labels = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
   var roleLabels = { primary: "Orchestratore", coder: "Sviluppatore", researcher: "Ricercatore", reviewer: "Revisore", tester: "Verificatore", release: "Release", admin: "Amministratore", operator: "Operatore", member: "Membro", viewer: "Osservatore" };
   function mountApp(root, api) {
@@ -8490,6 +8290,8 @@
     roleLabels = {};
     updateShellLanguage;
     root;
+    boot;
+    interface;
     api;
     document;
     win;
@@ -8557,6 +8359,8 @@
     catalogFamily = "";
     sshPanel;
     workspacePanel;
+    editorPanel;
+    settingsPanel;
     manualKey = "";
     manualTopic = "";
     discovering = /* @__PURE__ */ new Set();
@@ -8581,8 +8385,9 @@
     journalLoading = /* @__PURE__ */ new Set();
     journalErrors = /* @__PURE__ */ new Map();
     host;
-    nativeStart = "project";
-    nativeStartKey = "";
+    homePhase = "project";
+    homeKey = "";
+    homeHistory;
     editorLookup;
     identityEpoch = 0;
     composerShortcuts;
@@ -8597,6 +8402,7 @@
     renderedConversationId = "";
     renderedHistoryRevision = 0;
     renderedMessages = /* @__PURE__ */ new Map();
+    panelTriggers = {};
     constructor(root, api) {
       this.root = root;
       this.api = api;
@@ -8610,7 +8416,12 @@
         },
         invalid: () => this.english ? "Invalid history cursor" : "Cursore storico non valido"
       });
-      root.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS, api.native);
+      this.boot = root.querySelector("[data-boot]") ?? this.el("div", "boot");
+      this.boot.setAttribute("data-boot", "");
+      this.interface = this.el("div", "control-room-interface");
+      this.interface.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
+      this.beginStartup();
+      root.replaceChildren(this.boot, this.interface);
       const findConversation = (id) => this.data?.conversations.find((c2) => c2.id === id);
       this.conversationHistory = new ConversationHistory(this.q("#history"), (id) => {
         const c2 = findConversation(id);
@@ -8629,14 +8440,15 @@
       });
       this.installIcons();
       this.bind();
-      this.workbench = (api.native ? mountNativeHarness : mountWorkbench)(root, api, {
+      this.workbench = mountWorkbench(root, api, {
         navigate: (view) => {
-          if (views.includes(view)) this.setView(view);
+          if (view === "settings") this.openSettings();
+          else if (views.includes(view) && (view !== "control" || this.enterChatFromHome())) this.setView(view);
         },
-        configureProject: () => this.projectDialog(this.project, "execution"),
+        configureProject: () => this.project ? this.projectDialog(this.project, "execution") : this.openHome(),
         refresh: () => this.refresh(),
+        setPanelOpen: (panel, open, trigger) => this.setPanelOpen(panel, open, trigger),
         openEditorProject: () => this.openEditorProject(),
-        openExtensions: api.openExtensions,
         importEditorSsh: api.importSshConfig
       });
       this.disposers.push(() => this.workbench.dispose());
@@ -8652,23 +8464,53 @@
       }
       this.updateShellLanguage = bindShellLanguage(root, this.t);
       this.setLanguage(this.api.getLanguage?.() ?? readLanguage(this.win));
+      this.boot.setAttribute("aria-label", this.t("Collegamento alla control room\u2026"));
       this.syncNavigation();
       this.appearance = createAppearance(this.win, (enabled) => this.applyMotion(enabled), api.native);
       this.disposers.push(() => this.appearance.dispose());
       if (api.onSelection) this.disposers.push(api.onSelection((selection) => {
+        if (this.choosingHome) {
+          this.toast(this.t("Scegli un progetto e una conversazione."), true);
+          return;
+        }
         void this.uploadText(selection.name, selection.content, true);
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
         this.host = host;
         this.syncEditorWorkspace();
         this.renderHost();
-        if (this.api.native && ["workspace", "servers"].includes(this.view)) this.renderPage();
+        if (this.view === "workspace") this.renderPage();
       }));
       if (api.onConfigured) this.disposers.push(api.onConfigured(() => {
+        this.beginStartup();
         this.clearPrivateView();
         void this.refresh(true);
       }));
       void this.refresh(true);
+    }
+    beginStartup() {
+      this.interface.hidden = this.interface.inert = true;
+      this.boot.replaceChildren();
+      this.boot.setAttribute("role", "status");
+      this.boot.setAttribute("aria-label", this.t("Collegamento alla control room\u2026"));
+      this.boot.hidden = false;
+    }
+    finishStartup(showInterface = true) {
+      this.boot.hidden = true;
+      this.interface.hidden = this.interface.inert = !showInterface;
+    }
+    startupError(error) {
+      this.boot.removeAttribute("role");
+      this.boot.removeAttribute("aria-label");
+      const message = this.el("p", "", this.errorMessage(error));
+      message.setAttribute("role", "alert");
+      const retry = this.button(this.t("Riprova"), () => {
+        this.beginStartup();
+        return this.refresh(true);
+      }, { icon: "refresh" });
+      this.boot.replaceChildren(message, retry);
+      if (this.api.configure) this.boot.append(this.button(this.t("Configura connessione"), () => this.api.configure?.(), { icon: "plug" }));
+      this.boot.hidden = false;
     }
     errorMessage(error) {
       return error instanceof Error ? error.message : this.t("Operazione non riuscita.");
@@ -8805,48 +8647,44 @@
       return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels };
     }
     installIcons() {
-      const ids = { "user-action": this.api.native ? "plug" : "login", "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "mobile-menu": "menu", "project-settings": "settings", "show-team": "people", "close-banner": "close", "export-conversation": "download", "context-info": "layers", "attach-file": "paperclip", "web-search": "globe", "mission-settings": "sliders", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "login", "quick-connect": "plug", "appearance-settings": "appearance" };
+      const ids = { "user-action": "login", "open-home": "home", "open-settings": "settings", "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "mobile-menu": "left", "project-settings": "settings", "show-team": "people", "close-banner": "close", "export-conversation": "download", "context-info": "layers", "attach-file": "paperclip", "web-search": "globe", "mission-settings": "sliders", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "login", "quick-connect": "plug", "appearance-settings": "appearance" };
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
-      if (this.api.native) {
-        this.q("#native-new-conversation").replaceChildren(this.icon("plus"));
-        this.q("#native-actions summary").replaceChildren(this.icon("more"));
-        this.q("#native-conversations").append(this.icon("down"));
-      } else this.q("#wb-collapse-sidebar").replaceChildren(this.icon("chevron"));
       this.q("#team-title").prepend(this.icon("people"));
-      const navigation = { control: "conversations", journey: "git", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "code", servers: "remote", manual: "info" };
+      const navigation = { control: "conversations", journey: "git", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "git", servers: "remote", manual: "info", settings: "settings" };
       for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
       this.root.querySelector("#wb-project-setup")?.prepend(this.icon("settings"));
       this.root.querySelector("#wb-workspace-setup")?.prepend(this.icon("folder"));
       this.q("#model-picker").append(this.icon("down"));
       this.q("#quick-connect").setAttribute("aria-label", this.t("Collega modello"));
       this.q("#project-settings").setAttribute("aria-label", this.t("Impostazioni del progetto"));
-      this.q("#show-team").setAttribute("aria-label", this.t("Apri squadra"));
+      this.q("#show-team").setAttribute("aria-label", this.t("Squadra"));
       this.q("#show-team").setAttribute("aria-controls", "agent-drawer");
       this.q(".sidebar").id = "navigation-sidebar";
+      this.q("#mobile-menu").setAttribute("aria-label", this.t("Pannello laterale"));
       this.q("#mobile-menu").setAttribute("aria-controls", "navigation-sidebar");
       for (const control of this.root.querySelectorAll("button[aria-label]:not([title])")) {
         control.title = control.getAttribute("aria-label");
       }
     }
     bind() {
+      this.q("#open-settings").addEventListener("click", () => this.openSettings());
       const followHash = () => {
         if (this.data) this.applyShortcut();
       };
       this.win.addEventListener("hashchange", followHash);
       this.disposers.push(() => this.win.removeEventListener("hashchange", followHash));
-      this.q(".brand").addEventListener("click", (event) => {
+      const homeClick = (event) => {
+        if (!event.target?.closest("[data-open-home]")) return;
         event.preventDefault();
-        this.setView("control");
-      });
+        this.openHome();
+      };
+      this.root.addEventListener("click", homeClick);
+      this.disposers.push(() => this.root.removeEventListener("click", homeClick));
       this.q(".skip-link").addEventListener("click", (event) => {
         event.preventDefault();
         this.setView("control");
-        this.q(this.choosingNativeStart ? "#native-start-title" : "#message-input").focus();
+        this.q(this.choosingHome ? "#native-start-title" : "#message-input").focus();
       });
-      if (this.api.native) {
-        this.q("#user-action").setAttribute("aria-label", this.t("Configura connessione"));
-        this.q("#user-action").title = this.t("Configura connessione");
-      }
       for (const item of this.root.querySelectorAll("[data-view]")) item.addEventListener("click", () => {
         const view = item.dataset.view;
         if (view === "journey" && this.data?.workbenchFeatures?.projectJourney) {
@@ -8857,49 +8695,15 @@
         for (const key of ["view", "q", "source", "topic", "model", "provider", "route", "thread", "project", "conversation", "task", "run"]) hash.delete(key);
         hash.set("view", view);
         this.win.history.replaceState(this.win.history.state, "", "#" + hash);
+        if (view === "control" && !this.enterChatFromHome()) return;
         this.setView(view);
       });
-      this.q("#project-select").addEventListener("change", (event) => {
-        this.projectSelections.set(this.projectId, { conversationId: this.conversationId, runId: this.runId, taskId: this.taskId });
-        this.clearTeamJourney();
-        this.saveDraft();
-        this.leaveModelShortcut();
-        this.projectId = event.target.value;
-        const remembered = this.projectSelections.get(this.projectId);
-        this.conversationId = remembered?.conversationId ?? "";
-        this.runId = remembered?.runId ?? "";
-        this.taskId = remembered?.taskId ?? "";
-        this.journeyEventId = void 0;
-        this.searchQuery = "";
-        this.searchResults = void 0;
-        this.q("#history-search").value = "";
-        if (this.editorWorkspaceEnabled) this.nativeStart = "conversation";
-        this.chooseConversation();
-        this.restoreDraft();
-        if (this.editorWorkspaceEnabled) this.setView("control", false);
-        else if (this.view === "journey" && this.data?.workbenchFeatures?.projectJourney) this.openProjectJourney();
-        else this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ project: this.projectId, view: this.view }));
-        this.savePosition();
-        this.render();
-        this.loadJournalIfVisible();
-      });
-      this.q("#history-search").addEventListener("input", () => {
-        clearTimeout(this.threadSearchTimer);
-        this.renderHistory(false);
-        this.threadSearchTimer = setTimeout(() => {
-          void this.loadConversationPage(false, true);
-        }, 240);
-      });
-      this.q("#older-threads").addEventListener("click", () => {
-        if (this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable) void this.loadConversationPage(true);
-        else {
-          this.threadLimit = Math.min(250, this.threadLimit + 24);
-          void this.refreshThreads();
-        }
-      });
-      this.q("#new-project").addEventListener("click", () => this.editorWorkspaceEnabled ? this.openEditorProject(true) : this.projectDialog());
+      this.q("#project-select").addEventListener("change", (event) => this.selectProject(event.target.value, this.choosingHome));
+      this.bindHistorySearch(this.q("#history-search"));
+      this.q("#older-threads").addEventListener("click", () => this.loadEarlierConversations());
+      this.q("#new-project").addEventListener("click", () => this.projectDialog());
       this.q("#project-settings").addEventListener("click", () => this.projectDialog(this.project));
-      this.q("#manage-workspace").addEventListener("click", () => this.api.native ? this.setView("workspace") : this.projectDialog(this.project, "execution"));
+      this.q("#manage-workspace").addEventListener("click", () => this.projectDialog(this.project, "execution"));
       this.q("#new-conversation").addEventListener("click", () => {
         void this.newConversation();
       });
@@ -8987,22 +8791,13 @@
         if (this.conversation) void this.fullChat(this.conversation).then((chat) => this.downloadJson(`${safeFilename(chat.title)}.json`, chat)).catch((error) => this.showBanner(this.errorMessage(error), true));
       });
       this.q("#user-action").addEventListener("click", () => {
-        if (this.api.native) this.api.configure?.();
-        else if (this.data?.user.id === "guest") this.showLogin();
+        if (!this.data || this.data.user.id === "guest") this.showLogin();
         else void this.logout();
       });
       this.q("#guest-login-btn").addEventListener("click", () => this.showLogin());
-      const closeNavigation = () => {
-        this.q("#shell").classList.remove("sidebar-open");
-        this.syncNavigation();
-        this.q("#mobile-menu").focus();
-      };
-      this.q("#mobile-menu").addEventListener("click", () => {
-        this.q("#shell").classList.add("sidebar-open");
-        this.syncNavigation();
-        const current = this.root.querySelector('.sidebar [aria-current="page"]');
-        const active = this.root.querySelector('#wb-mobile-activities [aria-pressed="true"]');
-        (current && !current.closest("[hidden]") ? current : active ?? this.q("#close-navigation")).focus();
+      const closeNavigation = () => this.setPanelOpen("sidebar", false);
+      this.q("#mobile-menu").addEventListener("click", (event) => {
+        this.setPanelOpen("sidebar", !this.q("#shell").classList.contains("sidebar-open"), event.currentTarget);
       });
       this.q("#close-navigation").addEventListener("click", closeNavigation);
       this.q("#sidebar-backdrop").addEventListener("click", closeNavigation);
@@ -9033,9 +8828,8 @@
       };
       this.document.addEventListener("keydown", drawerKey);
       this.disposers.push(() => this.document.removeEventListener("keydown", drawerKey));
-      this.q("#show-team").addEventListener("click", () => {
-        this.setView("control");
-        this.setTeamDrawer(true);
+      this.q("#show-team").addEventListener("click", (event) => {
+        this.setPanelOpen("team", !this.q("#shell").classList.contains("team-open"), event.currentTarget);
       });
       this.q("#close-team").addEventListener("click", () => this.setTeamDrawer(false));
       this.q("#team-backdrop").addEventListener("click", () => this.setTeamDrawer(false));
@@ -9045,20 +8839,22 @@
     }
     syncNavigation() {
       const shell = this.q("#shell"), sidebar = this.q(".sidebar"), team = this.q(".team-panel");
-      const compact = this.api.native || this.win.innerWidth <= 720, hasTeamDrawer = this.api.native || this.win.innerWidth <= 1020;
-      if (!compact) shell.classList.remove("sidebar-open");
-      if (!hasTeamDrawer || this.view !== "control") shell.classList.remove("team-open");
-      const navOpen = compact && shell.classList.contains("sidebar-open");
-      const teamOpen = hasTeamDrawer && shell.classList.contains("team-open");
-      this.q(".workspace").inert = navOpen;
-      this.q(".skip-link").inert = navOpen || teamOpen;
-      for (const background of this.root.querySelectorAll(".topbar, #preview-location, #host-context, #fleet-ribbon, #banner, .conversation")) background.inert = teamOpen;
-      const navHidden = compact && !navOpen || teamOpen;
-      if (navHidden && !teamOpen && sidebar.contains(this.document.activeElement)) this.q("#mobile-menu").focus();
+      if (this.view !== "control" || this.q("#control-view").hidden) shell.classList.remove("team-open");
+      const teamOpen = shell.classList.contains("team-open");
+      if (teamOpen && this.win.innerWidth <= 720) shell.classList.remove("sidebar-open");
+      const navOpen = shell.classList.contains("sidebar-open");
+      const teamModal = teamOpen && this.win.innerWidth <= 1020;
+      const navModal = navOpen && this.win.innerWidth <= 720 && !teamModal;
+      this.q(".workspace").inert = navModal;
+      this.q(".skip-link").inert = navModal || teamModal;
+      for (const background of this.root.querySelectorAll(".topbar, #preview-location, #banner, .conversation")) background.inert = teamModal;
+      for (const chrome of this.root.querySelectorAll("#wb-menubar, #wb-activitybar, #wb-statusbar")) chrome.inert = navModal || teamModal;
+      const navHidden = !navOpen || teamModal;
       sidebar.inert = navHidden;
       sidebar.setAttribute("aria-hidden", String(navHidden));
-      team.inert = hasTeamDrawer && !teamOpen;
-      for (const [panel, open] of [[sidebar, navOpen], [team, teamOpen]]) {
+      team.inert = !teamOpen;
+      team.setAttribute("aria-hidden", String(!teamOpen));
+      for (const [panel, open] of [[sidebar, navModal], [team, teamModal]]) {
         if (open) {
           panel.setAttribute("role", "dialog");
           panel.setAttribute("aria-modal", "true");
@@ -9067,14 +8863,41 @@
           panel.removeAttribute("aria-modal");
         }
       }
-      this.q("#mobile-menu").setAttribute("aria-expanded", String(navOpen));
-      this.q("#show-team").setAttribute("aria-expanded", String(teamOpen));
+      for (const toggle of this.root.querySelectorAll("#mobile-menu, #wb-toggle-sidebar")) toggle.setAttribute("aria-expanded", String(navOpen));
+      for (const toggle of this.root.querySelectorAll("#show-team, #wb-toggle-team")) {
+        toggle.setAttribute("aria-expanded", String(teamOpen));
+        toggle.disabled = this.choosingHome;
+      }
     }
     setTeamDrawer(open) {
-      if (!this.api.native && this.win.innerWidth > 1020) return;
-      this.q("#shell").classList.toggle("team-open", open);
+      this.setPanelOpen("team", open);
+    }
+    setPanelOpen(panel, open, trigger) {
+      if (panel === "team" && open) {
+        if (this.choosingHome) return;
+        if (this.view !== "control") this.setView("control");
+        if (this.q("#control-view").hidden) return;
+      }
+      const shell = this.q("#shell"), state = `${panel}-open`;
+      if (open === shell.classList.contains(state)) return;
+      if (open) {
+        const active = this.document.activeElement;
+        this.panelTriggers[panel] = trigger ?? (this.root.contains(active) ? active : void 0);
+        if (this.win.innerWidth <= 720) shell.classList.remove(panel === "team" ? "sidebar-open" : "team-open");
+      }
+      shell.classList.toggle(state, open);
       this.syncNavigation();
-      this.q(open ? "#close-team" : "#show-team").focus();
+      if (open) {
+        const current = panel === "sidebar" ? this.root.querySelector('.sidebar [aria-current="page"]') : void 0;
+        const close = this.q(panel === "sidebar" ? "#close-navigation" : "#close-team");
+        (current && !current.closest("[hidden]") ? current : close).focus();
+      } else {
+        const source = this.panelTriggers[panel];
+        const fallback = () => this.root.querySelector(panel === "sidebar" ? "#wb-toggle-sidebar" : "#wb-toggle-team");
+        if (source?.isConnected && !source.closest("[hidden],[inert]")) source.focus();
+        if (this.document.activeElement !== source) fallback()?.focus();
+        delete this.panelTriggers[panel];
+      }
     }
     get ready() {
       return this.loading ?? Promise.resolve();
@@ -9085,8 +8908,8 @@
     get editorWorkspaceEnabled() {
       return this.api.native && this.data?.workbenchFeatures?.editorWorkspace === true;
     }
-    get choosingNativeStart() {
-      return this.editorWorkspaceEnabled && this.data?.user.id !== "guest" && this.nativeStart !== "done";
+    get choosingHome() {
+      return !!this.data && this.data.user.id !== "guest" && this.homePhase !== "done";
     }
     get editorProjectMatch() {
       return !!this.projectId && this.editorLookup?.projectId === this.projectId;
@@ -9436,6 +9259,7 @@
           const removedSelection = removed.find((c2) => c2.id === this.conversationId);
           for (const c2 of removed) this.forgetConversation(c2);
           if (previousUser && previousUser !== data.user.id) {
+            this.beginStartup();
             this.clearPrivateView();
             await this.refresh(true);
             return;
@@ -9472,8 +9296,13 @@
             if (this.disposed || epoch !== this.identityEpoch) return;
             this.initDraftSync();
             this.restorePosition();
-            if (this.choosingNativeStart) {
-              this.view = "control";
+            const hash = new URLSearchParams(this.win.location.hash.slice(1));
+            const direct = ["view", "project", "conversation", "provider", "run", "thread"].some((key) => hash.has(key));
+            const settingsBeforeProject = hash.get("view") === "settings" && !data.projects.some((project) => project.id === hash.get("project"));
+            this.homePhase = !direct || hash.get("view") === "home" || settingsBeforeProject ? "project" : "done";
+            if (this.choosingHome) {
+              this.view = settingsBeforeProject ? "settings" : "control";
+              this.projectId = "";
               this.chooseConversation();
             }
           }
@@ -9491,10 +9320,13 @@
           for (const dialog of this.root.querySelectorAll("dialog[data-team-project][open]")) {
             if (!data.projects.some((item) => item.id === dialog.dataset.teamProject)) dialog.close();
           }
+          for (const dialog of this.root.querySelectorAll("dialog[data-renaming-project][open]")) {
+            if (!this.canManageProject(data.projects.find((project) => project.id === dialog.dataset.renamingProject))) dialog.close();
+          }
           if (!data.projects.some((item) => item.id === this.projectId)) {
-            if (this.choosingNativeStart) this.nativeStart = "project";
+            if (this.choosingHome) this.homePhase = "project";
             this.clearTeamJourney();
-            this.projectId = data.projects[0]?.id ?? "";
+            this.projectId = this.choosingHome ? "" : data.projects[0]?.id ?? "";
           }
           if (this.conversationId && incomingIds.has(this.conversationId) && !data.conversations.some((c2) => c2.id === this.conversationId)) {
             const chat = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(this.conversationId) + "/window");
@@ -9507,7 +9339,7 @@
           });
           if (this.disposed || epoch !== this.identityEpoch) return;
           if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
-          if (previousUser !== data.user.id && data.user.id !== "guest") this.restoreDraft();
+          if (previousUser !== data.user.id && data.user.id !== "guest" && !this.choosingHome) this.restoreDraft();
           if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
           if (!this.shortcutProvider && !this.data.models.some((item) => item.id === this.routeId && this.usableRoute(item))) {
             const suggested = this.routeId || this.conversation?.routeId || this.project?.routes.primary;
@@ -9537,15 +9369,15 @@
           });
           if (previousUser !== data.user.id) this.applyShortcut();
           if (initial && data.demo) this.showBanner(this.t("MODALIT\xC0 DEMO \xB7 Dati di esempio dichiarati. Nessuna connessione ai nodi reali."));
+          this.finishStartup();
         } catch (error) {
           if (this.disposed || epoch !== this.identityEpoch) return;
           if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
             if (this.data?.user.id && this.data.user.id !== "guest") this.clearPrivateView();
+            this.finishStartup(this.data?.user.id === "guest");
             this.showLogin();
-          } else {
-            this.showBanner(this.errorMessage(error), true);
-            if (initial && this.api.native) this.showLogin();
-          }
+          } else if (this.interface.hidden) this.startupError(error);
+          else this.showBanner(this.errorMessage(error), true);
         } finally {
           if (epoch === this.identityEpoch) this.loading = void 0;
         }
@@ -9554,7 +9386,7 @@
     }
     chooseConversation() {
       if (!this.data) return;
-      if (this.choosingNativeStart) {
+      if (this.choosingHome) {
         this.conversationId = "";
         this.runId = "";
         this.taskId = "";
@@ -9571,7 +9403,7 @@
     }
     async savePosition() {
       const userId = this.data?.user.id;
-      if (!userId || userId === "guest" || this.choosingNativeStart) return;
+      if (!userId || userId === "guest" || this.choosingHome) return;
       try {
         this.win.localStorage.setItem(`yed1z.position.${this.host?.endpoint ?? "web"}.${userId}`, JSON.stringify({ project: this.projectId, conversation: this.conversationId, run: this.runId, view: this.view }));
       } catch {
@@ -9607,6 +9439,8 @@
         this.taskId = typeof position.task === "string" ? position.task : "";
         if (views.some((view) => view === position.view)) this.view = position.view;
       }
+      const requestedView = hash.get("view");
+      if (views.some((view) => view === requestedView)) this.view = requestedView;
     }
     shortcutRoutes(provider) {
       if (!this.canWrite) return [];
@@ -9619,6 +9453,12 @@
     applyShortcut() {
       const hash = new URLSearchParams(this.win.location.hash.slice(1));
       const view = hash.get("view"), provider = hash.get("provider") ?? "";
+      if (view === "home" || this.win.location.hash === "#home") {
+        this.openHome(false);
+        return;
+      }
+      if (!provider && view === "control" && this.data?.user.id === "guest") return;
+      if (this.choosingHome && provider && !this.enterChatFromHome()) return;
       if (!provider && view === "journey" && !hash.has("project") && this.data?.workbenchFeatures?.projectJourney) {
         this.openProjectJourney();
         return;
@@ -9664,18 +9504,19 @@
           return;
         }
         if (view === "journey") this.openProjectJourney(hash.get("thread") || "");
-        else {
-          const chat = this.data.conversations.find((c2) => c2.id === hash.get("conversation") && c2.projectId === project.id);
-          if (chat && this.conversationId !== chat.id) this.selectConversation(chat);
-          else this.setView("control");
-        }
+        else if (hash.has("conversation")) void this.openChatShortcut(project, hash.get("conversation"));
+        else if (this.enterChatFromHome()) this.setView("control");
         return;
       }
       if (!provider && view === "infrastructure") {
         this.setView("infrastructure");
         return;
       }
-      if (!provider && view && ["models", "agents", "workspace", "servers", "manual"].includes(view)) {
+      if (!provider && view === "control") {
+        if (this.enterChatFromHome()) this.setView("control", false);
+        return;
+      }
+      if (!provider && view && ["models", "agents", "workspace", "servers", "manual", "settings"].includes(view)) {
         if (view === "models") {
           this.catalogQuery = hash.get("q") ?? "";
           this.catalogFamily = hash.get("source") ?? "";
@@ -9723,6 +9564,27 @@
       this.updateComposer();
       if (!specified && !selected && routes.length) this.modelDialog(void 0, void 0, provider);
     }
+    async openChatShortcut(project, conversationId) {
+      const data = this.data;
+      const loaded = data.conversations.find((chat) => chat.id === conversationId && chat.projectId === project.id);
+      if (loaded) {
+        if (this.conversationId === loaded.id && !this.choosingHome) this.setView("control");
+        else this.selectConversation(loaded);
+        return;
+      }
+      const epoch = this.identityEpoch, hash = this.win.location.hash;
+      const current = () => !this.disposed && epoch === this.identityEpoch && hash === this.win.location.hash && this.projectId === project.id;
+      try {
+        if (!data.chatArchive?.ids.includes(conversationId)) throw new Error();
+        const chat = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(conversationId) + "/window");
+        if (!current()) return;
+        if (chat?.id !== conversationId || chat.projectId !== project.id || !this.data?.chatArchive?.ids.includes(conversationId)) throw new Error();
+        if (!this.data.conversations.some((item) => item.id === chat.id)) this.data.conversations.push(chat);
+        this.selectConversation(chat);
+      } catch {
+        if (current()) this.showBanner(this.t("Conversazione non disponibile."), true);
+      }
+    }
     setShortcutScope(pinned) {
       this.routingOverrides.set(this.routingKey, pinned ? { strategy: "pinned", fallbackRouteIds: [] } : { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] });
     }
@@ -9753,9 +9615,9 @@
     }
     selectConversation(conversation) {
       if (!this.data?.conversations.some((c2) => c2.id === conversation.id)) return;
-      const fromStart = this.choosingNativeStart;
-      this.nativeStart = "done";
+      const fromStart = this.choosingHome;
       this.saveDraft();
+      this.homePhase = "done";
       if (this.conversationId !== conversation.id) this.leaveModelShortcut();
       this.projectId = conversation.projectId;
       this.conversationId = conversation.id;
@@ -9764,14 +9626,14 @@
       this.journeyEventId = void 0;
       this.restoreDraft();
       this.setView("control");
-      if (this.data?.workbenchFeatures?.projectJourney && this.api.native === false) {
+      if (fromStart || this.data?.workbenchFeatures?.projectJourney) {
         this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", project: conversation.projectId, conversation: conversation.id }));
       }
       this.render();
       if (fromStart) this.q("#message-input").focus();
     }
     openRun(run, view) {
-      this.nativeStart = "done";
+      this.homePhase = "done";
       if (this.data?.workbenchFeatures?.runGrants && run.ownerId !== this.data.user.id) {
         this.saveDraft();
         this.leaveModelShortcut();
@@ -9965,9 +9827,10 @@
       if (guestBtn) guestBtn.hidden = !isGuest;
       const projectSelect = this.q("#project-select");
       projectSelect.replaceChildren();
-      if (!this.data.projects.length) {
-        const option = this.el("option", "", isGuest ? this.t("Modalit\xE0 ospite") : this.t("Crea un progetto"));
+      if (!this.project) {
+        const option = this.el("option", "", this.t(isGuest ? "Modalit\xE0 ospite" : this.data.projects.length ? "Scegli un progetto" : "Crea un progetto"));
         option.value = "";
+        option.disabled = true;
         projectSelect.append(option);
       }
       const groups2 = /* @__PURE__ */ new Map();
@@ -10002,14 +9865,14 @@
       this.q("#user-role").textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
       this.q("#user-avatar").textContent = isGuest ? "\u26A1" : initials(this.data.user.name);
       const userAction = this.q("#user-action");
-      const actionIcon = this.api.native ? "plug" : isGuest ? "login" : "logout";
+      const actionIcon = isGuest ? "login" : "logout";
       if (userAction.firstElementChild?.getAttribute("data-icon") !== actionIcon) userAction.replaceChildren(this.icon(actionIcon));
-      userAction.setAttribute("aria-label", this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi") : this.t("Esci"));
-      this.q("#user-action").title = this.api.native ? this.t("Configura gateway VS Code") : isGuest ? this.t("Accedi alla control room") : this.t("Esci");
-      this.q("#breadcrumb").textContent = `yed1z / ${this.project?.name ?? (isGuest ? this.t("infrastruttura cluster") : this.t("il tuo workspace"))}`;
+      userAction.setAttribute("aria-label", this.t(isGuest ? "Accedi" : "Esci"));
+      userAction.title = this.t(isGuest ? "Accedi alla control room" : "Esci");
+      this.q("#breadcrumb").textContent = this.project?.name ?? (isGuest ? this.t("infrastruttura cluster") : this.t("il tuo workspace"));
       this.q("#quick-connect").disabled = !isGuest && !this.canWrite;
       this.q("#new-project").disabled = !this.canWrite;
-      this.q("#project-settings").disabled = !this.project || !this.canWrite || this.project.ownerId !== this.data.user.id && this.data.user.role !== "admin";
+      this.q("#project-settings").disabled = !this.managesProject;
       this.q("#new-conversation").disabled = !this.project || !this.canWrite;
       for (const view of ["knowledge", "releases"]) {
         const nav = this.q(`[data-view="${view}"]`);
@@ -10060,45 +9923,63 @@
       }).finally(() => {
         if (this.disposed || this.editorLookup !== lookup) return;
         lookup.pending = false;
-        this.renderNativeStart();
+        this.renderHome();
         this.renderHost();
         this.updateComposer();
         this.modelPickerRender?.();
         if (this.view === "workspace") this.renderPage();
       });
     }
-    useEditorProject(projectId) {
-      const select = this.q("#project-select");
-      select.value = projectId;
-      if (select.value !== projectId) return;
-      const changed = this.document.createEvent("Event");
-      changed.initEvent("change", true, false);
-      select.dispatchEvent(changed);
+    selectProject(projectId, chooseConversation) {
+      if (!this.data?.projects.some((project) => project.id === projectId)) return;
+      if (!this.choosingHome) this.projectSelections.set(this.projectId, { conversationId: this.conversationId, runId: this.runId, taskId: this.taskId });
+      this.clearTeamJourney();
+      this.saveDraft();
+      this.leaveModelShortcut();
+      this.projectId = projectId;
+      const remembered = this.projectSelections.get(projectId);
+      this.conversationId = remembered?.conversationId ?? "";
+      this.runId = remembered?.runId ?? "";
+      this.taskId = remembered?.taskId ?? "";
+      this.journeyEventId = void 0;
+      this.searchQuery = "";
+      this.searchResults = void 0;
+      this.q("#history-search").value = "";
+      if (chooseConversation) this.homePhase = "conversation";
+      this.chooseConversation();
+      if (chooseConversation) {
+        this.restoreDraft(false);
+        this.setView("control", false);
+      } else {
+        this.restoreDraft();
+        if (this.view === "journey" && this.data.workbenchFeatures?.projectJourney) this.openProjectJourney();
+        else this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ project: projectId, view: this.view }));
+      }
+      this.savePosition();
+      this.render();
+      this.loadJournalIfVisible();
+      if (chooseConversation) this.q("#native-start-title").focus({ preventScroll: true });
     }
-    async openEditorProject(create = false) {
+    async openEditorProject() {
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(create ? this.english ? "New project" : "Nuovo progetto" : this.english ? "Project for this workspace" : "Progetto per questo workspace", "");
+      const { dialog, body } = this.modal(this.english ? "Project for this workspace" : "Progetto per questo workspace", "");
       const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
-      const discover = () => this.api.request("POST", "/api/workbench/editor", { editor: null, discover: true });
-      let found;
       try {
-        if (!create) {
-          const waiting = this.el("p", "fine-print", this.english ? "Finding project\u2026" : "Ricerca del progetto\u2026");
-          waiting.setAttribute("role", "status");
-          body.append(waiting);
-          found = await discover();
-          if (!current()) return;
-          if (found.projectId) {
-            dialog.close();
-            this.useEditorProject(found.projectId);
-            return;
-          }
-          body.replaceChildren();
+        const waiting = this.el("p", "fine-print", this.english ? "Finding project\u2026" : "Ricerca del progetto\u2026");
+        waiting.setAttribute("role", "status");
+        body.append(waiting);
+        const found = await this.api.request("POST", "/api/workbench/editor", { editor: null, discover: true });
+        if (!current()) return;
+        if (found.projectId) {
+          dialog.close();
+          this.selectProject(found.projectId, true);
+          return;
         }
-        const location = found?.editor?.path ?? this.host?.activeFolder ?? this.host?.folders?.[0]?.path;
+        body.replaceChildren();
+        const location = found.editor?.path ?? this.host?.activeFolder ?? this.host?.folders?.[0]?.path;
         if (location) body.append(this.el("code", "native-binding-path", location));
         const form = this.el("form");
-        const name = this.input("text", create ? "" : location?.split("/").filter(Boolean).at(-1)?.slice(0, 100) ?? "");
+        const name = this.input("text", location?.split("/").filter(Boolean).at(-1)?.slice(0, 100) ?? "");
         name.required = true;
         name.maxLength = 100;
         const submit = this.el("button", "button primary full", this.english ? "Create project" : "Crea progetto");
@@ -10109,8 +9990,8 @@
         form.append(this.field(this.english ? "Project name" : "Nome del progetto", name), error, submit);
         body.append(form);
         name.focus();
-        const observed = found?.editor;
-        const binding = this.operator && observed ? found?.binding : void 0;
+        const observed = found.editor;
+        const binding = this.operator && observed ? found.binding : void 0;
         form.addEventListener("submit", (event) => {
           event.preventDefault();
           void this.formAction(submit, error, async () => {
@@ -10139,8 +10020,7 @@
             await this.refresh();
             if (current()) {
               dialog.close();
-              this.useEditorProject(saved.id);
-              this.root.querySelector("#native-start-title")?.focus({ preventScroll: true });
+              this.selectProject(saved.id, true);
             }
           });
         });
@@ -10156,24 +10036,22 @@
         const folders = this.host.folders?.map((folder) => (folder.scheme === "file" || folder.scheme === "vscode-remote" ? "" : folder.scheme + ": ") + folder.path).join(" \xB7 ") || this.host.workspace;
         const label = `VS Code \xB7 ${this.host.machine || this.host.host}${folders ? " \xB7 " + (this.host.activeFolder || folders) : ""}`;
         if (this.editorWorkspaceEnabled) {
-          const summary = this.q("#native-context-label");
-          summary.textContent = label;
-          summary.title = label;
-          context.textContent = this.host.trusted === false ? this.english ? "Restricted Mode. Use Manage Workspace Trust in VS Code to enable project work." : "Modalit\xE0 con restrizioni. Usa Gestisci attendibilit\xE0 area di lavoro in VS Code per abilitare il lavoro." : this.editorProjectMatch ? this.english ? "Project linked to this editor folder." : "Progetto associato alla cartella di questo editor." : this.editorLookup?.pending ? this.english ? "Looking for the project on this host\u2026" : "Ricerca del progetto su questo host\u2026" : this.english ? "Requests use the root of this VS Code window." : "Le richieste usano la root di questa finestra di VS Code.";
+          const status = this.host.trusted === false ? this.english ? "Restricted Mode. Use Manage Workspace Trust in VS Code to enable project work." : "Modalit\xE0 con restrizioni. Usa Gestisci attendibilit\xE0 area di lavoro in VS Code per abilitare il lavoro." : this.editorProjectMatch ? this.english ? "Project linked to this editor folder." : "Progetto associato alla cartella di questo editor." : this.editorLookup?.pending ? this.english ? "Looking for the project on this host\u2026" : "Ricerca del progetto su questo host\u2026" : this.english ? "Requests use the root of this VS Code window." : "Le richieste usano la root di questa finestra di VS Code.";
+          context.textContent = `${label} \xB7 ${status}`;
         } else context.textContent = `VS Code \xB7 Editor: ${this.host.machine || this.host.host}${folders ? " \xB7 " + folders : ""} \xB7 Gateway ${this.host.endpoint}. ` + (this.english ? "Agent execution uses the project server below." : "Gli agenti eseguono sul server configurato nel progetto.");
         context.title = context.textContent;
       }
     }
     renderExecutionLocation() {
       const strip = this.q("#execution-location");
-      strip.hidden = !this.project || this.editorWorkspaceEnabled;
+      strip.hidden = !this.project;
       if (strip.hidden || !this.project) {
         strip.replaceChildren();
         delete strip.dataset.executionKey;
         return;
       }
       const context = this.data?.executionContexts?.find((item) => item.projectId === this.projectId);
-      const heading = this.english ? "File and commands" : "File e comandi";
+      const heading = this.t("Workspace del progetto");
       const label = context?.target ? `${heading} \xB7 ${context.target.label} \xB7 ${context.target.kind === "ssh" ? "SSH" : "coordinator"}` : this.workspaceLabel(this.project);
       const key = JSON.stringify([this.projectId, label, context?.directory, this.english]);
       if (strip.dataset.executionKey === key) return;
@@ -10183,7 +10061,7 @@
       copy.title = label + (context?.directory ? " \xB7 " + context.directory : "");
       copy.append(this.el("strong", "", label));
       if (context) copy.append(this.el("code", "", context.directory ?? (this.english ? "No execution directory configured" : "Cartella di esecuzione non configurata")));
-      strip.append(copy, this.button(this.english ? "Server and directory" : "Server e cartella", () => this.api.native ? this.setView("workspace") : this.projectDialog(this.project, "execution"), { icon: "folder" }));
+      strip.append(copy, this.button(this.t("Workspace e Git"), () => this.setView("workspace"), { icon: "git" }));
     }
     renderConnection() {
       const target = this.q("#connection-state");
@@ -10194,11 +10072,9 @@
     renderFleet() {
       const ribbon = this.q("#fleet-ribbon");
       ribbon.replaceChildren();
-      if (!this.api.native) {
-        const online = this.data?.telemetry.filter((item) => item.status === "online").length ?? 0;
-        const summary = this.button(this.t`Cluster · ${online} online`, () => this.setView("infrastructure"), { className: "fleet-compact", icon: "chip" });
-        ribbon.append(summary);
-      }
+      const online = this.data?.telemetry.filter((item) => item.status === "online").length ?? 0;
+      const summary = this.button(this.t`Cluster · ${online} online`, () => this.setView("infrastructure"), { className: "fleet-compact", icon: "chip" });
+      ribbon.append(summary);
       for (const node of this.data?.nodes ?? []) {
         const telemetry = this.data?.telemetry.find((item) => item.nodeId === node.id);
         const gpuAt = telemetry?.metricObservedAt?.gpuPercent ?? telemetry?.observedAt;
@@ -10245,12 +10121,34 @@
       cell.addEventListener("click", () => this.runsDialog());
       ribbon.append(cell);
     }
+    get historySearch() {
+      return this.root.querySelector("#home-history-search") ?? this.q("#history-search");
+    }
     get threadPageKey() {
-      return this.projectId + "\0" + this.q("#history-search").value.trim();
+      return this.projectId + "\0" + this.historySearch.value.trim();
+    }
+    bindHistorySearch(input) {
+      input.addEventListener("input", () => {
+        for (const search of this.root.querySelectorAll("#history-search, #home-history-search")) {
+          if (search !== input) search.value = input.value;
+        }
+        clearTimeout(this.threadSearchTimer);
+        this.renderHistory(false);
+        this.threadSearchTimer = setTimeout(() => {
+          if (input.isConnected) void this.loadConversationPage(false, true);
+        }, 240);
+      });
+    }
+    loadEarlierConversations() {
+      if (this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable) void this.loadConversationPage(true);
+      else {
+        this.threadLimit = Math.min(250, this.threadLimit + 24);
+        void this.refreshThreads();
+      }
     }
     async loadConversationPage(append = false, refresh = false) {
       if (!this.data || this.data.user.id === "guest" || !this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable) return;
-      const key = this.threadPageKey, projectId = this.projectId, query = this.q("#history-search").value.trim();
+      const key = this.threadPageKey, projectId = this.projectId, query = this.historySearch.value.trim();
       let page = this.conversationPages.get(key);
       if (page?.loading || !append && page && !refresh || append && page && !page.nextCursor && !page.error) return;
       page ??= { items: [], nextCursor: null, total: 0, loading: false };
@@ -10282,17 +10180,19 @@
       }
     }
     renderHistory(load = true) {
-      const query = this.q("#history-search").value.trim().toLocaleLowerCase();
+      const query = this.historySearch.value.trim().toLocaleLowerCase();
       const paged = this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== "guest";
       const page = paged ? this.conversationPages.get(this.threadPageKey) : void 0;
       const local = this.data?.conversations.filter((item) => item.projectId === this.projectId && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
       const conversations = page ? page.items.map((item) => this.data?.conversations.find((chat) => chat.id === item.id) ?? item) : local;
-      const more = this.q("#older-threads"), total = this.data?.chatArchive?.totals[this.projectId] ?? 0;
-      more.hidden = page ? !page.nextCursor && !page.error && !page.loading : total <= this.threadLimit;
-      more.disabled = !!page?.loading;
-      more.textContent = page?.loading ? this.english ? "Loading\u2026" : "Caricamento\u2026" : page?.error ? this.english ? "Retry loading" : "Riprova caricamento" : this.english ? "Load earlier conversations" : "Carica conversazioni precedenti";
-      more.title = page?.error ?? "";
-      this.conversationHistory.update(
+      const total = this.data?.chatArchive?.totals[this.projectId] ?? 0;
+      for (const more of this.root.querySelectorAll("#older-threads, #home-older-threads")) {
+        more.hidden = page ? !page.nextCursor && !page.error && !page.loading : total <= this.threadLimit;
+        more.disabled = !!page?.loading;
+        more.textContent = page?.loading ? this.english ? "Loading\u2026" : "Caricamento\u2026" : page?.error ? this.english ? "Retry loading" : "Riprova caricamento" : this.english ? "Load earlier conversations" : "Carica conversazioni precedenti";
+        more.title = page?.error ?? "";
+      }
+      for (const history of [this.conversationHistory, this.homeHistory]) history?.update(
         conversations,
         this.conversationId,
         page?.loading ? this.english ? "Searching your conversations\u2026" : "Ricerca nelle tue conversazioni\u2026" : query ? this.t("Nessuna conversazione trovata.") : this.t("Le conversazioni di questo progetto compariranno qui."),
@@ -10300,7 +10200,7 @@
         (title) => this.t`Opzioni per “${title}”`
       );
       this.renderMissionNavigation();
-      if (load && paged && !page && this.projectId) void this.loadConversationPage();
+      if (load && paged && !page && this.projectId && (!this.choosingHome || this.homePhase === "conversation")) void this.loadConversationPage();
     }
     renderMissionNavigation() {
       const host = this.q("#mission-navigation"), trail = this.q("#project-trail");
@@ -10312,9 +10212,12 @@
         if (label) trail.append(this.el("strong", "", label));
         if (run?.mode === "mission") trail.append(this.el("span", "", this.labels[run.status] ?? run.status));
       }
-      const opened = new Set([...host.querySelectorAll("details[open]")].map((item) => item.dataset.rc));
-      const focused = host.contains(this.document.activeElement) ? this.document.activeElement?.dataset.runId : void 0;
-      const hadGroups = host.childElementCount > 0;
+      const sameProject = host.dataset.project === project?.id;
+      const opened = new Set(sameProject ? [...host.querySelectorAll("details[open]")].map((item) => item.dataset.rc) : []);
+      const active = this.document.activeElement;
+      const focused = sameProject && host.contains(active) ? active : void 0;
+      const focusedGroup = focused?.closest("details")?.dataset.rc;
+      host.dataset.project = project?.id ?? "";
       host.replaceChildren();
       const missions = this.data?.runs.filter((item) => item.projectId === this.projectId && item.mode === "mission").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 24) ?? [];
       host.hidden = !missions.length;
@@ -10328,7 +10231,7 @@
       for (const [label2, items] of groups2) {
         const group = this.el("details", "mission-group");
         group.dataset.rc = label2;
-        group.open = opened.has(label2) || !hadGroups || items.some((item) => item.id === run?.id);
+        group.open = opened.has(label2);
         group.append(this.el("summary", "", `${label2} \xB7 ${items.length}`));
         for (const mission of items) {
           const button = this.button("", () => this.openRun(mission, "control"), { className: "mission-link", title: mission.goal });
@@ -10339,7 +10242,10 @@
         }
         host.append(group);
       }
-      if (focused) [...host.querySelectorAll("[data-run-id]")].find((item) => item.dataset.runId === focused)?.focus({ preventScroll: true });
+      if (focused) {
+        const replacement = focused.dataset.runId ? [...host.querySelectorAll("[data-run-id]")].find((item) => item.dataset.runId === focused.dataset.runId) : [...host.querySelectorAll("details")].find((item) => item.dataset.rc === focusedGroup)?.querySelector("summary");
+        replacement?.focus({ preventScroll: true });
+      }
     }
     forgetConversation(conversation) {
       this.messageHistory.forget(conversation.id);
@@ -10384,7 +10290,7 @@
       let deleted = false;
       dialog.addEventListener("close", () => {
         if (this.identityEpoch !== epoch || this.disposed || this.projectId !== conversation.projectId) return;
-        if (!this.conversationHistory.focus(deleted || !latest() ? this.conversationId : conversation.id, !deleted && !!latest())) this.q("#history-search").focus();
+        if (!(this.homeHistory ?? this.conversationHistory).focus(deleted || !latest() ? this.conversationId : conversation.id, !deleted && !!latest())) this.historySearch.focus();
       });
       const cancel = () => this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" });
       const rename = () => {
@@ -10521,7 +10427,7 @@
       const anchorTop = anchor?.getBoundingClientRect().top;
       if (changed) this.renderedMessages.clear();
       const next = [];
-      this.q("#conversation-subtitle").textContent = conversation?.title ?? this.t("Nuova conversazione");
+      this.q(".conversation").setAttribute("aria-label", conversation ? this.t`Conversazione · ${conversation.title}` : this.t("Conversazione"));
       this.q("#branch-thread").hidden = !conversation?.messages.length || !this.canWrite;
       this.q("#open-journey").hidden = !this.project;
       const people = this.q("#add-developer");
@@ -10685,7 +10591,7 @@
         head.append(this.button(this.t("Scarica tutto (.zip)"), async () => {
           const url = `/api/conversations/${encodeURIComponent(state.conversationId)}/deliveries/download?revision=${manifest.revision}`;
           try {
-            await this.saveDownload(url, safeFilename(this.conversation?.title ?? "yed1z") + ".zip");
+            await this.saveDownload(url, safeFilename(this.conversation?.title ?? "OMNIREIN") + ".zip");
           } catch (error) {
             if (error instanceof ApiError && error.status === 409 && this.deliveryState === state) {
               this.deliveryState = void 0;
@@ -10875,7 +10781,7 @@
       }
     }
     chatCommands() {
-      if (!this.project || !this.canWrite || this.choosingNativeStart) return [];
+      if (!this.project || !this.canWrite || this.choosingHome) return [];
       return [
         ["model", "#model-picker", this.english ? "Choose a model" : "Scegli un modello"],
         ["context", "#context-info", this.english ? "View conversation context" : "Vedi il contesto della conversazione"],
@@ -10942,7 +10848,7 @@
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
       const sendButton = this.q("#send");
-      sendButton.title = guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio yed1z") : this.t("Invia all\u2019orchestratore");
+      sendButton.title = guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio OMNIREIN") : this.t("Invia all\u2019orchestratore");
       sendButton.setAttribute("aria-label", sendButton.title);
       this.q("#send").disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
       this.q("#stop").disabled = this.sending;
@@ -11000,8 +10906,8 @@
       });
     }
     composerBlocker(intent, guide, textLength = this.q("#message-input").value.length) {
-      if (this.choosingNativeStart) return { text: this.english ? "Choose a project and conversation." : "Scegli un progetto e una conversazione.", label: "" };
-      if (!this.project) return { text: this.t("Crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.editorWorkspaceEnabled ? this.openEditorProject() : this.projectDialog() : void 0 };
+      if (this.choosingHome) return { text: this.english ? "Choose a project and conversation." : "Scegli un progetto e una conversazione.", label: "" };
+      if (!this.project) return { text: this.t("Crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
       const route = this.route(this.routeId);
       if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return { text: this.english ? "This shared mission has a private conversation. Use task discussions or open your own conversation." : "La conversazione di questa missione condivisa \xE8 privata. Usa le discussioni delle attivit\xE0 o apri una tua conversazione.", label: this.t("Nuova conversazione"), action: () => {
         void this.newConversation();
@@ -11189,7 +11095,7 @@
       panel.replaceChildren(...approvals.map((approval) => this.approvalElement(approval, true)));
     }
     canApproveInComposer(approval) {
-      if (approval.status !== "pending" || this.view !== "control" || this.choosingNativeStart) return false;
+      if (approval.status !== "pending" || this.view !== "control" || this.choosingHome) return false;
       const run = this.data?.runs.find((run2) => run2.id === approval.runId && run2.projectId === this.projectId && (run2.conversationId === this.conversationId || run2.id === this.runId));
       const capability = ["release", "promotion", "cleanup"].includes(approval.kind) ? "release" : "approve";
       return this.canControlRun(run, capability);
@@ -11236,6 +11142,13 @@
       }
       return meter;
     }
+    openSettings() {
+      const hash = new URLSearchParams({ view: "settings" });
+      if (this.project) hash.set("project", this.project.id);
+      this.win.history.replaceState(this.win.history.state, "", "#" + hash);
+      this.setView("settings");
+      this.q("#page-title").focus({ preventScroll: true });
+    }
     setView(view, savePosition = true) {
       if (view !== this.view) {
         this.q("#page-view").scrollTop = 0;
@@ -11254,10 +11167,13 @@
         }
       }
       if (view !== "servers") this.sshPanel = void 0;
+      if (view !== "workspace") this.editorPanel = void 0;
+      if (view !== "settings") this.settingsPanel = void 0;
       this.view = view;
-      this.q("#shell").classList.remove("sidebar-open");
-      this.syncNavigation();
+      const closeSidebar = this.win.innerWidth <= 720 && this.q("#shell").classList.contains("sidebar-open");
       this.syncView();
+      if (closeSidebar) this.setPanelOpen("sidebar", false);
+      this.syncNavigation();
       this.renderInlineApprovals();
       if (savePosition) this.savePosition();
       this.renderPage();
@@ -11265,83 +11181,170 @@
       if (this.data) this.workbench?.update(this.data, this.project, this.view, this.conversationId);
     }
     syncView() {
-      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.api.native ? this.t("Progetto ed editor") : this.t("Workspace e Git"), servers: this.api.native ? this.t("Progetto ed editor") : this.t("Server SSH"), manual: this.t("Manuale interattivo") };
-      this.q("#page-title").textContent = titles[this.view];
+      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Workspace e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni") };
+      const home = this.choosingHome && this.view === "control";
+      this.q("#shell").toggleAttribute("data-awaiting-chat", this.choosingHome);
+      this.q("#page-title").textContent = home ? this.t("Home") : titles[this.view];
+      for (const item of this.root.querySelectorAll("[data-open-home]")) {
+        if (home) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+      }
       for (const item of this.root.querySelectorAll("[data-view]")) {
-        const selected = item.dataset.view === (this.api.native && this.view === "servers" ? "workspace" : this.view);
+        const selected = !home && item.dataset.view === this.view;
         item.classList.toggle("active", selected);
         if (selected) item.setAttribute("aria-current", "page");
         else item.removeAttribute("aria-current");
       }
-      this.renderNativeStart();
-      this.q("#control-view").hidden = this.view !== "control" || this.choosingNativeStart;
+      this.renderHome();
+      this.q("#control-view").hidden = this.view !== "control" || home;
       this.q("#page-view").hidden = this.view === "control";
+      this.syncNavigation();
     }
-    renderNativeStart() {
-      if (!this.api.native) return;
-      const pane = this.q("#native-start"), history = this.q("#native-history");
-      const active = this.choosingNativeStart && this.view === "control";
-      const conversation = active && this.nativeStart === "conversation" && !!this.project;
-      pane.hidden = !active;
-      this.q("#shell").toggleAttribute("data-native-start", active);
-      if (!conversation && pane.contains(history)) {
-        this.q(".sidebar-footer").before(history);
-        history.setAttribute("role", "tabpanel");
-        history.setAttribute("aria-labelledby", "native-tab-conversations");
-        history.hidden = this.q("#native-tab-conversations").getAttribute("aria-selected") !== "true";
+    openHome(updateUrl = true) {
+      if (!this.data || this.data.user.id === "guest") {
+        this.showLogin();
+        return;
       }
+      if (!this.choosingHome) {
+        this.projectSelections.set(this.projectId, { conversationId: this.conversationId, runId: this.runId, taskId: this.taskId });
+        this.saveDraft();
+      }
+      this.homePhase = "project";
+      this.projectId = "";
+      this.clearTeamJourney();
+      this.leaveModelShortcut();
+      this.chooseConversation();
+      this.q("#history-search").value = "";
+      this.restoreDraft(false);
+      this.setView("control", false);
+      this.render();
+      if (updateUrl) this.win.history.replaceState(this.win.history.state, "", "#view=home");
+      this.q("#native-start-title").focus({ preventScroll: true });
+    }
+    enterChatFromHome() {
+      if (!this.choosingHome) return true;
+      if (!this.project) {
+        this.openHome();
+        return false;
+      }
+      this.homePhase = "done";
+      const remembered = this.projectSelections.get(this.projectId);
+      this.conversationId = remembered?.conversationId ?? "";
+      this.runId = remembered?.runId ?? "";
+      this.taskId = remembered?.taskId ?? "";
+      this.chooseConversation();
+      this.restoreDraft();
+      this.render();
+      return true;
+    }
+    navigateToChat() {
+      if (!this.enterChatFromHome()) return false;
+      this.setView("control");
+      const hash = new URLSearchParams(this.shortcutProvider ? this.win.location.hash.slice(1) : "");
+      hash.set("view", "control");
+      if (this.projectId) hash.set("project", this.projectId);
+      if (this.conversationId) hash.set("conversation", this.conversationId);
+      this.win.history.replaceState(this.win.history.state, "", "#" + hash);
+      return true;
+    }
+    renderHome() {
+      const pane = this.q("#native-start");
+      const active = this.choosingHome && this.view === "control";
+      const project = this.homePhase === "conversation" ? this.project : void 0;
+      pane.hidden = !active;
+      this.q("#shell").toggleAttribute("data-home", active);
       if (!active) {
+        this.homeHistory?.clear();
+        this.homeHistory = void 0;
         pane.replaceChildren();
-        this.nativeStartKey = "";
+        this.homeKey = "";
         return;
       }
       const projects = this.data.projects;
-      const key = JSON.stringify([this.document.documentElement.lang, this.canWrite, conversation ? [this.project?.id, this.project?.name] : [projects.map((p) => [p.id, p.name]), this.editorLookup?.projectId]]);
-      if (key === this.nativeStartKey) return;
-      const previous = this.nativeStartKey;
+      const projectKey = (entry) => [entry.id, entry.name, this.canManageProject(entry)];
+      const key = JSON.stringify([this.document.documentElement.lang, this.canWrite, project ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
+      if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
-      this.nativeStartKey = key;
-      const title = this.el("h2", "", conversation ? this.english ? "Choose a conversation" : "Scegli una conversazione" : this.english ? "Choose a project" : "Scegli un progetto");
+      const query = this.root.querySelector("#home-history-search")?.value ?? "";
+      this.homeHistory?.clear();
+      this.homeHistory = void 0;
+      this.homeKey = key;
+      const title = this.el("h2", "", this.t(project ? "Scegli una conversazione" : "Scegli un progetto"));
       title.id = "native-start-title";
       title.tabIndex = -1;
-      const inner = this.el("div", "native-start-inner");
-      if (conversation) {
-        inner.append(this.button(this.english ? "\u2039 Projects" : "\u2039 Progetti", () => {
-          this.nativeStart = "project";
-          this.syncView();
-        }, { className: "text-button native-start-back" }));
-      }
+      const inner = this.el("div", "control-home-inner");
+      if (project) inner.append(this.button(this.t("Progetti"), () => this.openHome(), { className: "button subtle control-home-back", icon: "folder" }));
       inner.append(title);
-      if (conversation) {
-        inner.append(this.el("p", "native-start-name", this.project.name));
-        if (this.canWrite) inner.append(this.button(this.t("Nuova conversazione"), async () => {
+      if (project) {
+        const heading = this.el("div", "control-home-project-heading");
+        heading.append(this.el("p", "control-home-project-name", project.name));
+        if (this.canManageProject(project)) heading.append(this.renameProjectButton(project, true));
+        inner.append(heading);
+      }
+      const actions = this.el("div", "control-home-actions");
+      const settings = this.button(this.t("Tutte le impostazioni"), () => this.openSettings(), { className: "button subtle", icon: "settings" });
+      settings.id = "home-settings";
+      if (this.canWrite) {
+        const create = project ? this.button(this.t("Nuova conversazione"), async () => {
           await this.newConversation();
-        }, { className: "button primary", icon: "plus" }));
-        history.removeAttribute("role");
-        history.removeAttribute("aria-labelledby");
-        history.hidden = false;
-        inner.append(history);
+        }, { className: "button primary", icon: "plus" }) : this.button(this.t("Nuovo progetto"), () => {
+          this.q("#new-project").click();
+        }, { className: "button primary", icon: "plus" });
+        create.id = project ? "home-new-conversation" : "home-new-project";
+        actions.append(create);
+      }
+      actions.append(settings);
+      inner.append(actions);
+      if (project) {
+        const search = this.input("search", query, this.t("Cerca nelle tue conversazioni\u2026"));
+        search.id = "home-history-search";
+        search.className = "history-search";
+        search.autocomplete = "off";
+        search.setAttribute("aria-label", this.t("Cerca una conversazione"));
+        this.bindHistorySearch(search);
+        const history = this.el("div", "history control-home-history");
+        history.id = "home-history";
+        const more = this.button("", () => this.loadEarlierConversations(), { className: "text-button" });
+        more.id = "home-older-threads";
+        more.hidden = true;
+        inner.append(search, history, more);
+        pane.replaceChildren(inner);
+        const find = (id) => this.data?.conversations.find((item) => item.id === id && item.projectId === project.id);
+        this.homeHistory = new ConversationHistory(
+          history,
+          (id) => {
+            const chat = find(id);
+            if (chat) this.selectConversation(chat);
+          },
+          (id) => {
+            const chat = find(id);
+            if (chat) this.conversationOptions(chat);
+          }
+        );
+        this.renderHistory(false);
       } else {
-        if (this.canWrite) inner.append(this.button(this.english ? "New project" : "Nuovo progetto", () => this.openEditorProject(true), { className: "button primary", icon: "plus" }));
         if (projects.length) {
-          const list = this.el("ul", "native-start-projects");
-          for (const project of projects) {
-            const item = this.el("li");
-            const open = this.button("", () => this.useEditorProject(project.id), { className: "button native-start-project" });
-            open.dataset.startProject = project.id;
-            open.append(this.el("span", "", project.name));
-            if (project.id === this.editorLookup?.projectId) open.append(this.el("small", "", this.english ? "Open editor folder" : "Cartella aperta nell\u2019editor"));
+          const list = this.el("ul", "control-home-projects");
+          for (const entry of projects) {
+            const item = this.el("li", "control-home-project-row");
+            const open = this.button("", () => this.selectProject(entry.id, true), { className: "button control-home-project", icon: "folder" });
+            open.dataset.startProject = entry.id;
+            const copy = this.el("span");
+            copy.append(this.el("span", "", entry.name));
+            if (entry.id === this.editorLookup?.projectId) copy.append(this.el("small", "", this.t("Cartella aperta nell\u2019editor")));
+            open.append(copy, this.icon("chevron"));
             item.append(open);
+            if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false));
             list.append(item);
           }
           inner.append(list);
         } else if (!this.canWrite) {
-          inner.append(this.el("p", "fine-print", this.english ? "Ask a project owner to share a project with you." : "Chiedi al titolare di un progetto di condividerlo con te."));
+          inner.append(this.el("p", "fine-print", this.t("Chiedi al titolare di un progetto di condividerlo con te.")));
         }
+        pane.replaceChildren(inner);
       }
-      pane.replaceChildren(inner);
-      if (focus && previous) {
-        const replacement = focus.isConnected ? focus : [...inner.querySelectorAll("[data-start-project]")].find((button) => button.dataset.startProject === focus.dataset.startProject);
+      if (focus) {
+        const replacement = focus.id ? this.document.getElementById(focus.id) : [...inner.querySelectorAll("[data-start-project]")].find((button) => button.dataset.startProject === focus.dataset.startProject);
         (replacement ?? title).focus({ preventScroll: true });
       }
     }
@@ -11356,9 +11359,69 @@
       if (workspace) return [workspace.ownerName, server ?? (this.english ? "Chat workspace" : "Workspace chat"), (includeProject ? project.workspace : void 0) || workspace.path].filter(Boolean).join(" \xB7 ");
       return server ? [server, project.workspace || "."].join(" / ") : this.t("Workspace da configurare");
     }
-    get managesProject() {
+    canManageProject(project) {
       const user = this.data?.user;
-      return !!this.project && !!user && user.role !== "viewer" && (user.id === this.project.ownerId || user.role === "admin");
+      return !!project && !!user && user.role !== "viewer" && (user.id === project.ownerId || user.role === "admin");
+    }
+    get managesProject() {
+      return this.canManageProject(this.project);
+    }
+    renameProjectButton(project, showLabel) {
+      const title = this.t`Rinomina il progetto “${project.name}”`;
+      const button = this.button(showLabel ? this.t("Rinomina progetto") : "", () => this.renameProject(project.id), {
+        className: showLabel ? "button subtle" : "icon-button",
+        icon: "edit",
+        title
+      });
+      button.id = "rename-project-" + project.id;
+      button.dataset.renameProject = project.id;
+      return button;
+    }
+    renameProject(projectId) {
+      const project = this.data?.projects.find((entry) => entry.id === projectId);
+      if (!project || !this.canManageProject(project)) return;
+      const epoch = this.identityEpoch;
+      const { dialog, body } = this.modal(this.t("Rinomina progetto"), "", "project-rename-dialog");
+      dialog.dataset.renamingProject = projectId;
+      const form = this.el("form");
+      const name = this.input("text", project.name);
+      name.name = "name";
+      name.required = true;
+      name.maxLength = 120;
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      const save = this.el("button", "button primary", this.t("Salva"));
+      save.type = "submit";
+      const update = () => {
+        save.disabled = !name.value.trim() || name.value.trim() === project.name;
+      };
+      update();
+      name.addEventListener("input", update);
+      const actions = this.el("div", "dialog-actions");
+      actions.append(this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }), save);
+      form.append(this.field(this.t("Nome del progetto"), name), error, actions);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!dialog.open || save.disabled || name.readOnly) return;
+        name.readOnly = true;
+        void this.formAction(save, error, async () => {
+          const saved = await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(projectId), { name: name.value.trim() });
+          if (this.disposed || this.identityEpoch !== epoch) return;
+          const current = this.data?.projects.find((entry) => entry.id === projectId);
+          if (current) current.name = saved.name;
+          if (dialog.open) dialog.close();
+          this.render();
+          this.toast(this.t("Nome del progetto aggiornato."));
+          await this.loading;
+          if (this.identityEpoch === epoch) await this.refresh();
+        }).finally(() => {
+          name.readOnly = false;
+          update();
+        });
+      });
+      body.append(form);
+      name.focus();
+      name.select();
     }
     clearTeamJourney() {
       if (this.teamRefresh) clearTimeout(this.teamRefresh);
@@ -11568,27 +11631,8 @@
         this.renderProjectJourney(page, this.project);
         return;
       }
-      if (this.api.native && (this.view === "workspace" || this.view === "servers")) {
-        const project = this.project, execution = this.data.executionContexts?.find((item) => item.projectId === project?.id);
-        const key = JSON.stringify(["native", this.identityEpoch, this.data.user.id, this.data.user.role, project?.id, project?.updatedAt, execution, this.host, language, this.view, this.editorProjectMatch]);
-        if (this.workspacePanel?.key !== key) {
-          const epoch = this.identityEpoch, projectId = project?.id, view = this.view;
-          const element = nativeWorkspacePanel(this.document, this.api, {
-            project,
-            execution,
-            host: this.host,
-            english: this.english,
-            editorScoped: this.editorWorkspaceEnabled,
-            editorMatch: this.editorProjectMatch,
-            canConfigure: !!project && this.canConfigureTeam(),
-            configure: () => this.projectDialog(this.project, "execution"),
-            bindEditor: () => this.workbench.bindEditor(),
-            current: () => !this.disposed && epoch === this.identityEpoch && this.project?.id === projectId && this.view === view
-          });
-          if (project && this.data.workbenchFeatures?.releaseCandidates) element.append(releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()));
-          this.workspacePanel = { key, element };
-        }
-        if (page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
+      if (this.view === "settings") {
+        this.renderSettings(page);
         return;
       }
       if (this.view === "servers") {
@@ -11617,6 +11661,7 @@
             ),
             this.info(this.t("Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello."))
           );
+          this.renderEditorWorkspace(page);
           return;
         }
         const execution = this.data.executionContexts?.find((item) => item.projectId === project.id);
@@ -11633,7 +11678,8 @@
           if (this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()));
           this.workspacePanel = { key, element };
         }
-        if (page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
+        if (page.firstChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
+        this.renderEditorWorkspace(page);
         return;
       }
       const active = this.document.activeElement;
@@ -11641,16 +11687,22 @@
       const selection = activeId && active?.tagName === "INPUT" && active.type === "search" ? [active.selectionStart, active.selectionEnd] : void 0;
       const scrollTop = page.scrollTop;
       const restoreCluster = this.view === "infrastructure" ? rememberClusterReading(page) : void 0;
+      const catalogGroups = this.view === "models" ? [...page.querySelectorAll("details.catalog-group")] : [];
+      const openCatalogGroups = new Set(catalogGroups.filter((group) => group.open).map((group) => group.dataset.modelSection));
+      const focusedCatalogGroup = catalogGroups.find((group) => group.querySelector("summary") === active)?.dataset.modelSection;
       page.replaceChildren();
-      if (this.view === "models") this.renderCatalog(page);
+      if (this.view === "models") this.renderCatalog(page, openCatalogGroups);
       else if (this.view === "agents") this.renderAgents(page);
-      else if (this.view === "workspace") this.projectRequired(page);
-      else if (this.view === "journey") this.renderJourney(page);
+      else if (this.view === "workspace") {
+        this.projectRequired(page);
+        this.renderEditorWorkspace(page);
+      } else if (this.view === "journey") this.renderJourney(page);
       else if (this.view === "infrastructure") this.renderInfrastructure(page);
       else if (this.view === "knowledge") this.renderKnowledge(page);
       else if (this.view === "connections") this.renderConnections(page);
       else this.renderReleases(page);
       restoreCluster?.();
+      if (focusedCatalogGroup) [...page.querySelectorAll(".catalog-group")].find((group) => group.dataset.modelSection === focusedCatalogGroup)?.querySelector("summary")?.focus({ preventScroll: true });
       if (activeId) {
         const replacement = page.querySelector(`#${activeId}`);
         if (replacement) {
@@ -11659,6 +11711,96 @@
         }
       }
       page.scrollTop = scrollTop;
+    }
+    renderEditorWorkspace(page) {
+      if (!this.api.native) return;
+      const project = this.project;
+      const execution = this.data?.executionContexts?.find((item) => item.projectId === project?.id);
+      const epoch = this.identityEpoch;
+      const key = JSON.stringify([epoch, project?.id, project?.name, execution, this.host, this.english, this.editorWorkspaceEnabled, this.editorProjectMatch]);
+      if (this.editorPanel?.key !== key) {
+        const previous = this.editorPanel?.element;
+        const element = this.el("details", "editor-workspace-section");
+        element.open = previous?.open ?? false;
+        element.append(this.el("summary", "", this.t("Integrazione con VS Code")), nativeWorkspacePanel(this.document, this.api, {
+          project,
+          execution,
+          host: this.host,
+          english: this.english,
+          editorScoped: this.editorWorkspaceEnabled,
+          editorMatch: this.editorProjectMatch,
+          canConfigure: this.canConfigureTeam(),
+          configure: () => this.projectDialog(this.project, "execution"),
+          bindEditor: () => this.workbench.bindEditor(),
+          current: () => !this.disposed && epoch === this.identityEpoch && this.view === "workspace" && this.editorPanel?.key === key
+        }));
+        if (previous?.isConnected) previous.replaceWith(element);
+        this.editorPanel = { key, element };
+      }
+      if (!page.contains(this.editorPanel.element)) page.append(this.editorPanel.element);
+    }
+    renderSettings(page) {
+      const guest = this.data?.user.id === "guest";
+      const features = this.data?.workbenchFeatures;
+      const key = JSON.stringify([this.identityEpoch, this.english, guest, this.project?.id, this.managesProject, this.canConfigureTeam(), features?.projectDevelopers, features?.taskModelPool, features?.accountRouting]);
+      if (this.settingsPanel?.key === key && page.firstChild === this.settingsPanel.element) return;
+      const previous = this.settingsPanel?.element;
+      const groups2 = this.el("div", "settings-groups");
+      const add = (id, label, icon, ...controls) => {
+        const group = this.el("details", "settings-group");
+        group.id = "settings-" + id;
+        group.open = previous?.querySelector("#" + group.id)?.open ?? false;
+        const summary = this.el("summary");
+        summary.append(this.icon(icon), this.document.createTextNode(this.t(label)));
+        const body = this.el("div", "settings-actions");
+        body.append(...controls);
+        group.append(summary, body);
+        groups2.append(group);
+      };
+      const jump = (view, label, icon) => this.button(this.t(label), () => {
+        const hash = new URLSearchParams({ view });
+        if (this.project) hash.set("project", this.project.id);
+        this.win.history.replaceState(this.win.history.state, "", "#" + hash);
+        this.setView(view);
+        this.q("#page-title").focus({ preventScroll: true });
+      }, { icon });
+      const language = this.select([{ value: "it", label: "Italiano" }, { value: "en", label: "English" }], this.document.documentElement.lang);
+      language.id = "settings-language";
+      language.addEventListener("change", () => {
+        if (language.value !== this.document.documentElement.lang) this.toggleLanguage();
+        this.q("#settings-language").focus();
+      });
+      add(
+        "general",
+        "Generali",
+        "appearance",
+        this.field(this.t("Lingua"), language),
+        this.button(this.t("Aspetto"), () => this.appearanceDialog(), { icon: "appearance" })
+      );
+      const projectActions = [
+        this.button(this.t("Impostazioni del progetto"), () => this.projectDialog(this.project), { icon: "settings", disabled: !this.managesProject }),
+        jump("workspace", "Workspace e Git", "git")
+      ];
+      if (!guest && !this.project) projectActions.unshift(this.button(this.t("Scegli un progetto"), () => this.openHome(), { icon: "folder" }));
+      if (features?.projectDevelopers) projectActions.push(this.button(this.t("Team del progetto"), () => this.projectPeopleDialog(), { icon: "people", disabled: !this.project }));
+      if (features?.taskModelPool) projectActions.push(this.button(this.t("Modelli per task"), () => {
+        if (this.project) this.editTaskModelPool(this.project);
+      }, { icon: "chip", disabled: !this.canConfigureTeam() }));
+      add("project", "Progetto", "folder", ...projectActions);
+      const accountActions = [jump("connections", "Account e connessioni", "plug"), jump("models", "Catalogo modelli", "chip")];
+      if (!guest && features?.accountRouting) accountActions.push(this.button(this.t("Quote e priorit\xE0"), () => this.accountRoutingDialog(), { icon: "settings" }));
+      if (!guest) accountActions.push(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
+      add("models", "Account e modelli", "chip", ...accountActions);
+      add("infrastructure", "Infrastruttura", "server", jump("servers", "Server SSH", "remote"), jump("infrastructure", "Dashboard cluster", "activity"));
+      add(
+        "access",
+        "Accesso",
+        "person",
+        this.button(this.t(guest ? "Accedi" : "Esci"), () => guest ? this.showLogin() : this.logout(), { icon: guest ? "login" : "logout" }),
+        jump("manual", "Manuale interattivo", "info")
+      );
+      page.replaceChildren(groups2);
+      this.settingsPanel = { key, element: groups2 };
     }
     loadJournalIfVisible() {
       const run = this.currentRun;
@@ -11701,7 +11843,9 @@
         }
         return;
       }
-      page.append(this.pageIntro(project?.name ?? this.t("Percorso del progetto"), this.t("Missioni, rami e risultati dello stesso progetto."), this.t("PERCORSO"), this.button(this.t("Torna alla chat"), () => this.setView("control"), { icon: "arrow" })));
+      page.append(this.pageIntro(project?.name ?? this.t("Percorso del progetto"), this.t("Missioni, rami e risultati dello stesso progetto."), this.t("PERCORSO"), this.button(this.t("Torna alla chat"), () => {
+        this.navigateToChat();
+      }, { icon: "arrow" })));
       if (!project || !this.data) return;
       const columns = this.el("div", "journey-layout");
       const index = this.el("aside", "journey-index");
@@ -12145,6 +12289,7 @@
         else if (!this.api.native) {
           const link = this.el("a", "button", label);
           link.href = path;
+          link.prepend(this.icon("activity"));
           actions.append(link);
         }
       }
@@ -12441,12 +12586,9 @@
     }
     projectRequired(page) {
       const guest = this.data?.user.id === "guest";
-      page.append(this.pageIntro(
-        this.t("Scegli un progetto"),
-        guest ? this.t("Accedi per ritrovare i tuoi progetti e le tue conversazioni.") : this.t("Crea il progetto per assegnare ruoli, workspace e verifiche."),
-        this.t("PROGETTO"),
-        this.button(guest ? this.t("Accedi") : this.t("Nuovo progetto"), () => guest ? this.showLogin() : this.projectDialog(), { icon: "plus", disabled: !guest && !this.canWrite })
-      ));
+      const canChoose = !guest && !!this.data?.projects.length;
+      const action = guest ? this.button(this.t("Accedi"), () => this.showLogin(), { icon: "login" }) : canChoose ? this.button(this.t("Scegli un progetto"), () => this.openHome(), { icon: "folder" }) : this.button(this.t("Nuovo progetto"), () => this.projectDialog(), { icon: "plus", disabled: !this.canWrite });
+      page.append(this.pageIntro(this.t("Scegli un progetto"), guest ? this.t("Accedi per ritrovare i tuoi progetti e le tue conversazioni.") : canChoose ? "" : this.t("Crea il progetto per assegnare ruoli, workspace e verifiche."), this.t("PROGETTO"), action));
     }
     openGuide(topic) {
       this.manualTopic = topic;
@@ -12454,12 +12596,12 @@
       this.setView("manual");
     }
     useCatalogChat(model) {
+      if (!this.navigateToChat()) return;
       this.routeId = model.id;
       this.setShortcutScope(true);
       this.recordShortcutSelection(model);
       this.q("#mode-select").value = "chat";
       this.saveDraft();
-      this.setView("control");
       this.updateComposer();
       this.renderActivity();
       this.q("#message-input").focus();
@@ -12494,12 +12636,12 @@
       }
     }
     modelSectionHeading(section, catalog = false) {
-      const header = this.el("header", catalog ? "catalog-heading" : "model-choice-group-heading");
+      const header = catalog ? this.el("summary", "catalog-heading") : this.el("header", "model-choice-group-heading");
       header.append(this.el(catalog ? "h2" : "h3", "", section.title));
       if (section.nodes) header.append(this.el("span", "model-group-nodes", section.nodes));
       return header;
     }
-    renderCatalog(page) {
+    renderCatalog(page, openGroups) {
       const data = this.data, guest = data.user.id === "guest";
       const providers = new Map(data.providers.map((p) => [p.id, p]));
       const directory = modelDirectory(data, this.english);
@@ -12531,6 +12673,9 @@
       toolbar.append(search, filter, this.button(this.t("Guida ai modelli"), () => this.openGuide("models"), { icon: "book", className: "button subtle" }));
       page.append(toolbar);
       const words = this.catalogQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+      const catalogFilter = JSON.stringify([words, this.catalogFamily]);
+      const expandMatches = Boolean(words.length || this.catalogFamily) && catalogFilter !== page.dataset.catalogFilter;
+      page.dataset.catalogFilter = catalogFilter;
       const filtered = routes.filter((model) => {
         const provider = providers.get(model.providerId), source = sourceOf(model);
         const section = directory.sectionFor(model), origin = inferenceOrigin(provider);
@@ -12557,8 +12702,9 @@
       summary.setAttribute("role", "status");
       page.append(summary);
       if (!guest && !words.length && !this.catalogFamily && !groups2.some((group) => group.section.id === "claude")) {
-        const empty = this.el("section", "catalog-group catalog-empty-source");
+        const empty = this.el("details", "catalog-group catalog-empty-source");
         empty.dataset.modelSection = "claude";
+        empty.open = openGroups.has("claude");
         empty.append(this.modelSectionHeading({ id: "claude", title: "Claude", order: 0 }, true));
         const line = this.el("div", "catalog-coverage", this.english ? "No Claude models in your team catalogue." : "Nessun modello Claude nel tuo catalogo del team.");
         const connection = data.providers.find((provider) => provider.kind === "anthropic" && provider.enabled);
@@ -12576,8 +12722,9 @@
         }));
       }
       for (const { section: group, items: models } of groups2) {
-        const section = this.el("section", "catalog-group");
+        const section = this.el("details", "catalog-group");
         section.dataset.modelSection = group.id;
+        section.open = expandMatches || openGroups.has(group.id);
         const head = this.modelSectionHeading(group, true);
         const origins = new Set(models.map((model) => inferenceOrigin(providers.get(model.providerId))));
         if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value));
@@ -12626,7 +12773,7 @@
               if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
                 if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
                 if (this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
-              } else if (this.canWrite && !this.project) actions.append(this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
+              } else if (this.canWrite && !this.project) actions.append(this.data.projects.length ? this.button(this.t("Scegli un progetto"), () => this.openHome(), { className: "text-button" }) : this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
               else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t("Configura workspace locale"), () => this.setView("workspace"), { className: "text-button" }));
             }
             what.append(facts);
@@ -12797,7 +12944,7 @@
       const header = this.el("div", "section-heading");
       header.append(this.el("h3", "", this.t("Missioni e attivit\xE0")));
       if (this.operator) header.append(this.button(this.t("Prepara missione"), () => {
-        this.setView("control");
+        if (!this.navigateToChat()) return;
         this.q("#mode-select").value = "mission";
         this.updateComposer();
         this.q("#message-input").focus();
@@ -12860,16 +13007,13 @@
       const toolbar = this.el("div", "row accounts-toolbar");
       toolbar.append(search);
       if (this.data?.workbenchFeatures?.accountRouting && this.data.user.id !== "guest") {
-        toolbar.append(this.button(this.t("Quote e priorit\xE0"), () => {
-          const { body } = this.modal(this.t("Quote e priorit\xE0"), this.t("Confronta gli account dello stesso modello e configura le regole del proprietario."), "account-routing-dialog");
-          renderAccountRoutingSettings(body, this.api, () => this.data, () => this.refresh(), this.document.documentElement.lang === "en" ? "en" : "it");
-        }, { icon: "settings" }));
+        toolbar.append(this.button(this.t("Quote e priorit\xE0"), () => this.accountRoutingDialog(), { icon: "settings" }));
       }
       if (this.data?.user.id !== "guest") toolbar.append(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
       page.append(toolbar);
       const copilot = this.el("div", "copilot-config");
       const downloadLabel = this.t("Scarica JSON per Copilot Chat");
-      const hint = this.el("small", "fine-print", this.t("Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave yed1z."));
+      const hint = this.el("small", "fine-print", this.t("Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave personale."));
       hint.id = "copilot-config-help";
       if (this.api.native) {
         const button = this.button(downloadLabel, () => this.api.downloadCopilotConfig?.(), { icon: "download" });
@@ -12997,11 +13141,11 @@
       save.type = "submit";
       const endpoint = "/api/accounts/" + encodeURIComponent(account.id);
       const actions = this.el("div", "row actions");
-      actions.append(save, this.button(this.english ? "Remove from yed1z" : "Rimuovi da yed1z", () => {
+      actions.append(save, this.button(this.english ? "Remove from OMNIREIN" : "Rimuovi da OMNIREIN", () => {
         dialog.close();
         this.confirm(
           this.english ? `Remove ${account.label}?` : `Rimuovere ${account.label}?`,
-          this.english ? "yed1z stops using this account. Conversation history stays available." : "yed1z smette di usare questo account. Lo storico delle conversazioni resta disponibile.",
+          this.english ? "OMNIREIN stops using this account. Conversation history stays available." : "OMNIREIN smette di usare questo account. Lo storico delle conversazioni resta disponibile.",
           async () => {
             if (epoch !== this.identityEpoch) return;
             await this.api.request("DELETE", endpoint);
@@ -13162,6 +13306,10 @@
         body.append(details);
       }
     }
+    accountRoutingDialog() {
+      const { body } = this.modal(this.t("Quote e priorit\xE0"), this.t("Confronta gli account dello stesso modello e configura le regole del proprietario."), "account-routing-dialog");
+      renderAccountRoutingSettings(body, this.api, () => this.data, () => this.refresh(), this.english ? "en" : "it");
+    }
     quotaElement(account) {
       const element = this.el("div", "quota-meter");
       const quota = account.quota;
@@ -13267,8 +13415,10 @@
       this.subscription = void 0;
       const { dialog, body } = this.modal(this.t("La tua control room."), "", "login-dialog");
       this.loginDialog = dialog;
+      const logo = this.el("div", "login-symbol product-logo");
+      logo.setAttribute("aria-hidden", "true");
       dialog.querySelector(".dialog-header")?.remove();
-      body.append(this.el("div", "login-symbol", "y"), this.el("div", "eyebrow", "YED1Z CONTROL ROOM"), this.el("h1", "", this.t("Tutto il lavoro, connesso.")), this.el("p", "login-note", this.t("Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.")));
+      body.append(logo, this.el("div", "eyebrow", "OMNIREIN CONTROL ROOM"), this.el("h1", "", this.t("Tutto il lavoro, connesso.")), this.el("p", "login-note", this.t("Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.")));
       body.prepend(this.button(this.document.documentElement.lang === "en" ? "IT" : "EN", () => this.toggleLanguage(), { className: "button subtle login-language", title: this.q("#language-switch").title }));
       const returnView = this.view;
       const dismiss = () => {
@@ -13319,6 +13469,7 @@
         error.hidden = true;
         submit.disabled = true;
         void this.api.request("POST", "/api/login", { token: secret }).then(async () => {
+          this.beginStartup();
           dialog.close();
           this.loginDialog = void 0;
           await this.refresh(true);
@@ -13333,6 +13484,9 @@
     }
     clearPrivateView() {
       this.workbench.clear();
+      this.q("#shell").classList.remove("sidebar-open", "team-open");
+      this.panelTriggers = {};
+      for (const details of this.root.querySelectorAll("#execution-context[open], .wb-menu[open]")) details.open = false;
       this.clearTeamJourney();
       this.conversationHistory.clear();
       this.teamProfileView = void 0;
@@ -13349,7 +13503,9 @@
       this.deliveryState = void 0;
       this.renderedMessages.clear();
       this.editorLookup = void 0;
-      this.nativeStart = "project";
+      this.settingsPanel = void 0;
+      this.editorPanel = void 0;
+      this.homePhase = "project";
       this.draftSync?.dispose();
       this.draftSync = void 0;
       this.draftConflicts.clear();
@@ -13428,9 +13584,9 @@
       this.q("#history-search").value = "";
       this.q("#user-name").textContent = this.t("Il tuo spazio");
       this.q("#user-role").textContent = this.t("Non connesso");
-      this.q("#user-avatar").textContent = "y";
-      this.q("#breadcrumb").textContent = "yed1z";
-      this.q("#conversation-subtitle").textContent = "";
+      this.q("#user-avatar").textContent = "";
+      this.q("#breadcrumb").textContent = this.t("il tuo workspace");
+      this.q(".conversation").setAttribute("aria-label", this.t("Conversazione"));
       this.q("#team-footer-left").textContent = "";
       this.q("#team-footer-right").textContent = "";
       this.q("#banner").hidden = true;
@@ -13443,6 +13599,7 @@
       try {
         await this.api.request("POST", "/api/logout", {});
         this.clearPrivateView();
+        this.finishStartup(false);
         this.showLogin();
       } catch (error) {
         this.showBanner(this.errorMessage(error), true);
@@ -13477,15 +13634,14 @@
       form.append(this.routingEditor(routing, (value) => {
         routing = value;
       }));
-      const editorScoped = this.editorWorkspaceEnabled;
       const advanced = this.el("details", "advanced");
-      advanced.append(this.el("summary", "", editorScoped ? this.english ? "Verification and commands" : "Verifiche e comandi" : this.t("Server e cartella")));
+      advanced.append(this.el("summary", "", this.t("Server e cartella")));
       advanced.open = focus === "execution";
       advanced.append(this.field(this.t("Obiettivo e convenzioni"), description));
       const newPersonal = !project && !!this.data.workspaces && this.operator;
       const currentArea = this.data.workspaces?.find((area) => area.id === this.project?.workspaceId && area.ownerId === this.data.user.id && area.kind === "personal");
       const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.data.nodes.find((node) => node.id === item.nodeId)?.label ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project?.targetId ?? (newPersonal ? currentArea?.targetId : "") ?? "");
-      if (newPersonal && !editorScoped) {
+      if (newPersonal) {
         const choice = this.field(this.english ? "Workspace for this project" : "Workspace di questo progetto", target, this.english ? "Select a server to create an isolated project directory in your personal workspace." : "Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.");
         form.insertBefore(choice, form.firstElementChild);
       }
@@ -13493,8 +13649,8 @@
       let pickedWorkspace;
       let savedProject;
       const pickedPath = this.el("p", "fine-print");
-      if (this.operator && this.data.workbenchFeatures?.serverExplorer && !editorScoped) {
-        const browse = this.button(this.api.native ? this.english ? "Use a folder open in VS Code\u2026" : "Usa una cartella aperta in VS Code\u2026" : this.english ? "Browse server folders\u2026" : "Sfoglia cartelle del server\u2026", () => this.workbench.openFolderPicker({
+      if (this.operator && this.data.workbenchFeatures?.serverExplorer) {
+        const picker = () => ({
           serverId: target.value ? "configured:" + target.value : void 0,
           onSelect: (selection) => {
             pickedWorkspace = selection;
@@ -13505,17 +13661,19 @@
             changed.initEvent("change", true, false);
             target.dispatchEvent(changed);
           }
-        }), { icon: "file" });
-        advanced.append(browse, pickedPath);
+        });
+        advanced.append(this.button(this.t("Sfoglia cartelle del server\u2026"), () => this.workbench.openFolderPicker(picker()), { icon: "folder" }));
+        if (this.api.editorFolder) advanced.append(this.button(this.t("Usa una cartella aperta in VS Code\u2026"), () => this.workbench.openEditorFolderPicker(picker()), { icon: "folder" }));
+        advanced.append(pickedPath);
         workspace.addEventListener("input", () => {
           pickedWorkspace = void 0;
           pickedPath.textContent = "";
         });
       }
       const isolation = this.select([{ value: "shared", label: this.t("Workspace del progetto") }, { value: "git-worktree", label: this.t("Checkout Git separato per missione") }], project?.workspaceIsolation ?? "shared");
-      if (this.operator && !newPersonal && !editorScoped) advanced.append(this.field(this.t("Macchina di esecuzione"), target, this.t("La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.")));
+      if (this.operator && !newPersonal) advanced.append(this.field(this.t("Macchina di esecuzione"), target, this.t("La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.")));
       if (this.operator) {
-        if (!editorScoped) advanced.append(this.field(this.t("Cartella relativa sul server"), workspace, this.data.workspaces ? this.english ? "Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout." : "Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore pu\xF2 collegare un checkout esistente." : this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")));
+        advanced.append(this.field(this.t("Cartella relativa sul server"), workspace, this.data.workspaces ? this.english ? "Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout." : "Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore pu\xF2 collegare un checkout esistente." : this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")));
         advanced.append(this.field(this.t("Isolamento Git"), isolation, this.t("Il checkout separato richiede un repository sul target locale.")));
       } else if (project?.targetId) advanced.append(this.info(this.t("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.")));
       const currentExecution = this.data.executionContexts?.find((item) => item.projectId === project?.id);
@@ -13635,27 +13793,32 @@
             guard();
             savedProject = saved;
           }
-          if (saved.id === this.projectId) {
-            this.routingOverrides.delete(this.routingKey);
-            this.saveDraft();
-          }
           const changed = saved.id !== this.projectId;
-          if (changed) this.saveDraft();
+          if (!changed) this.routingOverrides.delete(this.routingKey);
+          this.saveDraft();
           this.projectId = saved.id;
           this.routeId = saved.routes.primary ?? this.routeId;
           if (changed) {
             this.conversationId = "";
             this.runId = "";
+            this.taskId = "";
           }
+          const chooseConversation = !project && this.choosingHome;
+          if (chooseConversation) this.homePhase = "conversation";
           await this.refresh();
           if (this.disposed || this.identityEpoch !== dialogEpoch || !dialog.isConnected || !dialog.open) return;
           dialog.close();
-          if (changed) this.restoreDraft();
-          this.setView("control");
+          if (chooseConversation) {
+            this.setView("control", false);
+            this.q("#native-start-title").focus({ preventScroll: true });
+          } else {
+            if (changed) this.restoreDraft();
+            if (!project) this.setView("control");
+          }
           this.updateComposer();
         });
       });
-      (focus === "execution" && this.operator ? editorScoped ? advanced.querySelector("summary") ?? name : target : name).focus();
+      (focus === "execution" && this.operator ? target : name).focus();
     }
     modelDialog(task, accountId, providerFilter) {
       const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
@@ -13718,6 +13881,12 @@
       const current = () => !this.disposed && dialogEpoch === this.identityEpoch && dialogScope === this.routingKey && dialog.isConnected && dialog.open;
       let selectionPending = false;
       const selectModel = (model, button, feedback = error, accessDialog, automatic = false, activate = false) => {
+        if (!task && this.choosingHome && !this.project) {
+          accessDialog?.close();
+          dialog.close();
+          this.openHome();
+          return;
+        }
         if (!current() || selectionPending) return;
         if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
         const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
@@ -13750,6 +13919,13 @@
               this.project.routes.primary = saved.routes.primary;
               this.project.routing = saved.routing;
             }
+            if (accountId && (this.view === "connections" || this.view === "models")) {
+              if (!this.navigateToChat()) {
+                accessDialog?.close();
+                dialog.close();
+                return;
+              }
+            }
             this.routeId = model.id;
             this.routingOverrides.set(this.routingKey, policy);
             this.recordShortcutSelection(model);
@@ -13758,7 +13934,6 @@
           accessDialog?.close();
           dialog.close();
           if (task) await this.refresh();
-          else if (accountId && (this.view === "connections" || this.view === "models")) this.setView("control");
           this.updateComposer();
           this.renderActivity();
         }).finally(() => {
@@ -13893,7 +14068,7 @@
             head.append(this.el("strong", "model-choice-name", item.label), tags);
             text.append(head);
             const profile = this.data?.teamModels?.[model.id];
-            const facts = [reason || (inactive ? this.english ? "Disabled in yed1z \xB7 reported by the provider" : "Disattivato in yed1z \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
+            const facts = [reason || (inactive ? this.english ? "Disabled in OMNIREIN \xB7 reported by the provider" : "Disattivato in OMNIREIN \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
             if (profile) facts.unshift(this.teamModelDetail(profile));
             if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso");
             const availability = this.availability(model.id, !task);
@@ -14386,11 +14561,12 @@
     async newConversation() {
       if (!this.projectId || !this.canWrite || this.creatingConversation) return;
       const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
+      const previousView = this.view, homePhase = this.homePhase;
       const inheritsTeamDefault = !!this.data?.conversationDefaults && !this.shortcutProvider;
       const auto = inheritsTeamDefault ? projectConversationIntentRouting(this.project?.routing, true) === true : this.automaticModel || !!this.data?.teamModels && !this.shortcutProvider && !this.project?.routes.primary && this.project?.routing?.intentRouting !== false;
       const routeId = auto ? "" : inheritsTeamDefault ? this.project?.routes.primary : this.routeId;
       const routing = inheritsTeamDefault ? this.project?.routing : this.routing;
-      const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId;
+      const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId && previousView === this.view && homePhase === this.homePhase;
       this.saveDraft();
       this.creatingConversation = true;
       try {
@@ -14409,7 +14585,7 @@
         this.conversationId = conversation.id;
         this.runId = "";
         this.taskId = "";
-        this.nativeStart = "done";
+        this.homePhase = "done";
         for (const [key, page] of this.conversationPages) if (key === projectId + "\0") {
           page.items = [conversation, ...page.items.filter((item) => item.id !== conversation.id)];
           page.total++;
@@ -14420,6 +14596,7 @@
         this.setView("control");
         this.updateComposer();
         this.q("#message-input").focus();
+        if (homePhase !== "done") this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", project: projectId, conversation: conversation.id }));
         return conversation;
       } catch (error) {
         if (epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);
@@ -14644,7 +14821,7 @@
       return routing ? { routing: structuredClone(routing) } : {};
     }
     saveDraft() {
-      if (!this.projectId || !this.canWrite) return;
+      if (!this.projectId || !this.canWrite || this.choosingHome) return;
       const key = `${this.projectId}/${this.conversationId || "new"}`;
       const draft = { text: this.q("#message-input").value, attachmentIds: this.selectedAttachments.map((item) => item.id), routeId: this.routeId, ...this.personalPickerDraft() };
       this.drafts.set(key, draft);
@@ -15171,7 +15348,9 @@
       this.messageHistory.clear();
       this.renderedMessages.clear();
       this.clearTeamJourney();
-      this.conversationHistory.dispose();
+      this.conversationHistory.clear();
+      this.homeHistory?.clear();
+      clearTimeout(this.threadSearchTimer);
       this.draftSync?.dispose();
       if (this.draftTimer) clearTimeout(this.draftTimer);
       this.subscription?.();

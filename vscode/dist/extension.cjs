@@ -57,7 +57,7 @@ function isDeliveryDownload(path2) {
 }
 function downloadFilename(input) {
   const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
-  const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "yed1z";
+  const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "OMNIREIN";
   if (name.length <= 180) return name;
   const extension = name.match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] ?? "";
   return name.slice(0, 180 - extension.length) + extension;
@@ -336,7 +336,7 @@ async function editorFolder(interactive = true) {
     label: folder.name,
     description: folder.uri.fsPath,
     folder
-  })), { title: "yed1z \xB7 Cartella dell\u2019editor da verificare sul server" }))?.folder;
+  })), { title: "OMNIREIN \xB7 Cartella dell\u2019editor da verificare sul server" }))?.folder;
   if (!chosen) return;
   const canonical = await (0, import_promises.realpath)(chosen.uri.fsPath);
   if (!(await (0, import_promises.stat)(canonical)).isDirectory()) throw new Error("La cartella dell\u2019editor non \xE8 disponibile.");
@@ -367,7 +367,7 @@ async function openVerifiedProjectFolder(directory) {
 }
 async function chooseEditorFolder() {
   const folders = await vscode.window.showOpenDialog({
-    title: "yed1z \xB7 Scegli la cartella del progetto",
+    title: "OMNIREIN \xB7 Scegli la cartella del progetto",
     openLabel: "Apri cartella",
     canSelectMany: false,
     canSelectFiles: false,
@@ -381,7 +381,7 @@ async function chooseEditorFolder() {
 }
 async function importSshConfig() {
   if (!vscode.workspace.isTrusted) throw new Error("Rendi attendibile il workspace prima di importare una configurazione SSH.");
-  const files = await vscode.window.showOpenDialog({ title: "yed1z \xB7 Importa alias SSH (solo config, nessuna chiave)", canSelectMany: false, canSelectFiles: true, canSelectFolders: false });
+  const files = await vscode.window.showOpenDialog({ title: "OMNIREIN \xB7 Importa alias SSH (solo config, nessuna chiave)", canSelectMany: false, canSelectFiles: true, canSelectFolders: false });
   if (!files?.length) return;
   const bytes = await vscode.workspace.fs.readFile(files[0]);
   if (bytes.length > 128e3) throw new Error("Il file SSH config supera 128 KB.");
@@ -461,6 +461,8 @@ async function openControlRoom(endpoint, context) {
 
 // vscode/src/extension.ts
 var keyName = (endpoint) => "yed1z.gateway." + (0, import_node_crypto2.createHash)("sha256").update(endpoint).digest("hex");
+var GatewayNotConfigured = class extends Error {
+};
 var CommandView = class {
   view;
   requests = /* @__PURE__ */ new Map();
@@ -533,7 +535,7 @@ var CommandView = class {
     const raw = Buffer.from(await vscode3.workspace.fs.readFile(vscode3.Uri.joinPath(assets, "index.html"))).toString("utf8");
     const nonce = (0, import_node_crypto2.randomBytes)(18).toString("base64");
     const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource} data:; font-src ${view.webview.cspSource}; style-src ${view.webview.cspSource}; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; form-action 'none'; base-uri 'none';">`;
-    view.webview.html = raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi, "").replace(/<head(?:\s[^>]*)?>/i, (match) => match + csp).replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg)(\?v=[a-f0-9]{16})?"/g, (_all, attribute, file, version) => `${attribute}="${view.webview.asWebviewUri(vscode3.Uri.joinPath(assets, file))}${version ?? ""}"`).replace(/<script\b/g, `<script nonce="${nonce}"`);
+    view.webview.html = raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi, "").replace(/<head(?:\s[^>]*)?>/i, (match) => match + csp).replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g, (_all, attribute, file, version) => `${attribute}="${view.webview.asWebviewUri(vscode3.Uri.joinPath(assets, file))}${version ?? ""}"`).replace(/<script\b/g, `<script nonce="${nonce}"`);
   }
   abortAll() {
     for (const controller of this.requests.values()) controller.abort();
@@ -543,7 +545,7 @@ var CommandView = class {
   }
   async client() {
     const endpoint = this.endpoint(), token = await this.context.secrets.get(keyName(endpoint));
-    if (!token) throw new Error("Collega il gateway con URL e chiave.");
+    if (!token) throw new GatewayNotConfigured("Collega il gateway con URL e chiave.");
     return new GatewayClient(endpoint, token);
   }
   async openProjectFolder(value) {
@@ -633,7 +635,7 @@ var CommandView = class {
         if (typeof message.name !== "string" || typeof message.content !== "string" || Buffer.byteLength(message.content) > 16e6) throw new Error("File da esportare non valido o troppo grande.");
         const name = import_node_path.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
         if (!name || name === "." || name === "..") throw new Error("Nome del file non valido.");
-        const destination = await vscode3.window.showSaveDialog({ title: "Salva esportazione yed1z", defaultUri: vscode3.Uri.file(name) });
+        const destination = await vscode3.window.showSaveDialog({ title: "Salva esportazione OMNIREIN", defaultUri: vscode3.Uri.file(name) });
         if (!destination) {
           await this.post({ type: "savedFile", ok: false, error: "Esportazione annullata." });
           return;
@@ -682,15 +684,24 @@ var CommandView = class {
           return;
         }
         const bytes = await downloadBytes(response2);
-        const destination = await vscode3.window.showSaveDialog({ title: "Salva consegna yed1z", defaultUri: vscode3.Uri.file(name) });
+        const destination = await vscode3.window.showSaveDialog({ title: "Salva consegna OMNIREIN", defaultUri: vscode3.Uri.file(name) });
         controller.signal.throwIfAborted();
         if (destination) await vscode3.workspace.fs.writeFile(destination, bytes);
         await this.post({ type: "api.result", id, ok: true, status: 200 });
         return;
       }
       const method = typeof message.method === "string" ? message.method : "GET";
+      if (method === "POST" && endpointPath === "/api/logout") {
+        const endpoint = this.endpoint();
+        await this.configurePromise;
+        if (endpoint !== this.endpoint()) throw new Error("Il gateway \xE8 cambiato durante la disconnessione.");
+        await this.context.secrets.delete(keyName(endpoint));
+        if (endpoint === this.endpoint()) this.abortAll();
+        await this.post({ type: "api.result", id, ok: true, status: 200 });
+        return;
+      }
       const personalPreference = method === "PATCH" && ["/api/me/appearance", "/api/me/position"].includes(endpointPath) || method === "POST" && /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath);
-      if (method !== "GET" && !vscode3.workspace.isTrusted && endpointPath !== "/api/logout" && !personalPreference) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
+      if (method !== "GET" && !vscode3.workspace.isTrusted && !personalPreference) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
       let body = message.body;
       if (method === "POST" && body && typeof body === "object" && !Array.isArray(body)) {
         const input = body;
@@ -701,7 +712,7 @@ var CommandView = class {
       if ((method === "POST" && ["/api/accounts", "/api/connections"].includes(endpointPath) || method === "PATCH" && /^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath)) && body && typeof body === "object" && !Array.isArray(body)) {
         const account = { ...body };
         if (account.requestSecret === true) {
-          const secret = await vscode3.window.showInputBox({ title: "yed1z \xB7 Chiave del provider", prompt: "La chiave viene inviata al gateway e non entra nel webview.", password: true, ignoreFocusOut: true });
+          const secret = await vscode3.window.showInputBox({ title: "OMNIREIN \xB7 Chiave del provider", prompt: "La chiave viene inviata al gateway e non entra nel webview.", password: true, ignoreFocusOut: true });
           if (!secret) throw new Error("Inserimento della chiave annullato.");
           account.secret = secret;
         }
@@ -711,7 +722,7 @@ var CommandView = class {
       if ((method === "POST" && endpointPath === "/api/git-profiles" || method === "PATCH" && /^\/api\/git-profiles\/[a-zA-Z0-9_-]+$/.test(endpointPath)) && body && typeof body === "object" && !Array.isArray(body)) {
         const profile = { ...body };
         if (profile.requestSecret === true) {
-          const token = await vscode3.window.showInputBox({ title: "yed1z \xB7 Token Git", prompt: "La credenziale viene inviata al gateway configurato e non entra nel webview.", password: true, ignoreFocusOut: true, validateInput: (value) => value.length > 16e3 ? "Token troppo lungo." : !value.trim() ? "Inserisci il token o annulla." : null });
+          const token = await vscode3.window.showInputBox({ title: "OMNIREIN \xB7 Token Git", prompt: "La credenziale viene inviata al gateway configurato e non entra nel webview.", password: true, ignoreFocusOut: true, validateInput: (value) => value.length > 16e3 ? "Token troppo lungo." : !value.trim() ? "Inserisci il token o annulla." : null });
           if (!token?.trim()) throw new Error("Inserimento del token Git annullato.");
           profile.token = token;
         } else if (typeof profile.token === "string" && profile.token !== "") {
@@ -723,7 +734,7 @@ var CommandView = class {
       if (method === "POST" && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/login\/respond$/.test(endpointPath) && body && typeof body === "object" && !Array.isArray(body)) {
         const response2 = { ...body };
         if (response2.requestCode === true) {
-          const code = await vscode3.window.showInputBox({ title: "yed1z \xB7 Risposta di autorizzazione", prompt: "Incolla il codice o URL restituito dal provider dopo il login.", password: true, ignoreFocusOut: true, validateInput: (value) => value.trim().length > 4096 ? "Risposta troppo lunga." : null });
+          const code = await vscode3.window.showInputBox({ title: "OMNIREIN \xB7 Risposta di autorizzazione", prompt: "Incolla il codice o URL restituito dal provider dopo il login.", password: true, ignoreFocusOut: true, validateInput: (value) => value.trim().length > 4096 ? "Risposta troppo lunga." : null });
           if (!code?.trim()) throw new Error("Inserimento del codice annullato.");
           response2.code = code.trim();
         }
@@ -739,7 +750,8 @@ var CommandView = class {
       }
       await this.post({ type: "api.result", id, ok: response.ok, status: response.status, data });
     } catch (error) {
-      await this.post({ type: "api.result", id, ok: false, status: controller.signal.aborted ? 499 : 502, data: { error: controller.signal.aborted ? "Richiesta interrotta." : error instanceof Error ? error.message : "Gateway non raggiungibile.", code: "host_error" } });
+      const status = controller.signal.aborted ? 499 : error instanceof GatewayNotConfigured ? 401 : 502;
+      await this.post({ type: "api.result", id, ok: false, status, data: { error: controller.signal.aborted ? "Richiesta interrotta." : error instanceof Error ? error.message : "Gateway non raggiungibile.", code: "host_error" } });
     } finally {
       clearTimeout(timer);
       this.requests.delete(id);
@@ -791,11 +803,11 @@ var CommandView = class {
     let value;
     if (saved.length && typeof vscode3.window.showQuickPick === "function") {
       const choices = saved.map((endpoint2) => ({ label: endpoint2, description: endpoint2 === this.endpoint() ? "Gateway in uso" : "Gateway salvato", endpoint: endpoint2 }));
-      const pick = await vscode3.window.showQuickPick([...choices, { label: "Aggiungi un gateway", description: "", endpoint: "" }], { title: "yed1z \xB7 Gateway dell\u2019editor" });
+      const pick = await vscode3.window.showQuickPick([...choices, { label: "Aggiungi un gateway", description: "", endpoint: "" }], { title: "OMNIREIN \xB7 Gateway dell\u2019editor" });
       if (!pick) return;
       value = pick.endpoint || void 0;
     }
-    if (!value) value = await vscode3.window.showInputBox({ title: "yed1z \xB7 Collega Control Room", value: this.endpoint(), prompt: "Indirizzo del portale yed1z. In Remote SSH, localhost indica l\u2019host remoto dell\u2019estensione.", ignoreFocusOut: true, validateInput: (value2) => {
+    if (!value) value = await vscode3.window.showInputBox({ title: "OMNIREIN \xB7 Collega Control Room", value: this.endpoint(), prompt: "Indirizzo del portale OMNIREIN. In Remote SSH, localhost indica l\u2019host remoto dell\u2019estensione.", ignoreFocusOut: true, validateInput: (value2) => {
       try {
         gatewayUrl(value2);
         return null;
@@ -805,7 +817,7 @@ var CommandView = class {
     } });
     if (!value) return;
     const endpoint = gatewayUrl(value), previous = await this.context.secrets.get(keyName(endpoint));
-    const entered = await vscode3.window.showInputBox({ title: "yed1z \xB7 Chiave personale", password: true, ignoreFocusOut: true, prompt: previous ? "Lascia vuoto per conservare la chiave salvata." : "La chiave resta in VS Code SecretStorage." });
+    const entered = await vscode3.window.showInputBox({ title: "OMNIREIN \xB7 Chiave personale", password: true, ignoreFocusOut: true, prompt: previous ? "Lascia vuoto per conservare la chiave salvata." : "La chiave resta in VS Code SecretStorage." });
     if (entered === void 0) return;
     const token = entered || previous;
     if (!token) return;
@@ -819,7 +831,7 @@ var CommandView = class {
       await this.context.globalState.update("yed1z.endpoints", [endpoint, ...saved.filter((item) => item !== endpoint)].slice(0, 25));
       await this.postHost();
       await this.post({ type: "configured" });
-      void vscode3.window.showInformationMessage("yed1z collegato: progetti, conversazioni e squadre sono condivisi con il portale.");
+      void vscode3.window.showInformationMessage("OMNIREIN \xE8 collegato. Progetti, conversazioni e squadre sono condivisi con il portale.");
     } catch (error) {
       void vscode3.window.showErrorMessage(error instanceof Error ? error.message : "Gateway non raggiungibile.");
     }

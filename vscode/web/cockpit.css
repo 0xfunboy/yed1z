@@ -29,11 +29,10 @@ body { margin: 0; background: var(--back); color: var(--text); }
 header { border-bottom: 1px solid var(--line); background: var(--panel); padding: 6px clamp(12px, 3vw, 42px); font-size: .83rem; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 header a { display: inline-flex; align-items: center; min-height: 34px; }
-header a small { margin-inline-start: .25em; }
 header #theme { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; }
 header #theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-header a:first-child { margin-inline-end: auto; font-weight: 700; }
-header span { color: var(--accent); }
+.fleet-brand { gap: 6px; margin-inline-end: auto; font-weight: 700; }
+.fleet-brand img { flex: none; }
 a { color: var(--accent); text-underline-offset: 3px; }
 main { max-width: 1450px; margin: auto; padding: clamp(18px, 4vw, 60px); }
 .heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 12px 0; }

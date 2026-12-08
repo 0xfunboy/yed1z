@@ -8228,7 +8228,7 @@ async function main() {
   const command = process.argv[2] ?? "help", args = argumentsMap(process.argv.slice(3));
   const directory = path18.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
   if (command === "help") {
-    process.stdout.write(`yed1z Control Room ${VERSION}
+    process.stdout.write(`OMNIREIN Control Room ${VERSION}
 
 node dist/cli.mjs init --name funboy [--workspace /path/to/projects] [--config examples/strix-cluster.json] [--state ./state]
 node dist/cli.mjs user-add --name cooper --role operator

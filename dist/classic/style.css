@@ -1,5 +1,5 @@
 /* ==========================================================================
-   YED1Z QUANTUM-HALO CYBER-INSTRUMENTATION TERMINAL // MARK IV
+   OMNIREIN QUANTUM-HALO CYBER-INSTRUMENTATION TERMINAL // MARK IV
    90s Cyber-Industrial Aerospacial Workstation HUD (Zero-Radius Flat Aesthetic)
    ========================================================================== */
 
@@ -165,12 +165,7 @@ body:not(.crt-active) .crt-overlay {
   padding: 4px 10px;
 }
 
-.hud-status-beacon {
-  width: 8px;
-  height: 8px;
-  background: var(--neon-cyan);
-  box-shadow: 0 0 8px var(--neon-cyan);
-}
+.hud-brand-logo { flex: none; display: block; }
 
 .hud-brand-title {
   font-size: 16px;
@@ -1943,7 +1938,10 @@ body:not(.pipeline-working) .laser-anim, body:not(.pipeline-working) .laser-anim
   .oscilloscope-module { order: -1; }
   .tesseract-module .canvas-3d-wrapper { height: 118px; }
 }
-@media (max-width: 425px) { .hud-brand-sub { display: none; } }
+@media (max-width: 425px) {
+  .hud-brand-sub { display: none; }
+  .hud-brand-title { font-size: 13px; letter-spacing: .5px; }
+}
 
 /* Equal instrument gutters keep the pipeline and racks on the same grid. */
 .hud-header-bar { padding-inline: clamp(8px, 1.4vw, 22px); min-height: 42px; }

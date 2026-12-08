@@ -17165,7 +17165,7 @@ var SessionState = class {
   }
   validatePosition(user, value2) {
     this.store.projectFor(user, value2.projectId);
-    assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "manual"].includes(value2.view), 400, "POSITION", "Vista non valida.");
+    assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "manual", "settings"].includes(value2.view), 400, "POSITION", "Vista non valida.");
     if (value2.conversationId) {
       const conversation = this.store.own(user, "conversation", value2.conversationId);
       assert(conversation.projectId === value2.projectId, 404, "NOT_FOUND", "Conversazione non disponibile.");
@@ -19139,24 +19139,36 @@ var Application = class {
       return;
     }
     if (segments[1] === "projects" && segments.length === 3 && method === "PATCH") {
-      const p = this.store.projectFor(user, key2);
-      assert(p.ownerId === user.id || user.role === "admin", 403, "FORBIDDEN", "Modifica riservata al responsabile del progetto.");
-      assert(!this.store.all("run").some((r) => r.projectId === key2 && !closed.has(r.status)), 409, "ACTIVE_RUN", "Concludi i task aperti prima di cambiare configurazione.");
       const b = await body(req);
+      const actor = this.store.require("user", user.id);
+      const p = this.store.projectFor(actor, key2);
+      assert(actor.role !== "viewer" && (p.ownerId === actor.id || actor.role === "admin"), 403, "FORBIDDEN", "Modifica riservata al responsabile del progetto.");
+      if (Object.keys(b).length === 1 && Object.hasOwn(b, "name")) {
+        const name = str(b.name, "Nome", 120);
+        if (name !== p.name) {
+          p.name = name;
+          p.updatedAt = now();
+          this.store.put("project", p);
+          notifyProjectMembers(this.store, actor, p, []);
+        }
+        json(res, 200, p.taskModelPool ? personalProjectModels(this.catalog, actor, p) : p);
+        return;
+      }
+      assert(!this.store.all("run").some((r) => r.projectId === key2 && !closed.has(r.status)), 409, "ACTIVE_RUN", "Concludi i task aperti prima di cambiare configurazione.");
       const previousMembers = [...p.memberIds ?? []];
       const original = structuredClone(p);
       this.configureProject(user, p, b);
       const changedBinding = bindProjectWorkspace(user, p, b, original);
       const targetDefinition = JSON.stringify(this.config.targets.find((t) => t.id === p.targetId));
       const authorize = () => {
-        const actor = this.store.require("user", user.id), current = this.store.projectFor(actor, key2);
-        assert(actor.role !== "viewer" && (current.ownerId === actor.id || actor.role === "admin"), 403, "FORBIDDEN", "La modifica del progetto non \xE8 pi\xF9 autorizzata.");
+        const actor2 = this.store.require("user", user.id), current = this.store.projectFor(actor2, key2);
+        assert(actor2.role !== "viewer" && (current.ownerId === actor2.id || actor2.role === "admin"), 403, "FORBIDDEN", "La modifica del progetto non \xE8 pi\xF9 autorizzata.");
         assert(JSON.stringify(current) === JSON.stringify(original), 409, "PROJECT_CHANGED", "Il progetto \xE8 cambiato durante l\u2019attesa.");
         assert(!this.store.all("run").some((r) => r.projectId === key2 && !closed.has(r.status)), 409, "ACTIVE_RUN", "Concludi i task aperti prima di cambiare configurazione.");
         const candidate = structuredClone(original);
-        this.configureProject(actor, candidate, b);
-        bindProjectWorkspace(actor, candidate, b, original);
-        if (changedBinding && p.targetId) this.workbench.assertCanUseTarget(actor, p.targetId);
+        this.configureProject(actor2, candidate, b);
+        bindProjectWorkspace(actor2, candidate, b, original);
+        if (changedBinding && p.targetId) this.workbench.assertCanUseTarget(actor2, p.targetId);
         assert(targetDefinition === JSON.stringify(this.config.targets.find((t) => t.id === p.targetId)), 409, "TARGET_CHANGED", "Il server \xE8 cambiato durante l\u2019attesa.");
         if (changedBinding) assertWorkspaceRebindable(this.store, key2);
       };
@@ -19801,6 +19813,7 @@ var Application = class {
       "/assets/cockpit.css": ["cockpit.css", "text/css; charset=utf-8"],
       "/assets/app.js": ["app.js", "text/javascript; charset=utf-8"],
       "/assets/style.css": ["style.css", "text/css; charset=utf-8"],
+      "/assets/logo.png": ["logo.png", "image/png"],
       "/assets/guide-project-developers.webp": ["guide-project-developers.webp", "image/webp"],
       "/assets/guide-team-journey.webp": ["guide-team-journey.webp", "image/webp"],
       "/assets/guide-quota.webp": ["guide-quota.webp", "image/webp"],
