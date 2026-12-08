@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [YED1Z in VS Code](evidence/yed1z-editor-brand-2026-12-08/validation.json) | Nome installato, comandi nell’editor, parità con il portale e controlli Qwen. |
 | [Portale YED1Z](evidence/yed1z-portal-brand-2026-12-08/validation.json) | Nome pubblico nelle dashboard e nella Control Room, branding OMNIREIN in VS Code e controlli Qwen. |
 | [Provider cloud e macchine di inferenza](evidence/omnirein-inference-providers-2026-12-08/validation.json) | Catalogo, selettori, rotte locali, prove Web e VS Code e controlli sulle API pubbliche. |
 | [Cartella predefinita del progetto e contesto editor](evidence/omnirein-workspace-label-2026-12-08/validation.json) | Etichetta del workspace, confronto dei byte Web e VSIX, verifiche in Chromium e VS Code e controlli pubblici. |
@@ -26,7 +27,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 | `release/SHA256SUMS` | Hash dei file distribuiti, esclusa la lista stessa. |
 | `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
 | `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
-| [OMNIREIN per VS Code](../artifacts/omnirein-1.0.0-rc.6.vsix) | Estensione installabile, ID `funboy.haloforge`. |
+| [YED1Z per VS Code](../artifacts/yed1z-1.0.0-rc.6.vsix) | Estensione installabile, ID `funboy.haloforge`. |
 | `release/source.bundle` nello ZIP del 2 dicembre | Storia completa di `main` fino alla revisione `07df2e2`. Il commit corrente è su `main`. |
 | `release/changes-from-rc5.patch` nello ZIP del 2 dicembre | Diff binario della revisione `07df2e2` rispetto a `b479a3c`. |
 | `release/evidence/search-and-alignment-2026-12-07/` | Ricerca Qwen4, allineamenti Web e VS Code, continuità dell’API Qwen per Copilot. |

@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente dell’8 dicembre 2026 alle 11:47 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 12:00 Europe/Rome.**
+
+La Control Room e l’estensione per VS Code si chiamano **YED1Z**. L’elenco Estensioni, la barra attività, il pannello e i comandi usano il nuovo nome. L’ID `funboy.haloforge` conserva la configurazione installata. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `1ea37f83bc80` corrisponde a `f0de0b7177bd`.
+
+Verificati i titoli e le intestazioni pubbliche in Chromium e il pannello in VS Code 1.146.0. La suite ha superato 847 test. Il VSIX corrispondente è installato su 01-EVO-X3. L’alias pubblico di Qwen ha risposto in JSON e streaming con la chiave dell’operatore. Il backup privato `editor-brand-20261208T120001-no3mpwsr` conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-editor-brand-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente dell’8 dicembre 2026 alle 11:47 Europe/Rome.**
 
 La Control Room Web e le due dashboard si chiamano **YED1Z**. In VS Code l’estensione si chiama **OMNIREIN** e il comando per collegarla apre la configurazione del portale YED1Z. Il runtime pubblico `691c9c211598` corrisponde a `d8d731e196c1`.
 
