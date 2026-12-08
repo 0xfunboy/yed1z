@@ -1265,6 +1265,7 @@
     "Cerca sul web \xB7 invia il testo della richiesta al motore di ricerca": "Search the web \xB7 send request text to the search engine",
     "Ricerca web attiva \xB7 il testo della richiesta viene inviato al motore di ricerca.": "Web search enabled \xB7 the search engine receives the request text.",
     "Fonti web": "Web sources",
+    "Documentazione ufficiale": "Official documentation",
     "Ricerca sul web\u2026": "Searching the web\u2026",
     "Ricerca sul web": "Web search",
     "Risultati della ricerca web \xB7 {0}": "Web search results \xB7 {0}",
@@ -2124,18 +2125,34 @@
     }
     const choices = element("div", "provider-tiles");
     choices.setAttribute("aria-label", t("Scegli il provider"));
-    if (operator) for (const preset of presets) {
+    const personalClaude = data.includedUsageOnly ? options.openClaudeSubscription : void 0;
+    const tiles = operator ? [...presets] : [];
+    if (personalClaude) tiles.push({
+      id: "claude-subscription",
+      label: "Claude Code CLI",
+      detail: english ? "Use your personal subscription" : "Usa il tuo abbonamento personale",
+      mark: "CL",
+      url: ""
+    });
+    for (const preset of tiles) {
       const button = element("button", "provider-tile");
       button.type = "button";
       button.dataset.preset = preset.id;
       const copy = element("span");
       copy.append(element("strong", "", preset.label), element("small", "", preset.detail));
       button.append(element("span", "provider-mark", preset.mark), copy);
-      button.setAttribute("aria-pressed", "false");
-      button.addEventListener("click", () => {
-        choice.value = preset.id;
-        apply();
-      });
+      if (preset.id === "claude-subscription") {
+        button.addEventListener("click", () => {
+          dialog.close();
+          personalClaude?.();
+        });
+      } else {
+        button.setAttribute("aria-pressed", "false");
+        button.addEventListener("click", () => {
+          choice.value = preset.id;
+          apply();
+        });
+      }
       choices.append(button);
     }
     choice.value = options.existing ? `existing:${options.existing.id}` : operator ? options.initialPreset ?? "codex" : choice.options[0]?.value ?? "";
@@ -2144,15 +2161,6 @@
     existingChoices.append(element("summary", "", t("Usa una connessione gi\xE0 configurata")), field(t("Connessione"), choice));
     if (!data.providers.length && operator) existingChoices.hidden = true;
     form.append(element("p", "wizard-step", t("Scegli la connessione")), choices, existingChoices, selected);
-    if (data.includedUsageOnly && options.openClaudeSubscription) {
-      const subscription = element("button", "button subtle", english ? "Use Claude subscription" : "Usa abbonamento Claude");
-      subscription.type = "button";
-      subscription.addEventListener("click", () => {
-        dialog.close();
-        options.openClaudeSubscription?.();
-      });
-      form.prepend(subscription);
-    }
     const detection = element("div", "connection-detection");
     const detect = element("button", "button subtle full", t("Rileva servizi locali e configurati"));
     detect.type = "button";
@@ -2241,7 +2249,7 @@
       secret.value = "";
       resultPanel.hidden = true;
       error.hidden = true;
-      for (const tile of choices.querySelectorAll("[data-preset]")) {
+      for (const tile of choices.querySelectorAll("[aria-pressed][data-preset]")) {
         const active = tile.dataset.preset === choice.value;
         tile.classList.toggle("selected", active);
         tile.setAttribute("aria-pressed", String(active));
@@ -2579,11 +2587,24 @@
 
   // src/shared/web-research.ts
   var webRequest = /^(?:(?:ciao|hello|hi)[,!.]\s*)?(?:(?:per favore|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|(?:fai|fare|fammi|esegui)\s+(?:una\s+)?(?:ricerca|ricerche)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|search\s+(?:(?:on|the)\s+)*(?:web|internet|online)|(?:look up|find)\s+(?:on the web|online))\b[\s:–—-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\s+)?/iu;
+  var documentation = "(?:docs?|documentazione|documentation|manuale|manual|reference)";
+  var documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official))?\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, "iu");
+  var documentationSuffix = new RegExp(`\\s+(?:(?:ufficiale|official)\\s+)?${documentation}$`, "iu");
+  var onlineSuffix = /\s+(?:online|sul web|su internet|in rete|on the web|on the internet)$/iu;
+  var lookupPrefix = /^(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)|trov(?:a|ami|are)|search(?: for)?|find|look up)\s+/iu;
+  function documentationTopic(query) {
+    const text = query.trim().replace(/[?!.]+$/u, "").replace(onlineSuffix, "");
+    const topic = text.replace(documentationPrefix, "").replace(documentationSuffix, "");
+    return topic && topic !== text ? topic.trim() : void 0;
+  }
   function webSearchQuery(text, selected) {
     if (selected === false) return;
     const request = text.normalize("NFKC").trim().replace(/\s+/gu, " ");
-    if (!selected && !webRequest.test(request)) return;
-    const query = request.replace(webRequest, "").replace(/[?!.]+$/u, "").trim();
+    const explicit = request.replace(webRequest, "");
+    const lookup = request.replace(lookupPrefix, "").replace(/[?!.]+$/u, "");
+    const docsOnline = lookup !== request.replace(/[?!.]+$/u, "") && onlineSuffix.test(lookup) && !!documentationTopic(lookup);
+    if (!selected && explicit === request && !docsOnline) return;
+    const query = (explicit !== request ? explicit : docsOnline ? lookup.replace(onlineSuffix, "") : request).replace(/[?!.]+$/u, "").trim();
     return [...query].slice(0, 240).join("").trim() || void 0;
   }
 
@@ -7723,7 +7744,7 @@
     const observed = ui.el("time", "", ui.time(research.observedAt));
     observed.dateTime = research.observedAt;
     const metadata = ui.el("div", "web-source-heading");
-    metadata.append(ui.el("span", "", research.provider), observed);
+    metadata.append(ui.el("span", "", research.provider === "Documentation" ? ui.t("Documentazione ufficiale") : research.provider), observed);
     if (research.query) metadata.append(ui.el("span", "web-source-query", research.query));
     panel.append(metadata, list);
     return panel;
@@ -13812,7 +13833,9 @@
         const section = this.el("details", "catalog-group");
         section.dataset.modelSection = claudeSubscriptionSection.id;
         section.open = expandMatches || openGroups.has(claudeSubscriptionSection.id);
-        section.append(this.modelSectionHeading(claudeSubscriptionSection, true));
+        const heading2 = this.modelSectionHeading(claudeSubscriptionSection, true);
+        heading2.append(this.inferenceBadge("cloud"));
+        section.append(heading2);
         for (const model of subscriptionModels) section.append(this.subscriptionModelRow(
           model.label,
           this.english ? "Personal subscription \xB7 opens Claude Code" : "Abbonamento personale \xB7 apre Claude Code",
@@ -13824,7 +13847,9 @@
         const empty = this.el("details", "catalog-group catalog-empty-source");
         empty.dataset.modelSection = "claude";
         empty.open = openGroups.has("claude");
-        empty.append(this.modelSectionHeading({ id: "claude", title: "Claude", order: 0 }, true));
+        const heading2 = this.modelSectionHeading({ id: "claude", title: "Claude", order: 0 }, true);
+        heading2.append(this.inferenceBadge("cloud"));
+        empty.append(heading2);
         const line = this.el("div", "catalog-coverage", this.english ? "No Claude models in your team catalogue." : "Nessun modello Claude nel tuo catalogo del team.");
         const preset = data.cliAndLocalOnly ? "claude-cli" : "anthropic";
         const connection = data.providers.find((provider) => provider.kind === preset && provider.enabled);
@@ -15166,15 +15191,12 @@
             const models = present.filter(({ model }) => model.enabled && !model.archived);
             summary.textContent = this.english ? `${models.length} models for the personal terminal` : `${models.length} modelli per il terminale personale`;
             const detail = this.english ? "Personal subscription \xB7 open in terminal" : "Abbonamento personale \xB7 apri nel terminale";
-            list.replaceChildren(...models.map(({ model, label }) => this.subscriptionModelRow(
-              label,
-              detail,
-              () => {
-                dialog.close();
-                this.codexSubscriptionDialog(model);
-              }
-            )));
-            if (!models.length) list.append(this.el("p", "empty", this.t("Nessun modello corrisponde alla ricerca.")));
+            list.replaceChildren();
+            if (models.length) list.append(this.personalModelSection("codex", models.map(({ model, label }) => this.subscriptionModelRow(label, detail, () => {
+              dialog.close();
+              this.codexSubscriptionDialog(model);
+            }))));
+            else list.append(this.el("p", "empty", this.t("Nessun modello corrisponde alla ricerca.")));
             return;
           }
           summary.textContent = account?.catalogObservedAt ? this.english ? `${present.length} models in the catalogue \xB7 ${usable} selectable` : `${present.length} modelli nel catalogo \xB7 ${usable} selezionabili` : this.english ? `${registered.length} registered models \xB7 ${usable} selectable \xB7 catalogue unverified` : `${registered.length} modelli registrati \xB7 ${usable} selezionabili \xB7 catalogo non verificato`;
@@ -15367,33 +15389,26 @@
           const claude = claudeSubscriptionModels.filter((model) => words.every((word) => ("claude code " + model.label).toLowerCase().includes(word)));
           const codex = [...new Map(source.filter((model) => this.provider(model.providerId)?.kind === "codex" && model.enabled && !model.archived && model.discoveryStatus === "present" && this.account(model.accountId)?.ownerId === this.data.user.id && this.account(model.accountId)?.status === "ready" && !this.account(model.accountId)?.accessIssue && words.every((word) => ("codex " + model.label + " " + model.model).toLowerCase().includes(word))).map((model) => [model.model, model])).values()];
           subscriptionCount = claude.length + codex.length;
+          const detail = this.english ? "Personal subscription \xB7 open in terminal" : "Abbonamento personale \xB7 apri nel terminale";
           if (claude.length) {
-            const section = this.el("section", "model-choice-group");
-            section.dataset.modelSection = "claude:subscription";
-            section.append(this.modelSectionHeading({ id: "claude:subscription", title: "Claude Code", order: 0 }));
-            for (const model of claude) section.append(this.subscriptionModelRow(
+            list.append(this.personalModelSection("claude", claude.map((model) => this.subscriptionModelRow(
               model.label,
-              this.english ? "Personal subscription \xB7 open in terminal" : "Abbonamento personale \xB7 apri nel terminale",
+              detail,
               () => {
                 dialog.close();
                 this.claudeSubscriptionDialog(model.id);
               }
-            ));
-            list.append(section);
+            ))));
           }
           if (codex.length) {
-            const section = this.el("section", "model-choice-group");
-            section.dataset.modelSection = "codex:subscription";
-            section.append(this.modelSectionHeading({ id: "codex:subscription", title: "Codex", order: 0 }));
-            for (const model of codex) section.append(this.subscriptionModelRow(
+            list.append(this.personalModelSection("codex", codex.map((model) => this.subscriptionModelRow(
               model.label,
-              this.english ? "Personal subscription \xB7 open in terminal" : "Abbonamento personale \xB7 apri nel terminale",
+              detail,
               () => {
                 dialog.close();
                 this.codexSubscriptionDialog(model);
               }
-            ));
-            list.append(section);
+            ))));
           }
           if (subscriptionCount) summary.textContent = this.english ? `${choices.length} chat models \xB7 ${subscriptionCount} personal models` : `${choices.length} modelli per la chat \xB7 ${subscriptionCount} modelli personali`;
         }
@@ -15446,6 +15461,15 @@
       if (footerActions.childNodes.length) footer.append(footerActions);
       render();
       search.focus();
+    }
+    personalModelSection(provider, rows) {
+      const section = this.el("section", "model-choice-group");
+      const id = `${provider}:subscription`;
+      section.dataset.modelSection = id;
+      const heading = this.modelSectionHeading({ id, title: provider === "claude" ? "Claude Code" : "Codex", order: 0 });
+      heading.append(this.inferenceBadge("cloud"));
+      section.append(heading, ...rows);
+      return section;
     }
     claudeSubscriptionDialog(model) {
       const modelName = claudeSubscriptionModels.find((item) => item.id === model)?.label;
