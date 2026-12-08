@@ -344,9 +344,13 @@
     "Dettaglio del percorso": "Journey details",
     "Seleziona una missione o un\u2019attivit\xE0": "Select a mission or task",
     "Apri conversazione": "Open conversation",
+    Missione: "Mission",
+    "Altre azioni": "More actions",
+    "Accesso alla missione": "Mission access",
     "Copia collegamento": "Copy link",
     "Crea ramo dalla richiesta": "Branch from request",
     "Leggi la richiesta e gli allegati": "Read request and attachments",
+    "Leggi la richiesta": "Read request",
     "Richiesta alla base del percorso": "Request that started this journey",
     "Precedente \xB7 {0}": "Previous \xB7 {0}",
     "Dipendenze e rami": "Dependencies and branches",
@@ -516,6 +520,7 @@
     "Scarica documento": "Download document",
     "Scarica JSON per Copilot Chat": "Download JSON for Copilot Chat",
     "Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave personale.": "Add the yed1z group to your VS Code models and set your personal key.",
+    "In Copilot Chat, aggiungi #yed1z_web_search per cercare con YED1Z.": "Add #yed1z_web_search in Copilot Chat to search through YED1Z.",
     "Dimentica questo allegato?": "Forget this attachment?",
     "Il file \u201C{0}\u201D verr\xE0 eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.": "\u201C{0}\u201D and its index will be deleted. The file cannot be removed while in use.",
     "Elimina documento": "Delete document",
@@ -1262,6 +1267,10 @@
     "Cluster \xB7 {0} online": "Cluster \xB7 {0} online",
     "Decisioni in attesa": "Pending decisions",
     "Cerca sul web": "Search the web",
+    "Cerca sul web con YED1Z": "Search the web through YED1Z",
+    "YED1Z cerca con {0} o nella documentazione ufficiale": "YED1Z searches {0} or official documentation",
+    "Ricerca web YED1Z \xB7 {0} o documentazione ufficiale. Il gateway usa la query di questo turno.": "YED1Z web search \xB7 {0} or official documentation. The gateway uses this turn\u2019s query.",
+    "Ricerca web YED1Z \xB7 il gateway usa la query di questo turno.": "YED1Z web search \xB7 the gateway uses this turn\u2019s query.",
     "Cerca sul web \xB7 invia il testo della richiesta al motore di ricerca": "Search the web \xB7 send request text to the search engine",
     "Ricerca web attiva \xB7 il testo della richiesta viene inviato al motore di ricerca.": "Web search enabled \xB7 the search engine receives the request text.",
     "Fonti web": "Web sources",
@@ -2586,6 +2595,7 @@
   }
 
   // src/shared/web-research.ts
+  var webSearchQueryLimit = 240;
   var webRequest = /^(?:(?:ciao|hello|hi)[,!.]\s*)?(?:(?:per favore|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|(?:fai|fare|fammi|esegui)\s+(?:una\s+)?(?:ricerca|ricerche)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|search\s+(?:(?:on|the)\s+)*(?:web|internet|online)|(?:look up|find)\s+(?:on the web|online))\b[\s:–—-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\s+)?/iu;
   var documentation = "(?:docs?|documentazione|documentation|manuale|manual|reference)";
   var documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official))?\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, "iu");
@@ -2605,7 +2615,7 @@
     const docsOnline = lookup !== request.replace(/[?!.]+$/u, "") && onlineSuffix.test(lookup) && !!documentationTopic(lookup);
     if (!selected && explicit === request && !docsOnline) return;
     const query = (explicit !== request ? explicit : docsOnline ? lookup.replace(onlineSuffix, "") : request).replace(/[?!.]+$/u, "").trim();
-    return [...query].slice(0, 240).join("").trim() || void 0;
+    return [...query].slice(0, webSearchQueryLimit).join("").trim() || void 0;
   }
 
   // src/shared/intent.ts
@@ -4210,15 +4220,17 @@
       return node;
     }
     const panel = el("section", void 0, "workspace-git");
-    const execution = el("div", void 0, "git-section workspace-execution"), info = el("div", void 0, "git-section git-repository"), accounts = el("div", void 0, "git-section"), feedback = el("p", "", "git-note");
+    const execution = el("section", void 0, "git-section workspace-execution"), info = el("section", void 0, "git-section git-repository"), accounts = el("section", void 0, "git-section git-accounts"), feedback = el("p", "", "git-note");
+    const overview = el("div", void 0, "git-overview");
+    overview.append(execution, info);
     feedback.setAttribute("role", "status");
     feedback.setAttribute("aria-live", "polite");
-    panel.append(info, feedback, accounts, execution);
+    panel.append(overview, feedback, accounts);
     const project = options.project;
     const path = project ? "/api/projects/" + encodeURIComponent(project.id) + "/git" : "";
     let state, observation;
     function button(label, click) {
-      const node = el("button", label, "subtle-button");
+      const node = el("button", label, "button subtle");
       node.type = "button";
       node.addEventListener("click", async () => {
         if (node.disabled) return;
@@ -4412,13 +4424,14 @@
       }
       info.replaceChildren(heading, list);
       if (c2.repository) info.append(message(c2.repository));
+      const accountsOpen = accounts.querySelector("details")?.open ?? false;
       accounts.hidden = !s.canSync;
       accounts.replaceChildren();
       const selected = s.profiles.find((p) => p.id === s.selectedProfileId);
       if (s.canSync) {
         const settings = el("details");
         settings.append(el("summary", t("Account per la sincronizzazione", "Accounts for Git sync")));
-        settings.open = false;
+        settings.open = accountsOpen;
         const wrap = el("label"), sel = el("select");
         const empty = el("option", t("Scegli un profilo", "Choose a profile"));
         empty.value = "";
@@ -4459,8 +4472,8 @@
         await load();
         feedback.textContent = (response.status === "up-to-date" ? t("Gi\xE0 aggiornato", "Already up to date") : t("Operazione completata", "Operation completed")) + (response.head ? " \xB7 " + response.head.slice(0, 12) : "");
       };
-      if (c2.state !== "repository" && options.onOpenServers) {
-        info.append(message(t("Scegli un repository esistente dall\u2019elenco Git. Puoi cambiare server e associarlo al progetto.", "Choose an existing repository from the Git list. You can switch servers and link a repository to the project.")));
+      if (c2.state !== "repository" && options.onBrowseRepositories) {
+        tools.append(button(t("Sfoglia repository", "Browse repositories"), options.onBrowseRepositories));
       }
       if (selected && c2.state === "empty") {
         const url = field(t("URL HTTPS del repository", "Repository HTTPS URL"), "url"), branch = field(t("Ramo esistente", "Existing branch"), "text", "main");
@@ -5193,7 +5206,7 @@
     active = true;
     showingRun = "";
     updatingNote = false;
-    constructor(doc, api, project, workspace, english, actions) {
+    constructor(doc, api, project, english, actions) {
       this.ui = peopleControls(doc, english);
       this.api = api;
       this.actions = actions;
@@ -5201,14 +5214,16 @@
       const { el, say, button } = this.ui;
       this.root = el("section", "project-journey");
       const head = el("header", "project-journey-header"), copy = el("div", "grow");
-      copy.append(el("span", "eyebrow", say("JOURNEY DEL PROGETTO", "PROJECT JOURNEY")), el("h2", "", project.name), el("p", "fine-print", workspace));
+      copy.append(el("h2", "", say("Percorso del progetto", "Project journey")), el("p", "fine-print", project.name));
       head.append(copy, button(actions.canManage ? say("Aggiungi developer", "Add developer") : say("Team del progetto", "Project team"), actions.people));
       const layout = el("div", "project-journey-layout");
       this.index = el("section", "project-journey-index");
-      this.index.setAttribute("aria-label", say("Thread del progetto", "Project threads"));
+      this.index.setAttribute("aria-labelledby", "project-journey-conversations");
+      const conversations = el("h3", "", say("Conversazioni", "Conversations"));
+      conversations.id = "project-journey-conversations";
       this.input = el("input", "input");
       this.input.type = "search";
-      this.input.placeholder = say("Cerca un thread o un developer", "Find a thread or developer");
+      this.input.placeholder = say("Cerca per titolo o autore", "Search by title or author");
       this.input.setAttribute("aria-label", this.input.placeholder);
       this.input.addEventListener("input", () => this.drawIndex());
       this.threads = el("div", "project-thread-list");
@@ -5216,7 +5231,7 @@
       this.status.setAttribute("role", "status");
       this.more = button(say("Carica altri thread", "Load more threads"), () => this.loadIndex(true));
       this.more.hidden = true;
-      this.index.append(this.input, this.threads, this.status, this.more);
+      this.index.append(conversations, this.input, this.threads, this.status, this.more);
       this.detail = el("section", "project-journey-detail");
       layout.append(this.index, this.detail);
       this.root.append(head, layout);
@@ -5272,12 +5287,10 @@
       for (const row of visible) {
         const choose = button("", () => this.actions.thread(row.id), "project-thread-choice");
         choose.dataset.projectThread = row.id;
-        const name = row.personal || row.sharedTitle ? row.title : say("Conversazione del progetto", "Project conversation");
-        choose.title = name;
+        const name = row.personal ? row.title : row.sharedTitle || say("Conversazione del progetto", "Project conversation");
         if (this.selected?.id === row.id) choose.setAttribute("aria-current", "true");
         const facts = [row.ownerName, this.actions.date(row.updatedAt)];
         if (row.runCount) facts.push(String(row.runCount) + " " + say("attivit\xE0", "runs"));
-        if (row.lastRun) facts.push(this.actions.labels[row.lastRun.status] ?? row.lastRun.status);
         choose.append(el("strong", "", name), el("small", "", facts.join(" \xB7 ")));
         this.threads.append(choose);
       }
@@ -5285,7 +5298,8 @@
     }
     select(id) {
       if (this.selected?.id === id) return;
-      this.selected = id ? { id } : void 0;
+      const focusDetail = !!this.doc.activeElement?.closest("[data-project-thread]") && this.index.contains(this.doc.activeElement);
+      this.selected = id ? { id, focusDetail } : void 0;
       this.noteDraft = "";
       this.draftId = "";
       this.showingRun = "";
@@ -5321,10 +5335,10 @@
         const editor = this.detail.querySelector("textarea"), focused = !!editor && this.doc.activeElement === editor;
         const start = editor?.selectionStart, end = editor?.selectionEnd;
         this.drawDetail(selected);
-        if (firstVisit && this.index.contains(this.doc.activeElement)) {
+        if (firstVisit && selected.focusDetail) {
           const heading = this.detail.querySelector("h3");
           heading?.focus({ preventScroll: true });
-          if (this.doc.defaultView.innerWidth <= 820) heading?.scrollIntoView?.({ block: "start" });
+          if ((this.root.clientWidth || this.doc.defaultView.innerWidth) < 720) heading?.scrollIntoView?.({ block: "start" });
         }
         if (focused) {
           const next = this.detail.querySelector("textarea");
@@ -5343,15 +5357,10 @@
       const data = selected.detail, notes = selected.notes;
       if (!data || !notes) return;
       const thread = data.thread, mine = thread.ownerId === this.actions.ownerId;
-      const threadTitle = thread.sharedTitle || (mine ? thread.title : say("Conversazione del progetto", "Project conversation"));
+      const threadTitle = mine ? thread.title : thread.sharedTitle || say("Conversazione del progetto", "Project conversation");
       const head = el("header", "project-thread-head"), title = el("h3", "", threadTitle);
       title.tabIndex = -1;
       head.append(title, el("span", "fine-print", thread.ownerName + " \xB7 " + this.actions.date(thread.createdAt)));
-      const controls = el("div", "row project-thread-actions");
-      head.append(controls);
-      controls.append(button(say("Collegamento al thread", "Thread link"), () => this.actions.copyLink(thread.id)));
-      if (mine) controls.append(button(say("Apri la mia chat", "Open my chat"), () => this.actions.myChat(thread.id)));
-      if (mine && !this.actions.viewer) controls.append(button(say("Modifica passaggio condiviso", "Edit shared handoff"), () => this.actions.publish(thread)));
       const error = el("p", "form-error");
       error.setAttribute("role", "alert");
       error.hidden = true;
@@ -5370,21 +5379,22 @@
           b.disabled = false;
         }
       };
-      if (thread.sourceThreadId) controls.append(button(say("Apri discussione di origine", "Open source discussion"), () => this.actions.thread(thread.sourceThreadId)));
+      const controls = el("div", "project-thread-actions");
+      head.append(controls);
+      if (mine) controls.append(button(say("Apri la mia chat", "Open my chat"), () => this.actions.myChat(thread.id), "button small primary"));
       if (!this.actions.viewer) {
         const continuation = mine ? say("Usa discussione con l\u2019orchestratore", "Use discussion with orchestrator") : say("Continua nella mia chat", "Continue in my chat");
         const c2 = button(continuation, () => action(c2, async () => {
           const { conversation } = await this.api.request("POST", this.threadUrl + "/continue", {});
           if (this.active && this.selected === selected) await this.actions.continued(conversation);
-        }));
+        }), mine ? "button small subtle" : "button small primary");
         controls.append(c2);
       }
-      const audience = el("p", "fine-print", say("Il team vede i passaggi e le note pubblicati. Ogni developer usa il proprio account per continuare il lavoro.", "Team members see published handoffs and notes. Each developer continues work using their own account."));
+      controls.append(button(say("Collegamento al thread", "Thread link"), () => this.actions.copyLink(thread.id)));
+      if (mine && !this.actions.viewer) controls.append(button(say("Modifica passaggio condiviso", "Edit shared handoff"), () => this.actions.publish(thread)));
+      if (thread.sourceThreadId) controls.append(button(say("Apri discussione di origine", "Open source discussion"), () => this.actions.thread(thread.sourceThreadId)));
       const handoff = el("section", "project-handoff");
-      if (thread.handoff) {
-        handoff.append(el("h4", "", say("Passaggio condiviso", "Shared handoff")), el("p", "shared-text", thread.handoff));
-      }
-      if (!this.actions.viewer) handoff.append(el("small", "fine-print", say("La continuazione usa il passaggio e fino a 20 note disponibili al momento dell\u2019invio.", "Continuing uses the handoff and up to 20 notes available when you send.")));
+      if (thread.handoff) handoff.append(el("h4", "", say("Passaggio condiviso", "Shared handoff")), el("p", "shared-text", thread.handoff));
       const discussion = el("section", "project-discussion");
       discussion.append(el("h4", "", say("Discussione di progetto", "Project discussion")));
       if (notes.nextCursor) discussion.append(button(say("Carica note precedenti", "Load earlier notes"), () => this.loadDetail("notes")));
@@ -5415,7 +5425,7 @@
       if (!notes.items.length) discussion.append(el("p", "fine-print", say("Ancora nessuna nota condivisa.", "No shared notes yet.")));
       discussion.append(list);
       if (!this.actions.viewer) {
-        const form = el("form", "project-note-editor"), label = el("label", "", say("Nota per il team", "Note for the team")), input = el("textarea", "input");
+        const form = el("form", "project-note-editor"), label = el("label", "", say("Nota visibile al team", "Note visible to the team")), input = el("textarea", "input");
         input.maxLength = 8e3;
         input.readOnly = this.updatingNote;
         input.required = true;
@@ -5454,19 +5464,24 @@
         form.append(label, submit);
         discussion.append(form);
       }
-      const activity = el("section", "project-run-list");
-      activity.append(el("h4", "", say("Attivit\xE0 del thread", "Thread activity")));
+      const activity = el("section", "project-run-list"), rows = el("div", "project-run-rows");
+      activity.append(el("h4", "", say("Attivit\xE0 della conversazione", "Conversation activity")), rows);
+      const activityScroll = this.detail.querySelector(".project-run-rows")?.scrollTop ?? 0;
       for (const run of data.items) {
         const row = el("article", "project-run-summary");
-        const b = button(this.actions.labels[run.status] ?? run.status, () => {
+        const b = button("", () => {
           if (mine) return this.actions.myRun(run.id);
           this.showingRun = this.showingRun === run.id ? "" : run.id;
           this.drawDetail(selected);
-        }, "button small subtle");
+          [...this.detail.querySelectorAll("[data-project-run]")].find((button2) => button2.dataset.projectRun === run.id)?.focus({ preventScroll: true });
+        }, "project-run-choice");
         b.dataset.projectRun = run.id;
-        b.setAttribute("aria-label", say("Dettaglio attivit\xE0", "Activity details") + " \xB7 " + this.actions.date(run.createdAt));
         if (!mine) b.setAttribute("aria-expanded", String(this.showingRun === run.id));
-        row.append(el("time", "fine-print", this.actions.date(run.createdAt)), el("span", "", run.mode === "mission" ? say("Missione", "Mission") : "Chat"), b);
+        const label = run.mode === "mission" ? say("Missione", "Mission") : "Chat";
+        const timestamp = el("time", "fine-print", this.actions.date(run.createdAt));
+        timestamp.dateTime = run.createdAt;
+        b.append(el("strong", "", label), el("span", "pill", this.actions.labels[run.status] ?? run.status), timestamp);
+        row.append(b);
         if (!mine && this.showingRun === run.id) {
           const facts = el("div", "project-run-facts");
           facts.append(
@@ -5476,11 +5491,16 @@
           for (const task of run.tasks) facts.append(el("p", "", (this.actions.labels[task.role] ?? task.role) + " \xB7 " + (this.actions.labels[task.status] ?? task.status)));
           row.append(facts);
         }
-        activity.append(row);
+        rows.append(row);
       }
       if (!data.items.length) activity.append(el("p", "fine-print", say("Nessuna attivit\xE0 registrata.", "No recorded activity.")));
       if (data.nextCursor) activity.append(button(say("Carica altre attivit\xE0", "Load more activity"), () => this.loadDetail("runs")));
-      this.detail.replaceChildren(head, audience, error, handoff, discussion, activity);
+      const content2 = el("div", "project-thread-content"), messages2 = el("div", "project-thread-discussion");
+      if (thread.handoff) messages2.append(handoff);
+      messages2.append(discussion);
+      content2.append(messages2, activity);
+      this.detail.replaceChildren(head, error, content2);
+      rows.scrollTop = activityScroll;
     }
   };
 
@@ -5492,12 +5512,41 @@
     const workflows = `<button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
       <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Progetti e conversazioni">
-      <div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div><nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav><div class="sidebar-content"><div class="project-label"><span class="eyebrow">IL TUO PROGETTO</span>${newProject}</div>${projectPicker}<small id="project-workspace" class="project-workspace"></small><button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button><section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section><div id="wb-legacy-nav"><nav class="nav" aria-label="Sezioni"><span class="nav-group" data-nav-area="chat">PROGETTO</span><button class="nav-item active" data-nav-area="chat" data-view="control" aria-current="page">Chat e squadra</button><button class="nav-item" data-nav-area="chat" data-view="agents">Agenti</button><button class="nav-item" data-nav-area="chat" data-view="journey">Percorso del progetto</button><button class="nav-item" data-nav-area="chat" data-view="knowledge">Conoscenza</button><button class="nav-item" data-nav-area="chat" data-view="releases">Consegne e rilasci</button><span class="nav-group" data-nav-area="settings">CONFIGURAZIONE</span><button class="nav-item" data-nav-area="settings" data-view="models">Catalogo modelli</button><button class="nav-item" data-nav-area="settings" data-view="connections">Account e connessioni</button><button class="nav-item" data-nav-area="settings" data-view="settings">Impostazioni</button><button type="button" class="nav-item" id="wb-project-setup" data-nav-area="settings">Impostazioni del progetto</button><button type="button" class="nav-item" id="wb-workspace-setup" data-nav-area="settings">Server e cartella</button><button class="nav-item" data-nav-area="settings" data-view="workspace">Workspace e Git</button><button class="nav-item" data-nav-area="settings" data-view="servers">Server SSH</button><button class="nav-item" data-nav-area="settings" data-view="infrastructure">Dashboard cluster</button><button class="nav-item guide-link" data-nav-area="settings" data-view="manual">Manuale interattivo</button></nav></div>
-      <div id="wb-conversations" class="wb-conversations"><div class="sidebar-line"></div><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
+      <div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
+      <nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav>
+      <div class="sidebar-content">
+        <div class="sidebar-project-context">
+          <div class="project-label"><span class="eyebrow">Progetto attivo</span>${newProject}</div>
+          ${projectPicker}<small id="project-workspace" class="project-workspace"></small>
+          <button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button>
+        </div>
+        <section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section>
+        <div id="wb-legacy-nav">
+          <nav class="nav sidebar-project-nav" aria-label="Sezioni" data-nav-area="chat">
+            <button type="button" class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button>
+            <button type="button" class="nav-item" data-view="agents">Agenti</button>
+            <button type="button" class="nav-item" data-view="journey">Percorso del progetto</button>
+            <button type="button" class="nav-item" data-view="knowledge">Conoscenza</button>
+            <button type="button" class="nav-item" data-view="releases">Consegne e rilasci</button>
+          </nav>
+          <nav class="nav sidebar-project-nav" aria-label="Configurazione" data-nav-area="settings">
+            <span class="nav-group">CONFIGURAZIONE</span>
+            <button type="button" class="nav-item" data-view="models">Catalogo modelli</button>
+            <button type="button" class="nav-item" data-view="connections">Account e connessioni</button>
+            <button type="button" class="nav-item" data-view="settings">Impostazioni</button>
+            <button type="button" class="nav-item" id="wb-project-setup">Impostazioni del progetto</button>
+            <button type="button" class="nav-item" id="wb-workspace-setup">Server e cartella</button>
+            <button type="button" class="nav-item" data-view="workspace">Workspace e Git</button>
+            <button type="button" class="nav-item" data-view="servers">Server SSH</button>
+            <button type="button" class="nav-item" data-view="infrastructure">Dashboard cluster</button>
+            <button type="button" class="nav-item guide-link" data-view="manual">Manuale interattivo</button>
+          </nav>
+        </div>
+      <div id="wb-conversations" class="wb-conversations"><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
       <section id="mission-navigation" class="mission-navigation" aria-label="Missioni recenti" hidden></section></div></div><div class="sidebar-footer"><div class="avatar" id="user-avatar" aria-hidden="true"></div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div><div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div></aside>
       <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-      <main class="workspace"><header class="topbar"><div class="row"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><button type="button" class="icon-button" id="view-back" hidden></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title" tabindex="-1">Chat e squadra</h1></div></div><div class="topbar-actions">${appearance}<div class="topbar-workflows">${workflows}<button type="button" class="icon-button" id="chat-options" aria-label="Opzioni conversazione" title="Opzioni conversazione" aria-haspopup="dialog" hidden></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
+      <main class="workspace"><header class="topbar"><div class="row topbar-context"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><button type="button" class="icon-button" id="view-back" hidden></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div class="topbar-heading"><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title" tabindex="-1">Chat e squadra</h1></div></div><div class="topbar-actions">${appearance}<div class="topbar-workflows">${workflows}<button type="button" class="icon-button" id="chat-options" aria-label="Opzioni conversazione" title="Opzioni conversazione" aria-haspopup="dialog" hidden></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
       <div id="preview-location" class="preview-location" hidden></div><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
       <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
@@ -7142,7 +7191,8 @@
         currentView = view;
         const openServers = previousView !== view && view === "servers";
         if (openServers) layout.activity = "remote";
-        const area = ["settings", "models", "connections", "manual", "infrastructure"].includes(view) ? "settings" : view === "workspace" ? "git" : view === "control" && layout.activity === "settings" ? "conversations" : void 0;
+        const projectSection = ["agents", "journey", "knowledge", "releases"].includes(view);
+        const area = ["settings", "models", "connections", "manual", "infrastructure"].includes(view) ? "settings" : view === "workspace" ? "git" : projectSection || view === "control" && layout.activity === "settings" ? "conversations" : void 0;
         const areaChanged = previousView !== view && area !== void 0 && layout.activity !== area;
         if (areaChanged) layout.activity = area;
         if (previousView !== currentView || currentConversationId !== conversationId) {
@@ -7189,7 +7239,8 @@
       },
       openFolderPicker,
       openEditorFolderPicker,
-      bindEditor
+      bindEditor,
+      openRepositories: () => activate("git")
     };
   }
 
@@ -7740,11 +7791,13 @@
     if (!list.childElementCount) return;
     const panel = ui.el("details", "turn-trace message-web-sources");
     panel.dataset.traceKey = "web-sources";
-    panel.append(ui.el("summary", "", ui.t`Risultati della ricerca web · ${list.childElementCount}`));
+    const summary = ui.el("summary", "", ui.t`Risultati della ricerca web · ${list.childElementCount}`);
+    summary.append(ui.el("span", "web-source-provider", research.provider === "Documentation" ? ui.t("Documentazione ufficiale") : research.provider));
+    panel.append(summary);
     const observed = ui.el("time", "", ui.time(research.observedAt));
     observed.dateTime = research.observedAt;
     const metadata = ui.el("div", "web-source-heading");
-    metadata.append(ui.el("span", "", research.provider === "Documentation" ? ui.t("Documentazione ufficiale") : research.provider), observed);
+    metadata.append(observed);
     if (research.query) metadata.append(ui.el("span", "web-source-query", research.query));
     panel.append(metadata, list);
     return panel;
@@ -8202,7 +8255,7 @@
     const card = ui.el("div", "run-card");
     const header = ui.el("div", "row spread");
     header.append(ui.el("span", "eyebrow", run.mode === "mission" ? ui.t("MISSIONE") : ui.t("CONVERSAZIONE")), ui.pill(run.status));
-    card.append(header, ui.el("h3", "", run.goal));
+    card.append(header, ui.el("h3", "", options.runTitle ?? run.goal));
     const complete = run.tasks.filter((item) => item.status === "succeeded").length;
     if (run.tasks.length) {
       const meter = ui.progress(complete / run.tasks.length * 100);
@@ -8616,7 +8669,7 @@
   function teamProfilePanel(options) {
     const { ui, api, project } = options, en = ui.document.documentElement.lang === "en";
     const t = (it, english) => en ? english : it;
-    const root = ui.el("section", "team-profile-panel");
+    const root = ui.el("section", "team-profile-panel project-section");
     const status = ui.el("p", "fine-print", t("Caricamento squadra\u2026", "Loading team\u2026"));
     status.setAttribute("role", "status");
     root.append(status);
@@ -8638,25 +8691,45 @@
     function render() {
       if (!profile) return;
       root.replaceChildren();
-      const header = ui.el("header", "team-profile-header");
-      const heading = ui.el("div", "section-heading");
+      const header = ui.el("header", "project-section-heading");
+      const copy = ui.el("div", "project-heading-copy");
+      const heading = ui.el("div", "team-profile-title");
       const source = profile.source === "legacy" ? t("Ruoli predefiniti", "Default roles") : t("Profilo personalizzato", "Custom profile") + " \xB7 v" + profile.version;
-      heading.append(ui.el("h3", "", t("Squadra del progetto", "Project team")), ui.el("span", "team-profile-source", source));
-      header.append(heading, ui.el("p", "fine-print", t("Il piano assegna i task ai ruoli qui sotto. Tutti usano il budget della missione.", "The plan assigns tasks to the roles below. All roles share the mission budget.")));
-      if (options.canManage) header.append(ui.button(t("Modifica ruoli e limiti", "Edit roles and limits"), edit, { className: "button small", icon: "settings" }));
+      heading.append(ui.el("h2", "", t("Squadra del progetto", "Project team")), ui.el("span", "team-profile-source", source));
+      copy.append(heading, ui.el("p", "", t("Il piano assegna le attivit\xE0 a questi ruoli entro il budget della missione.", "The plan assigns work to these roles within the mission budget.")));
+      header.append(copy);
+      if (options.canManage) {
+        const actions = ui.el("div", "project-heading-actions");
+        if (options.editModels) actions.append(ui.button(t("Modelli per task", "Models for tasks"), options.editModels, { className: "button subtle", icon: "chip" }));
+        actions.append(ui.button(t("Modifica ruoli e limiti", "Edit roles and limits"), edit, { className: "button subtle", icon: "settings" }));
+        header.append(actions);
+      }
       root.append(header);
       const grid = ui.el("div", "agent-roster");
       for (const role of profile.roles) {
         const card = ui.el("article", "agent-role");
         card.dataset.roleDefinition = role.id;
-        card.append(ui.el("h3", "", role.name), ui.el("span", "pill", role.authority === "write" ? t("Lettura e modifiche", "Read and write") : role.authority === "review" ? t("Revisione", "Review") : t("Sola lettura", "Read only")));
+        const heading2 = ui.el("div", "project-record-heading");
+        heading2.append(ui.el("h3", "", role.name), ui.el("span", "pill", role.authority === "write" ? t("Lettura e modifiche", "Read and write") : role.authority === "review" ? t("Revisione", "Review") : t("Sola lettura", "Read only")));
+        card.append(heading2);
         if (role.instructions) card.append(ui.el("p", "", role.instructions));
         const models = role.modelRouteIds.map((id) => options.models.find((model) => model.id === id)?.label ?? t("Modello non accessibile", "Unavailable model"));
-        card.append(ui.el("p", "fine-print", models.join(" \xB7 ") || t("Modello del progetto", "Project model")));
+        card.append(ui.el("p", "team-role-models", models.join(" \xB7 ") || t("Modello del progetto", "Project model")));
         card.append(ui.el("small", "", `${role.maxToolRounds} ${t("giri strumenti", "tool rounds")} \xB7 ${role.mayDelegate ? t("delega consentita", "delegation enabled") : t("delega disattivata", "delegation disabled")}`));
         grid.append(card);
       }
-      root.append(grid, ui.el("p", "team-limit-summary", `${profile.limits.maxTasks} ${t("task logici massimi", "maximum logical tasks")} \xB7 ${profile.limits.maxParallel} ${t("attivi al massimo", "maximum active")} \xB7 ${profile.limits.maxModelCalls} ${t("chiamate modello", "model calls")}`));
+      const budget = ui.el("dl", "team-limit-summary");
+      budget.setAttribute("aria-label", t("Limiti della missione", "Mission limits"));
+      for (const [label, value] of [
+        [t("Attivit\xE0 per missione", "Tasks per mission"), profile.limits.maxTasks],
+        [t("Attivit\xE0 in parallelo", "Parallel tasks"), profile.limits.maxParallel],
+        [t("Chiamate al modello", "Model calls"), profile.limits.maxModelCalls]
+      ]) {
+        const item = ui.el("div");
+        item.append(ui.el("dt", "", label), ui.el("dd", "", String(value)));
+        budget.append(item);
+      }
+      root.append(grid, budget);
     }
     function edit() {
       if (!profile || !options.canManage) return;
@@ -9368,6 +9441,8 @@
         const hash = new URLSearchParams(this.win.location.hash.slice(1));
         for (const key of ["view", "q", "source", "topic", "model", "provider", "route", "thread", "project", "conversation", "task", "run"]) hash.delete(key);
         hash.set("view", view);
+        if (projectViews.has(view) && this.projectId) hash.set("project", this.projectId);
+        if (view === "control" && this.conversationId) hash.set("conversation", this.conversationId);
         this.win.history.replaceState(this.win.history.state, "", "#" + hash);
         if (view === "control" && !this.enterChatFromHome()) return;
         this.setView(view);
@@ -9592,6 +9667,9 @@
     }
     get conversation() {
       return this.data?.conversations.find((item) => item.id === this.conversationId);
+    }
+    runConversationTitle(run) {
+      return this.data?.conversations.find((chat) => chat.id === run.conversationId && chat.projectId === run.projectId)?.title.trim() || run.goal || (run.mode === "mission" ? this.t("Missione") : this.t("Conversazione"));
     }
     get readingSharedChat() {
       const chat = this.conversation;
@@ -10229,7 +10307,25 @@
         if (this.enterChatFromHome()) this.setView("control", false);
         return;
       }
-      if (!provider && view && ["models", "agents", "workspace", "servers", "manual", "settings"].includes(view)) {
+      if (!provider && view && ["models", "agents", "knowledge", "releases", "workspace", "servers", "manual", "settings"].includes(view)) {
+        const requestedProject = hash.get("project");
+        if (requestedProject && projectViews.has(view)) {
+          if (!this.data?.projects.some((project) => project.id === requestedProject)) {
+            this.showBanner(this.t("Il progetto del collegamento non \xE8 disponibile per questo account."), true);
+            return;
+          }
+          if (this.projectId !== requestedProject || this.choosingHome) {
+            this.saveDraft();
+            this.homePhase = "done";
+            this.projectId = requestedProject;
+            this.conversationId = hash.get("conversation") ?? "";
+            this.runId = "";
+            this.taskId = "";
+            this.chooseConversation();
+            this.restoreDraft();
+            this.render();
+          }
+        }
         if (view === "models") {
           this.catalogQuery = hash.get("q") ?? "";
           this.catalogFamily = hash.get("source") ?? "";
@@ -10350,6 +10446,13 @@
     }
     openRun(run, view) {
       this.homePhase = "done";
+      const startedJourney = this.view !== "journey" || this.runId !== run.id || this.data?.workbenchFeatures?.projectJourney && this.teamRun !== run.id;
+      const focusJourney = () => {
+        if (!startedJourney) return;
+        const page = this.q("#page-view");
+        page.scrollTop = 0;
+        page.querySelector(".journey-run-heading h2")?.focus({ preventScroll: true });
+      };
       if (this.data?.workbenchFeatures?.runGrants && run.ownerId !== this.data.user.id) {
         this.saveDraft();
         this.leaveModelShortcut();
@@ -10367,6 +10470,7 @@
         void this.loadEvidence(run.id);
         this.setView("journey");
         this.render();
+        focusJourney();
         return;
       }
       if (!this.data?.conversations.some((c2) => c2.id === run.conversationId)) {
@@ -10381,7 +10485,7 @@
           });
           return;
         }
-        const { body } = this.modal(this.t("Missione archiviata"), run.goal);
+        const { body } = this.modal(this.t("Missione archiviata"), this.runConversationTitle(run));
         body.append(this.info(this.t("Il thread originale \xE8 stato eliminato. I dati della missione e i suoi file restano consultabili.")), this.pill(run.status));
         for (const task of run.tasks) body.append(this.el("p", "", task.label + " \xB7 " + (this.labels[task.status] ?? task.status)));
         body.append(this.button(this.t("Esporta missione"), () => this.downloadJson(run.id + ".json", run), { icon: "download" }));
@@ -10411,6 +10515,7 @@
       this.setView(view);
       this.render();
       if (view === "control") this.setTeamDrawer(true);
+      else focusJourney();
     }
     scheduleRefresh() {
       if (this.refreshTimer || this.disposed) return;
@@ -10992,7 +11097,7 @@
         const button = this.button("", () => this.openRun(mission, "control"), { className: "mission-link" });
         button.dataset.runId = mission.id;
         button.setAttribute("aria-current", String(mission.id === run?.id));
-        button.append(this.el("i", `status-dot ${statusTone(mission.status)}`), this.el("span", "", mission.goal));
+        button.append(this.el("i", `status-dot ${statusTone(mission.status)}`), this.el("span", "", this.runConversationTitle(mission)));
         parent.append(button);
       }
       if (focused) {
@@ -11695,7 +11800,9 @@
       const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value));
       web.disabled = !this.project || !this.canWrite || this.sending || guide;
       web.setAttribute("aria-pressed", String(searching));
-      web.title = this.t("Cerca sul web \xB7 invia il testo della richiesta al motore di ricerca");
+      const searchProvider = this.data?.webSearchProvider;
+      web.setAttribute("aria-label", this.t("Cerca sul web con YED1Z"));
+      web.title = searchProvider ? this.t`YED1Z cerca con ${searchProvider} o nella documentazione ufficiale` : this.t("Cerca sul web con YED1Z");
       this.q("#composer-status").textContent = this.sending ? this.t("Richiesta ricevuta, avvio\u2026") : blocker ? "" : service ? this.t("Risposta immediata del servizio \xB7 nessuna inferenza.") : guide ? this.t("Questa istruzione mette in pausa la missione per ripianificare.") : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? this.t(" \xB7 alternative autorizzate attive") : this.t(" \xB7 attesa limitata, annullabile")}` : this.routing.strategy === "pinned" && this.account(route?.accountId)?.status === "cooldown" ? this.t("Quota in attesa") : intent.mode === "mission" ? this.editorWorkspaceEnabled ? this.english ? "Team \xB7 VS Code workspace" : "Squadra \xB7 Workspace VS Code" : this.t`Squadra · Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t("Chat diretta \xB7 la missione continua in parallelo.") : "";
       if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
         if (mode.value === "chat") {
@@ -11710,9 +11817,10 @@
         const base = this.route(this.data?.conversationDefaults?.preferredRouteId);
         if (base) this.q("#composer-status").textContent = this.t`Modello di base · ${base.label}`;
       }
-      if (!this.sending && !blocker && searching) {
-        this.q("#composer-status").textContent = this.t("Ricerca web attiva \xB7 il testo della richiesta viene inviato al motore di ricerca.");
-      }
+      const webSearchActive = !this.sending && !blocker && searching;
+      const composerStatus = this.q("#composer-status");
+      composerStatus.toggleAttribute("data-web-search-active", webSearchActive);
+      if (webSearchActive) composerStatus.textContent = searchProvider ? this.t`Ricerca web YED1Z · ${searchProvider} o documentazione ufficiale. Il gateway usa la query di questo turno.` : this.t("Ricerca web YED1Z \xB7 il gateway usa la query di questo turno.");
       const next = this.q("#composer-next");
       next.hidden = !blocker || this.data?.user.id === "guest";
       if (blocker && next.dataset.blocker !== blocker.text) {
@@ -11811,6 +11919,7 @@
       if (run && run.ownerId !== this.data?.user.id && this.data?.workbenchFeatures?.runGrants) void this.loadRunAccess(run);
       const footer = renderTeamPanel(this.q("#team-body"), this.agentViewControls(), {
         run,
+        runTitle: run && this.runConversationTitle(run),
         selectedTaskId: this.taskId,
         width: this.win.innerWidth,
         canWrite: this.canControlRun(run),
@@ -11908,7 +12017,7 @@
       }
     }
     runAccessDialog(run) {
-      const { dialog, body } = this.modal(this.english ? "Mission access" : "Accesso alla missione", run.goal);
+      const { dialog, body } = this.modal(this.english ? "Mission access" : "Accesso alla missione", this.runConversationTitle(run));
       dialog.dataset.runAccess = run.id;
       const epoch = this.identityEpoch;
       renderRunAccess({
@@ -12031,7 +12140,8 @@
       const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Workspace e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni") };
       const home = this.choosingHome && this.view === "control";
       this.q("#shell").toggleAttribute("data-awaiting-chat", this.choosingHome);
-      this.q("#page-title").textContent = home ? this.t("Home") : titles[this.view];
+      this.q("#page-title").textContent = home ? this.t("Home") : this.view === "control" && this.conversation?.title.trim() || titles[this.view];
+      this.q("#page-view").toggleAttribute("data-project-page", this.view !== "control" && projectViews.has(this.view));
       for (const item of this.root.querySelectorAll("[data-open-home]")) {
         if (home) item.setAttribute("aria-current", "page");
         else item.removeAttribute("aria-current");
@@ -12373,13 +12483,12 @@
     }
     renderProjectJourney(page, project) {
       const data = this.data;
-      const workspace = this.workspaceLabel(project, true);
-      const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, workspace, this.managesProject, this.english, data.user.role]);
+      const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role]);
       if (this.teamJourney?.key !== key) {
         const epoch = this.identityEpoch;
         const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id;
         this.teamJourney?.panel.dispose();
-        const panel2 = new ProjectJourney(this.document, this.api, project, workspace, this.english, {
+        const panel2 = new ProjectJourney(this.document, this.api, project, this.english, {
           ownerId: data.user.id,
           viewer: !this.canWrite,
           canManage: this.managesProject,
@@ -12394,8 +12503,7 @@
           ),
           publish: (thread) => this.shareHandoffDialog(project, thread),
           myChat: (id) => {
-            const chat = this.data?.conversations.find((chat2) => chat2.projectId === project.id && chat2.id === id);
-            if (current() && chat) this.selectConversation(chat);
+            if (current()) void this.openChatShortcut(project, id);
           },
           myRun: async (id) => {
             try {
@@ -12603,7 +12711,8 @@
             execution,
             canConfigureWorkspace: this.canConfigureTeam(),
             onConfigureWorkspace: () => this.projectDialog(this.project, "execution"),
-            onOpenServers: () => this.setView("servers")
+            onOpenServers: () => this.setView("servers"),
+            onBrowseRepositories: () => this.workbench.openRepositories()
           });
           if (this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()));
           this.workspacePanel = { key, element };
@@ -12620,19 +12729,24 @@
       const catalogGroups = this.view === "models" ? [...page.querySelectorAll("details.catalog-group")] : [];
       const openCatalogGroups = new Set(catalogGroups.filter((group) => group.open).map((group) => group.dataset.modelSection));
       const focusedCatalogGroup = catalogGroups.find((group) => group.querySelector("summary") === active)?.dataset.modelSection;
+      const openProjectDetails = new Set([...page.querySelectorAll("details[data-project-disclosure][open]")].map((item) => item.dataset.projectDisclosure));
+      const expandedJourneyActions = this.view === "journey" ? page.querySelector(".journey-more[open]")?.dataset.runId : void 0;
       page.replaceChildren();
       if (this.view === "models") this.renderCatalog(page, openCatalogGroups);
       else if (this.view === "agents") this.renderAgents(page);
       else if (this.view === "workspace") {
         this.projectRequired(page);
         this.renderEditorWorkspace(page);
-      } else if (this.view === "journey") this.renderJourney(page);
+      } else if (this.view === "journey") this.renderJourney(page, expandedJourneyActions);
       else if (this.view === "infrastructure") this.renderInfrastructure(page);
       else if (this.view === "knowledge") this.renderKnowledge(page);
       else if (this.view === "connections") this.renderConnections(page);
       else this.renderReleases(page);
       restoreCluster?.();
       if (focusedCatalogGroup) [...page.querySelectorAll(".catalog-group")].find((group) => group.dataset.modelSection === focusedCatalogGroup)?.querySelector("summary")?.focus({ preventScroll: true });
+      for (const item of page.querySelectorAll("details[data-project-disclosure]")) {
+        if (openProjectDetails.has(item.dataset.projectDisclosure)) item.open = true;
+      }
       if (activeId) {
         const replacement = page.querySelector(`#${activeId}`);
         if (replacement) {
@@ -12761,16 +12875,24 @@
       const liveEvents = this.events.filter((event) => event.runId === runId && event.id > 0);
       return Array.from(new Map([...events, ...liveEvents].map((event) => [event.id, event])).values()).sort((a, b) => a.id - b.id);
     }
-    renderJourney(page) {
+    renderJourney(page, expandedActions) {
       const project = this.project;
       if (this.data?.workbenchFeatures?.projectJourney && project && this.teamRun) {
         const run = this.data.runs.find((r) => r.id === this.teamRun && r.projectId === project.id);
-        page.append(this.button(this.english ? "Back to project Journey" : "Torna al Journey del progetto", () => this.openProjectJourney(this.teamThread), { icon: "layers", className: "button small subtle" }));
+        const content2 = this.el("div", "journey-run-page");
+        content2.append(this.button(this.english ? "Back to project journey" : "Torna al percorso del progetto", () => {
+          this.openProjectJourney(this.teamThread);
+          const view = this.q("#page-view");
+          view.scrollTop = 0;
+          const selected = view.querySelector("[data-project-thread][aria-current=true]");
+          (selected ?? this.q("#page-title")).focus({ preventScroll: true });
+        }, { icon: "arrow", className: "text-button journey-back" }));
         if (run) {
           const inspect2 = this.el("section", "journey-inspector");
-          page.append(inspect2);
-          this.renderJourneyRun(inspect2, run);
+          content2.append(inspect2);
+          this.renderJourneyRun(inspect2, run, expandedActions === run.id);
         }
+        page.append(content2);
         return;
       }
       page.append(this.pageIntro(project?.name ?? this.t("Percorso del progetto"), this.t("Missioni, rami e risultati dello stesso progetto."), this.t("PERCORSO"), this.button(this.t("Torna alla chat"), () => {
@@ -12805,11 +12927,12 @@
           if (parent) section.append(this.el("small", "", this.t`Ramo da ${parent.title}`));
         }
         for (const run of matchingRuns) {
-          const control = this.button("", () => this.openRun(run, "journey"), { className: "journey-run", title: run.goal });
+          const label = run.mode === "mission" ? this.t("Missione") : this.t("Conversazione");
+          const control = this.button("", () => this.openRun(run, "journey"), { className: "journey-run" });
           control.id = `journey-run-${run.id}`;
-          control.setAttribute("aria-label", `${run.goal} \xB7 ${this.labels[run.status] ?? run.status}`);
+          control.setAttribute("aria-label", `${label} \xB7 ${conversation.title} \xB7 ${this.dateTime(run.createdAt)} \xB7 ${this.labels[run.status] ?? run.status}`);
           if (activeRun?.id === run.id) control.setAttribute("aria-current", "true");
-          control.append(this.el("span", "journey-run-title", run.goal), this.el("time", "", this.dateTime(run.createdAt)), this.pill(run.status));
+          control.append(this.el("span", "journey-run-title", label), this.el("time", "", this.dateTime(run.createdAt)), this.pill(run.status));
           section.append(control);
         }
         index.append(section);
@@ -12819,7 +12942,7 @@
       if (index.childElementCount === 1) index.append(this.el("p", "empty", query ? this.t("Nessun risultato.") : this.t("Le conversazioni e le missioni del progetto appariranno qui.")));
       const inspect = this.el("section", "journey-main");
       inspect.setAttribute("aria-label", this.t("Dettaglio del percorso"));
-      if (activeRun) this.renderJourneyRun(inspect, activeRun);
+      if (activeRun) this.renderJourneyRun(inspect, activeRun, expandedActions === activeRun.id);
       else inspect.append(this.el("h3", "", this.t("Seleziona una missione o un\u2019attivit\xE0")));
       columns.append(index, inspect);
       page.append(columns);
@@ -12958,46 +13081,86 @@
       }
       body.append(form);
     }
-    renderJourneyRun(inspect, run) {
+    renderJourneyRun(inspect, run, expandedActions) {
+      const header = this.el("header", "journey-summary");
+      inspect.append(header);
+      const meta = this.el("div", "journey-run-meta");
+      const timestamp = this.el("time", "", this.dateTime(run.createdAt));
+      timestamp.dateTime = run.createdAt;
+      meta.append(this.el("span", "", run.mode === "mission" ? this.t("Missione") : this.t("Conversazione")), timestamp);
       const head = this.el("div", "journey-run-heading");
-      head.append(this.el("h3", "", run.goal), this.pill(run.status));
-      const buttons = this.el("div", "row");
-      if (this.data?.conversations.some((chat) => chat.id === run.conversationId)) buttons.append(this.button(this.t("Apri conversazione"), () => this.openRun(run, "control"), { icon: "arrow", className: "button small" }));
-      else inspect.append(this.info(this.english ? "Shared mission. The owner\u2019s private conversation is not included." : "Missione condivisa. La conversazione privata del titolare non \xE8 inclusa."));
-      buttons.append(this.button(this.t("Copia collegamento"), () => this.runLink(run), { icon: "share", className: "button small subtle" }));
+      const title = this.el("h2", "", this.runConversationTitle(run));
+      title.tabIndex = -1;
+      head.append(title, this.pill(run.status));
+      header.append(meta, head);
+      const workspace = run.worktree?.workspace ?? run.spec?.workspace;
+      const target = this.data?.targets.find((entry) => entry.id === run.spec?.targetId)?.label ?? run.spec?.targetId;
+      if (target || workspace && workspace !== ".") {
+        header.append(this.el("p", "journey-workspace", [target, workspace === "." ? void 0 : workspace].filter(Boolean).join(" \xB7 ")));
+      }
+      const buttons = this.el("div", "journey-main-actions");
+      const thread = this.data?.conversations.find((chat) => chat.id === run.conversationId && chat.projectId === run.projectId);
+      if (thread) {
+        buttons.append(this.button(this.t("Apri conversazione"), () => {
+          if (run.ownerId === this.data?.user.id) this.openRun(run, "control");
+          else this.selectConversation(thread);
+        }, { icon: "arrow", className: "button small primary" }));
+      } else {
+        header.append(this.el("p", "fine-print", this.english ? "Shared mission. The conversation is unavailable here." : "Missione condivisa. La conversazione non \xE8 disponibile qui."));
+      }
+      const source = thread?.messages.find((message) => message.id === run.sourceMessageId) ?? thread?.messages.find((message) => message.role === "user" && message.runId === run.id);
+      buttons.append(this.button(source?.attachmentIds?.length ? this.t("Leggi la richiesta e gli allegati") : this.t("Leggi la richiesta"), () => {
+        const { body } = this.modal(this.t("Richiesta alla base del percorso"));
+        body.append(renderMarkdown(this.document, source?.text ?? run.goal));
+        for (const id of source?.attachmentIds ?? []) {
+          const name = this.data?.artifacts.find((item) => item.id === id)?.name;
+          if (name) body.append(this.button(name, () => this.openArtifact(id), { className: "text-button", icon: "file" }));
+        }
+      }, { className: "button small subtle", icon: "file" }));
       buttons.append(this.button(this.t("Dossier consegna"), async () => {
         const current = this.runStillVisible(run);
         const dossier = await this.api.request("GET", `/api/runs/${encodeURIComponent(run.id)}/dossier`);
         if (current()) await this.downloadJson(`consegna-${run.id}.json`, dossier);
-      }, { className: "button small subtle", icon: "download" }), this.button(this.t("Contesti dei tentativi"), () => this.manifestsDialog(run), { className: "button small subtle", icon: "layers" }));
-      if (this.data?.workbenchFeatures?.runGrants) buttons.append(this.button(this.english ? "Mission access" : "Accesso alla missione", () => this.runAccessDialog(run), { className: "button small subtle", icon: "people" }));
+      }, { className: "button small subtle", icon: "download" }));
       if (this.canControlRun(run) && !closedRunStatuses.has(run.status)) {
         const paused = ["paused", "interrupted"].includes(run.status);
         buttons.append(this.button(paused ? this.t("Riprendi") : this.t("Pausa"), () => this.runAction(run, paused ? "resume" : "pause"), { className: "button small subtle", icon: paused ? "play" : "pause" }), this.button(this.t("Guida"), () => this.steerDialog(run), { className: "button small subtle", icon: "edit" }));
       }
-      inspect.append(head, buttons);
-      const thread = this.conversation;
-      const source = thread?.messages.find((message) => message.id === run.sourceMessageId || message.role === "user" && message.runId === run.id);
-      if (source && this.canWrite) buttons.append(this.button(this.t("Crea ramo dalla richiesta"), () => this.branchDialog(source.id), { icon: "layers", className: "button small subtle" }));
-      if (source) inspect.append(this.button(this.t("Leggi la richiesta e gli allegati"), () => {
-        const { body } = this.modal(this.t("Richiesta alla base del percorso"));
-        body.append(renderMarkdown(this.document, source.text));
-        for (const id of source.attachmentIds ?? []) {
-          const name = this.data?.artifacts.find((item) => item.id === id)?.name;
-          if (name) body.append(this.button(name, () => this.openArtifact(id), { className: "text-button", icon: "file" }));
-        }
-      }, { className: "text-button", icon: "file" }));
-      if (run.parentRunId) {
-        const parent = this.data?.runs.find((item) => item.id === run.parentRunId);
-        if (parent) inspect.append(this.button(this.t`Precedente · ${parent.goal}`, () => this.openRun(parent, "journey"), { className: "text-button", icon: "layers" }));
+      const more = this.el("details", "journey-more");
+      more.dataset.runId = run.id;
+      more.open = expandedActions;
+      const disclosure = this.el("summary", "button small subtle");
+      disclosure.id = "journey-more-summary";
+      disclosure.append(this.icon("more"), this.el("span", "", this.t("Altre azioni")));
+      const secondary = this.el("div", "journey-secondary-actions");
+      secondary.append(
+        this.button(this.t("Copia collegamento"), () => this.runLink(run), { icon: "share", className: "button small subtle" }),
+        this.button(this.t("Contesti dei tentativi"), () => this.manifestsDialog(run), { icon: "layers", className: "button small subtle" })
+      );
+      if (this.data?.workbenchFeatures?.runGrants) {
+        secondary.append(this.button(this.t("Accesso alla missione"), () => this.runAccessDialog(run), { className: "button small subtle", icon: "people" }));
       }
-      if (run.spec?.targetId) inspect.append(this.el("p", "journey-workspace", `Workspace ${run.worktree?.workspace ?? run.spec.workspace ?? "."} \xB7 ${this.data?.targets.find((target) => target.id === run.spec?.targetId)?.label ?? run.spec.targetId}`));
+      if (source && this.conversation?.id === run.conversationId && this.canWrite) {
+        secondary.append(this.button(this.t("Crea ramo dalla richiesta"), () => this.branchDialog(source.id), { icon: "layers", className: "button small subtle" }));
+      }
+      const previous = this.data?.runs.find((item) => item.id === run.parentRunId);
+      if (previous) {
+        secondary.append(this.button(this.t`Precedente · ${this.dateTime(previous.createdAt)}`, () => this.openRun(previous, "journey"), { className: "button small subtle", icon: "layers" }));
+      }
+      more.append(disclosure, secondary);
+      const actions = this.el("div", "journey-actions");
+      actions.append(buttons, more);
+      header.append(actions);
       const events = this.runEvents(run.id);
       const selected = events.find((event) => event.id === this.journeyEventId);
       const slice = selected ? events.filter((event) => event.id <= selected.id) : events;
       const visible = selected ? this.historicalRun(run, slice) : run;
+      const overview = this.el("div", "journey-overview"), map = this.el("section", "journey-map"), log = this.el("section", "journey-log");
+      overview.append(map, log);
+      inspect.append(overview);
       const mapLabel = this.el("div", "journey-section");
-      mapLabel.append(this.el("h4", "", this.t("Dipendenze e rami")), this.el("span", "pill", selected ? this.dateTime(selected.createdAt) : this.t("Adesso")));
+      mapLabel.append(this.el("h3", "", this.t("Dipendenze e rami")));
+      if (selected) mapLabel.append(this.el("span", "pill", this.dateTime(selected.createdAt)));
       if (selected) {
         const live = this.button(this.t("Torna adesso"), () => {
           this.journeyEventId = void 0;
@@ -13006,27 +13169,28 @@
         live.id = "journey-live";
         mapLabel.append(live);
       }
-      inspect.append(mapLabel);
+      map.append(mapLabel);
       if (visible.tasks.length) {
-        inspect.append(this.taskGraph(visible, true));
-        if (visible.tasks.length > 24) inspect.append(taskBrowser(this.q("#page-view"), visible, this.taskId, this.agentViewControls(), (id) => {
+        map.append(this.taskGraph(visible, true));
+        if (visible.tasks.length > 24) map.append(taskBrowser(this.q("#page-view"), visible, this.taskId, this.agentViewControls(), (id) => {
           this.taskId = id;
           this.taskTab = "output";
           this.renderPage();
         }, (id) => this.route(id)?.label));
-      } else inspect.append(this.el("p", "empty", selected ? this.t("Nessuna attivit\xE0 documentata a questo punto.") : this.t("Non ci sono attivit\xE0 registrate.")));
+      } else map.append(this.el("p", "empty", selected ? this.t("Nessuna attivit\xE0 documentata a questo punto.") : this.t("Non ci sono attivit\xE0 registrate.")));
       if (this.taskId && visible.tasks.some((task) => task.id === this.taskId)) {
         const taskPanel = this.el("div", "journey-task");
         taskPanel.id = "journey-active-task";
-        inspect.append(taskPanel);
+        map.append(taskPanel);
         this.renderTaskDetail(taskPanel, visible, !!selected);
       }
-      this.renderJourneyEvents(inspect, run, events, selected);
+      this.renderJourneyEvents(log, run, events, selected);
       const evidenceIds = new Set(slice.flatMap((event) => typeof event.data?.evidenceId === "string" ? [event.data.evidenceId] : []));
       const artifactIds = new Set(slice.flatMap((event) => typeof event.data?.artifactId === "string" ? [event.data.artifactId] : []));
       const evidence = this.data?.evidence.filter((item) => item.runId === run.id && (!selected || evidenceIds.has(item.id))) ?? [];
+      const deliveries = this.el("section", "journey-results");
       if (evidence.length) {
-        inspect.append(this.el("h4", "", this.t("Verifiche ed evidenze")));
+        deliveries.append(this.el("h3", "", this.t("Verifiche ed evidenze")));
         for (const item of evidence) {
           const row = this.el("div", "journey-evidence");
           row.append(this.pill(item.ok ? "succeeded" : "failed"), this.button(item.title, () => this.textDialog(item.title, item.output), { className: "text-button" }));
@@ -13037,17 +13201,18 @@
             this.renderPage();
             this.document.getElementById(`journey-graph-${task.id}`)?.focus();
           }, { className: "text-button trace-evidence" }));
-          inspect.append(row);
+          deliveries.append(row);
         }
       }
-      for (const file of this.data?.artifacts.filter((item) => item.runId === run.id && (!selected || artifactIds.has(item.id))) ?? []) inspect.append(this.button(file.name, () => this.openArtifact(file.id), { icon: "file", className: "text-button journey-artifact" }));
+      for (const file of this.data?.artifacts.filter((item) => item.runId === run.id && (!selected || artifactIds.has(item.id))) ?? []) deliveries.append(this.button(file.name, () => this.openArtifact(file.id), { icon: "file", className: "text-button journey-artifact" }));
       if (!selected) {
         const page = this.evidencePages.get(run.id);
-        if (!page || page.nextCursor) inspect.append(this.button(page ? this.t("Carica altre prove") : this.t("Carica tutte le prove della missione"), () => this.loadEvidence(run.id, page?.nextCursor ?? void 0), { className: "button small subtle" }));
-        if (run.verification?.artifactDigest) inspect.append(this.el("p", "fine-print release-digest", this.t`Artefatto verificato · ${run.verification.artifactDigest}`));
-        this.renderWorktree(inspect, run);
-        this.renderRunOperations(inspect, run);
+        if (!page || page.nextCursor) deliveries.append(this.button(page ? this.t("Carica altre prove") : this.t("Carica tutte le prove della missione"), () => this.loadEvidence(run.id, page?.nextCursor ?? void 0), { className: "button small subtle" }));
+        if (run.verification?.artifactDigest) deliveries.append(this.el("p", "fine-print release-digest", this.t`Artefatto verificato · ${run.verification.artifactDigest}`));
+        this.renderWorktree(deliveries, run);
+        this.renderRunOperations(deliveries, run);
       }
+      if (deliveries.childElementCount) inspect.append(deliveries);
     }
     renderWorktree(parent, run) {
       const worktree = run.worktree;
@@ -13086,7 +13251,7 @@
     }
     renderJourneyEvents(inspect, run, events, selected) {
       const heading = this.el("div", "journey-section");
-      heading.append(this.el("h4", "", this.t("Registro attivit\xE0")));
+      heading.append(this.el("h3", "", this.t("Registro attivit\xE0")));
       inspect.append(heading);
       if (this.journalLoading.has(run.id)) inspect.append(this.el("p", "fine-print", this.t("Caricamento del registro\u2026")));
       const error = this.journalErrors.get(run.id);
@@ -13372,6 +13537,30 @@
       }
       return intro;
     }
+    projectPage(page, title, subtitle, ...actions) {
+      const body = this.el("div", "project-page");
+      const heading = this.el("header", "project-page-heading");
+      const copy = this.el("div", "project-heading-copy");
+      if (title !== this.q("#page-title").textContent) copy.append(this.el("h2", "", title));
+      copy.append(this.el("p", "", subtitle));
+      heading.append(copy);
+      if (actions.length) {
+        const toolbar = this.el("div", "project-heading-actions");
+        toolbar.append(...actions);
+        heading.append(toolbar);
+      }
+      body.append(heading);
+      page.append(body);
+      return body;
+    }
+    projectDisclosure(id, label) {
+      const details = this.el("details", "project-disclosure");
+      details.dataset.projectDisclosure = id;
+      const summary = this.el("summary", "", label);
+      summary.id = "project-disclosure-" + id;
+      details.append(summary);
+      return details;
+    }
     renderInfrastructure(page) {
       page.append(this.pageIntro("Cluster", this.t("Nodi, collegamenti, motori e risorse condivise."), this.t("INFRASTRUTTURA DISTRIBUITA")));
       const actions = this.el("div", "row cluster-actions");
@@ -13540,26 +13729,43 @@
         ])
       ), this.el("p", "fine-print", this.t("Le misure del motore possono includere richieste avviate dal coordinator: i conteggi non si sommano. \u2014 indica un dato non osservato.")));
     }
-    renderKnowledge(page) {
-      page.append(this.pageIntro(this.t("Conoscenza del progetto"), this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."), this.t("MEMORIA E CONTESTO"), this.button(this.t("Aggiungi conoscenza"), () => this.memoryDialog(), { className: "button primary", icon: "plus", disabled: !this.project || !this.canWrite })));
-      const tabs = this.el("div", "knowledge-tabs");
-      for (const [id, text] of [["memories", this.t("Metodi e decisioni")], ["files", this.t("Allegati e documenti")], ["search", this.t("Cerca nel contesto")]]) tabs.append(this.button(text, () => {
-        this.knowledgeTab = id;
-        this.renderPage();
-      }, { className: this.knowledgeTab === id ? "active" : "" }));
-      page.append(tabs);
+    renderKnowledge(view) {
       if (!this.project) {
-        page.append(this.el("p", "empty", this.t("Scegli o crea un progetto per gestirne la conoscenza.")));
+        this.projectRequired(view);
         return;
       }
+      const page = this.projectPage(view, this.t("Conoscenza del progetto"), this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."));
+      const tabs = this.el("div", "knowledge-tabs");
+      tabs.setAttribute("role", "group");
+      tabs.setAttribute("aria-label", this.t("Conoscenza del progetto"));
+      for (const [id, text, icon] of [["memories", this.t("Metodi e decisioni"), "book"], ["files", this.t("Allegati e documenti"), "file"], ["search", this.t("Cerca nel contesto"), "search"]]) {
+        const selected = this.knowledgeTab === id;
+        const tab = this.button(text, () => {
+          if (!selected) {
+            this.knowledgeTab = id;
+            this.renderPage();
+          }
+        }, { className: selected ? "active" : "", icon });
+        tab.id = "knowledge-tab-" + id;
+        tab.setAttribute("aria-pressed", String(selected));
+        tab.setAttribute("aria-controls", "project-knowledge-content");
+        tabs.append(tab);
+      }
+      const panel = this.el("section", "project-knowledge-content");
+      panel.id = "project-knowledge-content";
+      panel.setAttribute("aria-labelledby", "knowledge-tab-" + this.knowledgeTab);
+      page.append(tabs, panel);
       if (this.knowledgeTab === "memories") {
         const memories = this.data.memories.filter((item) => item.projectId === this.projectId);
-        if (!memories.length) page.append(this.info(this.t("Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.")));
-        for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) page.append(this.memoryCard(memory));
+        const toolbar = this.el("div", "project-section-toolbar");
+        toolbar.append(this.button(this.t("Aggiungi conoscenza"), () => this.memoryDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite }));
+        panel.append(toolbar);
+        if (!memories.length) panel.append(this.info(this.t("Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.")));
+        for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) panel.append(this.memoryCard(memory));
       } else if (this.knowledgeTab === "files") {
-        const toolbar = this.el("div", "page-toolbar");
-        toolbar.append(this.el("span", "grow fine-print", this.t("Testo e Markdown \xB7 massimo 1 MiB per documento")), this.button(this.t("Carica documenti"), () => this.q("#file-input").click(), { icon: "upload", disabled: !this.canWrite }));
-        page.append(toolbar);
+        const toolbar = this.el("div", "project-section-toolbar");
+        toolbar.append(this.el("span", "fine-print", this.t("Testo e Markdown \xB7 massimo 1 MiB per documento")), this.button(this.t("Carica documenti"), () => this.q("#file-input").click(), { className: "button primary", icon: "upload", disabled: !this.canWrite }));
+        panel.append(toolbar);
         const artifacts = this.data.artifacts.filter((item) => item.projectId === this.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         for (const artifact of artifacts) {
           const card = this.el("article", "file-card");
@@ -13574,11 +13780,11 @@
             await this.refresh();
           }), { className: "icon-button", icon: "trash", title: this.t("Elimina documento"), disabled: !this.canWrite }));
           card.append(this.el("div", "file-icon", artifact.name.split(".").pop()?.slice(0, 4).toUpperCase() ?? "TXT"), info, actions);
-          page.append(card);
+          panel.append(card);
         }
-        if (!artifacts.length) page.append(this.el("p", "empty", this.t("Nessun documento. Carica un Markdown, un brief o un file di testo.")));
+        if (!artifacts.length) panel.append(this.el("p", "empty", this.t("Nessun documento. Carica un Markdown, un brief o un file di testo.")));
       } else {
-        this.renderKnowledgeSearch(page, this.project);
+        this.renderKnowledgeSearch(panel, this.project);
       }
     }
     renderKnowledgeSearch(page, project) {
@@ -14009,21 +14215,22 @@
       });
       (pool.root.querySelector("input:enabled") ?? save).focus();
     }
-    renderAgents(page) {
+    renderAgents(view) {
       const project = this.project;
       if (!project) {
-        this.projectRequired(page);
+        this.projectRequired(view);
         return;
       }
+      const dynamicTeam = this.data?.workbenchFeatures?.teamProfiles === true;
+      const canConfigurePool = this.canConfigureTeam() && this.data?.workbenchFeatures?.taskModelPool === true;
       const actions = [];
-      if (this.canConfigureTeam() && this.data?.workbenchFeatures?.taskModelPool) {
+      if (!dynamicTeam && canConfigurePool) {
         actions.push(this.button(this.t("Modelli per task"), () => this.editTaskModelPool(project), { icon: "chip" }));
       }
       actions.push(this.button(this.t("Guida alla squadra"), () => this.openGuide("agents"), { icon: "book", className: "button subtle" }));
-      page.append(this.pageIntro(this.t("Agenti del progetto"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), project.name, ...actions));
-      const dynamicTeam = this.data?.workbenchFeatures?.teamProfiles === true;
+      const page = this.projectPage(view, this.t("Agenti del progetto"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), ...actions);
       if (dynamicTeam) {
-        const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), this.document.documentElement.lang].join(":");
+        const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang].join(":");
         if (this.teamProfileView?.key !== key) {
           const epoch = this.identityEpoch;
           this.teamProfileView = { key, element: teamProfilePanel({
@@ -14037,6 +14244,7 @@
             current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some((p) => p.id === project.id),
             saved: () => this.refresh(),
             modal: this.modal.bind(this),
+            editModels: canConfigurePool ? () => this.editTaskModelPool(project) : void 0,
             canUse: (model, authority) => this.usableRoute(model, authority === "write") && this.routeCompatible(model) && this.account(model.accountId)?.accessPolicy?.permissions.orchestrate !== false,
             unavailableReason: (model) => {
               const account = this.account(model.accountId);
@@ -14048,9 +14256,9 @@
             }
           }) };
         }
-        page.append(this.teamProfileView.element);
-        page.append(this.el("h3", "", this.english ? "Orchestration and review" : "Orchestrazione e revisione"));
       }
+      const orchestration = this.el("section", "project-section");
+      orchestration.append(this.el("h2", "", dynamicTeam ? this.english ? "Orchestration and review" : "Orchestrazione e revisione" : this.english ? "Project roles" : "Ruoli del progetto"));
       const grid = this.el("div", "agent-roster");
       for (const [role, icon, description] of [
         ["primary", "layers", "Pianifica il lavoro e coordina la squadra."],
@@ -14091,18 +14299,14 @@
         }
         grid.append(card);
       }
-      page.append(grid);
-      const header = this.el("div", "section-heading");
-      header.append(this.el("h3", "", this.t("Missioni e attivit\xE0")));
-      if (this.operator) header.append(this.button(this.t("Prepara missione"), () => {
-        if (!this.navigateToChat()) return;
-        this.q("#mode-select").value = "mission";
-        this.updateComposer();
-        this.q("#message-input").focus();
-      }, { className: "button small", icon: "plus" }));
-      page.append(header);
+      orchestration.append(grid);
+      page.append(orchestration);
+      if (dynamicTeam && this.teamProfileView) page.append(this.teamProfileView.element);
+      const missions = this.el("section", "project-section project-missions");
+      const header = this.el("header", "project-section-heading");
+      header.append(this.el("h2", "", this.t("Missioni e attivit\xE0")));
+      const missionActions = this.el("div", "project-heading-actions");
       const runs = this.data.runs.filter((r) => r.projectId === project.id && r.mode === "mission").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      if (!runs.length) page.append(this.info(this.t("Le attivit\xE0 appariranno qui quando avvierai la prima missione.")));
       if (runs.length) {
         const filter = this.select([{ value: "recent", label: this.t("Missioni recenti") }, { value: "open", label: this.t("Solo missioni aperte") }], this.agentRunFilter);
         filter.id = "agent-run-filter";
@@ -14112,38 +14316,55 @@
           this.missionLimit = 6;
           this.renderPage();
         });
-        page.append(filter);
+        missionActions.append(filter);
       }
+      if (this.operator) missionActions.append(this.button(this.t("Prepara missione"), () => {
+        if (!this.navigateToChat()) return;
+        this.q("#mode-select").value = "mission";
+        this.updateComposer();
+        this.q("#message-input").focus();
+      }, { className: "button primary", icon: "plus" }));
+      if (missionActions.childElementCount) header.append(missionActions);
+      missions.append(header);
+      if (!runs.length) missions.append(this.info(this.t("Le attivit\xE0 appariranno qui quando avvierai la prima missione.")));
       const visible = this.agentRunFilter === "open" ? runs.filter((r) => !closedRunStatuses.has(r.status)) : runs;
-      if (runs.length && !visible.length) page.append(this.info(this.t("Nessuna missione aperta.")));
+      if (runs.length && !visible.length) missions.append(this.info(this.t("Nessuna missione aperta.")));
       for (const run of visible.slice(0, this.missionLimit)) {
         const item = this.el("article", "agent-run");
-        const heading = this.el("div", "row spread");
-        heading.append(this.el("h4", "", run.goal), this.pill(run.status));
-        item.append(heading);
-        const tasks = this.el("div", "agent-task-list");
-        for (const task of run.tasks.slice(0, 12)) {
-          const label = [task.roleDefinition?.name ?? this.roleLabels[task.role], task.label, this.labels[taskPaused(task) ? "paused" : task.status] ?? task.status].join(" \xB7 ");
-          const action = this.button(label, () => {
-            this.openRun(run, "control");
-            if (this.conversationId !== run.conversationId) return;
-            this.taskId = task.id;
-            this.taskTab = "output";
-            this.renderTeam();
-            this.savePosition();
-            this.q("#task-detail").scrollIntoView?.({ block: "nearest" });
-          }, { className: "agent-task", icon: "arrow" });
-          tasks.append(action);
+        const header2 = this.el("div", "project-record-heading");
+        const copy = this.el("div", "project-heading-copy");
+        copy.append(this.el("h3", "", this.runConversationTitle(run)), this.el("p", "fine-print", this.relativeTime(run.updatedAt)));
+        header2.append(copy, this.pill(run.status));
+        item.append(header2);
+        if (run.tasks.length) {
+          const disclosure = this.projectDisclosure("mission-" + run.id, this.english ? `Tasks \xB7 ${run.tasks.length}` : `Attivit\xE0 \xB7 ${run.tasks.length}`);
+          const tasks = this.el("div", "agent-task-list");
+          for (const task of run.tasks.slice(0, 12)) {
+            const label = [task.roleDefinition?.name ?? this.roleLabels[task.role], task.label, this.labels[taskPaused(task) ? "paused" : task.status] ?? task.status].join(" \xB7 ");
+            const action = this.button(label, () => {
+              this.openRun(run, "control");
+              if (this.conversationId !== run.conversationId) return;
+              this.taskId = task.id;
+              this.taskTab = "output";
+              this.renderTeam();
+              this.savePosition();
+              this.q("#task-detail").scrollIntoView?.({ block: "nearest" });
+            }, { className: "agent-task", icon: "arrow" });
+            tasks.append(action);
+          }
+          if (run.tasks.length > 12) tasks.append(this.el("span", "fine-print", this.english ? `+${run.tasks.length - 12} tasks in the mission inspector` : `+${run.tasks.length - 12} attivit\xE0 nel dettaglio della missione`));
+          disclosure.append(tasks);
+          item.append(disclosure);
         }
-        if (run.tasks.length > 12) tasks.append(this.el("span", "fine-print", this.english ? `+${run.tasks.length - 12} tasks in the mission inspector` : `+${run.tasks.length - 12} attivit\xE0 nel dettaglio della missione`));
-        item.append(tasks, this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { className: "text-button" }));
-        page.append(item);
+        item.append(this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { className: "text-button", icon: "arrow" }));
+        missions.append(item);
       }
-      if (visible.length > this.missionLimit) page.append(this.button(this.t("Mostra altre missioni"), () => {
+      if (visible.length > this.missionLimit) missions.append(this.button(this.t("Mostra altre missioni"), () => {
         this.missionLimit += 12;
         this.renderPage();
       }));
-      else if (this.historyCursor) page.append(this.button(this.t("Carica attivit\xE0 precedenti"), () => this.loadHistory(), { disabled: this.historyLoading }));
+      else if (this.historyCursor) missions.append(this.button(this.t("Carica attivit\xE0 precedenti"), () => this.loadHistory(), { disabled: this.historyLoading }));
+      page.append(missions);
     }
     renderConnections(page) {
       page.append(this.pageIntro(this.t("Account e connessioni"), this.english ? "Manage accounts and see which providers are available." : "Gestisci gli account e vedi quali sorgenti sono disponibili.", this.t("CONNESSIONI"), this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })));
@@ -14178,7 +14399,7 @@
         link.prepend(this.icon("download"));
         copilot.append(link);
       }
-      copilot.append(hint);
+      copilot.append(hint, this.el("small", "fine-print", this.t("In Copilot Chat, aggiungi #yed1z_web_search per cercare con YED1Z.")));
       page.append(copilot);
       const query = this.accountSearch.trim().toLocaleLowerCase();
       const grid = this.el("div", "cards-grid");
@@ -14495,38 +14716,54 @@
       element.append(this.el("p", "fine-print", this.t`Osservata ${this.relativeTime(quota.observedAt)}${stale ? this.t(" \xB7 dato non recente") : ""}`));
       return element;
     }
-    renderReleases(page) {
-      page.append(this.pageIntro(this.t("Una consegna dimostrabile."), this.t("Risultati, verifiche e rilascio sono passi distinti. Ogni missione conserva le evidenze che permettono di decidere cosa portare in produzione."), this.t("CONSEGNE E PRODUZIONE")));
+    renderReleases(view) {
+      const project = this.project;
+      if (!project) {
+        this.projectRequired(view);
+        return;
+      }
+      const page = this.projectPage(view, this.t("Consegne e rilasci"), this.english ? "Review mission results, verification evidence and releases." : "Consulta i risultati delle missioni, le evidenze di verifica e i rilasci.");
+      const list = this.el("section", "project-section project-release-list");
+      list.setAttribute("aria-label", this.t("Consegne e rilasci"));
       const runs = this.data.runs.filter((item) => item.projectId === this.projectId && item.mode === "mission").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       for (const run of runs) {
         const card = this.el("article", "release-card");
-        const heading = this.el("div", "row spread");
-        heading.append(this.el("h3", "", run.goal), this.pill(run.status));
+        const heading = this.el("div", "project-record-heading");
+        const copy = this.el("div", "project-heading-copy");
+        const verification = run.releasedAt ? this.t`Rilascio registrato ${this.relativeTime(run.releasedAt)}` : run.verificationPassed ? this.t("Verifica superata") : this.english ? "Verification pending" : "Verifica da completare";
+        copy.append(this.el("h2", "", this.runConversationTitle(run)), this.el("p", "fine-print", verification));
+        heading.append(copy, this.pill(run.status));
         card.append(heading);
         if (run.summary || run.error) card.append(this.el("p", "release-goal", run.summary ?? run.error));
         const evidence = this.data.evidence.filter((item) => item.runId === run.id);
-        const evidenceList = this.el("div", "release-evidence");
-        for (const item of evidence) {
-          const element = this.el("article", "evidence-item");
-          const title = this.el("div", "row");
-          title.append(this.el("i", `status-dot ${item.ok ? "good" : "error"}`), this.el("strong", "", item.title));
-          element.append(title, this.el("p", "", `${item.kind} \xB7 ${this.relativeTime(item.createdAt)}`), this.button(this.t("Leggi risultato"), () => this.textDialog(item.title, item.output), { className: "text-button" }));
-          evidenceList.append(element);
+        if (evidence.length) {
+          const disclosure = this.projectDisclosure("release-" + run.id, this.english ? `Evidence \xB7 ${evidence.length}` : `Evidenze \xB7 ${evidence.length}`);
+          const evidenceList = this.el("div", "release-evidence");
+          for (const item of evidence) {
+            const element = this.el("article", "evidence-item");
+            const title = this.el("div", "row");
+            title.append(this.el("i", `status-dot ${item.ok ? "good" : "error"}`), this.el("strong", "", item.title));
+            element.append(
+              title,
+              this.el("p", "", `${item.kind} \xB7 ${this.relativeTime(item.createdAt)}`),
+              this.button(this.t("Leggi risultato"), () => this.textDialog(item.title, item.output), { className: "text-button" })
+            );
+            evidenceList.append(element);
+          }
+          disclosure.append(evidenceList);
+          card.append(disclosure);
+        } else {
+          card.append(this.el("p", "fine-print", this.english ? "No evidence recorded." : "Nessuna evidenza registrata."));
         }
-        if (!evidence.length) evidenceList.append(this.el("p", "fine-print", this.t("Nessuna evidenza registrata. La consegna non \xE8 ancora verificata.")));
-        card.append(evidenceList);
         this.renderWorktree(card, run);
-        const actions = this.el("div", "row actions");
-        actions.append(this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { icon: "people", className: "button small" }));
+        const actions = this.el("div", "project-heading-actions project-release-actions");
+        actions.append(this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { icon: "arrow", className: "button small" }));
         if (run.status === "awaiting_release") actions.append(this.button(this.t("Esamina e rilascia"), () => this.releaseDialog(run), { icon: "rocket", className: "button small primary", disabled: !this.operator || !run.verificationPassed || !!run.worktree && run.worktree.state !== "promoted" }));
-        const label = run.releasedAt ? this.t`Rilascio registrato ${this.relativeTime(run.releasedAt)}` : run.verificationPassed ? this.t("Verifica superata") : this.t("Verifica di produzione non superata");
-        actions.append(this.el("span", "fine-print", label));
         card.append(actions);
-        page.append(card);
+        list.append(card);
       }
-      if (!runs.length) page.append(this.el("p", "empty", this.t("Le missioni del progetto compariranno qui con i risultati e le verifiche.")));
-      const project = this.project;
-      if (project) page.append(this.info(project.deploymentRecipeId ? this.t`Ricetta di rilascio configurata: ${project.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un’autorizzazione esplicita.` : this.t("Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l\u2019operatore deve definire un percorso di deploy e controllo dell\u2019esito.")));
+      if (!runs.length) list.append(this.el("p", "empty", this.t("Le missioni del progetto compariranno qui con i risultati e le verifiche.")));
+      page.append(list, this.info(project.deploymentRecipeId ? this.t`Ricetta di rilascio configurata: ${project.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un’autorizzazione esplicita.` : this.t("Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l\u2019operatore deve definire un percorso di deploy e controllo dell\u2019esito.")));
     }
     table(headers, rows) {
       const wrapper = this.el("div", "table-wrap");
@@ -15840,7 +16077,7 @@
         const button = this.el("button", "model-option");
         button.type = "button";
         const copy = this.el("div", "grow");
-        copy.append(this.el("h3", "", run.goal), this.el("p", "", this.t`${this.data?.projects.find((item) => item.id === run.projectId)?.name ?? this.t("Progetto")} · ${run.tasks.length} attività · ${this.relativeTime(run.updatedAt)}`));
+        copy.append(this.el("h3", "", this.runConversationTitle(run)), this.el("p", "", this.t`${this.data?.projects.find((item) => item.id === run.projectId)?.name ?? this.t("Progetto")} · ${run.tasks.length} attività · ${this.relativeTime(run.updatedAt)}`));
         button.append(copy, this.pill(run.status));
         button.addEventListener("click", () => {
           dialog.close();
