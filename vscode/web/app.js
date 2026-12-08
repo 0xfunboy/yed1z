@@ -4133,7 +4133,7 @@
       return node;
     }
     const panel = el("section", void 0, "workspace-git");
-    const execution = el("div", void 0, "git-section workspace-execution"), info = el("div", void 0, "git-section"), accounts = el("div", void 0, "git-section"), feedback = el("p", "", "git-note");
+    const execution = el("div", void 0, "git-section workspace-execution"), info = el("div", void 0, "git-section git-repository"), accounts = el("div", void 0, "git-section"), feedback = el("p", "", "git-note");
     feedback.setAttribute("role", "status");
     feedback.setAttribute("aria-live", "polite");
     panel.append(info, feedback, accounts, execution);
