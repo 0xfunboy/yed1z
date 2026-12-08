@@ -1,0 +1,813 @@
+{
+  "revision": "bf7ef813961501a1973eec4dfe96025a932fb63f",
+  "sourceRevision": "235fa2245941304437de0b7565e2470d892bfd43",
+  "artifactDigest": "48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
+  "webAssetsCompared": 23,
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "server.mjs",
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "testSuite": {
+    "tests": 889,
+    "pass": 889,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "browserScenarios": [
+    {
+      "name": "control-room-opens-directly-on-key-login",
+      "passed": true
+    },
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "share-note-action-padding-and-counter",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "long-chat-opens-on-the-latest-reply",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "editor": {
+    "artifactDigest": "48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
+    "vsix": "yed1z-1.0.0-rc.6.vsix",
+    "packageSha": "c30f004e58986f7c34e579327fd4215ede2608d1069d2033db813410e2ea79ab",
+    "modelCalls": 0,
+    "browser": "159.0.8154.6",
+    "editor": "1.146.0",
+    "assets": {
+      "app.js": "33c76fcf379d9afc38571db56eac215fde8cfcc62cffbbbb45640802bf3a208f",
+      "style.css": "d959e9b37a8035bc96b200234a2031e9c99736abd13cd50aa98c7e4f44ed5847",
+      "index.html": "8b01a8164ab3cae3b070db9be1f991e92cbdb084342bb72c2c97399ca5d8aa64",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "effort": {
+      "routeLabel": "Qwen fixture",
+      "options": [
+        "",
+        "none",
+        "medium",
+        "high"
+      ],
+      "selected": "high",
+      "retainedAcrossLanguage": true
+    },
+    "execution": [
+      {
+        "language": "it",
+        "rootBounds": {
+          "viewport": {
+            "width": 297,
+            "height": 794
+          },
+          "drawer": {
+            "width": 273,
+            "height": 630,
+            "scrollHeight": 1213,
+            "scrollTop": 0
+          },
+          "overflow": 0,
+          "contextOverflow": "visible",
+          "hardwareColumns": "122px 122px",
+          "closeVisible": true,
+          "entries": [
+            {
+              "top": 510,
+              "left": 37,
+              "width": 122,
+              "height": 54.234375,
+              "names": [
+                {
+                  "value": "Strix QA · cluster primario",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "Non rilevato",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            },
+            {
+              "top": 510,
+              "left": 163,
+              "width": 122,
+              "height": 54.234375,
+              "names": [
+                {
+                  "value": "Strix QA · cluster secondario",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "Non rilevato",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            },
+            {
+              "top": 568.234375,
+              "left": 37,
+              "width": 122,
+              "height": 66.828125,
+              "names": [
+                {
+                  "value": "RTX 3090 · server di inferenza locale",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "Non rilevato",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            },
+            {
+              "top": 568.234375,
+              "left": 163,
+              "width": 122,
+              "height": 66.828125,
+              "names": [
+                {
+                  "value": "Repository e integrazione continua",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "Non rilevato",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            },
+            {
+              "top": 639.0625,
+              "left": 37,
+              "width": 122,
+              "height": 41.640625,
+              "names": [
+                {
+                  "value": "0 missioni attive",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "2 modelli · 0 approvazioni",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            }
+          ]
+        },
+        "atFooter": {
+          "scrollTop": 782,
+          "closeInView": true,
+          "footerInView": true
+        },
+        "phases": 5,
+        "workspacePathVisible": true
+      },
+      {
+        "language": "en",
+        "rootBounds": {
+          "viewport": {
+            "width": 297,
+            "height": 394
+          },
+          "drawer": {
+            "width": 273,
+            "height": 394,
+            "scrollHeight": 1414,
+            "scrollTop": 249
+          },
+          "overflow": 0,
+          "contextOverflow": "visible",
+          "hardwareColumns": "122px 122px",
+          "closeVisible": true,
+          "entries": [
+            {
+              "top": 105,
+              "left": 37,
+              "width": 122,
+              "height": 54.234375,
+              "names": [
+                {
+                  "value": "Strix QA · cluster primario",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "Unknown",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            },
+            {
+              "top": 105,
+              "left": 163,
+              "width": 122,
+              "height": 54.234375,
+              "names": [
+                {
+                  "value": "Strix QA · cluster secondario",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "Unknown",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            },
+            {
+              "top": 163.234375,
+              "left": 37,
+              "width": 122,
+              "height": 66.828125,
+              "names": [
+                {
+                  "value": "RTX 3090 · server di inferenza locale",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "Unknown",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            },
+            {
+              "top": 163.234375,
+              "left": 163,
+              "width": 122,
+              "height": 66.828125,
+              "names": [
+                {
+                  "value": "Repository e integrazione continua",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "Unknown",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            },
+            {
+              "top": 234.0625,
+              "left": 37,
+              "width": 122,
+              "height": 41.640625,
+              "names": [
+                {
+                  "value": "0 active missions",
+                  "wrapped": true,
+                  "fits": true
+                },
+                {
+                  "value": "2 models · 0 approvals",
+                  "wrapped": true,
+                  "fits": true
+                }
+              ]
+            }
+          ]
+        },
+        "atFooter": {
+          "scrollTop": 1020,
+          "closeInView": true,
+          "footerInView": true
+        },
+        "phases": 5,
+        "workspacePathVisible": true
+      }
+    ],
+    "rendererErrors": []
+  },
+  "liveConnections": {
+    "artifactDigest": "48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
+    "baseline": false,
+    "chromiumVersion": "158.0.8127.0",
+    "authenticated": true,
+    "live": true,
+    "checks": [
+      {
+        "width": 320,
+        "providers": [
+          {
+            "name": "Codex",
+            "accountRows": 1,
+            "canonicalCards": 1,
+            "legacyCards": 0,
+            "emptyDuplicates": 0
+          },
+          {
+            "name": "Antigravity",
+            "accountRows": 1,
+            "canonicalCards": 1,
+            "legacyCards": 0,
+            "emptyDuplicates": 0
+          }
+        ]
+      },
+      {
+        "width": 1440,
+        "providers": [
+          {
+            "name": "Codex",
+            "accountRows": 1,
+            "canonicalCards": 1,
+            "legacyCards": 0,
+            "emptyDuplicates": 0
+          },
+          {
+            "name": "Antigravity",
+            "accountRows": 1,
+            "canonicalCards": 1,
+            "legacyCards": 0,
+            "emptyDuplicates": 0
+          }
+        ]
+      }
+    ],
+    "rendererErrors": 0,
+    "persistedWrites": 0,
+    "ok": true
+  },
+  "liveEffortAndPublicQwen": {
+    "artifactDigest": "48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
+    "discovered": {
+      "codex": [
+        {
+          "model": "gpt-6.2-sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-6.2-astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-6-astra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-6-sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-6-luna",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-5.6-sol",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-5.6-terra",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-5.6-luna",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "model": "gpt-5.5",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        }
+      ],
+      "codexAccountMetadataObserved": true,
+      "antigravity": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "qwen": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ],
+      "nativeGenerations": 0
+    },
+    "browser": [
+      {
+        "width": 320,
+        "height": 450,
+        "levels": [
+          "",
+          "none",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "selected": "xhigh",
+        "hardware": 4,
+        "drawerHeight": 450
+      },
+      {
+        "width": 480,
+        "height": 800,
+        "levels": [
+          "",
+          "none",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "selected": "xhigh",
+        "hardware": 4,
+        "drawerHeight": 694
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "levels": [
+          "",
+          "none",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "selected": "xhigh",
+        "hardware": 4,
+        "drawerHeight": 793
+      }
+    ],
+    "rendererErrors": 0,
+    "conversation": {
+      "validEffort": "low",
+      "invalidEffort": 400,
+      "completed": true,
+      "userAndAssistantRecorded": true
+    },
+    "publicQwen": {
+      "id": "qwen38-uncensored-gufo",
+      "jsonStatus": 200,
+      "sseStatus": 200,
+      "completeSSE": true
+    },
+    "ok": true,
+    "cleanedUpQA": true
+  },
+  "previousQualification": {
+    "revision": "ed690376707f1e4fb8bd92c61d926f5e78b8a805",
+    "runtimeArtifactDigest": "0da9149cf4a7d747e03c31b2c6ae81efd932d9ed540a8a0d4060760373f07047",
+    "evidenceDirectory": "release/evidence/yed1z-picker-switch-2026-12-08",
+    "vsixSha256": "93452795888acc9021c3725b528803b2cc1fb45c0fddca00a32660d45abcce8a"
+  },
+  "installedExtension": {
+    "id": "funboy.haloforge",
+    "version": "1.0.0-rc.6",
+    "host": "01-EVO-X3",
+    "extensionFilesComparedByteForByte": 27,
+    "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+    "displayName": "YED1Z",
+    "vsixSha256": "c30f004e58986f7c34e579327fd4215ede2608d1069d2033db813410e2ea79ab"
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-08-picker-switch/runtime/0da9149cf4a7d747e03c31b2c6ae81efd932d9ed540a8a0d4060760373f07047",
+    "previousDigest": "0da9149cf4a7d747e03c31b2c6ae81efd932d9ed540a8a0d4060760373f07047",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-08-connections-effort/runtime/48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
+    "artifactDigest": "48455b5afdcb6cab1d53a0545299b0bfb58afb2c703ef08fcbc1d85d3882c6d8",
+    "previousVsixSha256": "93452795888acc9021c3725b528803b2cc1fb45c0fddca00a32660d45abcce8a",
+    "oldDropSha256": "6bf8227a798122fd1353d972845d723e434f01919a644681595fa2d910f45fb5",
+    "newDropSha256": "f2cb5e2b4919204692ed1ec957dd6ae6723488515023d7d861f93cac40bada3a",
+    "vsixSha256": "c30f004e58986f7c34e579327fd4215ede2608d1069d2033db813410e2ea79ab",
+    "oldConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
+    "newConfigSha256": "06c97671176b303c9346520d44bc03c114c9fbc648f6dad9056628c5e87857be",
+    "deployedAt": "2026-12-08T16:50:34.500115+01:00",
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "inferencePolicyVerified": true,
+    "includedUsagePolicyVerified": true,
+    "inferenceTeamMembers": [
+      "funboy",
+      "cooper",
+      "math"
+    ],
+    "qwenAndBridgeProcessesPreserved": true,
+    "backupDbQuickCheck": true,
+    "publicQwenCatalogue": true,
+    "ingressesAndStylesheetVerified": true,
+    "publicAndLoopbackHtmlCssJsByteVerified": true,
+    "masterKeyUnchanged": true,
+    "rollbackExecuted": false
+  },
+  "ci": {
+    "conclusion": "success",
+    "databaseId": 48098389492,
+    "headSha": "bf7ef813961501a1973eec4dfe96025a932fb63f",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48098389492"
+  },
+  "limits": [
+    "The official Codex catalogue was refreshed through the linked CLI. Codex and Antigravity generations were not requested in production for this release.",
+    "The selector exposes exact model-specific effort choices. The installed Qwen4 35B service starts with reasoning disabled.",
+    "Public Qwen JSON and SSE checks used an operator key. Cooper’s three existing credential bindings and both engine and bridge processes were preserved."
+  ]
+}

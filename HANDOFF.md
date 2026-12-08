@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 16:37 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 16:50 Europe/Rome.**
+
+**Account e connessioni** mostra una sola scheda per **Codex** e **Antigravity** quando esiste un profilo collegato. **Ragionamento**, accanto a **Modalità** e **Approvazioni**, mostra i livelli disponibili per il modello selezionato. Il profilo Qwen4 35B parte con il ragionamento disattivato. In **Squadra**, il contesto, le schede hardware e le fasi scorrono nello stesso pannello. [Guida a routing e livelli](docs/GUIDA-PRODOTTO.md#routing) · [Guida alla squadra](docs/GUIDA-PRODOTTO.md#controllare-squadra-task-e-approvazioni)
+
+Superati 889 test, 58 scenari Chromium e la prova a pannello stretto in VS Code 1.146.0. Sul portale pubblico sono stati verificati le schede account, il layout, il catalogo Codex e un turno Qwen con il livello scelto. L’API Qwen risponde in JSON e streaming e conserva le tre associazioni di Cooper. Il runtime pubblico `48455b5afdcb` corrisponde a `bf7ef8139615`. Il VSIX corrispondente è installato su 01-EVO-X3. Nelle finestre già aperte usa **Reload Window**. [Evidenze](release/evidence/yed1z-connections-effort-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 16:37 Europe/Rome.**
 
 **Tutti**, **Cloud** e **Locale** occupano l’intera larghezza del selettore in una sola riga. I profili personali isolati Antigravity e Codex possono servire la chat senza cartella di progetto. Quando si torna a un modello ordinario il selettore riprende la politica del progetto. Il collaudo con fixture controlla i prompt nel passaggio locale, Codex e locale nella stessa conversazione. In produzione la conversazione Qwen, Antigravity e Qwen ha conservato i prompt. Antigravity ha richiesto la verifica dell’account. YED1Z ha mostrato la richiesta di verifica e la chat è proseguita con Qwen.
 
