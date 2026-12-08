@@ -546,6 +546,23 @@ try {
         await check(`picker-routing-${width}`,async()=>{
             await page.locator('#model-picker').click();
             const dialog=page.locator('.model-choice-dialog');
+            const readOriginFilter = (row: HTMLElement) => {
+                const {left, right} = row.getBoundingClientRect();
+                const search = row.parentElement!.querySelector('input[type="search"]')!.getBoundingClientRect();
+                const buttons = Array.from(row.querySelectorAll('button'), button => {
+                    const box = button.getBoundingClientRect();
+                    return { left: box.left, right: box.right, top: box.top, height: box.height, width: box.width, overflow: button.scrollWidth - button.clientWidth };
+                });
+                return { left, right, searchLeft: search.left, searchRight: search.right, buttons };
+            };
+            const originFilter: ReturnType<typeof readOriginFilter> = await dialog.locator('.model-origin-filter').evaluate(readOriginFilter);
+            const [all, cloud, local] = originFilter.buttons;
+            assert.ok(all && cloud && local && originFilter.buttons.length === 3);
+            assert.ok(originFilter.buttons.every(button => Math.abs(button.top - all.top) <= 1 &&
+                Math.abs(button.height - all.height) <= 1 && Math.abs(button.width - all.width) <= 1 && button.overflow <= 1));
+            assert.ok(Math.abs(originFilter.left - originFilter.searchLeft) <= 1 && Math.abs(originFilter.right - originFilter.searchRight) <= 1);
+            assert.ok(Math.abs(all.left - originFilter.left) <= 1 && Math.abs(local.right - originFilter.right) <= 1 &&
+                Math.abs((cloud.left - all.right) - (local.left - cloud.right)) <= 1);
             await dialog.locator('.routing-editor summary').click();
             const behavior=dialog.getByLabel('Instradamento quando il modello è occupato');
             await behavior.selectOption('pinned');
@@ -558,7 +575,7 @@ try {
             assert.equal(await dialog.getByRole('button',{name:'Collega un account',exact:true}).isVisible(),true);
             await dialog.getByRole('button',{name:'Applica regole al modello attuale',exact:true}).click();
             await dialog.waitFor({state:'detached'});
-            return {fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,modelCalls};
+            return {fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,equalWidthOriginFilters:true,modelCalls};
         });
         await check(`wizard-${width}-keyboard-and-presets`, async () => {
             await page.locator('#quick-connect').focus(); await page.keyboard.press('Enter');

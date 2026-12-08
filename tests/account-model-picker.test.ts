@@ -161,6 +161,14 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
   assert.equal(blocked.disabled,true);
   assert.match(blocked.textContent!,/Disattiva la ricarica automatica/);
   blocked.closest('dialog')!.close();
+  ui.click('#model-picker');
+  ui.click('dialog[open] [data-route-id="qwen"]');
+  await ui.flush();
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Qwen/);
+  assert.equal(mode.querySelector<HTMLOptionElement>('[value=auto]')!.disabled,false);
+  ui.click('#model-picker');
+  assert.match(ui.root.querySelector('dialog[open] .model-policy-summary')?.textContent ?? '',/account automatico/);
+  ui.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
   ui.click('[data-view="connections"]');
   assert.equal(ui.root.querySelector('a[href="https://chatgpt.com/settings/usage"]')?.textContent,'Utilizzo e crediti Codex');
   ui.click('#quick-connect');
@@ -171,6 +179,23 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
   tiles[2]!.click();
   assert.match(ui.root.querySelector('dialog[open]')!.textContent!, /Apri Claude Code sul web/u);
   assert.equal(api.calls.filter(call => call.method === 'POST' && /\/runs|\/messages|\/connections/.test(call.path)).length, 1);
+});
+
+test('isolated Antigravity can be selected in a chat with no project folder', async t => {
+  const api = new AccountCatalogApi();
+  api.state.projects[0]!.targetId = undefined;
+  api.state.projects[0]!.workspace = undefined;
+  api.state.accounts.find(account => account.id === 'personal')!.nativeProfile = 'isolated';
+  Object.assign(api.state.models.find(model => model.id === 'agy-0')!, { enabled:true, archived:false });
+  const ui = await setup(t, api);
+  ui.click('#model-picker');
+  ui.click('dialog[open] [data-route-id="agy-0"]');
+  const profile = ui.root.querySelector<HTMLButtonElement>('dialog[open].model-access-dialog [data-access-route-id="agy-0"]')!;
+  assert.equal(profile.disabled, false);
+  profile.click();
+  await ui.flush();
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Hydrogen/i);
+  assert.equal(ui.root.querySelector<HTMLSelectElement>('#mode-select')!.value,'chat');
 });
 
 function selectAccount(ui: Awaited<ReturnType<typeof setup>>, index = 0): void {

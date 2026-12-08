@@ -111,7 +111,7 @@ Il titolare disattiva la ricarica automatica in ChatGPT e lo conferma all’ammi
 
 Scegli **Accedi ad Antigravity** dalla scheda del profilo oppure l’azione di login proposta dal wizard. Completa il consenso all’indirizzo Google ufficiale. Quando viene richiesto, riporta il codice o la pagina di ritorno nella finestra del login attivo. La risposta va nel campo dedicato all’operazione. Al termine il coordinator verifica la sessione e richiede i modelli al runtime ACP. Se il consenso scade, annulla quel login e avviane uno nuovo per lo stesso profilo.
 
-I nuovi profili hanno directory distinte. Un profilo storico può apparire come profilo del servizio. Il semplice avvio della pagina Google dimostra la raggiungibilità del flusso di accesso. Per attestare che quello specifico account può servire inferenza occorrono completamento del consenso, discovery autenticata e generazione riuscita. [Prove reali e limiti dei provider](CONSEGNA-1.0-RC1.md)
+I nuovi profili hanno directory distinte. Quando la chat isolata è attiva, puoi scegliere un profilo personale Antigravity nella conversazione anche con un progetto SSH o senza cartella. Vale per il testo della chat. Le richieste che modificano i file usano un modello abilitato alla squadra. Un profilo storico può apparire come profilo del servizio. Per attestare l’inferenza su un account servono consenso, discovery autenticata e generazione riuscita. [Prove reali e limiti dei provider](CONSEGNA-1.0-RC1.md)
 
 <a id="login-claude"></a>
 ### Login Claude Code
@@ -139,6 +139,8 @@ Leggi insieme la fonte della quota, la data di osservazione, l’eventuale fines
 ## Scegliere una rotta e autorizzare le alternative
 
 Nel composer apri il selettore del modello. Cerca il modello per nome, controlla la disponibilità dei suoi account e selezionalo. L’account effettivo appare nel percorso della missione. Lo stesso selettore può essere aperto da un account o dal dettaglio di un agente. Una scelta per la conversazione agisce sui turni successivi. Per cambiare l’orchestratore condiviso del progetto usa l’opzione esplicita per salvarlo come predefinito, se autorizzato.
+
+Puoi alternare modelli nella stessa conversazione. YED1Z ricompone il contesto per la finestra del modello scelto e conserva l’attribuzione delle risposte già ricevute. La selezione di un profilo personale Codex o Antigravity fissa quell’account per il nuovo turno. Quando passi a una rotta ordinaria, valgono le regole del progetto.
 
 | Strategia | Decisione del coordinator |
 |---|---|

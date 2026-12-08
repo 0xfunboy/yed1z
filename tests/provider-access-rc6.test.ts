@@ -50,6 +50,13 @@ test('RC6 personal ACP is pinned to its owner, cannot become an orchestrator or 
     const router=new RouteRouter(f.app.catalog);
     const reserve=(more:Record<string,unknown>={})=>router.reserve({user:f.owner.user,preferredRouteId:route.id,purpose:'chat',nativeAllowed:true,accessUse:'interactive',strategy:'pinned',signal:AbortSignal.timeout(2000),...more});
     const lease=await reserve();lease.release();
+    await assert.rejects(reserve({nativeAllowed:false,isolatedChat:true}),denied('NATIVE_TARGET'));
+    f.app.store.put('account',{...migrated,nativeProfile:'isolated'});
+    const textLease=await reserve({nativeAllowed:false,isolatedChat:true});
+    assert.ok(textLease.connection.isolatedProfilePath);
+    textLease.release();
+    await assert.rejects(reserve({nativeAllowed:false,isolatedChat:true,accessUse:'orchestration',purpose:'coder'}),denied('NATIVE_TARGET'));
+    await assert.rejects(reserve({nativeAllowed:false,isolatedChat:true,user:f.peer.user}),denied('NOT_FOUND'));
     await assert.rejects(reserve({strategy:'auto',accountSelection:'same-model'}),denied('PROVIDER_ACCESS_POLICY'));
     await assert.rejects(reserve({accessUse:'orchestration',purpose:'coder'}),denied('PROVIDER_ACCESS_POLICY'));
     await assert.rejects(router.reserve({user:f.owner.user,preferredRouteId:route.id,purpose:'chat',nativeAllowed:true,signal:AbortSignal.timeout(2000)}),denied('PROVIDER_ACCESS_POLICY'));

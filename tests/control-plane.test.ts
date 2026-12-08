@@ -16,7 +16,7 @@ import { compileContext } from '../src/context.ts';
 import { parsePlan, type Completion } from '../src/orchestrator.ts';
 import { defaultConfig, type Config } from '../src/config.ts';
 import { AppError, id, now } from '../src/util.ts';
-import type { Account, Approval, Conversation, Evidence, Memory, ModelRoute, Project, Run, User } from '../src/contracts.ts';
+import type { Account, Approval, ContextManifest, Conversation, Evidence, Memory, ModelRoute, Project, Run, User } from '../src/contracts.ts';
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
 import { topics } from '../web/manual-topics.ts';
 import { machineFingerprint } from '../src/execution/workbench-fs.ts';
@@ -477,7 +477,17 @@ test('untrusted member cannot enter mission or native-CLI execution even with a 
 });
 
 test('a personal Codex subscription answers the conversation HTTP API with no workspace and preserves billing denials', async t => {
-  const f = await fixture(t, { completion: async () => assert.fail('A selected Codex subscription must not fall back to HTTP inference.') });
+  const localRequests: InferenceRequest[] = [];
+  const original = 'Original local answer with the agreed lower-bound invariant.';
+  const codexAnswer = 'Included plan confirmed.';
+  const f = await fixture(t, { completion: async request => {
+    assert.equal(request.connection.id, 'fixture-provider');
+    assert.equal(request.model.id, 'planner');
+    localRequests.push(request);
+    const text = localRequests.length === 1 ? original : 'Local continuation accepted.';
+    request.onText(text);
+    return result(text);
+  } });
   f.config.includedUsageOnly = true;
   f.app.store.put('project', { ...f.project, targetId: undefined, workspace: undefined, verifyRecipeIds: [] });
   const cli = fileURLToPath(new URL('./adapters-cli-fixture.ts', import.meta.url));
@@ -492,17 +502,42 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.equal(discovered.account.codexIncludedUsage?.eligible, true);
   const conversation = f.conversation();
   const endpoint = `/api/conversations/${conversation.id}/messages`;
+  const send = async (text: string, routeId: string): Promise<Run> => {
+    const accepted = await f.api(endpoint, { body: { text, routeId, mode: 'chat' } });
+    assert.equal(accepted.status, 202, JSON.stringify(accepted.data));
+    await f.app.orchestrator.idle(accepted.data.id);
+    const run = f.app.store.require<Run>('run', accepted.data.id);
+    assert.equal(run.status, 'succeeded', run.error);
+    return run;
+  };
+  const localRoute = f.routes.planner.id;
+  const firstQuestion = 'What invariant should this binary search preserve?';
+  await send(firstQuestion, localRoute);
   const prompt = { text: 'Explain a binary search in two sentences.', routeId: route.id, mode: 'chat' };
   assert.equal((await f.api(endpoint, { body: prompt })).data.code, 'INCLUDED_USAGE_ONLY');
   f.config.codexNoReloadProfiles = { [account.id]: createHash('sha256').update('private_email').digest('hex') };
-  const chat = await f.api(endpoint, { body: prompt });
-  assert.equal(chat.status, 202);
-  await f.app.orchestrator.idle(chat.data.id);
-  const run = f.app.store.require<Run>('run', chat.data.id);
-  assert.equal(run.status, 'succeeded', run.error);
+  const run = await send(prompt.text, route.id);
+  assert.equal(localRequests.length, 1, 'Selected Codex must not fall back to HTTP inference.');
   const reply = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
-  assert.equal(reply?.text, 'Included plan confirmed.');
+  assert.equal(reply?.text, codexAnswer);
   assert.equal(reply?.routeId, route.id);
+  const context = await f.api(`/api/runs/${run.id}/context?includeMessages=true`);
+  assert.equal(context.status, 200);
+  const [manifest] = context.data as ContextManifest[];
+  assert.equal(manifest.routeId, route.id);
+  assert.equal(manifest.conversationId, conversation.id);
+  assert.deepEqual(manifest.assembledMessages?.slice(-3), [
+    { role: 'user', content: firstQuestion }, { role: 'assistant', content: original }, { role: 'user', content: prompt.text },
+  ]);
+  const followup = 'Continue using the invariant and previous explanation.';
+  await send(followup, localRoute);
+  assert.equal(localRequests.length, 2);
+  assert.deepEqual(localRequests[1].messages.slice(-5), [
+    { role: 'user', content: firstQuestion }, { role: 'assistant', content: original },
+    { role: 'user', content: prompt.text }, { role: 'assistant', content: codexAnswer }, { role: 'user', content: followup },
+  ]);
+  const turns = f.app.store.require<Conversation>('conversation', conversation.id).messages;
+  assert.deepEqual(turns.filter(message => message.role === 'assistant').map(message => message.routeId), [localRoute, route.id, localRoute]);
   const mission = await f.api(endpoint, { body: { ...prompt, mode: 'mission', text: 'Implement a file and run the test.' } });
   assert.equal(mission.data.code, 'PROVIDER_ACCESS_POLICY');
   const other = f.conversation(f.bob.user);

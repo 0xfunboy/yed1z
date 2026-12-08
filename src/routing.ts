@@ -90,9 +90,9 @@ export class RouteRouter {
         return user;
     }
 
-    private nativeTargetAllowed(provider: Provider, options: RouteRequirements): boolean {
-        return options.nativeAllowed !== false || (provider.kind === 'codex' && this.catalog.config.includedUsageOnly === true &&
-            options.isolatedChat === true && options.purpose === 'chat' && options.accessUse === 'interactive');
+    private permitsIsolatedChat(provider: Provider, account: Account, options: RouteRequirements): boolean {
+        return options.isolatedChat === true && options.purpose === 'chat' && options.accessUse === 'interactive' &&
+            this.catalog.isolatedConversationRoute(provider, account);
     }
 
     private candidate(user: User, route: ModelRoute, options: RouteRequirements = {}, queueLocalWork = false): Candidate {
@@ -139,8 +139,9 @@ export class RouteRouter {
         if (native && !['admin', 'operator'].includes(user.role)) return deny('TRUSTED_EXECUTION', 'La CLI richiede un operatore fidato.');
         if (provider.kind === 'antigravity' && options.plannedWorker && (options.purpose !== 'coder' || !options.plannedWorker.antigravityWriter))
             return deny('READ_ONLY_UNSUPPORTED','Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.');
-        if (native && !this.nativeTargetAllowed(provider, options)) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
-        const isolatedText = this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === 'chat' || options.purpose === 'primary');
+        const isolatedChat = this.permitsIsolatedChat(provider, account, options);
+        if (native && options.nativeAllowed === false && !isolatedChat) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
+        const isolatedText = isolatedChat || this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === 'chat' || options.purpose === 'primary');
         if (provider.kind === 'antigravity' && options.purpose && options.purpose !== 'coder' && !isolatedText) return deny('READ_ONLY_UNSUPPORTED', 'Antigravity è disponibile per task di sviluppo autorizzati; la sola lettura non è garantita dal runtime.');
         if (options.minimumQualityTier !== undefined && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
             return deny('QUALITY_TIER', 'Livello richiesto non attestato dalla configurazione corrente del modello.');
@@ -314,7 +315,7 @@ export class RouteRouter {
             const originalProvider = this.catalog.store.require<Provider>('provider', original.providerId);
             if (['codex','antigravity'].includes(originalProvider.kind) && !['admin','operator'].includes(user.role))
                 throw new AppError(403,'TRUSTED_EXECUTION','La CLI richiede un operatore fidato.');
-            if (['codex','antigravity'].includes(originalProvider.kind) && !this.nativeTargetAllowed(originalProvider, options))
+            if (['codex','antigravity'].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options))
                 throw new AppError(409,'NATIVE_TARGET','Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
             const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount)
                 ?? this.catalog.codexNoReloadDenial(originalProvider, originalAccount);

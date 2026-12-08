@@ -4698,14 +4698,15 @@ textarea,
 .inference-origin[data-inference-origin="cloud"] { color: var(--cyan); }
 .inference-origin .icon { width: .86rem; height: .86rem; flex: none; color: inherit; }
 .inference-origin-compact { padding: .14rem; }
-.model-origin-filter { display: flex; flex-wrap: wrap; gap: .3rem; }
+.model-origin-filter { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; }
 .model-origin-filter button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: .3rem;
+  min-width: 0;
   min-height: 28px;
-  padding: .18rem .58rem;
+  padding: .18rem .35rem;
   border: 1px solid var(--line);
   border-radius: .36rem;
   color: var(--muted);
@@ -4715,7 +4716,7 @@ textarea,
 }
 .model-origin-filter button:hover { background: var(--hover); }
 .model-origin-filter button[aria-pressed="true"] { color: var(--text); border-color: var(--muted); background: var(--raised); }
-.model-origin-filter .icon { width: .9rem; height: .9rem; }
+.model-origin-filter .icon { width: .9rem; height: .9rem; flex: none; }
 .model-origin-filter [data-origin-filter="cloud"] .icon { color: var(--cyan); }
 .model-origin-filter [data-origin-filter="local"] .icon { color: var(--lime); }
 .connection-card .provider-kind { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }

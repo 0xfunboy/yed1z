@@ -157,8 +157,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const usesWebTool = (chosen: ModelRoute) => !!options?.researchWeb && localToolProtocol(provider) &&
             (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools');
         if (options?.researchWeb && !usesWebTool(route)) await options.researchWeb();
-        const isolatedCodex = this.config.includedUsageOnly === true && provider.kind === 'codex' && readOnly && run.mode === 'chat';
-        const isolatedText = isolatedCodex || (this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary'));
+        const isolatedChat = readOnly && run.mode === 'chat' && this.catalog.isolatedConversationRoute(provider, account);
+        const isolatedText = isolatedChat || (this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary'));
         if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
             assert(!readOnly, 409, 'ACP_READ_ONLY', 'Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.');
             assert(run.worktree && run.permissions.write && run.permissions.commands, 409, 'ACP_PERMISSIONS', 'Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.');
@@ -221,9 +221,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let contextMs = retrievalMs + Date.now() - compileStarted;
         this.emit(run, 'context.ready', 'Contesto pronto', { includedSources: compiled.report.sources.filter(s => s.included).length, estimatedTokens: compiled.report.estimatedTokens, contextMs }, task.id);
         if (['codex', 'antigravity'].includes(provider.kind)) {
-            assert(!editorRoot || isolatedCodex, 409, 'EDITOR_MODEL', 'La root dell’editor usa un modello HTTP e gli strumenti di workspace del gateway.');
+            assert(!editorRoot || isolatedChat, 409, 'EDITOR_MODEL', 'La root dell’editor usa un modello HTTP e gli strumenti di workspace del gateway.');
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le CLI native richiedono un operatore fidato e un profilo dedicato.');
-            const target = isolatedCodex ? undefined : this.target(project);
+            const target = isolatedChat ? undefined : this.target(project);
             let cwd = this.store.directory;
             if (target) {
                 assert(target.kind === 'local', 409, 'NATIVE_TARGET', 'La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.');

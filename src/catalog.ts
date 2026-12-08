@@ -121,6 +121,11 @@ export class Catalog {
         if (this.config.includedUsageOnly && provider.kind === 'codex' && !this.config.codexNoReloadProfiles?.[account.id])
             return 'Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all’amministratore YED1Z.';
     }
+    isolatedConversationRoute(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'nativeProfile'>): boolean {
+        return account.nativeProfile === 'isolated' &&
+            (provider.kind === 'codex' && this.config.includedUsageOnly === true ||
+                provider.kind === 'antigravity' && this.config.isolatedAntigravityText === true);
+    }
     retiredRoute(id: string | undefined): boolean {
         if (!id || !(this.config.cliAndLocalOnly || this.config.includedUsageOnly)) return false;
         const route = this.store.get<ModelRoute>('model', id);

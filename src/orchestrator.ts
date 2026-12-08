@@ -13,7 +13,7 @@ import { availableTaskModels, offeredTaskModels } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import { saveRunWithNotice } from './delivery-notices.ts';
 import { assertCurrentJourneyInputs } from './project-journey.ts';
-import type { AgentTask, Approval, ChatMessage, Conversation, ConversationRewrite, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferencesInput } from './contracts.ts';
+import type { Account, AgentTask, Approval, ChatMessage, Conversation, ConversationRewrite, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferencesInput } from './contracts.ts';
 import type { Config } from './config.ts';
 import { Catalog } from './catalog.ts';
 import { Store } from './store.ts';
@@ -155,8 +155,10 @@ export class Orchestrator {
         const editor = input.editorScope, editorRoot = editor?.proof?.windowRoot === true;
         const models = this.catalog.models(user).filter(model => {
             if (!editorRoot) return true;
-            const kind = this.store.get<Provider>('provider', model.providerId)?.kind;
-            return kind !== 'antigravity' && (kind !== 'codex' || this.config.includedUsageOnly === true);
+            const provider = this.store.get<Provider>('provider', model.providerId);
+            if (!provider || !['antigravity', 'codex'].includes(provider.kind)) return true;
+            const account = this.store.get<Account>('account', model.accountId);
+            return !!account && this.catalog.isolatedConversationRoute(provider, account);
         });
         let defaultRouting = personalProjectModels(this.catalog, user, storedProject, models).routing;
         const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : undefined;
@@ -225,7 +227,7 @@ export class Orchestrator {
                 const compatible = candidates.some(model => {
                     const provider = this.store.get<Provider>('provider',model.providerId);
                     return reviewer && compatibleModelProfile(reviewer,model) && model.enabled && !model.archived && model.discoveryStatus !== 'missing' &&
-                        provider?.enabled && provider.kind !== 'antigravity' && (provider.kind !== 'codex' || localTarget) &&
+                        provider?.enabled && provider.kind !== 'antigravity' && (provider.kind !== 'codex' || localTarget && !this.config.includedUsageOnly) &&
                         ((model.effectiveCapabilities ?? model.capabilities).includes('chat') || (!(model.effectiveCapabilities ?? model.capabilities).length && (!model.capabilitySource || model.capabilitySource === 'unknown')));
                 });
                 assert(compatible,409,'ACP_REVIEW','Apri Agenti → Revisore e seleziona Codex su un workspace locale oppure un modello HTTP autorizzato a leggere il contesto del progetto.');
