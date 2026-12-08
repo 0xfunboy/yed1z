@@ -10393,7 +10393,8 @@
       const copy = this.el("div", "execution-copy");
       copy.title = label + (context?.directory ? " \xB7 " + context.directory : "");
       copy.append(this.el("strong", "", label));
-      if (context) copy.append(this.el("code", "", context.directory ?? (this.english ? "No execution directory configured" : "Cartella di esecuzione non configurata")));
+      if (context?.directory) copy.append(this.el("code", "", context.directory));
+      else if (context?.target) copy.append(this.el("span", "", this.t("Nessuna cartella predefinita")));
       strip.append(copy, this.button(this.t("Workspace e Git"), () => this.setView("workspace"), { icon: "git" }));
     }
     renderConnection() {
