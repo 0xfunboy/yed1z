@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 473610,
-      "sha256": "8e760389504e8adf9c87eb808d9a9afa8541e5ad6c3faa619430b8de4c33b369"
+      "bytes": 482346,
+      "sha256": "47de6bfa293053e6398651f9f9d07c0ba28a3630741ef65cf8459fc428f1b8af"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 1207692,
-      "sha256": "e2df958cd494fd0fc5df245c6d11db5ada93c393f082aa92a5fd27b2ad990aca"
+      "bytes": 1220684,
+      "sha256": "fe1edd38e6e9bcc495888d741f74d068fa5c3463a9198bfdd83339dade7aab29"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1082675,
-      "sha256": "d604356e201d72a94e1f57452691129bb1e92b05f55e54052e2f9bcfdc57fac6"
+      "bytes": 1084646,
+      "sha256": "e8a45e5185a3746b907068d9df03fba956e86bf413542152ede6eaeac74a6d87"
     },
     {
       "name": "web/cockpit.css",
@@ -127,8 +127,8 @@
     },
     {
       "name": "web/guide-connections.webp",
-      "bytes": 22866,
-      "sha256": "ac5b7f2415adbc04b62778a22bdff44e81142dd432961bd6164187d9cf2e847b"
+      "bytes": 21242,
+      "sha256": "5a95cf10a04175a7f1c688e6068d0891b132e987f0981ffa1ee7474fe496c8e2"
     },
     {
       "name": "web/guide-journey.webp",
@@ -142,8 +142,8 @@
     },
     {
       "name": "web/guide-models.webp",
-      "bytes": 27010,
-      "sha256": "3ace1e75480391c5e92c6e5f245a0ab5d786f53710874d882baed2f7104c940f"
+      "bytes": 10498,
+      "sha256": "d90188755087b2654fcc90b41e44d8d2257972d202e532429706fab9e817bc45"
     },
     {
       "name": "web/guide-picker.webp",
@@ -198,7 +198,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "2caca057cf6c9925adc127db11a7eae0de9b2941bee838e4c53014ce5776abb7"
+      "sha256": "34c9ebccfc72a16bed33bd3def8e8c71d4cd1f4aa1f641348a730c21195a43fe"
     },
     {
       "name": "web/logo.png",
@@ -211,7 +211,7 @@
       "sha256": "cc2fe654bde8211d44a2f2eb2470977b32de3043ceb493b6f8c47c05a574cda1"
     }
   ],
-  "artifactDigest": "bb0178b5efbda931538c10072f497a5687178321305fb97328761c310329383c",
+  "artifactDigest": "5ea7c11219a64899eb25e1b8722bcd365a78d238fe198315d1d7dd6c83bcb228",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

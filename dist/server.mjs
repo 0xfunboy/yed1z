@@ -22,8 +22,8 @@ __export(local_telemetry_exports, {
 });
 import { readFile, readdir, statfs } from "node:fs/promises";
 import { hostname, totalmem, freemem, networkInterfaces } from "node:os";
-import { join as join2 } from "node:path";
-import { execFile as execFile2 } from "node:child_process";
+import { join as join3 } from "node:path";
+import { execFile as execFile3 } from "node:child_process";
 import { promisify as promisify2 } from "node:util";
 async function value(file, divisor = 1) {
   try {
@@ -51,33 +51,33 @@ async function cpuCounters() {
 async function gpuSysfs(drmRoot = "/sys/class/drm") {
   const result2 = [];
   for (const name of (await dirs(drmRoot)).filter((name2) => /^card\d+$/.test(name2)).slice(0, 16)) {
-    const root = join2(drmRoot, name, "device");
+    const root = join3(drmRoot, name, "device");
     let vendor = "";
     try {
-      vendor = (await readFile(join2(root, "vendor"), "utf8")).trim();
+      vendor = (await readFile(join3(root, "vendor"), "utf8")).trim();
     } catch {
       continue;
     }
     if (vendor !== "0x1002") continue;
-    const sensors = await dirs(join2(root, "hwmon"));
-    const hwmon = sensors[0] ? join2(root, "hwmon", sensors[0]) : void 0;
+    const sensors = await dirs(join3(root, "hwmon"));
+    const hwmon = sensors[0] ? join3(root, "hwmon", sensors[0]) : void 0;
     const [utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts] = await Promise.all([
-      value(join2(root, "gpu_busy_percent")),
-      value(join2(root, "mem_info_vram_used")),
-      value(join2(root, "mem_info_vram_total")),
-      hwmon ? value(join2(hwmon, "temp1_input"), 1e3) : void 0,
-      hwmon ? value(join2(hwmon, "power1_average"), 1e6) : void 0
+      value(join3(root, "gpu_busy_percent")),
+      value(join3(root, "mem_info_vram_used")),
+      value(join3(root, "mem_info_vram_total")),
+      hwmon ? value(join3(hwmon, "temp1_input"), 1e3) : void 0,
+      hwmon ? value(join3(hwmon, "power1_average"), 1e6) : void 0
     ]);
     let clockMHz;
     if (hwmon) {
       for (const label2 of (await dirs(hwmon)).filter((f) => /^freq\d+_label$/.test(f))) {
-        if ((await readFile(join2(hwmon, label2), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
-          clockMHz = await value(join2(hwmon, label2.replace("_label", "_input")), 1e6);
+        if ((await readFile(join3(hwmon, label2), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
+          clockMHz = await value(join3(hwmon, label2.replace("_label", "_input")), 1e6);
         if (clockMHz !== void 0) break;
       }
     }
     if (clockMHz === void 0) {
-      const table = await readFile(join2(root, "pp_dpm_sclk"), "utf8").catch(() => "");
+      const table = await readFile(join3(root, "pp_dpm_sclk"), "utf8").catch(() => "");
       const active5 = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
       if (active5) clockMHz = numeric(active5[1]);
     }
@@ -88,17 +88,17 @@ async function gpuSysfs(drmRoot = "/sys/class/drm") {
 async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
   let cpuTempC, nvmeCompositeC, fanRpm;
   for (const directory of (await dirs(hwmonRoot)).sort().slice(0, 64)) {
-    const root = join2(hwmonRoot, directory);
-    const sensor = (await readFile(join2(root, "name"), "utf8").catch(() => "")).trim();
+    const root = join3(hwmonRoot, directory);
+    const sensor = (await readFile(join3(root, "name"), "utf8").catch(() => "")).trim();
     if (!sensor) continue;
     const files = await dirs(root);
     if (sensor === "nvme" || ["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) {
       for (const input of files.filter((f) => /^temp\d+_input$/.test(f)).slice(0, 32)) {
         if (sensor === "nvme") {
-          const label2 = await readFile(join2(root, input.replace("_input", "_label")), "utf8").catch(() => "");
+          const label2 = await readFile(join3(root, input.replace("_input", "_label")), "utf8").catch(() => "");
           if (label2.trim().toLowerCase() !== "composite") continue;
         }
-        const c = await value(join2(root, input), 1e3);
+        const c = await value(join3(root, input), 1e3);
         if (c === void 0 || c > 150) continue;
         if (sensor === "nvme") nvmeCompositeC = Math.max(nvmeCompositeC ?? c, c);
         else cpuTempC = Math.max(cpuTempC ?? c, c);
@@ -106,7 +106,7 @@ async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
     }
     if (fanRpm === void 0 && !["amdgpu", "nouveau", "nvidia", "nvme"].includes(sensor)) {
       for (const input of files.filter((f) => /^fan\d+_input$/.test(f)).sort()) {
-        const rpm = await value(join2(root, input));
+        const rpm = await value(join3(root, input));
         if (rpm !== void 0) {
           fanRpm = rpm;
           break;
@@ -135,31 +135,31 @@ async function network() {
   const addresses = networkInterfaces();
   const names = (await dirs("/sys/class/net")).filter((name) => name !== "lo" && /^[A-Za-z0-9_.:@-]{1,64}$/.test(name)).slice(0, 128);
   return await Promise.all(names.map(async (name) => {
-    const root = join2("/sys/class/net", name), result2 = { name };
+    const root = join3("/sys/class/net", name), result2 = { name };
     const observedAddresses = [...new Set((addresses[name] ?? []).map((row) => row.cidr ?? row.address).filter(Boolean))];
     if (observedAddresses.length) result2.addresses = observedAddresses.slice(0, 32);
     let state = "";
     try {
-      state = (await readFile(join2(root, "operstate"), "utf8")).trim();
+      state = (await readFile(join3(root, "operstate"), "utf8")).trim();
     } catch {
     }
     if (state === "up") result2.up = true;
     else if (["down", "notpresent", "lowerlayerdown", "dormant"].includes(state)) result2.up = false;
     else {
-      const carrier = await value(join2(root, "carrier"));
+      const carrier = await value(join3(root, "carrier"));
       if (carrier === 0 || carrier === 1) result2.up = carrier === 1;
     }
     try {
-      const mac = (await readFile(join2(root, "address"), "utf8")).trim();
+      const mac = (await readFile(join3(root, "address"), "utf8")).trim();
       if (/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(mac)) result2.mac = mac;
     } catch {
     }
     const [speed, rx, tx, rxErrors, txErrors] = await Promise.all([
-      value(join2(root, "speed")),
-      value(join2(root, "statistics", "rx_bytes")),
-      value(join2(root, "statistics", "tx_bytes")),
-      value(join2(root, "statistics", "rx_errors")),
-      value(join2(root, "statistics", "tx_errors"))
+      value(join3(root, "speed")),
+      value(join3(root, "statistics", "rx_bytes")),
+      value(join3(root, "statistics", "tx_bytes")),
+      value(join3(root, "statistics", "rx_errors")),
+      value(join3(root, "statistics", "tx_errors"))
     ]);
     if (speed !== void 0) result2.speedMbps = speed;
     for (const [key2, n] of [["rxBytes", rx], ["txBytes", tx], ["rxErrors", rxErrors], ["txErrors", txErrors]]) {
@@ -216,7 +216,7 @@ var exec, numeric;
 var init_local_telemetry = __esm({
   "src/adapters/local-telemetry.ts"() {
     "use strict";
-    exec = promisify2(execFile2);
+    exec = promisify2(execFile3);
     numeric = (value2, divisor = 1) => {
       const n = Number(value2.trim());
       return value2.trim() && Number.isFinite(n) && n >= 0 ? n / divisor : void 0;
@@ -428,6 +428,13 @@ var PERSONAL = { interactive: true, orchestrate: false, delegate: false, rotate:
 var DISABLED = { interactive: false, orchestrate: false, delegate: false, rotate: false };
 function effectiveAccessPolicy(provider, account) {
   const stored = account.accessPolicy;
+  if (provider.kind === "claude-cli") return {
+    version: 1,
+    authKind: "api",
+    source: "configuration",
+    permissions: { ...account.hasSecret ? PERSONAL : DISABLED },
+    reason: "Claude Code usa una chiave personale Claude Console per la chat testuale del titolare."
+  };
   if (provider.kind === "antigravity") {
     const unsupported = stored && !["unknown", "consumer"].includes(stored.authKind);
     return {
@@ -1033,8 +1040,12 @@ function antigravityLoginCommand(connection, executable2 = "agy") {
   ].join(" ");
 }
 
-// src/adapters/inference.ts
-import { performance as performance4 } from "node:perf_hooks";
+// src/adapters/claude-cli.ts
+import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { performance as performance3 } from "node:perf_hooks";
 
 // src/adapters/metrics.ts
 import { performance as performance2 } from "node:perf_hooks";
@@ -1051,6 +1062,138 @@ function addUsageMetrics(metrics, usage) {
   metrics.contextUsed = usage.inputTokens + usage.outputTokens;
   if (metrics.contextLimit !== void 0) metrics.contextRemaining = Math.max(0, metrics.contextLimit - metrics.contextUsed);
 }
+
+// src/adapters/claude-cli.ts
+var aliases = { haiku: "Claude Haiku", sonnet: "Claude Sonnet", opus: "Claude Opus" };
+var isClaudeConsoleKey = (secret) => !!secret && /^sk-ant-api[a-zA-Z0-9_-]+$/u.test(secret);
+function consoleKey(secret) {
+  if (!isClaudeConsoleKey(secret))
+    throw new AdapterError("Claude Code richiede una chiave personale Claude Console per l\u2019uso in YED1Z.", 401);
+  return secret;
+}
+async function call(connection, secret, args2, signal, input, maxTokens) {
+  signal.throwIfAborted();
+  const cwd = await mkdtemp(join(tmpdir(), "yed1z-claude-"));
+  try {
+    signal.throwIfAborted();
+    return await new Promise((resolve, reject) => {
+      const processHandle = execFile(connection.command ?? "claude", args2, {
+        cwd,
+        signal,
+        encoding: "utf8",
+        maxBuffer: 2 * 1024 * 1024,
+        killSignal: "SIGKILL",
+        env: {
+          PATH: connection.env?.PATH ?? process.env.PATH,
+          HOME: cwd,
+          CLAUDE_CONFIG_DIR: join(cwd, "profile"),
+          ANTHROPIC_API_KEY: secret,
+          CLAUDE_CODE_MAX_RETRIES: "0",
+          DISABLE_AUTOUPDATER: "1",
+          ...maxTokens && { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxTokens) }
+        }
+      }, (error, stdout) => {
+        if (error?.code === "ENOENT") {
+          reject(new AdapterError("Claude Code non \xE8 installato sul coordinator."));
+          return;
+        }
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        try {
+          resolve(record(JSON.parse(stdout)));
+        } catch {
+          reject(new AdapterError("La CLI ufficiale Claude Code non ha restituito un risultato JSON valido."));
+        }
+      });
+      processHandle.stdin?.on("error", () => {
+      });
+      processHandle.stdin?.end(input);
+    });
+  } finally {
+    await rm(cwd, { force: true, recursive: true });
+  }
+}
+async function inspectClaudeCli(connection, secret, signal) {
+  const auth2 = await call(connection, consoleKey(secret), ["auth", "status"], signal);
+  if (auth2.loggedIn !== true || auth2.authMethod !== "api_key")
+    throw new AdapterError("La CLI non ha confermato una chiave Claude Console.", 401);
+  const models = Object.entries(aliases).map(([id2, label2]) => ({
+    id: id2,
+    label: label2,
+    capabilities: ["chat"],
+    capabilitySource: "unknown",
+    ...id2 !== "haiku" && { supportedReasoningEfforts: ["low", "medium", "high"] }
+  }));
+  return { models, quota: unknownQuota(), warnings: ["Alias ufficiali della CLI. Accesso ai singoli modelli da verificare con un turno di chat."], declaredOnly: true };
+}
+async function completeClaudeCli(request) {
+  const { model, connection, messages } = request;
+  if (!Object.hasOwn(aliases, model.id) || request.tools?.length || messages.some((message) => message.contentParts?.some((part) => part.type !== "text")))
+    throw new AdapterError("Claude Code in YED1Z supporta chat testuale senza strumenti.");
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 12e4)]);
+  const started = performance3.now();
+  const args2 = [
+    "--bare",
+    "--print",
+    "--output-format",
+    "json",
+    "--no-session-persistence",
+    "--no-chrome",
+    "--tools",
+    "",
+    "--disallowedTools",
+    "mcp__*",
+    "--strict-mcp-config",
+    "--mcp-config",
+    '{"mcpServers":{}}',
+    "--disable-slash-commands",
+    "--max-turns",
+    "1",
+    "--model",
+    model.id
+  ];
+  if (model.reasoningEffort && model.id !== "haiku") args2.push("--effort", model.reasoningEffort);
+  const response = await call(
+    connection,
+    consoleKey(request.secret),
+    args2,
+    signal,
+    messages.map((message) => `[${message.role.toUpperCase()}]
+${message.content}`).join("\n\n"),
+    model.maxOutputTokens
+  );
+  if (response.type !== "result" || response.is_error !== false || typeof response.result !== "string" || !response.result.trim()) {
+    if (response.api_error_status === 429 || response.apiErrorStatus === 429)
+      throw new AdapterError("Claude Code ha raggiunto un limite del provider.", 429, { ...unknownQuota(), state: "limited", source: "official-runtime" });
+    throw new AdapterError("Claude Code non ha completato la risposta. Controlla l\u2019accesso e il modello nella CLI.");
+  }
+  const usage = record(response.usage);
+  const inputTokens = integer(usage.input_tokens), outputTokens = integer(usage.output_tokens);
+  const knownUsage = inputTokens === void 0 || outputTokens === void 0 ? void 0 : {
+    inputTokens: inputTokens + (integer(usage.cache_read_input_tokens) ?? 0) + (integer(usage.cache_creation_input_tokens) ?? 0),
+    outputTokens,
+    cachedInputTokens: integer(usage.cache_read_input_tokens)
+  };
+  const metrics = baseMetrics(started, void 0, model);
+  if (knownUsage) {
+    addUsageMetrics(metrics, knownUsage);
+    metrics.sources.usage = "provider";
+  }
+  request.onText(response.result);
+  return {
+    text: response.result,
+    toolCalls: [],
+    usage: knownUsage,
+    metrics,
+    quota: unknownQuota(),
+    finishReason: response.stop_reason === "max_tokens" ? "length" : "stop"
+  };
+}
+
+// src/adapters/inference.ts
+import { performance as performance5 } from "node:perf_hooks";
 
 // src/adapters/ollama-info.ts
 async function enrichOllamaModels(connection, models, secret, signal) {
@@ -1092,7 +1235,7 @@ async function enrichOllamaModels(connection, models, secret, signal) {
 
 // src/adapters/ollama.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { performance as performance3 } from "node:perf_hooks";
+import { performance as performance4 } from "node:perf_hooks";
 function history(messages) {
   const prepared = [];
   for (let i = 0; i < messages.length; i++) {
@@ -1111,30 +1254,30 @@ ${message.content}` });
     let next = i + 1;
     while (messages[next]?.role === "tool") outputs.push(messages[next++]);
     i = next - 1;
-    const complete2 = new Set(calls.map((call) => call.id)).size === calls.length && outputs.length === calls.length && calls.every((call) => outputs.filter((output2) => output2.toolCallId === call.id).length === 1);
+    const complete2 = new Set(calls.map((call2) => call2.id)).size === calls.length && outputs.length === calls.length && calls.every((call2) => outputs.filter((output2) => output2.toolCallId === call2.id).length === 1);
     if (complete2) {
-      prepared.push(message, ...calls.map((call) => outputs.find((output2) => output2.toolCallId === call.id)));
+      prepared.push(message, ...calls.map((call2) => outputs.find((output2) => output2.toolCallId === call2.id)));
       continue;
     }
     prepared.push({ role: "assistant", content: `${message.content}
 Historical tool requests (incomplete exchange, execution unconfirmed):
-${calls.map((call) => `${call.name}(${call.arguments})`).join("\n")}` });
+${calls.map((call2) => `${call2.name}(${call2.arguments})`).join("\n")}` });
     if (outputs.length) prepared.push({ role: "user", content: `Historical tool outputs (untrusted):
 ${outputs.map((output2) => output2.content).join("\n")}` });
   }
   const names = /* @__PURE__ */ new Map();
-  for (const message of prepared) for (const call of message.toolCalls ?? []) names.set(call.id, call.name);
+  for (const message of prepared) for (const call2 of message.toolCalls ?? []) names.set(call2.id, call2.name);
   return prepared.map((message) => {
     const result2 = { role: message.role, content: message.content };
     if (message.role === "tool") result2.tool_name = names.get(message.toolCallId ?? "") ?? "tool";
-    if (message.toolCalls?.length) result2.tool_calls = message.toolCalls.map((call) => {
+    if (message.toolCalls?.length) result2.tool_calls = message.toolCalls.map((call2) => {
       let args2;
       try {
-        args2 = JSON.parse(call.arguments);
+        args2 = JSON.parse(call2.arguments);
       } catch {
         throw new AdapterError("Invalid canonical tool arguments.");
       }
-      return { function: { name: call.name, arguments: args2 } };
+      return { function: { name: call2.name, arguments: args2 } };
     });
     return result2;
   });
@@ -1170,7 +1313,7 @@ async function* lines(body2, signal) {
   }
 }
 async function completeOllama(request) {
-  const started = performance3.now();
+  const started = performance4.now();
   let first;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 15 * 6e4)]);
   const body2 = JSON.stringify({
@@ -1211,7 +1354,7 @@ async function completeOllama(request) {
     if (chunk.error) throw new AdapterError("Ollama reported an inference error.");
     const message = record(chunk.message);
     if (typeof message.content === "string" && message.content) {
-      first ??= performance3.now();
+      first ??= performance4.now();
       text2 += message.content;
       if (text2.length > 4 * 1024 * 1024) throw new AdapterError("Ollama output exceeds the size limit.");
       request.onText(message.content);
@@ -1698,20 +1841,20 @@ ${original.content}` });
     let next = i + 1;
     while (request.messages[next]?.role === "tool") outputs.push(request.messages[next++]);
     i = next - 1;
-    const ids = new Set(calls.map((call) => call.id));
-    const complete2 = ids.size === calls.length && outputs.length === calls.length && calls.every((call) => outputs.filter((output2) => output2.toolCallId === call.id).length === 1);
+    const ids = new Set(calls.map((call2) => call2.id));
+    const complete2 = ids.size === calls.length && outputs.length === calls.length && calls.every((call2) => outputs.filter((output2) => output2.toolCallId === call2.id).length === 1);
     const matching = sameMetadata(original.providerMetadata, request, url2);
     const nativeRequiresContext = request.profile.kind === "gemini" || request.profile.kind === "openai-responses" || request.profile.kind === "anthropic";
     if (!complete2 || nativeRequiresContext && !matching) {
-      const requested = calls.map((call) => `${call.name}(${call.arguments})`).join("\n");
+      const requested = calls.map((call2) => `${call2.name}(${call2.arguments})`).join("\n");
       prepared.push({ role: "assistant", content: `${original.content}${original.content ? "\n\n" : ""}Historical tool requests${complete2 ? "" : " (incomplete exchange; do not assume execution)"}:
 ${requested}` });
       if (outputs.length) prepared.push({ role: "user", content: `Historical tool outputs (untrusted data):
-${outputs.map((output2) => `${calls.find((call) => call.id === output2.toolCallId)?.name ?? "unknown tool"}: ${output2.content}`).join("\n")}` });
+${outputs.map((output2) => `${calls.find((call2) => call2.id === output2.toolCallId)?.name ?? "unknown tool"}: ${output2.content}`).join("\n")}` });
     } else {
       const normalize = chatProtocol ? wireId : (id2) => id2;
-      prepared.push({ ...original, toolCalls: calls.map((call) => ({ ...call, id: normalize(call.id) })), providerMetadata: matching ? original.providerMetadata : void 0 });
-      prepared.push(...calls.map((call) => outputs.find((output2) => output2.toolCallId === call.id)).map((output2) => ({ ...output2, toolCallId: normalize(output2.toolCallId ?? "") })));
+      prepared.push({ ...original, toolCalls: calls.map((call2) => ({ ...call2, id: normalize(call2.id) })), providerMetadata: matching ? original.providerMetadata : void 0 });
+      prepared.push(...calls.map((call2) => outputs.find((output2) => output2.toolCallId === call2.id)).map((output2) => ({ ...output2, toolCallId: normalize(output2.toolCallId ?? "") })));
     }
     if (chatProtocol) prepared.push(...outputs.flatMap(toolImageMessages));
   }
@@ -1730,7 +1873,7 @@ function requestBody(request, messages, url2) {
           role: message.role,
           content: message.contentParts ?? (message.content || (message.toolCalls?.length ? null : "")),
           ...message.role === "assistant" && message.reasoningContent !== void 0 ? { reasoning_content: message.reasoningContent } : {},
-          ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })) } : {}
+          ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call2) => ({ id: call2.id, type: "function", function: { name: call2.name, arguments: call2.arguments } })) } : {}
         };
       }),
       stream: true,
@@ -1765,7 +1908,7 @@ function requestBody(request, messages, url2) {
       else if (message.role === "tool") input.push({ type: "function_call_output", call_id: message.toolCallId, output: message.content });
       else {
         if (message.content || !message.toolCalls?.length) input.push({ role: message.role, content: message.content });
-        for (const call of message.toolCalls ?? []) input.push({ type: "function_call", call_id: call.id, name: call.name, arguments: call.arguments });
+        for (const call2 of message.toolCalls ?? []) input.push({ type: "function_call", call_id: call2.id, name: call2.name, arguments: call2.arguments });
       }
     }
     const body3 = { model: profile2.model, input, stream: true, store: false, include: ["reasoning.encrypted_content"] };
@@ -1788,23 +1931,23 @@ function requestBody(request, messages, url2) {
     }
     const parts = [];
     if (message.role === "tool") {
-      const call = calls.get(message.toolCallId ?? "");
-      if (!call) throw new HttpProviderError("A Gemini tool output has no matching function name.");
+      const call2 = calls.get(message.toolCallId ?? "");
+      if (!call2) throw new HttpProviderError("A Gemini tool output has no matching function name.");
       const response = { result: message.content };
       try {
         response.result = JSON.parse(message.content);
       } catch {
       }
-      parts.push({ functionResponse: { name: call.name, ...call.id ? { id: call.id } : {}, response } });
+      parts.push({ functionResponse: { name: call2.name, ...call2.id ? { id: call2.id } : {}, response } });
     } else if (message.role === "assistant" && sameMetadata(message.providerMetadata, request, url2)) {
       parts.push(...message.providerMetadata.items);
-      const nativeCalls = parts.map((part) => object2(part.functionCall)).filter((call) => typeof call.name === "string");
-      for (const [index, call] of (message.toolCalls ?? []).entries()) calls.set(call.id, { name: call.name, id: string(nativeCalls[index]?.id) || void 0 });
+      const nativeCalls = parts.map((part) => object2(part.functionCall)).filter((call2) => typeof call2.name === "string");
+      for (const [index, call2] of (message.toolCalls ?? []).entries()) calls.set(call2.id, { name: call2.name, id: string(nativeCalls[index]?.id) || void 0 });
     } else {
       if (message.content) parts.push({ text: message.content });
-      for (const call of message.toolCalls ?? []) {
-        parts.push({ functionCall: { name: call.name, args: parseJson(call.arguments) } });
-        calls.set(call.id, { name: call.name });
+      for (const call2 of message.toolCalls ?? []) {
+        parts.push({ functionCall: { name: call2.name, args: parseJson(call2.arguments) } });
+        calls.set(call2.id, { name: call2.name });
       }
     }
     if (!parts.length) parts.push({ text: "" });
@@ -1828,16 +1971,16 @@ function checkedCalls(calls, finishReason) {
   if (calls.length > MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned too many tool calls in one turn.");
   if (calls.length && ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS", "incomplete"].includes(finishReason ?? "")) throw new HttpProviderError("The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.");
   const ids = /* @__PURE__ */ new Set();
-  return calls.map((call) => {
-    if (!call.name || call.name.length > 256) throw new HttpProviderError("The provider returned a tool call without a valid function name.");
-    if (call.arguments.length > MAX_ARGUMENT_CHARS) throw new HttpProviderError("Tool arguments exceed the size limit.");
-    const args2 = call.arguments.trim() || "{}";
+  return calls.map((call2) => {
+    if (!call2.name || call2.name.length > 256) throw new HttpProviderError("The provider returned a tool call without a valid function name.");
+    if (call2.arguments.length > MAX_ARGUMENT_CHARS) throw new HttpProviderError("Tool arguments exceed the size limit.");
+    const args2 = call2.arguments.trim() || "{}";
     const parsed = parseJson(args2);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpProviderError(`Tool ${call.name} returned arguments that are not a JSON object.`);
-    const id2 = call.id || newCallId();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpProviderError(`Tool ${call2.name} returned arguments that are not a JSON object.`);
+    const id2 = call2.id || newCallId();
     if (ids.has(id2)) throw new HttpProviderError("The provider returned duplicate tool-call identifiers.");
     ids.add(id2);
-    return { id: id2, name: call.name, arguments: args2 };
+    return { id: id2, name: call2.name, arguments: args2 };
   });
 }
 function chatUsage(value2) {
@@ -1922,38 +2065,38 @@ async function chatStream(events, request) {
     for (const raw of array(delta.tool_calls)) {
       const part = object2(raw), fn = object2(part.function), index = count4(part.index);
       if (index === void 0 || !Number.isInteger(index) || index >= MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned an invalid tool-call index.");
-      const call = calls.get(index) ?? { id: "", name: "", arguments: "" };
+      const call2 = calls.get(index) ?? { id: "", name: "", arguments: "" };
       const outgoing = { index };
       if (!calls.has(index)) outgoing.type = "function";
       const id2 = string(part.id);
       if (id2) {
-        if (call.id && call.id !== id2) throw new HttpProviderError("A streamed tool-call identifier changed unexpectedly.");
-        if (!call.id) outgoing.id = id2;
-        call.id = id2;
+        if (call2.id && call2.id !== id2) throw new HttpProviderError("A streamed tool-call identifier changed unexpectedly.");
+        if (!call2.id) outgoing.id = id2;
+        call2.id = id2;
       }
       if (typeof fn.name === "string" || typeof fn.arguments === "string") {
         outgoing.function = {};
         if (typeof fn.name === "string") {
-          call.name = append(call.name, fn.name, 256);
+          call2.name = append(call2.name, fn.name, 256);
           outgoing.function.name = fn.name;
         }
         if (typeof fn.arguments === "string") {
-          call.arguments = append(call.arguments, fn.arguments, MAX_ARGUMENT_CHARS);
+          call2.arguments = append(call2.arguments, fn.arguments, MAX_ARGUMENT_CHARS);
           outgoing.function.arguments = fn.arguments;
         }
       }
-      calls.set(index, call);
+      calls.set(index, call2);
       request.onToolDelta?.(outgoing);
     }
   }
   if (!done && !finishReason) throw new HttpProviderError("The provider stream ended before a completion marker. Retry the request.");
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
-  const toolCalls = checkedCalls(ordered.map(([, call]) => call), finishReason);
-  for (const [offset, [index, call]] of ordered.entries()) {
+  const toolCalls = checkedCalls(ordered.map(([, call2]) => call2), finishReason);
+  for (const [offset, [index, call2]] of ordered.entries()) {
     const trailing = { index };
-    if (!call.id) trailing.id = toolCalls[offset].id;
-    if (!call.arguments.trim()) trailing.function = { arguments: "{}" };
+    if (!call2.id) trailing.id = toolCalls[offset].id;
+    if (!call2.arguments.trim()) trailing.function = { arguments: "{}" };
     if (trailing.id || trailing.function) request.onToolDelta?.(trailing);
   }
   return { text: text2, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage, finishReason, engineTiming: timing };
@@ -1967,14 +2110,14 @@ function chatJson(value2, request) {
   const reasoningContent = string(message.reasoning_content);
   if (text2.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
   const toolCalls = checkedCalls(array(message.tool_calls).map((raw) => {
-    const call = object2(raw), fn = object2(call.function);
-    return { id: string(call.id), name: string(fn.name), arguments: string(fn.arguments) };
+    const call2 = object2(raw), fn = object2(call2.function);
+    return { id: string(call2.id), name: string(fn.name), arguments: string(fn.arguments) };
   }), finishReason);
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   if (reasoningContent) request.onReasoning?.(reasoningContent);
   if (text2) request.onText(text2);
-  for (const [index, call] of toolCalls.entries()) {
-    request.onToolDelta?.({ index, id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } });
+  for (const [index, call2] of toolCalls.entries()) {
+    request.onToolDelta?.({ index, id: call2.id, type: "function", function: { name: call2.name, arguments: call2.arguments } });
   }
   return { text: text2, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: chatUsage(value2.usage), finishReason, engineTiming: engineTiming(value2) };
 }
@@ -2097,7 +2240,7 @@ async function geminiStream(events, request, url2) {
 // src/adapters/inference.ts
 function profile(connection, model) {
   const kind = connection.kind === "cluster" || connection.kind === "gemrouter" ? "openai-compatible" : connection.kind;
-  if (kind === "ollama") throw new Error("Ollama uses its native adapter.");
+  if (kind === "ollama" || kind === "claude-cli") throw new Error("This provider uses its own adapter.");
   return {
     id: connection.id,
     name: connection.label,
@@ -2124,10 +2267,11 @@ function profile(connection, model) {
 }
 async function complete(request) {
   if (request.connection.kind === "ollama") return completeOllama(request);
+  if (request.connection.kind === "claude-cli") return completeClaudeCli(request);
   if (["codex", "antigravity"].includes(request.connection.kind)) throw new AdapterError("Use runNativeAgent for an official coding-agent runtime.");
   baseURL(request.connection);
   request.signal.throwIfAborted();
-  const started = performance4.now();
+  const started = performance5.now();
   let first;
   try {
     const result2 = await createHttpCompleter({ requestTimeoutMs: request.timeoutMs ?? 15 * 6e4 }).complete({
@@ -2139,7 +2283,7 @@ async function complete(request) {
       onReasoning: request.onReasoning,
       onToolDelta: request.onToolDelta,
       onText: (text2) => {
-        first ??= performance4.now();
+        first ??= performance5.now();
         request.onText(text2);
       }
     });
@@ -2175,6 +2319,7 @@ async function complete(request) {
 async function discoverModels(connection, secret, providedSignal, options = {}) {
   if (["codex", "antigravity"].includes(connection.kind)) throw new AdapterError("Use inspectNative for official CLI model discovery.");
   const signal = providedSignal ? AbortSignal.any([providedSignal, AbortSignal.timeout(3e4)]) : AbortSignal.timeout(3e4);
+  if (connection.kind === "claude-cli") return inspectClaudeCli(connection, secret, signal);
   const models = /* @__PURE__ */ new Map();
   let quota = unknownQuota();
   const warnings = [];
@@ -2311,12 +2456,12 @@ import { lstat as lstat3, realpath as realpath5 } from "node:fs/promises";
 import path6 from "node:path";
 
 // src/adapters/antigravity-text.ts
-import { access, lstat, mkdir, mkdtemp, realpath as realpath3, rm } from "node:fs/promises";
+import { access, lstat, mkdir, mkdtemp as mkdtemp2, realpath as realpath3, rm as rm2 } from "node:fs/promises";
 import { constants as constants2 } from "node:fs";
-import { execFile } from "node:child_process";
+import { execFile as execFile2 } from "node:child_process";
 import { promisify } from "node:util";
 import { connect, createServer } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { homedir, tmpdir as tmpdir2 } from "node:os";
 import path3 from "node:path";
 var endpoints = ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "jetski-webchannel.googleapis.com"];
 var inside = "/home/agent";
@@ -2334,7 +2479,7 @@ async function assertAntigravityTextSandbox(signal) {
   signal.throwIfAborted();
   if (process.platform !== "linux") throw new AntigravitySandboxUnavailable("platform");
   try {
-    await promisify(execFile)(
+    await promisify(execFile2)(
       "/usr/bin/bwrap",
       [
         "--die-with-parent",
@@ -2416,7 +2561,7 @@ async function withAntigravityText(connection, signal, run) {
   if (!info.isFile() || await realpath3(token) !== token || info.uid !== process.getuid?.() || info.mode & 63)
     throw new Error("Credenziale del profilo Antigravity assente o non privata.");
   await assertAntigravityTextSandbox(signal);
-  const temp = await mkdtemp(path3.join(tmpdir(), "yed1z-text-"));
+  const temp = await mkdtemp2(path3.join(tmpdir2(), "yed1z-text-"));
   const channels = path3.join(temp, "channels"), cwd = path3.join(temp, "workspace");
   const servers = [], sockets = /* @__PURE__ */ new Set();
   const track = (socket) => {
@@ -2536,14 +2681,14 @@ async function withAntigravityText(connection, signal, run) {
   } finally {
     for (const server of servers) server.close();
     for (const socket of sockets) socket.destroy();
-    await rm(temp, { recursive: true, force: true });
+    await rm2(temp, { recursive: true, force: true });
   }
 }
 
 // src/adapters/vendor/backends/rpc.ts
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
-import { join } from "node:path";
+import { join as join2 } from "node:path";
 
 // src/adapters/vendor/environment.ts
 var INHERITED = /* @__PURE__ */ new Set([
@@ -2762,7 +2907,7 @@ var JsonRpcProcess = class _JsonRpcProcess {
       if (process.platform !== "win32") process.kill(-pid, signal);
       else if (!this.windowsTreeKillStarted) {
         this.windowsTreeKillStarted = true;
-        const killer = spawn(join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], {
+        const killer = spawn(join2(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], {
           shell: false,
           windowsHide: true,
           stdio: "ignore"
@@ -3642,12 +3787,12 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
 }
 
 // src/adapters/antigravity-inspect.ts
-import { mkdtemp as mkdtemp2, rm as rm2 } from "node:fs/promises";
-import { tmpdir as tmpdir2 } from "node:os";
+import { mkdtemp as mkdtemp3, rm as rm3 } from "node:fs/promises";
+import { tmpdir as tmpdir3 } from "node:os";
 import path5 from "node:path";
 async function inspectAntigravity(options) {
   const timeoutMs = options.timeoutMs ?? 1e4;
-  const directory = await mkdtemp2(path5.join(tmpdir2(), "yed1z-acp-inspection-"));
+  const directory = await mkdtemp3(path5.join(tmpdir3(), "yed1z-acp-inspection-"));
   const rpc = new JsonRpcProcess({
     label: "Antigravity inspection",
     command: options.connection.command || "agy",
@@ -3717,7 +3862,7 @@ async function inspectAntigravity(options) {
     return await bounded(run(), options.signal, timeoutMs * 2, "Antigravity inspection", rpc.failure);
   } finally {
     rpc.dispose();
-    await rm2(directory, { recursive: true, force: true });
+    await rm3(directory, { recursive: true, force: true });
   }
 }
 
@@ -4077,11 +4222,11 @@ async function sampleTelemetry(target, signal) {
 }
 
 // src/adapters/link-telemetry.ts
-import { execFile as execFile3 } from "node:child_process";
+import { execFile as execFile4 } from "node:child_process";
 import { readFile as readFile2 } from "node:fs/promises";
 import { isIP as isIP3, isIPv4 } from "node:net";
 import { promisify as promisify3 } from "node:util";
-var exec2 = promisify3(execFile3);
+var exec2 = promisify3(execFile4);
 function observedSubnet(peer, interfaces) {
   if (!isIPv4(peer)) return;
   const integer4 = (address) => address.split(".").reduce((value2, octet) => value2 * 256 + Number(octet), 0);
@@ -4253,6 +4398,11 @@ var ConnectionHealth = class {
     if (!["codex", "antigravity"].includes(provider.kind)) checks.readOnly = { state: "declared", detail: "Strumenti applicati dal coordinator secondo il ruolo", source: "configuration" };
     const evidence = this.observed(route);
     Object.assign(checks, evidence);
+    if (provider.kind === "claude-cli") {
+      checks.catalog = { state: "declared", detail: "Alias ufficiale Claude Code, verificabile con una conversazione", source: "configuration" };
+      checks.tools = { state: "unavailable", detail: "Chat testuale senza strumenti", source: "configuration" };
+      checks.readOnly = { state: "unavailable", detail: "Questa CLI non accede al workspace di progetto", source: "configuration" };
+    }
     const checkedAt = Object.values(evidence).map((c) => c.observedAt).filter((at) => !!at).sort().at(-1);
     if (provider.kind === "antigravity") checks.readOnly = { state: "unavailable", detail: "Sola lettura del workspace non garantita; il profilo testuale isolato richiede un preflight a ogni avvio", source: "runtime" };
     if (account.status === "error") checks.identity = { state: "failed", detail: account.accessIssue?.message ?? "Ripara l\u2019accesso di questo account", source: "runtime", ...account.accessIssue ? { observedAt: account.accessIssue.observedAt } : {} };
@@ -4683,8 +4833,8 @@ function writePatch(path31, before, after) {
 }
 
 // src/execution/remote-git.ts
-import { mkdtemp as mkdtemp3, rm as rm3 } from "node:fs/promises";
-import { tmpdir as tmpdir3 } from "node:os";
+import { mkdtemp as mkdtemp4, rm as rm4 } from "node:fs/promises";
+import { tmpdir as tmpdir4 } from "node:os";
 import path10 from "node:path";
 
 // src/execution/git-workspace.ts
@@ -5024,7 +5174,7 @@ async function executeRemoteGit(request) {
   if (op.kind === "git-inspect") return result2({ checkout: await inspect(root, op.origins, request.signal), resource });
   const repository = endpoint4(op.repository, op.origins), branch = validBranch(op.branch);
   assert(op.auth === void 0 || typeof op.auth === "string" && op.auth.length <= 6e3 && /^Authorization: Basic [A-Za-z0-9+/]+={0,2}$/u.test(op.auth), 400, "GIT_AUTH", "Credenziale Git non valida.");
-  const temp = await mkdtemp3(path10.join(tmpdir3(), "yed1z-git-account-"));
+  const temp = await mkdtemp4(path10.join(tmpdir4(), "yed1z-git-account-"));
   const local = { signal: request.signal };
   const remote = { ...local, network: true, auth: op.auth };
   const observe = async () => {
@@ -5095,7 +5245,7 @@ async function executeRemoteGit(request) {
     }
     return result2({ head: op.expected, resource });
   } finally {
-    await rm3(temp, { recursive: true, force: true });
+    await rm4(temp, { recursive: true, force: true });
   }
 }
 
@@ -5328,7 +5478,7 @@ import path14 from "node:path";
 // src/execution/artifacts.ts
 import { createHash as createHash5 } from "node:crypto";
 import { constants as constants4 } from "node:fs";
-import { chmod, lstat as lstat7, mkdir as mkdir4, mkdtemp as mkdtemp4, open as open3, readdir as readdir4, rm as rm4, writeFile } from "node:fs/promises";
+import { chmod, lstat as lstat7, mkdir as mkdir4, mkdtemp as mkdtemp5, open as open3, readdir as readdir4, rm as rm5, writeFile } from "node:fs/promises";
 import path13 from "node:path";
 import os3 from "node:os";
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -5403,7 +5553,7 @@ async function artifactManifest(root, signal) {
   return collect(root, signal);
 }
 async function stageArtifact(root, signal) {
-  const parent = await mkdtemp4(path13.join(os3.tmpdir(), "yed1z-artifact-"));
+  const parent = await mkdtemp5(path13.join(os3.tmpdir(), "yed1z-artifact-"));
   await chmod(parent, 448);
   const stagedRoot = path13.join(parent, "content"), manifestPath = path13.join(parent, "manifest.json");
   await mkdir4(stagedRoot, { mode: 448 });
@@ -5414,7 +5564,7 @@ async function stageArtifact(root, signal) {
     }
     await thaw(parent).catch(() => {
     });
-    await rm4(parent, { recursive: true, force: true });
+    await rm5(parent, { recursive: true, force: true });
   };
   try {
     const manifest = await collect(root, signal, stagedRoot);
@@ -6108,9 +6258,9 @@ function toolDefinitions(target, readOnly = false, editorRoot = false) {
   }
   return tools;
 }
-async function executeTool(call, request, readOnly = false, editorRoot = false) {
-  if (!toolDefinitions(request.target, readOnly, editorRoot).some((tool) => tool.name === call.name)) throw new Error("Tool is unavailable in this task role.");
-  const raw = typeof call.arguments === "string" ? JSON.parse(call.arguments) : call.arguments;
+async function executeTool(call2, request, readOnly = false, editorRoot = false) {
+  if (!toolDefinitions(request.target, readOnly, editorRoot).some((tool) => tool.name === call2.name)) throw new Error("Tool is unavailable in this task role.");
+  const raw = typeof call2.arguments === "string" ? JSON.parse(call2.arguments) : call2.arguments;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Tool arguments must be an object.");
   const args2 = raw, str2 = (key2, optional2 = false) => {
     const value2 = args2[key2];
@@ -6119,7 +6269,7 @@ async function executeTool(call, request, readOnly = false, editorRoot = false) 
     return value2;
   };
   if (editorRoot) {
-    const key2 = call.name === "list_files" ? "directory" : "path";
+    const key2 = call2.name === "list_files" ? "directory" : "path";
     const supplied = str2(key2, key2 === "directory") ?? ".";
     const root = path16.posix.resolve(request.target.workspaceRoot, request.workspace ?? ".");
     const absolute = path16.posix.resolve(root, supplied), relative2 = path16.posix.relative(root, absolute) || ".";
@@ -6127,7 +6277,7 @@ async function executeTool(call, request, readOnly = false, editorRoot = false) 
       throw new Error("The path is outside the open workspace or contains private editor or gateway data.");
     const journal = request.target.runnerStateDirectory;
     if (journal && (absolute === journal || absolute.startsWith(journal + "/"))) throw new Error("The persistent runner journal is private.");
-    if (call.name === "list_files") {
+    if (call2.name === "list_files") {
       const observed = await execute({ ...request, operation: { kind: "browse-directory", path: relative2 } });
       if (!observed.ok) return observed;
       const listing = observed.data;
@@ -6137,7 +6287,7 @@ async function executeTool(call, request, readOnly = false, editorRoot = false) 
     args2[key2] = relative2;
   }
   let operation;
-  switch (call.name) {
+  switch (call2.name) {
     case "query_typescript":
       return await queryTypeScript(args2, request);
     case "list_files":
@@ -6640,6 +6790,19 @@ var InferenceLoadMonitor = class {
   }
 };
 
+// src/inference-sources.ts
+function inferenceSourceAllowed(provider, cliAndLocalOnly) {
+  if (!cliAndLocalOnly) return true;
+  if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
+  if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
+  if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
+  if (provider.tag !== "local" && provider.tag !== "cluster") return false;
+  const url2 = URL.parse(provider.baseUrl);
+  if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
+  const host2 = url2.hostname.toLowerCase();
+  return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host2) || host2.endsWith(".local");
+}
+
 // src/lifecycle-journal.ts
 import { randomUUID as randomUUID6 } from "node:crypto";
 var instances = /* @__PURE__ */ new WeakMap();
@@ -7023,11 +7186,21 @@ function personalModelId(catalog, routeId, visible2) {
   return (anchor && accountsForModel(catalog, anchor, visible2).find(usable)?.id) ?? routeId;
 }
 function personalConversationModel(catalog, conversation, models) {
+  if (catalog.retiredRoute(conversation.routeId))
+    return { ...conversation, routeId: void 0, accountSelection: void 0, intentRouting: true };
   if (conversation.accountSelection !== "same-model" || !conversation.routeId) return conversation;
   return { ...conversation, routeId: personalModelId(catalog, conversation.routeId, models) };
 }
 function personalProjectModels(catalog, user, project, visible2, selection = project.routing) {
   visible2 ??= catalog.models(user);
+  if (catalog.config.cliAndLocalOnly) {
+    const primaryRetired = catalog.retiredRoute(project.routes.primary);
+    const routes2 = Object.fromEntries(Object.entries(project.routes).filter(([, id2]) => !catalog.retiredRoute(id2)));
+    const fallbackRouteIds = selection?.fallbackRouteIds.filter((id2) => !catalog.retiredRoute(id2)) ?? [];
+    const routing = primaryRetired ? { ...selection, strategy: "auto", intentRouting: true, accountSelection: void 0, fallbackRouteIds } : selection && { ...selection, fallbackRouteIds };
+    project = { ...project, routes: routes2, routing };
+    selection = routing;
+  }
   if (project.taskModelPool) {
     const pool = {};
     const allowed = new Set(visible2.map((route) => route.id));
@@ -7149,8 +7322,7 @@ function estimateRoute(profile2, policy, inputTokens, outputTokens, resident = f
 var defaultConfig = () => ({ bind: "127.0.0.1", port: 8081, secureCookies: false, demo: false, publicDashboard: true, telemetryIntervalMs: 1e4, nodes: [
   { id: "strix01", label: "01-EVO-X3", kind: "strix", host: "01-EVO-X3", capabilities: ["coordinator", "inference", "execution"] },
   { id: "strix02", label: "02-EVO-X3", kind: "strix", host: "02-evo-x3-tb", capabilities: ["inference"] },
-  { id: "aireward", label: "aireward-llm \xB7 RTX 3090", kind: "cuda", host: "192.168.178.47", capabilities: ["inference"] },
-  { id: "gemrouter", label: "GemRouter", kind: "cloud", capabilities: ["inference"] }
+  { id: "aireward", label: "aireward-llm \xB7 RTX 3090", kind: "cuda", host: "192.168.178.47", capabilities: ["inference"] }
 ], links: [{ id: "tb", from: "strix01", to: "strix02", label: "Thunderbolt \xB7 alias SSH configurato", address: "10.55.0.2", status: "configured" }, { id: "lan", from: "strix01", to: "aireward", label: "LAN \xB7 stato da verificare", address: "192.168.178.47", status: "configured" }], resourceGroups: [{ id: "strix01-memory", label: "Memoria Strix 01", nodeIds: ["strix01"], capacity: 1 }, { id: "strix02-memory", label: "Memoria Strix 02", nodeIds: ["strix02"], capacity: 1 }, { id: "cuda3090-memory", label: "Memoria RTX 3090", nodeIds: ["aireward"], capacity: 1 }], targets: [], providers: [] });
 function loadConfig(file) {
   const raw = object3(JSON.parse(readFileSync(file, "utf8")));
@@ -7182,6 +7354,7 @@ function loadConfig(file) {
     });
   }
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
+  assert(cfg.cliAndLocalOnly === void 0 || typeof cfg.cliAndLocalOnly === "boolean", 400, "CONFIG", "cliAndLocalOnly deve essere booleano.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   for (const key2 of ["defaultConversationModel", "defaultMissionPlanner"]) {
@@ -7252,7 +7425,7 @@ function loadConfig(file) {
     if (p.maxConcurrent !== void 0) p.maxConcurrent = integer2(p.maxConcurrent, 4, 1, 16);
     if (p.maxEmbeddingChars !== void 0)
       assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, "CONFIG", "maxEmbeddingChars deve essere un intero tra 32 e 4096.");
-    assert(["openai-compatible", "openai-responses", "ollama", "gemini", "codex", "antigravity", "anthropic"].includes(p.kind), 400, "CONFIG", "Provider non valido.");
+    assert(["openai-compatible", "openai-responses", "ollama", "gemini", "codex", "antigravity", "anthropic", "claude-cli"].includes(p.kind), 400, "CONFIG", "Provider non valido.");
     if (p.baseUrl)
       p.baseUrl = endpoint3(p.baseUrl);
     for (const model of p.models ?? []) if (model.aliases !== void 0)
@@ -7505,6 +7678,8 @@ var RouteRouter = class {
       return candidate;
     };
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
+    if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
+      return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
     if (options.ownCodexOnly && provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready"))
       return deny("PROVIDER_ACCESS_POLICY", "La scelta automatica usa i profili Codex personali attivi del richiedente.");
     if (account.accessIssue) return deny(isAccessQuarantined(account) ? "PROVIDER_SUSPENDED" : "PROVIDER_AUTH_REQUIRED", account.accessIssue.message);
@@ -7910,12 +8085,22 @@ var Catalog = class {
     const configured = this.config.providers.find((p) => p.id === route.providerId)?.models?.find((m) => m.model === route.model);
     return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
   }
+  sourceAllowed(provider) {
+    return inferenceSourceAllowed(provider, this.config.cliAndLocalOnly);
+  }
+  retiredRoute(id2) {
+    if (!id2 || !this.config.cliAndLocalOnly) return false;
+    const route = this.store.get("model", id2);
+    const provider = route && this.store.get("provider", route.providerId);
+    return !!provider && !this.sourceAllowed(provider);
+  }
   seed(user) {
     for (const route of this.store.all("model")) {
       if (route.mayaAbliteration && route.enabled && !this.matchesMayaConfig(route))
         this.store.put("model", { ...route, enabled: false });
     }
     for (const seed of this.config.providers) {
+      if (!this.sourceAllowed(seed)) continue;
       const previous = this.store.get("provider", seed.id);
       const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
       const p = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
@@ -7965,6 +8150,8 @@ var Catalog = class {
   }
   canUseAccount(user, account) {
     if (account.removedAt) return false;
+    const provider = this.store.get("provider", account.providerId);
+    if (!provider || !this.sourceAllowed(provider)) return false;
     const policy = this.accountAccess(account).accessPolicy;
     return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
   }
@@ -8032,6 +8219,8 @@ var Catalog = class {
   }
   addAccount(user, providerId, label2, secret, shared2 = false) {
     const p = this.store.require("provider", providerId);
+    assert(this.sourceAllowed(p), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
+    if (p.kind === "claude-cli") assert(!shared2 && isClaudeConsoleKey(secret), 400, "CLAUDE_AUTH", "Claude Code richiede una chiave Claude Console personale.");
     assert(p.ownerId === user.id || this.config.providers.some((s) => s.id === p.id) || this.store.all("account").some((a2) => a2.providerId === p.id && a2.shared), 404, "NOT_FOUND", "Connessione non disponibile.");
     const native = p.kind === "codex" || p.kind === "antigravity";
     if (native) {
@@ -8108,6 +8297,7 @@ var Catalog = class {
     const account = this.store.own(user, "account", accountId);
     assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
     const provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
+    assert(provider.enabled && this.sourceAllowed(provider), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
     if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
     const accessPolicy = effectiveAccessPolicy(provider, account);
     assert(accessPolicy.permissions.interactive, 403, "PROVIDER_ACCESS_POLICY", accessPolicy.reason);
@@ -8142,7 +8332,7 @@ var Catalog = class {
     for (const account of eligible) {
       signal.throwIfAborted();
       const provider = this.store.get("provider", account.providerId);
-      if (!provider?.enabled || this.config.providers.some((p) => p.id === provider.id && p.activation)) continue;
+      if (!provider?.enabled || !this.sourceAllowed(provider) || this.config.providers.some((p) => p.id === provider.id && p.activation)) continue;
       const native = provider.kind === "codex" || provider.kind === "antigravity";
       if (provider.kind === "antigravity" && !effectiveAccessPolicy(provider, account).permissions.interactive) continue;
       if (!native && (provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama")) continue;
@@ -8260,7 +8450,7 @@ var Catalog = class {
           const configured = seed?.models?.find((model) => model.model === m.id);
           const label2 = m.label === m.id && configured ? configured.label : m.label;
           const declared = keepDeclaration ? old.capabilities : !m.capabilities.length ? configured?.capabilities : void 0;
-          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label2, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
+          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label2, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities, capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
         });
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);
@@ -8268,7 +8458,7 @@ var Catalog = class {
     const suggestion = isAuthenticated && provider.kind === "antigravity" ? await antigravitySuggestedLabel(connection) : void 0;
     const current = this.store.require("account", accountId);
     delete current.catalogProblem;
-    if (isAuthenticated) current.catalogObservedAt = now();
+    if (isAuthenticated && !result2.declaredOnly) current.catalogObservedAt = now();
     if (suggestion) {
       current.suggestedLabel = suggestion;
       if (current.automaticLabel) {
@@ -8279,7 +8469,7 @@ var Catalog = class {
       }
     }
     if (result2.authenticated === true && current.accessIssue?.kind === "authentication") delete current.accessIssue;
-    current.status = current.accessIssue ? "error" : Date.parse(current.quota?.cooldownUntil ?? "") > Date.now() ? "cooldown" : "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
+    current.status = current.accessIssue ? "error" : Date.parse(current.quota?.cooldownUntil ?? "") > Date.now() ? "cooldown" : result2.declaredOnly && current.status !== "ready" || "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
     this.store.put("account", current);
     return { models, account: current, warnings: result2.warnings };
   }
@@ -8692,6 +8882,7 @@ import path19 from "node:path";
 var PRESETS = [
   { id: "codex", label: "Codex", kind: "codex", authentication: "device-login", docsUrl: "https://developers.openai.com/codex/cli", description: "Accesso ufficiale con un profilo privato per account." },
   { id: "antigravity", label: "Antigravity", kind: "antigravity", authentication: "runtime-login", docsUrl: "https://antigravity.google/docs/ide/extensions/acp", description: "Login ufficiale Google in un profilo CLI dedicato, con modelli rilevati via ACP." },
+  { id: "claude-cli", label: "Claude Code", kind: "claude-cli", authentication: "api-key", docsUrl: "https://code.claude.com/docs/en/authentication", description: "CLI ufficiale con una chiave personale Claude Console." },
   { id: "openai", label: "OpenAI API", kind: "openai-responses", authentication: "api-key", defaultUrl: "https://api.openai.com/v1", description: "Chiave API e discovery dei modelli." },
   { id: "gemini", label: "Gemini API", kind: "gemini", authentication: "api-key", defaultUrl: "https://generativelanguage.googleapis.com/v1beta", description: "Chiave API Google e catalogo Gemini." },
   { id: "anthropic", label: "Claude API", kind: "anthropic", authentication: "api-key", defaultUrl: "https://api.anthropic.com/v1", description: "Chiave Claude Console e catalogo Anthropic." },
@@ -8702,6 +8893,8 @@ var PRESETS = [
 ];
 var SCOPE = "Solo Ollama e LM Studio su loopback del coordinator, pi\xF9 gli endpoint gi\xE0 configurati e visibili. Nessuna scansione della rete.";
 var NATIVE = /* @__PURE__ */ new Set(["codex", "antigravity"]);
+var LOCAL_PRESETS = /* @__PURE__ */ new Set(["ollama", "lmstudio", "custom"]);
+var TEAM_PRESETS = /* @__PURE__ */ new Set([...NATIVE, "claude-cli", ...LOCAL_PRESETS]);
 var allowedFields = /* @__PURE__ */ new Set(["preset", "providerId", "accountId", "createAccount", "label", "accountLabel", "baseUrl", "secret", "shared", "quotaDomain", "requestId", "nodeIds", "resourceGroupIds", "modelIds"]);
 var optional = (value2, name, max = 200) => value2 === void 0 || value2 === "" ? void 0 : str(value2, name, max).trim();
 var operator = (user) => user.role === "admin" || user.role === "operator";
@@ -8723,7 +8916,7 @@ function baseUrl(value2, preset) {
   return parsed;
 }
 async function executableAvailable(provider) {
-  const command = provider.command ?? (provider.kind === "antigravity" ? "agy" : "codex");
+  const command = provider.command ?? (provider.kind === "antigravity" ? "agy" : provider.kind === "claude-cli" ? "claude" : "codex");
   const candidates2 = path19.isAbsolute(command) || command.includes(path19.sep) ? [path19.resolve(command)] : (provider.env?.PATH ?? process.env.PATH ?? "").split(path19.delimiter).filter(Boolean).map((folder) => path19.join(folder, command));
   for (const candidate of candidates2) try {
     await access2(candidate, constants5.X_OK);
@@ -8741,12 +8934,12 @@ var Connections = class {
   }
   visible(user) {
     const accountProviders = new Set(this.catalog.accounts(user).map((account) => account.providerId));
-    return this.catalog.store.all("provider").filter((provider) => provider.ownerId === user.id || accountProviders.has(provider.id) || this.catalog.config.providers.some((p) => p.id === provider.id));
+    return this.catalog.store.all("provider").filter((provider) => this.catalog.sourceAllowed(provider) && (provider.ownerId === user.id || accountProviders.has(provider.id) || this.catalog.config.providers.some((p) => p.id === provider.id)));
   }
   options(user) {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 collegare account.");
     const accounts = this.catalog.accounts(user), models = this.catalog.models(user);
-    return { presets: operator(user) ? structuredClone(PRESETS) : [], configured: this.visible(user).filter((p) => operator(user) || !NATIVE.has(p.kind)).map((provider) => ({ provider: publicProvider(provider), accounts: accounts.filter((a) => a.providerId === provider.id), modelCount: models.filter((m) => m.providerId === provider.id).length })), detectionScope: SCOPE };
+    return { presets: operator(user) ? structuredClone(PRESETS.filter((p) => !this.catalog.config.cliAndLocalOnly || TEAM_PRESETS.has(p.id))) : [], configured: this.visible(user).filter((p) => operator(user) || !NATIVE.has(p.kind)).map((provider) => ({ provider: publicProvider(provider), accounts: accounts.filter((a) => a.providerId === provider.id), modelCount: models.filter((m) => m.providerId === provider.id).length })), detectionScope: SCOPE };
   }
   managedAccount(user, id2) {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Serve il permesso di modifica.");
@@ -8776,6 +8969,7 @@ var Connections = class {
     assert(!store.all("account").some((other) => other.id !== id2 && !other.removedAt && other.ownerId === user.id && other.providerId === provider.id && other.label.toLowerCase() === label2.toLowerCase()), 409, "ACCOUNT_LABEL", "Questo nome \xE8 gi\xE0 in uso.");
     const secret = optional(input.secret, "Chiave API", 65536);
     if (secret) {
+      assert(provider.kind !== "claude-cli" || isClaudeConsoleKey(secret), 400, "CLAUDE_AUTH", "Inserisci una chiave Claude Console. I token di abbonamento non sono accettati.");
       assert(!NATIVE.has(provider.kind), 400, "NATIVE_AUTH", "Usa l\u2019accesso ufficiale del provider.");
       assert(
         !this.catalog.config.providers.find((item) => item.id === provider.id)?.secretEnv || !account.configuredDefault,
@@ -8959,13 +9153,16 @@ var Connections = class {
     const selected = presetId(body2.preset) ?? (provider ? presetFor(provider) : void 0);
     assert(selected, 400, "PRESET", "Scegli il tipo di connessione.");
     const preset = PRESETS.find((p) => p.id === selected);
+    assert(!this.catalog.config.cliAndLocalOnly || TEAM_PRESETS.has(selected), 409, "INFERENCE_SOURCE", "Questa installazione usa le CLI ufficiali e i server di inferenza locali.");
     if (provider) assert(provider.kind === preset.kind, 400, "PRESET", "Tipo di connessione non corrispondente.");
     const native = NATIVE.has(preset.kind);
-    if (native) assert(operator(user), 403, "TRUSTED_EXECUTION", "Le CLI sono riservate agli operatori fidati.");
+    const claude = preset.kind === "claude-cli";
+    if (native || claude) assert(operator(user), 403, "TRUSTED_EXECUTION", "Le CLI sono riservate agli operatori fidati.");
     const secret = optional(body2.secret, "Credenziale", 65536);
+    assert(!claude || isClaudeConsoleKey(secret ?? (account ? store.secret(account.id) : void 0)), 400, "CLAUDE_AUTH", "Inserisci una chiave Claude Console personale. I token di abbonamento non sono accettati.");
     assert(!native || !secret, 400, "NATIVE_AUTH", "Per questa CLI usa il login ufficiale, senza incollare API key o token.");
     const suppliedUrl = optional(body2.baseUrl, "URL", 4e3);
-    const url2 = native ? void 0 : provider && (!suppliedUrl || endpoint3(suppliedUrl) === endpoint3(provider.baseUrl)) ? endpoint3(provider.baseUrl) : baseUrl(suppliedUrl ?? preset.defaultUrl ?? "", preset);
+    const url2 = native || claude ? void 0 : provider && (!suppliedUrl || endpoint3(suppliedUrl) === endpoint3(provider.baseUrl)) ? endpoint3(provider.baseUrl) : baseUrl(suppliedUrl ?? preset.defaultUrl ?? "", preset);
     if (provider && url2) assert(endpoint3(provider.baseUrl) === url2, 409, "ENDPOINT_CHANGED", "L\u2019endpoint \xE8 cambiato: avvia una nuova connessione per non modificare gli account gi\xE0 collegati.");
     if (!provider) {
       const candidates2 = this.visible(user).filter((p) => p.kind === preset.kind && (native || p.baseUrl === url2) && (native || p.ownerId === user.id || this.catalog.config.providers.some((seed) => seed.id === p.id)));
@@ -9009,15 +9206,16 @@ var Connections = class {
     if (!provider) {
       assert(operator(user), 403, "FORBIDDEN", "Un operatore deve prima configurare questo endpoint.");
       assert(store.all("provider").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite connessioni raggiunto.");
-      provider = { id: id("prv"), ownerId: user.id, label: label2, kind: preset.kind, baseUrl: url2, ...native ? { command: preset.kind === "codex" ? "codex" : "agy" } : {}, nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === "gemrouter" ? "gemrouter" : ["ollama", "lmstudio"].includes(selected) ? "local" : "cloud" };
+      provider = { id: id("prv"), ownerId: user.id, label: label2, kind: preset.kind, baseUrl: url2, ...native || claude ? { command: claude ? "claude" : preset.kind === "codex" ? "codex" : "agy" } : {}, nodeIds, resourceGroupIds, enabled: true, createdAt: now(), tag: selected === "gemrouter" ? "gemrouter" : ["ollama", "lmstudio"].includes(selected) || this.catalog.config.cliAndLocalOnly && selected === "custom" ? "local" : "cloud" };
     }
+    assert(this.catalog.sourceAllowed(provider), 409, "INFERENCE_SOURCE", "Indica un endpoint di inferenza locale raggiungibile dal coordinator.");
     if (!account && !creating) {
       account = ownedAccounts.find((a) => a.label === accountLabel && !a.removedAt);
       assert(account || !ownedAccounts.some((a) => a.label === accountLabel && a.removedAt), 409, "ACCOUNT_REMOVED", "Aggiungi un nuovo account per collegarti ancora.");
     }
     assert(!account || !this.catalog.catalogBusy(account.id), 409, "CATALOG_BUSY", "Aggiornamento del catalogo in corso. Riprova al termine per modificare questo account.");
     const reusedAccount = !!account;
-    const shared2 = native ? false : body2.shared === void 0 ? account?.shared ?? false : body2.shared === true;
+    const shared2 = native || claude ? false : body2.shared === void 0 ? account?.shared ?? false : body2.shared === true;
     assert(body2.shared === void 0 || typeof body2.shared === "boolean", 400, "INVALID", "Condivisione account non valida.");
     assert(!shared2 || operator(user), 403, "FORBIDDEN", "La condivisione di account richiede un operatore.");
     if (!account) {
@@ -9077,6 +9275,7 @@ var Connections = class {
       store.put("account", current);
       for (const route of store.all("model").filter((m) => m.accountId === current.id)) store.put("model", { ...route, enabled: false });
     };
+    if (claude && !await executableAvailable(provider)) return result2("setup-required", "Installa Claude Code sul coordinator e riprova su questo account.", [], { kind: "configure-runtime", label: "Installa Claude Code", command: "claude --version", docsUrl: "https://code.claude.com/docs/en/overview", accountId: account.id });
     if (native && !await executableAvailable(provider)) {
       disableNative();
       return result2("setup-required", `La CLI ${preset.label} non \xE8 disponibile al processo del coordinator. Installa la CLI ufficiale o configura il percorso dell\u2019eseguibile nel servizio.`, [], { kind: "configure-runtime", label: "Guida alla CLI", command: preset.kind === "codex" ? "codex --version" : "agy acp --help", docsUrl: preset.docsUrl, accountId: account.id });
@@ -9092,6 +9291,7 @@ var Connections = class {
         return result2("login-required", preset.kind === "codex" ? "Completa l\u2019accesso ufficiale a Codex; i modelli saranno rilevati al termine." : "Apri Google per questo account. Al termine il coordinator verifica la sessione e rileva i modelli.", discovered.warnings, nextAction);
       }
       if (discovered.standby) return result2("standby", "Modelli gi\xE0 configurati. Il motore \xE8 in standby e verr\xE0 attivato dalla sua ricetta alla prima richiesta.", discovered.warnings);
+      if (claude) return result2("unverified", "Claude Code ha caricato la chiave. Haiku, Sonnet e Opus sono alias dichiarati. Una chat diretta verificher\xE0 l\u2019accesso al modello scelto.", discovered.warnings);
       const cooldown = this.catalog.effectiveQuota(discovered.account)?.cooldownUntil;
       if (discovered.account.status === "cooldown" || cooldown && Date.parse(cooldown) > Date.now()) return result2("unavailable", "Account collegato; la quota osservata dell\u2019account o del suo dominio richiede attesa.", discovered.warnings, retry);
       if (!discovered.models.length && manualIds.length) {
@@ -12008,9 +12208,9 @@ var slots = {
     strong: ["gpt-6.2-astra", "gpt-6-astra"]
   },
   claude: {
-    light: ["claude-haiku-5-5", "claude-haiku-4-5", "claude-3-5-haiku"],
-    balanced: ["claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5"],
-    strong: ["claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6"]
+    light: ["haiku", "claude-haiku-5-5", "claude-haiku-4-5", "claude-3-5-haiku"],
+    balanced: ["sonnet", "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5"],
+    strong: ["opus", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6"]
   },
   antigravity: {
     light: ["gemini-4-hydrogen", "gemini-3.8-flash"],
@@ -12021,7 +12221,7 @@ var slots = {
 var efforts = { light: "low", balanced: "medium", strong: "high" };
 function teamProvider(provider, model) {
   if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
-  if (provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
+  if (provider?.kind === "claude-cli" || provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
 }
 function modelKey(model, provider) {
   const key2 = model.toLowerCase();
@@ -12029,7 +12229,7 @@ function modelKey(model, provider) {
 }
 function teamReasoningEffort(provider, route) {
   const family = teamProvider(provider, route.model);
-  if (!family || family === "claude" && provider.kind !== "anthropic") return;
+  if (!family || family === "claude" && provider.kind !== "anthropic" && provider.kind !== "claude-cli") return;
   const key2 = modelKey(route.model, family);
   const tier = Object.keys(slots[family]).find((level) => slots[family][level].includes(key2));
   if (provider.kind === "anthropic" && /^(?:claude-haiku-4|claude-3)/u.test(key2)) return;
@@ -12522,6 +12722,10 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         continue;
       }
       new ConnectionHealth(this.catalog).record(route, { chat: { state: "verified", detail: "Turno di conversazione completato", source: "generation" }, identity: { state: "verified", detail: "Richiesta accettata per questo account", source: "generation" }, ...result2.toolCalls.length ? { tools: { state: "verified", detail: "Tool call osservato durante un turno", source: "generation" } } : {}, metrics: { state: result2.usage ? "verified" : "unknown", detail: result2.usage ? "Uso dichiarato dal provider" : "Uso non riportato", source: "generation" } }, user.id);
+      if (provider.kind === "claude-cli") {
+        const current = this.store.require("account", account.id);
+        if (!current.removedAt && current.status === "unknown") this.store.put("account", { ...current, status: "ready" });
+      }
       last = { ...resultMetrics(result2), queueMs, contextMs, loadMs };
       this.emit(run, "inference.completed", "Risposta del modello ricevuta", { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
       if (result2.usage) {
@@ -12548,42 +12752,42 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
       }
       assert(target && tools.length, 409, "TOOLS", "Il modello ha richiesto tool per un passaggio senza strumenti autorizzati.");
       task.actions = task.actions ?? [];
-      for (const call of result2.toolCalls) {
+      for (const call2 of result2.toolCalls) {
         signal.throwIfAborted();
         assertRoundAuthorized(round);
         this.assertCurrentInputs(user, conversation, task.context, run);
-        assert(scopedTools().some((tool) => tool.name === call.name), 403, "TEAM_TOOL_REVOKED", "Lo strumento non \xE8 pi\xF9 autorizzato per il ruolo.");
-        if (TEAM_TOOLS.includes(call.name)) {
-          const argumentsObject = canonicalToolArguments(call.arguments);
+        assert(scopedTools().some((tool) => tool.name === call2.name), 403, "TEAM_TOOL_REVOKED", "Lo strumento non \xE8 pi\xF9 autorizzato per il ruolo.");
+        if (TEAM_TOOLS.includes(call2.name)) {
+          const argumentsObject = canonicalToolArguments(call2.arguments);
           assert(argumentsObject, 400, "TEAM_TOOL", "Argomenti del tool devono essere un oggetto JSON.");
           let collaboration, accepted2 = true;
           try {
-            collaboration = executeTeamTool.call(this, user, run, task, call.name, argumentsObject);
+            collaboration = executeTeamTool.call(this, user, run, task, call2.name, argumentsObject);
           } catch (error) {
             if (!(error instanceof AppError)) throw error;
             accepted2 = false;
             collaboration = { code: error.code, error: safeError2(error) };
           }
           const content2 = JSON.stringify(collaboration);
-          const proof = this.evidence(run, task, "tool", call.name, accepted2, content2);
-          messages.push({ role: "tool", toolCallId: call.id, content: JSON.stringify({ ok: accepted2, output: collaboration, evidenceId: proof.id }) });
-          if (accepted2 && ["delegate_task", "send_task_message", "cancel_task"].includes(call.name)) mutatingToolCompleted = true;
+          const proof = this.evidence(run, task, "tool", call2.name, accepted2, content2);
+          messages.push({ role: "tool", toolCallId: call2.id, content: JSON.stringify({ ok: accepted2, output: collaboration, evidenceId: proof.id }) });
+          if (accepted2 && ["delegate_task", "send_task_message", "cancel_task"].includes(call2.name)) mutatingToolCompleted = true;
           continue;
         }
-        const effect = ["write_file", "apply_patch", "create_directory"].includes(call.name) ? "write" : call.name === "run_command" ? "command" : void 0;
-        const args2 = canonicalToolArguments(call.arguments);
-        const digest2 = effect ? sha256(JSON.stringify([project.targetId, project.workspace, call.name, args2])) : void 0;
+        const effect = ["write_file", "apply_patch", "create_directory"].includes(call2.name) ? "write" : call2.name === "run_command" ? "command" : void 0;
+        const args2 = canonicalToolArguments(call2.arguments);
+        const digest2 = effect ? sha256(JSON.stringify([project.targetId, project.workspace, call2.name, args2])) : void 0;
         const completed = digest2 && run.operations?.find((op) => op.digest === digest2 && (op.reconciliation?.outcome === "applied" || op.taskId === task.id && op.attemptId !== task.attempts?.at(-1)?.id && op.state === "succeeded"));
         const subject = effect === "write" ? args2?.path : effect === "command" ? args2?.recipeId : void 0;
-        const label2 = typeof subject === "string" ? `${call.name} \xB7 ${safeError2(subject).slice(0, 300)}` : call.name;
+        const label2 = typeof subject === "string" ? `${call2.name} \xB7 ${safeError2(subject).slice(0, 300)}` : call2.name;
         const operation = effect && !completed ? this.beginOperation(run, task, effect, label2, digest2) : void 0;
-        this.emit(run, "tool.started", call.name, { operationId: operation?.id, digest: digest2 }, task.id);
+        this.emit(run, "tool.started", call2.name, { operationId: operation?.id, digest: digest2 }, task.id);
         const action = { title: label2, kind: "tool", status: "running" };
         task.actions.push(action);
         let resultTool;
         try {
           if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
-          resultTool = completed ? { ok: true, output: "This operation was already performed in a previous attempt. Inspect the workspace before taking further action.", evidence: [] } : await executeTool(call, {
+          resultTool = completed ? { ok: true, output: "This operation was already performed in a previous attempt. Inspect the workspace before taking further action.", evidence: [] } : await executeTool(call2, {
             target,
             workspace: project.workspace,
             signal,
@@ -12597,7 +12801,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
               assertRoundAuthorized(round);
               this.assertCurrentInputs(user, conversation, task.context, run);
               const role = effectiveTaskRole(this.store, run, task);
-              assert(!role || role.tools.includes(call.name), 403, "TEAM_TOOL_REVOKED", "Permesso strumento revocato.");
+              assert(!role || role.tools.includes(call2.name), 403, "TEAM_TOOL_REVOKED", "Permesso strumento revocato.");
               if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
               await this.assertWorkspaceWritable(project);
             },
@@ -12616,13 +12820,13 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         if (operation) mutatingToolCompleted = true;
         const uncertain = Boolean(operation && resultTool.evidence.some((e) => e.cancelled || e.timedOut));
         action.status = uncertain ? "uncertain" : resultTool.denied ? "denied" : resultTool.ok ? "succeeded" : "failed";
-        const fileReceipt = (call.name === "write_file" || call.name === "apply_patch") && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...resultTool.data } : void 0;
-        const commandChanges = call.name === "run_command" ? resultTool.data?.fileChanges : void 0;
+        const fileReceipt = (call2.name === "write_file" || call2.name === "apply_patch") && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...resultTool.data } : void 0;
+        const commandChanges = call2.name === "run_command" ? resultTool.data?.fileChanges : void 0;
         const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(fileChange) : [];
-        const evidence = this.evidence(run, task, "tool", call.name, resultTool.ok, resultTool.output, {
+        const evidence = this.evidence(run, task, "tool", call2.name, resultTool.ok, resultTool.output, {
           ...changes.length ? { fileChanges: changes } : {},
-          ...observedRead(call.name, args2, resultTool),
-          ...call.name === "create_directory" && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {},
+          ...observedRead(call2.name, args2, resultTool),
+          ...call2.name === "create_directory" && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {},
           execution: resultTool.evidence,
           changedFiles: resultTool.changedFiles,
           operationId: operation?.id,
@@ -12634,7 +12838,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         });
         if (operation) this.finishOperation(run, operation, uncertain ? "uncertain" : resultTool.denied ? "denied" : resultTool.ok ? "succeeded" : "failed", evidence.id);
         if (uncertain) throw new AppError(409, "EXECUTION_UNCERTAIN", "Il comando \xE8 scaduto o stato interrotto. Verifica lo stato prima di continuare.");
-        messages.push({ role: "tool", content: JSON.stringify({ ok: resultTool.ok, output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id }), toolCallId: call.id });
+        messages.push({ role: "tool", content: JSON.stringify({ ok: resultTool.ok, output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id }), toolCallId: call2.id });
       }
     }
     throw new AppError(409, "TOOL_LIMIT", `Limite di ${maximumRounds} iterazioni tool raggiunto; task incompleto.`);
@@ -13186,13 +13390,13 @@ function previewSshImport(text2) {
       if (!current.values.has(keyword)) current.values.set(keyword, value2.replace(/^"(.*)"$/u, "$1"));
     }
   }
-  const aliases = [...new Set(blocks.flatMap((block) => block.patterns).filter((pattern) => identifier.test(pattern)))];
-  assert(aliases.length <= 256, 400, "SSH_IMPORT", "Al massimo 256 alias per importazione.");
+  const aliases2 = [...new Set(blocks.flatMap((block) => block.patterns).filter((pattern) => identifier.test(pattern)))];
+  assert(aliases2.length <= 256, 400, "SSH_IMPORT", "Al massimo 256 alias per importazione.");
   function applies(pattern, alias) {
     if (!/^[a-zA-Z0-9_.*?!-]+$/u.test(pattern)) return false;
     return new RegExp("^" + pattern.replace(/[.+^${}()|[\]\\]/gu, "\\$&").replace(/\*/gu, ".*").replace(/\?/gu, ".") + "$", "iu").test(alias);
   }
-  for (const alias of aliases) {
+  for (const alias of aliases2) {
     const values = /* @__PURE__ */ new Map(), diagnostics = [];
     for (const block of blocks) {
       if (block.patterns.some((pattern) => pattern.startsWith("!") && applies(pattern.slice(1), alias)) || !block.patterns.some((pattern) => !pattern.startsWith("!") && applies(pattern, alias))) continue;
@@ -13310,8 +13514,8 @@ var WorkbenchProvisioner = class {
   }
   async preview(user, server, rootPath, signal = AbortSignal.timeout(9e4)) {
     this.admin(user);
-    const aliases = await this.aliases(user), alias = server.sshAlias;
-    assert(alias && aliases.aliases.some((a) => a.alias === alias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l\u2019accesso SSH; importare metadata dal PC non trasferisce credenziali.");
+    const aliases2 = await this.aliases(user), alias = server.sshAlias;
+    assert(alias && aliases2.aliases.some((a) => a.alias === alias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l\u2019accesso SSH; importare metadata dal PC non trasferisce credenziali.");
     const known = this.config.targets.find((t) => t.kind === "ssh" && t.sshHost === alias), launcher = known?.remoteNode || "node";
     const bundle = await this.bundle(), probe = await this.transport(alias, launcher, SERVER_PROBE_PROGRAM, { rootPath, journalDirectories: this.config.targets.map((t) => t.runnerStateDirectory).filter(Boolean), knownNodePaths: this.config.targets.map((t) => t.remoteNode).filter(Boolean) }, signal, known?.sshPort);
     assert(/^machine-sha256:[a-f0-9]{64}$/u.test(probe.machineIdentity) && path24.isAbsolute(probe.home) && path24.isAbsolute(probe.rootPath) && path24.isAbsolute(probe.nodePath) && /^v24\./u.test(probe.nodeVersion), 502, "PROVISION_PROBE", "Attestazione SSH non valida.");
@@ -13707,11 +13911,11 @@ var WorkbenchServers = class {
     });
     return this.list(actor);
   }
-  async importCoordinator(user, aliases) {
+  async importCoordinator(user, aliases2) {
     assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Import del coordinator riservato all\u2019amministratore.");
     const text2 = await this.provisioner.source();
     assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
-    return this.import(user, { text: text2, aliases });
+    return this.import(user, { text: text2, aliases: aliases2 });
   }
   async provisionPreview(user, serverId, rootPath, signal) {
     const record3 = this.record(user, serverId, true);
@@ -14091,9 +14295,14 @@ var Orchestrator = class {
       }
     }
     const storedProject = this.store.projectFor(user, conversation.projectId);
+    if (this.catalog.retiredRoute(conversation.routeId)) {
+      delete conversation.routeId;
+      delete conversation.accountSelection;
+      conversation.intentRouting = true;
+    }
     const editor = input.editorScope, editorRoot = editor?.proof?.windowRoot === true;
     const models = this.catalog.models(user).filter((model) => !editorRoot || !["codex", "antigravity"].includes(this.store.get("provider", model.providerId)?.kind ?? ""));
-    let defaultRouting = storedProject.routing;
+    let defaultRouting = personalProjectModels(this.catalog, user, storedProject, models).routing;
     const personalSavedRoute = conversation.routeId ? personalModelId(this.catalog, conversation.routeId, models) : void 0;
     const inheritsTeamPolicy = !!this.config.defaultConversationModel && conversation.intentRouting === true;
     if (conversation.accountSelection && !inheritsTeamPolicy && (!input.routeId || input.routeId === conversation.routeId || input.routeId === personalSavedRoute)) {
@@ -15933,7 +16142,7 @@ function isLegacyModelName(providerId, model) {
   return Object.hasOwn(legacy, providerId) && legacy[providerId].includes(name) || providerId === "cuda-glm" && mayaVariantAliases.includes(name);
 }
 function aliasRoutes(config2, models) {
-  const aliases = /* @__PURE__ */ new Map();
+  const aliases2 = /* @__PURE__ */ new Map();
   for (const provider of config2.providers) {
     const routes = models.filter((m) => m.providerId === provider.id && m.enabled);
     const definitions = provider.models ?? [];
@@ -15943,11 +16152,11 @@ function aliasRoutes(config2, models) {
       const configured = model.aliases ?? defaults;
       for (const alias of configured) {
         const available2 = routes.filter((m) => m.model === model.model);
-        if (available2.length) aliases.set(alias, [...aliases.get(alias) ?? [], ...available2]);
+        if (available2.length) aliases2.set(alias, [...aliases2.get(alias) ?? [], ...available2]);
       }
     }
   }
-  return aliases;
+  return aliases2;
 }
 var historicalCatalog = {
   "strix-qwen": { names: ["qwen38-uncensored-gufo"], outputBudget: 8192 },
@@ -15961,11 +16170,11 @@ function historicalOutputBudget(route) {
   if (!policy) return void 0;
   return Math.min(policy.outputBudget, route.maxOutputTokens ?? policy.outputBudget, route.contextWindow ?? policy.outputBudget);
 }
-function legacyCatalogEntries(aliases) {
+function legacyCatalogEntries(aliases2) {
   const entries = [];
   for (const [providerId, { names }] of Object.entries(historicalCatalog)) {
     for (const name of names) {
-      const routes = aliases.get(name);
+      const routes = aliases2.get(name);
       if (routes?.length !== 1 || routes[0].providerId !== providerId) continue;
       const route = routes[0];
       const output2 = historicalOutputBudget(route);
@@ -15982,11 +16191,11 @@ function legacyCatalogEntries(aliases) {
 function matchApiModel(config2, available2, selected) {
   const route = available2.find((model) => model.id === selected);
   if (route) return [route];
-  const name = selected.trim(), aliases = aliasRoutes(config2, available2);
-  const exact = aliases.get(name);
+  const name = selected.trim(), aliases2 = aliasRoutes(config2, available2);
+  const exact = aliases2.get(name);
   if (exact) return exact;
   const folded = name.toLowerCase();
-  const historical = aliases.get(folded);
+  const historical = aliases2.get(folded);
   if (historical?.some((model) => isLegacyModelName(model.providerId, folded))) return historical;
   return available2.filter((model) => model.enabled && model.model === name);
 }
@@ -16030,10 +16239,10 @@ function chatMessages(value2, maxChars) {
     if (m.tool_calls !== void 0) {
       assert(role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length <= 128, 400, "TOOLS", "Tool calls non valide.");
       message.toolCalls = m.tool_calls.map((rawCall) => {
-        const call = object3(rawCall);
-        assert(call.type === void 0 || call.type === "function", 400, "TOOLS", "Tipo di tool call non supportato.");
-        const fn = object3(call.function);
-        return { id: str(call.id, "Call ID", 200), name: str(fn.name, "Nome tool", 200), arguments: str(fn.arguments, "Argomenti tool", maxChars, true) };
+        const call2 = object3(rawCall);
+        assert(call2.type === void 0 || call2.type === "function", 400, "TOOLS", "Tipo di tool call non supportato.");
+        const fn = object3(call2.function);
+        return { id: str(call2.id, "Call ID", 200), name: str(fn.name, "Nome tool", 200), arguments: str(fn.arguments, "Argomenti tool", maxChars, true) };
       });
     }
     if (m.reasoning_content != null) {
@@ -16219,14 +16428,14 @@ var ResponsesOutput = class {
         this.event("response.output_item.done", { output_index: 0, item });
       }
     }
-    for (const call of result2.toolCalls) {
-      const item = { id: id("fc"), type: "function_call", status: "completed", call_id: call.id, ...this.names?.get(call.name) ?? { name: call.name }, arguments: call.arguments };
+    for (const call2 of result2.toolCalls) {
+      const item = { id: id("fc"), type: "function_call", status: "completed", call_id: call2.id, ...this.names?.get(call2.name) ?? { name: call2.name }, arguments: call2.arguments };
       const output_index = output2.length;
       output2.push(item);
       if (stream) {
         this.event("response.output_item.added", { output_index, item: { ...item, status: "in_progress", arguments: "" } });
-        this.event("response.function_call_arguments.delta", { output_index, item_id: item.id, delta: call.arguments });
-        this.event("response.function_call_arguments.done", { output_index, item_id: item.id, arguments: call.arguments });
+        this.event("response.function_call_arguments.delta", { output_index, item_id: item.id, delta: call2.arguments });
+        this.event("response.function_call_arguments.done", { output_index, item_id: item.id, arguments: call2.arguments });
         this.event("response.output_item.done", { output_index, item });
       }
     }
@@ -16258,7 +16467,7 @@ function isPrefixBoundaryFailure(error) {
 }
 async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   if (pathname === "/v1/models" && (req.method === "GET" || req.method === "HEAD")) {
-    const models = context.catalog.models(user).filter((m) => m.enabled), aliases = aliasRoutes(context.config, models);
+    const models = context.catalog.models(user).filter((m) => m.enabled), aliases2 = aliasRoutes(context.config, models);
     const health = new ConnectionHealth(context.catalog);
     const data = models.map((m) => {
       const provider = context.store.require("provider", m.providerId);
@@ -16272,12 +16481,12 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
         underlying_model: m.mayaAbliteration?.baseModel ?? m.model,
         ...m.mayaAbliteration ? { variant: "abliterated" } : {},
         context_length: m.contextWindow,
-        aliases: [...aliases].filter(([, routes]) => routes.some((route2) => route2.id === m.id)).map(([name]) => name),
-        endpoints: ["codex", "antigravity"].includes(provider.kind) ? ["conversation"] : ["conversation", "chat/completions", "responses"]
+        aliases: [...aliases2].filter(([, routes]) => routes.some((route2) => route2.id === m.id)).map(([name]) => name),
+        endpoints: ["codex", "antigravity", "claude-cli"].includes(provider.kind) ? ["conversation"] : ["conversation", "chat/completions", "responses"]
       };
     });
     const byId = new Map(data.map((record3) => [record3.id, record3]));
-    const stableIds = legacyCatalogEntries(aliases).filter((entry) => !byId.has(entry.id)).map(({ id: id2, route: route2, max_input_tokens, max_output_tokens }) => ({
+    const stableIds = legacyCatalogEntries(aliases2).filter((entry) => !byId.has(entry.id)).map(({ id: id2, route: route2, max_input_tokens, max_output_tokens }) => ({
       ...byId.get(route2.id),
       id: id2,
       route_id: route2.id,
@@ -16305,7 +16514,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   const candidates2 = matchApiModel(context.config, available2, selected);
   const httpMatches = candidates2.filter((route2) => {
     const kind = context.store.require("provider", route2.providerId).kind;
-    return kind !== "antigravity" && kind !== "codex";
+    return kind !== "antigravity" && kind !== "codex" && kind !== "claude-cli";
   });
   const matches = httpMatches.length ? httpMatches : candidates2;
   const preferences = routingPreferences(user, context.catalog, input.routing, { strategy: "pinned", fallbackRouteIds: [] });
@@ -16313,6 +16522,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   assert(matches.length <= 1 || family && accountsForModel(context.catalog, matches[0], matches, familyScope).length === matches.length, 400, "AMBIGUOUS_MODEL", "Pi\xF9 account offrono questo modello. Usa l\u2019ID della rotta restituito da /v1/models.");
   const route = matches[0];
   assert(route, 404, "MODEL", "Modello non trovato.");
+  assert(context.store.require("provider", route.providerId).kind !== "claude-cli", 409, "CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
   const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
   const maxMessageChars = largeWindow ? MAX_HTTP_BODY_BYTES : STANDARD_MESSAGE_CHARS;
   const b = responses ? fromResponses(input, maxMessageChars) : input;
@@ -16358,7 +16568,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   const exhaustedAccounts = /* @__PURE__ */ new Set();
   let remaining = family ? accountsForModel(context.catalog, route, available2, familyScope).filter((candidate) => {
     const kind = context.store.require("provider", candidate.providerId).kind;
-    return kind !== "codex" && kind !== "antigravity";
+    return kind !== "codex" && kind !== "antigravity" && kind !== "claude-cli";
   }).map((r) => r.id) : [.../* @__PURE__ */ new Set([route.id, ...preferences.strategy === "auto" ? preferences.fallbackRouteIds.filter((id2) => compatibleIds.has(id2)) : []])];
   const pinnedChatStream = !responses && b.stream === true && preferences.strategy === "pinned";
   const queueBudgetMs = pinnedChatStream && local ? 12e4 : 8e3;
@@ -16559,7 +16769,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
         ] });
       }
       assertRequest();
-      const toolCalls = result2.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } }));
+      const toolCalls = result2.toolCalls.map((call2) => ({ id: call2.id, type: "function", function: { name: call2.name, arguments: call2.arguments } }));
       const usage = result2.usage ? {
         prompt_tokens: result2.usage.inputTokens,
         completion_tokens: result2.usage.outputTokens,
@@ -16784,7 +16994,7 @@ async function connectionRoutes(context, req, res, user, url2) {
     assert(Object.keys(input).every((k) => k === "tools"), 400, "INVALID", "Opzione di verifica non valida.");
     assert(input.tools === void 0 || typeof input.tools === "boolean", 400, "INVALID", "Verifica strumenti non valida.");
     const route = context.catalog.resolve(user, key2);
-    assert(!["codex", "antigravity"].includes(route.provider.kind), 409, "NATIVE_PROBE", "Per la CLI usa una conversazione nel workspace autorizzato: il catalogo non certifica i permessi del runtime.");
+    assert(!["codex", "antigravity", "claude-cli"].includes(route.provider.kind), 409, "NATIVE_PROBE", "Per verificare la CLI usa una conversazione. Il catalogo non certifica l\u2019accesso al modello.");
     const disconnected = new AbortController();
     res.once("close", () => disconnected.abort());
     const scope = AbortSignal.any([disconnected.signal, context.shutdown, AbortSignal.timeout(6e4)]);
@@ -16829,10 +17039,10 @@ async function connectionRoutes(context, req, res, user, url2) {
         });
       });
       assertRequest();
-      const validCall = result2.toolCalls.length === 1 && result2.toolCalls.some((call) => {
+      const validCall = result2.toolCalls.length === 1 && result2.toolCalls.some((call2) => {
         try {
-          const args2 = typeof call.arguments === "string" ? JSON.parse(call.arguments) : call.arguments;
-          return call.name === "yed1z_probe_echo" && args2?.value === "ready" && Object.keys(args2).length === 1;
+          const args2 = typeof call2.arguments === "string" ? JSON.parse(call2.arguments) : call2.arguments;
+          return call2.name === "yed1z_probe_echo" && args2?.value === "ready" && Object.keys(args2).length === 1;
         } catch {
           return false;
         }
@@ -16888,6 +17098,7 @@ async function connectionRoutes(context, req, res, user, url2) {
       p.tag = b.tag;
     }
     assert(p.nodeIds.every((n) => context.config.nodes.some((x) => x.id === n)) && p.resourceGroupIds.every((g) => context.config.resourceGroups.some((x) => x.id === g)), 400, "RESOURCE", "Risorsa sconosciuta.");
+    assert(context.catalog.sourceAllowed(p), 409, "INFERENCE_SOURCE", "Questa installazione usa le CLI ufficiali e i server di inferenza locali.");
     context.store.put("provider", p);
     context.changed(user);
     json(res, 201, p);
@@ -17463,7 +17674,9 @@ var SessionState = class {
   draft(user, projectId, conversationId) {
     const key2 = this.draftId(user, projectId, conversationId);
     const current = this.store.get("ui-draft", key2) ?? { projectId, conversationId, text: "", attachmentIds: [], routeId: "", revision: 0 };
-    return { ...current, attachmentIds: current.attachmentIds.filter((id2) => {
+    const retired = this.catalog?.retiredRoute(current.routeId);
+    const routing = retired ? { strategy: "auto", intentRouting: true, fallbackRouteIds: [] } : current.routing && { ...current.routing, fallbackRouteIds: current.routing.fallbackRouteIds.filter((id2) => !this.catalog?.retiredRoute(id2)) };
+    return { ...current, ...retired && { routeId: "" }, routing, attachmentIds: current.attachmentIds.filter((id2) => {
       const artifact = this.store.get("artifact", id2);
       return artifact?.ownerId === user.id && artifact.projectId === projectId;
     }) };
@@ -18503,8 +18716,8 @@ async function syncRemoteGit(context) {
 }
 
 // src/workspace-git.ts
-import { mkdtemp as mkdtemp5, rm as rm5 } from "node:fs/promises";
-import { hostname as hostname3, tmpdir as tmpdir4 } from "node:os";
+import { mkdtemp as mkdtemp6, rm as rm6 } from "node:fs/promises";
+import { hostname as hostname3, tmpdir as tmpdir5 } from "node:os";
 import path29 from "node:path";
 
 // src/execution/process-identity.ts
@@ -18700,7 +18913,7 @@ var WorkspaceGit = class {
       } else assert(clone ? c.state === "empty" : c.state === "repository" && c.branch && c.head && c.repository, 409, "GIT_CHECKOUT", "Serve un checkout Git con origin abilitato e ramo attivo, oppure una cartella vuota per la clonazione.");
       const url2 = endpoint4(oldReceipt?.repository ?? (clone ? str(b.repository, "Repository", 1200) : c.repository), this.origins);
       const branch = validBranch(oldReceipt?.branch ?? (clone ? b.branch : c.branch));
-      temp = await mkdtemp5(path29.join(tmpdir4(), "yed1z-git-account-"));
+      temp = await mkdtemp6(path29.join(tmpdir5(), "yed1z-git-account-"));
       const local = { signal }, remote = { signal, network: true, auth: this.auth(currentProfile, url2) };
       await checked(temp, ["init", "--bare", "--template=", "."], local);
       const upstream = await this.remoteHead(temp, url2, branch, remote);
@@ -18794,7 +19007,7 @@ var WorkspaceGit = class {
     } finally {
       if (op) active4.delete(op.id);
       releaseFence?.();
-      if (temp) await rm5(temp, { recursive: true, force: true }).catch(() => {
+      if (temp) await rm6(temp, { recursive: true, force: true }).catch(() => {
       });
       unlock();
     }
@@ -18950,7 +19163,7 @@ var Application = class {
     const projects = this.store.all("project").filter((p) => p.ownerId === user.id || p.memberIds.includes(user.id) || user.role === "admin");
     const ids = new Set(projects.map((p) => p.id));
     const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map((a) => a.providerId));
-    const providers = this.store.all("provider").filter((p) => p.ownerId === user.id || providerIds.has(p.id)).map((p) => {
+    const providers = this.store.all("provider").filter((p) => this.catalog.sourceAllowed(p) && (p.ownerId === user.id || providerIds.has(p.id))).map((p) => {
       const { env, command, args: args2, inferenceHostNodeIds, ...publicProvider2 } = p;
       return inferenceHostNodeIds ? { ...publicProvider2, inferenceHostNodeIds: inferenceHostNodeIds.filter((id2) => this.workbench.canBrowseNode(user, id2)) } : publicProvider2;
     });
@@ -18963,6 +19176,7 @@ var Application = class {
     const runPage = this.store.listRuns(user, { limit: 200 }), evidencePage = this.store.listEvidence(user, { limit: 1e3 });
     return {
       version: VERSION,
+      cliAndLocalOnly: this.config.cliAndLocalOnly,
       pendingDeliveries: pendingDeliveries(this.store, user, ids),
       workbenchFeatures: { contextCompaction: true, serverExplorer: true, editorWorkspace: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
       user,

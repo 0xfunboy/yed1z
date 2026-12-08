@@ -2057,16 +2057,17 @@
     const t = translator(document2);
     const english = document2.documentElement.lang === "en";
     const presets = [
-      { id: "codex", label: "Codex", detail: t("Accedi con il tuo account"), mark: ">_", url: "" },
-      { id: "antigravity", label: "Antigravity", detail: t("Collega la CLI ufficiale"), mark: "A", url: "" },
+      { id: "codex", label: "Codex CLI", detail: t("Accedi con il tuo account"), mark: ">_", url: "" },
+      { id: "antigravity", label: "Antigravity CLI", detail: t("Collega la CLI ufficiale"), mark: "A", url: "" },
+      { id: "claude-cli", label: "Claude Code CLI", detail: t("Chiave Claude Console"), mark: "CL", url: "" },
       { id: "openai", label: "OpenAI API", detail: t("Basta la tua API key"), mark: "OAI", url: "https://api.openai.com/v1" },
       { id: "gemini", label: "Gemini API", detail: t("Basta la tua API key"), mark: "\u2726", url: "https://generativelanguage.googleapis.com/v1beta" },
       { id: "anthropic", label: "Claude API", detail: t("Chiave Claude Console"), mark: "CL", url: "https://api.anthropic.com/v1" },
       { id: "ollama", label: "Ollama", detail: t("Modelli sulla tua rete"), mark: "OL", url: "http://127.0.0.1:11434" },
       { id: "lmstudio", label: "LM Studio", detail: t("Modelli sulla tua rete"), mark: "LM", url: "http://127.0.0.1:1234/v1" },
       { id: "gemrouter", label: "GemRouter", detail: t("Un altro fornitore di inferenza"), mark: "GR", url: "" },
-      { id: "custom", label: t("Altro endpoint"), detail: t("API compatibile OpenAI"), mark: "API", url: "" }
-    ];
+      { id: "custom", label: data.cliAndLocalOnly ? english ? "Other local server" : "Altro server locale" : t("Altro endpoint"), detail: t("API compatibile OpenAI"), mark: "API", url: "" }
+    ].filter((preset) => !data.cliAndLocalOnly || ["codex", "claude-cli", "antigravity", "ollama", "lmstudio", "custom"].includes(preset.id));
     const message = (error2) => error2 instanceof Error ? error2.message : t("Collegamento non riuscito.");
     const operator = ["admin", "operator"].includes(data.user.role);
     const element = (tag, className = "", text) => {
@@ -2203,7 +2204,7 @@
       detected.replaceChildren();
       const existing = data.providers.find((provider) => choice.value === `existing:${provider.id}`);
       const preset = presets.find((preset2) => preset2.id === choice.value);
-      const kind = existing?.kind ?? choice.value, native = ["codex", "antigravity"].includes(kind);
+      const kind = existing?.kind ?? choice.value, native = ["codex", "antigravity"].includes(kind), claude = kind === "claude-cli";
       const repairing = existing && existing.id === options.existingAccount?.providerId ? options.existingAccount : void 0;
       requestId = newId();
       accountId = repairing?.id;
@@ -2219,12 +2220,20 @@
       selected.replaceChildren(element("strong", "", repairing ? `${existing.label} \xB7 ${repairing.label}` : existing?.label ?? preset?.label ?? t("Scegli un servizio")), element("p", "", kind === "codex" ? t("Usa il login ufficiale. Non servono URL o API key.") : kind === "antigravity" ? t("Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.") : repairing ? t("Puoi verificare la chiave salvata o inserirne una nuova per questo account.") : t("Il coordinator verifica la connessione e legge il catalogo.")));
       const accessNote = providerAccessNotice(document2, { kind: kind === "antigravity" ? "antigravity" : kind === "codex" ? "codex" : "openai-compatible" }, repairing);
       if (accessNote) selected.append(element("p", "fine-print", english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso"));
+      if (claude) {
+        selected.querySelector("p").textContent = english ? "For this chat, use your own Claude Console key with the official CLI on the coordinator. For your Claude subscription, sign in directly in a terminal." : "Per questa chat usa la tua chiave Claude Console con la CLI ufficiale sul coordinator. Per l\u2019abbonamento Claude, accedi direttamente da terminale.";
+        const guide = element("a", "", english ? "Claude Code sign-in guide" : "Guida all\u2019accesso a Claude Code");
+        guide.href = "https://code.claude.com/docs/en/authentication";
+        guide.target = "_blank";
+        guide.rel = "noopener noreferrer";
+        selected.append(guide);
+      }
       url.value = existing?.baseUrl ?? preset?.url ?? "";
-      url.required = !native && !existing;
-      urlField.hidden = native || !!existing || ["openai", "gemini", "anthropic"].includes(choice.value);
+      url.required = !native && !claude && !existing;
+      urlField.hidden = native || claude || !!existing || ["openai", "gemini", "anthropic"].includes(choice.value);
       secretField.hidden = native;
-      shared.disabled = native;
-      shared.checked = !native && repairing?.shared === true;
+      shared.disabled = native || claude;
+      shared.checked = !native && !claude && repairing?.shared === true;
       if (api.native) requestSecret.checked = !repairing;
       nodeChecks.hidden = native || !!existing;
       groupChecks.hidden = native || !!existing;
@@ -2238,7 +2247,7 @@
       quotaDomain.value = repairing?.quotaDomain ?? "";
       quotaDomain.closest("label").hidden = kind === "antigravity";
       const fixedNative = native && !!options.existing;
-      advanced.hidden = native;
+      advanced.hidden = native || claude;
       choices.hidden = !!repairing || fixedNative;
       existingChoices.hidden = !!repairing || fixedNative || !data.providers.length && operator;
       detection.hidden = !!repairing || fixedNative;
@@ -2246,7 +2255,7 @@
       if (native && !repairing) {
         selected.querySelector("p").textContent = english ? "A separate local profile will open the official sign-in for this account." : "Un profilo separato avvier\xE0 l\u2019accesso ufficiale per questo account.";
       }
-      submit.textContent = repairing ? t("Verifica account") : kind === "codex" ? t("Accedi con Codex") : kind === "antigravity" ? t("Accedi con Google") : t("Collega e trova modelli");
+      submit.textContent = repairing ? t("Verifica account") : kind === "codex" ? t("Accedi con Codex") : kind === "antigravity" ? t("Accedi con Google") : claude ? english ? "Connect Claude Code" : "Collega Claude Code" : t("Collega e trova modelli");
       submit.disabled = !choice.value;
     }
     choice.addEventListener("change", apply);
@@ -2369,7 +2378,7 @@
         for (const readiness of (result.readiness ?? []).slice(0, 1)) {
           const details = readinessElement(document2, readiness);
           const model = result.models.find((model2) => model2.id === readiness.routeId);
-          if (model && !["codex", "antigravity"].includes(result.provider.kind) && model.enabled && options.canUse(model, result.provider)) {
+          if (model && !["codex", "antigravity", "claude-cli"].includes(result.provider.kind) && model.enabled && options.canUse(model, result.provider)) {
             const verify = element("button", "button small subtle", t`Prova ${model.label}`);
             verify.type = "button";
             verify.title = t("Esegue una breve richiesta: pu\xF2 consumare quota o caricare il modello.");
@@ -2617,7 +2626,7 @@
   // src/shared/team-models.ts
   function teamProvider(provider, model) {
     if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
-    if (provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
+    if (provider?.kind === "claude-cli" || provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
   }
   function projectConversationIntentRouting(routing, teamDefault = false) {
     if (routing?.strategy === "pinned") return false;
@@ -2836,11 +2845,11 @@
       image: "models",
       destination: "models",
       action: c("Apri il catalogo", "Open the catalog"),
-      keywords: "catalogo catalog provider gemini 4 hydrogen gemrouter antigravity qwen deepseek glm local standby",
+      keywords: "catalogo catalog provider gemini 4 hydrogen antigravity qwen deepseek glm local standby",
       summary: c("Il catalogo riunisce le rotte visibili alla tua identit\xE0. Una rotta abbina modello, provider e account.", "The catalog brings together the routes your identity can access. A route pairs a model with a provider and account."),
       steps: [
         c("Apri Modelli e cerca il nome o l\u2019ID. Per esempio, cerca \u201Chydrogen\u201D per trovare gli account che lo espongono oppure \u201CGLM\u201D per il motore CUDA.", "Open Models and search for the name or ID. Try \u201Chydrogen\u201D to find the accounts that expose it, or \u201CGLM\u201D for the CUDA engine."),
-        c("Apri la sezione del provider. Hydrogen pu\xF2 comparire sotto GemRouter e sotto Antigravity. Il contatore di ogni riga riguarda gli account di quella fonte. Un motore locale in standby pu\xF2 richiedere un caricamento.", "Open the provider section. Hydrogen can appear under both GemRouter and Antigravity. Each row counts the accounts for that source. A local engine on standby may need to load."),
+        c("Apri la sezione del provider. Hydrogen compare se Antigravity lo restituisce per il tuo account. Il contatore di ogni riga riguarda gli account di quella fonte. Un motore locale in standby pu\xF2 richiedere un caricamento.", "Open the provider section. Hydrogen appears when Antigravity reports it for your account. Each row counts the accounts for that source. A local engine on standby may need to load."),
         c("Per un modello locale cerca la macchina. Sotto aireward-llm trovi i modelli CPU e GPU dello stesso server. Dual Strix riunisce i modelli che richiedono entrambi i nodi. La cartella del progetto pu\xF2 trovarsi su un altro server.", "For a local model, look for the machine. Under aireward-llm you will find the CPU and GPU models on that server. Dual Strix lists models that need both nodes. The project folder can be on another server."),
         c("Scegli la rotta in base al lavoro. Usa una rotta HTTP per la chat o una CLI compatibile con il ruolo assegnato. Per aggiornare l\u2019elenco apri l\u2019account in Account e connessioni e verifica il catalogo.", "Choose the route for the job. Use an HTTP route for chat or a CLI compatible with the assigned role. To refresh the list, open the account in Accounts and connections and check its catalog.")
       ],
@@ -2850,15 +2859,15 @@
     {
       id: "api-account",
       group: "models",
-      title: c("Aggiungere un account API", "Add an API account"),
+      title: c("Collegare un motore locale", "Connect a local engine"),
       image: "connections",
       destination: "connections",
       action: c("Apri Account e connessioni", "Open Accounts and connections"),
-      keywords: "gemrouter openai anthropic gemini ollama endpoint URL secret key token chiave API models discovery adapter",
+      keywords: "ollama lm studio rete locale endpoint URL secret key token chiave API models discovery adapter",
       summary: c("Il coordinator contatta il servizio con la credenziale dell\u2019account scelto e registra i modelli restituiti.", "The coordinator contacts the service with the chosen account credential and records the returned models."),
       steps: [
         c("In Account e connessioni scegli di collegare un account. Se il provider esiste gi\xE0, apri la sua scheda e aggiungi un account a quel provider. Assegna un nome riconoscibile, per esempio \u201CLavoro\u201D.", "In Accounts and connections choose to connect an account. If its provider already exists, open the provider card and add another account there. Give it a recognizable name such as \u201CWork\u201D."),
-        c("Seleziona GemRouter, Ollama o il protocollo del servizio. Inserisci l\u2019URL raggiungibile dal coordinator e, se richiesta, la chiave API. In VS Code usa la finestra protetta per la credenziale.", "Select GemRouter, Ollama or the service protocol. Enter a URL reachable from the coordinator and the API key if required. In VS Code use the protected credential prompt."),
+        c("Seleziona Ollama, LM Studio o Altro server locale. Inserisci l\u2019URL raggiungibile dal coordinator e, se richiesta, la chiave API. In VS Code usa la finestra protetta per la credenziale.", "Select Ollama, LM Studio or Other local server. Enter a URL reachable from the coordinator and the API key if required. In VS Code use the protected credential prompt."),
         c("Premi \u201CCollega e trova modelli\u201D. Controlla il risultato della discovery. Per servizi senza catalogo puoi indicare gli ID nelle opzioni avanzate. Apri il modello e prova risposta e strumenti quando vuoi verificarli.", "Choose \u201CConnect and find models\u201D. Check the discovery result. For services without a catalog, specify model IDs under advanced options. Open a model and run the response and tools checks when you want to verify them.")
       ],
       caption: c("Nel wizard scegli il tipo di servizio. Il modulo sottostante cambia per URL, chiave API o login ufficiale.", "The service selected in the wizard determines whether the rest of the form asks for an endpoint, API key or official sign-in."),
@@ -2869,7 +2878,7 @@
       image: "connections",
       caption: c("I preset Codex e Antigravity aprono il flusso specifico del profilo nativo.", "The Codex and Antigravity presets open the sign-in flow for a native profile."),
       group: "models",
-      title: c("Collegare Codex e Antigravity", "Connect Codex and Antigravity"),
+      title: c("Collegare le CLI", "Connect the CLIs"),
       destination: "connections",
       action: c("Gestisci profili CLI", "Manage CLI profiles"),
       keywords: "OAuth Google ACP Gemini Hydrogen device-code auth CLI account login profilo",
@@ -2877,7 +2886,8 @@
       steps: [
         c("Come operatore, apri Account e connessioni e scegli il preset ufficiale Codex o Antigravity. Crea un profilo con un nome distinto per ogni identit\xE0.", "As an operator, open Accounts and connections and choose the official Codex or Antigravity preset. Create a separately named profile for each identity."),
         c("Avvia l\u2019accesso dal profilo. Per Codex usa il link e il codice mostrati. Per Antigravity segui il flusso Google presentato dal runtime e completa la richiesta di quel profilo.", "Start sign-in from the profile. For Codex use the displayed link and device code. For Antigravity follow the Google flow supplied by the runtime and complete that profile\u2019s pending request."),
-        c("Verifica l\u2019account dopo il consenso. Scegli il modello in chat. Il coordinator seleziona un account autorizzato che lo espone. Per Antigravity usa un ruolo coder autorizzato alla scrittura se la sola lettura risulta indisponibile.", "Check the account after consent. Choose the model in chat. The coordinator selects an authorized account that offers it. For Antigravity use a coder role authorized to write when read-only operation is unavailable.")
+        c("Verifica l\u2019account dopo il consenso. Scegli il modello in chat. Il coordinator seleziona un account autorizzato che lo espone. Per Antigravity usa un ruolo coder autorizzato alla scrittura se la sola lettura risulta indisponibile.", "Check the account after consent. Choose the model in chat. The coordinator selects an authorized account that offers it. For Antigravity use a coder role authorized to write when read-only operation is unavailable."),
+        c("Per Claude Code nella chat YED1Z scegli Claude Code CLI e usa una chiave Claude Console personale. Per il tuo abbonamento, accedi nel terminale con claude auth login.", "To use Claude Code in YED1Z chat, choose Claude Code CLI and provide your own Claude Console key. For a subscription, sign in directly in a terminal with claude auth login.")
       ],
       check: c("Il catalogo segue il profilo connesso. Se Antigravity espone Hydrogen con pi\xF9 livelli di ragionamento, vedrai un solo modello e i suoi livelli. Le altre fasce diventano disponibili quando il profilo espone un modello compatibile.", "The catalog follows the connected profile. If Antigravity offers Hydrogen at several reasoning levels, you see one model with its levels. Other tiers become available when the profile offers a matching model.")
     },
@@ -3370,7 +3380,7 @@
     picker: [[86, 25, ["Cerca il modello o uno dei tag.", "Search for a model or tag."]], [48, 43, ["Controlla quanti account hanno quota verificata, stimata o ignota.", "Check how many accounts have observed, estimated or unknown quota."]], [6, 96, ["Salva il modello anche per le prossime conversazioni del progetto.", "Save the model for future conversations in this project."]]],
     quota: [[25, 24, ["Scegli il modello da configurare.", "Choose the model to configure."]], [70, 33, ["Controlla unit\xE0 e orario della misura del provider.", "Check the units and time of the provider reading."]], [78, 59, ["Configura priorit\xE0, riserva e scadenza della stima.", "Set priority, reserve and estimate expiry."]]],
     models: [[24, 24, ["Cerca per nome, ID, account o capacit\xE0.", "Search by name, ID, account or capability."]], [84, 43, ["Aggiorna il catalogo del singolo account.", "Refresh this specific account\u2019s catalog."]], [84, 85, ["Scegli l\u2019azione supportata dalla rotta.", "Choose the action supported by this route."]]],
-    connections: [[36, 31, ["Per un account nativo scegli il preset della sua CLI.", "For a native account choose the corresponding CLI preset."]], [64, 50, ["Per GemRouter scegli il preset API.", "Select the API preset for GemRouter."]], [44, 66, ["Aggiungi un account a una connessione esistente.", "Add an account to an existing connection."]]],
+    connections: [[60, 25, ["Per un account nativo scegli il preset della sua CLI.", "For a native account choose the corresponding CLI preset."]], [86, 25, ["Per i motori sulla rete usa un preset locale.", "Select a local preset for engines on your network."]], [29, 60, ["Aggiungi un account a una connessione esistente.", "Add an account to an existing connection."]]],
     workspace: [[62, 12, ["Verifica il commit e lo stato dei file locali.", "Check the commit and the state of local files."]], [45, 40, ["Seleziona l\u2019identit\xE0 personale usata da questo progetto.", "Select your personal identity for this project."]], [43, 62, ["Abbina il profilo al servizio Git del remote.", "Match the profile to the remote\u2019s Git service."]]],
     agents: [[29, 44, ["Assegna modello e account al ruolo di sviluppo.", "Assign the developer role a model and account."]], [80, 38, ["Controlla chi effettua la revisione.", "Check who is responsible for review."]], [35, 82, ["Segui un task o apri tutti gli eventi della missione.", "Follow a task or open the complete mission history."]]],
     journey: [[48, 14, ["Apri il dossier con la consegna e le prove registrate.", "Open the dossier for delivery and recorded evidence."]], [51, 51, ["Seleziona un nodo per esaminare il task.", "Select a node to inspect its task."]], [37, 90, ["Il registro ordina gli eventi osservati dal coordinator.", "The journal orders the events observed by the coordinator."]]]
@@ -3791,7 +3801,7 @@
   // web/catalog-source.ts
   function inferenceOrigin(provider) {
     if (!provider) return "endpoint";
-    if (["gemrouter", "codex", "antigravity"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
+    if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
     if (localModel(provider)) return "local";
     if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
     return "endpoint";
@@ -3800,6 +3810,7 @@
     if (!provider) return "";
     if (provider.kind === "antigravity") return "Antigravity";
     if (provider.kind === "codex") return "Codex";
+    if (provider.kind === "claude-cli") return "Claude Code CLI";
     if (provider.tag === "gemrouter") return "GemRouter";
     const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
     if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
@@ -3822,7 +3833,7 @@
     const cloudSections = /* @__PURE__ */ new Map();
     const gemRouterInstances = /* @__PURE__ */ new Map();
     for (const provider of [...data.providers].sort((a, b) => a.id.localeCompare(b.id))) {
-      if (provider.kind === "codex" || provider.kind === "antigravity") {
+      if (["codex", "antigravity", "claude-cli"].includes(provider.kind)) {
         cloudSections.set(provider.id, "service:" + provider.kind);
       } else if (provider.tag === "gemrouter" && provider.baseUrl && URL.canParse(provider.baseUrl)) {
         const url = new URL(provider.baseUrl);
@@ -3838,7 +3849,7 @@
       const provider = providers.get(route.providerId);
       if (!provider) continue;
       const origin = inferenceOrigin(provider);
-      let section = { id: cloudSections.get(provider.id) ?? "provider:" + provider.id, title: catalogSource(provider, data.nodes), order: provider.kind === "anthropic" ? 0 : 2 };
+      let section = { id: cloudSections.get(provider.id) ?? "provider:" + provider.id, title: catalogSource(provider, data.nodes), order: ["anthropic", "claude-cli"].includes(provider.kind) ? 0 : 2 };
       if (origin === "local") {
         const ids = inferenceNodeIds(route, provider, data.resourceGroups);
         const hosts = ids.map((id) => nodes.get(id));
@@ -13521,9 +13532,10 @@
         empty.open = openGroups.has("claude");
         empty.append(this.modelSectionHeading({ id: "claude", title: "Claude", order: 0 }, true));
         const line = this.el("div", "catalog-coverage", this.english ? "No Claude models in your team catalogue." : "Nessun modello Claude nel tuo catalogo del team.");
-        const connection = data.providers.find((provider) => provider.kind === "anthropic" && provider.enabled);
+        const preset = data.cliAndLocalOnly ? "claude-cli" : "anthropic";
+        const connection = data.providers.find((provider) => provider.kind === preset && provider.enabled);
         if (this.canWrite && (this.operator || connection))
-          line.append(this.button(this.english ? "Connect Claude" : "Collega Claude", () => this.connectionDialog(connection, "anthropic"), { className: "button small", icon: "plug" }));
+          line.append(this.button(this.english ? "Connect Claude" : "Collega Claude", () => this.connectionDialog(connection, preset), { className: "button small", icon: "plug" }));
         empty.append(line);
         page.append(empty);
       }
@@ -15143,6 +15155,8 @@
         const access = providerAccessNotice(this.document, provider, this.account(model.accountId));
         if (access) body.append(access);
         body.append(this.info(provider?.kind === "antigravity" ? this.english ? "Personal interactive use requires the official runtime and the isolated environment verified by the coordinator. A valid login does not grant orchestration, delegation or automatic rotation." : "L\u2019uso personale interattivo richiede il runtime ufficiale e l\u2019ambiente isolato verificato dal coordinator. Il login valido non autorizza orchestrazione, deleghe o rotazione automatica." : this.t("Le capacit\xE0 del runtime vengono osservate durante una conversazione nel workspace autorizzato.")));
+      } else if (provider?.kind === "claude-cli") {
+        body.append(this.info(this.english ? "Start a direct chat with this model to verify access." : "Avvia una chat diretta con questo modello per verificare l\u2019accesso."));
       } else if (this.canWrite && ((model.effectiveCapabilities ?? model.capabilities).includes("chat") || !model.capabilities.length && (!model.capabilitySource || model.capabilitySource === "unknown"))) {
         const probes = this.el("div", "row");
         for (const [tools, label2] of [[false, this.t("Prova risposta")], [true, this.t("Prova chiamata tool")]]) {

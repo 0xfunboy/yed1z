@@ -22,8 +22,8 @@ __export(local_telemetry_exports, {
 });
 import { readFile, readdir, statfs } from "node:fs/promises";
 import { hostname, totalmem, freemem, networkInterfaces } from "node:os";
-import { join as join2 } from "node:path";
-import { execFile } from "node:child_process";
+import { join as join3 } from "node:path";
+import { execFile as execFile2 } from "node:child_process";
 import { promisify } from "node:util";
 async function value(file, divisor = 1) {
   try {
@@ -51,33 +51,33 @@ async function cpuCounters() {
 async function gpuSysfs(drmRoot = "/sys/class/drm") {
   const result2 = [];
   for (const name of (await dirs(drmRoot)).filter((name2) => /^card\d+$/.test(name2)).slice(0, 16)) {
-    const root = join2(drmRoot, name, "device");
+    const root = join3(drmRoot, name, "device");
     let vendor = "";
     try {
-      vendor = (await readFile(join2(root, "vendor"), "utf8")).trim();
+      vendor = (await readFile(join3(root, "vendor"), "utf8")).trim();
     } catch {
       continue;
     }
     if (vendor !== "0x1002") continue;
-    const sensors = await dirs(join2(root, "hwmon"));
-    const hwmon = sensors[0] ? join2(root, "hwmon", sensors[0]) : void 0;
+    const sensors = await dirs(join3(root, "hwmon"));
+    const hwmon = sensors[0] ? join3(root, "hwmon", sensors[0]) : void 0;
     const [utilization, memoryUsedBytes, memoryTotalBytes, temperatureC, powerWatts] = await Promise.all([
-      value(join2(root, "gpu_busy_percent")),
-      value(join2(root, "mem_info_vram_used")),
-      value(join2(root, "mem_info_vram_total")),
-      hwmon ? value(join2(hwmon, "temp1_input"), 1e3) : void 0,
-      hwmon ? value(join2(hwmon, "power1_average"), 1e6) : void 0
+      value(join3(root, "gpu_busy_percent")),
+      value(join3(root, "mem_info_vram_used")),
+      value(join3(root, "mem_info_vram_total")),
+      hwmon ? value(join3(hwmon, "temp1_input"), 1e3) : void 0,
+      hwmon ? value(join3(hwmon, "power1_average"), 1e6) : void 0
     ]);
     let clockMHz;
     if (hwmon) {
       for (const label3 of (await dirs(hwmon)).filter((f) => /^freq\d+_label$/.test(f))) {
-        if ((await readFile(join2(hwmon, label3), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
-          clockMHz = await value(join2(hwmon, label3.replace("_label", "_input")), 1e6);
+        if ((await readFile(join3(hwmon, label3), "utf8").catch(() => "")).trim().toLowerCase() === "sclk")
+          clockMHz = await value(join3(hwmon, label3.replace("_label", "_input")), 1e6);
         if (clockMHz !== void 0) break;
       }
     }
     if (clockMHz === void 0) {
-      const table = await readFile(join2(root, "pp_dpm_sclk"), "utf8").catch(() => "");
+      const table = await readFile(join3(root, "pp_dpm_sclk"), "utf8").catch(() => "");
       const active = /^\s*\d+:\s*([\d.]+)\s*MHz\s+\*\s*$/im.exec(table);
       if (active) clockMHz = numeric(active[1]);
     }
@@ -88,17 +88,17 @@ async function gpuSysfs(drmRoot = "/sys/class/drm") {
 async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
   let cpuTempC, nvmeCompositeC, fanRpm;
   for (const directory of (await dirs(hwmonRoot)).sort().slice(0, 64)) {
-    const root = join2(hwmonRoot, directory);
-    const sensor = (await readFile(join2(root, "name"), "utf8").catch(() => "")).trim();
+    const root = join3(hwmonRoot, directory);
+    const sensor = (await readFile(join3(root, "name"), "utf8").catch(() => "")).trim();
     if (!sensor) continue;
     const files = await dirs(root);
     if (sensor === "nvme" || ["coretemp", "k10temp", "zenpower", "cpu_thermal"].includes(sensor)) {
       for (const input of files.filter((f) => /^temp\d+_input$/.test(f)).slice(0, 32)) {
         if (sensor === "nvme") {
-          const label3 = await readFile(join2(root, input.replace("_input", "_label")), "utf8").catch(() => "");
+          const label3 = await readFile(join3(root, input.replace("_input", "_label")), "utf8").catch(() => "");
           if (label3.trim().toLowerCase() !== "composite") continue;
         }
-        const c = await value(join2(root, input), 1e3);
+        const c = await value(join3(root, input), 1e3);
         if (c === void 0 || c > 150) continue;
         if (sensor === "nvme") nvmeCompositeC = Math.max(nvmeCompositeC ?? c, c);
         else cpuTempC = Math.max(cpuTempC ?? c, c);
@@ -106,7 +106,7 @@ async function readHwmon(hwmonRoot = "/sys/class/hwmon") {
     }
     if (fanRpm === void 0 && !["amdgpu", "nouveau", "nvidia", "nvme"].includes(sensor)) {
       for (const input of files.filter((f) => /^fan\d+_input$/.test(f)).sort()) {
-        const rpm = await value(join2(root, input));
+        const rpm = await value(join3(root, input));
         if (rpm !== void 0) {
           fanRpm = rpm;
           break;
@@ -135,31 +135,31 @@ async function network() {
   const addresses = networkInterfaces();
   const names = (await dirs("/sys/class/net")).filter((name) => name !== "lo" && /^[A-Za-z0-9_.:@-]{1,64}$/.test(name)).slice(0, 128);
   return await Promise.all(names.map(async (name) => {
-    const root = join2("/sys/class/net", name), result2 = { name };
+    const root = join3("/sys/class/net", name), result2 = { name };
     const observedAddresses = [...new Set((addresses[name] ?? []).map((row) => row.cidr ?? row.address).filter(Boolean))];
     if (observedAddresses.length) result2.addresses = observedAddresses.slice(0, 32);
     let state = "";
     try {
-      state = (await readFile(join2(root, "operstate"), "utf8")).trim();
+      state = (await readFile(join3(root, "operstate"), "utf8")).trim();
     } catch {
     }
     if (state === "up") result2.up = true;
     else if (["down", "notpresent", "lowerlayerdown", "dormant"].includes(state)) result2.up = false;
     else {
-      const carrier = await value(join2(root, "carrier"));
+      const carrier = await value(join3(root, "carrier"));
       if (carrier === 0 || carrier === 1) result2.up = carrier === 1;
     }
     try {
-      const mac = (await readFile(join2(root, "address"), "utf8")).trim();
+      const mac = (await readFile(join3(root, "address"), "utf8")).trim();
       if (/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(mac)) result2.mac = mac;
     } catch {
     }
     const [speed, rx, tx, rxErrors, txErrors] = await Promise.all([
-      value(join2(root, "speed")),
-      value(join2(root, "statistics", "rx_bytes")),
-      value(join2(root, "statistics", "tx_bytes")),
-      value(join2(root, "statistics", "rx_errors")),
-      value(join2(root, "statistics", "tx_errors"))
+      value(join3(root, "speed")),
+      value(join3(root, "statistics", "rx_bytes")),
+      value(join3(root, "statistics", "tx_bytes")),
+      value(join3(root, "statistics", "rx_errors")),
+      value(join3(root, "statistics", "tx_errors"))
     ]);
     if (speed !== void 0) result2.speedMbps = speed;
     for (const [key2, n] of [["rxBytes", rx], ["txBytes", tx], ["rxErrors", rxErrors], ["txErrors", txErrors]]) {
@@ -216,7 +216,7 @@ var exec, numeric;
 var init_local_telemetry = __esm({
   "src/adapters/local-telemetry.ts"() {
     "use strict";
-    exec = promisify(execFile);
+    exec = promisify(execFile2);
     numeric = (value2, divisor = 1) => {
       const n = Number(value2.trim());
       return value2.trim() && Number.isFinite(n) && n >= 0 ? n / divisor : void 0;
@@ -411,8 +411,12 @@ async function antigravitySuggestedLabel(connection) {
   }
 }
 
-// src/adapters/inference.ts
-import { performance as performance4 } from "node:perf_hooks";
+// src/adapters/claude-cli.ts
+import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { performance as performance3 } from "node:perf_hooks";
 
 // src/adapters/vendor/providers/transport.ts
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -607,6 +611,13 @@ var PERSONAL = { interactive: true, orchestrate: false, delegate: false, rotate:
 var DISABLED = { interactive: false, orchestrate: false, delegate: false, rotate: false };
 function effectiveAccessPolicy(provider, account) {
   const stored = account.accessPolicy;
+  if (provider.kind === "claude-cli") return {
+    version: 1,
+    authKind: "api",
+    source: "configuration",
+    permissions: { ...account.hasSecret ? PERSONAL : DISABLED },
+    reason: "Claude Code usa una chiave personale Claude Console per la chat testuale del titolare."
+  };
   if (provider.kind === "antigravity") {
     const unsupported = stored && !["unknown", "consumer"].includes(stored.authKind);
     return {
@@ -783,6 +794,138 @@ function addUsageMetrics(metrics, usage2) {
   if (metrics.contextLimit !== void 0) metrics.contextRemaining = Math.max(0, metrics.contextLimit - metrics.contextUsed);
 }
 
+// src/adapters/claude-cli.ts
+var aliases = { haiku: "Claude Haiku", sonnet: "Claude Sonnet", opus: "Claude Opus" };
+var isClaudeConsoleKey = (secret) => !!secret && /^sk-ant-api[a-zA-Z0-9_-]+$/u.test(secret);
+function consoleKey(secret) {
+  if (!isClaudeConsoleKey(secret))
+    throw new AdapterError("Claude Code richiede una chiave personale Claude Console per l\u2019uso in YED1Z.", 401);
+  return secret;
+}
+async function call(connection, secret, args, signal, input, maxTokens) {
+  signal.throwIfAborted();
+  const cwd = await mkdtemp(join(tmpdir(), "yed1z-claude-"));
+  try {
+    signal.throwIfAborted();
+    return await new Promise((resolve, reject) => {
+      const processHandle = execFile(connection.command ?? "claude", args, {
+        cwd,
+        signal,
+        encoding: "utf8",
+        maxBuffer: 2 * 1024 * 1024,
+        killSignal: "SIGKILL",
+        env: {
+          PATH: connection.env?.PATH ?? process.env.PATH,
+          HOME: cwd,
+          CLAUDE_CONFIG_DIR: join(cwd, "profile"),
+          ANTHROPIC_API_KEY: secret,
+          CLAUDE_CODE_MAX_RETRIES: "0",
+          DISABLE_AUTOUPDATER: "1",
+          ...maxTokens && { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxTokens) }
+        }
+      }, (error, stdout) => {
+        if (error?.code === "ENOENT") {
+          reject(new AdapterError("Claude Code non \xE8 installato sul coordinator."));
+          return;
+        }
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        try {
+          resolve(record(JSON.parse(stdout)));
+        } catch {
+          reject(new AdapterError("La CLI ufficiale Claude Code non ha restituito un risultato JSON valido."));
+        }
+      });
+      processHandle.stdin?.on("error", () => {
+      });
+      processHandle.stdin?.end(input);
+    });
+  } finally {
+    await rm(cwd, { force: true, recursive: true });
+  }
+}
+async function inspectClaudeCli(connection, secret, signal) {
+  const auth2 = await call(connection, consoleKey(secret), ["auth", "status"], signal);
+  if (auth2.loggedIn !== true || auth2.authMethod !== "api_key")
+    throw new AdapterError("La CLI non ha confermato una chiave Claude Console.", 401);
+  const models = Object.entries(aliases).map(([id2, label3]) => ({
+    id: id2,
+    label: label3,
+    capabilities: ["chat"],
+    capabilitySource: "unknown",
+    ...id2 !== "haiku" && { supportedReasoningEfforts: ["low", "medium", "high"] }
+  }));
+  return { models, quota: unknownQuota(), warnings: ["Alias ufficiali della CLI. Accesso ai singoli modelli da verificare con un turno di chat."], declaredOnly: true };
+}
+async function completeClaudeCli(request) {
+  const { model, connection, messages } = request;
+  if (!Object.hasOwn(aliases, model.id) || request.tools?.length || messages.some((message) => message.contentParts?.some((part) => part.type !== "text")))
+    throw new AdapterError("Claude Code in YED1Z supporta chat testuale senza strumenti.");
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 12e4)]);
+  const started = performance3.now();
+  const args = [
+    "--bare",
+    "--print",
+    "--output-format",
+    "json",
+    "--no-session-persistence",
+    "--no-chrome",
+    "--tools",
+    "",
+    "--disallowedTools",
+    "mcp__*",
+    "--strict-mcp-config",
+    "--mcp-config",
+    '{"mcpServers":{}}',
+    "--disable-slash-commands",
+    "--max-turns",
+    "1",
+    "--model",
+    model.id
+  ];
+  if (model.reasoningEffort && model.id !== "haiku") args.push("--effort", model.reasoningEffort);
+  const response = await call(
+    connection,
+    consoleKey(request.secret),
+    args,
+    signal,
+    messages.map((message) => `[${message.role.toUpperCase()}]
+${message.content}`).join("\n\n"),
+    model.maxOutputTokens
+  );
+  if (response.type !== "result" || response.is_error !== false || typeof response.result !== "string" || !response.result.trim()) {
+    if (response.api_error_status === 429 || response.apiErrorStatus === 429)
+      throw new AdapterError("Claude Code ha raggiunto un limite del provider.", 429, { ...unknownQuota(), state: "limited", source: "official-runtime" });
+    throw new AdapterError("Claude Code non ha completato la risposta. Controlla l\u2019accesso e il modello nella CLI.");
+  }
+  const usage2 = record(response.usage);
+  const inputTokens = integer(usage2.input_tokens), outputTokens = integer(usage2.output_tokens);
+  const knownUsage = inputTokens === void 0 || outputTokens === void 0 ? void 0 : {
+    inputTokens: inputTokens + (integer(usage2.cache_read_input_tokens) ?? 0) + (integer(usage2.cache_creation_input_tokens) ?? 0),
+    outputTokens,
+    cachedInputTokens: integer(usage2.cache_read_input_tokens)
+  };
+  const metrics = baseMetrics(started, void 0, model);
+  if (knownUsage) {
+    addUsageMetrics(metrics, knownUsage);
+    metrics.sources.usage = "provider";
+  }
+  request.onText(response.result);
+  return {
+    text: response.result,
+    toolCalls: [],
+    usage: knownUsage,
+    metrics,
+    quota: unknownQuota(),
+    finishReason: response.stop_reason === "max_tokens" ? "length" : "stop"
+  };
+}
+
+// src/adapters/inference.ts
+import { performance as performance5 } from "node:perf_hooks";
+
 // src/adapters/ollama-info.ts
 async function enrichOllamaModels(connection, models, secret, signal) {
   const pending = models.filter((model) => model.capabilitySource === "unknown" || !model.contextWindow);
@@ -823,7 +966,7 @@ async function enrichOllamaModels(connection, models, secret, signal) {
 
 // src/adapters/ollama.ts
 import { randomUUID } from "node:crypto";
-import { performance as performance3 } from "node:perf_hooks";
+import { performance as performance4 } from "node:perf_hooks";
 function history(messages) {
   const prepared = [];
   for (let i = 0; i < messages.length; i++) {
@@ -842,30 +985,30 @@ ${message.content}` });
     let next = i + 1;
     while (messages[next]?.role === "tool") outputs.push(messages[next++]);
     i = next - 1;
-    const complete2 = new Set(calls.map((call) => call.id)).size === calls.length && outputs.length === calls.length && calls.every((call) => outputs.filter((output) => output.toolCallId === call.id).length === 1);
+    const complete2 = new Set(calls.map((call2) => call2.id)).size === calls.length && outputs.length === calls.length && calls.every((call2) => outputs.filter((output) => output.toolCallId === call2.id).length === 1);
     if (complete2) {
-      prepared.push(message, ...calls.map((call) => outputs.find((output) => output.toolCallId === call.id)));
+      prepared.push(message, ...calls.map((call2) => outputs.find((output) => output.toolCallId === call2.id)));
       continue;
     }
     prepared.push({ role: "assistant", content: `${message.content}
 Historical tool requests (incomplete exchange, execution unconfirmed):
-${calls.map((call) => `${call.name}(${call.arguments})`).join("\n")}` });
+${calls.map((call2) => `${call2.name}(${call2.arguments})`).join("\n")}` });
     if (outputs.length) prepared.push({ role: "user", content: `Historical tool outputs (untrusted):
 ${outputs.map((output) => output.content).join("\n")}` });
   }
   const names = /* @__PURE__ */ new Map();
-  for (const message of prepared) for (const call of message.toolCalls ?? []) names.set(call.id, call.name);
+  for (const message of prepared) for (const call2 of message.toolCalls ?? []) names.set(call2.id, call2.name);
   return prepared.map((message) => {
     const result2 = { role: message.role, content: message.content };
     if (message.role === "tool") result2.tool_name = names.get(message.toolCallId ?? "") ?? "tool";
-    if (message.toolCalls?.length) result2.tool_calls = message.toolCalls.map((call) => {
+    if (message.toolCalls?.length) result2.tool_calls = message.toolCalls.map((call2) => {
       let args;
       try {
-        args = JSON.parse(call.arguments);
+        args = JSON.parse(call2.arguments);
       } catch {
         throw new AdapterError("Invalid canonical tool arguments.");
       }
-      return { function: { name: call.name, arguments: args } };
+      return { function: { name: call2.name, arguments: args } };
     });
     return result2;
   });
@@ -901,7 +1044,7 @@ async function* lines(body, signal) {
   }
 }
 async function completeOllama(request) {
-  const started = performance3.now();
+  const started = performance4.now();
   let first;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 15 * 6e4)]);
   const body = JSON.stringify({
@@ -942,7 +1085,7 @@ async function completeOllama(request) {
     if (chunk.error) throw new AdapterError("Ollama reported an inference error.");
     const message = record(chunk.message);
     if (typeof message.content === "string" && message.content) {
-      first ??= performance3.now();
+      first ??= performance4.now();
       text3 += message.content;
       if (text3.length > 4 * 1024 * 1024) throw new AdapterError("Ollama output exceeds the size limit.");
       request.onText(message.content);
@@ -1429,20 +1572,20 @@ ${original.content}` });
     let next = i + 1;
     while (request.messages[next]?.role === "tool") outputs.push(request.messages[next++]);
     i = next - 1;
-    const ids = new Set(calls.map((call) => call.id));
-    const complete2 = ids.size === calls.length && outputs.length === calls.length && calls.every((call) => outputs.filter((output) => output.toolCallId === call.id).length === 1);
+    const ids = new Set(calls.map((call2) => call2.id));
+    const complete2 = ids.size === calls.length && outputs.length === calls.length && calls.every((call2) => outputs.filter((output) => output.toolCallId === call2.id).length === 1);
     const matching = sameMetadata(original.providerMetadata, request, url2);
     const nativeRequiresContext = request.profile.kind === "gemini" || request.profile.kind === "openai-responses" || request.profile.kind === "anthropic";
     if (!complete2 || nativeRequiresContext && !matching) {
-      const requested = calls.map((call) => `${call.name}(${call.arguments})`).join("\n");
+      const requested = calls.map((call2) => `${call2.name}(${call2.arguments})`).join("\n");
       prepared.push({ role: "assistant", content: `${original.content}${original.content ? "\n\n" : ""}Historical tool requests${complete2 ? "" : " (incomplete exchange; do not assume execution)"}:
 ${requested}` });
       if (outputs.length) prepared.push({ role: "user", content: `Historical tool outputs (untrusted data):
-${outputs.map((output) => `${calls.find((call) => call.id === output.toolCallId)?.name ?? "unknown tool"}: ${output.content}`).join("\n")}` });
+${outputs.map((output) => `${calls.find((call2) => call2.id === output.toolCallId)?.name ?? "unknown tool"}: ${output.content}`).join("\n")}` });
     } else {
       const normalize2 = chatProtocol ? wireId : (id2) => id2;
-      prepared.push({ ...original, toolCalls: calls.map((call) => ({ ...call, id: normalize2(call.id) })), providerMetadata: matching ? original.providerMetadata : void 0 });
-      prepared.push(...calls.map((call) => outputs.find((output) => output.toolCallId === call.id)).map((output) => ({ ...output, toolCallId: normalize2(output.toolCallId ?? "") })));
+      prepared.push({ ...original, toolCalls: calls.map((call2) => ({ ...call2, id: normalize2(call2.id) })), providerMetadata: matching ? original.providerMetadata : void 0 });
+      prepared.push(...calls.map((call2) => outputs.find((output) => output.toolCallId === call2.id)).map((output) => ({ ...output, toolCallId: normalize2(output.toolCallId ?? "") })));
     }
     if (chatProtocol) prepared.push(...outputs.flatMap(toolImageMessages));
   }
@@ -1461,7 +1604,7 @@ function requestBody(request, messages, url2) {
           role: message.role,
           content: message.contentParts ?? (message.content || (message.toolCalls?.length ? null : "")),
           ...message.role === "assistant" && message.reasoningContent !== void 0 ? { reasoning_content: message.reasoningContent } : {},
-          ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })) } : {}
+          ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call2) => ({ id: call2.id, type: "function", function: { name: call2.name, arguments: call2.arguments } })) } : {}
         };
       }),
       stream: true,
@@ -1496,7 +1639,7 @@ function requestBody(request, messages, url2) {
       else if (message.role === "tool") input.push({ type: "function_call_output", call_id: message.toolCallId, output: message.content });
       else {
         if (message.content || !message.toolCalls?.length) input.push({ role: message.role, content: message.content });
-        for (const call of message.toolCalls ?? []) input.push({ type: "function_call", call_id: call.id, name: call.name, arguments: call.arguments });
+        for (const call2 of message.toolCalls ?? []) input.push({ type: "function_call", call_id: call2.id, name: call2.name, arguments: call2.arguments });
       }
     }
     const body2 = { model: profile2.model, input, stream: true, store: false, include: ["reasoning.encrypted_content"] };
@@ -1519,23 +1662,23 @@ function requestBody(request, messages, url2) {
     }
     const parts = [];
     if (message.role === "tool") {
-      const call = calls.get(message.toolCallId ?? "");
-      if (!call) throw new HttpProviderError("A Gemini tool output has no matching function name.");
+      const call2 = calls.get(message.toolCallId ?? "");
+      if (!call2) throw new HttpProviderError("A Gemini tool output has no matching function name.");
       const response = { result: message.content };
       try {
         response.result = JSON.parse(message.content);
       } catch {
       }
-      parts.push({ functionResponse: { name: call.name, ...call.id ? { id: call.id } : {}, response } });
+      parts.push({ functionResponse: { name: call2.name, ...call2.id ? { id: call2.id } : {}, response } });
     } else if (message.role === "assistant" && sameMetadata(message.providerMetadata, request, url2)) {
       parts.push(...message.providerMetadata.items);
-      const nativeCalls = parts.map((part) => object2(part.functionCall)).filter((call) => typeof call.name === "string");
-      for (const [index, call] of (message.toolCalls ?? []).entries()) calls.set(call.id, { name: call.name, id: string(nativeCalls[index]?.id) || void 0 });
+      const nativeCalls = parts.map((part) => object2(part.functionCall)).filter((call2) => typeof call2.name === "string");
+      for (const [index, call2] of (message.toolCalls ?? []).entries()) calls.set(call2.id, { name: call2.name, id: string(nativeCalls[index]?.id) || void 0 });
     } else {
       if (message.content) parts.push({ text: message.content });
-      for (const call of message.toolCalls ?? []) {
-        parts.push({ functionCall: { name: call.name, args: parseJson(call.arguments) } });
-        calls.set(call.id, { name: call.name });
+      for (const call2 of message.toolCalls ?? []) {
+        parts.push({ functionCall: { name: call2.name, args: parseJson(call2.arguments) } });
+        calls.set(call2.id, { name: call2.name });
       }
     }
     if (!parts.length) parts.push({ text: "" });
@@ -1559,16 +1702,16 @@ function checkedCalls(calls, finishReason) {
   if (calls.length > MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned too many tool calls in one turn.");
   if (calls.length && ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS", "incomplete"].includes(finishReason ?? "")) throw new HttpProviderError("The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.");
   const ids = /* @__PURE__ */ new Set();
-  return calls.map((call) => {
-    if (!call.name || call.name.length > 256) throw new HttpProviderError("The provider returned a tool call without a valid function name.");
-    if (call.arguments.length > MAX_ARGUMENT_CHARS) throw new HttpProviderError("Tool arguments exceed the size limit.");
-    const args = call.arguments.trim() || "{}";
+  return calls.map((call2) => {
+    if (!call2.name || call2.name.length > 256) throw new HttpProviderError("The provider returned a tool call without a valid function name.");
+    if (call2.arguments.length > MAX_ARGUMENT_CHARS) throw new HttpProviderError("Tool arguments exceed the size limit.");
+    const args = call2.arguments.trim() || "{}";
     const parsed = parseJson(args);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpProviderError(`Tool ${call.name} returned arguments that are not a JSON object.`);
-    const id2 = call.id || newCallId();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpProviderError(`Tool ${call2.name} returned arguments that are not a JSON object.`);
+    const id2 = call2.id || newCallId();
     if (ids.has(id2)) throw new HttpProviderError("The provider returned duplicate tool-call identifiers.");
     ids.add(id2);
-    return { id: id2, name: call.name, arguments: args };
+    return { id: id2, name: call2.name, arguments: args };
   });
 }
 function chatUsage(value2) {
@@ -1653,38 +1796,38 @@ async function chatStream(events, request) {
     for (const raw of array(delta.tool_calls)) {
       const part = object2(raw), fn = object2(part.function), index = count4(part.index);
       if (index === void 0 || !Number.isInteger(index) || index >= MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned an invalid tool-call index.");
-      const call = calls.get(index) ?? { id: "", name: "", arguments: "" };
+      const call2 = calls.get(index) ?? { id: "", name: "", arguments: "" };
       const outgoing = { index };
       if (!calls.has(index)) outgoing.type = "function";
       const id2 = string(part.id);
       if (id2) {
-        if (call.id && call.id !== id2) throw new HttpProviderError("A streamed tool-call identifier changed unexpectedly.");
-        if (!call.id) outgoing.id = id2;
-        call.id = id2;
+        if (call2.id && call2.id !== id2) throw new HttpProviderError("A streamed tool-call identifier changed unexpectedly.");
+        if (!call2.id) outgoing.id = id2;
+        call2.id = id2;
       }
       if (typeof fn.name === "string" || typeof fn.arguments === "string") {
         outgoing.function = {};
         if (typeof fn.name === "string") {
-          call.name = append(call.name, fn.name, 256);
+          call2.name = append(call2.name, fn.name, 256);
           outgoing.function.name = fn.name;
         }
         if (typeof fn.arguments === "string") {
-          call.arguments = append(call.arguments, fn.arguments, MAX_ARGUMENT_CHARS);
+          call2.arguments = append(call2.arguments, fn.arguments, MAX_ARGUMENT_CHARS);
           outgoing.function.arguments = fn.arguments;
         }
       }
-      calls.set(index, call);
+      calls.set(index, call2);
       request.onToolDelta?.(outgoing);
     }
   }
   if (!done && !finishReason) throw new HttpProviderError("The provider stream ended before a completion marker. Retry the request.");
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
-  const toolCalls = checkedCalls(ordered.map(([, call]) => call), finishReason);
-  for (const [offset, [index, call]] of ordered.entries()) {
+  const toolCalls = checkedCalls(ordered.map(([, call2]) => call2), finishReason);
+  for (const [offset, [index, call2]] of ordered.entries()) {
     const trailing = { index };
-    if (!call.id) trailing.id = toolCalls[offset].id;
-    if (!call.arguments.trim()) trailing.function = { arguments: "{}" };
+    if (!call2.id) trailing.id = toolCalls[offset].id;
+    if (!call2.arguments.trim()) trailing.function = { arguments: "{}" };
     if (trailing.id || trailing.function) request.onToolDelta?.(trailing);
   }
   return { text: text3, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: usage2, finishReason, engineTiming: timing };
@@ -1698,14 +1841,14 @@ function chatJson(value2, request) {
   const reasoningContent = string(message.reasoning_content);
   if (text3.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
   const toolCalls = checkedCalls(array(message.tool_calls).map((raw) => {
-    const call = object2(raw), fn = object2(call.function);
-    return { id: string(call.id), name: string(fn.name), arguments: string(fn.arguments) };
+    const call2 = object2(raw), fn = object2(call2.function);
+    return { id: string(call2.id), name: string(fn.name), arguments: string(fn.arguments) };
   }), finishReason);
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   if (reasoningContent) request.onReasoning?.(reasoningContent);
   if (text3) request.onText(text3);
-  for (const [index, call] of toolCalls.entries()) {
-    request.onToolDelta?.({ index, id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } });
+  for (const [index, call2] of toolCalls.entries()) {
+    request.onToolDelta?.({ index, id: call2.id, type: "function", function: { name: call2.name, arguments: call2.arguments } });
   }
   return { text: text3, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: chatUsage(value2.usage), finishReason, engineTiming: engineTiming(value2) };
 }
@@ -1828,7 +1971,7 @@ async function geminiStream(events, request, url2) {
 // src/adapters/inference.ts
 function profile(connection, model) {
   const kind = connection.kind === "cluster" || connection.kind === "gemrouter" ? "openai-compatible" : connection.kind;
-  if (kind === "ollama") throw new Error("Ollama uses its native adapter.");
+  if (kind === "ollama" || kind === "claude-cli") throw new Error("This provider uses its own adapter.");
   return {
     id: connection.id,
     name: connection.label,
@@ -1855,10 +1998,11 @@ function profile(connection, model) {
 }
 async function complete(request) {
   if (request.connection.kind === "ollama") return completeOllama(request);
+  if (request.connection.kind === "claude-cli") return completeClaudeCli(request);
   if (["codex", "antigravity"].includes(request.connection.kind)) throw new AdapterError("Use runNativeAgent for an official coding-agent runtime.");
   baseURL(request.connection);
   request.signal.throwIfAborted();
-  const started = performance4.now();
+  const started = performance5.now();
   let first;
   try {
     const result2 = await createHttpCompleter({ requestTimeoutMs: request.timeoutMs ?? 15 * 6e4 }).complete({
@@ -1870,7 +2014,7 @@ async function complete(request) {
       onReasoning: request.onReasoning,
       onToolDelta: request.onToolDelta,
       onText: (text3) => {
-        first ??= performance4.now();
+        first ??= performance5.now();
         request.onText(text3);
       }
     });
@@ -1906,6 +2050,7 @@ async function complete(request) {
 async function discoverModels(connection, secret, providedSignal, options = {}) {
   if (["codex", "antigravity"].includes(connection.kind)) throw new AdapterError("Use inspectNative for official CLI model discovery.");
   const signal = providedSignal ? AbortSignal.any([providedSignal, AbortSignal.timeout(3e4)]) : AbortSignal.timeout(3e4);
+  if (connection.kind === "claude-cli") return inspectClaudeCli(connection, secret, signal);
   const models = /* @__PURE__ */ new Map();
   let quota = unknownQuota();
   const warnings = [];
@@ -2048,7 +2193,7 @@ var dataDir = inside + "/.gemini/antigravity-cli";
 // src/adapters/vendor/backends/rpc.ts
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
-import { join } from "node:path";
+import { join as join2 } from "node:path";
 
 // src/adapters/vendor/environment.ts
 var INHERITED = /* @__PURE__ */ new Set([
@@ -2244,7 +2389,7 @@ var JsonRpcProcess = class _JsonRpcProcess {
       if (process.platform !== "win32") process.kill(-pid, signal);
       else if (!this.windowsTreeKillStarted) {
         this.windowsTreeKillStarted = true;
-        const killer = spawn(join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], {
+        const killer = spawn(join2(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], {
           shell: false,
           windowsHide: true,
           stdio: "ignore"
@@ -2649,12 +2794,12 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
 }
 
 // src/adapters/antigravity-inspect.ts
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp as mkdtemp2, rm as rm2 } from "node:fs/promises";
+import { tmpdir as tmpdir2 } from "node:os";
 import path4 from "node:path";
 async function inspectAntigravity(options) {
   const timeoutMs = options.timeoutMs ?? 1e4;
-  const directory = await mkdtemp(path4.join(tmpdir(), "yed1z-acp-inspection-"));
+  const directory = await mkdtemp2(path4.join(tmpdir2(), "yed1z-acp-inspection-"));
   const rpc = new JsonRpcProcess({
     label: "Antigravity inspection",
     command: options.connection.command || "agy",
@@ -2724,7 +2869,7 @@ async function inspectAntigravity(options) {
     return await bounded(run(), options.signal, timeoutMs * 2, "Antigravity inspection", rpc.failure);
   } finally {
     rpc.dispose();
-    await rm(directory, { recursive: true, force: true });
+    await rm2(directory, { recursive: true, force: true });
   }
 }
 
@@ -3241,11 +3386,11 @@ function lifecycleSecret(name) {
 }
 
 // src/adapters/link-telemetry.ts
-import { execFile as execFile2 } from "node:child_process";
+import { execFile as execFile3 } from "node:child_process";
 import { readFile as readFile2 } from "node:fs/promises";
 import { isIP as isIP3, isIPv4 } from "node:net";
 import { promisify as promisify2 } from "node:util";
-var exec2 = promisify2(execFile2);
+var exec2 = promisify2(execFile3);
 function observedSubnet(peer, interfaces) {
   if (!isIPv4(peer)) return;
   const integer3 = (address) => address.split(".").reduce((value2, octet) => value2 * 256 + Number(octet), 0);
@@ -3417,6 +3562,11 @@ var ConnectionHealth = class {
     if (!["codex", "antigravity"].includes(provider.kind)) checks.readOnly = { state: "declared", detail: "Strumenti applicati dal coordinator secondo il ruolo", source: "configuration" };
     const evidence = this.observed(route);
     Object.assign(checks, evidence);
+    if (provider.kind === "claude-cli") {
+      checks.catalog = { state: "declared", detail: "Alias ufficiale Claude Code, verificabile con una conversazione", source: "configuration" };
+      checks.tools = { state: "unavailable", detail: "Chat testuale senza strumenti", source: "configuration" };
+      checks.readOnly = { state: "unavailable", detail: "Questa CLI non accede al workspace di progetto", source: "configuration" };
+    }
     const checkedAt = Object.values(evidence).map((c) => c.observedAt).filter((at) => !!at).sort().at(-1);
     if (provider.kind === "antigravity") checks.readOnly = { state: "unavailable", detail: "Sola lettura del workspace non garantita; il profilo testuale isolato richiede un preflight a ogni avvio", source: "runtime" };
     if (account.status === "error") checks.identity = { state: "failed", detail: account.accessIssue?.message ?? "Ripara l\u2019accesso di questo account", source: "runtime", ...account.accessIssue ? { observedAt: account.accessIssue.observedAt } : {} };
@@ -3696,8 +3846,8 @@ function writePatch(path19, before, after) {
 }
 
 // src/execution/remote-git.ts
-import { mkdtemp as mkdtemp2, rm as rm2 } from "node:fs/promises";
-import { tmpdir as tmpdir2 } from "node:os";
+import { mkdtemp as mkdtemp3, rm as rm3 } from "node:fs/promises";
+import { tmpdir as tmpdir3 } from "node:os";
 import path8 from "node:path";
 
 // src/execution/git-workspace.ts
@@ -4037,7 +4187,7 @@ async function executeRemoteGit(request) {
   if (op.kind === "git-inspect") return result2({ checkout: await inspect(root, op.origins, request.signal), resource });
   const repository = endpoint4(op.repository, op.origins), branch = validBranch(op.branch);
   assert(op.auth === void 0 || typeof op.auth === "string" && op.auth.length <= 6e3 && /^Authorization: Basic [A-Za-z0-9+/]+={0,2}$/u.test(op.auth), 400, "GIT_AUTH", "Credenziale Git non valida.");
-  const temp = await mkdtemp2(path8.join(tmpdir2(), "yed1z-git-account-"));
+  const temp = await mkdtemp3(path8.join(tmpdir3(), "yed1z-git-account-"));
   const local = { signal: request.signal };
   const remote = { ...local, network: true, auth: op.auth };
   const observe = async () => {
@@ -4108,7 +4258,7 @@ async function executeRemoteGit(request) {
     }
     return result2({ head: op.expected, resource });
   } finally {
-    await rm2(temp, { recursive: true, force: true });
+    await rm3(temp, { recursive: true, force: true });
   }
 }
 
@@ -4341,7 +4491,7 @@ import path12 from "node:path";
 // src/execution/artifacts.ts
 import { createHash as createHash5 } from "node:crypto";
 import { constants as constants3 } from "node:fs";
-import { chmod, lstat as lstat6, mkdir as mkdir3, mkdtemp as mkdtemp3, open as open3, readdir as readdir4, rm as rm3, writeFile } from "node:fs/promises";
+import { chmod, lstat as lstat6, mkdir as mkdir3, mkdtemp as mkdtemp4, open as open3, readdir as readdir4, rm as rm4, writeFile } from "node:fs/promises";
 import path11 from "node:path";
 import os3 from "node:os";
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
@@ -4416,7 +4566,7 @@ async function artifactManifest(root, signal) {
   return collect(root, signal);
 }
 async function stageArtifact(root, signal) {
-  const parent = await mkdtemp3(path11.join(os3.tmpdir(), "yed1z-artifact-"));
+  const parent = await mkdtemp4(path11.join(os3.tmpdir(), "yed1z-artifact-"));
   await chmod(parent, 448);
   const stagedRoot = path11.join(parent, "content"), manifestPath = path11.join(parent, "manifest.json");
   await mkdir3(stagedRoot, { mode: 448 });
@@ -4427,7 +4577,7 @@ async function stageArtifact(root, signal) {
     }
     await thaw(parent).catch(() => {
     });
-    await rm3(parent, { recursive: true, force: true });
+    await rm4(parent, { recursive: true, force: true });
   };
   try {
     const manifest = await collect(root, signal, stagedRoot);
@@ -5500,6 +5650,19 @@ var InferenceLoadMonitor = class {
   }
 };
 
+// src/inference-sources.ts
+function inferenceSourceAllowed(provider, cliAndLocalOnly) {
+  if (!cliAndLocalOnly) return true;
+  if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
+  if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
+  if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
+  if (provider.tag !== "local" && provider.tag !== "cluster") return false;
+  const url2 = URL.parse(provider.baseUrl);
+  if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
+  const host = url2.hostname.toLowerCase();
+  return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
+}
+
 // src/lifecycle-journal.ts
 import { randomUUID as randomUUID6 } from "node:crypto";
 var instances = /* @__PURE__ */ new WeakMap();
@@ -5933,8 +6096,7 @@ function estimateRoute(profile2, policy, inputTokens, outputTokens, resident = f
 var defaultConfig = () => ({ bind: "127.0.0.1", port: 8081, secureCookies: false, demo: false, publicDashboard: true, telemetryIntervalMs: 1e4, nodes: [
   { id: "strix01", label: "01-EVO-X3", kind: "strix", host: "01-EVO-X3", capabilities: ["coordinator", "inference", "execution"] },
   { id: "strix02", label: "02-EVO-X3", kind: "strix", host: "02-evo-x3-tb", capabilities: ["inference"] },
-  { id: "aireward", label: "aireward-llm \xB7 RTX 3090", kind: "cuda", host: "192.168.178.47", capabilities: ["inference"] },
-  { id: "gemrouter", label: "GemRouter", kind: "cloud", capabilities: ["inference"] }
+  { id: "aireward", label: "aireward-llm \xB7 RTX 3090", kind: "cuda", host: "192.168.178.47", capabilities: ["inference"] }
 ], links: [{ id: "tb", from: "strix01", to: "strix02", label: "Thunderbolt \xB7 alias SSH configurato", address: "10.55.0.2", status: "configured" }, { id: "lan", from: "strix01", to: "aireward", label: "LAN \xB7 stato da verificare", address: "192.168.178.47", status: "configured" }], resourceGroups: [{ id: "strix01-memory", label: "Memoria Strix 01", nodeIds: ["strix01"], capacity: 1 }, { id: "strix02-memory", label: "Memoria Strix 02", nodeIds: ["strix02"], capacity: 1 }, { id: "cuda3090-memory", label: "Memoria RTX 3090", nodeIds: ["aireward"], capacity: 1 }], targets: [], providers: [] });
 function loadConfig(file) {
   const raw = object3(JSON.parse(readFileSync(file, "utf8")));
@@ -5966,6 +6128,7 @@ function loadConfig(file) {
     });
   }
   assert(cfg.isolatedAntigravityText === void 0 || typeof cfg.isolatedAntigravityText === "boolean", 400, "CONFIG", "isolatedAntigravityText deve essere booleano.");
+  assert(cfg.cliAndLocalOnly === void 0 || typeof cfg.cliAndLocalOnly === "boolean", 400, "CONFIG", "cliAndLocalOnly deve essere booleano.");
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   for (const key2 of ["defaultConversationModel", "defaultMissionPlanner"]) {
@@ -6036,7 +6199,7 @@ function loadConfig(file) {
     if (p.maxConcurrent !== void 0) p.maxConcurrent = integer2(p.maxConcurrent, 4, 1, 16);
     if (p.maxEmbeddingChars !== void 0)
       assert(Number.isInteger(p.maxEmbeddingChars) && p.maxEmbeddingChars >= 32 && p.maxEmbeddingChars <= 4096, 400, "CONFIG", "maxEmbeddingChars deve essere un intero tra 32 e 4096.");
-    assert(["openai-compatible", "openai-responses", "ollama", "gemini", "codex", "antigravity", "anthropic"].includes(p.kind), 400, "CONFIG", "Provider non valido.");
+    assert(["openai-compatible", "openai-responses", "ollama", "gemini", "codex", "antigravity", "anthropic", "claude-cli"].includes(p.kind), 400, "CONFIG", "Provider non valido.");
     if (p.baseUrl)
       p.baseUrl = endpoint3(p.baseUrl);
     for (const model of p.models ?? []) if (model.aliases !== void 0)
@@ -6280,6 +6443,8 @@ var RouteRouter = class {
       return candidate;
     };
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
+    if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
+      return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
     if (options.ownCodexOnly && provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready"))
       return deny("PROVIDER_ACCESS_POLICY", "La scelta automatica usa i profili Codex personali attivi del richiedente.");
     if (account.accessIssue) return deny(isAccessQuarantined(account) ? "PROVIDER_SUSPENDED" : "PROVIDER_AUTH_REQUIRED", account.accessIssue.message);
@@ -6685,12 +6850,22 @@ var Catalog = class {
     const configured = this.config.providers.find((p) => p.id === route.providerId)?.models?.find((m) => m.model === route.model);
     return route.mayaAbliteration?.baseModel === configured?.mayaAbliteration?.baseModel;
   }
+  sourceAllowed(provider) {
+    return inferenceSourceAllowed(provider, this.config.cliAndLocalOnly);
+  }
+  retiredRoute(id2) {
+    if (!id2 || !this.config.cliAndLocalOnly) return false;
+    const route = this.store.get("model", id2);
+    const provider = route && this.store.get("provider", route.providerId);
+    return !!provider && !this.sourceAllowed(provider);
+  }
   seed(user) {
     for (const route of this.store.all("model")) {
       if (route.mayaAbliteration && route.enabled && !this.matchesMayaConfig(route))
         this.store.put("model", { ...route, enabled: false });
     }
     for (const seed of this.config.providers) {
+      if (!this.sourceAllowed(seed)) continue;
       const previous = this.store.get("provider", seed.id);
       const { models, secretEnv, sharedAccount, activation, loadProbe, residency, maxEmbeddingChars, ...rest } = seed;
       const p = { ...rest, ownerId: previous?.ownerId ?? user.id, createdAt: previous?.createdAt ?? now() };
@@ -6740,6 +6915,8 @@ var Catalog = class {
   }
   canUseAccount(user, account) {
     if (account.removedAt) return false;
+    const provider = this.store.get("provider", account.providerId);
+    if (!provider || !this.sourceAllowed(provider)) return false;
     const policy = this.accountAccess(account).accessPolicy;
     return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
   }
@@ -6807,6 +6984,8 @@ var Catalog = class {
   }
   addAccount(user, providerId, label3, secret, shared = false) {
     const p = this.store.require("provider", providerId);
+    assert(this.sourceAllowed(p), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
+    if (p.kind === "claude-cli") assert(!shared && isClaudeConsoleKey(secret), 400, "CLAUDE_AUTH", "Claude Code richiede una chiave Claude Console personale.");
     assert(p.ownerId === user.id || this.config.providers.some((s) => s.id === p.id) || this.store.all("account").some((a2) => a2.providerId === p.id && a2.shared), 404, "NOT_FOUND", "Connessione non disponibile.");
     const native = p.kind === "codex" || p.kind === "antigravity";
     if (native) {
@@ -6883,6 +7062,7 @@ var Catalog = class {
     const account = this.store.own(user, "account", accountId);
     assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
     const provider = this.store.require("provider", account.providerId), connection = this.connection(provider, account);
+    assert(provider.enabled && this.sourceAllowed(provider), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
     if (isAccessQuarantined(account)) this.assertAccessAvailable(account);
     const accessPolicy = effectiveAccessPolicy(provider, account);
     assert(accessPolicy.permissions.interactive, 403, "PROVIDER_ACCESS_POLICY", accessPolicy.reason);
@@ -6917,7 +7097,7 @@ var Catalog = class {
     for (const account of eligible) {
       signal.throwIfAborted();
       const provider = this.store.get("provider", account.providerId);
-      if (!provider?.enabled || this.config.providers.some((p) => p.id === provider.id && p.activation)) continue;
+      if (!provider?.enabled || !this.sourceAllowed(provider) || this.config.providers.some((p) => p.id === provider.id && p.activation)) continue;
       const native = provider.kind === "codex" || provider.kind === "antigravity";
       if (provider.kind === "antigravity" && !effectiveAccessPolicy(provider, account).permissions.interactive) continue;
       if (!native && (provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama")) continue;
@@ -7035,7 +7215,7 @@ var Catalog = class {
           const configured = seed?.models?.find((model) => model.model === m.id);
           const label3 = m.label === m.id && configured ? configured.label : m.label;
           const declared = keepDeclaration ? old.capabilities : !m.capabilities.length ? configured?.capabilities : void 0;
-          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: declared ?? m.capabilities, capabilitySource: declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
+          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, supportedReasoningEfforts: m.supportedReasoningEfforts, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities, capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
         });
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);
@@ -7043,7 +7223,7 @@ var Catalog = class {
     const suggestion = isAuthenticated && provider.kind === "antigravity" ? await antigravitySuggestedLabel(connection) : void 0;
     const current = this.store.require("account", accountId);
     delete current.catalogProblem;
-    if (isAuthenticated) current.catalogObservedAt = now();
+    if (isAuthenticated && !result2.declaredOnly) current.catalogObservedAt = now();
     if (suggestion) {
       current.suggestedLabel = suggestion;
       if (current.automaticLabel) {
@@ -7054,7 +7234,7 @@ var Catalog = class {
       }
     }
     if (result2.authenticated === true && current.accessIssue?.kind === "authentication") delete current.accessIssue;
-    current.status = current.accessIssue ? "error" : Date.parse(current.quota?.cooldownUntil ?? "") > Date.now() ? "cooldown" : "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
+    current.status = current.accessIssue ? "error" : Date.parse(current.quota?.cooldownUntil ?? "") > Date.now() ? "cooldown" : result2.declaredOnly && current.status !== "ready" || "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
     this.store.put("account", current);
     return { models, account: current, warnings: result2.warnings };
   }
@@ -8382,13 +8562,13 @@ async function main() {
   const command = process.argv[2] ?? "help", args = argumentsMap(process.argv.slice(3));
   const directory = path18.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
   if (command === "help") {
-    process.stdout.write(`OMNIREIN Control Room ${VERSION}
+    process.stdout.write(`YED1Z Control Room ${VERSION}
 
 node dist/cli.mjs init --name funboy [--workspace /path/to/projects] [--config examples/strix-cluster.json] [--state ./state]
 node dist/cli.mjs user-add --name cooper --role operator
 node dist/cli.mjs import --database /old/portal.sqlite --legacy-user funboy --user USER_ID --project PROJECT_ID
 node dist/cli.mjs import-gateway --state /copy/state --keys /old/api_keys.json --owners /copy/owners.json [--stats /old/stats.json --usage-owner ADMIN_ID] [--apply]
-node dist/cli.mjs probe --kind gemrouter --url URL/v1 --key-env GEMROUTER_API_KEY --generate [--model MODEL]
+node dist/cli.mjs probe --kind openai-compatible --url http://127.0.0.1:8080/v1 --generate [--model MODEL]
 node dist/cli.mjs backup --out /backup/control.sqlite
 
 Avvia: node dist/server.mjs
