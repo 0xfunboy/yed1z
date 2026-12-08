@@ -145,7 +145,7 @@ test('Extensions uses a fixed native command and cannot accept a webview command
   const h=await host(t);h.receive({type:'openExtensions',command:'workbench.action.terminal.new'});
   await h.wait(()=>h.commands.length>0);assert.deepEqual(h.commands,['workbench.view.extensions']);
 });
-test('Claude subscription opens the official CLI terminal on the editor folder after confirming the personal login', async t => {
+test('Claude subscription opens the official terminal or Remote Control on the editor folder after personal confirmation', async t => {
   const h = await host(t);
   const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-claude-host-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -166,10 +166,11 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
   const folder = { name: 'Actual', uri: { ...h.uri(directory), scheme: 'vscode-remote' } };
   h.vscode.workspace.workspaceFolders = [folder];
   const terminals: Array<{ shellPath: string; shellArgs: string[]; cwd: typeof folder.uri; strictEnv: boolean; env: NodeJS.ProcessEnv }> = [];
-  let accept = true, shown = 0;
+  let accept = true, shown = 0, confirmation = '';
   Object.assign(h.vscode.window, {
     showInformationMessage: (_text: string, detail: { detail: string }, label: string) => {
       assert.ok(detail.detail.includes(directory));
+      confirmation = detail.detail;
       return accept ? label : undefined;
     },
     createTerminal: (options: typeof terminals[number]) => {
@@ -177,7 +178,9 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
       return { show: () => { shown++; } };
     },
   });
-  const open = (id: string, model = 'sonnet') => h.send({ type: 'openClaudeSubscription', id, model, command: '/bin/false', path: '/etc' });
+  const open = (id: string, model = 'sonnet', remoteControl?: unknown) => h.send({
+    type: 'openClaudeSubscription', id, model, remoteControl, command: '/bin/false', path: '/etc',
+  });
   assert.equal((await open('claude-personal')).data, true);
   assert.equal(shown, 1);
   assert.equal(terminals[0]?.shellPath, process.execPath);
@@ -186,17 +189,25 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
   assert.equal(terminals[0]?.cwd, folder.uri);
   assert.equal(terminals[0]?.strictEnv, true);
   assert.equal(terminals[0]?.env.ANTHROPIC_API_KEY, undefined);
+  assert.deepEqual(JSON.parse(terminals[0]!.shellArgs[5]!).args, []);
+  assert.equal((await open('claude-remote-control', 'opus', true)).data, true);
+  assert.equal(shown, 2);
+  assert.match(confirmation, /claude\.ai/u);
+  assert.equal(terminals[1]?.shellArgs[4], 'opus');
+  assert.deepEqual(JSON.parse(terminals[1]!.shellArgs[5]!).args, ['--remote-control']);
+  assert.equal(terminals[1]?.cwd, folder.uri);
   assert.doesNotMatch(JSON.stringify(h.posts), /private@example|billing-override/);
+  assert.equal((await open('claude-invalid-remote-control', 'sonnet', ['--mcp-config', '/etc'])).ok, false);
   assert.equal((await open('claude-invalid-model', 'sonnet; untrusted')).ok, false);
   process.env.YED1Z_TEST_CLAUDE_AUTH = 'api_key';
   assert.equal((await open('claude-api')).ok, false);
   process.env.YED1Z_TEST_CLAUDE_AUTH = 'claude.ai';
   accept = false;
-  assert.equal((await open('claude-cancel')).data, false);
+  assert.equal((await open('claude-cancel', 'sonnet', true)).data, false);
   accept = true;
   h.vscode.workspace.isTrusted = false;
   assert.equal((await open('claude-untrusted')).ok, false);
-  assert.equal(terminals.length, 1);
+  assert.equal(terminals.length, 2);
   assert.equal(h.secrets.size, 0);
 });
 test('Codex opens a personal terminal using the editor host and rejects API login and injected arguments', async t => {
@@ -229,6 +240,7 @@ printf 'Logged in using %s\\n' "$YED1Z_TEST_CODEX_AUTH" >&2
   assert.equal(terminals[0]?.shellArgs[4], 'gpt-6.2-astra');
   assert.equal(terminals[0]?.env.OPENAI_API_KEY, undefined);
   assert.equal((await open('codex-invalid-model', 'gpt-6.2-astra; bad')).ok, false);
+  assert.equal((await h.send({ type: 'openCodexSubscription', id: 'codex-invalid-remote-control', remoteControl: true })).ok, false);
   process.env.YED1Z_TEST_CODEX_AUTH = 'an API key';
   assert.equal((await open('codex-api-key')).ok, false);
   assert.equal(terminals.length, 1);

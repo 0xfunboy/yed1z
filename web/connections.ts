@@ -53,7 +53,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const personalClaude = data.includedUsageOnly ? options.openClaudeSubscription : undefined;
   const tiles = operator ? [...presets] : [];
   if (personalClaude) tiles.push({ id: 'claude-subscription', label: 'Claude Code CLI',
-    detail: english ? 'Use your personal subscription' : 'Usa il tuo abbonamento personale', mark: 'CL', url: '' });
+    detail: english ? 'Open the official Claude session' : 'Apri la sessione ufficiale Claude', mark: 'CL', url: '' });
   for (const preset of tiles) {
     const button = element('button', 'provider-tile'); button.type = 'button'; button.dataset.preset = preset.id;
     const copy = element('span'); copy.append(element('strong', '', preset.label), element('small', '', preset.detail));
@@ -121,9 +121,9 @@ export function mountConnectionWizard(options: WizardOptions): void {
     const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing, data.includedUsageOnly);
     if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));
     if (claude) {
-      selected.querySelector('p')!.textContent = english ? 'Use your subscription in the official terminal. Claude in the YED1Z chat requires a separately billed Console key.' : 'Usa il tuo abbonamento nel terminale ufficiale. Claude nella chat YED1Z richiede una chiave Console con fatturazione separata.';
+      selected.querySelector('p')!.textContent = english ? 'Use a Console key for this connection. The subscription opens a separate Claude Code session.' : 'Usa una chiave Console per questa connessione. L’abbonamento apre una sessione Claude Code separata.';
       if (options.openClaudeSubscription) {
-        const subscription = element('button', 'button subtle', english ? 'Use Claude subscription' : 'Usa abbonamento Claude');
+        const subscription = element('button', 'button subtle', english ? 'Open Claude Code' : 'Apri Claude Code');
         subscription.type = 'button';
         subscription.addEventListener('click', () => { dialog.close(); options.openClaudeSubscription?.(); });
         selected.append(subscription);

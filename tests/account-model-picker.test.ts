@@ -88,56 +88,89 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
   assert.equal(created?.body.routeId,undefined);
   assert.match(ui.root.querySelector('#model-label')!.textContent!,/Modello automatico/);
 });
-for (const native of [false, true]) test(`included usage opens personal CLI actions in ${native ? 'VS Code' : 'Web'}`, async t => {
-  const opened: string[] = [];
+for (const native of [false, true]) test(`Codex submits included chat with a pinned profile and Claude opens its own session in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const opened: Array<{ model?: string; remoteControl?: boolean }> = [];
   const api = Object.assign(new FixtureApi(), {
     native,
-    ...(native ? {
-      openCodexSubscription: async (model: string) => { opened.push(model); return true; },
-      openClaudeSubscription: async (model?: string) => { opened.push(model ?? 'claude'); return true; },
-    } : {}),
+    ...(native ? { openClaudeSubscription: async (model?: string, remoteControl?: boolean) => { opened.push({model,remoteControl}); return true; } } : {}),
   });
   api.state.includedUsageOnly = true;
+  api.state.projects[0]!.targetId = undefined;
+  api.state.projects[0]!.workspace = undefined;
   api.state.providers.push({ id: 'codex-personal', label: 'Codex', kind: 'codex', enabled: true, nodeIds: [], resourceGroupIds: [], createdAt: now });
-  api.state.accounts.push({ id: 'codex-personal', providerId: 'codex-personal', label: 'Personale', ownerId: 'u1', status: 'ready', shared: false, hasSecret: false });
+  const account = {
+    id:'codex-personal', providerId:'codex-personal', label:'Personale', ownerId:'u1', status:'ready', shared:false, hasSecret:false,
+    accessPolicy:{version:1,authKind:'consumer',source:'runtime',permissions:{interactive:true,orchestrate:false,delegate:false,rotate:false},reason:'Solo chat diretta.'},
+    codexIncludedUsage:{eligible:true,observedAt:now,reason:''},
+  } satisfies typeof api.state.accounts[number];
+  api.state.accounts.push(account);
   api.state.models.push({
     id: 'personal-astra', accountId: 'codex-personal', providerId: 'codex-personal', model: 'gpt-6.2-astra', label: 'GPT-6.2 Astra',
     nodeIds: [], resourceGroupIds: [], capabilities: ['chat'], enabled: true, discoveryStatus: 'present',
   });
   const ui = await setup(t, api);
-  const baseline = ui.root.querySelector('#model-label')!.textContent;
-  for (const [section, label, model, command] of [
-    ['codex', 'GPT-6.2 Astra', 'gpt-6.2-astra', 'codex --model gpt-6.2-astra'],
-    ['claude', 'Claude Sonnet', 'sonnet', 'claude --model sonnet'],
-  ]) {
-    ui.click('#model-picker');
-    const picker = ui.root.querySelector('.model-choice-dialog')!;
-    assert.equal(picker.querySelector('[data-route-id="personal-astra"]'), null);
-    const group = picker.querySelector(`[data-model-section="${section}:subscription"]`)!;
-    assert.equal(group.querySelector('[data-inference-origin="cloud"]')?.textContent, 'Cloud');
-    ui.buttonText(label + 'Abbonamento personale · apri nel terminale', group).click();
-    const dialog = ui.root.querySelector<HTMLDialogElement>('dialog[open]')!;
-    if (native) {
-      ui.buttonText('Apri nel terminale', dialog).click();
-      await ui.flush();
-      assert.equal(opened.at(-1), model);
-      assert.equal(dialog.open, false);
-    } else {
-      assert.equal(dialog.querySelector('code')?.textContent, command);
-      assert.ok(ui.buttonText('Copia comando', dialog));
-      dialog.close();
-    }
+  ui.click('#model-picker');
+  const picker = ui.root.querySelector('.model-choice-dialog')!;
+  const route = picker.querySelector<HTMLButtonElement>('[data-route-id="personal-astra"]')!;
+  assert.equal(route.disabled, false);
+  assert.match(route.textContent!, /Abbonamento incluso · chat diretta/);
+  assert.equal(route.closest('[data-model-section]')?.querySelector('[data-inference-origin="cloud"]')?.textContent,'Cloud');
+  const external = picker.querySelector('[data-model-section="claude:subscription"]')!;
+  assert.equal(external.querySelectorAll('[data-route-id]').length, 0);
+  ui.buttonText('Apri Claude Code', external).click();
+  const dialog = ui.root.querySelector<HTMLDialogElement>('dialog[open]')!;
+  const model = dialog.querySelector<HTMLSelectElement>('select')!;
+  model.value = 'sonnet'; model.dispatchEvent(new ui.dom.window.Event('change'));
+  assert.equal(dialog.querySelector<HTMLAnchorElement>('a[href="https://claude.ai/code"]')?.textContent, 'Apri Claude Code sul web');
+  if (native) {
+    ui.buttonText('Avvia Controllo remoto', dialog).click(); await ui.flush();
+    assert.deepEqual(opened, [{ model:'sonnet',remoteControl:true }]);
+    assert.equal(dialog.open, false);
+  } else {
+    dialog.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    assert.equal(dialog.querySelector('code')?.textContent, 'claude --remote-control --model sonnet');
+    assert.ok(ui.buttonText('Copia comando', dialog));
+    dialog.close();
   }
+  assert.equal(api.calls.some(call => call.method === 'POST' && /\/runs|\/messages|\/connections/.test(call.path)), false);
+  ui.click('#model-picker');
+  ui.click('[data-route-id="personal-astra"]');
+  await ui.flush();
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/GPT-6.2 Astra/);
+  const mode = ui.root.querySelector<HTMLSelectElement>('#mode-select')!;
+  assert.equal(mode.value,'chat');
+  assert.equal(mode.querySelector<HTMLOptionElement>('[value=mission]')!.disabled,true);
+  const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Fammi un esempio di implementazione TypeScript.';
+  input.dispatchEvent(new ui.dom.window.Event('input'));
+  ui.click('#send');
+  await ui.flush();
+  const sent = api.calls.find(call => call.method === 'POST' && call.path.endsWith('/messages'));
+  assert.equal(sent?.body.mode,'chat');
+  assert.equal(sent?.body.routeId,'personal-astra');
+  assert.deepEqual(sent?.body.routing,{strategy:'pinned',fallbackRouteIds:[],intentRouting:false});
+  api.state.runs = [];
+  account.codexIncludedUsage = { eligible:false, observedAt:now, reason:'Disattiva la ricarica automatica in Codex.' };
+  await ui.app.refresh();
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/GPT-6.2 Astra/);
+  input.value = 'Ripeti la spiegazione.';
+  input.dispatchEvent(new ui.dom.window.Event('input'));
+  assert.equal(ui.root.querySelector<HTMLButtonElement>('#send')!.disabled,true);
+  ui.click('#model-picker');
+  const blocked = ui.root.querySelector<HTMLButtonElement>('dialog[open] [data-route-id="personal-astra"]')!;
+  assert.equal(blocked.disabled,true);
+  assert.match(blocked.textContent!,/Disattiva la ricarica automatica/);
+  blocked.closest('dialog')!.close();
   ui.click('[data-view="connections"]');
+  assert.equal(ui.root.querySelector('a[href="https://chatgpt.com/settings/usage"]')?.textContent,'Utilizzo e crediti Codex');
   ui.click('#quick-connect');
   const wizard = ui.root.querySelector<HTMLDialogElement>('dialog[open]')!;
   const tiles = Array.from(wizard.querySelectorAll<HTMLButtonElement>('.provider-tiles .provider-tile'));
   assert.deepEqual(tiles.map(tile => tile.dataset.preset), ['codex', 'antigravity', 'claude-subscription']);
-  assert.match(tiles[2]!.textContent!, /Claude Code CLI.*abbonamento personale/u);
+  assert.match(tiles[2]!.textContent!, /Claude Code CLI.*sessione ufficiale/u);
   tiles[2]!.click();
-  assert.match(ui.root.querySelector('dialog[open]')!.textContent!, /Apri Claude Code/u);
-  assert.equal(ui.root.querySelector('#model-label')!.textContent, baseline);
-  assert.equal(api.calls.some(call => call.method === 'POST' && /\/runs|\/messages|\/connections/.test(call.path)), false);
+  assert.match(ui.root.querySelector('dialog[open]')!.textContent!, /Apri Claude Code sul web/u);
+  assert.equal(api.calls.filter(call => call.method === 'POST' && /\/runs|\/messages|\/connections/.test(call.path)).length, 1);
 });
 
 function selectAccount(ui: Awaited<ReturnType<typeof setup>>, index = 0): void {

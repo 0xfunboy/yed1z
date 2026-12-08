@@ -79,7 +79,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if ((message.type === 'openClaudeSubscription' || message.type === 'openCodexSubscription') &&
         typeof message.id === 'string' && message.id.length <= 120) {
       try {
-        const opened = await openPersonalCli(message.type === 'openCodexSubscription' ? 'codex' : 'claude', message.model);
+        const claude = message.type === 'openClaudeSubscription';
+        if (message.remoteControl !== undefined && (!claude || typeof message.remoteControl !== 'boolean'))
+          throw new Error('Opzione Controllo remoto non valida.');
+        const opened = await openPersonalCli(claude ? 'claude' : 'codex', message.model, message.remoteControl === true);
         await this.post({ type: 'api.result', id: message.id, ok: true, status: 200, data: opened });
       } catch (error) {
         await this.post({ type: 'api.result', id: message.id, ok: false, status: 400, data: {

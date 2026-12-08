@@ -19,7 +19,9 @@ La restrizione introdotta è una policy conservativa del prodotto. Non è una ga
 | Antigravity consumer o metodo ignoto | Account fisso, solo uso interattivo del titolare. Niente delega, pool autonomo, orchestrazione o selezione automatica. |
 | Antigravity marcato API/Cloud/Enterprise | Rifiutato dall’adapter attuale: quel metodo non viene realmente negoziato. Un’etichetta non abilita una capacità. |
 | Gemini API | Adapter HTTP con la chiave API effettivamente trasmessa. Può partecipare al routing autorizzato e al budget del team. |
-| Altri endpoint e Codex | Conservano la policy applicativa esistente; il programma non certifica i termini di una sottoscrizione che non ha osservato. |
+| Codex con solo uso incluso | Chat del titolare, in una directory temporanea e senza strumenti di progetto. Configurare `codexNoReloadProfiles` con l’ID account e il digest SHA-256 dell’identità confermata dal runtime, dopo la disattivazione della ricarica automatica. Prima del turno la CLI controlla lo stesso login ChatGPT, la quota inclusa e il saldo extra. |
+| Claude Pro | Sessione personale nel binario ufficiale, con terminale o Remote Control. Il coordinator preserva il confine fra il suo routing e l’abbonamento personale. |
+| Altri endpoint | Conservano la policy applicativa esistente. |
 
 Il chiamante fidato del router distingue `accessUse: interactive | orchestration | probe`. L’assenza del campo è conservativa. `auto`, `same-model` e alternative automatiche non sono ammessi per un account Antigravity personale. Il controllo viene ripetuto dopo la coda e prima di ogni invio. L’API HTTP compatibile OpenAI continua a escludere i runtime nativi.
 

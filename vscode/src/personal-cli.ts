@@ -43,7 +43,7 @@ async function findCli(cli: PersonalCli, name: string): Promise<string> {
   throw new Error(`Installa ${name} sulla macchina collegata a VS Code e riprova.`);
 }
 
-export async function openPersonalCli(cli: PersonalCli, modelId?: unknown): Promise<boolean> {
+export async function openPersonalCli(cli: PersonalCli, modelId?: unknown, remoteControl = false): Promise<boolean> {
   const claude = cli === 'claude';
   const name = claude ? 'Claude Code' : 'Codex';
   const model = claude ? claudeSubscriptionModels.find(item => item.id === modelId)?.id
@@ -59,7 +59,7 @@ export async function openPersonalCli(cli: PersonalCli, modelId?: unknown): Prom
   if (!(await stat(cwd)).isDirectory()) throw new Error('La cartella di VS Code non è disponibile.');
   const executable = await findCli(cli, name);
   const overrides = claude ? claudeOverrides : codexOverrides;
-  const args = claude ? [] : codexConfig;
+  const args = claude ? (remoteControl ? ['--remote-control'] : []) : codexConfig;
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (overrides.includes(key.toUpperCase())) delete env[key];
   let subscription = false;
@@ -74,15 +74,16 @@ export async function openPersonalCli(cli: PersonalCli, modelId?: unknown): Prom
     }
   } catch { /* The CLI reports a missing login as a failed command. */ }
   if (!subscription) throw new Error(`Accedi con il tuo abbonamento su questa macchina usando ${claude ? 'claude auth login' : 'codex login'}, poi riprova.`);
-  const launch = `Apri ${name}`;
+  const launch = remoteControl ? 'Avvia Controllo remoto' : `Apri ${name}`;
   const billing = claude ? 'Uso incluso: mantieni disattivato l’utilizzo extra nel tuo account Claude.'
     : 'Uso incluso: apri solo con ricarica automatica disattivata e saldo crediti a pagamento a zero.';
-  if (await vscode.window.showInformationMessage(`Aprire ${name} con la tua sessione personale?`, {
-    modal: true, detail: [[model, hostname(), cwd].filter(Boolean).join(' · '), billing].join('\n\n'),
+  const remoteDetail = remoteControl ? 'Claude Code resta in esecuzione qui. Per continuare nel browser, apri il collegamento claude.ai mostrato nel terminale.' : undefined;
+  if (await vscode.window.showInformationMessage(remoteControl ? 'Avviare Claude Code con Controllo remoto?' : `Aprire ${name} con la tua sessione personale?`, {
+    modal: true, detail: [[model, hostname(), cwd].filter(Boolean).join(' · '), remoteDetail, billing].filter(Boolean).join('\n\n'),
   }, launch) !== launch) return false;
 
   const terminal = vscode.window.createTerminal({
-    name: `${name} · Abbonamento`, cwd: folder?.uri ?? cwd,
+    name: remoteControl ? 'Claude Code · Controllo remoto' : `${name} · Abbonamento`, cwd: folder?.uri ?? cwd,
     shellPath: process.execPath, shellArgs: ['-e', runInTerminal, '--', executable, model ?? '', JSON.stringify({ overrides, args })],
     strictEnv: true, isTransient: true,
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', TERM: 'xterm-256color', COLORTERM: 'truecolor' },
