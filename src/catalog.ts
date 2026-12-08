@@ -1,4 +1,5 @@
 import { routeTopology } from './model-identity.ts';
+import { quotaReserveDenial, routeQuotaSignal } from './account-routing-policy.ts';
 import { workspaceEffects } from './resource-quarantine.ts';
 import path from 'node:path';
 import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
@@ -303,7 +304,7 @@ export class Catalog {
         return this.store.all<ModelRoute>('model').filter(m => accounts.has(m.accountId))
             .map(m => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
     }
-    resolve(user: User, routeId: string, options?: { deferQuota?: boolean }): {
+    resolve(user: User, routeId: string, options?: { allowLocalReserveFallback?: boolean }): {
         route: ModelRoute;
         provider: Provider;
         account: Account;
@@ -317,7 +318,11 @@ export class Catalog {
         this.assertAccessAvailable(account);
         assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, 'DISABLED', 'Connessione o profilo modello disabilitato.');
         const quota = this.effectiveQuota(account);
-        assert(options?.deferQuota || !quota?.cooldownUntil || Date.parse(quota.cooldownUntil) <= Date.now(), 429, 'QUOTA', 'Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.');
+        if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now()) {
+            const allowFallback = options?.allowLocalReserveFallback && this.config.defaultConversationModel &&
+                quotaReserveDenial(routeQuotaSignal({ ...account, quota }, route, Date.now(), { provider }), route, provider);
+            assert(allowFallback, 429, 'QUOTA', 'Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.');
+        }
         const connection = this.connection(provider, account);
         const configured = this.config.providers.find(p => p.id === route.providerId);
         if (route.mayaAbliteration) {

@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 
 const mode = process.argv[2] ?? 'run';
-const subscriptionTurn = ['subscription', 'subscription-extra', 'subscription-extra-exhausted', 'subscription-extra-upstream-limit'].includes(mode);
+const subscriptionTurn = ['subscription', 'subscription-near-reserve', 'subscription-extra', 'subscription-extra-exhausted', 'subscription-extra-upstream-limit'].includes(mode);
 const availableCredits = mode.startsWith('subscription-extra');
 const includedExhausted = mode === 'subscription-exhausted' || mode === 'subscription-extra-exhausted' || mode === 'subscription-extra-blocked';
 const threadId = 'thread-fixture', turnId = 'turn-fixture';
@@ -56,7 +56,7 @@ async function handle(message: Data): Promise<void> {
   }
   if (message.method === 'account/read') return void reply(message.id, { account: { type: mode === 'subscription-api' ? 'apiKey' : 'chatgpt', planType: mode === 'subscription-enterprise' ? 'enterprise_cbp_usage_based' : 'pro', email: 'PRIVATE_EMAIL', accessToken: 'PRIVATE_TOKEN' } });
   if (message.method === 'account/rateLimits/read') return void reply(message.id, { rateLimitsByLimitId: { codex: { limitId: 'codex',
-    primary: { usedPercent: includedExhausted ? 100 : 25, windowDurationMins: 300 }, secondary: { usedPercent: 90, windowDurationMins: 10080 },
+    primary: { usedPercent: includedExhausted ? 100 : 25, windowDurationMins: 300 }, secondary: { usedPercent: mode === 'subscription-near-reserve' ? 90 : 75, windowDurationMins: 10080 },
     ...(mode === 'subscription-extra-blocked' && { rateLimitReachedType: 'rate_limit_reached' }),
     ...(isolated && mode !== 'subscription-unknown' ? { credits: { hasCredits: availableCredits, unlimited: false, balance: availableCredits ? '5.0' : '0.00' } } : {}) } }, accessToken: 'PRIVATE_QUOTA_TOKEN' });
   if (message.method === 'account/login/start') {

@@ -27,6 +27,7 @@ import { classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange, typ
 import { webSearchQuery, type WebResearch } from './shared/web-research.ts';
 import { searchWeb } from './web-search.ts';
 import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
+import { localInferenceSource } from './inference-sources.ts';
 import { chooseTeamRoute } from './team-routing.ts';
 import { routingPreferences } from './request-policy.ts';
 import { complete } from './adapters/index.ts';
@@ -227,7 +228,7 @@ export class Orchestrator {
             assert(routeId, 409, 'MODEL_REQUIRED', 'Collega un modello per questa domanda. Saluti e stato del servizio sono già disponibili.');
             assert(route, 404, 'NOT_FOUND', editorRoot ? 'Scegli un modello HTTP per lavorare nella root aperta in VS Code.' : 'Modello non disponibile.');
             if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length))
-                this.catalog.resolve(user, routeId, { deferQuota: intent.mode === 'chat' });
+                this.catalog.resolve(user, routeId, { allowLocalReserveFallback: intent.mode === 'chat' });
         }
         if (intent.mode === 'mission') {
             const provider = route && this.store.require<Provider>('provider', route.providerId);
@@ -551,7 +552,7 @@ export class Orchestrator {
             const local = this.catalog.models(current).find(route => {
                 if (!matchesConfiguredModel(route, this.config.defaultConversationModel) || !route.enabled || route.archived || route.discoveryStatus === 'missing' || route.id === task.routeId) return false;
                 const source = this.store.get<Provider>('provider', route.providerId);
-                return source?.kind === 'ollama' || source?.tag === 'local' || source?.tag === 'cluster';
+                return !!source && localInferenceSource(source);
             });
             if (!local) throw error;
             task.quotaFallbackFrom = task.routeId;
