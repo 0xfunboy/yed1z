@@ -7714,6 +7714,7 @@ function presentRun(store, user, run) {
 // src/store.ts
 var Store = class {
   db;
+  deletedProject;
   directory;
   events = new EventEmitter();
   key;
@@ -7759,6 +7760,8 @@ var Store = class {
       CREATE INDEX IF NOT EXISTS entities_conversation ON entities(kind,owner,json_extract(data,'$.conversationId'));
       CREATE INDEX IF NOT EXISTS entities_run_projection ON entities(kind,json_extract(data,'$.runId'));
       CREATE INDEX IF NOT EXISTS entities_history_owned ON entities(kind,owner,COALESCE(json_extract(data,'$.createdAt'),updated),id);
+      CREATE TABLE IF NOT EXISTS project_deletions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,actor TEXT NOT NULL,deleted_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS deleted_project_blobs(digest TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS auth(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,expires INTEGER);
       CREATE TABLE IF NOT EXISTS secrets(id TEXT PRIMARY KEY,encrypted TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT NOT NULL,project TEXT,run TEXT,data TEXT NOT NULL,created TEXT NOT NULL);
@@ -7774,9 +7777,14 @@ var Store = class {
       CREATE INDEX IF NOT EXISTS chunks_document ON chunks(document);
       CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(id UNINDEXED,document UNINDEXED,content,tokenize='unicode61');
       PRAGMA user_version=1;`);
+    this.deletedProject = this.db.prepare("SELECT 1 FROM project_deletions WHERE id=?");
     this.events.setMaxListeners(300);
   }
+  checkProjectScope(scope) {
+    if (scope) assert(!this.deletedProject.get(scope), 410, "PROJECT_DELETED", "Questo progetto \xE8 stato eliminato.");
+  }
   put(kind, value2) {
+    this.checkProjectScope(kind === "project" ? value2.id : value2.projectId);
     this.db.prepare("INSERT INTO entities VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,owner=excluded.owner,project=excluded.project,data=excluded.data,updated=excluded.updated").run(value2.id, kind, value2.ownerId ?? null, value2.projectId ?? null, JSON.stringify(value2), now());
     if (kind === "run") this.db.prepare("DELETE FROM entities WHERE kind='task-progress' AND json_extract(data,'$.runId')=?").run(value2.id);
     return structuredClone(value2);
@@ -7905,6 +7913,7 @@ var Store = class {
     return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString("utf8");
   }
   emit(event) {
+    this.checkProjectScope(event.projectId);
     const createdAt = now();
     const value2 = { ...event, createdAt };
     const result2 = this.db.prepare("INSERT INTO events(owner,project,run,data,created) VALUES (?,?,?,?,?)").run(event.ownerId, event.projectId ?? null, event.runId ?? null, JSON.stringify(value2), createdAt);
@@ -8405,7 +8414,7 @@ Chiave di accesso (mostrata una volta): ${created.token}
 `);
       const catalog = new Catalog(store2, config2, new Scheduler(config2.resourceGroups));
       catalog.seed(owner);
-      if (!store2.all("project").length) {
+      if (!store2.all("project").length && !store2.db.prepare("SELECT 1 FROM project_deletions LIMIT 1").get()) {
         const p = { id: id("prj"), ownerId: owner.id, memberIds: [], name: "Il mio progetto", description: "Definisci obiettivo, criteri di verifica e destinazione del rilascio.", routes: catalog.initialProjectRoutes(owner), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
         const target = config2.targets.find((t) => t.kind === "local" && existsSync2(t.workspaceRoot));
         if (target) p.targetId = target.id;

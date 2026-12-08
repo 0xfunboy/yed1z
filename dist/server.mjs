@@ -9570,6 +9570,23 @@ var Knowledge = class {
             vector TEXT NOT NULL,
             PRIMARY KEY (chunk,encoder)
         )`);
+    this.collectDeletedProjectBlobs();
+  }
+  /** A crash between SQL commit and unlink is retried at coordinator startup. */
+  collectDeletedProjectBlobs() {
+    const queue = this.store.db.prepare("SELECT digest FROM deleted_project_blobs").all();
+    const referenced = this.store.db.prepare("SELECT 1 FROM entities WHERE kind='artifact' AND json_extract(data,'$.sha256')=? LIMIT 1");
+    const done = this.store.db.prepare("DELETE FROM deleted_project_blobs WHERE digest=?");
+    for (const { digest: digest2 } of queue) {
+      if (typeof digest2 === "string" && /^[a-f0-9]{64}$/.test(digest2) && !referenced.get(digest2)) {
+        try {
+          rmSync(path20.join(this.blobDir, digest2), { force: true });
+        } catch {
+          continue;
+        }
+      }
+      done.run(digest2);
+    }
   }
   visibleMemories(user, projects) {
     for (const projectId of projects) this.store.projectFor(user, projectId);
@@ -13083,7 +13100,7 @@ function assertWorkspaceRebindable(store, projectId) {
         OR (kind='run' AND EXISTS(SELECT 1 FROM json_each(data,'$.operations') op
             WHERE json_extract(op.value,'$.state') IN ('running','dispatched','awaiting_approval','uncertain')))
     ) LIMIT 1`).get(projectId);
-  assert(!pending, 409, "WORKSPACE_BUSY", "Concludi o riconcilia le operazioni sul workspace attuale prima di cambiarlo.");
+  assert(!pending, 409, "WORKSPACE_BUSY", "Concludi o riconcilia le operazioni aperte sul workspace del progetto.");
 }
 async function assertDisjointWorkspace(store, config2, project) {
   const target = config2.targets.find((target2) => target2.id === project.targetId);
@@ -15598,6 +15615,47 @@ ${steer}`;
   }
 };
 
+// src/project-deletion.ts
+function deleteProject(store, userId, projectId, executing) {
+  const listeners = store.transaction(() => {
+    const actor = store.require("user", userId);
+    const previous = store.db.prepare("SELECT owner FROM project_deletions WHERE id=?").get(projectId);
+    if (previous) {
+      assert(actor.role !== "viewer" && (previous.owner === actor.id || actor.role === "admin"), 404, "NOT_FOUND", "Progetto non trovato.");
+      return [];
+    }
+    const project = store.projectFor(actor, projectId);
+    assert(
+      actor.role !== "viewer" && (project.ownerId === actor.id || actor.role === "admin"),
+      403,
+      "FORBIDDEN",
+      "Solo il titolare del progetto o un amministratore pu\xF2 eliminarlo."
+    );
+    const active5 = store.db.prepare(`SELECT 1 FROM entities WHERE project=? AND kind='run'
+            AND json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled') LIMIT 1`).get(projectId);
+    assert(!executing && !active5, 409, "ACTIVE_RUN", "Concludi le missioni aperte prima di eliminare questo progetto.");
+    assertWorkspaceRebindable(store, projectId);
+    const lifecycle = store.db.prepare(`SELECT 1 FROM entities op JOIN entities r ON r.id=json_extract(op.data,'$.runId')
+            WHERE op.kind='lifecycle-operation' AND r.kind='run' AND r.project=?
+            AND json_extract(op.data,'$.state') IN ('running','uncertain') LIMIT 1`).get(projectId);
+    assert(!lifecycle, 409, "LIFECYCLE_UNCERTAIN", "Riconcilia la commutazione del modello prima di eliminare il progetto.");
+    const sources = store.db.prepare("SELECT id FROM entities WHERE project=? AND kind IN ('memory','artifact')").all(projectId);
+    store.db.prepare(`INSERT OR IGNORE INTO deleted_project_blobs(digest) SELECT json_extract(data,'$.sha256')
+            FROM entities WHERE kind='artifact' AND project=? AND json_type(data,'$.sha256')='text'`).run(projectId);
+    const documents = "SELECT id FROM entities WHERE project=?";
+    store.db.prepare(`DELETE FROM chunks_fts WHERE document IN (${documents})`).run(projectId);
+    store.db.prepare(`DELETE FROM chunks WHERE document IN (${documents})`).run(projectId);
+    store.db.prepare(`DELETE FROM memory_versions WHERE id IN (${documents})`).run(projectId);
+    store.db.prepare("DELETE FROM events WHERE project=?").run(projectId);
+    store.db.prepare("DELETE FROM entities WHERE project=?").run(projectId);
+    store.remove("project", projectId);
+    for (const source2 of sources) store.invalidateSourceCheckpoints(String(source2.id));
+    store.db.prepare("INSERT INTO project_deletions VALUES (?,?,?,?)").run(projectId, project.ownerId, actor.id, now());
+    return [.../* @__PURE__ */ new Set([actor.id, project.ownerId, ...project.memberIds])];
+  });
+  for (const ownerId of listeners) store.emit({ ownerId, type: "state.changed" });
+}
+
 // src/public-dashboard.ts
 var guestUser = { id: "guest", name: "Ospite", role: "viewer", createdAt: "2026-01-01T00:00:00.000Z" };
 function publicTelemetry(values) {
@@ -17565,6 +17623,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 var Store = class {
   db;
+  deletedProject;
   directory;
   events = new EventEmitter();
   key;
@@ -17610,6 +17669,8 @@ var Store = class {
       CREATE INDEX IF NOT EXISTS entities_conversation ON entities(kind,owner,json_extract(data,'$.conversationId'));
       CREATE INDEX IF NOT EXISTS entities_run_projection ON entities(kind,json_extract(data,'$.runId'));
       CREATE INDEX IF NOT EXISTS entities_history_owned ON entities(kind,owner,COALESCE(json_extract(data,'$.createdAt'),updated),id);
+      CREATE TABLE IF NOT EXISTS project_deletions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,actor TEXT NOT NULL,deleted_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS deleted_project_blobs(digest TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS auth(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,expires INTEGER);
       CREATE TABLE IF NOT EXISTS secrets(id TEXT PRIMARY KEY,encrypted TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT NOT NULL,project TEXT,run TEXT,data TEXT NOT NULL,created TEXT NOT NULL);
@@ -17625,9 +17686,14 @@ var Store = class {
       CREATE INDEX IF NOT EXISTS chunks_document ON chunks(document);
       CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(id UNINDEXED,document UNINDEXED,content,tokenize='unicode61');
       PRAGMA user_version=1;`);
+    this.deletedProject = this.db.prepare("SELECT 1 FROM project_deletions WHERE id=?");
     this.events.setMaxListeners(300);
   }
+  checkProjectScope(scope) {
+    if (scope) assert(!this.deletedProject.get(scope), 410, "PROJECT_DELETED", "Questo progetto \xE8 stato eliminato.");
+  }
   put(kind, value2) {
+    this.checkProjectScope(kind === "project" ? value2.id : value2.projectId);
     this.db.prepare("INSERT INTO entities VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,owner=excluded.owner,project=excluded.project,data=excluded.data,updated=excluded.updated").run(value2.id, kind, value2.ownerId ?? null, value2.projectId ?? null, JSON.stringify(value2), now());
     if (kind === "run") this.db.prepare("DELETE FROM entities WHERE kind='task-progress' AND json_extract(data,'$.runId')=?").run(value2.id);
     return structuredClone(value2);
@@ -17756,6 +17822,7 @@ var Store = class {
     return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString("utf8");
   }
   emit(event) {
+    this.checkProjectScope(event.projectId);
     const createdAt = now();
     const value2 = { ...event, createdAt };
     const result2 = this.db.prepare("INSERT INTO events(owner,project,run,data,created) VALUES (?,?,?,?,?)").run(event.ownerId, event.projectId ?? null, event.runId ?? null, JSON.stringify(value2), createdAt);
@@ -19011,7 +19078,7 @@ var Application = class {
         await this.knowledge.reindex(user, project, routeId, this.catalog.embedder(user, routeId), signal);
       }
     })().catch(() => {
-      if (!this.shutdown.signal.aborted) this.store.emit({ ownerId: user.id, projectId, type: "knowledge.index_deferred", text: "Indicizzazione semantica da riprovare. Ricerca testuale disponibile." });
+      if (!this.shutdown.signal.aborted && this.store.get("project", projectId)) this.store.emit({ ownerId: user.id, projectId, type: "knowledge.index_deferred", text: "Indicizzazione semantica da riprovare. Ricerca testuale disponibile." });
     }).finally(() => this.indexing.delete(key2));
   }
   async handle(req, res, inferenceOnly = false) {
@@ -19377,6 +19444,15 @@ var Application = class {
       });
       notifyProjectMembers(this.store, user, project, []);
       json(res, 201, project.taskModelPool ? personalProjectModels(this.catalog, user, project) : project);
+      return;
+    }
+    if (segments[1] === "projects" && segments.length === 3 && method === "DELETE") {
+      await this.serializeWorkspaceEdit(async () => {
+        const executing = Array.from(this.orchestrator.active.values()).some((activity) => activity.run.projectId === key2);
+        deleteProject(this.store, user.id, key2, executing);
+        this.knowledge.collectDeletedProjectBlobs();
+      });
+      json(res, 200, { ok: true });
       return;
     }
     if (segments[1] === "projects" && segments.length === 3 && method === "PATCH") {
