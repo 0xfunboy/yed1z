@@ -6,7 +6,7 @@ export function isDeliveryDownload(path: string): boolean {
 
 export function downloadFilename(input: string): string {
   const basename = input.replaceAll('\\', '/').split('/').pop() ?? '';
-  const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, '_').trim().replace(/[. ]+$/g, '') || 'OMNIREIN';
+  const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, '_').trim().replace(/[. ]+$/g, '') || 'download';
   if (name.length <= 180) return name;
   const extension = name.match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] ?? '';
   return name.slice(0, 180 - extension.length) + extension;

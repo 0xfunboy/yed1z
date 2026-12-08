@@ -60,7 +60,7 @@ Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una ric
 
 ## Superfici diverse, continuità comune
 
-OMNIREIN è il nome mostrato nell’interfaccia Web e nell’estensione. Le due superfici usano il logo trasparente da `web/logo.png`. L’estensione mantiene l’identificativo `funboy.haloforge` per gli aggiornamenti e il recupero delle preferenze e credenziali esistenti.
+Il portale Web e le dashboard usano il nome YED1Z. L’estensione per VS Code si chiama OMNIREIN. Le due superfici usano il logo trasparente da `web/logo.png`. L’estensione mantiene l’identificativo `funboy.haloforge` per gli aggiornamenti e il recupero delle preferenze e credenziali esistenti.
 
 | Superficie | Responsabilità dell’interfaccia |
 |---|---|

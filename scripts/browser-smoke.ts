@@ -823,8 +823,8 @@ try {
                 } finally { release(); await surface.unrouteAll({ behavior: 'wait' }); }
                 await surface.locator('#home-settings').waitFor({ state: 'visible' });
                 assert.equal(await surface.locator('[data-boot]').isVisible(), false);
-                assert.equal(await surface.title(), 'OMNIREIN · Control Room');
-                assert.equal(await surface.locator('.wb-product-name').textContent(), 'OMNIREIN');
+                assert.equal(await surface.title(), 'YED1Z · Control Room');
+                assert.equal(await surface.locator('.wb-product-name').textContent(), 'YED1Z');
                 const logoPath = await surface.locator('.wb-mark .product-logo').evaluate(async (mark: HTMLElement) => {
                     const source = /^url\("(.+)"\)$/.exec(getComputedStyle(mark).backgroundImage)?.[1];
                     if (!source) throw new Error('Logo background unavailable');
@@ -917,7 +917,7 @@ try {
                     const box=await compact.locator(selector).boundingBox();
                     assert.ok(box && box.y>=0 && box.y+box.height<=height+1 && box.x>=0 && box.x+box.width<=width, `Narrow editor hides ${selector}: ${JSON.stringify({width,height,box})}`);
                 }
-                assert.ok(await compact.locator('.wb-product-name').evaluate((name: HTMLElement) => name.scrollWidth <= name.clientWidth + 1), 'OMNIREIN wordmark is clipped');
+                assert.ok(await compact.locator('.wb-product-name').evaluate((name: HTMLElement) => name.scrollWidth <= name.clientWidth + 1), 'YED1Z wordmark is clipped');
                 const actions = compact.locator('.work-nav[role="group"]');
                 const group = await actions.boundingBox(), contextBox = await compact.locator('.conversation-tools').boundingBox();
                 assert.ok(group && contextBox && group.x === contextBox.x && group.width === contextBox.width);

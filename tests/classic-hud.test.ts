@@ -46,9 +46,9 @@ test('classic HUD plots recorded API and harness samples on opening, retains dat
   assert.equal((el('admin-key-input') as HTMLInputElement).type,'password');
   assert.equal(el('btn-toggle-key-eye').getAttribute('aria-label'),'Show key');
   assert.equal(w.document.querySelector('.modal-close-btn svg')?.getAttribute('data-icon'),'close');
-  assert.equal(w.document.querySelector('[data-i18n="wf_step2"]')?.textContent,'02. OMNIREIN GATEWAY');
+  assert.equal(w.document.querySelector('[data-i18n="wf_step2"]')?.textContent,'02. YED1Z GATEWAY');
   w.eval("closeAdminModal(); applyLanguage('it')");
-  assert.equal(w.document.querySelector('[data-i18n="wf_step2"]')?.textContent,'02. GATEWAY OMNIREIN');
+  assert.equal(w.document.querySelector('[data-i18n="wf_step2"]')?.textContent,'02. GATEWAY YED1Z');
   assert.match(value('scope-caption'),/2 inferenze misurate/);
   assert.ok(new Set(pixels.map(p=>p[0])).size>=2,'Points span the chart on the first fetch');
   assert.equal(value('node01-gpu-load'),'0%');

@@ -240,7 +240,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       if (!pick) return;
       value = pick.endpoint || undefined;
     }
-    if (!value) value=await vscode.window.showInputBox({title:'OMNIREIN · Collega Control Room',value:this.endpoint(),prompt:'Indirizzo del portale OMNIREIN. In Remote SSH, localhost indica l’host remoto dell’estensione.',ignoreFocusOut:true,validateInput:value=>{try{gatewayUrl(value);return null;}catch(error){return(error as Error).message;}}});
+    if (!value) value=await vscode.window.showInputBox({title:'OMNIREIN · Collega Control Room',value:this.endpoint(),prompt:'Indirizzo del portale YED1Z. In Remote SSH, localhost indica l’host remoto dell’estensione.',ignoreFocusOut:true,validateInput:value=>{try{gatewayUrl(value);return null;}catch(error){return(error as Error).message;}}});
     if(!value)return;const endpoint=gatewayUrl(value),previous=await this.context.secrets.get(keyName(endpoint));
     const entered=await vscode.window.showInputBox({title:'OMNIREIN · Chiave personale',password:true,ignoreFocusOut:true,prompt:previous?'Lascia vuoto per conservare la chiave salvata.':'La chiave resta in VS Code SecretStorage.'});
     if(entered===undefined)return;const token=entered||previous;if(!token)return;

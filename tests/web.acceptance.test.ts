@@ -720,7 +720,7 @@ test('le risposte deterministiche sono etichettate come servizio e non come infe
   Object.assign(message!, { source: 'service', routeId: undefined, metrics: undefined });
   await app.refresh();
   const response = root.querySelector('[data-message-id="m2"]')!;
-  assert.match(response.textContent!, /Servizio OMNIREIN/); assert.match(response.textContent!, /Nessuna inferenza/);
+  assert.match(response.textContent!, /Servizio YED1Z/); assert.match(response.textContent!, /Nessuna inferenza/);
   assert.equal(response.querySelector('.message-model'), null); assert.equal(response.querySelector('.response-metrics'), null);
 });
 

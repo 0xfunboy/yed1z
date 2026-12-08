@@ -4,6 +4,7 @@ import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 
 export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'icon' | 'pill' | 'time' | 'value' | 'formatNumber'> {
+  productName: string;
   modelLabel?: string;
   accountLabel?: string;
   inferenceBadge?: HTMLElement;
@@ -25,7 +26,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
 export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTMLElement {
   const request = message.role === 'user';
   const service = message.source === 'service';
-  const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t('Servizio OMNIREIN') : ui.t('Orchestratore');
+  const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t`Servizio ${ui.productName}` : ui.t('Orchestratore');
   const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
   article.dataset.messageId = message.id;
   article.setAttribute('aria-label', label);

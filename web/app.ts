@@ -82,6 +82,7 @@ export class ControlRoom {
   private readonly interface: HTMLElement;
   private readonly api: ClientApi;
   private readonly document: Document;
+  private readonly productName: string;
   private readonly win: Window;
   private data?: Bootstrap;
   private projectId = '';
@@ -196,6 +197,8 @@ export class ControlRoom {
   constructor(root: HTMLElement, api: ClientApi) {
     this.root = root; this.api = api;
     this.document = root.ownerDocument; this.win = this.document.defaultView!;
+    this.productName = api.native ? 'OMNIREIN' : 'YED1Z';
+    this.document.title = this.productName + ' · Control Room';
     this.t = translator(this.document);
     this.messageHistory = new MessageHistory(api, {
       current: id => this.data?.conversations.find(chat => chat.id === id),
@@ -222,6 +225,7 @@ export class ControlRoom {
     });
     this.installIcons(); this.bind();
     this.workbench = mountWorkbench(root, api, {
+      productName: this.productName,
       navigate: view => {
         if (view === 'settings') this.openSettings();
         else if (views.includes(view as View) && (view !== 'control' || this.enterChatFromHome())) this.setView(view as View);
@@ -2029,7 +2033,7 @@ export class ControlRoom {
       head.append(this.button(this.t('Scarica tutto (.zip)'), async () => {
         const url = `/api/conversations/${encodeURIComponent(state.conversationId)}/deliveries/download?revision=${manifest.revision}`;
         try {
-          await this.saveDownload(url, safeFilename(this.conversation?.title ?? 'OMNIREIN') + '.zip');
+          await this.saveDownload(url, safeFilename(this.conversation?.title ?? this.productName) + '.zip');
         } catch (error) {
           if (error instanceof ApiError && error.status === 409 && this.deliveryState === state) { this.deliveryState = undefined; this.renderMessages(); }
           throw error;
@@ -2078,7 +2082,7 @@ export class ControlRoom {
       message.role === 'user' && (!run?.sourceMessageId || run.sourceMessageId === message.id)
       ? () => this.editMessage(message.id) : undefined;
     return renderMessage(message, {
-      ...this.viewControls(),
+      ...this.viewControls(), productName: this.productName,
       modelLabel: route?.label, accountLabel: this.account(route?.accountId)?.label,
       inferenceBadge: route && message.role === 'assistant' && message.source !== 'service'
         ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : undefined,
@@ -2251,7 +2255,7 @@ export class ControlRoom {
     }
     this.q<HTMLButtonElement>('#send').hidden = false; this.q<HTMLButtonElement>('#stop').hidden = !active;
     const sendButton = this.q<HTMLButtonElement>('#send');
-    sendButton.title = guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio OMNIREIN') : this.t('Invia all’orchestratore');
+    sendButton.title = guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t`Invia al servizio ${this.productName}` : this.t('Invia all’orchestratore');
     sendButton.setAttribute('aria-label', sendButton.title);
     this.q<HTMLButtonElement>('#send').disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
@@ -4234,10 +4238,10 @@ export class ControlRoom {
     const save = this.el('button','button primary',this.english?'Save changes':'Salva modifiche'); save.type = 'submit';
     const endpoint = '/api/accounts/' + encodeURIComponent(account.id);
     const actions = this.el('div','row actions');
-    actions.append(save, this.button(this.english?'Remove from OMNIREIN':'Rimuovi da OMNIREIN', () => {
+    actions.append(save, this.button(this.english ? `Remove from ${this.productName}` : `Rimuovi da ${this.productName}`, () => {
       dialog.close();
       this.confirm(this.english?`Remove ${account.label}?`:`Rimuovere ${account.label}?`,
-        this.english?'OMNIREIN stops using this account. Conversation history stays available.':'OMNIREIN smette di usare questo account. Lo storico delle conversazioni resta disponibile.', async () => {
+        this.english ? `${this.productName} stops using this account. Conversation history stays available.` : `${this.productName} smette di usare questo account. Lo storico delle conversazioni resta disponibile.`, async () => {
           if (epoch !== this.identityEpoch) return;
           await this.api.request('DELETE',endpoint);
           if (epoch === this.identityEpoch) await this.refresh();
@@ -4404,7 +4408,7 @@ export class ControlRoom {
     const logo = this.el('div', 'login-symbol product-logo');
     logo.setAttribute('aria-hidden', 'true');
     dialog.querySelector('.dialog-header')?.remove();
-    body.append(logo, this.el('div', 'eyebrow', 'OMNIREIN CONTROL ROOM'), this.el('h1', '', this.t('Tutto il lavoro, connesso.')), this.el('p', 'login-note', this.t('Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.')));
+    body.append(logo, this.el('div', 'eyebrow', this.productName + ' CONTROL ROOM'), this.el('h1', '', this.t('Tutto il lavoro, connesso.')), this.el('p', 'login-note', this.t('Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.')));
     body.prepend(this.button(this.document.documentElement.lang === 'en' ? 'IT' : 'EN', () => this.toggleLanguage(), { className: 'button subtle login-language', title: this.q('#language-switch').title }));
     const returnView = this.view;
     const dismiss = () => { dialog.close(); this.loginDialog = undefined; this.setView(returnView); void this.refresh(); };
@@ -4835,7 +4839,7 @@ export class ControlRoom {
           for (const tag of item.tags.filter(tag => tag !== 'LOCAL')) tags.append(this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag));
           head.append(this.el('strong','model-choice-name',item.label),tags); text.append(head);
           const profile = this.data?.teamModels?.[model.id];
-          const facts = [reason || (inactive ? (this.english?'Disabled in OMNIREIN · reported by the provider':'Disattivato in OMNIREIN · rilevato dal provider') : (this.english?'Selectable for this chat':'Selezionabile per questa chat'))];
+          const facts = [reason || (inactive ? (this.english ? `Disabled in ${this.productName} · reported by the provider` : `Disattivato in ${this.productName} · rilevato dal provider`) : (this.english?'Selectable for this chat':'Selezionabile per questa chat'))];
           if (profile) facts.unshift(this.teamModelDetail(profile));
           const installation = directory.connectionDetail(model);
           if (installation) facts.unshift(installation);

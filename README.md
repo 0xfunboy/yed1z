@@ -1,8 +1,8 @@
-# OMNIREIN · Control Room
+# YED1Z · Control Room
 
 ## 1.0.0-rc.6
 
-L’estensione **OMNIREIN** e il sito condividono la Control Room per chat, modelli,
+L’estensione **OMNIREIN** e il portale **YED1Z** condividono la Control Room per chat, modelli,
 agenti e consegne. Da **Workspace e Git**, l’integrazione con VS Code apre le
 viste native di Explorer, Source Control e Remote Explorer.
 
@@ -52,7 +52,7 @@ Nel catalogo pubblico trovi i motori del cluster. Dopo l’accesso compaiono anc
 
 [Prova i modelli sul gateway condiviso](docs/PROVA-MODELLI.md) · [Qwen su Strix](https://yed1z.ai/control#view=control&provider=strix-qwen) · [GLM standard](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash) · [GLM abliterato su RTX 3090](https://yed1z.ai/control#view=control&provider=cuda-glm&model=glm-5.3-flash-abliterated)
 
-**Un progetto, più modelli, una traccia verificabile del lavoro.** Con OMNIREIN puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
+**Un progetto, più modelli, una traccia verificabile del lavoro.** Con YED1Z puoi far pianificare una modifica a un modello remoto, affidare il codice a una GPU del tuo cluster e chiedere la revisione a un altro account. Dal browser o da VS Code ritrovi la stessa conversazione, i file forniti agli agenti, i test eseguiti e il commit candidato. La dashboard hardware mostra nel frattempo cosa sta facendo la macchina che paga il costo dell’inferenza.
 
 **Versione 1.0.0-rc.6** · [Dashboard hardware](https://yed1z.ai/) · [Control Room](https://yed1z.ai/control) · [Manuale interattivo](https://yed1z.ai/control#view=manual) · [Documentazione](docs/README.md)
 
