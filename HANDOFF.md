@@ -1,6 +1,12 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 12:39 Europe/Rome.**
+**Aggiornamento corrente del 08/12/2026 alle 12:54 Europe/Rome.**
+
+La Home mostra la riga del progetto senza l’azione di configurazione della cartella. Dopo aver aperto il progetto, **Imposta cartella predefinita** apre il selettore autorizzato dalla schermata delle conversazioni e dalla barra laterale. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `e1494a53f042` corrisponde a `96f885549d89`.
+
+Verificati i titoli e le intestazioni pubbliche in Chromium e il pannello in VS Code 1.146.0. La suite ha superato 849 test. Il VSIX corrispondente è installato su 01-EVO-X3. L’alias pubblico Qwen ha risposto in JSON e streaming con la chiave dell’operatore. Il backup privato `project-folder-20261208T125358-bghvn9j2` conserva stato, configurazione systemd e VSIX precedente. [Verifiche](release/evidence/yed1z-project-folder-2026-12-08/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix).
+
+**Aggiornamento precedente del 08/12/2026 alle 12:39 Europe/Rome.**
 
 La chat diretta lascia lo stato della risposta nel thread. Il menu con i tre puntini riunisce le opzioni della conversazione. Contesto di esecuzione, percorso, membri, cluster e stato delle missioni sono riuniti nel pannello Squadra. In una finestra di VS Code già aperta esegui **Developer: Reload Window**. Il runtime pubblico `dbf62e9c223f` corrisponde a `23cb4a5a9952`.
 
