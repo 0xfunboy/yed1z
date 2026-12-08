@@ -116,6 +116,8 @@ I nuovi profili hanno directory distinte. Un profilo storico può apparire come 
 
 Su `01-EVO-X3` apri il terminale SSH e controlla `claude --version`. Per usare il tuo abbonamento nella CLI esegui `claude auth login`, completa il consenso sul sito Anthropic e controlla lo stato con `claude auth status --text`. Apri il progetto desiderato e avvia `claude`.
 
+Nel pannello YED1Z di VS Code, apri **⋯ → Usa abbonamento Claude → Apri nel terminale**. La stessa azione è disponibile in **Collega un account → Claude Code CLI**. Conferma la macchina e la cartella mostrate da VS Code. In Remote SSH, Claude Code usa l’accesso personale configurato su quell’host. Il terminale gestisce la sessione, mentre la coda delle missioni YED1Z usa le proprie rotte. Dal Web trovi le istruzioni per arrivare al terminale sul server del progetto.
+
 Per usare Claude dalla chat YED1Z, apri **Collega un account → Claude Code CLI** e inserisci una **chiave personale Claude Console**. La CLI conferma il metodo di autenticazione in locale. Una chat diretta verifica se Haiku, Sonnet o Opus risponde. Gli alias vengono proposti dalla configurazione e i limiti dell’abbonamento da 5 ore e 7 giorni non sono letti da questa integrazione. [Accesso ufficiale](https://code.claude.com/docs/en/authentication) · [Condizioni di integrazione](https://code.claude.com/docs/en/legal-and-compliance)
 
 <a id="account"></a>

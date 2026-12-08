@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
-import { mkdir, mkdtemp, rm, readFile, realpath } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, realpath, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
@@ -105,6 +105,57 @@ test('editor folder proposal observes the real host and ignores forged webview p
 test('Extensions uses a fixed native command and cannot accept a webview command override',async t=>{
   const h=await host(t);h.receive({type:'openExtensions',command:'workbench.action.terminal.new'});
   await h.wait(()=>h.commands.length>0);assert.deepEqual(h.commands,['workbench.view.extensions']);
+});
+test('Claude subscription opens the official CLI terminal on the editor folder after confirming the personal login', async t => {
+  const h = await host(t);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-claude-host-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = await realpath(root);
+  const command = path.join(directory, 'claude');
+  await writeFile(command, `#!/bin/sh
+[ "$*" = "auth status --json" ] || exit 1
+[ -z "\${ANTHROPIC_API_KEY+x}" ] || exit 2
+printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"private@example.test"}' "$YED1Z_TEST_CLAUDE_AUTH"
+`, { mode: 0o700 });
+  const old = { PATH: process.env.PATH, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, YED1Z_TEST_CLAUDE_AUTH: process.env.YED1Z_TEST_CLAUDE_AUTH };
+  t.after(() => {
+    for (const [key, value] of Object.entries(old)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  });
+  process.env.PATH = directory + path.delimiter + (old.PATH ?? '');
+  process.env.ANTHROPIC_API_KEY = 'billing-override';
+  process.env.YED1Z_TEST_CLAUDE_AUTH = 'claude.ai';
+  const folder = { name: 'Actual', uri: { ...h.uri(directory), scheme: 'vscode-remote' } };
+  h.vscode.workspace.workspaceFolders = [folder];
+  const terminals: Array<{ shellPath: string; shellArgs: string[]; cwd: typeof folder.uri; strictEnv: boolean; env: NodeJS.ProcessEnv }> = [];
+  let accept = true, shown = 0;
+  Object.assign(h.vscode.window, {
+    showInformationMessage: (_text: string, detail: { detail: string }, label: string) => {
+      assert.ok(detail.detail.includes(directory));
+      return accept ? label : undefined;
+    },
+    createTerminal: (options: typeof terminals[number]) => {
+      terminals.push(options);
+      return { show: () => { shown++; } };
+    },
+  });
+  const open = (id: string) => h.send({ type: 'openClaudeSubscription', id, command: '/bin/false', path: '/etc' });
+  assert.equal((await open('claude-personal')).data, true);
+  assert.equal(shown, 1);
+  assert.equal(terminals[0]?.shellPath, process.execPath);
+  assert.equal(terminals[0]?.shellArgs[3], command);
+  assert.equal(terminals[0]?.cwd, folder.uri);
+  assert.equal(terminals[0]?.strictEnv, true);
+  assert.equal(terminals[0]?.env.ANTHROPIC_API_KEY, undefined);
+  assert.doesNotMatch(JSON.stringify(h.posts), /private@example|billing-override/);
+  process.env.YED1Z_TEST_CLAUDE_AUTH = 'api_key';
+  assert.equal((await open('claude-api')).ok, false);
+  accept = false;
+  assert.equal((await open('claude-cancel')).data, false);
+  accept = true;
+  h.vscode.workspace.isTrusted = false;
+  assert.equal((await open('claude-untrusted')).ok, false);
+  assert.equal(terminals.length, 1);
+  assert.equal(h.secrets.size, 0);
 });
 test('opening a project folder keeps the remote authority and uses only the attested path', async t => {
   const h = await host(t);

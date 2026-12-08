@@ -10,6 +10,7 @@ interface WizardOptions {
   body: HTMLElement; dialog: HTMLDialogElement; api: ClientApi; data: Bootstrap; existing?: Provider; existingAccount?: Account; initialPreset?: 'anthropic' | 'claude-cli';
   connected(result: ConnectResult, selectedRoute?: string): Promise<void>;
   canUse(model: ModelRoute, provider: Provider): boolean;
+  openClaudeSubscription?(): void;
   login(accountId: string, fallback?: { command?: string; docsUrl?: string }): Promise<void>;
 }
 
@@ -22,7 +23,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const presets = [
     { id: 'codex', label: 'Codex CLI', detail: t('Accedi con il tuo account'), mark: '>_', url: '' },
     { id: 'antigravity', label: 'Antigravity CLI', detail: t('Collega la CLI ufficiale'), mark: 'A', url: '' },
-    { id: 'claude-cli', label: 'Claude Code CLI', detail: t('Chiave Claude Console'), mark: 'CL', url: '' },
+    { id: 'claude-cli', label: 'Claude Code CLI', detail: english ? 'Subscription or Console' : 'Abbonamento o Console', mark: 'CL', url: '' },
     { id: 'openai', label: 'OpenAI API', detail: t('Basta la tua API key'), mark: 'OAI', url: 'https://api.openai.com/v1' },
     { id: 'gemini', label: 'Gemini API', detail: t('Basta la tua API key'), mark: '✦', url: 'https://generativelanguage.googleapis.com/v1beta' },
     { id: 'anthropic', label: 'Claude API', detail: t('Chiave Claude Console'), mark: 'CL', url: 'https://api.anthropic.com/v1' },
@@ -109,7 +110,13 @@ export function mountConnectionWizard(options: WizardOptions): void {
     const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing);
     if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));
     if (claude) {
-      selected.querySelector('p')!.textContent = english ? 'For this chat, use your own Claude Console key with the official CLI on the coordinator. For your Claude subscription, sign in directly in a terminal.' : 'Per questa chat usa la tua chiave Claude Console con la CLI ufficiale sul coordinator. Per l’abbonamento Claude, accedi direttamente da terminale.';
+      selected.querySelector('p')!.textContent = english ? 'Use your subscription in the official terminal. Claude in the YED1Z chat requires a separately billed Console key.' : 'Usa il tuo abbonamento nel terminale ufficiale. Claude nella chat YED1Z richiede una chiave Console con fatturazione separata.';
+      if (options.openClaudeSubscription) {
+        const subscription = element('button', 'button subtle', english ? 'Use Claude subscription' : 'Usa abbonamento Claude');
+        subscription.type = 'button';
+        subscription.addEventListener('click', () => { dialog.close(); options.openClaudeSubscription?.(); });
+        selected.append(subscription);
+      }
       const guide = element('a', '', english ? 'Claude Code sign-in guide' : 'Guida all’accesso a Claude Code');
       guide.href = 'https://code.claude.com/docs/en/authentication'; guide.target = '_blank'; guide.rel = 'noopener noreferrer';
       selected.append(guide);
@@ -134,7 +141,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
     if (native && !repairing) {
       selected.querySelector('p')!.textContent = english ? 'A separate local profile will open the official sign-in for this account.' : 'Un profilo separato avvierà l’accesso ufficiale per questo account.';
     }
-    submit.textContent = repairing ? t('Verifica account') : kind === 'codex' ? t('Accedi con Codex') : kind === 'antigravity' ? t('Accedi con Google') : claude ? (english ? 'Connect Claude Code' : 'Collega Claude Code') : t('Collega e trova modelli');
+    submit.textContent = repairing ? t('Verifica account') : kind === 'codex' ? t('Accedi con Codex') : kind === 'antigravity' ? t('Accedi con Google') : claude ? (english ? 'Connect with a Console key' : 'Collega con chiave Console') : t('Collega e trova modelli');
     submit.disabled = !choice.value;
   }
   choice.addEventListener('change', apply); apply();

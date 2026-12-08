@@ -1851,6 +1851,10 @@ export class ControlRoom {
         this.q('#chat-options').focus();
         action();
       };
+      if (!this.readingSharedChat && this.canWrite) actions.append(this.button(
+        this.english ? 'Use Claude subscription' : 'Usa abbonamento Claude',
+        () => openAction(() => this.claudeSubscriptionDialog()), { icon: 'terminal' },
+      ));
       if (this.data?.workbenchFeatures?.conversationVisibility) {
         const shared = conversation.visibility === 'project';
         const label = shared ? (this.english ? 'Visibility: project members' : 'Visibilità: membri del progetto')
@@ -5087,12 +5091,40 @@ export class ControlRoom {
     render();search.focus();
   }
 
+  private claudeSubscriptionDialog(): void {
+    const english = this.english;
+    const { dialog, body } = this.modal(english ? 'Claude subscription' : 'Abbonamento Claude');
+    const actions = this.el('div', 'dialog-actions');
+    const error = this.el('p', 'form-error'); error.hidden = true;
+    const open = this.api.openClaudeSubscription;
+    if (open) {
+      body.append(this.el('p', '', english
+        ? 'Claude Code opens in the integrated terminal, in the current VS Code folder. Use your own Claude subscription.'
+        : 'Claude Code si apre nel terminale integrato, nella cartella corrente di VS Code. Usa il tuo abbonamento personale.'));
+      const start = this.button(english ? 'Open in terminal' : 'Apri nel terminale', () => this.formAction(start, error, async () => {
+        if (await open()) dialog.close();
+      }), { className: 'button primary', icon: 'terminal' });
+      actions.append(start);
+    } else {
+      const workspace = this.data?.executionContexts?.find(item => item.projectId === this.projectId);
+      body.append(this.el('p', '', english
+        ? 'Open the project folder in VS Code, using Remote SSH if needed. Open the YED1Z conversation menu and choose “Use Claude subscription”.'
+        : 'Apri la cartella del progetto in VS Code, usando Remote SSH se serve. Dal menu della conversazione YED1Z scegli «Usa abbonamento Claude».'));
+      if (workspace?.directory) body.append(this.el('p', 'fine-print', [workspace.target?.label, workspace.directory].filter(Boolean).join(' · ')));
+      const terminal = this.el('p', '', english ? 'From your SSH terminal, enter the project folder and run ' : 'Dal tuo terminale SSH, entra nella cartella del progetto ed esegui ');
+      terminal.append(this.el('code', '', 'claude'), '.');
+      body.append(terminal);
+    }
+    body.append(error, actions);
+  }
+
   private connectionDialog(existing?: Provider, initialPreset?: 'anthropic' | 'claude-cli'): void {
     if (!this.data || !this.canWrite) return;
     const title = existing
       ? (this.english ? `Add an account · ${existing.label}` : `Aggiungi account · ${existing.label}`) : this.t('Collega un account');
     const { dialog, body } = this.modal(title, undefined, 'connection-dialog');
     mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing, initialPreset,
+      openClaudeSubscription: () => this.claudeSubscriptionDialog(),
       canUse: (model, provider) => !((model.effectiveCapabilities ?? model.capabilities).includes('embedding') && !(model.effectiveCapabilities ?? model.capabilities).includes('chat')) && ((provider.kind !== 'antigravity' && provider.kind !== 'codex') || (this.operator && (provider.kind !== 'antigravity' || this.data?.workbenchFeatures?.isolatedAntigravityText === true) && this.data?.targets.some(target => target.id === this.project?.targetId && target.kind === 'local') === true)),
       connected: async (result, routeId) => {
         await this.refresh();
