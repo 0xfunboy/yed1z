@@ -18,8 +18,8 @@ Versione di riferimento **1.0.0-rc.3**. Le misure sul cluster citate nel testo c
 
 | Indirizzo sul coordinator | Cosa trovi | Come proseguire |
 |---|---|---|
-| `/` | Dashboard hardware storica, con gli chassis Strix, i quadranti e il pannello di commutazione | **Control Room** apre i progetti su `/control`. |
-| `/control` | Conversazioni, squadra, conoscenza, connessioni, consumi e rilasci | Nella navigazione scegli **Dashboard cluster** per passare all’infrastruttura. |
+| `/` | **Engine Room**, la dashboard hardware Quantum // Halo con chassis Strix, quadranti e pannello di commutazione | **Control Room** apre i progetti su `/control`. |
+| `/control` | Conversazioni, squadra, conoscenza, connessioni, consumi e rilasci | **Engine Room** nella barra superiore apre la sala macchine. |
 | `/cockpit` | Fleet monitor compatto di nodi, link e motori | **Attiva** o **Arresta** agisce sui motori configurati per quell’operazione. |
 | `/cockpit/classic` | Accesso diretto alla stessa dashboard storica presente alla radice | Utile per i segnalibri già salvati e i monitor dedicati. |
 

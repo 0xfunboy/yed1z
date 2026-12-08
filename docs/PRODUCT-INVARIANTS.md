@@ -70,6 +70,8 @@ Il portale Web, le dashboard e l’estensione VS Code usano il nome YED1Z. Le du
 | Web mobile | Stessa Control Room con pannelli e controlli adattati alla larghezza e al touch. |
 | VS Code | Stessa Control Room responsive. L’integrazione dell’editor usa il bridge per la root aperta nella finestra, le credenziali protette e i comandi nativi di Explorer, Source Control e Remote Explorer. |
 
+**Engine Room** nella barra superiore apre la dashboard hardware del gateway nel browser. La conversazione resta aperta.
+
 Web e VS Code montano la stessa interfaccia dallo stesso bundle. A pari larghezza, lingua, tema e autorizzazioni usano gli stessi controlli, icone, etichette, opzioni e comportamenti. Le differenze di piattaforma riguardano il collegamento al gateway e le integrazioni dell’editor. Ogni finestra mantiene la propria navigazione, mentre progetti, conversazioni, bozze e preferenze applicative seguono l’identità autorizzata.
 
 Durante l’avvio entrambi i client mostrano soltanto il caricamento fino a quando la prima schermata è pronta. La Home consente di creare o scegliere un progetto e di entrare in Tutte le impostazioni. Home, scelta della conversazione e impostazioni condividono la larghezza utile. Le azioni della Home si dividono la riga sopra l’elenco. Il proprietario e gli amministratori possono rinominare il progetto conservandone ID, cartella e conversazioni. Per eliminare il progetto dalla Control Room occorre una conferma esplicita in una finestra che identifica il progetto. Il riepilogo distingue i dati del progetto dai file di lavoro che restano sul server. Le operazioni ancora aperte o da riconciliare vanno risolte prima della rimozione.

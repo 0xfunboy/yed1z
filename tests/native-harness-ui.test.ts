@@ -28,7 +28,9 @@ function setup(t: any, response?: (method: string, path: string, body?: any) => 
 }
 
 test('Web and VS Code use the same workbench navigation, composer controls and closed panels', async t => {
-  const api = new FixtureApi(); api.native = true;
+  const opened: string[] = [];
+  const api = Object.assign(new FixtureApi(), { openCockpit: (path: '/' | '/cockpit') => { opened.push(path); } });
+  api.native = true;
   const web = await setupControlRoom(t);
   const editor = await setupControlRoom(t, api);
   for (const { root, api } of [web, editor]) {
@@ -43,6 +45,15 @@ test('Web and VS Code use the same workbench navigation, composer controls and c
     const controlMarkup = ({ root }: typeof web) => [...root.querySelectorAll(selector)].map(node => node.outerHTML);
     assert.deepEqual(controlMarkup(editor), controlMarkup(web));
   }
+  const webDashboard = web.root.querySelector<HTMLAnchorElement>('#wb-menubar a#wb-engine-room')!;
+  assert.equal(webDashboard.getAttribute('aria-label'), 'Engine Room');
+  assert.equal(webDashboard.getAttribute('href'), '/');
+  assert.equal(webDashboard.target, '_blank');
+  assert.ok(webDashboard.relList.contains('noopener'));
+  const editorDashboard = editor.root.querySelector<HTMLButtonElement>('#wb-menubar button#wb-engine-room')!;
+  assert.equal(editorDashboard.getAttribute('aria-label'), 'Engine Room');
+  editorDashboard.click();
+  assert.deepEqual(opened, ['/']);
   const input = editor.root.querySelector<HTMLTextAreaElement>('#message-input')!;
   input.value = 'Bozza da conservare';
   const drawerButton = editor.root.querySelector<HTMLButtonElement>('#wb-toggle-sidebar')!;

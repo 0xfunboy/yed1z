@@ -35,6 +35,10 @@ body:has(.control-room-interface) { padding: 0; }
 }
 /* Navigation and document context use the same insets and hit targets. */
 :root[data-theme] .workbench-shell .wb-menubar { gap: 3px; padding-inline: 0 8px; }
+@media (max-width: 360px) {
+  #wb-engine-room { justify-content: center; padding-inline: 5px; }
+  #wb-engine-room > span { display: none; }
+}
 :root[data-theme] .workbench-shell .topbar { padding: 8px var(--room-gutter); border-color: var(--room-divider); }
 :root[data-theme] .workbench-shell :is(.topbar-actions, .topbar-workflows) { align-items: center; gap: 6px; }
 :root[data-theme] .workbench-shell .topbar :is(.button, .language-switch, .icon-button) {

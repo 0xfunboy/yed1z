@@ -5132,6 +5132,9 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-product-name { font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .product-logo { display: block; background: url('./logo.png') center / contain no-repeat; }
 #wb-toggle-sidebar { margin-inline-start: auto; }
+#wb-engine-room { flex: 0 0 auto; margin-inline-start: auto; color: var(--text); text-decoration: none; white-space: nowrap; }
+#wb-engine-room + #wb-toggle-sidebar { margin-inline-start: 0; }
+#wb-engine-room .icon { color: var(--accent); }
 .wb-menu { position: relative; flex-shrink: 0; font-size: 11px; }
 .wb-menu > summary { padding: 5px 7px; cursor: pointer; list-style: none; border-radius: 3px; }
 .wb-menu > summary::-webkit-details-marker { display: none; }
