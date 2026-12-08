@@ -7,8 +7,8 @@
     },
     {
       "name": "classic/app.js",
-      "bytes": 40810,
-      "sha256": "64f48208a06f67a63b6b49c8e4f4b8a1d6fed58b81669aff730d97af055a663b"
+      "bytes": 40801,
+      "sha256": "a991183758277ef2987a1aa630f67725a5c3f436a53a53c7f6057001df8d0e68"
     },
     {
       "name": "classic/assets/strix_halo_die_schematic.jpg",
@@ -27,8 +27,8 @@
     },
     {
       "name": "classic/index.html",
-      "bytes": 38916,
-      "sha256": "2ca71472816114d8af85c51455028259443313eea639e763729aa6148018ba15"
+      "bytes": 38904,
+      "sha256": "fd7f5e3338e6f1327f56a25417955961dc31ae5f588a00cb3d899787682bd5a3"
     },
     {
       "name": "classic/style.css",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1080883,
-      "sha256": "c5b7306dce93edda00da1d4415559bb02110a24cb2b6f55f7a15d306fed23a44"
+      "bytes": 1081168,
+      "sha256": "92864271fc10d67ad885861768c117fb55c2932990afbc0616171c253aa1200a"
     },
     {
       "name": "web/cockpit.css",
@@ -107,8 +107,8 @@
     },
     {
       "name": "web/cockpit.html",
-      "bytes": 1457,
-      "sha256": "fd06eea82a6010564cb3756183efc560bdeca0990aeebda6dd7cc54d65289a70"
+      "bytes": 1451,
+      "sha256": "8e8c9c387325a70d2206ded5b4013ddd530b0b69d8e35916db65ac5430326420"
     },
     {
       "name": "web/cockpit.js",
@@ -197,8 +197,8 @@
     },
     {
       "name": "web/index.html",
-      "bytes": 713,
-      "sha256": "be6df6b4cc65505fbfe53b41dd10c9da0d5b10740bd45bb24b19e76eb7090d1b"
+      "bytes": 707,
+      "sha256": "ba119623172e8ffcbacc0ee10f493cb35b62cca004d754480022eb8e0c78436d"
     },
     {
       "name": "web/logo.png",
@@ -211,7 +211,7 @@
       "sha256": "9d2e37b37bfd5d712258b7688e18dcee4c918d0df20fde3b69f8089672dfe010"
     }
   ],
-  "artifactDigest": "3826d48fbcfbe6736c4ad4b18b3805190582c988de55cfe8d770019d9497bbb7",
+  "artifactDigest": "691c9c211598f9ffc8890221f1d2118964c9aeab34fe2a6dc04c93cdf8ae8dab",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

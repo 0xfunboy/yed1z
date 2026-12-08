@@ -213,7 +213,7 @@
     "Crea il primo progetto": "Create your first project",
     "Mostra {0} messaggi precedenti": "Show {0} earlier messages",
     Progetto: "Project",
-    "Servizio OMNIREIN": "OMNIREIN service",
+    "Servizio {0}": "{0} service",
     "Nessuna inferenza": "No inference",
     "Modello precedente": "Previous model",
     "\u26A1 AZIONI & COMANDI ({0})": "\u26A1 ACTIONS & COMMANDS ({0})",
@@ -235,7 +235,7 @@
     "Modello fisso": "Fixed model",
     "Routing \xB7 {0} alternative": "Routing \xB7 {0} alternatives",
     "Invia una nuova istruzione alla squadra": "Send a new instruction to the team",
-    "Invia al servizio OMNIREIN": "Send to the OMNIREIN service",
+    "Invia al servizio {0}": "Send to the {0} service",
     "Invia all\u2019orchestratore": "Send to the orchestrator",
     "Richiesta ricevuta, avvio\u2026": "Request received, starting\u2026",
     "Risposta immediata del servizio \xB7 nessuna inferenza.": "Immediate service response \xB7 no inference.",
@@ -858,7 +858,7 @@
     "Scegli la connessione": "Choose a connection",
     "Rileva servizi locali e configurati": "Detect local and configured services",
     "Indirizzo del servizio": "Service address",
-    "Raggiungibile dal coordinator OMNIREIN, anche quando usi VS Code.": "Reachable from the OMNIREIN coordinator, including when using VS Code.",
+    "Raggiungibile dal coordinator, anche quando usi VS Code.": "Reachable from the coordinator, including when using VS Code.",
     "Incolla la API key": "Paste API key",
     "Richiedi la chiave nella finestra protetta di VS Code.": "Request the key in the secure VS Code window.",
     "API key, se richiesta": "API key, if required",
@@ -1319,7 +1319,7 @@
   }
   function downloadFilename(input) {
     const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
-    const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "OMNIREIN";
+    const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "download";
     if (name.length <= 180) return name;
     const extension = name.match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] ?? "";
     return name.slice(0, 180 - extension.length) + extension;
@@ -2134,7 +2134,7 @@
     }
     const url = input("url", "http://macchina:porta/v1");
     url.setAttribute("aria-label", t("Indirizzo del servizio"));
-    const urlField = field(t("Indirizzo del servizio"), url, t("Raggiungibile dal coordinator OMNIREIN, anche quando usi VS Code."));
+    const urlField = field(t("Indirizzo del servizio"), url, t("Raggiungibile dal coordinator, anche quando usi VS Code."));
     const secret = input("password", t("Incolla la API key"));
     secret.autocomplete = "off";
     secret.setAttribute("aria-label", "API key");
@@ -5650,7 +5650,7 @@
       const logo = el("span", void 0, "product-logo");
       logo.setAttribute("aria-hidden", "true");
       mark.append(logo);
-      brand.append(mark, el("span", "OMNIREIN", "wb-product-name"));
+      brand.append(mark, el("span", options.productName, "wb-product-name"));
       menu.replaceChildren(brand);
       const menus = [
         ["File", [[t("Apri cartella\u2026", "Open folder\u2026"), () => {
@@ -7322,7 +7322,7 @@
   function renderMessage(message, ui) {
     const request = message.role === "user";
     const service = message.source === "service";
-    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio OMNIREIN") : ui.t("Orchestratore");
+    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t`Servizio ${ui.productName}` : ui.t("Orchestratore");
     const article = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article.dataset.messageId = message.id;
     article.setAttribute("aria-label", label);
@@ -8673,6 +8673,7 @@
     interface;
     api;
     document;
+    productName;
     win;
     data;
     projectId = "";
@@ -8788,6 +8789,8 @@
       this.api = api;
       this.document = root.ownerDocument;
       this.win = this.document.defaultView;
+      this.productName = api.native ? "OMNIREIN" : "YED1Z";
+      this.document.title = this.productName + " \xB7 Control Room";
       this.t = translator(this.document);
       this.messageHistory = new MessageHistory(api, {
         current: (id) => this.data?.conversations.find((chat) => chat.id === id),
@@ -8821,6 +8824,7 @@
       this.installIcons();
       this.bind();
       this.workbench = mountWorkbench(root, api, {
+        productName: this.productName,
         navigate: (view) => {
           if (view === "settings") this.openSettings();
           else if (views.includes(view) && (view !== "control" || this.enterChatFromHome())) this.setView(view);
@@ -11111,7 +11115,7 @@
         head.append(this.button(this.t("Scarica tutto (.zip)"), async () => {
           const url = `/api/conversations/${encodeURIComponent(state.conversationId)}/deliveries/download?revision=${manifest.revision}`;
           try {
-            await this.saveDownload(url, safeFilename(this.conversation?.title ?? "OMNIREIN") + ".zip");
+            await this.saveDownload(url, safeFilename(this.conversation?.title ?? this.productName) + ".zip");
           } catch (error) {
             if (error instanceof ApiError && error.status === 409 && this.deliveryState === state) {
               this.deliveryState = void 0;
@@ -11164,6 +11168,7 @@
       const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run?.sourceMessageId || run.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
       return renderMessage(message, {
         ...this.viewControls(),
+        productName: this.productName,
         modelLabel: route?.label,
         accountLabel: this.account(route?.accountId)?.label,
         inferenceBadge: route && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inferenceOrigin(this.provider(route.providerId))) : void 0,
@@ -11369,7 +11374,7 @@
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
       const sendButton = this.q("#send");
-      sendButton.title = guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio OMNIREIN") : this.t("Invia all\u2019orchestratore");
+      sendButton.title = guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t`Invia al servizio ${this.productName}` : this.t("Invia all\u2019orchestratore");
       sendButton.setAttribute("aria-label", sendButton.title);
       this.q("#send").disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
       this.q("#stop").disabled = this.sending;
@@ -13900,11 +13905,11 @@
       save.type = "submit";
       const endpoint = "/api/accounts/" + encodeURIComponent(account.id);
       const actions = this.el("div", "row actions");
-      actions.append(save, this.button(this.english ? "Remove from OMNIREIN" : "Rimuovi da OMNIREIN", () => {
+      actions.append(save, this.button(this.english ? `Remove from ${this.productName}` : `Rimuovi da ${this.productName}`, () => {
         dialog.close();
         this.confirm(
           this.english ? `Remove ${account.label}?` : `Rimuovere ${account.label}?`,
-          this.english ? "OMNIREIN stops using this account. Conversation history stays available." : "OMNIREIN smette di usare questo account. Lo storico delle conversazioni resta disponibile.",
+          this.english ? `${this.productName} stops using this account. Conversation history stays available.` : `${this.productName} smette di usare questo account. Lo storico delle conversazioni resta disponibile.`,
           async () => {
             if (epoch !== this.identityEpoch) return;
             await this.api.request("DELETE", endpoint);
@@ -14177,7 +14182,7 @@
       const logo = this.el("div", "login-symbol product-logo");
       logo.setAttribute("aria-hidden", "true");
       dialog.querySelector(".dialog-header")?.remove();
-      body.append(logo, this.el("div", "eyebrow", "OMNIREIN CONTROL ROOM"), this.el("h1", "", this.t("Tutto il lavoro, connesso.")), this.el("p", "login-note", this.t("Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.")));
+      body.append(logo, this.el("div", "eyebrow", this.productName + " CONTROL ROOM"), this.el("h1", "", this.t("Tutto il lavoro, connesso.")), this.el("p", "login-note", this.t("Accedi al tuo spazio per ritrovare progetti, conversazioni e la tua squadra di agenti.")));
       body.prepend(this.button(this.document.documentElement.lang === "en" ? "IT" : "EN", () => this.toggleLanguage(), { className: "button subtle login-language", title: this.q("#language-switch").title }));
       const returnView = this.view;
       const dismiss = () => {
@@ -14829,7 +14834,7 @@
             head.append(this.el("strong", "model-choice-name", item.label), tags);
             text.append(head);
             const profile = this.data?.teamModels?.[model.id];
-            const facts = [reason || (inactive ? this.english ? "Disabled in OMNIREIN \xB7 reported by the provider" : "Disattivato in OMNIREIN \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
+            const facts = [reason || (inactive ? this.english ? `Disabled in ${this.productName} \xB7 reported by the provider` : `Disattivato in ${this.productName} \xB7 rilevato dal provider` : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
             if (profile) facts.unshift(this.teamModelDetail(profile));
             const installation = directory.connectionDetail(model);
             if (installation) facts.unshift(installation);

@@ -1,5 +1,5 @@
 /**
- * OMNIREIN QUANTUM-HALO CYBER-INSTRUMENTATION TERMINAL // MARK IV
+ * YED1Z QUANTUM-HALO CYBER-INSTRUMENTATION TERMINAL // MARK IV
  * 90s Aerospacial Workstation HUD & Telemetry Control Engine
  */
 
@@ -43,7 +43,7 @@ const I18N = {
     wf_title: 'FLUSSO PIPELINE MULTI-UTENTE AUTONOMO',
     wf_sync: 'TEMPO REALE ZERO-COLLISIONI',
     wf_step1: '01. APP CLIENT',
-    wf_step2: '02. GATEWAY OMNIREIN',
+    wf_step2: '02. GATEWAY YED1Z',
     wf_step3: '03. CLUSTER TRI-NODO',
     wf_step4: '04. MOTORE SPECULATIVO',
     osc_title: 'OSCILLOSCOPIO AI FOSFORI CRT',
@@ -110,7 +110,7 @@ const I18N = {
     wf_title: 'AUTONOMOUS MULTI-USER PIPELINE WORKFLOW',
     wf_sync: 'REALTIME ZERO-COLLISION',
     wf_step1: '01. CLIENT APPS',
-    wf_step2: '02. OMNIREIN GATEWAY',
+    wf_step2: '02. YED1Z GATEWAY',
     wf_step3: '03. TRI-NODE CLUSTER',
     wf_step4: '04. SPECULATIVE ENGINE',
     osc_title: 'CRT PHOSPHOR OSCILLOSCOPE',

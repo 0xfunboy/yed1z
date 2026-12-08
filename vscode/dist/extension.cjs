@@ -57,7 +57,7 @@ function isDeliveryDownload(path2) {
 }
 function downloadFilename(input) {
   const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
-  const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "OMNIREIN";
+  const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "download";
   if (name.length <= 180) return name;
   const extension = name.match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] ?? "";
   return name.slice(0, 180 - extension.length) + extension;
@@ -807,7 +807,7 @@ var CommandView = class {
       if (!pick) return;
       value = pick.endpoint || void 0;
     }
-    if (!value) value = await vscode3.window.showInputBox({ title: "OMNIREIN \xB7 Collega Control Room", value: this.endpoint(), prompt: "Indirizzo del portale OMNIREIN. In Remote SSH, localhost indica l\u2019host remoto dell\u2019estensione.", ignoreFocusOut: true, validateInput: (value2) => {
+    if (!value) value = await vscode3.window.showInputBox({ title: "OMNIREIN \xB7 Collega Control Room", value: this.endpoint(), prompt: "Indirizzo del portale YED1Z. In Remote SSH, localhost indica l\u2019host remoto dell\u2019estensione.", ignoreFocusOut: true, validateInput: (value2) => {
       try {
         gatewayUrl(value2);
         return null;
