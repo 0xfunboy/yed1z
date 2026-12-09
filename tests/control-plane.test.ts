@@ -559,6 +559,17 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.deepEqual(turns.map(message => message.reasoningEffort), [undefined, undefined, 'xhigh', 'xhigh', undefined, undefined]);
   const mission = await f.api(endpoint, { body: { ...prompt, mode: 'mission', text: 'Implement a file and run the test.' } });
   assert.equal(mission.data.code, 'PROVIDER_ACCESS_POLICY');
+  f.app.store.put('project', { ...f.project, verifyRecipeIds:[], deploymentRecipeId:undefined });
+  const writing = await f.api(endpoint, { body: {
+    text:'Crea una cartella vuota chiamata codex-test.', routeId:route.id, mode:'auto', reasoningEffort:'xhigh', permissions:{write:true}
+  } });
+  assert.equal(writing.status, 202, JSON.stringify(writing.data));
+  await f.app.orchestrator.idle(writing.data.id);
+  const written = f.app.store.require<Run>('run', writing.data.id);
+  assert.equal(written.status, 'succeeded', written.error);
+  assert.equal(written.tasks.find(task => task.role === 'coder')?.routeId, route.id);
+  assert.ok((await stat(path.join(f.workspace, 'codex-test'))).isDirectory());
+  assert.equal(localRequests.length, 2, 'The same Codex model selected in chat writes through YED1Z.');
   const other = f.conversation(f.bob.user);
   assert.equal((await f.api(`/api/conversations/${other.id}/messages`, { token:f.bob.token, body:prompt })).status, 404);
 });
@@ -749,7 +760,7 @@ test('a VS Code request writes from the verified open root independently of its 
   await writeFile(weight,'');
   await truncate(weight, 600 * 1024 * 1024);
   const { id } = f.conversation();
-  const body = {text:'Ciao, mi fai una folder test qui?',mode:'auto',routeId:f.routes.planner.id,maxIterations:1,
+  const body = {text:'Ciao, mi fai una folder test qui?',mode:'auto',routeId:f.routes.planner.id,maxIterations:1,useSelectedWorkspaceModel:true,
     editorScope:{path:f.workspace,machineIdentity:await machineFingerprint()}};
   const response = await f.api(`/api/conversations/${id}/messages`, {body});
   assert.equal(response.status, 202, JSON.stringify(response.data));
@@ -761,6 +772,7 @@ test('a VS Code request writes from the verified open root independently of its 
   await f.app.orchestrator.idle(runId);
   const run = f.app.store.require<Run>('run', runId);
   assert.equal(run.status, 'succeeded', run.error);
+  assert.equal(run.tasks.find(task => task.role === 'coder')?.routeId, f.routes.planner.id);
   assert.equal(run.spec?.workspace, '.');
   assert.equal(run.spec?.editorWorkspace?.windowRoot, true);
   assert.deepEqual(run.spec?.verifyRecipeIds, []);
@@ -770,29 +782,19 @@ test('a VS Code request writes from the verified open root independently of its 
   await assert.rejects(stat(path.join(f.workspace,'configured-project/test')), {code:'ENOENT'});
 });
 
-test('a chat-only model hands off workspace changes to a local model and honors approval settings', async t => {
+test('a chat-only model writes through the coordinator without switching models and honors approvals', async t => {
   let destination = 'test';
+  let forbiddenProposal = false;
   const f = await fixture(t, { completion: async request => {
     assert.equal(request.connection.id, 'fixture-provider');
-    const role = request.messages.find(message => message.role === 'system')?.content?.match(/Your role: ([a-z]+)/)?.[1];
-    if (role === 'primary') return result(JSON.stringify({tasks:[{id:'directory',title:'Create test',role:'coder',instruction:'Create the empty directory test.',dependsOn:[]}]}));
-    if (role === 'coder' && !request.messages.some(message => message.role === 'tool')) {
-      assert.ok(request.tools?.some(tool => tool.name === 'create_directory'));
-      return {...result(''), toolCalls:[{id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:destination})}], finishReason:'tool_calls'};
-    }
-    if (role === 'coder') return result('Created test.');
-    assert.equal(role, 'reviewer');
-    assert.equal(request.tools?.some(tool => tool.name === 'create_directory'), false);
-    return result(JSON.stringify({approved:true,issues:[],summary:'Test directory created.',methodCandidate:null}));
+    assert.equal(request.model.id, 'chat-only');
+    assert.deepEqual(request.tools, []);
+    assert.match(request.messages.at(-1)!.content, /create_directory/);
+    if (request.messages.some(message => message.content.includes('"workspaceResult"')))
+      return result(JSON.stringify({answer:'Cartella creata.'}));
+    return result(JSON.stringify({tool:forbiddenProposal ? 'unlisted_tool' : 'create_directory',arguments:{path:destination}}));
   } });
-  f.app.config.includedUsageOnly = true;
-  f.app.config.defaultMissionPlanner = {providerId:f.routes.planner.providerId, model:f.routes.planner.model};
-  f.app.store.put('provider', {id:'chat-provider', ownerId:f.alice.user.id, label:'Codex', kind:'codex', enabled:true,
-    nodeIds:[], resourceGroupIds:[], createdAt:now()});
-  f.app.store.put<Account>('account', {id:'chat-account', providerId:'chat-provider', ownerId:f.alice.user.id, label:'Chat only',
-    status:'ready', nativeProfile:'isolated', shared:false, hasSecret:false});
-  const chatOnly = f.app.store.put<ModelRoute>('model', {...f.routes.planner, id:'chat-only',
-    providerId:'chat-provider', accountId:'chat-account', model:'chat-only', capabilities:['chat']});
+  const chatOnly = f.app.store.put<ModelRoute>('model', {...f.routes.planner, id:'chat-only', model:'chat-only', capabilities:['chat']});
   f.project.verifyRecipeIds = [];
   delete f.project.deploymentRecipeId;
   f.app.store.put('project', f.project);
@@ -803,7 +805,7 @@ test('a chat-only model hands off workspace changes to a local model and honors 
   }});
   assert.equal(response.status, 202, JSON.stringify(response.data));
   assert.equal(response.data.mode, 'mission');
-  assert.equal(response.data.routeId, f.routes.planner.id);
+  assert.equal(response.data.routeId, chatOnly.id);
   const runId = response.data.id;
   const pending = () => f.app.store.all<Approval>('approval').find(approval => approval.runId === runId && approval.status === 'pending');
   await eventually(() => Boolean(pending()));
@@ -812,6 +814,7 @@ test('a chat-only model hands off workspace changes to a local model and honors 
   await f.app.orchestrator.idle(runId);
   const run = f.app.store.require<Run>('run', runId);
   assert.equal(run.status, 'succeeded', run.error);
+  assert.equal(run.tasks.find(task => task.role === 'coder')?.routeId, chatOnly.id);
   assert.match(run.tasks.find(task => task.role === 'tester')!.output ?? '', /file e delle cartelle modificati/);
   assert.equal(run.tasks.find(task => task.role === 'reviewer')?.routeId, 'service');
   assert.equal((await stat(path.join(f.workspace, 'test'))).isDirectory(), true);
@@ -830,6 +833,16 @@ test('a chat-only model hands off workspace changes to a local model and honors 
   assert.equal(completed.status, 'succeeded', completed.error);
   assert.ok((await stat(path.join(f.workspace, destination))).isDirectory());
   assert.ok(!f.app.store.all<Approval>('approval').some(approval => approval.runId === completed.id && approval.kind === 'write'));
+
+  destination = 'invalid';
+  forbiddenProposal = true;
+  const invalid = await f.api(`/api/conversations/${conversation.id}/messages`, {body:{
+    text:'Crea una cartella chiamata invalid.',mode:'auto',routeId:chatOnly.id,maxIterations:1,permissions:{write:true,commands:true}
+  }});
+  assert.equal(invalid.status, 202, JSON.stringify(invalid.data));
+  await f.app.orchestrator.idle(invalid.data.id);
+  assert.equal(f.app.store.require<Run>('run', invalid.data.id).status, 'failed');
+  await assert.rejects(stat(path.join(f.workspace, destination)), {code:'ENOENT'});
 });
 
 async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean;claimOnly?:boolean;reviewReads?:boolean;critical?:boolean}={}){

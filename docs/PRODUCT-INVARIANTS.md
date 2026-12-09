@@ -13,7 +13,7 @@ Questa è la memoria normativa degli obiettivi del titolare, non un elenco di fu
 
 Web e pannello yed1z in VS Code usano bordi squadrati per i controlli, i pannelli e i messaggi. Su una stessa riga pulsanti, icone, etichette e campi condividono il centro verticale. Nel pannello stretto i controlli vanno a capo in gruppi leggibili. La forma dei quadranti rappresenta la misura del sensore. Le bolle delle richieste utente si adattano al contenuto e si allineano a destra, anche nel pannello VS Code. Le risposte dei modelli occupano tutta la colonna di lettura durante e dopo lo streaming.
 
-Il composer usa il testo per distinguere una risposta da un lavoro nel workspace. Se il modello è limitato alla chat, il coordinator può eseguire il lavoro con un modello locale operativo configurato per il progetto o per il servizio. Il composer indica il cambio e la scelta del modello della conversazione resta disponibile per le risposte successive. Le opzioni avanzate permettono di avviare esplicitamente la squadra.
+Il composer usa il testo per distinguere una risposta da un lavoro nel workspace. In una richiesta di modifica con modello scelto esplicitamente, quello stesso modello esegue il lavoro tramite gli strumenti del coordinator. I runtime testuali propongono operazioni strutturate, che il coordinator valida ed esegue con i permessi e le approvazioni del progetto. Anche la sessione CLI resta isolata. La scelta automatica e l’avvio esplicito della squadra seguono le assegnazioni del progetto.
 
 Nel workspace associato, una modifica può essere verificata controllando direttamente i file e le cartelle osservati dalle operazioni autorizzate. I checkout Git isolati e i flussi di rilascio richiedono le ricette di verifica del progetto.
 

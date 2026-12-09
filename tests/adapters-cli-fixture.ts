@@ -84,7 +84,12 @@ async function handle(message: Data): Promise<void> {
         notify('turn/completed', { turn: { id: turnId, status: 'failed', error: { codexErrorInfo: 'usageLimitExceeded', message: 'PRIVATE_UPSTREAM_DETAILS' } } });
         return;
       }
-      notify('item/agentMessage/delta', { itemId: 'answer', delta: p.effort === 'xhigh' ? 'Included plan confirmed with xhigh.' : 'Included plan confirmed.' });
+      const input = p.input?.[0]?.text;
+      const workspace = typeof input === 'string' && input.includes('Use the YED1Z workspace through proposals');
+      const delta = workspace
+        ? JSON.stringify(input.includes('workspaceResult') ? {answer:'Cartella creata.'} : {tool:'create_directory',arguments:{path:'codex-test'}})
+        : p.effort === 'xhigh' ? 'Included plan confirmed with xhigh.' : 'Included plan confirmed.';
+      notify('item/agentMessage/delta', { itemId: 'answer', delta });
       notify('turn/completed', { turn: { id: turnId, status: 'completed', items: [] } });
       return;
     }

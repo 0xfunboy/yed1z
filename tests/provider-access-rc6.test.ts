@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type RequestListener } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
@@ -120,7 +120,13 @@ if (process.argv[2] === 'auth') {
     console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: {
         status: 'allowed', rateLimitType: 'five_hour', utilization: 0.25, resetsAt: Math.floor(Date.now() / 1000) + 3600,
     } }));
-    console.log(JSON.stringify({ type: 'result', is_error: false, result: 'marker-claude' }));
+    let response = 'marker-claude';
+    if (context.at(-1).content.includes('Use the YED1Z workspace through proposals')) {
+        if (process.argv[process.argv.indexOf('--tools') + 1] !== '') process.exit(3);
+        response = JSON.stringify(context.some(turn => turn.content.includes('"workspaceResult"')) ? {answer:'Cartella creata.'}
+            : {tool:'create_directory',arguments:{path:'claude-test'}});
+    }
+    console.log(JSON.stringify({ type: 'result', is_error: false, result: response }));
 }
 `, { mode: 0o700 });
     f.app.config.includedUsageOnly = true;
@@ -164,6 +170,18 @@ if (process.argv[2] === 'auth') {
             await new Promise(resolve => setTimeout(resolve, 20));
         }
     }
+    assert.equal(turns, 2);
+    const workspace = path.join(f.directory, 'workspace');
+    await mkdir(workspace);
+    f.app.config.targets.push({id:'fixture',kind:'local',nodeId:'fixture',workspaceRoot:workspace,commands:[]});
+    assert.equal((await f.request(`/api/projects/${project.id}`, {targetId:'fixture',workspace:'.'}, 'PATCH')).status, 200);
+    const write = await f.request(thread + '/messages', {mode:'auto',routeId:route.id,text:'Crea una cartella vuota chiamata claude-test.',permissions:{write:true}});
+    assert.equal(write.status, 202, JSON.stringify(write.data));
+    await f.app.orchestrator.idle(write.data.id);
+    const written = (await f.request(`/api/runs/${write.data.id}`)).data;
+    assert.equal(written.status, 'succeeded', written.error);
+    assert.equal(written.tasks.find((task: {role:string}) => task.role === 'coder').routeId, route.id);
+    assert.ok((await stat(path.join(workspace, 'claude-test'))).isDirectory());
     assert.equal(turns, 2);
     const observedQuota = f.app.catalog.accounts(f.owner.user).find(item => item.id === account.id)?.quota;
     assert.equal(observedQuota?.observationSource, 'official-runtime');

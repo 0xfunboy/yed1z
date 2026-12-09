@@ -1,5 +1,6 @@
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
 import { localToolReply } from './local-tool-reply.ts';
+import { completeWorkspaceText, workspaceTextReply } from './text-workspace-tools.ts';
 import { localToolAnswerStream } from '../shared/local-tool-answer.ts';
 import type { WebResearch } from '../shared/web-research.ts';
 import { assertWebSearchArguments, formatWebToolResult, webSearchTool } from '../web-search.ts';
@@ -15,7 +16,7 @@ import { LARGE_WINDOW_TOKENS } from '../message-limits.ts';
 import { ConnectionHealth } from '../connection-health.ts';
 import { resultMetrics } from '../catalog.ts';
 import { runNativeAgent, normalizeNativeQuota } from '../adapters/index.ts';
-import type { InferenceResult, Message, QuotaObservation } from '../adapters/types.ts';
+import type { InferenceRequest, InferenceResult, Message, QuotaObservation } from '../adapters/types.ts';
 import { executeTool, toolDefinitions } from '../execution/index.ts';
 import type { ExecutionResult } from '../execution/types.ts';
 import { sha256, Workspace, workspaceDigest } from '../execution/workspace.ts';
@@ -24,7 +25,7 @@ import { confirmReviewReads, observedRead } from './review-evidence.ts';
 import { canonicalToolArguments } from './structured-output.ts';
 import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
 import { authorizeNativeAction } from './authority.ts';
-import { effectiveTaskRole, NATIVE_WRITE_TOOLS, READ_TOOLS, TEAM_TOOLS } from '../team-profile.ts';
+import { effectiveTaskRole, NATIVE_WRITE_TOOLS, projectTeamProfile, READ_TOOLS, TEAM_TOOLS } from '../team-profile.ts';
 import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
 import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
@@ -80,8 +81,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const localTarget = project.targetId ? this.config.targets.find(t => t.id === project.targetId) : undefined;
         const editorRoot = run.spec?.editorWorkspace?.windowRoot === true;
         let initialRouteId = task.routeId;
+        const selectedWriter = !!run.spec?.workspaceWriter && task.routeId === run.routeId;
+        const workspaceTextTools = selectedWriter && run.spec?.workspaceWriter === 'text';
+        const selected = workspaceTextTools ? this.store.require<ModelRoute>('model', initialRouteId) : undefined;
+        const interactiveWorkspace = !!selected && this.catalog.isolatedConversationRoute(
+            this.store.require<Provider>('provider', selected.providerId), this.store.require<Account>('account', selected.accountId));
+        const interactive = run.mode === 'chat' || interactiveWorkspace;
         let family = (task.accountSelection ?? run.routing?.accountSelection) === 'same-model';
-        const explicitEffort = task.role === 'primary' && !task.quotaFallbackFrom ? run.reasoningEffort : undefined;
+        const explicitEffort = (task.role === 'primary' || selectedWriter && task.role === 'coder') && !task.quotaFallbackFrom ? run.reasoningEffort : undefined;
         const requestedModel = explicitEffort ? this.store.require<ModelRoute>('model', run.routeId) : undefined;
         const reasoningSelection = requestedModel && explicitEffort
             ? { providerId: requestedModel.providerId, model: requestedModel.model, effort: explicitEffort } : undefined;
@@ -99,7 +106,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         };
         const exhaustedAccounts = new Set<string>();
         const checkAssignment = (concreteRouteId?: string) => {
-            effectiveTaskRole(this.store, run, task);
+            const role = effectiveTaskRole(this.store, run, task);
+            if (selectedWriter && role) {
+                const profile = projectTeamProfile(this.store.require<Project>('project', run.projectId));
+                const current = profile.roles.find(item => item.id === role.id);
+                assert(current && (profile.source === 'legacy' || !current.modelRouteIds.length || current.modelRouteIds.includes(run.routeId)),409,
+                    'TEAM_ROLE_REVOKED','Il modello non è più autorizzato per il ruolo di scrittura.');
+            }
             const choice = task.operatorModel ?? task.plannerModel;
             if (choice) return resolveTaskModel(choice.key,choice.role,[choice],availableTaskModels(this.catalog,user,run,concreteRouteId),task.roleId);
         };
@@ -115,7 +128,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const localQueue = preferredProvider?.tag === 'local' || preferredProvider?.tag === 'cluster' || preferredProvider?.kind === 'ollama';
             const result = await router.reserve({
                 ...(assigned ? plannedTaskRequirements(run) : {}),
-                user, projectId: run.projectId, accessUse: run.mode === 'chat' ? 'interactive' : 'orchestration', preferredRouteId, waitForExternal: true,
+                user, projectId: run.projectId, accessUse: interactive ? 'interactive' : 'orchestration', preferredRouteId, waitForExternal: true,
                 preferPrimaryWhenFree: !httpAlternatives && run.mode === 'chat' && run.routing?.intentRouting === true && !!this.config.defaultConversationModel,
                 ownCodexOnly: run.routing?.intentRouting === true && !task.operatorModel,
                 automaticSwitch: run.mode!=='chat' && ['coder','researcher','reviewer'].includes(task.role) && task.accountSelection!=='pinned' || run.routing?.strategy==='auto' && !family, originalRouteId:initialRouteId,
@@ -124,9 +137,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
                 strategy: allowFallback && task.accountSelection !== 'pinned' ? (family ? 'auto' : run.routing?.strategy ?? 'pinned') : 'pinned',
                 optimization: run.routing?.optimization, inputTokensEstimate: run.routing?.inputTokensEstimate, outputTokensEstimate: run.routing?.outputTokensEstimate, minimumQualityTier: run.routing?.minimumQualityTier,
-                purpose: run.mode === 'chat' ? 'chat' : (task.role === 'coder' || task.role === 'researcher' || task.role === 'reviewer' ? task.role : 'primary'),
+                purpose: interactive || workspaceTextTools ? 'chat' : (task.role === 'coder' || task.role === 'researcher' || task.role === 'reviewer' ? task.role : 'primary'),
                 nativeAllowed: !editorRoot && !httpAlternatives && localTarget?.kind === 'local' && ['admin', 'operator'].includes(user.role),
-                isolatedChat: run.mode === 'chat' && !httpAlternatives,
+                isolatedChat: interactive && !httpAlternatives,
                 reasoningSelection,
                 creditTokens: Math.max(1, estimateTokens(task.instruction)),
                 minimumContextTokens: estimateTokens(task.instruction) + 1500,
@@ -183,7 +196,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const usesWebTool = (chosen: ModelRoute) => !!options?.researchWeb && localToolProtocol(provider) &&
             (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools');
         if (options?.researchWeb && !usesWebTool(route)) await options.researchWeb();
-        const isolatedChat = readOnly && run.mode === 'chat' && this.catalog.isolatedConversationRoute(provider, account);
+        const isolatedChat = (readOnly && run.mode === 'chat' || interactiveWorkspace) && this.catalog.isolatedConversationRoute(provider, account);
         const isolatedText = isolatedChat || (this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary'));
         if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
             assert(!readOnly, 409, 'ACP_READ_ONLY', 'Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.');
@@ -205,7 +218,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (localToolProtocol(provider)) instructions.push('Send tool calls through the structured interface when tools are offered. Keep serialized calls out of prose and reasoning. Put any requested examples of tool markup in Markdown code fences.');
             if (usesWebTool(chosen))
                 instructions.push('The current user turn authorizes web_search. Call it once with {} for the search excerpts, then answer and cite relevant results. Do not invent parameters or change the search query.');
-            if (isolatedText) instructions.push('Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.');
+            if (isolatedText && !workspaceTextTools) instructions.push('Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.');
             if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
             if (editorRoot && !isolatedText) instructions.push(`The open VS Code workspace root is ${JSON.stringify(run.spec?.editorWorkspace?.path)}. Use paths relative to it. Inspect the requested file or folder directly, and use create_directory to create a folder. Shell commands and deployment recipes are unavailable for this workspace.`);
@@ -246,7 +259,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         task.context = compiled.report;
         let contextMs = retrievalMs + Date.now() - compileStarted;
         this.emit(run, 'context.ready', 'Contesto pronto', { includedSources: compiled.report.sources.filter(s => s.included).length, estimatedTokens: compiled.report.estimatedTokens, contextMs }, task.id);
-        if (['codex', 'antigravity'].includes(provider.kind)) {
+        if (!workspaceTextTools && ['codex', 'antigravity'].includes(provider.kind)) {
             assert(!editorRoot || isolatedChat, 409, 'EDITOR_MODEL', 'La root dell’editor usa un modello HTTP e gli strumenti di workspace del gateway.');
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le CLI native richiedono un operatore fidato e un profilo dedicato.');
             const target = isolatedChat ? undefined : this.target(project);
@@ -384,7 +397,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const role = effectiveTaskRole(this.store, run, task);
             const workspace = target && !isChat ? toolDefinitions(target, readOnly, editorRoot).filter(tool => !role || role.tools.includes(tool.name)) : [];
             if (canSearchWeb()) return [webSearchTool];
-            return role && !isChat ? [...workspace, ...teamToolDefinitions(role.mayDelegate)] : workspace;
+            return role && !isChat && !workspaceTextTools ? [...workspace, ...teamToolDefinitions(role.mayDelegate)] : workspace;
         };
         const workspaceTools = scopedTools();
         let messages: Message[] = [...compiled.messages];
@@ -403,7 +416,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             signal.throwIfAborted();
             assertRoundAuthorized(round);
             if (!reservation) reservation = await selectRoute(route.id, false);
-            const tools = (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools() : [];
+            const tools = workspaceTextTools || (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools() : [];
             if (round === 0 && workspaceTools.length && !tools.length) {
                 this.emit(run, 'capability.text_only', 'Questo passaggio utilizza il contesto testuale: la route non dichiara supporto tool.', { routeId: route.id }, task.id);
             }
@@ -423,16 +436,21 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 loadMs += Date.now() - activationStarted;
                 checkAssignment(route.id);
                 this.reserveCall(run, task);
-                if (isChat) task.inference = inferenceProvenance(route, provider);
+                if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
                 this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
                 startedHttp = true;
                 const deliver = (delta: string) => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                 const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                 const display = visibleAnswerStream(wire?.write ?? deliver);
-                result = await reservation.invoke(packed.inputTokens+maximum,()=>{ assertRoundAuthorized(round); return this.completion({ connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route, provider), toolChoice: searchChoice, ...(gufoSearch ? { reasoningBudgetTokens: 0 } : {}) },
+                const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route, provider), toolChoice: searchChoice, ...(gufoSearch ? { reasoningBudgetTokens: 0 } : {}) },
                     secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
                     onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
-                    onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } }); });
+                    onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
+                result = await reservation.invoke(packed.inputTokens+maximum, onQuota => {
+                    assertRoundAuthorized(round);
+                    return workspaceTextTools ? completeWorkspaceText(request, this.completion, observedQuotaReservePercent(route, provider), onQuota)
+                        : this.completion(request);
+                });
                 display.finish();
                 wire?.finish();
                 if(task.role==='reviewer' && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store,run,task.id,packed.messages);
@@ -474,7 +492,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 continue;
             }
             const answer = visibleAnswer(result.text);
-            const reply = localToolProtocol(provider) ? localToolReply(answer, result.toolCalls, tools) : { text: answer, calls: result.toolCalls, recovered: false, malformed: false };
+            const reply = workspaceTextTools ? workspaceTextReply(answer, tools) : localToolProtocol(provider)
+                ? localToolReply(answer, result.toolCalls, tools) : { text: answer, calls: result.toolCalls, recovered: false, malformed: false };
             const validNativeCall = !reply.recovered && reply.calls.some(call => tools.some(tool => tool.name === call.name));
             new ConnectionHealth(this.catalog).record(route, { ...(reply.malformed ? {} : { chat: { state: 'verified' as const, detail: 'Turno di conversazione completato', source: 'generation' as const } }), identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' }, ...(validNativeCall ? { tools: { state: 'verified' as const, detail: 'Chiamata strutturata osservata durante un turno', source: 'generation' as const } } : {}), metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Uso non riportato', source: 'generation' } }, user.id);
             if (provider.kind === 'claude-cli') {
@@ -528,6 +547,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 // Preserve that response, but do not execute effects outside its new limit.
                 assertRoundAuthorized(round);
                 this.assertCurrentInputs(user, conversation, task.context!, run);
+                if (selectedWriter) checkAssignment(route.id);
                 assert(tools.some(tool => tool.name === call.name) && scopedTools().some(tool => tool.name === call.name), 403, 'TEAM_TOOL_REVOKED', 'Lo strumento non è più autorizzato per il ruolo.');
                 if (call.name === webSearchTool.name && options?.researchWeb && run.webQuery) {
                     assertWebSearchArguments(call.arguments);

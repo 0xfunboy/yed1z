@@ -450,6 +450,8 @@ export interface RunOperation {
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }
 export interface RunSpec {
+    /** Explicit foreground request that uses the selected model through the coordinator's tools. */
+    workspaceWriter?: 'text' | 'tools';
     teamProfile?: import('./team-contracts.ts').TeamProfile;
     releaseProfile?: Project['releaseProfile'];
     teamModelGuidance?: boolean;

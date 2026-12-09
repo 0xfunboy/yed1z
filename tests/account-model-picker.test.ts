@@ -482,7 +482,7 @@ test('a teammate can choose a shared Codex model from the chat without selecting
   ui.click('#model-picker');
   const option = ui.root.querySelector<HTMLButtonElement>('[data-route-id="astra-team"]')!;
   assert.equal(option.disabled, false);
-  assert.match(option.textContent!, /Abbonamento del team · chat diretta/);
+  assert.match(option.textContent!, /Abbonamento del team/);
   assert.doesNotMatch(option.textContent!, /Connected profile/);
   option.click(); await ui.flush();
   assert.equal(ui.root.querySelector('.model-access-dialog[open]'), null);
@@ -575,7 +575,7 @@ for (const native of [false, true]) test(`Claude personal uses the current chat 
   await ui.app.refresh();
   input.value = 'Mi scrivi un file chiamato test.txt nel progetto?';
   input.dispatchEvent(new ui.dom.window.Event('input'));
-  assert.match(ui.root.querySelector('#composer-status')!.textContent!, /Modifiche con Qwen.*chiederò conferma/u,
+  assert.match(ui.root.querySelector('#composer-status')!.textContent!, /Modifiche con Claude Sonnet.*chiederò conferma/u,
     ui.root.querySelector('#composer-next')!.textContent ?? '');
   const approval = ui.root.querySelector<HTMLSelectElement>('#approval-mode')!;
   approval.value = 'automatic';

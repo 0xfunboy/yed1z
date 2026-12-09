@@ -123,6 +123,7 @@ export class Orchestrator {
         maxParallel?: number;
         parentRunId?: string;
         workspaceIsolation?: Project['workspaceIsolation'];
+        useSelectedWorkspaceModel?: boolean;
         editorScope?: EditorExecutionScope;
         classifierWorkload?: TeamWorkload;
         rewrite?: ConversationRewrite;
@@ -205,43 +206,35 @@ export class Orchestrator {
         const selection = workload && chooseTeamRoute(this.catalog, user, project, models, text, workload, intent.mode === 'mission', resolvedRouting, this.engineReady);
         const chosen = selection ? selection.route : undefined;
         assert(!workload || chosen, 409, 'MODEL_REQUIRED', 'Nessun modello autorizzato è disponibile per questa richiesta. Scegli un modello o collega un account.');
-        let workspaceFallback: ModelRoute | undefined;
-        if (intent.mode === 'mission' && (input.mode === 'auto' || input.mode === undefined) && !chosen && manualRoute) {
-            const account = this.store.require<Account>('account', manualRoute.accountId);
-            const provider = this.store.require<Provider>('provider', manualRoute.providerId);
-            const coordinatorPlans = provider.kind === 'antigravity' && !this.catalog.isolatedConversationRoute(provider, account);
-            if (!coordinatorPlans && this.catalog.accountAccess(account, user).accessPolicy?.permissions.orchestrate === false) {
-                const available = new Set(new RouteRouter(this.catalog).availability(user, {
-                    purpose: 'coder', accessUse: 'orchestration', nativeAllowed: false,
-                    minimumContextTokens: estimateTokens(text) + 1500, minimumQualityTier: resolvedRouting.minimumQualityTier
-                }).filter(report => ['available', 'busy', 'unknown'].includes(report.status)).map(report => report.routeId));
-                const local = models.filter(model => available.has(model.id) && localInferenceSource(this.store.require<Provider>('provider', model.providerId)));
-                workspaceFallback = local.find(model => matchesConfiguredModel(model, this.config.defaultMissionPlanner))
-                    ?? local.find(model => model.id === project.routes.coder)
-                    ?? local.find(model => model.id === project.routes.primary)
-                    ?? local.find(model => matchesConfiguredModel(model, this.config.defaultConversationModel));
-                assert(workspaceFallback, 409, 'WORKSPACE_MODEL', 'Scegli un modello con strumenti per modificare i file del progetto.');
-            }
-        }
-        const route = workspaceFallback || chosen || manualRoute;
+        const route = chosen || manualRoute;
         const routeId = route?.id ?? manualRouteId;
-        let routing = intent.service ? undefined : workspaceFallback
-            ? { ...resolvedRouting, strategy: 'pinned' as const, accountSelection: undefined, intentRouting: false, fallbackRouteIds: [] }
-            : selection
+        let workspaceWriter: RunSpec['workspaceWriter'];
+        if (intent.mode === 'mission' && input.mode !== 'mission' && !chosen && route) {
+            const provider = this.store.require<Provider>('provider', route.providerId);
+            const account = this.store.require<Account>('account', route.accountId);
+            const capabilities = route.effectiveCapabilities ?? route.capabilities;
+            const permitted = this.catalog.accountAccess(account, user).accessPolicy?.permissions.orchestrate === true;
+            if (this.catalog.isolatedConversationRoute(provider, account) ||
+                localInferenceSource(provider) && capabilities.includes('chat') && !capabilities.includes('tools') &&
+                permitted) workspaceWriter = 'text';
+            else if (input.useSelectedWorkspaceModel && capabilities.includes('tools') && permitted) workspaceWriter = 'tools';
+        }
+        let routing = intent.service ? undefined : workspaceWriter
+            ? { ...resolvedRouting, strategy:'pinned' as const, accountSelection:undefined, intentRouting:false, fallbackRouteIds:[] } : selection
             ? { ...resolvedRouting, intentRouting: true, strategy: 'auto' as const, accountSelection: selection.fallbackRouteIds.length ? undefined : 'same-model' as const, fallbackRouteIds: selection.fallbackRouteIds }
             : resolvedRouting;
         let reasoningEffort: string | undefined;
         if (input.reasoningEffort !== undefined) {
             assert(input.routeId, 400, 'REASONING', 'Scegli un modello per impostarne il livello di ragionamento.');
             assert(route, 404, 'NOT_FOUND', 'Modello non disponibile.');
-            const effort = validateReasoningSelection(workspaceFallback ? manualRoute! : route, input.reasoningEffort);
-            if (!intent.service && !workspaceFallback) {
+            const effort = validateReasoningSelection(route, input.reasoningEffort);
+            if (!intent.service) {
                 assert(intent.mode !== 'mission' || this.config.isolatedAntigravityText === true || !this.antigravityRoute(route.id),
                     409, 'REASONING', 'In questa missione prepara il piano il coordinator. Scegli Chat diretta o un modello che prepara il piano.');
                 reasoningEffort = effort;
                 // An explicit effort belongs to the selected concrete model.
                 // Automatic account selection can still choose an authorized account for it.
-                routing = { ...resolvedRouting, fallbackRouteIds: intent.mode === 'chat' ? resolvedRouting?.fallbackRouteIds ?? [] : [] };
+                routing = { ...(routing ?? resolvedRouting), fallbackRouteIds: intent.mode === 'chat' ? resolvedRouting.fallbackRouteIds : [] };
             }
         }
         if (!intent.service) {
@@ -254,15 +247,16 @@ export class Orchestrator {
         }
         if (intent.mode === 'mission') {
             const provider = route && this.store.require<Provider>('provider', route.providerId);
-            if (provider?.claudeSubscription)
+            if (provider?.claudeSubscription && workspaceWriter !== 'text')
                 throw new AppError(409, 'PROVIDER_ACCESS_POLICY', 'Claude Code personale è disponibile per Chat diretta. Per la missione scegli un modello disponibile per la squadra.');
-            if (this.config.includedUsageOnly && provider?.kind === 'codex')
+            if (this.config.includedUsageOnly && provider?.kind === 'codex' && workspaceWriter !== 'text')
                 throw new AppError(409, 'PROVIDER_ACCESS_POLICY', 'Questo profilo Codex è disponibile per Chat diretta. Per eseguire una missione scegli un modello abilitato alla squadra.');
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le missioni eseguono codice del progetto: è richiesto un operatore fidato.');
             assert(project.targetId, 409, 'WORKSPACE', 'Configura il target di esecuzione del progetto.');
             assert(editorRoot || project.verifyRecipeIds.length > 0 || !input.permissions?.deploy && canVerifyWorkspacePaths(text, project, input.workspaceIsolation),
                 409, 'VERIFICATION', 'Configura almeno una ricetta di verifica eseguibile per questo lavoro.');
-            if (this.config.isolatedAntigravityText && this.antigravityRoute(project.routes.reviewer ?? routeId)) {
+            if (this.config.isolatedAntigravityText && this.antigravityRoute(project.routes.reviewer ?? routeId) &&
+                !(workspaceWriter === 'text' && (project.routes.reviewer ?? routeId) === routeId)) {
                 const reviewer = models.find(model => model.id === (project.routes.reviewer ?? routeId));
                 const candidates = !reviewer ? [] : routing?.accountSelection === 'same-model'
                     ? accountsForModel(this.catalog,reviewer,models)
@@ -282,6 +276,9 @@ export class Orchestrator {
         }
         if (input.permissions?.deploy) assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'Il rilascio richiede il ruolo operatore.');
         const team = projectTeamProfile(project);
+        if (workspaceWriter) assert(team.roles.some(role => role.authority === 'write' &&
+            (team.source === 'legacy' || !role.modelRouteIds.length || role.modelRouteIds.includes(routeId))),
+            409, 'TEAM_ROLE', 'Il modello selezionato deve essere autorizzato per un ruolo di scrittura del progetto.');
         const parallel = input.maxParallel ?? Math.min(3, team.limits.maxParallel);
         assert(Number.isSafeInteger(parallel) && parallel >= 1 && parallel <= team.limits.maxParallel, 400, 'TEAM_LIMIT', 'Il parallelismo supera il limite del profilo squadra.');
         assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
@@ -292,7 +289,7 @@ export class Orchestrator {
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project), workspaceIsolation: editorRoot ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
-                ...(editor?.proof ? { editorWorkspace: editor.proof } : {}) },
+                ...(editor?.proof ? { editorWorkspace: editor.proof } : {}), ...(workspaceWriter ? {workspaceWriter} : {}) },
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
@@ -301,7 +298,7 @@ export class Orchestrator {
             webQuery,
             createdAt: now(), updatedAt: now()
         };
-        if (routeId && intent.kind !== 'service' && !workspaceFallback) {
+        if (routeId && intent.kind !== 'service') {
             conversation.routeId = routeId;
             conversation.accountSelection = routing?.strategy === 'pinned' ? 'pinned' : routing?.accountSelection;
             if (intentRouting || input.routeId || input.routing?.intentRouting === false) conversation.intentRouting = intentRouting;
@@ -333,9 +330,7 @@ export class Orchestrator {
         }
         persist();
         this.emit(run, 'request.classified', intent.reason, { mode: run.mode, requestedMode: run.requestedMode, intent: run.intent, sourceMessageId, parentRunId: parentRun?.id });
-        if (workspaceFallback) this.emit(run, 'request.workspace_model', 'Per modificare il workspace, questo turno usa il modello locale configurato.', {
-            requestedRouteId: manualRouteId, chosenRouteId: workspaceFallback.id
-        });
+        if (workspaceWriter) this.emit(run, 'request.workspace_model', 'Il modello selezionato esegue il lavoro nel workspace.', {routeId});
         if (workload && selection) this.emit(run, 'request.model_preselected', 'Modello scelto per il tipo di richiesta.', { workload, routeId, source: input.classifierWorkload ? 'local-classifier' : 'rules', policy: selection.policy });
         this.launch(user, run);
         return structuredClone(run);
@@ -659,6 +654,19 @@ export class Orchestrator {
             const checkpoint: RunCheckpoint = run.checkpoint?.iteration === run.iteration ? run.checkpoint : { iteration: run.iteration };
             run.checkpoint = checkpoint;
             let tasks = checkpoint.taskIds?.map(key => run.tasks.find(t => t.id === key)!);
+            if (!tasks && run.spec?.workspaceWriter) {
+                const role = teamProfile.roles.find(item => item.authority === 'write' &&
+                    (teamProfile.source === 'legacy' || !item.modelRouteIds.length || item.modelRouteIds.includes(run.routeId)));
+                assert(role, 409, 'TEAM_ROLE', 'Il modello selezionato deve essere autorizzato per un ruolo di scrittura del progetto.');
+                const writer = {...this.task(run, role.name, 'coder', [run.goal, feedback].filter(Boolean).join('\n\n'), run.routeId, []),
+                    accountSelection:'pinned' as const, roleId:role.id, roleVersion:teamProfile.version, roleDefinition:{...role, mayDelegate:false}};
+                tasks = [writer];
+                admitTaskCalls(run, tasks, teamProfile.limits.maxTasks);
+                run.planRevision = (run.planRevision ?? 0) + 1;
+                checkpoint.taskIds = [writer.id];
+                run.tasks.push(writer);
+                this.emit(run, 'plan.created', 'Il modello selezionato esegue il lavoro nel workspace.', {planningSource:'coordinator', taskIds:checkpoint.taskIds});
+            }
             if (!tasks) {
                 run.status = 'planning';
                 run.phase = `Piano e assegnazioni · ciclo ${run.iteration + 1}/${run.maxIterations}`;
@@ -1413,6 +1421,8 @@ export class Orchestrator {
         const task = run.tasks.find(task => task.id === key)!;
         const control = this.taskControls.get(key);
         assert((task.status === 'queued' || task.control === 'paused') && (!control || control.initialAdmission), 409, 'STATE', 'Metti in pausa l’agente prima di cambiare modello.');
+        assert(!run.spec?.workspaceWriter || task.routeId !== run.routeId || routeId === run.routeId && !accountSelection,
+            409, 'WORKSPACE_MODEL', 'Il lavoro usa il modello scelto per l’invio. Scegli un altro modello in chat per un nuovo lavoro.');
         validateModelSelection(this.catalog, user, routeId, accountSelection);
         if (task.plannerModel) {
             const wanted = this.catalog.models(user).find(route=>route.id===routeId)!;

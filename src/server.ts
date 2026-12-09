@@ -1072,6 +1072,8 @@ export class Application {
             } : undefined;
             assert(!rewrite || rewrite.expectedHistoryRevision >= 0, 400, 'INVALID', 'Revisione della conversazione richiesta.');
             assert(b.mode === undefined || b.mode === 'auto' || b.mode === 'chat' || b.mode === 'mission', 400, 'MODE', 'Modalità non valida.');
+            assert(b.useSelectedWorkspaceModel === undefined || typeof b.useSelectedWorkspaceModel === 'boolean' &&
+                (!b.useSelectedWorkspaceModel || b.routeId), 400, 'MODEL_REQUIRED', 'Scegli un modello per lavorare nel workspace.');
             assert(b.webSearch === undefined || typeof b.webSearch === 'boolean', 400, 'INVALID', 'Scelta di ricerca web non valida.');
             assert(b.reasoningEffort === undefined || typeof b.reasoningEffort === 'string' && b.routeId,
                 400, 'REASONING', 'Scegli un modello per impostarne il livello di ragionamento.');
@@ -1136,6 +1138,7 @@ export class Application {
                 editorScope,
                 webSearch: b.webSearch,
                 reasoningEffort: b.reasoningEffort,
+                useSelectedWorkspaceModel: b.useSelectedWorkspaceModel === true,
                 rewrite
             });
             json(res, 202, run);
