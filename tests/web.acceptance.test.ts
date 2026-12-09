@@ -604,7 +604,7 @@ test('Auto risponde ai saluti senza modello e senza sospendere la missione apert
   assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'auto');
   const input = root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Come stai?'; input.dispatchEvent(new dom.window.Event('input'));
   assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled, false);
-  assert.match(root.querySelector('#composer-status')!.textContent!, /nessuna inferenza/i);
+  assert.equal(root.querySelector('#composer')?.nextElementSibling, null);
   root.querySelector('form#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   const request = api.calls.find(call => call.path.endsWith('/messages'))!; assert.ok(request); assert.equal(request.body.mode, 'auto');
   assert.equal(api.calls.some(call => call.path.endsWith('/steer')), false); assert.equal(api.calls.some(call => call.path.endsWith('/pause')), false);
@@ -896,6 +896,33 @@ test('la Home lascia il progetto da scegliere e il catalogo apre la chat del pro
   assert.equal(fresh.buttonText('Impostazioni del progetto', fresh.root.querySelector('#settings-project')!).disabled, true);
 });
 
+test('la freccia accanto a Home risale da impostazioni e chat alle conversazioni e ai progetti', async t => {
+  const { root, click, buttonText, dom, flush } = await setup(t, new FixtureApi(), undefined, '');
+  const back = root.querySelector<HTMLButtonElement>('#view-back')!;
+  assert.equal(back.nextElementSibling?.id, 'open-home');
+  assert.equal(back.disabled, true);
+  click('[data-start-project="p1"]');
+  assert.equal(back.disabled, false);
+  assert.equal(dom.window.location.hash, '#view=home&project=p1');
+  click('#home-settings');
+  buttonText('Catalogo modelli', root.querySelector('#settings-models')!).click();
+  back.click();
+  assert.equal(root.querySelector('#page-title')?.textContent, 'Impostazioni');
+  back.click();
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
+  assert.equal(root.querySelector('.control-home-back'), null);
+  click('#home-history [data-conversation-id="c1"]');
+  assert.equal(root.querySelector<HTMLElement>('#control-view')!.hidden, false);
+  back.click();
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
+  assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, 'p1');
+  back.click();
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli un progetto');
+  assert.equal(back.disabled, true);
+  dom.window.location.hash = '#view=home&project=p1'; await flush();
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
+});
+
 test('un collegamento aperto dalla Home recupera la conversazione autorizzata fuori finestra', async t => {
   class ArchiveApi extends FixtureApi {
     override async request<T>(method: string, path: string, body?: any): Promise<T> {
@@ -1036,7 +1063,7 @@ test('chat esplicita e istruzioni alla squadra restano distinte durante una miss
   mode.value = 'chat';
   const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
   input.value = 'Come funziona questa verifica?'; input.dispatchEvent(new dom.window.Event('input'));
-  assert.match(root.querySelector('#composer-status')!.textContent!, /missione continua/);
+  assert.equal(root.querySelector('#composer')?.nextElementSibling, null);
   root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   assert.equal(api.calls.find(call => call.path.endsWith('/messages'))?.body.mode, 'chat');
   assert.equal(api.calls.some(call => call.path.endsWith('/steer')), false);
@@ -1689,7 +1716,7 @@ test('journey mostra il progetto, il dossier del collega e la continuazione pers
   assert.ok(root.querySelector('.branch-origin'));assert.ok(!api.calls.some(c=>c.path.endsWith('/messages')));
   click('#open-journey');await flush();click('[data-project-thread="c1"]');await flush();click('[data-project-run="r1"]');await flush();
   assert.ok(api.calls.some(c=>c.path==='/api/runs/r1/events?after=0'));
-  buttonText('Torna al percorso del progetto').click();await flush();assert.ok(root.querySelector('[data-project-thread=c1][aria-current]'));
+  click('#view-back');await flush();assert.ok(root.querySelector('[data-project-thread=c1][aria-current]'));
   click('[data-project-run="r1"]');await flush();
   api.state.runs = [];
   api.fault = (_method, path) => path === '/api/runs/r1' ? new ApiError('Run non disponibile', 404) : undefined;

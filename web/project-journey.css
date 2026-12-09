@@ -15,9 +15,7 @@
   min-width: 0;
 }
 
-.journey-run-page .journey-back { justify-self: start; text-align: start; }
-.journey-run-page .journey-back .icon { transform: rotate(180deg); }
-.journey-back, .journey-more > summary, .project-journey button { min-height: var(--room-control, 34px); }
+.journey-more > summary, .project-journey button { min-height: var(--room-control, 34px); }
 
 .journey-summary, .journey-map, .journey-log, .journey-results {
   display: grid;

@@ -30,6 +30,7 @@ export interface Workbench {
   bindEditor(): Promise<void>;
   openEditorFolderPicker(options?: FolderPickerOptions): Promise<void>;
   openRepositories(): void;
+  closeFilePreview(): boolean;
 }
 type Activity = 'explorer' | 'git' | 'remote' | 'settings' | 'conversations';
 type Layout = { sidebar: number; inspector: number; activity: Activity };
@@ -943,5 +944,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     dispose() { this.clear(); disposed = true; for (const cleanup of cleanups) cleanup(); sidebarObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
     openFolderPicker, openEditorFolderPicker, bindEditor,
     openRepositories: () => activate('git'),
+    closeFilePreview() {
+      if (!currentFile) return false;
+      showFile(undefined);
+      q('#wb-document-tabs [aria-selected="true"]')?.focus({preventScroll:true});
+      return true;
+    },
   };
 }

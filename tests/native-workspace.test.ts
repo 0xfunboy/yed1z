@@ -106,7 +106,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   f.buttonText('Conferma associazione',dialog).click(); await f.flush();
   assert.deepEqual(requests.find(call => call.path === base+'/bind')?.body,{previewId:'preview-1'});
   assert.equal(f.root.querySelector(selector)?.textContent,'Cambia cartella del progetto');
-  f.click('.control-home-back');
+  f.click('#view-back');
   assert.match(f.root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent ?? '', /\/workspaces\/project/);
   assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);
 });
@@ -175,11 +175,11 @@ test('native harness can send a mission from the open root without reopening the
   assert.equal(picker.value,'p1');
   assert.match(f.root.querySelector('#native-start-title')!.textContent!, /Scegli una conversazione/);
   assert.equal(f.root.querySelector('#native-start [data-conversation-id="editor-thread"]'),null);
-  f.click('.control-home-back');
+  f.click('#view-back');
   f.click('[data-start-project="editor-project"]');
   assert.ok(f.root.querySelector('#native-start [data-conversation-id="editor-thread"]'));
   assert.equal(f.root.querySelector('#native-start [data-conversation-id="c1"]'),null);
-  f.click('.control-home-back');
+  f.click('#view-back');
   f.click('[data-start-project="p1"]');
   f.click('#native-start [data-conversation-id="c1"]');
   const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;

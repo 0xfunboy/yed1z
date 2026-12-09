@@ -13,7 +13,7 @@
   "Modello automatico": "Automatic model",
   "Sceglie un modello autorizzato in base alla richiesta.": "Choose an authorized model for this request.",
   "Conversazioni · base {0}": "Conversations · default {0}",
-  "Modello di base · {0}": "Default model · {0}",
+  "Missione in background · {0} min": "Background mission · {0} min",
   "Pianificazione missioni · preferito {0}": "Preferred mission planner · {0}",
   "Annulla attesa e scegli modello": "Leave queue and choose model",
   "Scegli dove eseguire la missione e quali verifiche eseguire.": "Choose where the mission runs and which checks it runs.",

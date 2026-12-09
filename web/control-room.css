@@ -339,11 +339,7 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .composer-choice:has(#approval-mode option[value="automatic"]:checked) select {
   border-color: var(--accent); background: var(--room-selection);
 }
-:root[data-theme] .control-room-shell .composer-caption { margin-block-start: 5px; gap: 6px; font-size: 10px; }
-:root[data-theme] .control-room-shell .composer-caption:has([data-web-search-active]) { display: block; }
-:root[data-theme] .control-room-shell .composer-caption:not(:has(#composer-status:not(:empty), #draft-conflict:not([hidden]))) {
-  block-size: 0; margin: 0; padding: 0;
-}
+:root[data-theme] .control-room-shell #draft-conflict { margin-block: 0 6px; }
 :root[data-theme] .control-room-shell .composer-next { margin-block-end: 6px; padding: 5px 8px; }
 
 @container room-composer (max-width: 620px) {

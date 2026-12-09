@@ -575,12 +575,12 @@ for (const native of [false, true]) test(`Claude personal uses the current chat 
   await ui.app.refresh();
   input.value = 'Mi scrivi un file chiamato test.txt nel progetto?';
   input.dispatchEvent(new ui.dom.window.Event('input'));
-  assert.match(ui.root.querySelector('#composer-status')!.textContent!, /Modifiche con Claude Sonnet.*chiederò conferma/u,
-    ui.root.querySelector('#composer-next')!.textContent ?? '');
   const approval = ui.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  assert.equal(approval.value, 'manual');
+  assert.match(ui.root.querySelector('#model-label')!.textContent!, /Claude Sonnet/);
   approval.value = 'automatic';
   approval.dispatchEvent(new ui.dom.window.Event('change'));
-  assert.match(ui.root.querySelector('#composer-status')!.textContent!, /Scrittura approvata in automatico/u);
+  assert.equal(approval.value, 'automatic');
   ui.click('#send'); await ui.flush();
   const workspaceRequest = api.calls.filter(entry => entry.method === 'POST' && entry.path.endsWith('/messages')).at(-1);
   assert.equal(workspaceRequest?.body.mode, 'auto');

@@ -60,6 +60,7 @@ import { activeRunStatuses, closedRunStatuses, statusTone, taskPaused } from './
 import type { ViewControls } from './ui/controls.ts';
 
 type View = WorkspacePosition['view'];
+type HomePhase = 'project' | 'conversation' | 'done';
 const projectViews = new Set<View>(['control','agents','journey','knowledge','releases','workspace']);
 const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'infrastructure', 'servers', 'manual', 'settings'];
 type TeamRole = 'primary' | 'researcher' | 'coder' | 'reviewer';
@@ -94,7 +95,7 @@ export class ControlRoom {
   private runId = '';
   private taskId = '';
   private view: View = 'control';
-  private viewTrail: Array<{view: View; projectId: string}> = [];
+  private viewTrail: Array<{view: View; projectId: string; homePhase: HomePhase}> = [];
   private knowledgeTab: 'memories' | 'files' | 'search' = 'memories';
   private taskTab: TaskDetailTab = 'output';
   private selectedAttachments: Artifact[] = [];
@@ -180,7 +181,7 @@ export class ControlRoom {
   private journalLoading = new Set<string>();
   private journalErrors = new Map<string, string>();
   private host?: HostContext;
-  private homePhase: 'project' | 'conversation' | 'done' = 'project';
+  private homePhase: HomePhase = 'project';
   private homeKey = '';
   private homeHistory?: ConversationHistory;
   private editorLookup?: { key: string; projectId?: string; pending: boolean };
@@ -412,16 +413,7 @@ export class ControlRoom {
   }
 
   private bind(): void {
-    this.q('#view-back').addEventListener('click', () => {
-      const previous = this.viewTrail.pop();
-      if (!previous || previous.projectId !== this.projectId) return;
-      this.setView(previous.view, true, false);
-      const hash = new URLSearchParams({ view: this.choosingHome && previous.view === 'control' ? 'home' : previous.view });
-      if (this.projectId) hash.set('project', this.projectId);
-      if (previous.view === 'control' && this.conversationId && !this.choosingHome) hash.set('conversation', this.conversationId);
-      this.win.history.replaceState(this.win.history.state, '', '#' + hash);
-      this.q(this.choosingHome && previous.view === 'control' ? '#native-start-title' : '#page-title').focus();
-    });
+    this.q('#view-back').addEventListener('click', () => this.navigateBack());
     this.q('#chat-options').addEventListener('click', () => {
       if (this.conversation) this.conversationOptions(this.conversation, true);
     });
@@ -1205,7 +1197,14 @@ export class ControlRoom {
   private applyShortcut(): void {
     const hash = new URLSearchParams(this.win.location.hash.slice(1));
     const view = hash.get('view'), provider = hash.get('provider') ?? '';
-    if (view === 'home' || this.win.location.hash === '#home') { this.openHome(false); return; }
+    if (view === 'home' || this.win.location.hash === '#home') {
+      const projectId = hash.get('project');
+      if (projectId && this.data?.projects.some(project => project.id === projectId)) {
+        this.viewTrail = [];
+        this.selectProject(projectId, true);
+      } else this.openHome(false);
+      return;
+    }
     if (!provider && view === 'control' && this.data?.user.id === 'guest') return;
     if (this.choosingHome && provider && !this.enterChatFromHome()) return;
     if(!provider && view==='journey' && !hash.has('project') && this.data?.workbenchFeatures?.projectJourney){
@@ -1613,7 +1612,10 @@ export class ControlRoom {
     for (const search of this.root.querySelectorAll<HTMLInputElement>('#history-search, #home-history-search')) search.value = '';
     if (chooseConversation) this.homePhase = 'conversation';
     this.chooseConversation();
-    if (chooseConversation) { this.restoreDraft(false); this.setView('control', false); }
+    if (chooseConversation) {
+      this.restoreDraft(false); this.setView('control', false, false);
+      this.win.history.replaceState(this.win.history.state, '', '#' + new URLSearchParams({view:'home',project:projectId}));
+    }
     else {
       this.restoreDraft();
       if (this.view === 'journey' && this.data.workbenchFeatures?.projectJourney) this.openProjectJourney();
@@ -2562,14 +2564,19 @@ export class ControlRoom {
     const active = this.activeChat ?? this.activeMission;
     const guide = mode.value === 'steer' && !service;
     this.updateReasoningSelect(route, guide);
-    const availability = this.availability(this.routeId, intent.mode === 'chat' && this.routing.strategy === 'pinned');
     input.maxLength = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
     const blocker = this.composerBlocker(intent, guide);
     const approvalMode = this.q<HTMLSelectElement>('#approval-mode'), permissions = this.approvalPermissions;
     const approveManually = !permissions.write && !permissions.commands && !permissions.deploy;
     const approveAutomatically = permissions.write && permissions.commands && !permissions.deploy;
     this.q('#approval-control').hidden = !this.operator || !this.project || this.readingSharedChat || guide;
-    this.q<HTMLButtonElement>('#mission-settings').disabled = !this.operator || !this.project || this.sending;
+    const missionSettings = this.q<HTMLButtonElement>('#mission-settings');
+    missionSettings.disabled = !this.operator || !this.project || this.sending;
+    const background = this.nextBackground?.key === this.routingKey ? this.nextBackground : undefined;
+    missionSettings.title = background
+      ? this.t`Missione in background · ${background.durationMinutes} min`
+      : this.t('Autonomia e limiti');
+    missionSettings.setAttribute('aria-label', missionSettings.title);
     approvalMode.disabled = this.sending;
     approvalMode.options[0]!.textContent = this.t('Manuale');
     approvalMode.options[1]!.textContent = this.t('Automatica');
@@ -2613,28 +2620,6 @@ export class ControlRoom {
     const searchProvider = this.data?.webSearchProvider;
     web.setAttribute('aria-label', this.t('Cerca sul web con YED1Z'));
     web.title = searchProvider ? this.t`YED1Z cerca con ${searchProvider} o nella documentazione ufficiale` : this.t('Cerca sul web con YED1Z');
-    this.q('#composer-status').textContent = this.sending ? this.t('Richiesta ricevuta, avvio…') : blocker ? '' : service ? this.t('Risposta immediata del servizio · nessuna inferenza.') : guide ? this.t('Questa istruzione mette in pausa la missione per ripianificare.') : availability?.status === 'busy' ? `${availability.reason}${this.routing.strategy === 'auto' && this.routing.fallbackRouteIds.length ? this.t(' · alternative autorizzate attive') : this.t(' · attesa limitata, annullabile')}` : this.routing.strategy === 'pinned' && this.account(route?.accountId)?.status === 'cooldown' ? this.t('Quota in attesa') : intent.mode === 'mission' ? this.editorWorkspaceEnabled ? (this.english ? 'Team · VS Code workspace' : 'Squadra · Workspace VS Code') : this.t`Squadra · Esecuzione su ${this.data?.targets.find(target => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t('Chat diretta · la missione continua in parallelo.') : '';
-    if (!this.sending && !blocker && !guide && !service && intent.mode === 'chat' && route && this.quotaLimitedChat(route))
-      this.q('#composer-status').textContent = this.quotaFallbackLabel(this.routing.fallbackRouteIds);
-    if (!this.sending && !blocker && !guide && intent.mode === 'mission') {
-      const approval = permissions.write ? this.t('Scrittura approvata in automatico.') : this.t('Ti chiederò conferma prima di scrivere.');
-      this.q('#composer-status').textContent = route && !automatic && mode.value !== 'mission'
-        ? `${this.t`Modifiche con ${route.label}`} · ${approval}` : approval;
-      const background=this.nextBackground?.key===this.routingKey ? this.nextBackground : undefined;
-      if (background) this.q('#composer-status').textContent = this.english
-        ? `Background mission · ${background.durationMinutes} min · ${approval}`
-        : `Missione in background · ${background.durationMinutes} min · ${approval}`;
-    }
-    if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === 'chat' && !this.activeMission) {
-      const base = this.route(this.data?.conversationDefaults?.preferredRouteId);
-      if (base) this.q('#composer-status').textContent = this.t`Modello di base · ${base.label}`;
-    }
-    const webSearchActive = !this.sending && !blocker && searching;
-    const composerStatus = this.q('#composer-status');
-    composerStatus.toggleAttribute('data-web-search-active', webSearchActive);
-    if (webSearchActive) composerStatus.textContent = searchProvider
-      ? this.t`Ricerca web YED1Z · ${searchProvider} o documentazione ufficiale. Il gateway usa la query di questo turno.`
-      : this.t('Ricerca web YED1Z · il gateway usa la query di questo turno.');
     const next = this.q('#composer-next');
     next.hidden = !blocker || this.data?.user.id === 'guest';
     if (blocker && next.dataset.blocker !== blocker.text) {
@@ -2857,10 +2842,35 @@ export class ControlRoom {
     this.q('#page-title').focus({ preventScroll: true });
   }
 
+  private navigateBack(): void {
+    if (this.view === 'control' && !this.choosingHome && this.workbench.closeFilePreview()) return;
+    if (this.view === 'journey' && (this.teamRun || this.teamThread)) {
+      this.openProjectJourney(this.teamRun ? this.teamThread : '');
+      const page = this.q('#page-view');
+      page.scrollTop = 0;
+      (page.querySelector<HTMLElement>('[data-project-thread][aria-current=true]') ?? this.q('#page-title')).focus({preventScroll:true});
+      return;
+    }
+    const previous = this.viewTrail.pop();
+    if (previous && previous.projectId === this.projectId) {
+      this.homePhase = previous.homePhase;
+      this.setView(previous.view, true, false);
+      const home = this.choosingHome && previous.view === 'control';
+      const hash = new URLSearchParams({view: home ? 'home' : previous.view});
+      if (this.projectId) hash.set('project', this.projectId);
+      if (previous.view === 'control' && this.conversationId && !home) hash.set('conversation', this.conversationId);
+      this.win.history.replaceState(this.win.history.state, '', '#' + hash);
+      this.q(home ? '#native-start-title' : '#page-title').focus({preventScroll:true});
+      return;
+    }
+    if (this.project && !(this.view === 'control' && this.choosingHome)) this.selectProject(this.projectId, true);
+    else this.openHome();
+  }
+
   private setView(view: View, savePosition = true, remember = true): void {
     if (view !== 'control' && projectViews.has(view) && !this.project) return;
     if (view !== this.view && remember && this.data) {
-      this.viewTrail.push({ view: this.view, projectId: this.projectId });
+      this.viewTrail.push({ view: this.view, projectId: this.projectId, homePhase: this.homePhase });
       if (this.viewTrail.length > 30) this.viewTrail.shift();
     }
     if (view !== this.view) { this.q('#page-view').scrollTop = 0; this.manualKey = ''; }
@@ -2902,8 +2912,8 @@ export class ControlRoom {
       if (home) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');
     }
     this.viewTrail = this.viewTrail.filter(entry => entry.projectId === this.projectId);
-    const back = this.q('#view-back');
-    back.hidden = !this.viewTrail.length || home;
+    const back = this.q<HTMLButtonElement>('#view-back');
+    back.disabled = !this.data || this.data.user.id === 'guest' || (home && !this.project);
     back.title = this.english ? 'Back' : 'Indietro'; back.setAttribute('aria-label', back.title);
     for (const item of this.root.querySelectorAll<HTMLButtonElement>('[data-view]')) {
       item.disabled = projectViews.has(item.dataset.view as View) && !this.project;
@@ -2928,7 +2938,7 @@ export class ControlRoom {
     this.clearTeamJourney(); this.leaveModelShortcut(); this.chooseConversation();
     this.q<HTMLInputElement>('#history-search').value = '';
     this.restoreDraft(false);
-    this.setView('control', false);
+    this.setView('control', false, false);
     this.render();
     if (updateUrl) this.win.history.replaceState(this.win.history.state, '', '#view=home');
     this.q('#native-start-title').focus({ preventScroll: true });
@@ -2978,7 +2988,6 @@ export class ControlRoom {
     const title = this.el('h2', '', this.t(project ? 'Scegli una conversazione' : 'Scegli un progetto'));
     title.id = 'native-start-title'; title.tabIndex = -1;
     const inner = this.el('div', 'control-home-inner');
-    if (project) inner.append(this.button(this.t('Progetti'), () => this.openHome(), { className: 'button subtle control-home-back', icon: 'back' }));
     const identity = this.el('div', 'control-home-identity');
     const name = this.el('p', 'control-home-user');
     name.append(this.icon('person'), this.el('span', '', this.t('Connesso come')), this.el('strong', '', user.name));
@@ -3568,19 +3577,13 @@ export class ControlRoom {
     if(this.data?.workbenchFeatures?.projectJourney && project && this.teamRun){
       const run=this.data.runs.find(r=>r.id===this.teamRun && r.projectId===project.id);
       const content = this.el('div', 'journey-run-page');
-      content.append(this.button(this.english ? 'Back to project journey' : 'Torna al percorso del progetto', () => {
-        this.openProjectJourney(this.teamThread);
-        const view = this.q('#page-view'); view.scrollTop = 0;
-        const selected = view.querySelector<HTMLElement>('[data-project-thread][aria-current=true]');
-        (selected ?? this.q('#page-title')).focus({ preventScroll: true });
-      }, { icon: 'arrow', className: 'text-button journey-back' }));
       if (run) {
         const inspect = this.el('section', 'journey-inspector');
         content.append(inspect); this.renderJourneyRun(inspect, run, expandedActions === run.id);
       }
       page.append(content); return;
     }
-    page.append(this.pageIntro(project?.name ?? this.t('Percorso del progetto'), this.t('Missioni, rami e risultati dello stesso progetto.'), this.t('PERCORSO'), this.button(this.t('Torna alla chat'), () => { this.navigateToChat(); }, { icon: 'arrow' })));
+    page.append(this.pageIntro(project?.name ?? this.t('Percorso del progetto'), this.t('Missioni, rami e risultati dello stesso progetto.'), this.t('PERCORSO')));
     if (!project || !this.data) return;
     const columns = this.el('div', 'journey-layout');
     const index = this.el('aside', 'journey-index'); index.setAttribute('aria-label', this.t('Cronologia del progetto'));
@@ -5232,6 +5235,7 @@ export class ControlRoom {
   }
 
   private clearPrivateView(): void {
+    if (this.choosingHome && this.projectId) this.win.history.replaceState(this.win.history.state, '', '#view=home');
     this.workbench.clear();
     this.q('#shell').classList.remove('sidebar-open', 'team-open');
     this.panelTriggers = {};
@@ -6381,8 +6385,8 @@ export class ControlRoom {
       this.draftConflicts.set(key, remote); this.renderDraftConflict();
     }, this.data?.workbenchFeatures?.personalPicker === true);
     if (!this.root.querySelector('#draft-conflict')) {
-      const button = this.button(this.t('Confronta bozze'), () => this.draftConflictDialog(), { className: 'text-button' });
-      button.id = 'draft-conflict'; button.hidden = true; this.q('.composer-caption').append(button);
+      const button = this.button(this.t('Confronta bozze'), () => this.draftConflictDialog(), { className: 'button small subtle' });
+      button.id = 'draft-conflict'; button.hidden = true; this.q('#composer').before(button);
     }
   }
   private renderDraftConflict(): void {

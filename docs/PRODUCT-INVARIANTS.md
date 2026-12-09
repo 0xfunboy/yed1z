@@ -102,6 +102,8 @@ Su `/control`, senza una sessione, è visibile soltanto il dialogo di accesso co
 
 Dopo la scelta del progetto si può creare o riprendere una conversazione. La chat ripresa apre sull’ultimo scambio e conserva la posizione quando si leggono messaggi precedenti durante lo streaming. L’anteprima si legge nell’elenco e il titolo completo è disponibile dalle azioni della conversazione. Il primo messaggio si legge direttamente nella trascrizione. In VS Code viene suggerito il progetto associato alla cartella aperta quando il coordinator può verificarlo. I collegamenti diretti aprono la schermata richiesta. Sidebar, squadra, menu e sezioni richiudibili partono chiusi e si aprono con un’azione dell’utente.
 
+**Indietro** è nella testata, accanto a **Home**. Chiude l’anteprima di un file, risale dal dettaglio di una missione al percorso del progetto e permette di tornare dalla chat alle conversazioni e ai progetti. La scrittura in chat usa i controlli del composer e gli avvisi che richiedono un’azione compaiono sopra il campo.
+
 La sezione Missioni recenti elenca direttamente i lavori ordinari. Una versione candidata al rilascio è facoltativa. Il gruppo di una missione deriva dalla versione registrata al suo avvio, anche se il profilo del progetto cambia in seguito.
 
 Chat e lavoro del progetto hanno una voce distinta dalle impostazioni in entrambi i client. L’esplorazione delle cartelle autorizzate dal coordinator include albero e ricerca per nome. Git parte dai checkout rilevati e mostra il loro stato prima di chiedere credenziali per sincronizzare. Gli agenti eseguono e verificano dalla chat. L’associazione della cartella mostra server, percorso e un solo pulsante primario di conferma.

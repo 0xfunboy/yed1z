@@ -549,6 +549,7 @@ try {
     await check('deterministic-greeting-zero-model-calls', async () => {
         await page.locator('#mode-select').waitFor({state:'hidden'});
         await page.locator('#message-input').fill('come stai?');
+        assert.ok(await page.locator('#composer').evaluate((form:HTMLElement)=>!form.nextElementSibling));
         const responsePromise = page.waitForResponse((response: any) => response.url().endsWith(`/api/conversations/${conversation.id}/messages`) && response.request().method() === 'POST');
         await page.locator('#send').click();
         const response = await responsePromise, run = await response.json();
@@ -558,7 +559,8 @@ try {
         await page.locator('#activity-strip').waitFor({state:'hidden'});
         assert.equal(await page.locator('#activity-strip > *').count(),0);
         assert.equal(modelCalls, 0);
-        return { intent: run.intent, status: run.status, modelCalls, completionInTranscript:true, historicalBanner:false };
+        assert.ok(await page.locator('#composer').evaluate((form:HTMLElement)=>!form.nextElementSibling));
+        return { intent: run.intent, status: run.status, modelCalls, completionInTranscript:true, historicalBanner:false, composerCaptionRemoved:true };
     });
     await check('long-chat-opens-on-the-latest-reply', async () => {
         const chat = application!.store.put<Conversation>('conversation', {
@@ -1178,6 +1180,16 @@ try {
                     for (const selector of ['#shell', '#native-start', '#message-input']) assert.equal(await surface.locator(selector).isVisible(), false, `${label} ${selector}`);
                 } finally { release(); await surface.unrouteAll({ behavior: 'wait' }); }
                 await surface.locator('#home-settings').waitFor({ state: 'visible' });
+                const back = surface.locator('.topbar-context #view-back');
+                assert.ok(await back.isDisabled());
+                assert.ok(await back.evaluate((button:HTMLElement)=>button.nextElementSibling?.id === 'open-home'));
+                await surface.locator(`[data-start-project="${project.id}"]`).click();
+                await surface.locator('#home-settings').click();
+                await back.press('Enter');
+                assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli una conversazione');
+                await back.press('Enter');
+                assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli un progetto');
+                assert.ok(await back.isDisabled());
                 assert.equal(await surface.locator('[data-boot]').isVisible(), false);
                 assert.equal(await surface.title(), 'YED1Z · Control Room');
                 assert.equal(await surface.locator('.wb-product-name').textContent(), 'YED1Z');
