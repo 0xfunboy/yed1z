@@ -33,6 +33,7 @@ export function deleteProject(store: Store, userId: string, projectId: string, e
         store.db.prepare(`DELETE FROM chunks WHERE document IN (${documents})`).run(projectId);
         store.db.prepare(`DELETE FROM memory_versions WHERE id IN (${documents})`).run(projectId);
         store.db.prepare('DELETE FROM events WHERE project=?').run(projectId);
+        store.db.prepare("DELETE FROM secrets WHERE id IN (SELECT 'parked-tool:'||id FROM entities WHERE project=? AND kind='approval')").run(projectId);
         store.db.prepare('DELETE FROM entities WHERE project=?').run(projectId);
         store.remove('project', projectId);
         for (const source of sources) store.invalidateSourceCheckpoints(String(source.id));

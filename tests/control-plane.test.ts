@@ -352,7 +352,9 @@ test('restart marks work interrupted, expires approvals and never replays a side
   }
 });
 test('a background approval persists across restart and applies the exact requested write once', async t => {
+  let dispatches=0;
   const complete: Completion = async request => {
+    dispatches++;
     assert.ok(request.messages.some(m => m.content.includes('Verifica che la cartella esista.')));
     return {...result(''), toolCalls:[{id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:'durable'})}]};
   };
@@ -382,7 +384,9 @@ test('a background approval persists across restart and applies the exact reques
     const finished=restarted.store.require<Run>('run',id);
     assert.equal(finished.status,'succeeded',finished.error);
     assert.equal(finished.operations?.filter(op=>op.kind==='write' && op.state==='succeeded').length,1);
+    assert.equal(dispatches,1);
     assert.ok(restarted.store.require<Approval>('approval',approval.id).consumedByOperationId);
+    assert.equal(restarted.store.secret('parked-tool:'+approval.id),undefined);
     assert.ok((await stat(path.join(f.workspace,'durable'))).isDirectory());
   } finally { await restarted.close(); }
 });

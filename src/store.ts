@@ -145,6 +145,9 @@ export class Store {
             const conversation = this.own<Conversation>(user, 'conversation', conversationId);
             const scope = [user.id, conversation.projectId, conversationId] as const;
             assert(!this.conversationHasOpenRuns(conversation), 409, 'ACTIVE_RUN', 'Concludi le missioni aperte e riconcilia gli effetti incerti prima di eliminare la conversazione.');
+            this.db.prepare(`DELETE FROM secrets WHERE id IN (SELECT 'parked-tool:'||a.id FROM entities a
+                JOIN entities r ON r.id=json_extract(a.data,'$.runId') AND r.kind='run'
+                WHERE a.kind='approval' AND r.owner=? AND r.project=? AND json_extract(r.data,'$.conversationId')=?)`).run(...scope);
             // The dossier retains its original digest, provenance, test results and delivered artifacts.
             this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
                 WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`)
@@ -530,6 +533,7 @@ export class Store {
                     a.status = 'expired';
                     a.decidedAt = now();
                     this.put('approval', a);
+                    if(a.parkedOperationDigest) this.removeSecret('parked-tool:'+a.id);
                 }
         });
         for (const run of recovered) this.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, type: 'run.recovered', text: run.phase, data: { status: run.status, uncertainOperationIds: run.operations?.filter(operation => operation.state === 'uncertain').map(operation => operation.id) ?? [] } });

@@ -34,7 +34,7 @@ import { chooseTeamRoute } from './team-routing.ts';
 import { routingPreferences } from './request-policy.ts';
 import { complete } from './adapters/index.ts';
 import { serialDeliveryPlan } from './adapters/planner-policy.ts';
-import type { InferenceRequest, InferenceResult } from './adapters/types.ts';
+import type { InferenceRequest, InferenceResult, ToolCall } from './adapters/types.ts';
 import { acquireWorkspace, execute, recipeDigest } from './execution/index.ts';
 import type { ExecutionApproval, ExecutionResult, ExecutionTarget, WorkspaceRevision } from './execution/types.ts';
 import { candidateBill, reviewEvidence } from './release-candidates.ts';
@@ -128,8 +128,7 @@ export class Orchestrator {
                 if (error instanceof AppError && error.code==='MISSION_DEADLINE') {
                     run.errorCode=error.code;
                     if (!run.operations?.some(operation=>operation.state==='uncertain')) run.status='failed';
-                    for (const a of this.store.all<Approval>('approval')) if (a.runId===run.id && a.status==='pending' && a.parkedOperationDigest)
-                        this.store.put('approval',{...a,status:'expired',decidedAt:now()});
+                    for (const a of this.store.all<Approval>('approval')) if (a.runId===run.id && a.parkedOperationDigest && !a.consumedByOperationId) this.expireParkedApproval(a);
                 }
                 run.phase = safeError(error);
                 this.save(run);
@@ -1304,16 +1303,29 @@ export class Orchestrator {
         try { const artifact=this.knowledge.addArtifact(user,project.id,`${stage}-${run.id}.md`,text.slice(0,250000),'deliverable',run.id);this.emit(run,'artifact.created',artifact.name,{artifactId:artifact.id, verificationDigest: run.verification?.digest}); return artifact.id; }
         catch(error){this.emit(run,'artifact.warning','Report non salvato; evidenze conservate nel registro.',{error:safeError(error)});}
     }
-    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation): Promise<boolean> { if (a.kind === 'deployment')
+    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall): Promise<boolean> { if (a.kind === 'deployment')
         return false; const granted = a.kind === 'write' ? run.permissions.write : run.permissions.commands; if (granted) {
         this.emit(run, 'approval.granted', a.title, { kind: a.kind, digest: a.digest, source: 'run-grant' }, task.id);
         if (operation) this.updateOperation(run, operation, 'running');
         return true;
     }
-        if (run.background && operation) return this.parkedApproval(run, task, a, signal, operation);
+        if (run.background && operation && call) return this.parkedApproval(run, task, a, signal, operation, call);
         return this.approval(run, task, a.kind, a.title, a.detail, signal, operation, a.digest);
     }
-    private parkedApproval(run: Run, task: AgentTask, request: ExecutionApproval, signal: AbortSignal, operation: RunOperation): boolean {
+    approvedToolCall(run:Run,task:AgentTask): {approval:Approval;call:ToolCall}|undefined {
+        if (!run.background) return;
+        const approval=this.store.all<Approval>('approval').find(a=>a.runId===run.id && a.taskId===task.id && a.parkedOperationDigest && !a.consumedByOperationId &&
+            ['approved','denied'].includes(a.status) && Date.parse(a.expiresAt)>Date.now());
+        const value=approval && this.store.secret('parked-tool:'+approval.id);
+        if (approval && value) return {approval,call:JSON.parse(value) as ToolCall};
+    }
+    expireParkedApproval(approval:Approval):void {
+        this.store.transaction(()=>{
+            this.store.put('approval',{...approval,status:'expired',decidedAt:now()});
+            this.store.removeSecret('parked-tool:'+approval.id);
+        });
+    }
+    private parkedApproval(run: Run, task: AgentTask, request: ExecutionApproval, signal: AbortSignal, operation: RunOperation, call:ToolCall): boolean {
         signal.throwIfAborted();
         const time = Date.now();
         const previous = this.store.all<Approval>('approval').find(a => a.runId === run.id && a.taskId === task.id && a.kind === request.kind &&
@@ -1327,6 +1339,7 @@ export class Orchestrator {
             previous.consumedByOperationId = operation.id;
             this.store.transaction(() => {
                 this.store.put('approval',previous);
+                this.store.removeSecret('parked-tool:'+previous.id);
                 (operation.approvalIds ??= []).push(previous.id);
                 if (previous.status === 'approved') this.updateOperation(run, operation, 'running');
                 else this.store.put('run', run);
@@ -1341,6 +1354,7 @@ export class Orchestrator {
         };
         this.store.transaction(() => {
             this.store.put('approval',approval);
+            this.store.setSecret('parked-tool:'+approval.id,JSON.stringify(call));
             (operation.approvalIds ??= []).push(approval.id);
             this.updateOperation(run,operation,'awaiting_approval');
         });
@@ -1397,7 +1411,7 @@ export class Orchestrator {
             }
             if (steer || action === 'cancel') for (const a of this.store.all<Approval>('approval')) {
                 if (a.runId !== run.id || !a.parkedOperationDigest || a.consumedByOperationId || a.status === 'expired') continue;
-                this.store.put('approval',{...a,status:'expired',decidedAt:now()});
+                this.expireParkedApproval(a);
             }
             delete run.background.restartPending;
             delete run.background.retryAt;

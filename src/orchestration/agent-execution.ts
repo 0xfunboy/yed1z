@@ -419,7 +419,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             assert(round < Math.min(maximumRounds, currentMaximum), 409, 'TEAM_TOOL_ROUNDS_REVOKED',
                 'Il profilo ha ridotto i giri strumenti consentiti. Nessuna nuova chiamata o effetto del giro revocato è autorizzato; le prove precedenti sono conservate.');
         };
-        const finishReply = (text: string, result: InferenceResult, round: number, metrics: Metrics) => {
+        const finishReply = (text: string, result: Pick<InferenceResult,'reasoningSummary'>, round: number, metrics: Metrics) => {
             task.reasoningSummary = result.reasoningSummary;
             task.output = text;
             task.metrics = completeUsage ? { ...metrics, ...totals, totalTokens: totals.inputTokens + totals.outputTokens, ...(round > 0 ? { contextUsed: undefined, contextSource: undefined } : {}) } : metrics;
@@ -437,40 +437,44 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (round === 0 && workspaceTools.length && !tools.length) {
                 this.emit(run, 'capability.text_only', 'Questo passaggio utilizza il contesto testuale: la route non dichiara supporto tool.', { routeId: route.id }, task.id);
             }
-            let result: InferenceResult | undefined;
+            const approved = round===0 ? this.approvedToolCall(run,task) : undefined;
+            let result: (Omit<InferenceResult,'quota'|'metrics'> & {metrics?:InferenceResult['metrics']}) | undefined = approved
+                ? {text:'',toolCalls:[approved.call]} : undefined;
             let startedHttp = false;
             let fallbackRouteIds: string[] = [];
             const gufoSearch = canSearchWeb() && route.providerId === 'strix-qwen' && route.model === 'qwen38-uncensored-gufo';
             const searchChoice = gufoSearch ? { type: 'function' as const, function: { name: webSearchTool.name } } : undefined;
-            const maximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, gufoSearch ? 512 : isChat ? 4096 : Number.MAX_SAFE_INTEGER), task);
+            const maximum = approved ? 0 : this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, gufoSearch ? 512 : isChat ? 4096 : Number.MAX_SAFE_INTEGER), task);
             try {
-                const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum);
-                if (packed.reductions.length) this.emit(run, 'context.tools_compacted', 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto', { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
-                const activationStarted = Date.now();
-                await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
-                this.assertCurrentInputs(user, conversation, task.context!, run);
-                assertRoundAuthorized(round);
-                loadMs += Date.now() - activationStarted;
-                checkAssignment(route.id);
-                this.reserveCall(run, task);
-                if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
-                this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
-                startedHttp = true;
-                const deliver = (delta: string) => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
-                const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
-                const display = visibleAnswerStream(wire?.write ?? deliver);
-                const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route, provider), toolChoice: searchChoice, ...(gufoSearch ? { reasoningBudgetTokens: 0 } : {}) },
-                    secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
-                    onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
-                    onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
-                result = await reservation.invoke(packed.inputTokens+maximum, onQuota => {
+                if (!approved) {
+                    const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum);
+                    if (packed.reductions.length) this.emit(run, 'context.tools_compacted', 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto', { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
+                    const activationStarted = Date.now();
+                    await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
+                    this.assertCurrentInputs(user, conversation, task.context!, run);
                     assertRoundAuthorized(round);
-                    return workspaceTextTools ? completeWorkspaceText(request, this.completion, observedQuotaReservePercent(route, provider), onQuota, workspaceTextReview)
-                        : this.completion(request);
-                });
-                display.finish();
-                wire?.finish();
-                if(task.role==='reviewer' && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store,run,task.id,packed.messages);
+                    loadMs += Date.now() - activationStarted;
+                    checkAssignment(route.id);
+                    this.reserveCall(run, task);
+                    if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
+                    this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
+                    startedHttp = true;
+                    const deliver = (delta: string) => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                    const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
+                    const display = visibleAnswerStream(wire?.write ?? deliver);
+                    const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route, provider), toolChoice: searchChoice, ...(gufoSearch ? { reasoningBudgetTokens: 0 } : {}) },
+                        secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
+                        onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
+                        onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
+                    result = await reservation.invoke(packed.inputTokens+maximum, onQuota => {
+                        assertRoundAuthorized(round);
+                        return workspaceTextTools ? completeWorkspaceText(request, this.completion, observedQuotaReservePercent(route, provider), onQuota, workspaceTextReview)
+                            : this.completion(request);
+                    });
+                    display.finish();
+                    wire?.finish();
+                    if(task.role==='reviewer' && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store,run,task.id,packed.messages);
+                }
             }
             catch (error) {
                 const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
@@ -509,26 +513,30 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 continue;
             }
             const answer = visibleAnswer(result.text);
-            const reply = workspaceTextTools ? workspaceTextReply(answer, tools, workspaceTextReview) : localToolProtocol(provider)
+            const reply = approved ? {text:'',calls:[approved.call],recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, workspaceTextReview) : localToolProtocol(provider)
                 ? localToolReply(answer, result.toolCalls, tools) : { text: answer, calls: result.toolCalls, recovered: false, malformed: false };
-            const validNativeCall = !reply.recovered && reply.calls.some(call => tools.some(tool => tool.name === call.name));
-            new ConnectionHealth(this.catalog).record(route, { ...(reply.malformed ? {} : { chat: { state: 'verified' as const, detail: 'Turno di conversazione completato', source: 'generation' as const } }), identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' }, ...(validNativeCall ? { tools: { state: 'verified' as const, detail: 'Chiamata strutturata osservata durante un turno', source: 'generation' as const } } : {}), metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Uso non riportato', source: 'generation' } }, user.id);
-            if (provider.kind === 'claude-cli') {
-                const current = this.store.require<Account>('account', account.id);
-                if (!current.removedAt && current.status === 'unknown') this.store.put('account', { ...current, status: 'ready' });
+            const last: Metrics = { ...(result.metrics ? resultMetrics({metrics:result.metrics,usage:result.usage}) : {source:'unknown'}), queueMs, contextMs, loadMs };
+            if (!approved) {
+                const validNativeCall = !reply.recovered && reply.calls.some(call => tools.some(tool => tool.name === call.name));
+                new ConnectionHealth(this.catalog).record(route, { ...(reply.malformed ? {} : { chat: { state: 'verified' as const, detail: 'Turno di conversazione completato', source: 'generation' as const } }), identity: { state: 'verified', detail: 'Richiesta accettata per questo account', source: 'generation' }, ...(validNativeCall ? { tools: { state: 'verified' as const, detail: 'Chiamata strutturata osservata durante un turno', source: 'generation' as const } } : {}), metrics: { state: result.usage ? 'verified' : 'unknown', detail: result.usage ? 'Uso dichiarato dal provider' : 'Uso non riportato', source: 'generation' } }, user.id);
+                if (provider.kind === 'claude-cli') {
+                    const current = this.store.require<Account>('account', account.id);
+                    if (!current.removedAt && current.status === 'unknown') this.store.put('account', { ...current, status: 'ready' });
+                }
+                this.emit(run, 'inference.completed', 'Risposta del modello ricevuta', { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
+                if (result.usage) {
+                    totals.inputTokens += result.usage.inputTokens;
+                    totals.outputTokens += result.usage.outputTokens;
+                    totals.cachedInputTokens += result.usage.cachedInputTokens ?? 0;
+                }
+                else
+                    completeUsage = false;
+                run.budget.outputTokensUsed += result.usage?.outputTokens ?? estimateTokens(result.text + result.toolCalls.map(c => c.arguments).join(''));
+                if (result.finishReason && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS'].includes(result.finishReason))
+                    throw new AppError(409, 'OUTPUT_LIMIT', 'Output troncato dal limite del modello; nessuna falsa dichiarazione di completamento.');
+            } else {
+                this.emit(run,'approval.resumed','Ripresa della proposta registrata',{approvalId:approved.approval.id},task.id);
             }
-            const last = { ...resultMetrics(result), queueMs, contextMs, loadMs };
-            this.emit(run, 'inference.completed', 'Risposta del modello ricevuta', { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
-            if (result.usage) {
-                totals.inputTokens += result.usage.inputTokens;
-                totals.outputTokens += result.usage.outputTokens;
-                totals.cachedInputTokens += result.usage.cachedInputTokens ?? 0;
-            }
-            else
-                completeUsage = false;
-            run.budget.outputTokensUsed += result.usage?.outputTokens ?? estimateTokens(result.text + result.toolCalls.map(c => c.arguments).join(''));
-            if (result.finishReason && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS'].includes(result.finishReason))
-                throw new AppError(409, 'OUTPUT_LIMIT', 'Output troncato dal limite del modello; nessuna falsa dichiarazione di completamento.');
             if (reply.malformed) {
                 if (repairRound < 0 && tools.length && !partialOutput.trim() && !output.trim() && !reply.text.trim() &&
                     (!mutatingToolCompleted || workspaceTextTools) && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
@@ -618,7 +626,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !readOnly && task.role === 'coder', operationId: operation?.id,
                             assertReadable:()=>{ assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run); },
                             assertWritable: async () => { assertRoundAuthorized(round); this.assertCurrentInputs(user, conversation, task.context!, run); const role = effectiveTaskRole(this.store, run, task); assert(!role || role.tools.includes(call.name), 403, 'TEAM_TOOL_REVOKED', 'Permesso strumento revocato.'); if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal); await this.assertWorkspaceWritable(project); },
-                            approve: a => this.approveExecution(run, task, a, signal, operation), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly, editorRoot);
+                            approve: a => this.approveExecution(run, task, a, signal, operation, call), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly, editorRoot);
                 }
                 catch (error) {
                     const code = String((error as { code?: string }).code);
@@ -639,6 +647,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     outputSha256: sha256(resultTool.output), originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                 if (operation) this.finishOperation(run, operation, uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed', evidence.id);
                 if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il comando è scaduto o stato interrotto. Verifica lo stato prima di continuare.');
+                if (approved && !operation?.approvalIds?.includes(approved.approval.id)) this.expireParkedApproval(approved.approval);
                 if (resultTool.denied && run.background && operation?.approvalIds?.some(key => this.store.get<import('../contracts.ts').Approval>('approval',key)?.status === 'pending'))
                     throw new AppError(409, 'APPROVAL_PARKED', 'In attesa di approvazione. La missione può proseguire dopo la decisione.');
                 const directory = call.name === 'create_directory' && resultTool.ok ? resultTool.data as {path?:string;created?:boolean} | undefined : undefined;

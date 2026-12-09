@@ -2605,6 +2605,10 @@ export class ControlRoom {
       const approval = permissions.write ? this.t('Scrittura approvata in automatico.') : this.t('Ti chiederò conferma prima di scrivere.');
       this.q('#composer-status').textContent = route && !automatic && mode.value !== 'mission'
         ? `${this.t`Modifiche con ${route.label}`} · ${approval}` : approval;
+      const background=this.nextBackground?.key===this.routingKey ? this.nextBackground : undefined;
+      if (background) this.q('#composer-status').textContent = this.english
+        ? `Background mission · ${background.durationMinutes} min · ${approval}`
+        : `Missione in background · ${background.durationMinutes} min · ${approval}`;
     }
     if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === 'chat' && !this.activeMission) {
       const base = this.route(this.data?.conversationDefaults?.preferredRouteId);

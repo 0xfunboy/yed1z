@@ -862,7 +862,7 @@ export class Catalog {
         }
     }
 }
-export function resultMetrics(result: InferenceResult): Metrics {
+export function resultMetrics(result: Pick<InferenceResult,'usage'|'metrics'>): Metrics {
     const u = result.usage, m = result.metrics;
     return { inputTokens: u?.inputTokens, outputTokens: u?.outputTokens, cachedInputTokens: u?.cachedInputTokens, totalTokens: u ? u.inputTokens + u.outputTokens : undefined, ttftMs: m.ttftMs, durationMs: m.totalMs, decodeTokensPerSecond: m.decodeTokensPerSecond, prefillMs: m.prefillMs, prefillTokensPerSecond: m.prefillTokensPerSecond, contextWindow: m.contextLimit, contextUsed: m.contextUsed, contextSource: m.contextUsed !== undefined ? 'provider' : undefined, source: m.sources.usage };
 }
