@@ -1,4 +1,5 @@
 import { writePatch } from './write-patch.ts';
+import { executeWorktreeOperation, isWorktreeOperation } from './worktree-operation.ts';
 import { terminalReceipt } from '../shared/turn-trace.ts';
 import { isWorkspaceMutation } from './types.ts';
 import { executeRemoteGit } from './remote-git.ts';
@@ -65,6 +66,7 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
   }
   request.signal.throwIfAborted(); const startedAt = new Date().toISOString(), op = request.operation;
   if (isWorkspaceMutation(op.kind)) await request.assertWritable?.();
+  if (isWorktreeOperation(op)) return executeWorktreeOperation(request,op);
   if (isRemoteGit(op.kind)) return executeRemoteGit(request);
   if (op.kind === 'trash-workbench-entry') return executeWorkbenchTrash(request);
   if (isWorkbenchRead(op.kind)) return executeWorkbenchRead(request);

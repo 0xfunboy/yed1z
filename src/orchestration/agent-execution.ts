@@ -43,6 +43,9 @@ function localToolProtocol(provider: Provider): boolean {
         (provider.kind === 'openai-compatible' || provider.kind === 'ollama');
 }
 
+const capacityWait = new Set(['QUEUE_TIMEOUT','MODEL_CAPACITY','EXTERNAL_BUSY','LOAD_UNAVAILABLE','LIFECYCLE_BUSY','RESIDENCY_WAIT']);
+const quotaWait = new Set(['QUOTA','QUOTA_RESERVE']);
+
 export async function executeAgent(this: Orchestrator, user: User, project: Project, run: Run, task: AgentTask, readOnly: boolean, signal: AbortSignal, onText?: (delta: string) => void, options?: { researchWeb?: () => Promise<WebResearch> }): Promise<{
     text: string;
     metrics?: Metrics;
@@ -211,6 +214,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const checkpoint = this.store.refreshConversationCheckpoint(user, run.conversationId, { excludeRunId: run.id });
             const role = effectiveTaskRole(this.store, run, task);
             const instructions = [SYSTEM, `Your role: ${task.role}.`];
+            if (run.spec?.acceptanceCriteria) instructions.push('The operator requires these acceptance criteria for the mission. Verify what applies to your task and report missing evidence.\n'+run.spec.acceptanceCriteria);
             if (role) instructions.push(`Project role: ${role.name} (${role.id}), profile version ${task.roleVersion}. Authority: ${role.authority}.\n${role.instructions}`);
             if (role?.mayDelegate && provider.kind !== 'antigravity') {
                 task.offeredModels = availableTaskModels(this.catalog, user, run);
@@ -635,8 +639,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     outputSha256: sha256(resultTool.output), originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                 if (operation) this.finishOperation(run, operation, uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed', evidence.id);
                 if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il comando è scaduto o stato interrotto. Verifica lo stato prima di continuare.');
+                if (resultTool.denied && run.background && operation?.approvalIds?.some(key => this.store.get<import('../contracts.ts').Approval>('approval',key)?.status === 'pending'))
+                    throw new AppError(409, 'APPROVAL_PARKED', 'In attesa di approvazione. La missione può proseguire dopo la decisione.');
                 const directory = call.name === 'create_directory' && resultTool.ok ? resultTool.data as {path?:string;created?:boolean} | undefined : undefined;
-                if (directoryRequest && directory?.path === directoryRequest && directory.created === true && reply.calls.length === 1 && run.operations?.length === 1)
+                if (directoryRequest && directory?.path === directoryRequest && directory.created === true && reply.calls.length === 1 && this.operationReceipts(run).length === 1)
                     return finishReply(`Cartella ${directoryRequest} creata nel workspace.`, result, round, last);
                 messages.push({ role: 'tool', content: JSON.stringify({ ok: resultTool.ok, output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id }), toolCallId: call.id });
             }
@@ -645,12 +651,19 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
     }
     catch (caught) {
         let error = caught;
-        const code = String((caught as { code?: string })?.code);
+        let code = String((caught as { code?: string })?.code);
+        if (run.background && !signal.aborted && (capacityWait.has(code) || quotaWait.has(code))) {
+            const retryAt = Math.min(Date.parse(run.background.deadlineAt),Date.now()+(quotaWait.has(code) ? 300_000 : 15_000));
+            run.background.retryAt ??= new Date(retryAt).toISOString();
+            error = new AppError(409,'MISSION_MODEL_WAIT',quotaWait.has(code) ? 'In attesa di quota del modello.' : 'In attesa che si liberi il modello.');
+            code = 'MISSION_MODEL_WAIT';
+        }
         const reportedToolError = !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || ['TOOL_FORMAT', 'EMPTY_ANSWER'].includes(code));
-        if (!signal.aborted && !reportedToolError && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
+        const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
+        if (!signal.aborted && !parked && !reportedToolError && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
             error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));
         }
-        task.status = signal.aborted || uncertainCodes.has(String((error as { code?: string })?.code)) ? 'blocked' : 'failed';
+        task.status = parked || signal.aborted || uncertainCodes.has(String((error as { code?: string })?.code)) ? 'blocked' : 'failed';
         task.error = safeError(error);
         task.endedAt = now();
         this.store.put('run', run);

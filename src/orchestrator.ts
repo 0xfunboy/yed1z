@@ -38,10 +38,9 @@ import type { InferenceRequest, InferenceResult } from './adapters/types.ts';
 import { acquireWorkspace, execute, recipeDigest } from './execution/index.ts';
 import type { ExecutionApproval, ExecutionResult, ExecutionTarget, WorkspaceRevision } from './execution/types.ts';
 import { candidateBill, reviewEvidence } from './release-candidates.ts';
-import { inspectReleaseTree } from './execution/worktree.ts';
 import { sha256 } from './execution/workspace.ts';
 import { candidateOutput, deliveryAnswer, type DeliveredFiles, type OutputFile } from './delivery.ts';
-import { createCandidate, ensureWorktree, identifyWorktree, inspectWorktreeEffect, promoteCandidate, promotedSource, removeWorktree } from './execution/worktree.ts';
+import { createCandidate, ensureWorktree, identifyWorktree, inspectReleaseTree, inspectWorktreeEffect, promoteCandidate, promotedSource, removeWorktree } from './orchestration/worktree-runtime.ts';
 import { AppError, assert, id, now, safeError, str } from './util.ts';
 import { WorkbenchServers } from './workbench-servers.ts';
 import type { EditorExecutionScope, WorkbenchEntryIdentity } from './workbench-types.ts';
@@ -112,6 +111,31 @@ export class Orchestrator {
     emit(run: Run, type: string, text?: string, data?: Record<string, unknown>, taskId?: string): void { this.store.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, text, data }); }
     ephemeral(run: Run, type: string, data: Record<string, unknown>, taskId?: string): void { this.store.events.emit('event', { id: 0, ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, data, createdAt: now() }); }
     save(run: Run): void { run.updatedAt = new Date(Math.max(Date.now(), Date.parse(run.updatedAt) + 1)).toISOString(); saveRunWithNotice(this.store, run); this.emit(run, 'run.updated', run.phase, { status: run.status }); }
+    resumeBackgroundMissions(): void {
+        const time=Date.now();
+        for (const run of this.store.backgroundMissionsReady(new Date(time).toISOString())) {
+            if (this.active.has(run.id) || !run.background) continue;
+            if (this.active.size >= 32) break;
+            if ([...this.active.values()].filter(activity => activity.run.ownerId === run.ownerId).length >= 4) continue;
+            try {
+                assert(Date.parse(run.background.deadlineAt)>time,409,'MISSION_DEADLINE','Durata della missione terminata.');
+                if (run.operations?.some(operation => operation.state === 'uncertain')) throw new AppError(409, 'RECONCILIATION_REQUIRED', 'Riconcilia gli effetti incerti prima di riprendere.');
+                this.assertExecutionAuthority(run);
+                this.control(this.store.require<User>('user',run.ownerId),run.id,'resume');
+            } catch (error) {
+                delete run.background.restartPending;
+                delete run.background.retryAt;
+                if (error instanceof AppError && error.code==='MISSION_DEADLINE') {
+                    run.errorCode=error.code;
+                    if (!run.operations?.some(operation=>operation.state==='uncertain')) run.status='failed';
+                    for (const a of this.store.all<Approval>('approval')) if (a.runId===run.id && a.status==='pending' && a.parkedOperationDigest)
+                        this.store.put('approval',{...a,status:'expired',decidedAt:now()});
+                }
+                run.phase = safeError(error);
+                this.save(run);
+            }
+        }
+    }
     start(user: User, conversationId: string, input: {
         text: unknown;
         routeId?: string;
@@ -129,6 +153,7 @@ export class Orchestrator {
         rewrite?: ConversationRewrite;
         webSearch?: boolean;
         reasoningEffort?: unknown;
+        background?: { durationMinutes: number; acceptanceCriteria: string };
     }): Run {
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può avviare task.');
         const conversation = this.store.own<Conversation>(user, 'conversation', conversationId);
@@ -270,9 +295,6 @@ export class Orchestrator {
                 });
                 assert(compatible,409,'ACP_REVIEW','Apri Agenti → Revisore e seleziona Codex su un workspace locale oppure un modello HTTP autorizzato a leggere il contesto del progetto.');
             }
-            if (!editorRoot && (input.workspaceIsolation ?? project.workspaceIsolation) === 'git-worktree') {
-                assert(this.target(project).kind === 'local', 409, 'WORKTREE_TARGET', 'I worktree gestiti richiedono un target Git locale.');
-            }
         }
         if (input.permissions?.deploy) assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'Il rilascio richiede il ruolo operatore.');
         const team = projectTeamProfile(project);
@@ -280,6 +302,12 @@ export class Orchestrator {
             (team.source === 'legacy' || !role.modelRouteIds.length || role.modelRouteIds.includes(routeId))),
             409, 'TEAM_ROLE', 'Il modello selezionato deve essere autorizzato per un ruolo di scrittura del progetto.');
         const parallel = input.maxParallel ?? Math.min(3, team.limits.maxParallel);
+        const background = input.background;
+        if (background) {
+            assert(intent.mode === 'mission' && !editorRoot, 409, 'MISSION_BACKGROUND', 'Scegli una missione con un workspace autorizzato nel progetto.');
+            assert(Number.isSafeInteger(background.durationMinutes) && background.durationMinutes >= 15 && background.durationMinutes * 60000 <= team.limits.maxDurationMs,
+                400, 'TEAM_LIMIT', 'La durata della missione deve rispettare il limite del progetto.');
+        }
         assert(Number.isSafeInteger(parallel) && parallel >= 1 && parallel <= team.limits.maxParallel, 400, 'TEAM_LIMIT', 'Il parallelismo supera il limite del profilo squadra.');
         assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
         const sourceMessageId = id('msg');
@@ -289,7 +317,9 @@ export class Orchestrator {
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project), workspaceIsolation: editorRoot ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
-                ...(editor?.proof ? { editorWorkspace: editor.proof } : {}), ...(workspaceWriter ? {workspaceWriter} : {}) },
+                ...(editor?.proof ? { editorWorkspace: editor.proof } : {}), ...(workspaceWriter ? {workspaceWriter} : {}),
+                ...(background ? {acceptanceCriteria:background.acceptanceCriteria} : {}) },
+            ...(background ? {background:{deadlineAt:new Date(Date.now()+background.durationMinutes*60000).toISOString()}} : {}),
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
@@ -363,7 +393,8 @@ export class Orchestrator {
                 code?: string;
             }).code);
             const uncertain = uncertainCodes.has(code);
-            run.status = uncertain ? 'interrupted' : requested === 'cancel' ? 'cancelled' : requested === 'pause' || ['TASK_PAUSED', 'TASK_CANCELLED'].includes(code) ? 'paused' : controller.signal.aborted ? 'interrupted' : 'failed';
+            run.status = uncertain ? 'interrupted' : requested === 'cancel' ? 'cancelled' : requested === 'pause' || ['TASK_PAUSED', 'TASK_CANCELLED', 'APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code) ? 'paused' : controller.signal.aborted ? 'interrupted' : 'failed';
+            if (code === 'APPROVAL_PARKED' && run.background) delete run.background.retryAt;
             run.phase = uncertain ? (code === 'INFERENCE_INTERRUPTED' ? safeError(error) : 'Esito di esecuzione incerto: verificare il workspace. '+safeError(error)) : requested === 'pause' ? 'In pausa: controlla le evidenze prima di riprendere' : requested === 'cancel' ? 'Annullato' : safeError(error);
             run.error = run.phase;
             if (code !== 'undefined') run.errorCode = code;
@@ -399,6 +430,12 @@ export class Orchestrator {
         }).finally(() => { this.active.delete(run.id); });
     }
     target(project: Project): ExecutionTarget { const t = this.config.targets.find(t => t.id === project.targetId); assert(t, 409, 'WORKSPACE', 'Target di esecuzione non configurato.'); return t; }
+    operationReceipts(run: Run): RunOperation[] {
+        return (run.operations ?? []).filter(operation => operation.state !== 'denied' || !operation.approvalIds?.some(key => {
+            const approval = this.store.get<Approval>('approval',key);
+            return approval?.operationId === operation.id && !!approval.parkedOperationDigest;
+        }));
+    }
     async assertWorkspaceWritable(project: Project): Promise<void> {
         const runs = this.store.all<Run>('run');
         try { await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, id => this.config.targets.find(target => target.id === id), workspaceEffects(this.store)); }
@@ -450,7 +487,7 @@ export class Orchestrator {
                 run.worktree = await identifyWorktree(target, project.workspace, run.id, signal);
                 this.save(run);
             }
-            await ensureWorktree(target, project.workspace, run.worktree, run.id, signal);
+            await this.worktreeMutation(run, project, 'Prepara checkout Git', key => ensureWorktree(target, project.workspace, run.worktree!, run.id, signal, key));
             if (run.worktree.state === 'preparing') {
                 run.worktree.state = 'active';
                 this.save(run);
@@ -472,7 +509,9 @@ export class Orchestrator {
             matchesConfiguredModel(this.store.get<ModelRoute>('model',run.routeId),teamDefault));
         const chatBudget = usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS)
             : run.webQuery ? SHORT_CHAT_HTTP_MS * webChatCalls + 30_000 : 120_000;
-        let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : runTeamProfile(this.store, run).limits.maxDurationMs).unref();
+        const remaining = run.background ? Date.parse(run.background.deadlineAt)-started : runTeamProfile(this.store, run).limits.maxDurationMs;
+        assert(!run.background || remaining > 0, 409, 'MISSION_DEADLINE', 'Durata della missione terminata.');
+        let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : remaining).unref();
         if (active && run.mode === 'chat' && !usesTeamChatBudget) {
             active.extendChatDeadline = () => {
                 // Keep one absolute deadline for routing, inference and quota retries.
@@ -734,13 +773,15 @@ export class Orchestrator {
                     throw new AppError(409, 'DEPENDENCY', 'Task bloccati dalle dipendenze.');
                 }
                 const writer = ready.find(t => t.role === 'coder');
-                const writerParallel = run.worktree && this.target(project).kind === 'local' ? Math.min(run.maxParallel, teamProfile.limits.maxWriterParallel) : 1;
+                const writerParallel = run.worktree ? Math.min(run.maxParallel, teamProfile.limits.maxWriterParallel) : 1;
                 const batch = writer ? ready.filter(task => task.role === 'coder').slice(0, writerParallel) : ready.slice(0, run.maxParallel);
                 const results = await executeWorkerBatch.call(this, user, project, run, batch, signal);
                 tasks = checkpoint.taskIds!.map(key => run.tasks.find(task => task.id === key)!);
                 const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected' && r.reason?.code !== 'TASK_PAUSED');
                 const uncertain = failures.find(f => uncertainCodes.has(String(f.reason?.code)));
                 if (uncertain) throw uncertain.reason;
+                const parked = failures.find(f => f.reason?.code === 'APPROVAL_PARKED' || f.reason?.code === 'MISSION_MODEL_WAIT');
+                if (parked) throw parked.reason;
                 const cancelled = failures.find(f => f.reason?.code === 'TASK_CANCELLED');
                 if (cancelled)
                     throw cancelled.reason;
@@ -750,6 +791,11 @@ export class Orchestrator {
                     feedback = 'A task failed. Inspect and repair without blindly repeating side effects.\n' + failures.map(f => safeError(f.reason)).join('\n');
                     break;
                 }
+                if (run.background) this.emit(run,'mission.checkpoint','Tappa registrata',{
+                    taskIds:batch.filter(task=>task.status==='succeeded').map(task=>task.id),
+                    pendingTaskIds:tasks.filter(task=>task.status!=='succeeded').map(task=>task.id),
+                    candidateCommit:run.worktree?.candidateCommit
+                });
             }
             signal.throwIfAborted();
             if (tasks.some(t => t.status === 'cancelled'))
@@ -792,7 +838,7 @@ export class Orchestrator {
             if (review.status !== 'succeeded') {
                 checkpoint.reviewWorkspaceDigest = beforeReview.digest;
                 const directory = verifyPaths && simpleDirectoryRequest(run.goal);
-                const [operation, ...others] = run.operations ?? [];
+                const [operation, ...others] = this.operationReceipts(run);
                 const receipt = operation?.evidenceId ? this.store.get<Evidence>('evidence', operation.evidenceId) : undefined;
                 const observed = receipt?.details?.directory as {path?: string; created?: boolean} | undefined;
                 // The snapshot already re-read this directory from the runner. A
@@ -1113,7 +1159,7 @@ export class Orchestrator {
     beginOperation(run: Run, task: AgentTask, kind: RunOperation['kind'], label: string, digest: string, workspaceDigest?: string): RunOperation {
         const operation: RunOperation = { id: id('op'), taskId: task.id, attemptId: task.attempts?.at(-1)?.id, kind, label, digest, workspaceDigest, resource: task.worktree?.resource ? structuredClone(task.worktree.resource) : run.spec?.resource ? structuredClone(run.spec.resource) : undefined, state: 'dispatched', startedAt: now() };
         const targetId = run.spec?.targetId ?? this.store.get<Project>('project', run.projectId)?.targetId;
-        if (['write', 'command', 'verify', 'deploy'].includes(kind) && this.config.targets.some(target => target.id === targetId && target.kind === 'ssh')) operation.remoteOperationId = operation.id;
+        if (['write', 'command', 'verify', 'deploy','promotion','cleanup'].includes(kind) && this.config.targets.some(target => target.id === targetId && target.kind === 'ssh')) operation.remoteOperationId = operation.id;
         (run.operations ??= []).push(operation);
         this.store.put('run', run);
         this.emit(run, 'operation.started', label, { operationId: operation.id, attemptId: operation.attemptId, kind, digest }, task.id);
@@ -1150,6 +1196,26 @@ export class Orchestrator {
         assert(result.ok && revision && /^[0-9a-f]{64}$/u.test(revision.digest), 409, 'WORKSPACE_REVISION', 'Il runner non ha restituito una revisione verificabile del workspace.');
         return revision;
     }
+    async worktreeMutation<T>(run: Run, project: Project, label: string, action: (operationId?:string)=>Promise<T>, task?: AgentTask):Promise<T> {
+        if (this.target(project).kind !== 'ssh') return action();
+        await this.assertExecutionWritable(project,run);
+        const owner = task ?? this.task(run,label,'tester',label,'service',[]);
+        if (!task) { owner.status='running'; run.tasks.push(owner); }
+        const operation=this.beginOperation(run,owner,'command',label,sha256(JSON.stringify([run.id,project.workspace,label,run.worktree?.candidateCommit])));
+        operation.resource=await canonicalWorkspaceResource(this.target(project),project.workspace);
+        this.store.put('run',run);
+        try {
+            const value=await action(operation.id);
+            if (!task) { owner.status='succeeded'; owner.endedAt=now(); }
+            const evidence=this.evidence(run,owner,'tool',label,true,label,{operationId:operation.id});
+            this.finishOperation(run,operation,'succeeded',evidence.id);
+            return value;
+        } catch (error) {
+            if (!task) { owner.status='failed'; owner.error=safeError(error); owner.endedAt=now(); }
+            this.finishOperation(run,operation,uncertainCodes.has(String((error as {code?:string}).code)) ? 'uncertain' : 'failed');
+            throw error;
+        }
+    }
     private async changedPathsSnapshot(project: Project, run: Run, signal: AbortSignal, requireChanges: boolean): Promise<WorkspaceRevision> {
         // A home directory can contain unrelated repositories, credentials and model weights.
         // The audit follows the paths changed by authorized tools and never scans the full tree.
@@ -1185,7 +1251,7 @@ export class Orchestrator {
     async captureCandidate(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
         const worktree = run.worktree!;
         await this.assertExecutionWritable(project, run);
-        const candidate = await createCandidate(this.target(project), worktree, run.id, signal);
+        const candidate = await this.worktreeMutation(run, project, 'Registra candidato Git', key => createCandidate(this.target(project), worktree, run.id, signal, key));
         worktree.state = 'active';
         if (worktree.candidateCommit !== candidate.commit || !worktree.reviewArtifactId) {
             worktree.promotedRef = undefined;
@@ -1243,7 +1309,44 @@ export class Orchestrator {
         this.emit(run, 'approval.granted', a.title, { kind: a.kind, digest: a.digest, source: 'run-grant' }, task.id);
         if (operation) this.updateOperation(run, operation, 'running');
         return true;
-    } return this.approval(run, task, a.kind, a.title, a.detail, signal, operation, a.digest); }
+    }
+        if (run.background && operation) return this.parkedApproval(run, task, a, signal, operation);
+        return this.approval(run, task, a.kind, a.title, a.detail, signal, operation, a.digest);
+    }
+    private parkedApproval(run: Run, task: AgentTask, request: ExecutionApproval, signal: AbortSignal, operation: RunOperation): boolean {
+        signal.throwIfAborted();
+        const time = Date.now();
+        const previous = this.store.all<Approval>('approval').find(a => a.runId === run.id && a.taskId === task.id && a.kind === request.kind &&
+            a.parkedOperationDigest === operation.digest && a.digest === request.digest && !a.consumedByOperationId && Date.parse(a.expiresAt) > time);
+        if (previous?.decidedBy && ['approved','denied'].includes(previous.status)) {
+            const decider = this.store.get<User>('user',previous.decidedBy);
+            if (decider) {
+                try { assertRunAccess(this.store, decider, run, 'approve'); }
+                catch { previous.status = 'expired'; }
+            } else previous.status = 'expired';
+            previous.consumedByOperationId = operation.id;
+            this.store.transaction(() => {
+                this.store.put('approval',previous);
+                (operation.approvalIds ??= []).push(previous.id);
+                if (previous.status === 'approved') this.updateOperation(run, operation, 'running');
+                else this.store.put('run', run);
+            });
+            if (previous.status !== 'expired') return previous.status === 'approved';
+        }
+        const approval: Approval = previous?.status === 'pending' ? previous : {
+            id:id('apr'), ownerId:run.ownerId, projectId:run.projectId, runId:run.id, taskId:task.id,
+            title:request.title, detail:request.detail, kind:request.kind as 'write'|'command', status:'pending',
+            createdAt:now(), expiresAt:run.background!.deadlineAt, operationId:operation.id, digest:request.digest,
+            parkedOperationDigest:operation.digest
+        };
+        this.store.transaction(() => {
+            this.store.put('approval',approval);
+            (operation.approvalIds ??= []).push(approval.id);
+            this.updateOperation(run,operation,'awaiting_approval');
+        });
+        if (!previous || previous.id !== approval.id) this.emit(run,'approval.created',approval.title,{approvalId:approval.id,operationId:operation.id,digest:approval.digest},task.id);
+        return false;
+    }
     async approval(run: Run, task: AgentTask, kind: Approval['kind'], title: string, detail: string, signal: AbortSignal, operation?: RunOperation, digest = sha256(detail)): Promise<boolean> {
         signal.throwIfAborted();
         assert(detail.length <= 1200000, 413, 'APPROVAL', 'Proposta troppo grande per essere approvata integralmente.');
@@ -1264,13 +1367,21 @@ export class Orchestrator {
         const a = this.store.require<Approval>('approval', key);
         const run = this.store.require<Run>('run', a.runId);
         assertRunAccess(this.store, user, run, ['release','promotion','cleanup'].includes(a.kind) ? 'release' : 'approve');
-        assert(a.status === 'pending' && Date.parse(a.expiresAt) > Date.now() && this.approvalWaiters.has(key), 409, 'EXPIRED', 'Approvazione non più attiva.');
+        const parked = !!a.parkedOperationDigest && !!run.background && run.status === 'paused' && !this.active.has(run.id);
+        assert(a.status === 'pending' && Date.parse(a.expiresAt) > Date.now() && (parked || this.approvalWaiters.has(key)), 409, 'EXPIRED', 'Approvazione non più attiva.');
         a.status = approved ? 'approved' : 'denied';
         a.decidedAt = now();
         a.decidedBy = user.id;
-        this.store.put('approval', a);
+        this.store.transaction(() => {
+            this.store.put('approval', a);
+            if (parked && !this.store.all<Approval>('approval').some(other => other.runId === a.runId && other.parkedOperationDigest && other.status === 'pending' && Date.parse(other.expiresAt) > Date.now())) {
+                run.background!.restartPending = true;
+                this.store.put('run',run);
+            }
+        });
         this.store.emit({ ownerId: a.ownerId, projectId: a.projectId, runId: a.runId, taskId: a.taskId, type: 'approval.decided', data: { approvalId: a.id, operationId: a.operationId, digest: a.digest, approved, actorId: user.id } });
-        this.approvalWaiters.get(key)!(approved);
+        if (parked) this.resumeBackgroundMissions();
+        else this.approvalWaiters.get(key)!(approved);
         return a;
     }
     control(user: User, key: string, action: 'pause' | 'resume' | 'cancel', steer?: string, attachmentIds?: string[]): Run {
@@ -1279,6 +1390,18 @@ export class Orchestrator {
         assert(user.id === stored.ownerId || !attachmentIds?.length, 403, 'ATTACHMENT_OWNER', 'Condividi esplicitamente gli allegati con il titolare prima di usarli nello steering.');
         const active = this.active.get(key);
         const run = active?.run ?? stored;
+        if (run.background) {
+            if (action === 'resume') {
+                assert(Date.parse(run.background.deadlineAt) > Date.now(), 409, 'MISSION_DEADLINE', 'Durata della missione terminata.');
+                assert(!this.store.all<Approval>('approval').some(a => a.runId === run.id && a.parkedOperationDigest && a.status === 'pending' && Date.parse(a.expiresAt) > Date.now()), 409, 'APPROVAL_PARKED', 'Decidi le approvazioni in attesa prima di riprendere.');
+            }
+            if (steer || action === 'cancel') for (const a of this.store.all<Approval>('approval')) {
+                if (a.runId !== run.id || !a.parkedOperationDigest || a.consumedByOperationId || a.status === 'expired') continue;
+                this.store.put('approval',{...a,status:'expired',decidedAt:now()});
+            }
+            delete run.background.restartPending;
+            delete run.background.retryAt;
+        }
         if (steer) {
             assert(!terminal.has(run.status), 409, 'STATE', 'Task già concluso.');
             assert(!run.operations?.some(op => op.state === 'uncertain'), 409, 'RECONCILIATION_REQUIRED', 'Riconcilia le operazioni incerte prima di modificare il piano.');
@@ -1360,6 +1483,10 @@ export class Orchestrator {
                 assert(worktree && receipt && gitOperation.digest === receipt.digest && worktree.candidateCommit === receipt.candidateCommit, 409, 'WORKTREE', 'Il candidato associato all’operazione è cambiato.');
                 const observed = await inspectWorktreeEffect(target, project.workspace, worktree, current.id, gitOperation.kind, signal);
                 assert(observed.applied === (outcome === 'applied'), 409, 'WORKTREE_OUTCOME', 'L’esito indicato non coincide con il riferimento Git e lo stato del worktree.');
+                if (target.kind==='ssh' && gitOperation.remoteOperationId) {
+                    const remote=await execute({target,workspace:project.workspace,operation:{kind:'reconcile_receipt',operationId:gitOperation.remoteOperationId,outcome,note,executorStopped:true,actorId:user.id},signal,approve:async()=>false});
+                    assert(remote.ok,409,'REMOTE_RECONCILIATION','Il runner non ha confermato la riconciliazione.');
+                }
                 const at = now();
                 // A lost reply leaves the time of the original Git effect unknown.
                 // The reconciliation records the observation time and its operator.
@@ -1420,7 +1547,9 @@ export class Orchestrator {
         const run = this.active.get(saved.id)?.run ?? saved;
         const task = run.tasks.find(task => task.id === key)!;
         const control = this.taskControls.get(key);
-        assert((task.status === 'queued' || task.control === 'paused') && (!control || control.initialAdmission), 409, 'STATE', 'Metti in pausa l’agente prima di cambiare modello.');
+        const waiting = !!run.background && run.status==='paused' && run.errorCode==='MISSION_MODEL_WAIT' && task.status==='blocked' &&
+            !run.operations?.some(operation=>operation.state==='uncertain');
+        assert((task.status === 'queued' || task.control === 'paused' || waiting) && (!control || control.initialAdmission), 409, 'STATE', 'Metti in pausa l’agente prima di cambiare modello.');
         assert(!run.spec?.workspaceWriter || task.routeId !== run.routeId || routeId === run.routeId && !accountSelection,
             409, 'WORKSPACE_MODEL', 'Il lavoro usa il modello scelto per l’invio. Scegli un altro modello in chat per un nuovo lavoro.');
         validateModelSelection(this.catalog, user, routeId, accountSelection);
@@ -1440,6 +1569,7 @@ export class Orchestrator {
         }
         control?.initialAdmission?.abort();
         this.emit(run, 'task.model_changed', 'L’operatore ha selezionato il modello del task.', {routeId, accountSelection:task.accountSelection, actorId}, task.id);
+        if (waiting) { delete run.background!.retryAt; run.background!.restartPending=true; }
         this.save(run);
         return presentRun(this.store, actor, run);
     }
@@ -1492,13 +1622,13 @@ export class Orchestrator {
                 try {
                     this.assertExecutionAuthority(run);
                     if (action === 'promote') {
-                        worktree.promotedRef = await promoteCandidate(target, project.workspace, worktree, run.id, signal);
+                        worktree.promotedRef = await promoteCandidate(target, project.workspace, worktree, run.id, signal, operation.remoteOperationId);
                         worktree.promotedAt = now();
                         worktree.promotedBy = user.id;
                         worktree.promotedDigest = receipt.digest;
                         worktree.state = 'promoted';
                     } else {
-                        await removeWorktree(target, project.workspace, worktree, run.id, signal);
+                        await removeWorktree(target, project.workspace, worktree, run.id, signal, operation.remoteOperationId);
                         worktree.removedAt = now();
                         worktree.state = 'removed';
                     }
@@ -1512,7 +1642,7 @@ export class Orchestrator {
                     return run;
                 } catch (error) {
                     const proof = this.evidence(run, task, 'tool', title, false, safeError(error), { operationId: operation.id });
-                    this.finishOperation(run, operation, 'failed', proof.id);
+                    this.finishOperation(run, operation, uncertainCodes.has(String((error as {code?:string}).code))?'uncertain':'failed', proof.id);
                     task.status = 'failed';
                     task.error = safeError(error);
                     task.endedAt = now();
@@ -1656,6 +1786,12 @@ export class Orchestrator {
         c.updatedAt = now(); this.store.put('conversation', c);
     }
     async idle(key: string): Promise<void> { await this.active.get(key)?.promise; }
-    async close(): Promise<void> { this.store.events.off('event',this.teamProfileChanged); for (const a of this.active.values())
-        a.controller.abort(new Error('Coordinator shutting down')); await Promise.allSettled([...this.active.values()].map(a => a.promise)); }
+    async close(): Promise<void> {
+        this.store.events.off('event',this.teamProfileChanged);
+        for (const a of this.active.values()) {
+            if (a.run.background && !a.requested && a.run.status !== 'deploying') a.run.background.restartPending = true;
+            a.controller.abort(new Error('Coordinator shutting down'));
+        }
+        await Promise.allSettled([...this.active.values()].map(a => a.promise));
+    }
 }

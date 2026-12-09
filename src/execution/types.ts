@@ -1,4 +1,5 @@
 import type { RemoteGitOperation } from './remote-git-types.ts';
+import type { WorktreeOperation } from './worktree-operation.ts';
 export interface CommandRecipe {
   id: string;
   label: string;
@@ -54,6 +55,7 @@ export interface WorkspaceRevision {
   artifactDigest?: string;
 }
 export type Operation =
+  | WorktreeOperation
   | RemoteGitOperation
   | { kind: 'browse-directory'; path?: string; cursor?: string }
   | { kind: 'attest-workspace'; path?: string }
@@ -151,5 +153,6 @@ export interface ToolCall { name: string; arguments: string | Record<string, unk
 export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; }
 
 export function isWorkspaceMutation(kind: Operation['kind']): boolean {
-  return ['prepare','create-directory','write','command','verify','deploy','git-sync','trash-workbench-entry'].includes(kind);
+  return ['prepare','create-directory','write','command','verify','deploy','git-sync','trash-workbench-entry',
+    'worktree-prepare','worktree-promote','worktree-remove','worktree-candidate','worktree-prepare-writer','worktree-capture-writer','worktree-integrate-writer'].includes(kind);
 }

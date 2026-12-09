@@ -33,7 +33,7 @@ test('workspace TS/JS symbols, references and diagnostics come from the selected
     await assert.rejects(query({mode:'symbols',path:'leak.ts'}),/symlink/i);
     await link(path.join(root,'private.ts'),path.join(work,'alias.ts'));
     await assert.rejects(query({mode:'symbols',path:'alias.ts'}),/hard links/);
-    assert.ok(!toolDefinitions({...target,kind:'ssh'},true).some(t=>t.name==='query_typescript'));
+    assert.ok(toolDefinitions({...target,kind:'ssh'},true).some(t=>t.name==='query_typescript'));
     const controller=new AbortController();controller.abort();await assert.rejects(query({mode:'symbols'},{signal:controller.signal}),/abort/i);
     let checks=0;
     await assert.rejects(query({mode:'diagnostics'},{assertReadable:()=>{if(++checks===4)throw new Error('access revoked');}}),/revoked/);

@@ -10,8 +10,8 @@ const accepted=/\.(?:ts|tsx|cts|mts|js|jsx|mjs|cjs)$/iu;
 let library:Promise<string>|undefined;
 let active=0;
 
-export async function queryTypeScript(args:Record<string,unknown>,request:Omit<ExecutionRequest,'operation'>):Promise<ExecutionResult>{
-    if(request.target.kind!=='local')throw new Error('TypeScript analysis requires a local workspace.');
+export async function queryTypeScript(args:Record<string,unknown>,request:Omit<ExecutionRequest,'operation'>,readRemote?: (file:string,signal:AbortSignal)=>Promise<Buffer>):Promise<ExecutionResult>{
+    if(request.target.kind==='ssh' && !readRemote)throw new Error('Remote source reads require the SSH transport.');
     if(typeof args.path!=='string' || !accepted.test(args.path) || !['symbols','definition','references','diagnostics'].includes(String(args.mode)))throw new Error('Expected a TS/JS source and supported analysis.');
     const entry=relativePath(args.path);
     if(args.files!==undefined && (!Array.isArray(args.files) || args.files.length>23 || !args.files.every(f=>typeof f==='string' && accepted.test(f))))throw new Error('Supply up to 23 related TS/JS files.');
@@ -24,16 +24,16 @@ export async function queryTypeScript(args:Record<string,unknown>,request:Omit<E
         query.line=Number(args.line);query.column=Number(args.column);
     }
     if(active>=2)throw new Error('TypeScript analysis is busy. Try again after an active query finishes.');
-    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(6000)]),start=new Date().toISOString();
+    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(readRemote ? 30000 : 6000)]),start=new Date().toISOString();
     active++;
     try{
         signal.throwIfAborted();await request.assertReadable?.();
-        const workspace=new Workspace(await workspaceRoot(request.target.workspaceRoot,request.workspace),signal);
+        const workspace=readRemote ? undefined : new Workspace(await workspaceRoot(request.target.workspaceRoot,request.workspace),signal);
         const sources:SourceSnapshot[]=[];let bytes=0;
         for(const file of paths) {
             signal.throwIfAborted();await request.assertReadable?.();
-            if((await stat(await workspace.resolve(file))).size>256000)throw new Error('Each analysis source must fit within 256 KB.');
-            const blob=await workspace.readOutput(file);bytes+=blob.length;
+            if(workspace && (await stat(await workspace.resolve(file))).size>256000)throw new Error('Each analysis source must fit within 256 KB.');
+            const blob=readRemote ? await readRemote(file,signal) : await workspace!.readOutput(file);bytes+=blob.length;
             if(bytes>1000000 || blob.length>256000 || blob.includes(0))throw new Error('Analysis supports at most 1 MB of UTF-8 sources.');
             sources.push({path:file,text:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(blob),sha256:sha256(blob)});
         }

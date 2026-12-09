@@ -450,6 +450,7 @@ export interface RunOperation {
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }
 export interface RunSpec {
+    acceptanceCriteria?: string;
     /** Explicit foreground request that uses the selected model through the coordinator's tools. */
     workspaceWriter?: 'text' | 'tools';
     teamProfile?: import('./team-contracts.ts').TeamProfile;
@@ -548,6 +549,7 @@ export interface AgentTask {
     routing?: import('./routing-types.ts').RouteDecision;
 }
 export interface Run {
+    background?: { deadlineAt: string; restartPending?: boolean; retryAt?: string };
     planRevision?: number;
     taskCallReservations?: Record<string, number>;
     integration?: import('./team-contracts.ts').TaskIntegrationReceipt[];
@@ -608,6 +610,9 @@ export interface RunEvent {
     createdAt: string;
 }
 export interface Approval {
+    /** Bound to the exact operation and consumed only when the runner proposes it again. */
+    parkedOperationDigest?: string;
+    consumedByOperationId?: string;
     id: string;
     ownerId: string;
     projectId: string;

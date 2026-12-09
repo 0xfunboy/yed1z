@@ -77,6 +77,18 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
   else if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t('Metti in pausa'), () => options.runAction(run, 'pause'), { className: 'button small', icon: 'pause', disabled: !options.canWrite }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small danger', disabled: !options.canWrite }));
   if (options.accessDialog) controls.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Team access' : 'Accesso alla missione', () => options.accessDialog!(run), { className: 'button small subtle', icon: 'people' }));
   if (run.phase && run.phase !== run.status) card.append(ui.el('p', 'run-phase', run.phase));
+  if (run.background && run.spec?.acceptanceCriteria) {
+    const english=ui.document.documentElement.lang==='en';
+    const checkpoint=ui.el('details','mission-checkpoint');
+    checkpoint.append(ui.el('summary','',english?'Objective and checkpoint':'Obiettivo e checkpoint'),ui.el('p','',run.spec.acceptanceCriteria));
+    const completed=run.tasks.filter(task=>task.status==='succeeded' && task.endedAt).sort((a,b)=>b.endedAt!.localeCompare(a.endedAt!))[0];
+    const next=run.tasks.find(task=>task.status==='running') ?? run.tasks.find(task=>task.status==='queued' || task.status==='blocked');
+    if (completed) checkpoint.append(ui.el('p','fine-print',(english?'Last completed step · ':'Ultima tappa completata · ')+completed.label));
+    if (next) checkpoint.append(ui.el('p','fine-print',(english?'Next step · ':'Prossima tappa · ')+next.label));
+    if (run.verification?.verifiedAt) checkpoint.append(ui.el('p','fine-print',(english?'Verified · ':'Verificato · ')+(run.verification.gitCommit?.slice(0,12) ?? new Date(run.verification.verifiedAt).toLocaleString())));
+    checkpoint.append(ui.el('p','fine-print',(english?'Deadline · ':'Scadenza · ')+new Date(run.background.deadlineAt).toLocaleString()));
+    card.append(checkpoint);
+  }
   if (run.error) card.append(ui.el('p', 'fine-print', run.error)); if (controls.childElementCount) card.append(controls); body.append(card);
   options.renderRunOperations(body, run, true);
   const heading = ui.el('div', 'section-heading'); heading.append(ui.el('span', 'eyebrow', ui.t('AGENTI E DIPENDENZE')), ui.el('span', 'fine-print', ui.t`max ${run.maxParallel} in parallelo`)); body.append(heading);
@@ -134,7 +146,8 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
   provenance.open = routingOpened;
   provenance.append(ui.el('summary', '', (ui.document.documentElement.lang === 'en' ? 'Execution · ' : 'Esecuzione · ') + (coordinatorPlan ? 'Coordinator' : route?.label ?? task.routeId)), routePanel);
   target.append(provenance);
-  if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task))) target.append(ui.button(ui.t('Cambia modello'), () => options.modelDialog(task), { className: 'text-button', disabled: !options.operator }));
+  const waitingForModel=run.background && run.status==='paused' && run.errorCode==='MISSION_MODEL_WAIT' && task.status==='blocked';
+  if (!historical && !deterministic && (task.status === 'queued' || taskPaused(task) || waitingForModel)) target.append(ui.button(ui.t('Cambia modello'), () => options.modelDialog(task), { className: 'text-button', disabled: !options.operator }));
   const individualControl = !historical && options.operator && (!!task.roleId || ['researcher', 'coder'].includes(task.role)) && run.mode === 'mission' && activeRunStatuses.has(run.status) && (taskPaused(task) || ['queued', 'running'].includes(task.status));
   if (individualControl) {
     const controls = ui.el('div', 'run-controls agent-controls');

@@ -5,13 +5,14 @@ import type { RunWorktree } from '../contracts.ts';
 import type { ReleaseProfile } from '../release-candidates.ts';
 import { assert,now } from '../util.ts';
 import { runProcess } from './process.ts';
+import { gitProcessRecorder } from './worktree-process.ts';
 import type { ExecutionTarget } from './types.ts';
 import { protectedPath,relativePath,sha256,Workspace,workspaceRoot,WORKTREE_DIRECTORY } from './workspace.ts';
 
 const GIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
 
 async function git(cwd: string, args: string[], signal: AbortSignal, input?: string) {
-    return runProcess(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'user.name=yed1z', '-c', 'user.email=yed1z@localhost', ...args], { cwd, signal, timeoutMs: 60000, input });
+    return runProcess(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'user.name=yed1z', '-c', 'user.email=yed1z@localhost', ...args], { cwd, signal, timeoutMs: 60000, input, onProcess:gitProcessRecorder.getStore() });
 }
 
 async function gitOutput(cwd: string, args: string[], signal: AbortSignal, errorCode = 'WORKTREE'): Promise<string> {
@@ -26,12 +27,12 @@ async function hasPath(file: string): Promise<boolean> {
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false; throw error; }
 }
 
-async function repositoryIdentity(directory: string, signal: AbortSignal): Promise<string> {
+export async function repositoryIdentity(directory: string, signal: AbortSignal): Promise<string> {
     const commonDir = (await gitOutput(directory, ['rev-parse', '--path-format=absolute', '--git-common-dir'], signal)).trim();
     return sha256(await realpath(commonDir));
 }
 
-function managedPath(sourceWorkspace = '.', runId: string): string {
+export function worktreePath(sourceWorkspace = '.', runId: string): string {
     assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, 'WORKTREE', 'Identificatore del worktree non valido.');
     return path.posix.join(sourceWorkspace, '.git', WORKTREE_DIRECTORY, runId);
 }
@@ -47,11 +48,11 @@ export async function identifyWorktree(target: ExecutionTarget, sourceWorkspace:
     assert(GIT_ID.test(baseCommit), 409, 'WORKTREE_BASE', 'Il repository richiede un commit di partenza.');
     const ref = await git(source, ['symbolic-ref', '--quiet', 'HEAD'], signal);
     const sourceRef = ref.ok && ref.output.trim().startsWith('refs/heads/') ? ref.output.trim() : undefined;
-    return { workspace: managedPath(sourceWorkspace, runId), baseCommit, sourceRef, sourceRepository: await repositoryIdentity(source, signal), state: 'preparing', createdAt: now() };
+    return { workspace: worktreePath(sourceWorkspace, runId), baseCommit, sourceRef, sourceRepository: await repositoryIdentity(source, signal), state: 'preparing', createdAt: now() };
 }
 
 export async function ensureWorktree(target: ExecutionTarget, sourceWorkspace: string | undefined, info: RunWorktree, runId: string, signal: AbortSignal): Promise<void> {
-    assert(info.workspace === managedPath(sourceWorkspace, runId) && info.state !== 'removed', 409, 'WORKTREE', 'Il worktree della missione non è disponibile.');
+    assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.state !== 'removed', 409, 'WORKTREE', 'Il worktree della missione non è disponibile.');
     const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
     assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, 'WORKTREE_REPOSITORY', 'Il repository di origine è cambiato.');
     const root = await realpath(target.workspaceRoot);
@@ -67,7 +68,7 @@ export async function ensureWorktree(target: ExecutionTarget, sourceWorkspace: s
 }
 
 export async function createCandidate(target: ExecutionTarget, info: RunWorktree, runId: string, signal: AbortSignal): Promise<{ commit: string; ref: string; files: string[]; diff: string; truncated: boolean }> {
-    const suffix = managedPath('.', runId);
+    const suffix = worktreePath('.', runId);
     assert(info.workspace === suffix || info.workspace.endsWith('/' + suffix), 409, 'WORKTREE', 'Percorso del worktree non valido.');
     const checkout = await workspaceRoot(target.workspaceRoot, info.workspace);
     assert(await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, 'WORKTREE_REPOSITORY', 'Il repository di lavoro è cambiato.');
@@ -108,7 +109,7 @@ function candidateBranch(runId: string, commit: string): string {
 
 /** Observe a previously authorized Git effect without creating refs or touching the checkout. */
 export async function inspectWorktreeEffect(target: ExecutionTarget, sourceWorkspace: string | undefined, info: RunWorktree, runId: string, kind: 'promotion' | 'cleanup', signal: AbortSignal) {
-    assert(target.kind === 'local' && info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === managedPath(sourceWorkspace, runId), 409, 'WORKTREE', 'Candidato Git non valido.');
+    assert(target.kind === 'local' && info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === worktreePath(sourceWorkspace, runId), 409, 'WORKTREE', 'Candidato Git non valido.');
     const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
     assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, 'WORKTREE_REPOSITORY', 'Il repository di origine è cambiato.');
     const branch = candidateBranch(runId, info.candidateCommit);
@@ -128,7 +129,7 @@ export async function inspectWorktreeEffect(target: ExecutionTarget, sourceWorks
 }
 
 export async function promoteCandidate(target: ExecutionTarget, sourceWorkspace: string | undefined, info: RunWorktree, runId: string, signal: AbortSignal): Promise<string> {
-    assert(info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === managedPath(sourceWorkspace, runId), 409, 'WORKTREE', 'Nessun commit candidato per questa missione.');
+    assert(info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === worktreePath(sourceWorkspace, runId), 409, 'WORKTREE', 'Nessun commit candidato per questa missione.');
     const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
     assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, 'WORKTREE_REPOSITORY', 'Il repository di origine è cambiato.');
     const branch = candidateBranch(runId, info.candidateCommit);
@@ -138,7 +139,7 @@ export async function promoteCandidate(target: ExecutionTarget, sourceWorkspace:
         return branch;
     }
     const ref = info.sourceRef ?? 'HEAD';
-    assert(ref === 'HEAD' || ref.startsWith('refs/heads/'), 409, 'WORKTREE', 'Riferimento Git di origine non valido.');
+    assert(ref === 'HEAD' || ref.startsWith('refs/heads/') && !/[\x00-\x20\x7f]/u.test(ref), 409, 'WORKTREE', 'Riferimento Git di origine non valido.');
     const command = `start\nverify ${ref} ${info.baseCommit}\ncreate ${branch} ${info.candidateCommit}\nprepare\ncommit\n`;
     const result = await git(source, ['update-ref', '--stdin'], signal, command);
     signal.throwIfAborted();
@@ -156,7 +157,7 @@ export async function promotedSource(target: ExecutionTarget, sourceWorkspace: s
 }
 
 export async function removeWorktree(target: ExecutionTarget, sourceWorkspace: string | undefined, info: RunWorktree, runId: string, signal: AbortSignal): Promise<void> {
-    assert(info.workspace === managedPath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, 'WORKTREE', 'La pulizia richiede una consegna promossa.');
+    assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, 'WORKTREE', 'La pulizia richiede una consegna promossa.');
     const source = await promotedSource(target, sourceWorkspace, info, signal);
     const checkout = path.join(await realpath(target.workspaceRoot), info.workspace);
     if (!await hasPath(checkout)) return;

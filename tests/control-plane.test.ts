@@ -351,6 +351,72 @@ test('restart marks work interrupted, expires approvals and never replays a side
     await restarted.close();
   }
 });
+test('a background approval persists across restart and applies the exact requested write once', async t => {
+  const complete: Completion = async request => {
+    assert.ok(request.messages.some(m => m.content.includes('Verifica che la cartella esista.')));
+    return {...result(''), toolCalls:[{id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:'durable'})}]};
+  };
+  const f = await fixture(t,{completion:complete});
+  f.project.verifyRecipeIds=[];
+  f.app.store.put('project',f.project);
+  const conversation=f.conversation();
+  const endpoint='/api/conversations/'+conversation.id+'/messages';
+  const response=await f.api(endpoint,{body:{text:'Crea una cartella chiamata durable.',mode:'auto',routeId:f.routes.planner.id,useSelectedWorkspaceModel:true,
+    background:{durationMinutes:45,acceptanceCriteria:'Verifica che la cartella esista.'}}});
+  assert.equal(response.status,202,JSON.stringify(response.data));
+  const id=response.data.id;
+  await f.app.orchestrator.idle(id);
+  const parked=f.app.store.require<Run>('run',id);
+  assert.equal(parked.status,'paused',parked.error);
+  assert.equal(parked.errorCode,'APPROVAL_PARKED');
+  const approval=f.app.store.all<Approval>('approval').find(a=>a.runId===id && a.status==='pending')!;
+  assert.ok(approval.parkedOperationDigest);
+  await assert.rejects(stat(path.join(f.workspace,'durable')),{code:'ENOENT'});
+  await f.close();
+  const restarted=new Application({directory:f.directory,config:f.config,complete});
+  try {
+    assert.equal(restarted.store.require<Approval>('approval',approval.id).status,'pending');
+    assert.equal(restarted.store.require<Run>('run',id).status,'paused');
+    restarted.orchestrator.decide(f.alice.user,approval.id,true);
+    await restarted.orchestrator.idle(id);
+    const finished=restarted.store.require<Run>('run',id);
+    assert.equal(finished.status,'succeeded',finished.error);
+    assert.equal(finished.operations?.filter(op=>op.kind==='write' && op.state==='succeeded').length,1);
+    assert.ok(restarted.store.require<Approval>('approval',approval.id).consumedByOperationId);
+    assert.ok((await stat(path.join(f.workspace,'durable'))).isDirectory());
+  } finally { await restarted.close(); }
+});
+test('a background mission resumes automatically after a checkpointed runtime restart',async t=>{
+  let dispatches=0;
+  const f=await fixture(t,{completion:async request=>{
+    dispatches++;
+    await new Promise<void>((_,reject)=>{ if(request.signal?.aborted) reject(request.signal.reason); else request.signal?.addEventListener('abort',()=>reject(request.signal?.reason),{once:true}); });
+    return result('unreachable');
+  }});
+  f.project.verifyRecipeIds=[];
+  f.app.store.put('project',f.project);
+  const conversation=f.conversation();
+  const admitted=await f.api('/api/conversations/'+conversation.id+'/messages',{body:{text:'Crea una cartella chiamata recovered.',mode:'auto',routeId:f.routes.planner.id,useSelectedWorkspaceModel:true,permissions:{write:true},
+    background:{durationMinutes:45,acceptanceCriteria:'La cartella recovered esiste.'}}});
+  assert.equal(admitted.status,202,JSON.stringify(admitted.data));
+  await eventually(()=>dispatches===1);
+  await f.close();
+  const workerId=admitted.data.id;
+  const restarted=new Application({directory:f.directory,config:f.config,complete:async request=>{
+    assert.ok(request.messages.some(m=>m.content.includes('Resume from the persisted checkpoint')));
+    return {...result(''),toolCalls:[{id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:'recovered'})}]};
+  }});
+  try {
+    assert.equal(restarted.store.require<Run>('run',workerId).background?.restartPending,true);
+    await restarted.listen();
+    await restarted.orchestrator.idle(workerId);
+    const finished=restarted.store.require<Run>('run',workerId);
+    assert.equal(finished.status,'succeeded',finished.error);
+    assert.equal(finished.tasks.filter(task=>task.role==='coder').length,1);
+    assert.equal(finished.operations?.filter(op=>op.kind==='write'&&op.state==='succeeded').length,1);
+    assert.ok((await stat(path.join(f.workspace,'recovered'))).isDirectory());
+  } finally { await restarted.close(); }
+});
 test('real HTTP requires auth, rejects credential queries and gates cookie mutations by origin',async t=>{
   const f=await fixture(t);const guest=await f.api('/api/bootstrap',{token:null});assert.equal(guest.status,200);assert.equal(guest.data.user.id,'guest');assert.deepEqual(guest.data.accounts,[]);assert.deepEqual(guest.data.conversations,[]);assert.equal((await f.api('/api/projects',{token:null,body:{name:'denied'}})).status,401);assert.equal((await f.api('/api/bootstrap?token=secret',{token:null})).status,400);assert.equal((await f.api('/api/health',{token:null})).status,200);
   const bad=await f.api('/api/login',{token:null,body:{token:f.alice.token},headers:{Origin:'https://attacker.invalid'}});assert.equal(bad.status,403);

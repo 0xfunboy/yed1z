@@ -58,6 +58,12 @@ Per esempio, se il catalogo del progetto offre Sonnet con strumenti e Gemini Fla
 
 ## 4. Segui piano, esecuzione e verifiche
 
+Per un lavoro lungo, dal composer apri **Autonomia della prossima missione** e attiva **Avvia una missione in background**. Imposta i minuti disponibili e descrivi i criteri che rendono completa la consegna. Per esempio, indica il test che deve passare e il comportamento che deve essere preservato. La durata rispetta il limite del profilo del progetto.
+
+La missione usa il server e la cartella del progetto. Nel pannello **Squadra** trovi obiettivo, scadenza, ultima tappa completata e prossimo passo. Quando il modello è occupato, puoi aspettare o scegliere un altro modello ammesso per il task. Quando serve un’approvazione, la missione libera il runner e resta in attesa nella conversazione. La decisione vale per la stessa proposta se il runner ritrova percorso, contenuto e precondizioni.
+
+Dopo un riavvio, YED1Z riprende i checkpoint compatibili con le autorizzazioni correnti. Per un effetto incerto la missione mostra la ricevuta da riconciliare. Le verifiche restano legate al commit candidato. Per le missioni SSH con writer paralleli serve un runner che annunci `managed-worktrees-v1`.
+
 ```mermaid
 flowchart LR
     Request[Richiesta e allegati] --> Plan[Piano e dipendenze]

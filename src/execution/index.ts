@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { isWorkspaceMutation } from './types.ts';
 import { queryTypeScript } from './code-intelligence.ts';
+import { sha256 } from './workspace.ts';
 import { applyTextEdits } from './patch.ts';
 import { executeLocal } from './local.ts';
 import { executeRemote } from './remote.ts';
@@ -32,7 +33,7 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
     {name:'read_file',description:'Read bounded workspace text with its hash and line numbers.',parameters:schema({path:string('Relative file path'),startLine:{type:'integer',minimum:1},endLine:{type:'integer',minimum:1}},['path'])},
   ];
   if(!editorRoot) tools.push({name:'search_files',description:'Literal text search in a bounded workspace scan, up to 100 matches.',parameters:schema({query:string('Literal text'),directory:string('Relative directory')},['query'])});
-  if(target.kind==='local' && !editorRoot) tools.push({name:'query_typescript',description:'Read-only TS/JS analysis of the explicitly supplied local workspace files. List symbols or diagnostics, or look up definitions/references at a one-based line and UTF-16 column. Include related files to resolve local imports.',
+  if(!editorRoot) tools.push({name:'query_typescript',description:'Read-only TS/JS analysis of the explicitly supplied workspace files. List symbols or diagnostics, or look up definitions/references at a one-based line and UTF-16 column. Include related files to resolve local imports.',
     parameters:schema({path:string('TS/JS source path'),mode:{type:'string',enum:['symbols','diagnostics','definition','references']},line:{type:'integer',minimum:1},column:{type:'integer',minimum:1},files:{type:'array',maxItems:23,items:string('Related TS/JS source path')}},['path','mode'])});
   if(!readOnly){
     tools.push({name:'create_directory',description:'Create an empty directory in the assigned workspace. The parent must exist. Approval is required. Never substitute a workspace path for an explicitly requested location outside this workspace.',parameters:schema({path:string('Relative directory path within the workspace')},['path'])});
@@ -69,7 +70,14 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
   }
   let operation:Operation;
   switch(call.name){
-    case 'query_typescript':return await queryTypeScript(args,request);
+    case 'query_typescript':return await queryTypeScript(args,request,request.target.kind !== 'ssh' ? undefined : async (file,signal)=>{
+      const observed=await execute({...request,signal,operation:{kind:'read-output',path:file,raw:true}});
+      const data=observed.data as {encoding?:string;content?:string;sha256?:string}|undefined;
+      if(!observed.ok || data?.encoding!=='base64' || typeof data.content!=='string' || typeof data.sha256!=='string') throw new Error('The SSH runner did not return verifiable source bytes.');
+      const content=Buffer.from(data.content,'base64');
+      if(sha256(content)!==data.sha256)throw new Error('Source content changed during remote analysis.');
+      return content;
+    });
     case 'list_files':operation={kind:'list',directory:str('directory',true)};break;
     case 'read_file':operation={kind:'read',path:str('path')!,startLine:args.startLine as number|undefined,endLine:args.endLine as number|undefined};break;
     case 'search_files':operation={kind:'search',query:str('query')!,directory:str('directory',true)};break;

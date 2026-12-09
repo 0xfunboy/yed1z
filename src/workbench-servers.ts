@@ -414,7 +414,6 @@ export class WorkbenchServers {
             assert(settings.workspaceIsolation==='shared' || settings.workspaceIsolation==='git-worktree',400,'INVALID','Modalità workspace non valida.');
             candidate.workspaceIsolation=settings.workspaceIsolation;
         }
-        assert(candidate.workspaceIsolation!=='git-worktree' || target.kind==='local',400,'WORKTREE_TARGET','I worktree gestiti richiedono un target Git locale.');
         assert(!candidate.releaseProfile || candidate.workspaceIsolation==='git-worktree' && candidate.verifyRecipeIds.length>0,400,'RC_PROFILE','Una RC richiede un worktree Git e almeno una verifica sul candidato.');
         candidate.workspaceId=describeWorkspace(candidate).id;candidate.updatedAt=now();
         this.store.transaction(()=>{check();this.store.put('project',candidate);this.store.remove(previewKind,preview.id);this.store.emit({ownerId:project.ownerId,projectId,type:'workspace.bound',data:{actorId:user.id,targetId:target.id,path:attestation.path,machineIdentity:attestation.machineIdentity,editorMatch:preview.editorMatch===true}});});

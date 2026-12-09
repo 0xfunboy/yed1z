@@ -1,6 +1,6 @@
 import type { Orchestrator } from '../orchestrator.ts';
 import type { AgentTask, Project, Run, User } from '../contracts.ts';
-import { captureTaskCandidate, integrateTaskCandidate, prepareTaskWorktree } from '../execution/task-worktree.ts';
+import { captureTaskCandidate, integrateTaskCandidate, prepareTaskWorktree } from './worktree-runtime.ts';
 import { acquireWorkspace } from '../execution/index.ts';
 import { sha256 } from '../execution/workspace.ts';
 import { AppError, assert, safeError } from '../util.ts';
@@ -10,14 +10,15 @@ import { runTeamProfile } from '../team-profile.ts';
 export async function executeWorkerBatch(this: Orchestrator, user: User, project: Project, run: Run, batch: AgentTask[], signal: AbortSignal): Promise<PromiseSettledResult<{ text: string }>[]> {
     const profile = runTeamProfile(this.store, run);
     const writers = batch.filter(task => task.role === 'coder');
-    const isolated = writers.length > 0 && profile.limits.maxWriterParallel > 1 && !!run.worktree && this.target(project).kind === 'local';
+    const isolated = writers.length > 0 && profile.limits.maxWriterParallel > 1 && !!run.worktree;
     if (!isolated) return await Promise.allSettled(batch.map(task => this.agent(user, project, run, task, task.role !== 'coder', signal)));
     assert(writers.length === batch.length, 409, 'TASK_ISOLATION', 'Un batch writer isolato non può contenere lettori del candidato comune.');
     for (const task of writers) {
         signal.throwIfAborted();
         await this.assertExecutionWritable(project, run);
         if (!task.worktree) {
-            task.worktree = await prepareTaskWorktree(this.target(project), run.spec?.workspace, run.worktree!, task.id, signal);
+            const source={...project,workspace:run.spec?.workspace};
+            task.worktree = await this.worktreeMutation(run,source,'Prepara checkout del writer',key => prepareTaskWorktree(this.target(project), source.workspace, run.worktree!, task.id, signal,key),task);
             this.store.put('run', run);
             this.emit(run, 'task.worktree_prepared', task.label, { workspace: task.worktree.workspace, baseCommit: task.worktree.baseCommit }, task.id);
         }
@@ -41,7 +42,7 @@ export async function executeWorkerBatch(this: Orchestrator, user: User, project
  * its batch could integrate. Drain those candidates without invoking it again.
  * Prepared siblings still paused/running must finish before the batch is joined. */
 export async function integrateCompletedWriters(this: Orchestrator, user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
-    if (!run.worktree || this.target(project).kind !== 'local') return;
+    if (!run.worktree) return;
     const current = run.tasks.filter(task => run.checkpoint?.taskIds?.includes(task.id));
     if (current.some(task => task.worktree && !task.worktree.integratedCommit && task.status !== 'succeeded')) return;
     const pending = run.tasks.filter(task => run.checkpoint?.taskIds?.includes(task.id) && task.role === 'coder' && task.status === 'succeeded' && task.worktree && !task.worktree.integratedCommit);
@@ -50,7 +51,7 @@ export async function integrateCompletedWriters(this: Orchestrator, user: User, 
         await this.assertExecutionWritable({ ...project, workspace: task.worktree!.workspace }, run);
         const capture = this.beginOperation(run, task, 'command', 'Identifica candidato del writer', sha256(JSON.stringify([task.id, task.worktree!.baseCommit, 'capture'])));
         try {
-            task.worktree = await captureTaskCandidate(this.target(project), task.worktree!, signal);
+            task.worktree = await captureTaskCandidate(this.target(project), task.worktree!, signal, capture.remoteOperationId);
             const evidence = this.evidence(run, task, 'tool', 'Candidato del writer', true, task.worktree.candidateCommit!, { commit: task.worktree.candidateCommit, baseCommit: task.worktree.baseCommit, files: task.worktree.changedFiles });
             this.finishOperation(run, capture, 'succeeded', evidence.id);
         } catch (error) {
@@ -63,7 +64,7 @@ export async function integrateCompletedWriters(this: Orchestrator, user: User, 
         operation.resource = structuredClone(run.spec!.resource!);
         this.store.put('run', run);
         try {
-            const receipt = await integrateTaskCandidate(this.target(project), run.worktree!, task.worktree, task.id, signal);
+            const receipt = await integrateTaskCandidate(this.target(project), run.worktree!, task.worktree, task.id, signal, operation.remoteOperationId);
             (run.integration ??= []).push(receipt);
             const evidence = this.evidence(run, task, 'tool', 'Integrazione del writer', receipt.state === 'integrated', receipt.detail, { integration: receipt });
             this.finishOperation(run, operation, receipt.state === 'integrated' ? 'succeeded' : 'failed', evidence.id);

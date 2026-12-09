@@ -66,6 +66,9 @@ Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una ric
 
 ## Agenti, contesto e consegna
 
+- Una missione in background usa il workspace configurato nel progetto, registra i criteri di completamento e ha una scadenza complessiva che sopravvive ai riavvii. Riprende da un checkpoint confermato entro il budget. Un esito incerto richiede riconciliazione prima della ripresa.
+- Le approvazioni delle missioni in background restano consultabili fino alla scadenza della missione. Il runner rivalida percorso, contenuto, digest dell’operazione e permessi correnti prima di applicare una decisione conservata. Il tempo in attesa di una decisione libera l’esecutore.
+
 - Squadre e ruoli sono definiti dal progetto e dal piano, con budget, dipendenze e limiti osservabili. Non ridurre il prodotto a tre agenti fissi. Il numero di task logici non equivale al numero di inferenze simultanee.
 - I writer restano seriali finché il percorso concreto non dispone di isolamento per task, integrazione controllata e verifiche sul candidato comune. Una capacità locale verificata non dimostra la stessa capacità SSH.
 - Conversazioni e checkpoint sono canonici nel coordinator. Cambio di modello/account/client conserva intento, correzioni, fonti e lavoro aperto. Rendicontare le omissioni di contesto e mantenere originali e coppie tool-call/result. Una sintesi non diventa memoria condivisa approvata né autorizzazione ai tool.

@@ -1075,6 +1075,7 @@ export class Application {
             assert(b.useSelectedWorkspaceModel === undefined || typeof b.useSelectedWorkspaceModel === 'boolean' &&
                 (!b.useSelectedWorkspaceModel || b.routeId), 400, 'MODEL_REQUIRED', 'Scegli un modello per lavorare nel workspace.');
             assert(b.webSearch === undefined || typeof b.webSearch === 'boolean', 400, 'INVALID', 'Scelta di ricerca web non valida.');
+            const background = b.background === undefined ? undefined : object(b.background);
             assert(b.reasoningEffort === undefined || typeof b.reasoningEffort === 'string' && b.routeId,
                 400, 'REASONING', 'Scegli un modello per impostarne il livello di ragionamento.');
             const p = b.permissions === undefined ? {} : object(b.permissions);
@@ -1139,6 +1140,8 @@ export class Application {
                 webSearch: b.webSearch,
                 reasoningEffort: b.reasoningEffort,
                 useSelectedWorkspaceModel: b.useSelectedWorkspaceModel === true,
+                background: background && {durationMinutes:integer(background.durationMinutes, 60, 15, 480),
+                    acceptanceCriteria:str(background.acceptanceCriteria, 'Criteri di completamento', 12000)},
                 rewrite
             });
             json(res, 202, run);
@@ -1357,7 +1360,7 @@ export class Application {
                 assert(b.workspaceIsolation === 'git-worktree' || b.workspaceIsolation === 'shared', 400, 'INVALID', 'Modalità workspace non valida.');
                 p.workspaceIsolation = b.workspaceIsolation;
             }
-            assert(p.workspaceIsolation !== 'git-worktree' || target?.kind === 'local', 400, 'WORKTREE_TARGET', 'I worktree gestiti richiedono un target Git locale.');
+            assert(p.workspaceIsolation !== 'git-worktree' || target, 400, 'WORKTREE_TARGET', 'Scegli un target Git per i worktree gestiti.');
             if (b.verifyRecipeIds !== undefined) {
                 p.verifyRecipeIds = textList(b.verifyRecipeIds);
                 assert(p.verifyRecipeIds.every(key => target?.commands.some(c => c.id === key && c.verification === true)), 400, 'VERIFY', 'Ricetta di verifica non valida o non marcata verification:true.');
@@ -1533,6 +1536,7 @@ export class Application {
             throw error;
         }
         this.acceptingRequests = true;
+        this.orchestrator.resumeBackgroundMissions();
         void this.refreshEngines();
         this.timer = setInterval(() => {
             void this.refreshEngines();
@@ -1546,6 +1550,7 @@ export class Application {
         }
         this.loadTimer = setInterval(() => {
             this.broadcastRouting();
+            this.orchestrator.resumeBackgroundMissions();
             if (hasLoadProbes) void this.catalog.loadMonitor.refresh(this.config.providers, this.shutdown.signal).catch(() => {});
         }, 2000);
         this.loadTimer.unref();

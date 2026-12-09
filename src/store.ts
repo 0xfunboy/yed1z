@@ -65,6 +65,8 @@ export class Store {
       CREATE INDEX IF NOT EXISTS entities_project_thread_time ON entities(kind,project,json_extract(data,'$.conversationId'),json_extract(data,'$.createdAt'),id);
       CREATE INDEX IF NOT EXISTS entities_project_time ON entities(kind,project,json_extract(data,'$.createdAt'),id);
       CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind,owner,project);
+      CREATE INDEX IF NOT EXISTS entities_background_missions ON entities(updated,id)
+      WHERE kind='run' AND json_extract(data,'$.status') IN ('paused','interrupted') AND json_extract(data,'$.background.deadlineAt') IS NOT NULL;
       CREATE INDEX IF NOT EXISTS entities_history ON entities(kind,owner,project,json_extract(data,'$.createdAt'),id);
       CREATE INDEX IF NOT EXISTS entities_conversation ON entities(kind,owner,json_extract(data,'$.conversationId'));
       CREATE INDEX IF NOT EXISTS entities_run_projection ON entities(kind,json_extract(data,'$.runId'));
@@ -400,6 +402,7 @@ export class Store {
     recover(): number {
         let count = 0;
         const recovered: Run[] = [];
+        const parkedApprovals = new Set(this.all<Approval>('approval').filter(a=>a.parkedOperationDigest && a.status==='pending' && Date.parse(a.expiresAt)>Date.now()).map(a=>a.runId));
         this.transaction(() => {
             for (const op of this.all<import('./git-contracts.ts').GitSyncReceipt>('git-operation')) {
                 if (op.status === 'running') this.put('git-operation', { ...op, status: 'uncertain' });
@@ -493,6 +496,14 @@ export class Store {
                             run.phase = 'Rilascio da autorizzare dopo il riavvio';
                         }
                     }
+                    if (run.background && !wasDeploying && !run.operations?.some(operation => operation.state === 'uncertain')) {
+                        const pending = parkedApprovals.has(run.id);
+                        run.background.restartPending = !pending;
+                        if (pending) {
+                            run.status = 'paused';
+                            run.phase = 'In attesa di approvazione';
+                        }
+                    }
                     this.put('run', run);
                     recovered.push(run);
                     count++;
@@ -514,6 +525,8 @@ export class Store {
             }
             for (const a of this.all<Approval>('approval'))
                 if (a.status === 'pending') {
+                    const run = a.parkedOperationDigest && this.get<Run>('run', a.runId);
+                    if (run && run.background && ['paused','interrupted'].includes(run.status) && Date.parse(a.expiresAt) > Date.now()) continue;
                     a.status = 'expired';
                     a.decidedAt = now();
                     this.put('approval', a);
@@ -521,6 +534,15 @@ export class Store {
         });
         for (const run of recovered) this.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, type: 'run.recovered', text: run.phase, data: { status: run.status, uncertainOperationIds: run.operations?.filter(operation => operation.state === 'uncertain').map(operation => operation.id) ?? [] } });
         return count;
+    }
+    backgroundMissionsReady(at:string):Run[] {
+        const rows=this.db.prepare(`SELECT data FROM entities WHERE kind='run'
+            AND json_extract(data,'$.status') IN ('paused','interrupted')
+            AND json_extract(data,'$.background.deadlineAt') IS NOT NULL
+            AND (json_extract(data,'$.background.restartPending')=1 OR json_extract(data,'$.background.retryAt')<=?
+            OR (json_extract(data,'$.background.deadlineAt')<=? AND COALESCE(json_extract(data,'$.errorCode'),'')<>'MISSION_DEADLINE'))
+            ORDER BY updated,id LIMIT 100`).all(at,at) as {data:string}[];
+        return rows.map(row=>JSON.parse(row.data) as Run);
     }
     async backup(destination: string): Promise<void> { await backup(this.db, destination); chmodSync(destination, 0o600); }
     close(): void { this.db.close(); if (this.lock)

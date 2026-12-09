@@ -1,14 +1,15 @@
 import type { RunWorktree } from '../contracts.ts';
 import type { TaskIntegrationReceipt, TaskWorktree } from '../team-contracts.ts';
 import type { ExecutionTarget } from './types.ts';
-import { createCandidate, ensureWorktree, identifyWorktree } from './worktree.ts';
+import { createCandidate, ensureWorktree, identifyWorktree, repositoryIdentity } from './worktree.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
 import { workspaceRoot } from './workspace.ts';
 import { runProcess } from './process.ts';
+import { gitProcessRecorder } from './worktree-process.ts';
 import { AppError, assert, now } from '../util.ts';
 
 const objectId = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
-const git = (cwd: string, args: string[], signal: AbortSignal) => runProcess(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'user.name=yed1z', '-c', 'user.email=yed1z@localhost', ...args], { cwd, signal, timeoutMs: 60000 });
+const git = (cwd: string, args: string[], signal: AbortSignal) => runProcess(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'user.name=yed1z', '-c', 'user.email=yed1z@localhost', ...args], { cwd, signal, timeoutMs: 60000,onProcess:gitProcessRecorder.getStore() });
 async function output(cwd: string, args: string[], signal: AbortSignal): Promise<string> {
     const result = await git(cwd, args, signal);
     signal.throwIfAborted();
@@ -20,6 +21,7 @@ async function output(cwd: string, args: string[], signal: AbortSignal): Promise
 export async function prepareTaskWorktree(target: ExecutionTarget, sourceWorkspace: string | undefined, common: RunWorktree, taskId: string, signal: AbortSignal): Promise<TaskWorktree> {
     assert(target.kind === 'local' && /^task_[a-f0-9]{32}$/u.test(taskId), 409, 'TASK_WORKTREE', 'Il coding parallelo richiede un target Git locale e un ID del coordinator.');
     const checkout = await workspaceRoot(target.workspaceRoot, common.workspace);
+    assert(await repositoryIdentity(checkout,signal)===common.sourceRepository,409,'TASK_REPOSITORY','Il repository del candidato comune è cambiato.');
     assert(!(await output(checkout, ['status', '--porcelain=v1', '--untracked-files=all'], signal)), 409, 'TASK_INTEGRATION_DIRTY', 'Il candidato comune deve essere pulito prima di isolare nuovi writer.');
     const baseCommit = await output(checkout, ['rev-parse', '--verify', 'HEAD'], signal);
     assert(objectId.test(baseCommit) && [common.baseCommit, common.candidateCommit].includes(baseCommit), 409, 'TASK_BASE_CHANGED', 'La base comune è cambiata fuori dal coordinator.');
@@ -43,6 +45,7 @@ export async function captureTaskCandidate(target: ExecutionTarget, info: TaskWo
 export async function integrateTaskCandidate(target: ExecutionTarget, common: RunWorktree, task: TaskWorktree, taskId: string, signal: AbortSignal): Promise<TaskIntegrationReceipt> {
     assert(target.kind === 'local' && task.sourceRepository === common.sourceRepository && task.candidateCommit && objectId.test(task.candidateCommit), 409, 'TASK_CANDIDATE', 'Candidato del writer non valido.');
     const checkout = await workspaceRoot(target.workspaceRoot, common.workspace);
+    assert(await repositoryIdentity(checkout,signal)===common.sourceRepository,409,'TASK_REPOSITORY','Il repository del candidato comune è cambiato.');
     const expected = common.candidateCommit ?? common.baseCommit;
     const head = await output(checkout, ['rev-parse', '--verify', 'HEAD'], signal);
     assert(head === expected, 409, 'TASK_BASE_CHANGED', 'La base comune è cambiata: integrazione rifiutata.');
