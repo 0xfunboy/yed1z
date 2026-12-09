@@ -22,7 +22,7 @@ import { canSeeProject } from './project-access.ts';
 import { deleteProject } from './project-deletion.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
 import { addJourneyNote,continueJourney,journeyDetail,journeyNotes,listJourney,removeJourneyNote,shareJourney } from './project-journey.ts';
-import { assertDisjointWorkspace,assertWorkspaceRebindable,bindProjectWorkspace,describeWorkspace,visibleWorkspaces } from './project-workspaces.ts';
+import { assertWorkspaceCompatibility,assertWorkspaceRebindable,bindProjectWorkspace,describeWorkspace,visibleWorkspaces } from './project-workspaces.ts';
 import { guestUser,publicBootstrap,publicTelemetry } from './public-dashboard.ts';
 import { candidates,publishModule,releaseProfile } from './release-candidates.ts';
 import { routingInput,routingPreferences } from './request-policy.ts';
@@ -677,28 +677,40 @@ export class Application {
         if (segments[1] === 'projects' && segments.length === 4 && segments[3] === 'developers') {
             if (method === 'GET') { json(res,200,projectDevelopers(this.store,user,key)); return; }
             if (method === 'PATCH') {
-                const input = await body(req), actor = this.store.require<User>('user',user.id);
-                json(res,200,editProjectDevelopers(this.store,actor,key,input)); return;
+                const input = await body(req);
+                const developers = await this.serializeWorkspaceEdit(() => {
+                    const actor = this.store.require<User>('user',user.id);
+                    return editProjectDevelopers(this.store,actor,key,input,project => assertWorkspaceCompatibility(this.store,this.config,project,actor));
+                });
+                json(res,200,developers); return;
             }
         }
 
         if (segments[1] === 'projects' && segments.length === 4 && segments[3] === 'visibility' && method === 'PATCH') {
-            const input = await body(req), actor = this.store.require<User>('user', user.id);
-            const { project, previous } = this.store.transaction(() => {
+            const input = await body(req);
+            await this.serializeWorkspaceEdit(async () => {
+                const actor = this.store.require<User>('user', user.id);
                 const project = this.store.projectFor(actor, key);
                 assert(actor.role !== 'viewer' && project.ownerId === actor.id, 403, 'PROJECT_OWNER', 'Il proprietario decide la visibilità del progetto.');
                 assert(input.expectedVisibility === (project.visibility ?? 'private') && input.expectedMembershipRevision === (project.membershipRevision ?? 0),
                     409, 'MEMBERSHIP_CHANGED', 'La squadra o la visibilità sono cambiate. Riapri le impostazioni del progetto.');
                 const previous = [...project.memberIds];
                 if (input.visibility !== project.visibility) {
+                    const original = JSON.stringify(project);
+                    const candidate = structuredClone(project);
+                    applyProjectVisibility(this.store, candidate, input.visibility, this.config.workspaceTeamUserIds, false);
+                    await assertWorkspaceCompatibility(this.store, this.config, candidate, actor);
+                    const currentActor = this.store.require<User>('user', user.id);
+                    const current = this.store.projectFor(currentActor, key);
+                    assert(currentActor.role !== 'viewer' && current.ownerId === currentActor.id, 403, 'PROJECT_OWNER', 'Il proprietario decide la visibilità del progetto.');
+                    assert(JSON.stringify(current) === original,409,'PROJECT_CHANGED','Il progetto è cambiato. Riapri le impostazioni del progetto.');
                     applyProjectVisibility(this.store, project, input.visibility, this.config.workspaceTeamUserIds);
                     project.updatedAt = now();
                     this.store.put('project', project);
                 }
-                return { project, previous };
+                notifyProjectMembers(this.store, actor, project, previous);
+                json(res, 200, { visibility: project.visibility });
             });
-            notifyProjectMembers(this.store, actor, project, previous);
-            json(res, 200, { visibility: project.visibility });
             return;
         }
 
@@ -727,7 +739,7 @@ export class Application {
                 authorize();
                 assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length < 100,413,'LIMIT','Limite progetti raggiunto.');
                 if (project.targetId) {
-                    await assertDisjointWorkspace(this.store,this.config,project,this.store.require<User>('user',user.id));
+                    await assertWorkspaceCompatibility(this.store,this.config,project,this.store.require<User>('user',user.id));
                     await this.prepareProject(project,authorize);
                 }
                 authorize();this.store.put('project', project);
@@ -767,6 +779,7 @@ export class Application {
             const original = structuredClone(p);
             this.configureProject(user, p, b);
             const changedBinding = bindProjectWorkspace(user,p,b,original);
+            const changedAccess = JSON.stringify(p.memberIds) !== JSON.stringify(previousMembers);
             const targetDefinition=JSON.stringify(this.config.targets.find(t=>t.id===p.targetId));
             const authorize=()=>{
                 const actor=this.store.require<User>('user',user.id),current=this.store.projectFor(actor,key);
@@ -785,13 +798,10 @@ export class Application {
                 if (changedBinding) assertWorkspaceRebindable(this.store,key);
                 p.updatedAt = now(); this.store.put('project',p);
             };
-            if (changedBinding) await this.serializeWorkspaceEdit(async () => {
+            if (changedBinding || changedAccess) await this.serializeWorkspaceEdit(async () => {
                 authorize();
-                assertWorkspaceRebindable(this.store,key);
-                if (p.targetId) {
-                    await assertDisjointWorkspace(this.store,this.config,p,this.store.require<User>('user',user.id));
-                    await this.prepareProject(p,authorize);
-                }
+                await assertWorkspaceCompatibility(this.store,this.config,p,this.store.require<User>('user',user.id));
+                if (changedBinding && p.targetId) await this.prepareProject(p,authorize);
                 persist();
             });
             else persist();

@@ -6,9 +6,10 @@ import { request } from 'node:http';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
-import { assertDisjointWorkspace } from '../src/project-workspaces.ts';
+import { assertWorkspaceCompatibility } from '../src/project-workspaces.ts';
 import type { Bootstrap, Project } from '../src/contracts.ts';
 import type { ExecutionTarget } from '../src/execution/types.ts';
+import type { ServerAttestation, WorkspaceBindingPreview } from '../src/workbench-types.ts';
 
 async function fixture(t: test.TestContext) {
     const root = await mkdtemp(path.join(tmpdir(),'yed1z-team-workspaces-'));
@@ -94,6 +95,54 @@ test('team visibility shares the project and files while private chats and priva
     assert.equal((await f.api(stranger.token,url+'/file?path=private.txt')).status,200);
     await f.restart();
     assert.equal((await f.api(admin.token,url+'/execution-context')).status,404);
+});
+
+test('team members bind identical and nested folders across aliases without exposing private projects or chats', async t => {
+    const f = await fixture(t), {owner, collaborator, admin, stranger} = f;
+    f.app.config.workspaceTeamUserIds = [owner.user.id, collaborator.user.id, admin.user.id];
+    const create = async (token: string, visibility: 'team' | 'private', memberIds: string[] = []) => {
+        const result = await f.create(token, {targetId: '', visibility, memberIds});
+        assert.equal(result.status, 201);
+        return result.data;
+    };
+    const bind = async (token: string, project: Project, targetId: string, directory: string) => {
+        const prefix = `/api/projects/${project.id}/workspace`;
+        const preview = await f.api<WorkspaceBindingPreview>(token, `${prefix}/preview`, 'POST', {serverId: `configured:${targetId}`, path: directory});
+        assert.equal(preview.status, 200);
+        return f.api<Project & {code?: string}>(token, `${prefix}/bind`, 'POST', {previewId: preview.data.id});
+    };
+    const broad = await create(owner.token, 'team');
+    const same = await create(collaborator.token, 'team');
+    const nested = await create(admin.token, 'team');
+    const localAlias = f.app.config.targets[1];
+    localAlias.workspaceRoot = f.workspaceRoot;
+    assert.equal((await bind(owner.token, broad, 'local', f.workspaceRoot)).status, 200);
+    assert.equal((await bind(collaborator.token, same, localAlias.id, f.workspaceRoot)).data.workspace, '.');
+    const folders = '/api/workbench/servers/configured%3Alocal/folders';
+    const folder = await f.api<ServerAttestation>(collaborator.token, folders, 'POST', {parent: f.workspaceRoot, name: 'shared'});
+    assert.equal(folder.status, 201);
+    assert.equal((await bind(admin.token, nested, 'local', folder.data.path)).data.workspace, 'shared');
+    const subfolder = await f.api<ServerAttestation>(collaborator.token, folders, 'POST', {parent: folder.data.path, name: 'sub', projectId: same.id});
+    assert.equal(subfolder.status, 201);
+    await writeFile(path.join(folder.data.path,'team.txt'), 'shared file');
+    assert.equal((await f.api(collaborator.token, `/api/projects/${same.id}/file?path=shared/team.txt`)).status, 200);
+    assert.equal((await f.api(stranger.token, `/api/projects/${nested.id}/file?path=team.txt`)).status, 404);
+    const chat = await f.api<{id: string}>(owner.token, '/api/conversations', 'POST', {projectId: broad.id});
+    assert.equal(chat.status, 201);
+    assert.equal((await f.api(collaborator.token, `/api/conversations/${chat.data.id}/window`)).status, 404);
+
+    const privateProject = await create(collaborator.token, 'private');
+    const otherAudience = await create(collaborator.token, 'team', [stranger.user.id]);
+    for (const project of [privateProject, otherAudience]) {
+        assert.equal((await bind(collaborator.token, project, 'local', folder.data.path)).data.code, 'WORKSPACE_OVERLAP');
+    }
+    const prefix = `/api/projects/${same.id}`;
+    assert.equal((await f.api(collaborator.token, prefix + '/visibility', 'PATCH', {visibility: 'private', expectedVisibility: 'team', expectedMembershipRevision: same.membershipRevision})).status, 409);
+    assert.equal((await f.api(collaborator.token, prefix + '/developers', 'PATCH', {add: [stranger.user.id]})).status, 409);
+    assert.equal((await f.api(collaborator.token, prefix, 'PATCH', {memberIds: [...same.memberIds, stranger.user.id], expectedMemberIds: same.memberIds})).status, 409);
+    const stored = f.app.store.require<Project>('project', same.id);
+    assert.equal(stored.visibility, 'team');
+    assert.deepEqual(stored.memberIds, same.memberIds);
 });
 
 test('project removal respects owners and journals, erases scoped data, and preserves shared files across restart', async t => {
@@ -205,7 +254,7 @@ test('same, parent and child paths collide across local aliases and simultaneous
     assert.equal((await f.create(f.admin.token,{workspace:'existing/repository'})).status,201);
     const loopback:ExecutionTarget={kind:'ssh',id:'loop',nodeId:'different',sshHost:'fixture@127.0.0.1',workspaceRoot:f.workspaceRoot,commands:[]};
     f.app.config.targets.push(loopback);
-    await assert.rejects(()=>assertDisjointWorkspace(f.app.store,f.app.config,{...project,id:'other',targetId:loopback.id}),{code:'WORKSPACE_OVERLAP'});
+    await assert.rejects(()=>assertWorkspaceCompatibility(f.app.store,f.app.config,{...project,id:'other',targetId:loopback.id}),{code:'WORKSPACE_OVERLAP'});
     const p='/api/projects/'+project.id;
     f.app.store.put('git-operation',{id:'pending',projectId:project.id,ownerId:f.admin.user.id,status:'uncertain'});
     assert.equal((await f.api(f.admin.token,p,'PATCH',{workspace:'moved'})).status,409);
@@ -227,8 +276,8 @@ test('remote paths are scoped by configured physical machine, including differen
     const base=(await f.create(f.owner.token,{targetId:''})).data;
     f.app.store.put('project',{...base,targetId:first.id,workspace:'repo'});
     const candidate={...base,id:'another-project',workspace:'repo/sub'};
-    await assert.rejects(()=>assertDisjointWorkspace(f.app.store,f.app.config,{...candidate,targetId:alias.id}),{code:'WORKSPACE_OVERLAP'});
-    await assertDisjointWorkspace(f.app.store,f.app.config,{...candidate,targetId:cuda.id});
+    await assert.rejects(()=>assertWorkspaceCompatibility(f.app.store,f.app.config,{...candidate,targetId:alias.id}),{code:'WORKSPACE_OVERLAP'});
+    await assertWorkspaceCompatibility(f.app.store,f.app.config,{...candidate,targetId:cuda.id});
 });
 
 test('project creation and rebinding recheck current actor after the serialized workspace queue',async t=>{

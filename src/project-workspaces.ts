@@ -134,7 +134,10 @@ export function assertWorkspaceRebindable(store: Store, projectId: string): void
     assert(!pending,409,'WORKSPACE_BUSY','Concludi o riconcilia le operazioni aperte sul workspace del progetto.');
 }
 
-export async function assertDisjointWorkspace(store: Store, config: Config, project: Pick<Project, 'id' | 'targetId' | 'workspace'>, actor?: User): Promise<void> {
+type WorkspaceBinding = Pick<Project, 'id' | 'targetId' | 'workspace' | 'ownerId' | 'memberIds' | 'visibility'>;
+
+export async function assertWorkspaceCompatibility(store: Store, config: Config, project: WorkspaceBinding, actor?: User): Promise<void> {
+    if (!project.targetId) return;
     const target = config.targets.find(target=>target.id === project.targetId);
     assert(target,400,'TARGET','Target di esecuzione sconosciuto.');
     const family = physicalTargets(target,config);
@@ -142,6 +145,7 @@ export async function assertDisjointWorkspace(store: Store, config: Config, proj
     const resource = (bound: ExecutionTarget, relative?: string) =>
         canonicalWorkspaceResource(local ? {...bound,kind:'local'} : bound,relative);
     const requested = await resource(target,project.workspace);
+    const audience = new Set([project.ownerId, ...project.memberIds]);
     // A past run can still be reconciled on a previous workspace. Uncertain effects
     // remain the responsibility of the separate durable quarantine checks.
     for (const other of store.all<Project>('project')) {
@@ -149,9 +153,21 @@ export async function assertDisjointWorkspace(store: Store, config: Config, proj
         const bound = config.targets.find(item=>item.id === other.targetId);
         if (!bound || !family.has(bound)) continue;
         const existing = await resource(bound,other.workspace);
-        assert(!workspaceResourcesOverlap(requested,{...existing,machineId:requested.machineId}),409,'WORKSPACE_OVERLAP',
+        if (!workspaceResourcesOverlap(requested,{...existing,machineId:requested.machineId})) continue;
+        const otherAudience = new Set([other.ownerId, ...other.memberIds]);
+        if (project.visibility === 'team' && other.visibility === 'team' && audience.size === otherAudience.size &&
+            [...audience].every(id => otherAudience.has(id))) {
+            // The same physical folder also has to resolve to one writer lease.
+            const [writer, otherWriter] = await Promise.all([
+                canonicalWorkspaceResource(target, project.workspace), canonicalWorkspaceResource(bound, other.workspace),
+            ]);
+            assert(workspaceResourcesOverlap(writer, otherWriter),409,'WORKSPACE_OVERLAP',
+                'Seleziona lo stesso server per le cartelle condivise oppure chiedi di allineare l’identità dei suoi alias.');
+            continue;
+        }
+        assert(false,409,'WORKSPACE_OVERLAP',
             actor && canSeeProject(actor,other)
-                ? `La cartella si sovrappone al progetto «${other.name}», che usa ${existing.path}. Scegli un’altra cartella oppure assegna a quel progetto una sottocartella dedicata.`
-                : 'La cartella si sovrappone a un altro progetto. Scegli una cartella distinta sullo stesso server.');
+                ? `La cartella si sovrappone al progetto «${other.name}». Per condividerla, entrambi i progetti devono essere Del team e avere gli stessi partecipanti. Per un progetto privato scegli una cartella distinta.`
+                : 'La cartella è già associata a un progetto con accessi diversi. Scegli una cartella distinta sullo stesso server.');
     }
 }

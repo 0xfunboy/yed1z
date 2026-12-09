@@ -150,7 +150,7 @@ Accettazione:
 - Due alias dello stesso host condividono identità fisica e dominio delle operazioni; non risultano due server indipendenti per aggirare un blocco.
 - L'importazione di dieci alias non dichiara dieci connessioni funzionanti. Ogni target conserva l'esito del proprio probe e gli interventi necessari.
 - Rimuovere o cambiare un target referenziato da missioni o ricevute incerte viene rifiutato o gestito tramite un drain esplicito.
-- Un operatore non può ottenere accesso alla home di un collega modificando il percorso. Le directory padre/figlio sovrapposte restano protette.
+- L’operatore può associare cartelle nelle radici autorizzate. I progetti Del team con gli stessi partecipanti possono condividere la stessa cartella o usare percorsi padre/figlio sullo stesso esecutore. Si applicano i permessi del server, la verifica del percorso e il coordinamento delle scritture per macchina e cartella.
 - Etichetta, cartella e condivisione sono modifiche distinte. Cambiare etichetta non cambia il path; cambiare path non migra i file implicitamente.
 
 ### 3. Explorer del progetto e collegamento con la cartella dell'editor

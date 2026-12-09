@@ -4,7 +4,7 @@ import type { Project, Run, User } from './contracts.ts';
 import { acquireWorkspace, execute, RemoteExecutionUncertainError, type ExecutionTarget, type Operation } from './execution/index.ts';
 import type { Store } from './store.ts';
 import { AppError, assert, hash, id, now, object, str, textList } from './util.ts';
-import { assertDisjointWorkspace, assertWorkspaceRebindable, canonicalProjectPath, describeWorkspace, privateProjectFolders } from './project-workspaces.ts';
+import { assertWorkspaceCompatibility, assertWorkspaceRebindable, canonicalProjectPath, describeWorkspace, privateProjectFolders } from './project-workspaces.ts';
 import { workspaceEffects, assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
 import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
 import { workbenchProtectedPath } from './execution/workbench-fs.ts';
@@ -253,7 +253,13 @@ export class WorkbenchServers {
         check();
         const assertWritable = async () => {
             signal.throwIfAborted(); check();
-            await assertDisjointWorkspace(this.store,this.config,{id:projectId ?? '',targetId:target.id,workspace},this.actor(user));
+            const currentActor = this.actor(user);
+            const team = this.config.workspaceTeamUserIds ?? [];
+            const project = projectId ? this.projectOwner(currentActor, projectId) : {
+                id: '', ownerId: currentActor.id, memberIds: team.filter(id => id !== currentActor.id && this.store.get<User>('user', id)),
+                visibility: team.includes(currentActor.id) ? 'team' as const : undefined,
+            };
+            await assertWorkspaceCompatibility(this.store,this.config,{...project,targetId:target.id,workspace},currentActor);
             await assertWorkspaceNotQuarantined(target,workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),workspaceEffects(this.store));
             check(); signal.throwIfAborted();
         };
@@ -449,7 +455,7 @@ export class WorkbenchServers {
         assert(attestation.machineIdentity===preview.machineIdentity && attestation.path===preview.absolutePath && attestation.directoryIdentity===preview.directoryIdentity,409,'BINDING_CHANGED','Macchina o directory cambiata dopo l’anteprima.');
         const candidate={...project,targetId:target.id,workspace:attestation.relativePath};
         await assertNarrowWorkspace(target,candidate.workspace);
-        await assertDisjointWorkspace(this.store,this.config,candidate,this.actor(user));
+        await assertWorkspaceCompatibility(this.store,this.config,candidate,this.actor(user));
         await assertWorkspaceNotQuarantined(target,candidate.workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),workspaceEffects(this.store));
         check();
         if(project.targetId!==target.id) { candidate.verifyRecipeIds=[];delete candidate.deploymentRecipeId;candidate.workspaceIsolation='shared'; }

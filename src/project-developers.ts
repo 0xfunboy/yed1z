@@ -103,37 +103,43 @@ export function notifyProjectMembers(store: Store, actor: User, project: Project
     }
 }
 
-export function editProjectDevelopers(store: Store,user: User,projectId: string,input: Record<string,unknown>): ProjectDevelopers {
-    const change = store.transaction(() => {
-        const project = store.projectFor(user,projectId);
-        assert(canManage(user,project),403,'FORBIDDEN','La squadra è gestita dal titolare del progetto o da un amministratore.');
-        assert(Object.keys(input).length === 1 && (input.add !== undefined || input.remove !== undefined || input.addAll === true),
-            400,'DEVELOPERS','Scegli i developer da aggiungere o rimuovere.');
-        const previous = collaboratorIds(project);
-        const members = new Set(previous);
-        if (input.remove !== undefined) {
-            for (const id of memberList(input.remove)) {
-                assert(id !== project.ownerId,400,'PROJECT_OWNER','Il titolare resta associato al progetto.');
-                assert(!project.inheritedMemberIds?.includes(id), 409, 'PROJECT_VISIBILITY', 'Questo developer ha accesso tramite il team. Cambia la visibilità del progetto per revocarlo.');
-                if (members.delete(id)) requireIdleDeveloper(store,projectId,id);
-            }
-        } else {
-            const ids = input.addAll === true ? developerCandidates(store,user,[project.ownerId]).map(u=>u.id) : memberList(input.add);
-            for (const id of ids) {
-                assert(id !== project.ownerId,400,'PROJECT_OWNER','Il titolare è già associato al progetto.');
-                const target = store.get<User>('user',id);
-                assert(target && developerRole(target.role),400,'DEVELOPER','Uno degli utenti selezionati non è un developer.');
-                members.add(id);
-            }
+export async function editProjectDevelopers(store: Store,user: User,projectId: string,input: Record<string,unknown>,
+    checkWorkspace: (project: Project) => Promise<void>): Promise<ProjectDevelopers> {
+    const project = store.projectFor(user,projectId);
+    const original = JSON.stringify(project);
+    assert(canManage(user,project),403,'FORBIDDEN','La squadra è gestita dal titolare del progetto o da un amministratore.');
+    assert(Object.keys(input).length === 1 && (input.add !== undefined || input.remove !== undefined || input.addAll === true),
+        400,'DEVELOPERS','Scegli i developer da aggiungere o rimuovere.');
+    const previous = collaboratorIds(project);
+    const members = new Set(previous);
+    if (input.remove !== undefined) {
+        for (const id of memberList(input.remove)) {
+            assert(id !== project.ownerId,400,'PROJECT_OWNER','Il titolare resta associato al progetto.');
+            assert(!project.inheritedMemberIds?.includes(id), 409, 'PROJECT_VISIBILITY', 'Questo developer ha accesso tramite il team. Cambia la visibilità del progetto per revocarlo.');
+            members.delete(id);
         }
-        const next = [...members];
-        if (sameMembers(previous,next)) return;
+    } else {
+        const ids = input.addAll === true ? developerCandidates(store,user,[project.ownerId]).map(u=>u.id) : memberList(input.add);
+        for (const id of ids) {
+            assert(id !== project.ownerId,400,'PROJECT_OWNER','Il titolare è già associato al progetto.');
+            const target = store.get<User>('user',id);
+            assert(target && developerRole(target.role),400,'DEVELOPER','Uno degli utenti selezionati non è un developer.');
+            members.add(id);
+        }
+    }
+    const next = [...members];
+    if (!sameMembers(previous,next)) {
         project.memberIds = next;
+        await checkWorkspace(project);
+        const actor = store.require<User>('user',user.id);
+        const current = store.projectFor(actor,projectId);
+        assert(canManage(actor,current),403,'FORBIDDEN','La squadra è gestita dal titolare del progetto o da un amministratore.');
+        assert(JSON.stringify(current) === original,409,'PROJECT_CHANGED','Il progetto è cambiato. Riapri i developer prima di salvare.');
+        for (const id of previous) if (!members.has(id)) requireIdleDeveloper(store,projectId,id);
         project.membershipRevision = (project.membershipRevision ?? 0) + 1;
         project.updatedAt = now();
         store.put('project',project);
-        return {project,previous};
-    });
-    if (change) notifyProjectMembers(store,user,change.project,change.previous);
+        notifyProjectMembers(store,user,project,previous);
+    }
     return projectDevelopers(store,user,projectId);
 }
