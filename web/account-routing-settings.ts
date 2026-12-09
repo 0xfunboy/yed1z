@@ -3,6 +3,7 @@ import { providerModelIdentity, modelPresentation } from '../src/model-identity.
 import { observedQuotaReservePercent, quotaWindowLabel, routeQuotaSignal, usesSubscriptionQuota } from '../src/account-routing-policy.ts';
 import { modelDirectory, sectionModelLabel } from './catalog-source.ts';
 import type { ClientApi } from './api.ts';
+import { canEditInferenceAccount } from './connections.ts';
 
 export function renderAccountRoutingSettings(container: HTMLElement, api: ClientApi, state: () => Bootstrap, refresh: () => Promise<void>, language: 'it'|'en') {
     const doc = container.ownerDocument;
@@ -129,7 +130,7 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
             if (!usesSubscriptionQuota(provider)) fact(t('Stima manuale','Manual estimate'),policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent,'percent')} · ${Date.parse(policy.estimate.validUntil)>Date.now()?t('fino a ','until '):t('scaduta ','expired ')}${date(policy.estimate.validUntil)}` : t('Non impostata','Not set'));
             fact(t('Priorità · riserva','Priority · reserve'),(policy?.priority ?? 50)+' · '+observedQuotaReservePercent(route, provider)+'%');
             card.append(facts);
-            if(account.ownerId===data.user.id && data.user.role!=='viewer' && (!['codex','antigravity'].includes(provider?.kind ?? '') || ['operator','admin'].includes(data.user.role))) {
+            if (canEditInferenceAccount(data, account, provider)) {
                 const configure=button(t('Modifica regola','Edit rule'),()=>{
                     render();
                     const current=Array.from(list.querySelectorAll<HTMLButtonElement>('[data-account-policy]')).find(b=>b.dataset.accountPolicy===route.id);

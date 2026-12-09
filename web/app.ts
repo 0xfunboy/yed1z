@@ -5,7 +5,7 @@ import { quotaWindowLabel } from '../src/account-routing-policy.ts';
 import { renderMarkdown, replaceMessagePreservingTables } from './markdown.ts';
 import { downloadFilename } from './download.ts';
 import { activityView, type ActivityDestination } from './activity.ts';
-import { connectionInventory, connectionLabel, mountConnectionWizard } from './connections.ts';
+import { canEditInferenceAccount, connectionInventory, connectionLabel, mountConnectionWizard } from './connections.ts';
 import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
@@ -4827,7 +4827,8 @@ export class ControlRoom {
         if (provider.baseUrl) details.append(this.el('p','provider-url',provider.baseUrl));
         if (account.quotaDomain && owned) details.append(this.el('p', 'fine-print', this.t`Dominio quota · ${account.quotaDomain}`));
         const tags = this.el('div', 'model-tags');
-        for (const model of models.filter(item => item.discoveryStatus !== 'missing')) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', title: this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') }));
+        const editable = canEditInferenceAccount(this.data, account, provider);
+        for (const model of models.filter(item => item.discoveryStatus !== 'missing')) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', title: editable && this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') }));
         details.append(tags);
         if (readiness.length) details.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
         const accessNote = providerAccessNotice(this.document, provider, account, this.data!.includedUsageOnly); if (accessNote) details.append(accessNote);
@@ -4838,8 +4839,10 @@ export class ControlRoom {
         } else {
           actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
         }
-        if (owned && this.canWrite && ((!native && !provider.claudeSubscription) || this.operator)) {
+        if (editable) {
           actions.append(this.button(this.t('Modifica'), () => this.editAccountDialog(provider, account), { className: 'button small subtle' }));
+        }
+        if (editable && owned) {
           if (native && (account.status === 'unknown' || account.accessIssue?.kind === 'authentication')) actions.append(this.button(this.t`Accedi a ${provider.kind === 'codex' ? 'Codex' : 'Antigravity'}`, () => this.startAccountLogin(account.id), { className: 'button small subtle' }));
           if (account.accessIssue && !native && !provider.claudeSubscription && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some(model => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? 'Restore access' : 'Ripristina accesso', () => this.accessReviewDialog(account, models), {className:'button small subtle'}));
           if (this.operator && !managedTeam && !provider.claudeSubscription && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t('Accesso'), () => this.delegatesDialog(account, native), { className: 'text-button', icon: 'people' }));
@@ -4867,8 +4870,8 @@ export class ControlRoom {
     return this.button(label, () => {
       const epoch = this.identityEpoch;
       this.confirm(this.english ? `Remove ${connectionLabel(provider)}?` : `Rimuovere ${connectionLabel(provider)}?`, this.english
-        ? 'This connection and its accounts will leave the model catalogue. Saved API keys are removed from YED1Z. Conversations, missions and evidence stay available.'
-        : 'La connessione e i suoi account usciranno dal catalogo. YED1Z rimuoverà le chiavi API salvate. Conversazioni, missioni e prove resteranno disponibili.', async () => {
+        ? 'This connection and its accounts will leave the catalogue for everyone who uses them. Conversations, missions and evidence stay available.'
+        : 'La connessione e i suoi account usciranno dal catalogo di chi li usa. Conversazioni, missioni e prove resteranno disponibili.', async () => {
         if (epoch !== this.identityEpoch) return;
         await this.api.request('DELETE', '/api/providers/' + encodeURIComponent(provider.id));
         if (epoch !== this.identityEpoch || this.disposed) return;
@@ -4883,8 +4886,12 @@ export class ControlRoom {
   }
 
   private editAccountDialog(provider: Provider, account: Account): void {
+    if (!canEditInferenceAccount(this.data, account, provider)) return;
+    const owned = account.ownerId === this.data?.user.id;
     const native = ['codex','antigravity'].includes(provider.kind);
     const managedClaude = provider.claudeSubscription === true;
+    const canReplaceKey = owned && !native && !managedClaude && !this.data?.includedUsageOnly;
+    const canEditQuotaDomain = owned && this.operator && provider.kind !== 'antigravity' && !managedClaude;
     const {dialog,body} = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, connectionLabel(provider), 'account-edit-dialog');
     const epoch = this.identityEpoch;
     const form = this.el('form'), name = this.input('text',account.label), error = this.el('p','form-error');
@@ -4895,7 +4902,7 @@ export class ControlRoom {
       () => { name.value = account.suggestedLabel!; name.focus(); }, {className:'text-button'}));
     const secret = this.input(this.api.native ? 'checkbox' : 'password');
     secret.autocomplete = 'off';
-    if (!native && !managedClaude && !this.data?.includedUsageOnly) {
+    if (canReplaceKey) {
       const keyOptions = this.el('details','advanced');
       keyOptions.append(this.el('summary','',this.english?'Replace API key':'Cambia chiave API'),
         this.field(this.api.native ? (this.english?'Enter a new key in VS Code':'Inserisci una nuova chiave in VS Code') : 'API key',secret));
@@ -4903,7 +4910,7 @@ export class ControlRoom {
     }
     const quotaDomain = this.input('text',account.quotaDomain ?? '');
     quotaDomain.maxLength = 120;
-    if (this.operator && provider.kind !== 'antigravity' && !managedClaude) {
+    if (canEditQuotaDomain) {
       const options = this.el('details','advanced');
       options.append(this.el('summary','',this.english?'Quota settings':'Impostazioni quota'), this.field(this.t('Dominio quota condiviso'),quotaDomain));
       form.append(options);
@@ -4911,18 +4918,19 @@ export class ControlRoom {
     const save = this.el('button','button primary',this.english?'Save changes':'Salva modifiche'); save.type = 'submit';
     const endpoint = '/api/accounts/' + encodeURIComponent(account.id);
     const actions = this.el('div','row actions');
-    actions.append(save, this.button(this.english ? 'Remove from YED1Z' : 'Rimuovi da YED1Z', () => {
+    actions.append(save);
+    if (this.data?.modelManagement?.removableAccountIds.includes(account.id) ?? owned) actions.append(this.button(this.english ? 'Remove from YED1Z' : 'Rimuovi da YED1Z', () => {
       dialog.close();
       this.confirm(this.english?`Remove ${account.label}?`:`Rimuovere ${account.label}?`,
-        this.english ? 'YED1Z stops using this account. Conversation history stays available.' : 'YED1Z smette di usare questo account. Lo storico delle conversazioni resta disponibile.', async () => {
+        this.english ? 'The account will be removed for everyone who uses it. Conversation history stays available.' : 'L’account verrà rimosso per tutti gli utenti che lo usano. Lo storico delle conversazioni resta disponibile.', async () => {
           if (epoch !== this.identityEpoch) return;
           await this.api.request('DELETE',endpoint);
           if (epoch === this.identityEpoch) await this.refresh();
         });
     }, {className:'button subtle'}));
-    if (native && (!account.accessIssue || account.accessIssue.kind === 'authentication')) actions.append(this.button(
+    if (owned && native && (!account.accessIssue || account.accessIssue.kind === 'authentication')) actions.append(this.button(
       this.english?'Sign in again':'Accedi di nuovo', () => {dialog.close(); return this.startAccountLogin(account.id);}, {className:'button subtle'}));
-    if (managedClaude) {
+    if (managedClaude && owned) {
       const command = 'claude auth login --claudeai';
       form.append(this.info(this.english ? 'Sign in with Claude Code on the server that hosts this connection. The catalogue refreshes automatically after sign-in.' : 'Accedi con Claude Code sul server che ospita la connessione. Dopo l’accesso il catalogo si aggiorna automaticamente.'));
       const login = this.el('div', 'row actions');
@@ -4938,6 +4946,8 @@ export class ControlRoom {
         login.append(this.el('code', 'provider-url', command), copy);
       }
       form.append(login);
+    }
+    if (managedClaude) {
       const refresh = this.button(this.english ? 'Refresh connection' : 'Aggiorna connessione', () =>
         this.formAction(refresh, error, async () => { await this.refreshCatalog(account); dialog.close(); }), {className:'button subtle'});
       actions.append(refresh);
@@ -4946,7 +4956,7 @@ export class ControlRoom {
     form.addEventListener('submit', event => {
       event.preventDefault();
       void this.formAction(save,error,async () => {
-        await this.api.request('PATCH',endpoint,{label:name.value,...(this.operator && provider.kind !== 'antigravity' && !managedClaude && quotaDomain.value !== (account.quotaDomain ?? '') ? {quotaDomain:quotaDomain.value} : {}),...(!native && !managedClaude && !this.data?.includedUsageOnly && (this.api.native
+        await this.api.request('PATCH',endpoint,{label:name.value,...(canEditQuotaDomain && quotaDomain.value !== (account.quotaDomain ?? '') ? {quotaDomain:quotaDomain.value} : {}),...(canReplaceKey && (this.api.native
           ? (secret.checked ? {requestSecret:true} : {}) : (secret.value ? {secret:secret.value} : {})))});
         secret.value = '';
         if (epoch !== this.identityEpoch) return;
@@ -5038,7 +5048,8 @@ export class ControlRoom {
   }
 
   private accountRoutingDialog(): void {
-    const { body } = this.modal(this.t('Quote e priorità'), this.t('Confronta gli account dello stesso modello e configura le regole del proprietario.'), 'account-routing-dialog');
+    const { body } = this.modal(this.t('Quote e priorità'), this.english
+      ? 'Compare accounts for the same model and set their routing rules.' : 'Confronta gli account dello stesso modello e imposta le regole di routing.', 'account-routing-dialog');
     renderAccountRoutingSettings(body, this.api, () => this.data!, () => this.refresh(), this.english ? 'en' : 'it');
   }
 
@@ -5627,7 +5638,7 @@ export class ControlRoom {
         : this.conversation?.accountSelection === 'pinned' ? this.route(this.conversation.routeId) : undefined;
       const archivedPersonal = !task && this.operator ? source.filter(route => {
         const account = this.account(route.accountId);
-        return route.archived && route.discoveryStatus === 'present' && account?.ownerId === this.data?.user.id
+        return route.archived && route.discoveryStatus === 'present' && canEditInferenceAccount(this.data, account, this.provider(route.providerId))
           && account?.status === 'ready' && !account.accessIssue && account.accessPolicy?.permissions.rotate === false
           && this.provider(route.providerId)?.enabled;
       }) : [];
@@ -5806,9 +5817,9 @@ export class ControlRoom {
       this.toast(this.t('Regole attive per i prossimi messaggi di questa conversazione.'));
     }, {className:'button small subtle',disabled:!this.route(this.routeId)}));
     const scopedAccount = this.account(accountId), scopedProvider = this.provider(scopedAccount?.providerId);
-    if (scopedAccount && scopedProvider && this.canWrite && scopedAccount.ownerId === this.data?.user.id && (!['codex','antigravity'].includes(scopedProvider.kind) || this.operator)) {
+    if (scopedAccount && scopedProvider && canEditInferenceAccount(this.data, scopedAccount, scopedProvider)) {
       const refresh = this.button(this.t('Aggiorna catalogo'), () => this.formAction(refresh,error,async () => {
-        if (!current() || this.account(scopedAccount.id)?.ownerId !== this.data?.user.id) return;
+        if (!current() || !canEditInferenceAccount(this.data, this.account(scopedAccount.id), scopedProvider)) return;
         await this.refreshCatalog(scopedAccount);
         if (current()) render();
       }),{className:'button small subtle',icon:'refresh'});
@@ -5979,6 +5990,7 @@ export class ControlRoom {
     const drawHealth = (value?: RouteReadiness) => { health.replaceChildren(); if (value) health.append(readinessElement(this.document, value)); else health.append(this.info(this.t('Nessuna prova disponibile per questo collegamento.'))); };
     drawHealth(this.data?.connectionHealth?.find(item => item.routeId === model.id)); body.append(health);
     const provider = this.provider(model.providerId), native = provider && ['codex', 'antigravity'].includes(provider.kind);
+    const editable = canEditInferenceAccount(this.data, this.account(model.accountId), provider);
     if (native) {
       const access = providerAccessNotice(this.document, provider!, this.account(model.accountId), this.data?.includedUsageOnly); if (access) body.append(access);
       body.append(this.info(provider?.kind === 'antigravity'
@@ -5996,7 +6008,7 @@ export class ControlRoom {
           drawHealth(value); await this.refresh();
         }, { icon: 'check' }); probes.append(button);
       }
-      if(this.account(model.accountId)?.ownerId===this.data?.user.id && this.data?.connectionHealth?.find(h=>h.routeId===model.id)?.checkedAt) {
+      if(editable && this.data?.connectionHealth?.find(h=>h.routeId===model.id)?.checkedAt) {
         probes.append(this.button(this.english?'Clear verification':'Azzera verifica',async()=>{
           const value=await this.api.request<RouteReadiness>('DELETE',`/api/models/${encodeURIComponent(model.id)}/verify`);
           drawHealth(value);await this.refresh();
@@ -6004,7 +6016,7 @@ export class ControlRoom {
       }
       body.append(this.el('p', 'fine-print', this.t('La prova usa il modello e può consumare quota o caricarlo sul nodo. Il tool di prova non esegue comandi né modifica file.')), probes);
     }
-    if (!this.operator) return;
+    if (!this.operator || !editable) return;
     const details = this.el('details', 'advanced'); details.append(this.el('summary', '', this.t('Impostazioni e stime di routing')));
     const form = this.el('form'); const label = this.input('text', model.label); const context = this.input('number', model.contextWindow?.toString() ?? '', this.t('Non dichiarato')); context.min = '4096'; context.max = '2000000'; const capabilities = this.el('div');
     for (const capability of ['chat', 'tools', 'embedding', 'vision']) { const row = this.el('label', 'row fine-print'); const check = this.input('checkbox'); check.value = capability; check.checked = model.capabilities.includes(capability); row.append(check, this.document.createTextNode(capability === 'chat' ? this.t('Conversazione') : capability === 'tools' ? this.t('Supporto tool dichiarato') : capability === 'embedding' ? 'Embedding' : this.t('Visione'))); capabilities.append(row); }
@@ -6019,13 +6031,27 @@ export class ControlRoom {
     estimates.hidden = !enabled.checked; enabled.addEventListener('change', () => { estimates.hidden = !enabled.checked; });
     form.append(estimates, this.el('p', 'fine-print', estimate ? this.t`Stima ${estimate.source === 'measured' ? this.t('misurata') : this.t('dichiarata')} del ${this.dateTime(estimate.observedAt)}. Le modifiche diventano nuove stime dichiarate dall’operatore.` : this.t('Senza dati confrontabili il router conserva l’ordine autorizzato. Zero è un costo dichiarato, non una quota gratuita verificata.')));
     const submit = this.el('button', 'button primary full', this.t('Salva impostazioni')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); details.append(form); body.append(details);
+    const modelEndpoint = `/api/models/${encodeURIComponent(model.id)}`;
+    if (this.data?.modelManagement?.removableModelIds.includes(model.id)) {
+      const epoch = this.identityEpoch;
+      const remove = this.button(this.english ? 'Archive model' : 'Archivia modello', () => this.confirm(
+        this.english ? `Archive ${model.label}?` : `Archiviare ${model.label}?`,
+        this.english ? 'The model will leave the picker for everyone who uses it. Past replies remain available.' : 'Il modello uscirà dal selettore di chi lo usa. Le risposte già ricevute restano disponibili.', async () => {
+          if (epoch !== this.identityEpoch) return;
+          await this.api.request('DELETE', modelEndpoint);
+          if (epoch !== this.identityEpoch) return;
+          dialog.close(); await this.refresh();
+        }), {className:'button subtle',icon:'trash'});
+      const actions = this.el('div','row actions');
+      actions.append(remove); body.append(actions);
+    }
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
       const declared = Array.from(capabilities.querySelectorAll<HTMLInputElement>('input:checked')).map(item => item.value);
       if (enabled.checked && (!inputPrice.value || !outputPrice.value)) throw new Error(this.t('Indica entrambi i costi, anche zero se appropriato.'));
       const candidate = enabled.checked ? { currency: currency.value, inputPerMillion: Number(inputPrice.value), outputPerMillion: Number(outputPrice.value), ...(speed.value ? { tokensPerSecond: Number(speed.value) } : {}), ...(load.value ? { loadMs: Number(load.value) * 1000 } : {}), ...(quality.value ? { qualityTier: Number(quality.value) } : {}) } : null;
       const unchanged = candidate && estimate && ['currency', 'inputPerMillion', 'outputPerMillion', 'tokensPerSecond', 'loadMs', 'qualityTier'].every(key => (candidate as Record<string, unknown>)[key] === (estimate as unknown as Record<string, unknown>)[key]);
       const routingEstimate = candidate ? unchanged ? estimate : { ...candidate, source: 'operator', observedAt: new Date().toISOString() } : null;
-      await this.api.request('PATCH', `/api/models/${encodeURIComponent(model.id)}`, { label: label.value.trim(), ...(context.value ? { contextWindow: Number(context.value) } : {}), capabilities: declared, routingEstimate });
+      await this.api.request('PATCH', modelEndpoint, { label: label.value.trim(), ...(context.value ? { contextWindow: Number(context.value) } : {}), capabilities: declared, routingEstimate });
       dialog.close(); await this.refresh();
     }); });
   }

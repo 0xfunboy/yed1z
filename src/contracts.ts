@@ -849,6 +849,7 @@ export interface Bootstrap {
     chatArchive?: { ids:string[]; totals:Record<string,number>; sharedIds?:string[] };
     providers: Provider[];
     removableProviderIds?: string[];
+    modelManagement?: { editableAccountIds: string[]; removableAccountIds: string[]; removableModelIds: string[] };
     accounts: Account[];
     models: ModelRoute[];
     nodes: NodeConfig[];

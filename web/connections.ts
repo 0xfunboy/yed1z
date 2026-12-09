@@ -37,6 +37,12 @@ export function connectionInventory(data: Pick<Bootstrap, 'providers' | 'account
   });
 }
 
+export function canEditInferenceAccount(data: Bootstrap | undefined, account: Account | undefined, provider: Provider | undefined): boolean {
+  if (!data || !account || !provider || data.user.role === 'viewer') return false;
+  return data.modelManagement?.editableAccountIds.includes(account.id) ?? (account.ownerId === data.user.id &&
+    (!nativeConnectionKind(provider) && !provider.claudeSubscription || ['admin', 'operator'].includes(data.user.role)));
+}
+
 export function mountConnectionWizard(options: WizardOptions): void {
   const { body, dialog, api, data } = options, document = body.ownerDocument;
   const t = translator(document);

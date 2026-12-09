@@ -155,6 +155,13 @@ export class Catalog {
             (provider.claudeSubscription === true || provider.kind === 'codex' || provider.kind === 'antigravity') &&
             !this.subscriptionDispatchDenial(provider, account);
     }
+    canManageTeamAccount(user: User, provider: Provider, account: Account): boolean {
+        const members = this.config.inferenceTeamUserIds;
+        if (!members?.includes(user.id) || !members.includes(provider.ownerId) || !members.includes(account.ownerId) ||
+            !['admin', 'operator'].includes(user.role) || account.providerId !== provider.id || account.removedAt ||
+            !this.sourceAllowed(provider)) return false;
+        return this.managedTeamSource(provider) || this.teamSubscription(user, provider, account);
+    }
     private claudePersonalProfile(provider: Pick<Provider, 'id' | 'kind' | 'claudeSubscription'>) {
         if (provider.kind === 'claude-cli' && provider.claudeSubscription)
             return this.config.providers.find(item => item.id === provider.id && item.kind === provider.kind && item.enabled)?.claudePersonalProfile;
@@ -490,9 +497,10 @@ export class Catalog {
         warnings: string[];
         standby?: boolean;
     }> {
-        const account = this.store.own<Account>(user, 'account', accountId);
+        const account = this.store.require<Account>('account', accountId);
         assert(!account.removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
         const provider = this.store.require<Provider>('provider', account.providerId);
+        assert(account.ownerId === user.id || this.canManageTeamAccount(user, provider, account), 404, 'NOT_FOUND', 'Account non disponibile.');
         assert(provider.enabled && this.sourceAllowed(provider), 409, 'INFERENCE_SOURCE', 'Sorgente di inferenza disabilitata su questa installazione.');
         assert(this.teamCanAccess(user, provider), 404, 'NOT_FOUND', 'Connessione non disponibile.');
         const denial = provider.claudeSubscription && this.subscriptionDispatchDenial(provider, account);
@@ -507,7 +515,11 @@ export class Catalog {
         this.inspectingAccounts.add(accountId);
         try {
             this.store.put<Account>('account', { ...account, catalogAttemptedAt: now() });
-            return await this.discoverAccount(account, provider, connection, signal);
+            const result = await this.discoverAccount(account, provider, connection, signal);
+            if (account.ownerId === user.id) return result;
+            const published = this.accounts(user).find(item => item.id === accountId);
+            assert(published, 404, 'NOT_FOUND', 'Account non disponibile.');
+            return { ...result, account: published };
         } catch (error) {
             const current = this.store.require<Account>('account', accountId);
             if (!current.accessIssue) this.store.put<Account>('account', { ...current, catalogProblem: 'unreachable' });

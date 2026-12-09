@@ -60,10 +60,10 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
 
     if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'verify' && method === 'DELETE') {
         const route=context.store.require<ModelRoute>('model',key);
-        context.store.own<Account>(user,'account',route.accountId);
+        const {account} = context.connections.managedAccount(user, route.accountId);
         const health=new ConnectionHealth(context.catalog);
         context.store.transaction(()=>health.clear(key));
-        context.changed(user);
+        context.catalogChanged(account);
         json(res,200,health.route(route));return true;
     }
     if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'verify' && method === 'POST') {
@@ -304,11 +304,8 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
     if (segments[1] === 'models' && segments.length === 4 && segments[3] === 'account-routing' && method === 'PATCH') {
         const input = await body(req);
         const route = context.store.require<ModelRoute>('model', key);
-        const account = context.store.own<Account>(user, 'account', route.accountId);
         const currentUser = context.store.require<User>('user', user.id);
-        assert(currentUser.role !== 'viewer', 403, 'FORBIDDEN', 'La configurazione richiede un profilo abilitato.');
-        const provider = context.store.require<Provider>('provider', route.providerId);
-        if (provider.kind === 'antigravity' || provider.kind === 'codex') operator(currentUser);
+        const {account} = context.connections.managedAccount(currentUser, route.accountId);
         const policy = updateAccountRoutingPolicy(route.accountRouting,input);
         if (policy !== route.accountRouting) {
             context.store.put<ModelRoute>('model',{...route,accountRouting:policy});
@@ -321,13 +318,14 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         operator(user);
         const b = await body(req);
         const m = context.store.require<ModelRoute>('model', key);
-        assert(!context.store.own<Account>(user, 'account', m.accountId).removedAt,404,'NOT_FOUND','Account rimosso.');
+        const {account, provider} = context.connections.managedAccount(user, m.accountId);
         if (b.supportedReasoningEfforts !== undefined || b.reasoningEffortFormat !== undefined)
-            updateReasoning(m, context.store.require<Provider>('provider', m.providerId), b, context.catalog.withObservedCapabilities(m));
+            updateReasoning(m, provider, b, context.catalog.withObservedCapabilities(m));
         if (b.label !== undefined)
             m.label = str(b.label, 'Nome', 200);
         if (b.enabled !== undefined) {
             assert(typeof b.enabled === 'boolean', 400, 'MODEL', 'Stato modello non valido.');
+            if (!b.enabled) context.connections.requireArchivableModel(provider, account, m);
             m.enabled = b.enabled;
             m.archived = !b.enabled;
         }
@@ -341,11 +339,12 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
             m.capabilitiesOverridden = true;
         }
         if (b.resourceGroupIds !== undefined) {
+            assert(account.ownerId === user.id, 403, 'FORBIDDEN', 'Le risorse del modello si configurano dal profilo del titolare.');
             m.resourceGroupIds = textList(b.resourceGroupIds);
             assert(m.resourceGroupIds.every(g => context.config.resourceGroups.some(x => x.id === g)), 400, 'RESOURCE', 'Risorsa sconosciuta.');
         }
         context.store.put('model', m);
-        context.changed(user);
+        context.catalogChanged(account);
         json(res, 200, context.catalog.withObservedCapabilities(m));
         return true;
     }
@@ -353,9 +352,10 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
     if (segments[1] === 'models' && segments.length === 3 && method === 'DELETE') {
         operator(user);
         const m = context.store.require<ModelRoute>('model', key);
-        context.store.own<Account>(user, 'account', m.accountId);
+        const {account, provider} = context.connections.managedAccount(user, m.accountId);
+        context.connections.requireArchivableModel(provider, account, m);
         context.store.put('model', { ...m, enabled: false, archived: true });
-        context.changed(user);
+        context.catalogChanged(account);
         json(res, 200, { ok: true });
         return true;
     }

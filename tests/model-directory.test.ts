@@ -5,6 +5,37 @@ import { FixtureApi, now, setup } from './fixtures/control-room.ts';
 
 const groups = (node: ParentNode) => [...node.querySelectorAll<HTMLElement>('[data-model-section]')].map(section => section.dataset.modelSection);
 
+for (const native of [false, true]) test(`team operator sees edit and archive actions granted by the gateway in ${native ? 'VS Code' : 'Web'}`,async t => {
+  const api = new FixtureApi(); api.native = native;
+  const account = api.state.accounts.find(item=>item.providerId==='gemrouter')!;
+  const model = api.state.models.find(item=>item.accountId===account.id)!;
+  account.ownerId = 'team-owner';
+  api.state.user.role = 'operator';
+  api.state.modelManagement = {editableAccountIds:[account.id],removableAccountIds:[account.id],removableModelIds:[model.id]};
+  api.state.removableProviderIds = ['gemrouter'];
+  const { root, click, buttonText, flush } = await setup(t, api);
+  click('[data-view="connections"]');
+  const card = root.querySelector('button[title="Rimuovi provider · GemRouter"]')!.closest('.connection-card')!;
+  buttonText('Modifica',card).click();
+  const edit = root.querySelector<HTMLDialogElement>('.account-edit-dialog[open]')!;
+  assert.ok(buttonText('Rimuovi da YED1Z',edit));
+  assert.doesNotMatch(edit.textContent!, /Cambia chiave API|Accedi di nuovo/);
+  const label = edit.querySelector<HTMLInputElement>('input[type=text]')!;
+  label.value = 'Team connection';
+  buttonText('Salva modifiche',edit).click();
+  await flush();
+  assert.deepEqual(api.calls.find(call=>call.method==='PATCH' && call.path==='/api/accounts/'+account.id)?.body,{label:'Team connection'});
+  const tag = [...root.querySelectorAll<HTMLButtonElement>('.connection-card .model-tag')].find(item=>item.textContent?.trim()===model.label)!;
+  tag.click();
+  const settings = root.querySelector<HTMLDialogElement>('dialog[open]')!;
+  buttonText('Archivia modello',settings).click();
+  const confirmation = [...root.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1)!;
+  assert.match(confirmation.textContent!, /uscirà dal selettore di chi lo usa/);
+  buttonText('Conferma',confirmation).click();
+  await flush();
+  assert.ok(api.calls.some(call=>call.method==='DELETE' && call.path==='/api/models/'+model.id));
+});
+
 for (const native of [false, true]) test(`provider removal confirms the exact service from catalogue or accounts in ${native ? 'VS Code' : 'Web'}`,async t => {
   const api = new FixtureApi(); api.native = native;
   api.state.removableProviderIds = ['gemrouter'];

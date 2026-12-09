@@ -59,6 +59,66 @@ test('the removed external web search route is unavailable to authenticated clie
   assert.equal(response.status, 404);
 });
 
+test('three operators manage the shared catalogue while personal credentials and the public alias stay protected', async t => {
+  const { app, api, alice, bob, carol, viewer, routes } = await fixture(t);
+  const { store, config } = app;
+  for (const actor of [bob, carol]) store.put<User>('user', { ...actor.user, role: 'operator' });
+  config.inferenceTeamUserIds = [alice.user.id, bob.user.id, carol.user.id];
+  config.includedUsageOnly = true;
+  config.teamCloudSubscriptions = true;
+  config.providers[0].models!.find(model => model.model === routes.planner.model)!.aliases = ['qwen-public-fixture'];
+  const providerId = 'team-codex', accountId = 'team-codex-account', modelId = 'team-codex-model', otherAccountId = 'second-team-account';
+  store.put('provider', { id:providerId, ownerId:alice.user.id, label:'Codex', kind:'codex', enabled:true,
+    nodeIds:[], resourceGroupIds:[], createdAt:now() });
+  const account = { id:accountId, providerId, ownerId:alice.user.id, label:'Central account', nativeProfile:'isolated',
+    hasSecret:false, shared:false, status:'ready', createdAt:now() } satisfies Account;
+  store.put('account', account);
+  store.put<Account>('account', { ...account, id:otherAccountId, ownerId:carol.user.id, label:'Second team account' });
+  store.put<ModelRoute>('model', { ...routes.planner, id:modelId, accountId, providerId, model:'gpt-6.2-sol',
+    label:'Sol', discoveryStatus:'present', nodeIds:[], resourceGroupIds:[], capabilities:['chat'] });
+  const personal = store.createUser('Outside operator', 'operator');
+  store.put<Account>('account', { ...account, id:'personal-account', ownerId:personal.user.id, label:'Personal' });
+  const accountEndpoint = '/api/accounts/'+accountId, modelEndpoint = '/api/models/'+modelId, providerEndpoint = '/api/providers/'+providerId;
+  const snapshots = await Promise.all([alice,bob,carol].map(actor => api('/api/bootstrap', {token:actor.token})));
+  for (const {data} of snapshots) {
+    assert.ok(data.modelManagement.editableAccountIds.includes(accountId));
+    assert.ok(data.modelManagement.removableAccountIds.includes(accountId));
+    assert.ok(data.modelManagement.removableModelIds.includes(modelId));
+    assert.ok(data.modelManagement.editableAccountIds.includes(routes.planner.accountId));
+    assert.ok(!data.modelManagement.removableAccountIds.includes(routes.planner.accountId));
+    assert.ok(!data.modelManagement.removableModelIds.includes(routes.planner.id));
+    assert.ok(!data.removableProviderIds.includes(providerId));
+  }
+  assert.equal((await api(providerEndpoint,{method:'DELETE',token:bob.token})).data.code,'PROVIDER_SHARED_ACCOUNTS');
+  assert.equal((await api(accountEndpoint,{method:'PATCH',token:viewer.token,body:{label:'Blocked'}})).status,403);
+  assert.equal((await api(accountEndpoint,{method:'PATCH',token:personal.token,body:{label:'Blocked'}})).status,404);
+  assert.equal((await api(accountEndpoint,{method:'PATCH',token:bob.token,body:{label:'Renamed',secret:'replacement'}})).status,403);
+  assert.equal((await api('/api/accounts/personal-account',{method:'DELETE',token:carol.token})).status,404);
+  assert.equal((await api(accountEndpoint+'/login',{token:bob.token})).status,404);
+  assert.equal((await api(accountEndpoint,{method:'PATCH',token:bob.token,body:{label:'Renamed'}})).status,200);
+  assert.equal((await api(modelEndpoint,{method:'PATCH',token:carol.token,body:{label:'New Sol'}})).status,200);
+  assert.equal((await api(modelEndpoint+'/account-routing',{method:'PATCH',token:bob.token,body:{priority:70,reservePercent:5,estimate:null,expectedRevision:0}})).status,200);
+  assert.ok(store.replay(alice.user.id).some(event=>event.type==='state.changed'));
+  assert.ok(store.replay(carol.user.id).some(event=>event.type==='state.changed'));
+  for (const path of ['/api/accounts/'+routes.planner.accountId, '/api/models/'+routes.planner.id, '/api/providers/'+routes.planner.providerId])
+    assert.equal((await api(path,{method:'DELETE',token:bob.token})).status,409);
+  assert.equal((await api('/api/models/'+routes.planner.id,{method:'PATCH',token:carol.token,body:{enabled:false}})).status,409);
+  const accountGroup = 'account:'+accountId;
+  app.scheduler.ensureGroup({ id:accountGroup, label:'Test account', nodeIds:[], capacity:1 }, true);
+  const release = await app.scheduler.acquire([accountGroup], signal(), {maxWaitMs:0});
+  try {
+    assert.equal((await api(modelEndpoint,{method:'DELETE',token:bob.token})).data.code,'ACCOUNT_BUSY');
+  } finally { release(); }
+  assert.equal((await api(modelEndpoint,{method:'DELETE',token:bob.token})).status,200);
+  assert.equal((await api('/api/accounts/'+otherAccountId,{method:'DELETE',token:bob.token})).status,200);
+  assert.equal((await api('/api/accounts/personal-account',{method:'DELETE',token:personal.token})).status,200);
+  assert.ok((await api('/api/bootstrap',{token:carol.token})).data.removableProviderIds.includes(providerId));
+  assert.equal((await api(providerEndpoint,{method:'DELETE',token:carol.token})).status,200);
+  assert.equal(store.require<ModelRoute>('model',modelId).archived,true);
+  assert.ok(store.require<Account>('account',accountId).removedAt);
+  assert.equal(store.require<ModelRoute>('model',routes.planner.id).enabled,true);
+});
+
 test('direct chat searches with the current query, attributes observed excerpts, and keeps workspace tools out',async t=>{
   const searches:string[]=[], prompts:InferenceRequest[]=[];
   const sources=[{title:'OpenTelemetry JavaScript',url:'https://opentelemetry.io/docs/languages/js/',excerpt:'Observed JavaScript introduction.'}];

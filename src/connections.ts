@@ -13,6 +13,7 @@ import { isClaudeConsoleKey } from './adapters/claude-cli.ts';
 import { antigravityLoginCommand } from './adapters/antigravity-profile.ts';
 import { effectiveAccessPolicy, isAccessQuarantined } from './provider-access.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL } from './shared/provider-status.ts';
+import { matchesConfiguredModel } from './shared/team-models.ts';
 import { AppError, assert, endpoint, hash, id, now, object, safeError, str, textList } from './util.ts';
 
 const PRESETS: ConnectionPreset[] = [
@@ -86,15 +87,21 @@ export class Connections {
     const presets = PRESETS.filter(p => config.includedUsageOnly ? NATIVE.has(p.kind) : !config.cliAndLocalOnly || TEAM_PRESETS.has(p.id));
     return { presets: operator(user) ? structuredClone(presets) : [], configured: this.visible(user).filter(p => operator(user) || !NATIVE.has(p.kind)).map(provider => ({ provider: publicProvider(provider), accounts: accounts.filter(a => a.providerId === provider.id), modelCount: models.filter(m => m.providerId === provider.id).length })), detectionScope: SCOPE };
   }
-  private managedAccount(user: User, id: string) {
+  private canManageAccount(user: User, provider: Provider, account: Account): boolean {
+    return user.role !== 'viewer' && !account.removedAt &&
+      (!NATIVE.has(provider.kind) && !provider.claudeSubscription || operator(user)) &&
+      (account.ownerId === user.id || this.catalog.canManageTeamAccount(user, provider, account));
+  }
+  managedAccount(user: User, id: string) {
     assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Serve il permesso di modifica.');
-    const account = this.catalog.store.own<Account>(user, 'account', id);
+    const account = this.catalog.store.require<Account>('account', id);
     assert(!account.removedAt, 404, 'NOT_FOUND', 'Account rimosso.');
     const provider = this.catalog.store.require<Provider>('provider', account.providerId);
+    assert(account.ownerId === user.id || this.catalog.canManageTeamAccount(user, provider, account), 404, 'NOT_FOUND', 'Account non disponibile.');
     if (provider.claudeSubscription) assert(this.catalog.canUseAccount(user, account), 404, 'NOT_FOUND', 'Account non disponibile.');
-    assert(!NATIVE.has(provider.kind) || operator(user), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
-    if (account.label === 'Principale' && provider.ownerId === user.id && this.catalog.config.providers.some(item => item.id === provider.id) &&
-      !this.catalog.store.all<Account>('account').some(item=>item.providerId===provider.id && item.ownerId===user.id && item.configuredDefault))
+    assert(this.canManageAccount(user, provider, account), 403, 'TRUSTED_EXECUTION', 'Le CLI sono riservate agli operatori fidati.');
+    if (account.label === 'Principale' && provider.ownerId === account.ownerId && this.catalog.config.providers.some(item => item.id === provider.id) &&
+      !this.catalog.store.all<Account>('account').some(item=>item.providerId===provider.id && item.ownerId===account.ownerId && item.configuredDefault))
       account.configuredDefault = true;
     return {account, provider};
   }
@@ -110,11 +117,12 @@ export class Connections {
     const label = str(input.label, 'Nome account', 120).trim();
     assert(label.length > 0, 400, 'INVALID', 'Inserisci un nome per l’account.');
     const store = this.catalog.store;
-    assert(!store.all<Account>('account').some(other => other.id !== id && !other.removedAt && other.ownerId === user.id &&
+    assert(!store.all<Account>('account').some(other => other.id !== id && !other.removedAt && other.ownerId === account.ownerId &&
       other.providerId === provider.id && other.label.toLowerCase() === label.toLowerCase()), 409, 'ACCOUNT_LABEL', 'Questo nome è già in uso.');
     // Saving a credential is distinct from renaming or reading a catalogue.
     const secret = optional(input.secret,'Chiave API',65536);
     if (secret) {
+      assert(account.ownerId === user.id, 403, 'FORBIDDEN', 'La credenziale può essere sostituita dal titolare.');
       assert(!provider.claudeSubscription, 409, 'CONFIGURED_PROVIDER', 'Claude Code personale usa l’accesso ufficiale sul coordinator.');
       assert(!this.catalog.config.includedUsageOnly, 409, 'INCLUDED_USAGE_ONLY', 'La credenziale di un motore locale si configura sul coordinator.');
       assert(provider.kind !== 'claude-cli' || isClaudeConsoleKey(secret), 400, 'CLAUDE_AUTH', 'Inserisci una chiave Claude Console. I token di abbonamento non sono accettati.');
@@ -128,7 +136,7 @@ export class Connections {
       account.automaticLabel = false;
     }
     if (input.quotaDomain !== undefined) {
-      assert(operator(user) && provider.kind !== 'antigravity',403,'FORBIDDEN','Il dominio quota richiede un operatore e una fonte compatibile.');
+      assert(account.ownerId === user.id && operator(user) && provider.kind !== 'antigravity',403,'FORBIDDEN','Il dominio quota si configura dal profilo del titolare.');
       const domain = optional(input.quotaDomain,'Dominio quota',120)?.normalize('NFC') || undefined;
       assert(!domain || !/[\x00-\x1f\x7f]/.test(domain),400,'INVALID','Dominio quota non valido.');
       account.quotaDomain = domain;
@@ -147,10 +155,12 @@ export class Connections {
     return this.catalog.accounts(user).find(item=>item.id===id)!;
   }
   removeAccount(user: User, id: string): Account {
-    const {account} = this.managedAccount(user, id);
+    const {account, provider} = this.managedAccount(user, id);
     this.requireIdleAccount(account);
     const store = this.catalog.store;
-    store.transaction(() => this.retireAccounts([account], now(), store.all<ModelRoute>('model').filter(route => route.accountId === id)));
+    const routes = store.all<ModelRoute>('model').filter(route => route.accountId === id);
+    assert(!this.protectedAccount(provider, account, routes), 409, 'CONFIGURED_PROVIDER', 'Questo account serve un motore o una rotta configurati sul coordinator.');
+    store.transaction(() => this.retireAccounts([account], now(), routes));
     return account;
   }
   private retireAccounts(accounts: Account[], at: string, routes: ModelRoute[]): void {
@@ -170,23 +180,64 @@ export class Connections {
     return !!seed?.models?.some(model => model.aliases?.length) || !!seed && !config.demo &&
       (seed.sharedAccount !== false || localInferenceSource(seed)) || routes.some(route => defaults.includes(route.id) || defaults.includes(route.model));
   }
+  private protectedAccount(provider: Provider, account: Account, routes: ModelRoute[]): boolean {
+    const configured = account.configuredDefault || (account.ownerId === provider.ownerId && account.label === 'Principale');
+    const { config } = this.catalog;
+    return routes.some(route => this.protectedModel(provider, route)) || !!configured &&
+      (this.catalog.managedTeamSource(provider) || provider.id === config.defaultEmbeddingProviderId ||
+        config.providers.some(item => item.id === provider.id && item.activation));
+  }
+  protectedModel(provider: Provider, route: ModelRoute): boolean {
+    const { config } = this.catalog;
+    const seed = config.providers.find(item => item.id === provider.id);
+    const defaults = [config.defaultChatModel, config.inferenceListener?.defaultChatModel];
+    return defaults.includes(route.id) || defaults.includes(route.model) ||
+      matchesConfiguredModel(route, config.defaultConversationModel) ||
+      matchesConfiguredModel(route, config.defaultMissionPlanner) ||
+      !!seed?.models?.some(model => model.model === route.model && model.aliases?.length) ||
+      provider.id === config.defaultEmbeddingProviderId && route.capabilities.includes('embedding');
+  }
+  requireArchivableModel(provider: Provider, account: Account, route: ModelRoute): void {
+    assert(!this.protectedModel(provider, route), 409, 'CONFIGURED_MODEL', 'Questo modello è richiesto dalla configurazione del gateway o del progetto predefinito.');
+    this.requireIdleAccount(account);
+  }
+  modelManagement(user: User, accounts: Account[], models: ModelRoute[]) {
+    const editableAccountIds: string[] = [], removableAccountIds: string[] = [], removableModelIds: string[] = [];
+    for (const { id } of accounts) {
+      const account = this.catalog.store.require<Account>('account', id);
+      const provider = this.catalog.store.require<Provider>('provider', account.providerId);
+      if (!this.canManageAccount(user, provider, account)) continue;
+      const routes = models.filter(route => route.accountId === account.id);
+      editableAccountIds.push(account.id);
+      if (!this.protectedAccount(provider, account, routes)) removableAccountIds.push(account.id);
+      if (operator(user)) removableModelIds.push(...routes.filter(route => !route.archived && !this.protectedModel(provider, route)).map(route => route.id));
+    }
+    return { editableAccountIds, removableAccountIds, removableModelIds };
+  }
+  private canManageProvider(user: User, provider: Provider, accounts: Account[]): boolean {
+    return provider.ownerId === user.id || accounts.some(account => this.catalog.canManageTeamAccount(user, provider, account));
+  }
   removableProviderIds(user: User, providers: Provider[]): string[] {
     if (!operator(user)) return [];
     const { store } = this.catalog;
-    const foreign = new Set(store.all<Account>('account').filter(account => !account.removedAt && account.ownerId !== user.id).map(account => account.providerId));
+    const accounts = store.all<Account>('account').filter(account => !account.removedAt);
     const routes = store.all<ModelRoute>('model');
-    return providers.filter(provider => provider.ownerId === user.id && !provider.archivedAt && !foreign.has(provider.id) &&
-      !this.protectedProvider(provider, routes.filter(route => route.providerId === provider.id))).map(provider => provider.id);
+    return providers.filter(provider => {
+      if (provider.archivedAt || this.protectedProvider(provider, routes.filter(route => route.providerId === provider.id))) return false;
+      const linked = accounts.filter(account => account.providerId === provider.id);
+      return this.canManageProvider(user, provider, linked) && linked.every(account => this.canManageAccount(user, provider, account));
+    }).map(provider => provider.id);
   }
   removeProvider(user: User, id: string): User[] {
     assert(operator(user), 403, 'FORBIDDEN', 'Serve il ruolo di operatore per rimuovere una connessione.');
     const store = this.catalog.store;
-    const provider = store.own<Provider>(user, 'provider', id);
+    const provider = store.require<Provider>('provider', id);
+    const accounts = store.all<Account>('account').filter(account => account.providerId === id && !account.removedAt);
+    assert(this.canManageProvider(user, provider, accounts), 404, 'NOT_FOUND', 'Connessione non disponibile.');
     if (provider.archivedAt) return [user];
     const routes = store.all<ModelRoute>('model').filter(route => route.providerId === id);
     assert(!this.protectedProvider(provider, routes), 409, 'CONFIGURED_PROVIDER', 'Questa connessione è gestita dal coordinator.');
-    const accounts = store.all<Account>('account').filter(account => account.providerId === id && !account.removedAt);
-    assert(!accounts.some(account => account.ownerId !== user.id), 409, 'PROVIDER_SHARED_ACCOUNTS', 'Altri titolari hanno account su questa connessione.');
+    assert(accounts.every(account => this.canManageAccount(user, provider, account)), 409, 'PROVIDER_SHARED_ACCOUNTS', 'Altri titolari hanno account personali su questa connessione.');
     assert(![...this.pending.values()].some(entry => entry.scope.providerId === id), 409, 'PROVIDER_BUSY', 'Attendi il completamento del collegamento in corso.');
     this.assertTopologyIdle(provider, 'PROVIDER_BUSY');
     assert(!store.all<LifecycleOperation>('lifecycle-operation').some(operation => operation.providerId === id &&

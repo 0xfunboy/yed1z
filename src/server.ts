@@ -251,6 +251,7 @@ export class Application {
                 .map(c => personalConversationModel(this.catalog, c, models)),
             providers,
             removableProviderIds: this.connections.removableProviderIds(user, providers),
+            modelManagement: this.connections.modelManagement(user, accounts, models),
             accounts,
             models,
             teamModels: teamModelProfiles(models, providers),
