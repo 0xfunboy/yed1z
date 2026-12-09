@@ -1198,6 +1198,8 @@
     "Modelli di questa connessione.": "Models on this connection.",
     "Il coordinator sceglie un account autorizzato per il modello selezionato.": "The coordinator chooses an authorized account for the selected model.",
     "Cerca per modello o tag": "Search by model or tag",
+    Modelli: "Models",
+    "Opzioni modello": "Model options",
     "Usa come predefinito per il progetto": "Use as the project default",
     "{0} modelli": "{0} models",
     "{0} account abilitati": "{0} eligible accounts",
@@ -1236,7 +1238,8 @@
     "Modello e account fissi. Nessuna rotazione automatica.": "Fixed model and account. No automatic rotation.",
     "Stesso modello, account automatico fra quelli autorizzati. Quote e occupazione decidono.": "Same model, automatic choice among authorized accounts. Quotas and occupancy decide.",
     "Auto \xB7 {0} alternative autorizzate \xB7 {1}": "Auto \xB7 {0} authorized alternatives \xB7 {1}",
-    "Applica regole al modello attuale": "Apply rules to the current model",
+    "Applica alla chat": "Apply to chat",
+    "Per applicare le regole, scegli un modello compatibile.": "Choose a compatible model to apply these rules.",
     "Regole attive per i prossimi messaggi di questa conversazione.": "Rules active for future messages in this conversation.",
     "Candidato Git": "Git candidate",
     "Stima usata per la scelta": "Estimate used for the decision",
@@ -10316,7 +10319,7 @@
         this.modelDialog();
       }, { className: "button small" }));
     }
-    routingEditor(initial, onChange) {
+    routingEditor(initial, onChange, behaviorLabel = this.t("Se il modello \xE8 occupato")) {
       const wrapper = this.el("section", "routing-editor");
       const radioGroup = (title, className, entries, selected) => {
         const fieldset = this.el("fieldset", `routing-choice-group ${className}`);
@@ -10342,7 +10345,7 @@
         fieldset.append(this.el("legend", "", title), choices2);
         return { fieldset, value: () => fieldset.querySelector("input:checked")?.value ?? selected };
       };
-      const strategy = radioGroup(this.t("Se il modello \xE8 occupato"), "routing-strategy", [
+      const strategy = radioGroup(behaviorLabel, "routing-strategy", [
         { value: "same-model", label: this.t("Stesso modello"), help: this.t("Cerca un altro account nello stesso provider.") },
         { value: "auto", label: this.t("Alternativa autorizzata"), help: this.t("Usa un modello dall\u2019elenco che autorizzi.") },
         { value: "pinned", label: this.t("Modello e account fissi"), help: this.t("Attendi la disponibilit\xE0 della scelta corrente.") }
@@ -10390,7 +10393,7 @@
         optimization.fieldset,
         this.el("p", "fine-print", this.t("Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l\u2019ordine."))
       );
-      wrapper.append(strategy.fieldset, limits, alternatives);
+      wrapper.append(strategy.fieldset, alternatives, limits);
       const syncAlternatives = () => {
         alternatives.hidden = strategy.value() !== "auto";
         optimization.fieldset.disabled = alternatives.hidden;
@@ -15979,13 +15982,67 @@
       const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
       const { dialog, body } = this.modal(
         task ? this.t`Modello per ${task.label}` : this.t("Seleziona modello"),
-        accountId ? this.t("Modelli di questa connessione. La scelta mantiene questo account.") : task ? this.t("Il coordinator sceglie un account autorizzato per il modello selezionato.") : this.t("Cambia modello senza perdere il lavoro. Le tue regole di routing restano attive."),
+        accountId ? this.t("Modelli di questa connessione. La scelta mantiene questo account.") : "",
         "model-choice-dialog"
       );
+      const catalogue = this.el("div", "model-picker-pane model-picker-catalogue");
+      const policyPane = this.el("div", "model-picker-pane model-picker-policy");
+      const policyContent = this.el("div", "model-picker-policy-content");
+      const list = this.el("div", "model-options");
+      const hasRouting = !task && !accountId;
+      const tabs = [];
+      let catalogueScroll = 0;
+      let cataloguePanelScroll = 0;
+      const showPane = (index, focus = false) => {
+        if (!catalogue.hidden && index === 1) {
+          catalogueScroll = list.scrollTop;
+          cataloguePanelScroll = catalogue.scrollTop;
+        }
+        catalogue.hidden = index !== 0;
+        policyPane.hidden = index !== 1;
+        if (index === 0) {
+          list.scrollTop = catalogueScroll;
+          catalogue.scrollTop = cataloguePanelScroll;
+        }
+        for (const [tabIndex, tab] of tabs.entries()) {
+          tab.setAttribute("aria-selected", String(tabIndex === index));
+          tab.tabIndex = tabIndex === index ? 0 : -1;
+        }
+        if (focus) tabs[index]?.focus();
+      };
+      if (hasRouting) {
+        const navigation = this.el("div", "model-picker-tabs");
+        navigation.setAttribute("role", "tablist");
+        navigation.setAttribute("aria-label", this.t("Opzioni modello"));
+        const id = dialog.querySelector("h2").id;
+        for (const [index, [label, icon, pane]] of [
+          [this.t("Modelli"), "chip", catalogue],
+          [this.t("Se il modello \xE8 occupato"), "sliders", policyPane]
+        ].entries()) {
+          const tab = this.button(label, () => showPane(index), { icon });
+          tab.id = `${id}-tab-${index}`;
+          pane.id = `${id}-pane-${index}`;
+          pane.setAttribute("role", "tabpanel");
+          pane.setAttribute("aria-labelledby", tab.id);
+          tab.setAttribute("role", "tab");
+          tab.setAttribute("aria-controls", pane.id);
+          tabs.push(tab);
+          navigation.append(tab);
+        }
+        navigation.addEventListener("keydown", (event) => {
+          const index = tabs.findIndex((tab) => tab === event.target);
+          if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          showPane(event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index, true);
+        });
+        body.append(navigation);
+      }
       const searchWrap = this.el("div", "model-search");
+      const searchField = this.el("div", "model-search-field");
       const search = this.input("search", "", this.t("Cerca per modello o tag"));
       search.setAttribute("aria-label", this.t("Cerca per modello o tag"));
-      searchWrap.append(search);
+      searchField.append(this.icon("search"), search);
+      searchWrap.append(searchField);
       let originFilter = "";
       if (!accountId && !providerFilter) {
         const filters = this.el("div", "model-origin-filter");
@@ -16004,7 +16061,6 @@
         }
         searchWrap.append(filters);
       }
-      const list = this.el("div", "model-options");
       const footer = this.el("div", "model-choice-footer");
       const changingPersonalModel = !this.automaticModel && this.fixedPersonalChat(this.route(this.routeId));
       const currentPolicy = this.routing;
@@ -16012,10 +16068,10 @@
       let pendingPolicy = accountId ? { strategy: "pinned", fallbackRouteIds: [] } : { ...inheritedPolicy, fallbackRouteIds: [...inheritedPolicy.fallbackRouteIds] };
       if (!task) {
         if (accountId) footer.append(this.el("p", "fine-print model-policy-summary", this.t("Modello e account fissi. Nessuna rotazione automatica.")));
-        else footer.append(this.routingEditor(pendingPolicy, (policy) => {
+        else policyContent.append(this.routingEditor(pendingPolicy, (policy) => {
           pendingPolicy = policy;
           this.modelPickerRender?.();
-        }));
+        }, this.t("Comportamento")));
       }
       const defaultCheck = this.input("checkbox");
       defaultCheck.id = "make-default-orchestrator";
@@ -16033,7 +16089,20 @@
       const summary = this.el("p", "fine-print model-choice-count");
       summary.setAttribute("role", "status");
       searchWrap.append(summary);
-      body.append(searchWrap, list, footer, error);
+      catalogue.append(searchWrap, list, footer);
+      body.append(catalogue);
+      if (hasRouting) {
+        policyPane.append(policyContent);
+        body.append(policyPane);
+      }
+      body.append(error);
+      showPane(0);
+      const validateRouting = () => {
+        const invalid = policyContent.querySelector("input:invalid");
+        if (!invalid) return true;
+        showPane(1);
+        return invalid.reportValidity();
+      };
       const current = () => !this.disposed && dialogEpoch === this.identityEpoch && dialogScope === this.routingKey && dialog.isConnected && dialog.open;
       let selectionPending = false;
       const selectModel = (model, button, feedback = error, accessDialog, automatic = false, activate = false) => {
@@ -16044,7 +16113,10 @@
           return;
         }
         if (!current() || selectionPending) return;
-        if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
+        if (!validateRouting()) {
+          accessDialog?.close();
+          return;
+        }
         const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
         selectionPending = true;
         void this.formAction(button, feedback, async () => {
@@ -16189,7 +16261,7 @@
       const render = () => {
         if (!this.data || !current()) return;
         const focusedKey = list.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-model-key]")?.dataset.modelKey : void 0;
-        const scroll = list.scrollTop;
+        const scroll = catalogue.hidden ? catalogueScroll : list.scrollTop;
         const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
         const directory = modelDirectory(this.data, this.english);
         const source = (providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models).filter((route) => this.modelOnTeamPicker(route));
@@ -16197,7 +16269,7 @@
         if (accountId) {
           const account = this.account(accountId), provider = this.provider(account?.providerId);
           const historyOpen = list.querySelector(".account-catalog-history")?.open ?? false;
-          const catalogue = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words.every((word) => [
+          const catalogue2 = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words.every((word) => [
             item.label,
             item.model.model,
             ...item.tags,
@@ -16208,9 +16280,9 @@
             inferenceOrigin(provider) === "local" ? this.t("Locale") : ""
           ].join(" ").toLocaleLowerCase().includes(word))).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label));
           const selectable = (model) => !accountModelReason(model) && (this.usableRoute(model, taskWrites, !task) || !task && this.quotaLimitedChat(model));
-          const present = catalogue.filter((item) => item.model.discoveryStatus === "present");
-          const historical = catalogue.filter((item) => item.model.discoveryStatus === "missing");
-          const registered = catalogue.filter((item) => item.model.discoveryStatus !== "missing");
+          const present = catalogue2.filter((item) => item.model.discoveryStatus === "present");
+          const historical = catalogue2.filter((item) => item.model.discoveryStatus === "missing");
+          const registered = catalogue2.filter((item) => item.model.discoveryStatus !== "missing");
           const usable = registered.filter((item) => selectable(item.model)).length;
           summary.textContent = account?.catalogObservedAt ? this.english ? `${present.length} models in the catalogue \xB7 ${usable} selectable` : `${present.length} modelli nel catalogo \xB7 ${usable} selezionabili` : this.english ? `${registered.length} registered models \xB7 ${usable} selectable \xB7 catalogue unverified` : `${registered.length} modelli registrati \xB7 ${usable} selezionabili \xB7 catalogo non verificato`;
           list.replaceChildren();
@@ -16312,7 +16384,7 @@
           option.append(description);
           option.addEventListener("click", () => {
             void this.formAction(option, error, async () => {
-              if (!current()) return;
+              if (!current() || !validateRouting()) return;
               const policy = { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", intentRouting: true, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
               if (defaultCheck.checked && this.project && this.canWrite) {
                 const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routing: policy });
@@ -16420,8 +16492,9 @@
             }
             option.addEventListener("click", () => {
               if (option.disabled) return;
-              if (needsAccessChoice) chooseAccess(choice.label, choice.accessChoices, option);
-              else selectModel(model, option);
+              if (needsAccessChoice) {
+                if (validateRouting()) chooseAccess(choice.label, choice.accessChoices, option);
+              } else selectModel(model, option);
             });
             group.append(option);
           }
@@ -16466,21 +16539,32 @@
         if (focusedKey) Array.from(list.querySelectorAll("[data-model-key]")).find((element) => element.dataset.modelKey === focusedKey)?.focus({ preventScroll: true });
         list.scrollTop = scroll;
       };
-      search.addEventListener("input", render);
+      search.addEventListener("input", () => {
+        list.scrollTop = 0;
+        render();
+      });
       this.modelPickerRender = render;
       dialog.addEventListener("close", () => {
         if (this.modelPickerRender === render) this.modelPickerRender = void 0;
       }, { once: true });
+      if (hasRouting) {
+        const actions = this.el("div", "model-choice-footer model-policy-footer");
+        actions.append(this.button(this.t("Scegli un modello"), () => showPane(0, true), { className: "button subtle", icon: "back" }));
+        if (!changingPersonalModel && this.route(this.routeId)) {
+          actions.append(this.button(this.t("Applica alla chat"), () => {
+            if (!current() || !validateRouting()) return;
+            this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
+            this.saveDraft();
+            dialog.close();
+            this.updateComposer();
+            this.toast(this.t("Regole attive per i prossimi messaggi di questa conversazione."));
+          }, { className: "button primary", icon: "check" }));
+        } else {
+          actions.prepend(this.el("p", "fine-print", this.t("Per applicare le regole, scegli un modello compatibile.")));
+        }
+        policyPane.append(actions);
+      }
       const footerActions = this.el("div", "model-footer-actions");
-      if (!task && !accountId && !changingPersonalModel) footerActions.append(this.button(this.t("Applica regole al modello attuale"), () => {
-        if (!this.route(this.routeId)) return;
-        if (!Array.from(footer.querySelectorAll("input")).every((input) => input.reportValidity())) return;
-        this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
-        this.saveDraft();
-        dialog.close();
-        this.updateComposer();
-        this.toast(this.t("Regole attive per i prossimi messaggi di questa conversazione."));
-      }, { className: "button small subtle", disabled: !this.route(this.routeId) }));
       const scopedAccount = this.account(accountId), scopedProvider = this.provider(scopedAccount?.providerId);
       if (scopedAccount && scopedProvider && canEditInferenceAccount(this.data, scopedAccount, scopedProvider)) {
         const refresh = this.button(this.t("Aggiorna catalogo"), () => this.formAction(refresh, error, async () => {

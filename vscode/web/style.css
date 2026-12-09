@@ -4633,11 +4633,6 @@ textarea,
 .account-policy-facts dt { color: var(--muted); } .account-policy-facts dd { margin: 0; overflow-wrap: anywhere; }
 .account-policy-editor input { width: 100%; min-width: 0; }
 
-.model-choice-dialog .dialog-body { padding: 0; }
-.model-choice-dialog .model-search { display:grid; gap:.4rem; padding:.8rem 1.2rem .55rem; }
-.model-choice-count { margin:0; }
-.model-choice-dialog .model-options { display:grid; gap:2px; padding:.4rem .55rem; max-height:min(52dvh,32rem); }
-.model-choice-dialog .model-option { display:flex; justify-content:space-between; align-items:center; min-width:0; padding:.68rem .7rem; }
 .model-choice-head { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem .5rem; }
 .model-choice-name { font-size:.86rem; overflow-wrap:anywhere; }
 .model-choice-text { min-width:0; display:grid; gap:.22rem; }
@@ -4685,12 +4680,7 @@ textarea,
 .model-origin-filter [data-origin-filter="cloud"] .icon { color: var(--cyan); }
 .model-origin-filter [data-origin-filter="local"] .icon { color: var(--lime); }
 .connection-card .provider-kind { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-.model-choice-footer { border-top:1px solid var(--line); padding:.6rem 1.2rem; }
-.model-choice-footer > .button { margin:.4rem .45rem .2rem 0; max-width:100%; white-space:normal; }
-.model-policy-summary { margin:.15rem 0 .4rem; line-height:1.5; color:var(--muted); }
 .routing-estimate p { overflow-wrap:anywhere; }
-.model-choice-footer:empty { display:none; }
-.model-choice-dialog .form-error:not([hidden]) { margin:.4rem 1rem .7rem; }
 
 .project-workspace { display: block; margin: 4px 0 8px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .project-workspace[hidden] { display: none; }
@@ -5962,21 +5952,17 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .dialog-header h2 { font-size: clamp(16px, 4vw, 21px); line-height: 1.3; overflow-wrap: anywhere; }
 :root[data-theme] .dialog-header > p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
 :root[data-theme] .dialog-body { padding: 14px var(--dialog-gutter) 16px; }
-:root[data-theme] #app .model-choice-dialog > .dialog-body { padding: 0; }
-:root[data-theme] .model-choice-dialog :is(.model-search, .model-options, .model-choice-footer) { padding-inline: var(--dialog-gutter); }
 .wb-binding-footer { flex: none; padding-inline: var(--dialog-gutter); }
 .wb-binding-footer > .wb-button { min-width: 0; white-space: normal; }
 .context-compaction { display: grid; gap: 8px; }
 :root[data-theme] .toast-stack { inset-block: 92px auto; inset-inline-end: 12px; max-inline-size: min(360px, calc(100vw - 24px)); pointer-events: none; }
-:root[data-theme] .dialog-actions, .model-choice-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.model-choice-footer > :not(.button) { min-width: 0; flex: 1 0 100%; }
-:root[data-theme] :is(.dialog-actions, .model-choice-footer) > .button {
+:root[data-theme] .dialog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+:root[data-theme] .dialog-actions > .button {
   min-height: 32px; margin: 0; padding-block: 5px; line-height: 1.35;
 }
 :root[data-theme] .share-note-actions { justify-content: space-between; gap: 8px 12px; margin-block-start: 12px; }
 :root[data-theme] .share-note-actions > .button { min-height: 36px; margin-inline-start: auto; padding: 7px 14px; }
 .share-note-actions > .fine-print { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.model-choice-footer:empty { display: none; }
 
 @media (max-width: 720px) {
   :root[data-theme] .control-room-shell .page-intro .button { padding-inline: 6px; gap: 5px; }
@@ -6056,22 +6042,82 @@ body:has(.control-room-interface) { padding: 0; }
 }
 :root[data-theme] #app .form-field select:not([multiple], [size]) { padding-block: 4px; line-height: 1.4; }
 :root[data-theme] #settings-general .button { justify-content: center; }
-:root[data-theme] .model-footer-actions {
-  display: grid;
-  width: 100%;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+#app .model-choice-dialog[open] {
+  --picker-divider: var(--room-divider, var(--line));
+  inline-size: min(700px, calc(100vw - 16px));
+  block-size: min(720px, calc(100dvh - 16px));
+  max-block-size: none;
 }
-:root[data-theme] .model-footer-actions > .button:only-child { grid-column: 1 / -1; }
-:root[data-theme] .model-footer-actions > .button {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  justify-content: center;
-  min-height: 36px;
-  margin: 0;
-  white-space: normal;
-  padding: 6px 10px;
+:root[data-theme] #app .model-choice-dialog[open] > .dialog-body {
+  display: flex; flex-direction: column; flex: 1; padding: 0; overflow: hidden;
 }
+.model-picker-tabs {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: none;
+  padding-inline: var(--dialog-gutter); border-block-end: 1px solid var(--picker-divider);
+}
+:root[data-theme] .model-picker-tabs > button {
+  display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 42px;
+  border: 0; padding: 6px; background: transparent; color: var(--muted);
+  font-size: 13px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere;
+}
+:root[data-theme] .model-picker-tabs > button:hover { color: var(--text); background: var(--hover); }
+:root[data-theme] .model-picker-tabs > [aria-selected=true] {
+  color: var(--text); background: var(--raised); box-shadow: inset 0 -2px var(--accent);
+}
+.model-picker-tabs .icon { width: 15px; height: 15px; flex: none; }
+.model-picker-pane:not([hidden]) { display: flex; flex: 1; flex-direction: column; min-block-size: 0; min-inline-size: 0; }
+.model-choice-dialog .model-search {
+  display: grid; flex: none; gap: 8px; padding: 12px var(--dialog-gutter) 8px; border-bottom: 0;
+}
+.model-search-field { position: relative; }
+.model-search-field > .icon {
+  position: absolute; inset-inline-start: 10px; inset-block-start: 50%; transform: translateY(-50%);
+  width: 15px; height: 15px; color: var(--muted); pointer-events: none;
+}
+:root[data-theme] #app .model-search-field > input { min-height: 36px; margin: 0; padding-inline-start: 33px; }
+.model-search .model-choice-count { margin: 0; padding-inline: 1px; }
+.model-choice-dialog .model-origin-filter { gap: 4px; }
+.model-choice-dialog .model-origin-filter button { min-height: 31px; }
+.model-choice-dialog .model-origin-filter [aria-pressed=true] { border-color: var(--accent); background: var(--room-selection, var(--raised)); }
+.model-choice-dialog .model-options, .model-picker-policy-content {
+  flex: 1; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 var(--dialog-gutter) 10px;
+}
+.model-choice-dialog .model-options { display: grid; align-content: start; gap: 10px; }
+.model-choice-dialog .model-choice-group {
+  gap: 0; border: 1px solid var(--picker-divider); background: var(--panel);
+}
+.model-choice-dialog .model-choice-group-heading {
+  min-height: 32px; margin: 0; padding: 6px 10px; background: var(--raised); border-color: var(--picker-divider);
+}
+.model-choice-dialog .model-option {
+  display: flex; justify-content: space-between; min-width: 0; min-height: 44px;
+  padding: 9px 10px; border: 1px solid transparent; border-inline-start-width: 2px; background: transparent;
+}
+.model-choice-dialog .model-option + .model-option { border-block-start-color: var(--picker-divider); }
+#app .model-choice-dialog .model-option:not(:disabled):hover { background: var(--hover); }
+#app .model-choice-dialog .model-option.selected {
+  border-color: var(--picker-divider); border-inline-start-color: var(--accent); background: var(--room-selection, var(--raised));
+}
+.model-choice-dialog .model-option .check { display: grid; place-items: center; flex: none; color: var(--accent); }
+.model-choice-dialog .model-choice-detail { line-height: 1.45; }
+.model-choice-dialog .team-auto-option { border-color: var(--picker-divider); background: var(--panel); }
+.model-choice-footer {
+  display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px var(--dialog-gutter); border-block-start: 1px solid var(--picker-divider);
+}
+.model-choice-footer:empty { display: none; }
+.model-choice-footer > :is(.default-checkbox-label, .advanced) { flex: 1; min-width: 0; }
+.model-choice-footer > p { flex: 1 0 100%; margin: 0; }
+.model-choice-footer .button {
+  min-width: 0; min-height: 36px; max-width: 100%; margin: 0; padding: 6px 10px;
+  justify-content: center; white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
+}
+.model-footer-actions { display: flex; flex: 0 0 auto; align-items: center; }
+.model-policy-footer > .button { flex: 1 1 0; }
+.model-choice-dialog > .dialog-body > .form-error:not([hidden]) { flex: none; margin: 0; padding: 7px var(--dialog-gutter); }
+.model-policy-summary { color: var(--muted); }
+.model-picker-policy-content { padding-block-start: 12px; }
 .routing-editor {
   container: routing-editor / inline-size;
   display: grid; gap: 12px; min-width: 0;
@@ -6104,6 +6150,32 @@ body:has(.control-room-interface) { padding: 0; }
 .routing-alternatives .fallback-choice { background: var(--bg); overflow-wrap: anywhere; }
 @container routing-editor (max-width: 440px) {
   .routing-choice-grid, .routing-limits { grid-template-columns: minmax(0, 1fr); }
+}
+.model-picker-policy .routing-editor {
+  gap: 16px; padding: 0; border: 0; background: transparent;
+}
+.model-picker-policy .routing-choice-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.model-picker-policy .routing-choice {
+  align-items: center; min-height: 40px; padding: 9px 12px; background: var(--panel);
+}
+.model-picker-policy .routing-choice + .routing-choice { margin-block-start: -1px; }
+.model-picker-policy .routing-choice:hover { background: var(--hover); }
+.model-picker-policy .routing-choice:has(> input:checked) { position: relative; background: var(--room-selection, var(--raised)); }
+.model-picker-policy .routing-choice-copy strong { font-size: 13px; }
+.model-picker-policy .routing-choice-copy small { font-size: 12px; }
+.model-choice-footer .default-checkbox-label { border-color: transparent; background: transparent; }
+.model-choice-footer .default-checkbox-label:hover { background: var(--hover); }
+.model-choice-footer .default-checkbox-label:has(> input:checked) { border-color: var(--picker-divider); background: var(--room-selection, var(--raised)); }
+@media (min-width: 720px) {
+  #app .model-choice-dialog[open] { block-size: min(640px, calc(100dvh - 16px)); }
+}
+@media (max-width: 520px) {
+  .model-choice-footer > .default-checkbox-label, .model-footer-actions { flex: 1 0 100%; }
+  .model-footer-actions > .button { width: 100%; }
+}
+@media (max-height: 380px) {
+  .model-picker-catalogue { overflow-y: auto; overscroll-behavior: contain; }
+  .model-choice-dialog .model-options { flex: 1 0 auto; overflow: visible; }
 }
 
 .turn-trace { margin-block: .45rem; border: 1px solid var(--line); background: var(--panel); min-width: 0; }
