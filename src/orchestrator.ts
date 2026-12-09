@@ -233,7 +233,7 @@ export class Orchestrator {
         const route = chosen || manualRoute;
         const routeId = route?.id ?? manualRouteId;
         let workspaceWriter: RunSpec['workspaceWriter'];
-        if (intent.mode === 'mission' && input.mode !== 'mission' && !chosen && route) {
+        if (intent.mode === 'mission' && (input.mode !== 'mission' || input.background && input.useSelectedWorkspaceModel) && !chosen && route) {
             const provider = this.store.require<Provider>('provider', route.providerId);
             const account = this.store.require<Account>('account', route.accountId);
             const capabilities = route.effectiveCapabilities ?? route.capabilities;
@@ -1451,6 +1451,7 @@ export class Orchestrator {
             run.status = 'queued';
             run.phase = 'Ripresa con controllo delle evidenze';
             run.error = undefined;
+            run.errorCode = undefined;
             const checkpoint = run.checkpoint;
             const currentTaskIds = new Set([checkpoint?.plannerTaskId, ...(checkpoint?.taskIds ?? []), checkpoint?.reviewTaskId, checkpoint?.verifyTaskId]);
             for (const task of run.tasks) if (currentTaskIds.has(task.id) && ['blocked', 'running', 'queued'].includes(task.status)) {

@@ -421,6 +421,35 @@ test('a background mission resumes automatically after a checkpointed runtime re
     assert.ok((await stat(path.join(f.workspace,'recovered'))).isDirectory());
   } finally { await restarted.close(); }
 });
+test('a background mission waits for quota and retries the same task from its checkpoint',async t=>{
+  let quotaBlocked=true;
+  const f=await fixture(t,{completion:async()=>{
+    if(quotaBlocked) throw new AppError(429,'QUOTA_RESERVE','Known quota reserve reached.');
+    return {...result(''),toolCalls:[{id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:'after-quota'})}]};
+  }});
+  f.project.verifyRecipeIds=[];
+  f.app.store.put('project',f.project);
+  const conversation=f.conversation();
+  const response=await f.api('/api/conversations/'+conversation.id+'/messages',{body:{text:'Crea una cartella chiamata after-quota.',mode:'auto',routeId:f.routes.planner.id,useSelectedWorkspaceModel:true,permissions:{write:true},
+    background:{durationMinutes:45,acceptanceCriteria:'La cartella after-quota esiste.'}}});
+  assert.equal(response.status,202,JSON.stringify(response.data));
+  const id=response.data.id;
+  await f.app.orchestrator.idle(id);
+  const waiting=f.app.store.require<Run>('run',id);
+  assert.equal(waiting.status,'paused',waiting.error);
+  assert.equal(waiting.errorCode,'MISSION_MODEL_WAIT');
+  assert.ok(Date.parse(waiting.background!.retryAt!)>Date.now());
+  await assert.rejects(stat(path.join(f.workspace,'after-quota')),{code:'ENOENT'});
+  quotaBlocked=false;
+  waiting.background!.retryAt=new Date(Date.now()-1000).toISOString();
+  f.app.store.put('run',waiting);
+  f.app.orchestrator.resumeBackgroundMissions();
+  await f.app.orchestrator.idle(id);
+  const done=f.app.store.require<Run>('run',id);
+  assert.equal(done.status,'succeeded',done.error);
+  assert.equal(done.tasks.find(task=>task.role==='coder')?.id,waiting.tasks.find(task=>task.role==='coder')?.id);
+  assert.equal(done.operations?.filter(op=>op.kind==='write' && op.state==='succeeded').length,1);
+});
 test('real HTTP requires auth, rejects credential queries and gates cookie mutations by origin',async t=>{
   const f=await fixture(t);const guest=await f.api('/api/bootstrap',{token:null});assert.equal(guest.status,200);assert.equal(guest.data.user.id,'guest');assert.deepEqual(guest.data.accounts,[]);assert.deepEqual(guest.data.conversations,[]);assert.equal((await f.api('/api/projects',{token:null,body:{name:'denied'}})).status,401);assert.equal((await f.api('/api/bootstrap?token=secret',{token:null})).status,400);assert.equal((await f.api('/api/health',{token:null})).status,200);
   const bad=await f.api('/api/login',{token:null,body:{token:f.alice.token},headers:{Origin:'https://attacker.invalid'}});assert.equal(bad.status,403);

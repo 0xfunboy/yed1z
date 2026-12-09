@@ -6202,7 +6202,7 @@ export class ControlRoom {
     const reasoningEffort = route && this.reasoningPreference(route);
     return {
       routeId: auto ? '' : this.routeId,
-      ...(mission && route && this.q<HTMLSelectElement>('#mode-select').value !== 'mission' ? {useSelectedWorkspaceModel:true} : {}),
+      ...(mission && route && (this.q<HTMLSelectElement>('#mode-select').value !== 'mission' || background && this.workspaceTextTools(route)) ? {useSelectedWorkspaceModel:true} : {}),
       ...(reasoningEffort ? {reasoningEffort} : {}),
       routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
       permissions: mission ? this.approvalPermissions : { write:false, commands:false, deploy:false },
