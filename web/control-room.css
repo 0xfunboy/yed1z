@@ -569,7 +569,7 @@ body:has(.control-room-interface) { padding: 0; }
   flex: 1; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain;
   padding: 0 var(--dialog-gutter) 10px;
 }
-.model-choice-dialog .model-options { display: grid; align-content: start; gap: 10px; }
+.model-choice-dialog .model-options { display: grid; align-content: start; grid-auto-rows: max-content; gap: 10px; }
 .model-choice-dialog .model-choice-group {
   gap: 0; border: 1px solid var(--picker-divider); background: var(--panel);
 }
@@ -587,7 +587,10 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .model-choice-dialog .model-option .check { display: grid; place-items: center; flex: none; color: var(--accent); }
 .model-choice-dialog .model-choice-detail { line-height: 1.45; }
-.model-choice-dialog .team-auto-option { border-color: var(--picker-divider); background: var(--panel); }
+.model-choice-dialog .team-auto-option {
+  min-height: 76px; padding: 12px 14px;
+  border-color: var(--picker-divider); background: var(--panel);
+}
 .model-choice-footer {
   display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px;
   padding: 10px var(--dialog-gutter); border-block-start: 1px solid var(--picker-divider);

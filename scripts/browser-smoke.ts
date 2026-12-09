@@ -746,6 +746,11 @@ try {
             const rulesTab = dialog.getByRole('tab',{name:'Se il modello è occupato',exact:true});
             assert.equal(await modelsTab.getAttribute('aria-selected'),'true');
             assert.equal(await dialog.locator('.routing-editor').isVisible(),false);
+            assert.ok(await dialog.locator('.team-auto-option').evaluate((card:HTMLElement)=>{
+                const box=card.getBoundingClientRect();
+                const text=card.querySelector('.model-choice-text')!.getBoundingClientRect();
+                return box.height>=76 && text.top>=box.top+12 && text.bottom<=box.bottom-12;
+            }));
             await search.click();
             assert.equal(await search.evaluate((input:HTMLElement)=>getComputedStyle(input).outlineStyle),'none');
             await search.press('Tab');
@@ -802,7 +807,7 @@ try {
             assert.ok(await routing.getByRole('radio',{name:'Costo stimato minore',exact:true}).isChecked());
             await dialog.getByRole('button',{name:'Applica alla chat',exact:true}).click();
             await dialog.waitFor({state:'detached'});
-            return {dedicatedRoutingSection:true,keyboardTabs:true,draftAcrossTabs:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
+            return {dedicatedRoutingSection:true,automaticOptionFits:true,keyboardTabs:true,draftAcrossTabs:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
         });
         await check(`wizard-${width}-keyboard-and-presets`, async () => {
             const quickConnect = page.locator('#quick-connect');
