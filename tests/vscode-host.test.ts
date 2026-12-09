@@ -261,6 +261,19 @@ test('the native folder picker reports cancellation and the already-open folder'
   assert.equal((await h.send({type:'chooseEditorFolder',id:'same'})).data, 'unchanged');
   assert.equal(h.commandCalls.length, 0);
 });
+test('the editor forwards folder creation for an encoded configured server through its authenticated gateway',async t=>{
+  const h=await host(t);
+  const route='/api/workbench/servers/configured%3Afixture/folders';
+  h.connect(await server(t,(req,res)=>{
+    assert.equal(req.method,'POST');
+    assert.equal(req.url,route);
+    assert.equal(req.headers.authorization,'Bearer host-private-key');
+    res.end('{"path":"/workspace/new-folder"}');
+  }));
+  const reply=await h.send({type:'api',id:'mkdir',method:'POST',path:route,body:{name:'new-folder',parent:'/workspace'}});
+  assert.equal(reply.ok,true);
+  assert.deepEqual(reply.data,{path:'/workspace/new-folder'});
+});
 test('local project folders use the native selection and stay scoped to the gateway user and project', async t => {
   const h = await host(t);
   const parent = await realpath(await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-local-')));
