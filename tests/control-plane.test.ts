@@ -450,6 +450,29 @@ test('a background mission waits for quota and retries the same task from its ch
   assert.equal(done.tasks.find(task=>task.role==='coder')?.id,waiting.tasks.find(task=>task.role==='coder')?.id);
   assert.equal(done.operations?.filter(op=>op.kind==='write' && op.state==='succeeded').length,1);
 });
+test('a background mission retries malformed review without re-invoking its writer', async t=>{
+  let reviews=0,writes=0;
+  const f=await fixture(t,{completion:async request=>{
+    if(request.model.id==='reviewer') {
+      reviews++;
+      return result(reviews===1 ? '{"approved":true,"issues":[]' : '{"approved":true,"issues":[],"summary":"Verified candidate."}');
+    }
+    if(request.messages.some(m=>m.role==='tool')) return result('File created.');
+    writes++;
+    return {...result(''),toolCalls:[{id:'write',name:'write_file',arguments:JSON.stringify({path:'product.ts',content:'export const answer = 42;\n'})}]};
+  }});
+  const conversation=f.conversation();
+  const response=await f.api('/api/conversations/'+conversation.id+'/messages',{body:{text:'Implementa il file product.ts.',mode:'mission',routeId:f.routes.coder.id,useSelectedWorkspaceModel:true,permissions:{write:true},
+    background:{durationMinutes:45,acceptanceCriteria:'La verifica del progetto stampa product verified.'}}});
+  assert.equal(response.status,202,JSON.stringify(response.data));
+  await f.app.orchestrator.idle(response.data.id);
+  const done=f.app.store.require<Run>('run',response.data.id);
+  assert.equal(done.status,'succeeded',done.error);
+  assert.equal(done.iteration,0);
+  assert.equal(writes,1);
+  assert.equal(reviews,2);
+  assert.ok(done.verificationPassed);
+});
 test('real HTTP requires auth, rejects credential queries and gates cookie mutations by origin',async t=>{
   const f=await fixture(t);const guest=await f.api('/api/bootstrap',{token:null});assert.equal(guest.status,200);assert.equal(guest.data.user.id,'guest');assert.deepEqual(guest.data.accounts,[]);assert.deepEqual(guest.data.conversations,[]);assert.equal((await f.api('/api/projects',{token:null,body:{name:'denied'}})).status,401);assert.equal((await f.api('/api/bootstrap?token=secret',{token:null})).status,400);assert.equal((await f.api('/api/health',{token:null})).status,200);
   const bad=await f.api('/api/login',{token:null,body:{token:f.alice.token},headers:{Origin:'https://attacker.invalid'}});assert.equal(bad.status,403);

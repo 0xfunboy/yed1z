@@ -820,6 +820,7 @@ export class Orchestrator {
             let review = run.tasks.find(t => t.id === checkpoint.reviewTaskId);
             if (!review) {
                 review = this.task(run, 'Revisore', 'reviewer', `${run.goal}\nInspect actual source and task reports. Return JSON only {"approved":boolean,"issues":["specific issue"],"summary":"user-facing result","methodCandidate":{"title":"reusable working method","content":"specific grounded method"}}. methodCandidate may be null. Approve only if the implementation meets the requested goal; execution tests are a separate gate.`, project.routes.reviewer ?? run.routeId, tasks.map(t => t.id));
+                if(run.background) review.instruction += '\nReturn concise, valid JSON with methodCandidate set to null. Reserve issues for concrete defects in the candidate. The coordinator will execute the configured verification recipes separately.';
                 if(project.releaseProfile?.reviewPaths.length) review.instruction += '\nCritical review. Use read_file (yed1z_read_file for Codex) to inspect every line of these files in the assigned candidate, using multiple ranges if necessary: '+JSON.stringify(project.releaseProfile.reviewPaths);
                 run.tasks.push(review);
                 checkpoint.reviewTaskId = review.id;
@@ -857,7 +858,7 @@ export class Orchestrator {
                 }
             }
             this.save(run);
-            const reviewResult = review.status === 'succeeded' ? review.output ?? '' : (await this.agent(user, project, run, review, true, signal)).text;
+            let reviewResult = review.status === 'succeeded' ? review.output ?? '' : (await this.agent(user, project, run, review, true, signal)).text;
             const afterReview = await snapshot();
             assert(afterReview.digest === checkpoint.reviewWorkspaceDigest, 409, 'REVIEW_SOURCE_CHANGED', 'I sorgenti sono cambiati durante la revisione. Il candidato deve essere revisionato di nuovo prima delle verifiche.');
             let assessment: ReturnType<typeof parseReview>;
@@ -865,12 +866,27 @@ export class Orchestrator {
                 assessment = parseReview(reviewResult);
             }
             catch (error) {
-                review.status = 'failed';
-                review.error = safeError(error);
-                feedback = 'Review format was invalid. Reinspect result and produce valid structured JSON. ' + safeError(error);
-                if (run.iteration + 1 < run.maxIterations)
-                    continue;
-                throw error;
+                if (run.background && !checkpoint.reviewFormatRetried) {
+                    checkpoint.reviewFormatRetried = true;
+                    review.instruction += '\nThe previous review format failed. Recheck the relevant source. End with a single valid JSON object containing approved, issues, summary and methodCandidate. Set methodCandidate to null and keep summary under 250 characters.';
+                    this.emit(run,'review.format_retry','Riprovo la revisione sullo stesso candidato',{reviewTaskId:review.id},review.id);
+                    this.save(run);
+                    reviewResult=(await this.agent(user,project,run,review,true,signal)).text;
+                    assert((await snapshot()).digest===checkpoint.reviewWorkspaceDigest,409,'REVIEW_SOURCE_CHANGED','I sorgenti sono cambiati durante la revisione.');
+                    try { assessment=parseReview(reviewResult); }
+                    catch (retryError) {
+                        review.status='failed';
+                        review.error=safeError(retryError);
+                        throw retryError;
+                    }
+                } else {
+                    review.status = 'failed';
+                    review.error = safeError(error);
+                    feedback = 'Review format was invalid. Reinspect result and produce valid structured JSON. ' + safeError(error);
+                    if (!run.background && run.iteration + 1 < run.maxIterations)
+                        continue;
+                    throw error;
+                }
             }
             if(assessment.approved && project.releaseProfile?.reviewPaths.length) {
                 const tree=await inspectReleaseTree(this.target(project),run.worktree!,project.releaseProfile,signal);

@@ -483,6 +483,7 @@ export interface VerificationReceipt {
     outputFiles?: Array<{ path: string; sha256: string; artifactId: string }>;
 }
 export interface RunCheckpoint {
+    reviewFormatRetried?: boolean;
     /** Source snapshot inspected by the current review attempt, retained on resume. */
     reviewWorkspaceDigest?: string;
     iteration: number;
