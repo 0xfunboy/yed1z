@@ -813,6 +813,7 @@ test('a chat-only model hands off workspace changes to a local model and honors 
   const run = f.app.store.require<Run>('run', runId);
   assert.equal(run.status, 'succeeded', run.error);
   assert.match(run.tasks.find(task => task.role === 'tester')!.output ?? '', /file e delle cartelle modificati/);
+  assert.equal(run.tasks.find(task => task.role === 'reviewer')?.routeId, 'service');
   assert.equal((await stat(path.join(f.workspace, 'test'))).isDirectory(), true);
   const evidence = f.app.store.all<Evidence>('evidence').find(item => item.runId === runId && item.title === 'create_directory');
   assert.equal(evidence?.ok, true);

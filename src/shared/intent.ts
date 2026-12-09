@@ -55,6 +55,13 @@ export function canVerifyWorkspacePaths(text: string, project: Pick<Project, 'wo
   return isolation !== 'git-worktree' && !project.deploymentRecipeId && !project.releaseProfile && requestsWorkspaceChange(text);
 }
 
+/** A single relative directory with an unambiguous name, without other work. */
+export function simpleDirectoryRequest(text: string): string | undefined {
+  const request = text.trim().replace(/\s+/gu, ' ');
+  const match = /^(?:(?:ciao|hello)[,!]\s+)?(?:(?:crea(?:mi)?|fammi|mi (?:fai|crei)) (?:una |la )?(?:cartella|folder) (?:vuota )?(?:chiamata |di nome )?|(?:create|make) (?:an? |the )?(?:empty )?(?:directory|folder) (?:named )?)[`"']?([a-z0-9](?:[a-z0-9_.-]{0,118}[a-z0-9_-])?)[`"']?(?: (?:qui|nel (?:workspace|progetto)|nella cartella del progetto|here|in the (?:workspace|project)))?[.!?]*$/iu.exec(request);
+  return match?.[1];
+}
+
 export function asksForAllDeliveries(text: string): boolean {
   const value = normalized(text);
   return /^(?:(?:per favore|please)[, ]+)?(?:dammi|mostrami|mandami|fammi scaricare|scarica|elenca|riepiloga|dove (?:sono|trovo|posso scaricare)|show(?: me)?|download|list|give me|where (?:are|can i download)) (?:tutt[ie] (?:i |gli |le )?|all (?:the )?)(?:documenti|file|artefatti|allegati|consegne|document[s]?|files|artifacts|deliverables)(?: (?:finali|generati|prodotti|consegnati|della (?:conversazione|chat)|di (?:questa|questa conversazione|questa chat)|from (?:this|the) (?:conversation|chat)|in (?:this|the) (?:conversation|chat)))*$/u.test(value);

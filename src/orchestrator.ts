@@ -23,7 +23,7 @@ import { workspaceEffects, assertWorkspaceNotQuarantined, canonicalWorkspaceReso
 import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
-import { canVerifyWorkspacePaths, classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange, type ServiceIntent } from './intent.ts';
+import { canVerifyWorkspacePaths, classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange, simpleDirectoryRequest, type ServiceIntent } from './intent.ts';
 import { webSearchQuery, type WebResearch } from './shared/web-research.ts';
 import { searchWeb } from './web-search.ts';
 import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
@@ -781,7 +781,28 @@ export class Orchestrator {
                 review.instruction += '\nThe source revision changed or its prior review identity is unavailable. Inspect the current candidate again; earlier read evidence belongs to a different attempt.';
                 this.emit(run, 'review.invalidated', 'Revisione da ripetere sul candidato attuale', { previousDigest: checkpoint.reviewWorkspaceDigest, currentDigest: beforeReview.digest }, review.id);
             }
-            if (review.status !== 'succeeded') checkpoint.reviewWorkspaceDigest = beforeReview.digest;
+            if (review.status !== 'succeeded') {
+                checkpoint.reviewWorkspaceDigest = beforeReview.digest;
+                const directory = verifyPaths && simpleDirectoryRequest(run.goal);
+                const [operation, ...others] = run.operations ?? [];
+                const receipt = operation?.evidenceId ? this.store.get<Evidence>('evidence', operation.evidenceId) : undefined;
+                const observed = receipt?.details?.directory as {path?: string; created?: boolean} | undefined;
+                // The snapshot already re-read this directory from the runner. A
+                // single name and a matching effect are sufficient for this review.
+                if (directory && !others.length && operation?.kind === 'write' && operation.state === 'succeeded' &&
+                    receipt?.runId === run.id && receipt.ok && receipt.title === 'create_directory' && observed?.created === true && observed.path === directory) {
+                    review.label = 'Controllo cartella';
+                    review.routeId = 'service';
+                    const attempt = this.beginAttempt(run, review);
+                    review.status = 'succeeded';
+                    review.startedAt = review.endedAt = now();
+                    review.output = JSON.stringify({approved:true, issues:[], summary:`Cartella ${directory} creata e verificata nel workspace.`});
+                    if (run.taskCallReservations) delete run.taskCallReservations.$review;
+                    this.evidence(run, review, 'review', 'Cartella osservata sul runner', true, review.output,
+                        {directory, sourceEvidenceId: receipt.id, workspaceDigest: beforeReview.digest});
+                    this.finishAttempt(run, review, attempt, 'succeeded');
+                }
+            }
             this.save(run);
             const reviewResult = review.status === 'succeeded' ? review.output ?? '' : (await this.agent(user, project, run, review, true, signal)).text;
             const afterReview = await snapshot();
