@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Composer e approvazioni](evidence/yed1z-composer-approvals-2026-12-09/validation.json) | Scelta delle approvazioni in chat, scrittura verificata nel workspace e continuità Qwen per Cooper. |
 | [Modelli e limite quota](evidence/yed1z-quota-fallback-2026-12-09/validation.json) | Modelli cloud selezionabili al limite, passaggio al locale provato sul sito e continuità Qwen per Cooper. |
 | [Connessioni cloud del team](evidence/yed1z-team-cloud-live-2026-12-09/validation.json) | Attivazione centralizzata, prove Claude e Antigravity con due operatori, stato Codex e prova Qwen Copilot. |
 | [Visibilità del team](evidence/yed1z-team-visibility-2026-12-09/validation.json) | Catalogo cloud comune, elenco del team, progetti condivisi o privati, chat private e continuità Qwen. |

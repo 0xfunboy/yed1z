@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 15:42 Europe/Rome.**
+
+Il composer mostra **Approvazioni** con **Manuale** e **Automatica**. Una richiesta di modifica avvia il lavoro nel workspace e usa, quando necessario, il modello locale configurato. La selezione del modello per le risposte resta salvata.
+
+Il sito serve il runtime `ce51407f5615`. Il VSIX corrispondente è installato su 01-EVO-X3. Sul sito pubblico Cooper ha approvato una creazione di cartella in un workspace temporaneo senza ricette di verifica. Il coordinator ha verificato il percorso creato. L’API Qwen per Copilot ha risposto in JSON e SSE. Superati 929 test, 61 scenari Chromium e la prova in VS Code 1.146.0. [Evidenze](release/evidence/yed1z-composer-approvals-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 15:20 Europe/Rome.**
 
 I modelli cloud con quota limitata si possono scegliere. La chat diretta tenta un’alternativa autorizzata o il modello locale predefinito. Il turno indica il modello che ha risposto e la preferenza della conversazione resta salvata.

@@ -3457,7 +3457,7 @@ var VERSION = package_default.version;
 // src/adapters/client-info.ts
 var NATIVE_CLIENT_INFO = Object.freeze({ name: "yed1z", title: "yed1z Control Room", version: VERSION });
 
-// src/inference-sources.ts
+// src/shared/inference-sources.ts
 function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
   if (includedUsageOnly && provider.kind === "claude-cli") return false;
   if (includedUsageOnly) cliAndLocalOnly = true;
@@ -13307,14 +13307,14 @@ function asksForChatOnly(value2) {
   return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value2) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:(?:alcun[ae]?|nessun[ae]?) )?(?:file|cartell[ae])|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?(?:files|folders|directories))(?=$|[.,;!?])/u.test(value2);
 }
 var greetingPrefix = /^(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)[,!:.]\s+/u;
-var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
+var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:mi )?(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
 var deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
 var directoryAction = /^(?:(?:mi (?:fai|crei|prepari)|fammi|crea(?:mi|re)?|aggiung(?:i|ere)|prepara(?:mi|re)?|make|create|add)(?: me)? (?:(?:un[ao]?|la|le|a|an|the|new|nuov[ae]) )*(?:cartell[ae]|folders?|director(?:y|ies))\b|mkdir\s+\S)/u;
 function requestedOutput(value2) {
   if (asksForChatOnly(value2)) return "inline";
   const request = value2.replace(greetingPrefix, "").replace(requestPrefix, "");
   if (directoryAction.test(request)) return "directory";
-  const action = deliveryAction.exec(request);
+  const action = deliveryAction.exec(request) ?? /^mi (?:scrivi|salvi|modifichi|aggiorni|crei|sistemi)\b/u.exec(request);
   if (!action) return;
   const object4 = request.slice(action[0].length).trimStart();
   if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object4)) return "inline";
@@ -13333,6 +13333,14 @@ function requestsSoftwareDelivery(text2) {
 function requestsWorkspaceChange(text2) {
   const output2 = requestedOutput(normalized(text2));
   return output2 === "workspace" || output2 === "directory";
+}
+function canVerifyWorkspacePaths(text2, project, isolation = project.workspaceIsolation) {
+  return isolation !== "git-worktree" && !project.deploymentRecipeId && !project.releaseProfile && requestsWorkspaceChange(text2);
+}
+function simpleDirectoryRequest(text2) {
+  const request = text2.trim().replace(/\s+/gu, " ");
+  const match = /^(?:(?:ciao|hello)[,!]\s+)?(?:(?:crea(?:mi)?|fammi|mi (?:fai|crei)) (?:una |la )?(?:cartella|folder) (?:vuota )?(?:chiamata |di nome )?|(?:create|make) (?:an? |the )?(?:empty )?(?:directory|folder) (?:named )?)[`"']?([a-z0-9](?:[a-z0-9_.-]{0,118}[a-z0-9_-])?)[`"']?(?: (?:qui|nel (?:workspace|progetto)|nella cartella del progetto|here|in the (?:workspace|project)))?[.!?]*$/iu.exec(request);
+  return match?.[1];
 }
 function asksForAllDeliveries(text2) {
   const value2 = normalized(text2);
@@ -15824,15 +15832,33 @@ var Orchestrator = class {
     const selection = workload && chooseTeamRoute(this.catalog, user, project, models, text2, workload, intent.mode === "mission", resolvedRouting, this.engineReady);
     const chosen = selection ? selection.route : void 0;
     assert(!workload || chosen, 409, "MODEL_REQUIRED", "Nessun modello autorizzato \xE8 disponibile per questa richiesta. Scegli un modello o collega un account.");
-    const routeId = chosen ? chosen.id : manualRouteId;
-    const route = chosen || manualRoute;
-    let routing = intent.service ? void 0 : selection ? { ...resolvedRouting, intentRouting: true, strategy: "auto", accountSelection: selection.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: selection.fallbackRouteIds } : resolvedRouting;
+    let workspaceFallback;
+    if (intent.mode === "mission" && (input.mode === "auto" || input.mode === void 0) && !chosen && manualRoute) {
+      const account = this.store.require("account", manualRoute.accountId);
+      const provider = this.store.require("provider", manualRoute.providerId);
+      const coordinatorPlans = provider.kind === "antigravity" && !this.catalog.isolatedConversationRoute(provider, account);
+      if (!coordinatorPlans && this.catalog.accountAccess(account, user).accessPolicy?.permissions.orchestrate === false) {
+        const available2 = new Set(new RouteRouter(this.catalog).availability(user, {
+          purpose: "coder",
+          accessUse: "orchestration",
+          nativeAllowed: false,
+          minimumContextTokens: estimateTokens(text2) + 1500,
+          minimumQualityTier: resolvedRouting.minimumQualityTier
+        }).filter((report) => ["available", "busy", "unknown"].includes(report.status)).map((report) => report.routeId));
+        const local = models.filter((model) => available2.has(model.id) && localInferenceSource(this.store.require("provider", model.providerId)));
+        workspaceFallback = local.find((model) => matchesConfiguredModel(model, this.config.defaultMissionPlanner)) ?? local.find((model) => model.id === project.routes.coder) ?? local.find((model) => model.id === project.routes.primary) ?? local.find((model) => matchesConfiguredModel(model, this.config.defaultConversationModel));
+        assert(workspaceFallback, 409, "WORKSPACE_MODEL", "Scegli un modello con strumenti per modificare i file del progetto.");
+      }
+    }
+    const route = workspaceFallback || chosen || manualRoute;
+    const routeId = route?.id ?? manualRouteId;
+    let routing = intent.service ? void 0 : workspaceFallback ? { ...resolvedRouting, strategy: "pinned", accountSelection: void 0, intentRouting: false, fallbackRouteIds: [] } : selection ? { ...resolvedRouting, intentRouting: true, strategy: "auto", accountSelection: selection.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: selection.fallbackRouteIds } : resolvedRouting;
     let reasoningEffort;
     if (input.reasoningEffort !== void 0) {
       assert(input.routeId, 400, "REASONING", "Scegli un modello per impostarne il livello di ragionamento.");
       assert(route, 404, "NOT_FOUND", "Modello non disponibile.");
-      const effort = validateReasoningSelection(route, input.reasoningEffort);
-      if (!intent.service) {
+      const effort = validateReasoningSelection(workspaceFallback ? manualRoute : route, input.reasoningEffort);
+      if (!intent.service && !workspaceFallback) {
         assert(
           intent.mode !== "mission" || this.config.isolatedAntigravityText === true || !this.antigravityRoute(route.id),
           409,
@@ -15859,7 +15885,12 @@ var Orchestrator = class {
         throw new AppError(409, "PROVIDER_ACCESS_POLICY", "Questo profilo Codex \xE8 disponibile per Chat diretta. Per eseguire una missione scegli un modello abilitato alla squadra.");
       assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "Le missioni eseguono codice del progetto: \xE8 richiesto un operatore fidato.");
       assert(project.targetId, 409, "WORKSPACE", "Configura il target di esecuzione del progetto.");
-      assert(editorRoot || project.verifyRecipeIds.length > 0, 409, "VERIFICATION", "Configura almeno una ricetta di verifica eseguibile prima di avviare una missione.");
+      assert(
+        editorRoot || project.verifyRecipeIds.length > 0 || !input.permissions?.deploy && canVerifyWorkspacePaths(text2, project, input.workspaceIsolation),
+        409,
+        "VERIFICATION",
+        "Configura almeno una ricetta di verifica eseguibile per questo lavoro."
+      );
       if (this.config.isolatedAntigravityText && this.antigravityRoute(project.routes.reviewer ?? routeId)) {
         const reviewer = models.find((model) => model.id === (project.routes.reviewer ?? routeId));
         const candidates2 = !reviewer ? [] : routing?.accountSelection === "same-model" ? accountsForModel(this.catalog, reviewer, models) : routing?.strategy === "auto" ? models.filter((model) => routing.fallbackRouteIds.includes(model.id)) : [];
@@ -15917,7 +15948,7 @@ var Orchestrator = class {
       createdAt: now(),
       updatedAt: now()
     };
-    if (routeId && intent.kind !== "service") {
+    if (routeId && intent.kind !== "service" && !workspaceFallback) {
       conversation.routeId = routeId;
       conversation.accountSelection = routing?.strategy === "pinned" ? "pinned" : routing?.accountSelection;
       if (intentRouting || input.routeId || input.routing?.intentRouting === false) conversation.intentRouting = intentRouting;
@@ -15966,16 +15997,20 @@ var Orchestrator = class {
     }
     persist();
     this.emit(run, "request.classified", intent.reason, { mode: run.mode, requestedMode: run.requestedMode, intent: run.intent, sourceMessageId, parentRunId: parentRun?.id });
+    if (workspaceFallback) this.emit(run, "request.workspace_model", "Per modificare il workspace, questo turno usa il modello locale configurato.", {
+      requestedRouteId: manualRouteId,
+      chosenRouteId: workspaceFallback.id
+    });
     if (workload && selection) this.emit(run, "request.model_preselected", "Modello scelto per il tipo di richiesta.", { workload, routeId, source: input.classifierWorkload ? "local-classifier" : "rules", policy: selection.policy });
     this.launch(user, run);
     return structuredClone(run);
   }
   serviceAnswer(user, project, intent) {
-    if (intent === "delivery-guidance") return ["operator", "admin"].includes(user.role) ? "Hai selezionato Chat diretta. Per modificare file o cartelle nel workspace, invia la richiesta in Auto o Squadra. Potrai autorizzare le modifiche quando sono pronte." : "Per modificare il workspace serve un operatore del progetto. In Chat puoi chiedere il codice da leggere qui.";
+    if (intent === "delivery-guidance") return ["operator", "admin"].includes(user.role) ? "Questa richiesta \xE8 stata inviata in sola risposta. Puoi chiedere di creare o modificare i file dal composer della conversazione e scegliere come approvare le azioni." : "Per modificare il workspace serve un operatore del progetto. In Chat puoi chiedere il codice da leggere qui.";
     if (intent === "greeting") return `Ciao ${user.name}, ci sono. Dimmi cosa vuoi sapere o quale risultato vuoi ottenere.`;
     if (intent === "thanks") return "Prego. La conversazione e il contesto restano nel progetto, pronti per il prossimo passo.";
     if (intent === "presence") return "S\xEC, il coordinator \xE8 online e pronto. Puoi farmi una domanda o assegnare un lavoro alla squadra.";
-    if (intent === "help") return "Puoi parlare con il tuo orchestratore, confrontare modelli e account, consultare conoscenza e allegati, oppure assegnare una missione di sviluppo. In modalit\xE0 Auto le domande ricevono una risposta diretta; richieste come \u201Cimplementa questa funzione\u201D avviano la squadra con i permessi e le verifiche del progetto.";
+    if (intent === "help") return "Puoi fare domande, consultare allegati e chiedere modifiche dalla stessa conversazione. Una richiesta come \u201Cimplementa questa funzione\u201D avvia la squadra con i permessi e le verifiche del progetto.";
     if (intent === "models") {
       const models = this.catalog.models(user).filter((m) => m.enabled), availability = new Map(new RouteRouter(this.catalog).availability(user, { purpose: "chat" }).map((a) => [a.routeId, a]));
       if (!models.length) return "Non hai ancora modelli collegati. Apri Connessioni, scegli il fornitore e collega l\u2019account: il catalogo verr\xE0 trovato automaticamente quando il provider lo espone.";
@@ -16334,7 +16369,8 @@ ${item.excerpt}`).join("\n\n"),
     const configuredRoles = teamProfile.source === "configured" ? "\nUse only these project role IDs, whose authority and tools are enforced by the coordinator: " + JSON.stringify(teamProfile.roles.map(({ id: id2, name, authority, instructions }) => ({ id: id2, name, authority, instructions }))) : "";
     const needsFiles = requestsSoftwareDelivery(run.goal);
     const editorRoot = run.spec?.editorWorkspace?.windowRoot === true;
-    const snapshot = () => editorRoot ? this.editorChangeSnapshot(project, run, signal) : this.snapshot(project, signal);
+    const verifyPaths = editorRoot || project.verifyRecipeIds.length === 0;
+    const snapshot = () => verifyPaths ? this.changedPathsSnapshot(project, run, signal, !editorRoot) : this.snapshot(project, signal);
     run.verificationPassed = false;
     if (run.tasks.length)
       feedback = "This is a resumed mission. Prior execution may have modified files. Inspect the current workspace and persisted evidence before editing. Never blindly replay commands or deployment.\n" + run.tasks.map((t) => `${t.label}: ${t.status}
@@ -16477,7 +16513,32 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
         review.instruction += "\nThe source revision changed or its prior review identity is unavailable. Inspect the current candidate again; earlier read evidence belongs to a different attempt.";
         this.emit(run, "review.invalidated", "Revisione da ripetere sul candidato attuale", { previousDigest: checkpoint.reviewWorkspaceDigest, currentDigest: beforeReview.digest }, review.id);
       }
-      if (review.status !== "succeeded") checkpoint.reviewWorkspaceDigest = beforeReview.digest;
+      if (review.status !== "succeeded") {
+        checkpoint.reviewWorkspaceDigest = beforeReview.digest;
+        const directory = verifyPaths && simpleDirectoryRequest(run.goal);
+        const [operation, ...others] = run.operations ?? [];
+        const receipt2 = operation?.evidenceId ? this.store.get("evidence", operation.evidenceId) : void 0;
+        const observed = receipt2?.details?.directory;
+        if (directory && !others.length && operation?.kind === "write" && operation.state === "succeeded" && receipt2?.runId === run.id && receipt2.ok && receipt2.title === "create_directory" && observed?.created === true && observed.path === directory) {
+          review.label = "Controllo cartella";
+          review.routeId = "service";
+          const attempt = this.beginAttempt(run, review);
+          review.status = "succeeded";
+          review.startedAt = review.endedAt = now();
+          review.output = JSON.stringify({ approved: true, issues: [], summary: `Cartella ${directory} creata e verificata nel workspace.` });
+          if (run.taskCallReservations) delete run.taskCallReservations.$review;
+          this.evidence(
+            run,
+            review,
+            "review",
+            "Cartella osservata sul runner",
+            true,
+            review.output,
+            { directory, sourceEvidenceId: receipt2.id, workspaceDigest: beforeReview.digest }
+          );
+          this.finishAttempt(run, review, attempt, "succeeded");
+        }
+      }
       this.save(run);
       const reviewResult = review.status === "succeeded" ? review.output ?? "" : (await this.agent(user, project, run, review, true, signal)).text;
       const afterReview = await snapshot();
@@ -16557,7 +16618,7 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       }
       tester.endedAt = now();
       tester.status = failures.length ? "failed" : "succeeded";
-      const verificationSummary = editorRoot ? "Controllo dei percorsi osservati nella root di VS Code completato." : "Verifiche configurate superate.";
+      const verificationSummary = editorRoot ? "Controllo dei percorsi osservati nella root di VS Code completato." : verifyPaths ? "Controllo dei file e delle cartelle modificati nel workspace completato." : "Verifiche configurate superate.";
       tester.output = failures.length ? failures.join("\n") : verificationSummary;
       this.finishAttempt(run, tester, verifyAttempt, tester.status);
       if (failures.length) {
@@ -16845,7 +16906,7 @@ ${text2}`;
     assert(result2.ok && revision3 && /^[0-9a-f]{64}$/u.test(revision3.digest), 409, "WORKSPACE_REVISION", "Il runner non ha restituito una revisione verificabile del workspace.");
     return revision3;
   }
-  async editorChangeSnapshot(project, run, signal) {
+  async changedPathsSnapshot(project, run, signal, requireChanges) {
     const target = this.target(project), workspace = project.workspace;
     const files = await candidateOutput(target, workspace, run, this.store, signal, false);
     const directories = /* @__PURE__ */ new Set();
@@ -16855,7 +16916,7 @@ ${text2}`;
       const directory = evidence?.details?.directory;
       if (evidence?.ok && evidence.runId === run.id && evidence.title === "create_directory" && typeof directory?.path === "string") directories.add(directory.path);
     }
-    assert(files.length || directories.size || !requestsWorkspaceChange(run.goal), 409, "DELIVERY_MISSING", "La squadra deve produrre la modifica richiesta nella root dell\u2019editor.");
+    assert(files.length || directories.size || !requireChanges && !requestsWorkspaceChange(run.goal), 409, "DELIVERY_MISSING", "La squadra deve produrre la modifica richiesta nel workspace.");
     const entries = [];
     for (const path31 of [...directories].sort()) {
       const result2 = await execute({ target, workspace, operation: { kind: "inspect-workbench-entry", path: path31 }, signal, approve: async () => false });

@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-09T15:20:25.793930+01:00",
-  "revision": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
-  "qualificationRevision": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
-  "sourceRevision": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
-  "sourceTree": "9ebbc0cc316ca3e2112e35fbb9c20a9cd081b491",
+  "generatedAt": "2026-12-09T15:42:37.791901+01:00",
+  "revision": "56c664adfd7733b35d3cc482db10e4b58c805489",
+  "qualificationRevision": "56c664adfd7733b35d3cc482db10e4b58c805489",
+  "sourceRevision": "56c664adfd7733b35d3cc482db10e4b58c805489",
+  "sourceTree": "0fb34a081daed45c5ede685b30422fdfa812eb42",
   "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "7b6c7a195810d97adb89fc8deaf2de1d24f66f6a759310c13ec736b688444967",
+  "runtimeArtifactDigest": "ce51407f561528bb235ca6101d5c795a70ffa22dcfb3b539647bf8c86b04dfe3",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "367be16d399324444390f6c0f32740a74bdb188de6e13112dca68dcd73f548c9",
-  "vsixBytes": 2162945,
+  "vsixSha256": "2e978529c7a423c303306bfe5934b971f4d6b9c5c1d2e66a2dd962f7890b58c5",
+  "vsixBytes": 2163918,
   "validation": {
     "tests": {
       "tests": 929,
@@ -41,17 +41,17 @@
     "chromium": 61,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-quota-fallback-2026-12-09/validation.json"
+    "detail": "release/evidence/yed1z-composer-approvals-2026-12-09/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-team-visibility/runtime/418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
-    "previousDigest": "418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-quota-fallback/runtime/7b6c7a195810d97adb89fc8deaf2de1d24f66f6a759310c13ec736b688444967",
-    "artifactDigest": "7b6c7a195810d97adb89fc8deaf2de1d24f66f6a759310c13ec736b688444967",
-    "previousVsixSha256": "dbf3d8029a212f3be12b3bca100e9ef00c967fa9d0bba2374cfb36e5cb30096c",
-    "oldDropSha256": "3345f47bd423bc1a30db4b7a9fc5936f7b25663afeac30cbeec4abcbf2dfe906",
-    "newDropSha256": "43ddb454d45d516bbe495365ac779ac1ffb69076d821bf1748020df37fea296f",
-    "vsixSha256": "367be16d399324444390f6c0f32740a74bdb188de6e13112dca68dcd73f548c9",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-composer-approvals/runtime/9d0cab51c74418468ed2ac69750ea70408c03ec62353284d1df3ef3170327137",
+    "previousDigest": "9d0cab51c74418468ed2ac69750ea70408c03ec62353284d1df3ef3170327137",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-composer-approvals2/runtime/ce51407f561528bb235ca6101d5c795a70ffa22dcfb3b539647bf8c86b04dfe3",
+    "artifactDigest": "ce51407f561528bb235ca6101d5c795a70ffa22dcfb3b539647bf8c86b04dfe3",
+    "previousVsixSha256": "77226763766822162c068bf76888d81f62a679f1664e9de8d55c5dc61a21b9fe",
+    "oldDropSha256": "c28a035f917f7c575cbca6c2941e0835ef2b8d7c7a184a5c5c0e760bf5da6458",
+    "newDropSha256": "b629486c3c43a2c1c7f5ef6d57eec2b2a15fb785f555db1a5ccbef02ac609402",
+    "vsixSha256": "2e978529c7a423c303306bfe5934b971f4d6b9c5c1d2e66a2dd962f7890b58c5",
     "oldConfigSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
     "newConfigSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
     "workspaceTeamMembers": [
@@ -66,7 +66,7 @@
       "strix02",
       "strix02-home"
     ],
-    "deployedAt": "2026-12-09T15:20:25.793930+01:00",
+    "deployedAt": "2026-12-09T15:42:37.791901+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "inferencePolicyVerified": true,
@@ -86,36 +86,36 @@
     "publicAndLoopbackHtmlCssJsByteVerified": true,
     "masterKeyUnchanged": true,
     "rollbackExecuted": false,
-    "backupId": "quota-fallback-20261209T152019-dzxsjvee"
+    "backupId": "composer-approvals2-20261209T154232-5mda46h_"
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
+    "head": "56c664adfd7733b35d3cc482db10e4b58c805489",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-quota-fallback-2026-12-09/validation.json"
+    "release/evidence/yed1z-composer-approvals-2026-12-09/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-quota-fallback-2026-12-09",
+  "evidenceDirectory": "release/evidence/yed1z-composer-approvals-2026-12-09",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-quota-fallback-2026-12-09/validation.json",
+  "verification": "release/evidence/yed1z-composer-approvals-2026-12-09/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "37c0a5f5355147c7cf89d9205269424e961693e5",
-    "runtimeArtifactDigest": "418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
-    "evidenceDirectory": "release/evidence/yed1z-team-visibility-2026-12-09",
-    "vsixSha256": "dbf3d8029a212f3be12b3bca100e9ef00c967fa9d0bba2374cfb36e5cb30096c"
+    "revision": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
+    "runtimeArtifactDigest": "7b6c7a195810d97adb89fc8deaf2de1d24f66f6a759310c13ec736b688444967",
+    "evidenceDirectory": "release/evidence/yed1z-quota-fallback-2026-12-09",
+    "vsixSha256": "367be16d399324444390f6c0f32740a74bdb188de6e13112dca68dcd73f548c9"
   },
   "ci": {
     "status": "local-qualification"
   },
   "limits": [
-    "Il fallback vale per la chat diretta e si applica al turno che raggiunge un limite prima della risposta o degli strumenti.",
-    "Il collaudo sul sito ha usato il limite reale Codex. Il 429 Claude e la selezione a quota esaurita dei tre provider in VS Code sono stati provati con fixture."
+    "La scrittura richiede un workspace autorizzato. In assenza di ricette, il controllo dei percorsi osservati attesta le modifiche locali al workspace.",
+    "L’approvazione automatica è stata provata in un workspace di test. Il collaudo pubblico ha verificato l’approvazione manuale su una cartella temporanea."
   ],
   "priorArchive": {
     "historical": true,

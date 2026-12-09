@@ -1264,6 +1264,13 @@
     Personalizzata: "Custom",
     "Approvazioni per la prossima missione": "Approvals for the next mission",
     Approvazioni: "Approvals",
+    "Scrittura approvata in automatico.": "File changes are approved automatically.",
+    "Ti chieder\xF2 conferma prima di scrivere.": "I\u2019ll ask before changing files.",
+    "Modifiche con {0}": "Changes with {0}",
+    "Scegli un modello con strumenti per modificare i file del progetto.": "Choose a model with tools to change project files.",
+    "In base alla richiesta": "Based on the request",
+    "Avvia la squadra per il prossimo messaggio": "Start the team for the next message",
+    "Prossimo messaggio": "Next message",
     "Ti chiede conferma per modifiche, comandi e rilasci.": "Ask before changes, commands and releases.",
     "Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.": "For the next mission, approved file changes and command recipes run automatically. Confirm releases separately.",
     "La prossima missione usa le autorizzazioni scelte nelle impostazioni.": "The next mission uses the permissions selected in settings.",
@@ -2679,14 +2686,14 @@
     return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:(?:alcun[ae]?|nessun[ae]?) )?(?:file|cartell[ae])|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?(?:files|folders|directories))(?=$|[.,;!?])/u.test(value);
   }
   var greetingPrefix = /^(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)[,!:.]\s+/u;
-  var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
+  var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:mi )?(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
   var deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
   var directoryAction = /^(?:(?:mi (?:fai|crei|prepari)|fammi|crea(?:mi|re)?|aggiung(?:i|ere)|prepara(?:mi|re)?|make|create|add)(?: me)? (?:(?:un[ao]?|la|le|a|an|the|new|nuov[ae]) )*(?:cartell[ae]|folders?|director(?:y|ies))\b|mkdir\s+\S)/u;
   function requestedOutput(value) {
     if (asksForChatOnly(value)) return "inline";
     const request = value.replace(greetingPrefix, "").replace(requestPrefix, "");
     if (directoryAction.test(request)) return "directory";
-    const action = deliveryAction.exec(request);
+    const action = deliveryAction.exec(request) ?? /^mi (?:scrivi|salvi|modifichi|aggiorni|crei|sistemi)\b/u.exec(request);
     if (!action) return;
     const object = request.slice(action[0].length).trimStart();
     if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object)) return "inline";
@@ -2702,6 +2709,9 @@
   function requestsWorkspaceChange(text) {
     const output = requestedOutput(normalized(text));
     return output === "workspace" || output === "directory";
+  }
+  function canVerifyWorkspacePaths(text, project, isolation = project.workspaceIsolation) {
+    return isolation !== "git-worktree" && !project.deploymentRecipeId && !project.releaseProfile && requestsWorkspaceChange(text);
   }
   function asksForAllDeliveries(text) {
     const value = normalized(text);
@@ -2752,6 +2762,24 @@
     const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
     if (directive.test(value) || desiredWork.test(value)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
     return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
+  }
+
+  // src/shared/inference-sources.ts
+  function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
+    if (includedUsageOnly && provider.kind === "claude-cli") return false;
+    if (includedUsageOnly) cliAndLocalOnly = true;
+    if (!cliAndLocalOnly) return true;
+    if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
+    if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
+    if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
+    if (provider.tag !== "local" && provider.tag !== "cluster") return false;
+    const url = URL.parse(provider.baseUrl);
+    if (!url || !["http:", "https:"].includes(url.protocol)) return false;
+    const host = url.hostname.toLowerCase();
+    return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
+  }
+  function localInferenceSource(provider) {
+    return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
   }
 
   // src/shared/team-models.ts
@@ -5630,7 +5658,7 @@
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
       <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
       <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="web-search" class="icon-button" type="button" aria-label="Cerca sul web" aria-pressed="false"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><button type="button" class="composer-context-meter" id="composer-context" aria-haspopup="dialog"><span id="context-meter-label">Contesto</span> <span id="context-meter-value">\u2014</span></button></div>
-      <div class="composer-options"><div class="composer-choice"><label for="mode-select">Modalit\xE0</label><select id="mode-select"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select></div><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div><div class="composer-choice" id="effort-control" hidden><label for="reasoning-effort">Ragionamento</label><select id="reasoning-effort"></select></div></div>
+      <div class="composer-options"><select id="mode-select" hidden aria-label="Modalit\xE0"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div><div class="composer-choice" id="effort-control" hidden><label for="reasoning-effort">Ragionamento</label><select id="reasoning-effort"></select></div></div>
       <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
       </div></form><div class="composer-caption"><span id="composer-status" role="status"></span></div></div></section>
       <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div></header>
@@ -9883,6 +9911,16 @@
       const provider = this.provider(route.providerId), account = this.account(route.accountId);
       return this.includedCodex(provider) || provider?.claudeSubscription === true || provider?.kind === "antigravity" && account?.nativeProfile === "isolated" && account.accessPolicy?.permissions.orchestrate === false;
     }
+    requiresWorkspaceModel(route) {
+      return this.fixedPersonalChat(route) || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate === false;
+    }
+    workspaceFallback(requested) {
+      return [this.data?.defaultMissionPlannerRouteId, this.project?.routes.coder, this.project?.routes.primary, this.data?.conversationDefaults?.preferredRouteId].map((id) => this.route(id)).find((route) => {
+        if (!route || route.id === requested.id || this.requiresWorkspaceModel(route)) return false;
+        const provider = this.provider(route.providerId), status = this.availability(route.id)?.status;
+        return !!provider?.enabled && localInferenceSource(provider) && this.usableRoute(route, true, false) && status !== "disabled" && status !== "unavailable" && status !== "cooldown";
+      });
+    }
     get connectedClaudeSubscription() {
       return !!this.data?.accounts.some((account) => this.canUseSubscription(account) && !account.removedAt && this.provider(account.providerId)?.claudeSubscription === true);
     }
@@ -11951,12 +11989,10 @@
         event.preventDefault();
         if (!validText() || this.sending || !stillViewing()) return;
         void this.formAction(save, error, async () => {
-          const selected = this.q("#mode-select").value;
-          const mode = selected === "steer" ? "auto" : selected;
           const attachmentCount = message.attachmentIds?.filter((id) => this.data?.artifacts.some((artifact) => artifact.id === id)).length;
-          const intent = classifyRequest(text.value, { mode, attachmentCount, explicitModel: !this.automaticModel && !!this.routeId });
+          const { intent, mode } = this.classifyComposerText(text.value, attachmentCount ?? 0);
           if (this.activeChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
-          const blocker = this.composerBlocker(intent, false, text.value.length);
+          const blocker = this.composerBlocker(intent, false, text.value);
           if (blocker) throw new Error(blocker.text);
           const approval = this.nextApproval, webSearch = this.nextWebSearch;
           text.readOnly = true;
@@ -12115,7 +12151,7 @@
       const approvalMode = this.q("#approval-mode"), permissions = this.approvalPermissions;
       const approveManually = !permissions.write && !permissions.commands && !permissions.deploy;
       const approveAutomatically = permissions.write && permissions.commands && !permissions.deploy;
-      this.q("#approval-control").hidden = !this.operator || !this.project || mode.value === "chat" || guide;
+      this.q("#approval-control").hidden = !this.operator || !this.project || this.readingSharedChat || guide;
       this.q("#mission-settings").disabled = !this.operator || !this.project || this.sending;
       approvalMode.disabled = this.sending;
       approvalMode.options[0].textContent = this.t("Manuale");
@@ -12160,14 +12196,10 @@
       this.q("#composer-status").textContent = this.sending ? this.t("Richiesta ricevuta, avvio\u2026") : blocker ? "" : service ? this.t("Risposta immediata del servizio \xB7 nessuna inferenza.") : guide ? this.t("Questa istruzione mette in pausa la missione per ripianificare.") : availability?.status === "busy" ? `${availability.reason}${this.routing.strategy === "auto" && this.routing.fallbackRouteIds.length ? this.t(" \xB7 alternative autorizzate attive") : this.t(" \xB7 attesa limitata, annullabile")}` : this.routing.strategy === "pinned" && this.account(route?.accountId)?.status === "cooldown" ? this.t("Quota in attesa") : intent.mode === "mission" ? this.editorWorkspaceEnabled ? this.english ? "Team \xB7 VS Code workspace" : "Squadra \xB7 Workspace VS Code" : this.t`Squadra · Esecuzione su ${this.data?.targets.find((target) => target.id === this.project?.targetId)?.label ?? this.project?.targetId}` : this.activeMission ? this.t("Chat diretta \xB7 la missione continua in parallelo.") : "";
       if (!this.sending && !blocker && !guide && !service && intent.mode === "chat" && route && this.quotaLimitedChat(route))
         this.q("#composer-status").textContent = this.quotaFallbackLabel(this.routing.fallbackRouteIds);
-      if (!this.sending && !blocker && !guide && requestsWorkspaceChange(input.value)) {
-        if (mode.value === "chat") {
-          this.q("#composer-status").textContent = personalChat ? this.english ? "Choose a Team model to change files or folders." : "Per modificare file o cartelle, scegli un modello per la squadra." : this.operator ? this.english ? "To change files or folders, select Auto or Team." : "Per modificare file o cartelle, seleziona Auto o Squadra." : this.english ? "Changing the workspace requires a project operator." : "Per modificare il workspace serve un operatore del progetto.";
-        } else if (!permissions.write) {
-          this.q("#composer-status").textContent = this.t("La squadra chieder\xE0 conferma prima di scrivere nel workspace.");
-        } else {
-          this.q("#composer-status").textContent = this.t("La prossima missione pu\xF2 scrivere nel workspace senza chiederti conferma.");
-        }
+      if (!this.sending && !blocker && !guide && intent.mode === "mission") {
+        const approval = permissions.write ? this.t("Scrittura approvata in automatico.") : this.t("Ti chieder\xF2 conferma prima di scrivere.");
+        const fallback = route && !automatic && this.requiresWorkspaceModel(route) ? this.workspaceFallback(route) : void 0;
+        this.q("#composer-status").textContent = fallback ? `${this.t`Modifiche con ${fallback.label}`} \xB7 ${approval}` : approval;
       }
       if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === "chat" && !this.activeMission) {
         const base = this.route(this.data?.conversationDefaults?.preferredRouteId);
@@ -12187,13 +12219,15 @@
       this.composerShortcuts.sync();
       this.renderInlineApprovals();
     }
-    requestIntent() {
+    classifyComposerText(text, attachmentCount) {
       const selected = this.q("#mode-select").value;
-      return classifyRequest(this.q("#message-input").value, {
-        mode: selected === "steer" ? "auto" : selected,
-        attachmentCount: this.selectedAttachments.length,
-        explicitModel: !this.automaticModel && !!this.routeId
-      });
+      let mode = selected === "steer" ? "auto" : selected;
+      const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId };
+      if (mode === "chat" && this.operator && classifyRequest(text, { ...options, mode: "auto" }).mode === "mission") mode = "auto";
+      return { mode, intent: classifyRequest(text, { ...options, mode }) };
+    }
+    requestIntent() {
+      return this.classifyComposerText(this.q("#message-input").value, this.selectedAttachments.length).intent;
     }
     needsControlledReviewer(primary) {
       if (!this.data?.workbenchFeatures?.isolatedAntigravityText) return false;
@@ -12211,7 +12245,7 @@
         return policy.accountSelection === "same-model" ? providerModelIdentity(route, provider, this.data?.resourceGroups) === providerModelIdentity(reviewer, source, this.data?.resourceGroups) : policy.fallbackRouteIds.includes(route.id);
       });
     }
-    composerBlocker(intent, guide, textLength = this.q("#message-input").value.length) {
+    composerBlocker(intent, guide, text = this.q("#message-input").value) {
       if (this.choosingHome) return { text: this.english ? "Choose a project and conversation." : "Scegli un progetto e una conversazione.", label: "" };
       if (!this.project) return { text: this.t("Crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
       const route = this.route(this.routeId);
@@ -12219,7 +12253,7 @@
         void this.newConversation();
       } };
       const maxChars = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
-      if (textLength > maxChars)
+      if (text.length > maxChars)
         return { text: this.t`Il testo supera il limite di ${maxChars.toLocaleString(this.document.documentElement.lang)} caratteri per ${guide ? this.t("questa istruzione") : this.t("il modello selezionato")}.`, label: "" };
       if (this.shortcutProvider) {
         const choices = this.shortcutRoutes(this.shortcutProvider);
@@ -12235,6 +12269,13 @@
       };
       if (this.editorWorkspaceEnabled && intent.mode === "mission" && this.host?.folders?.length === 0)
         return { text: this.english ? "Open a workspace in this VS Code window to use filesystem tools." : "Apri un workspace in questa finestra di VS Code per usare gli strumenti sui file.", label: "" };
+      if (intent.mode === "mission" && !this.editorWorkspaceEnabled && (!this.project.targetId || !this.project.verifyRecipeIds.length && (this.approvalPermissions.deploy || !canVerifyWorkspacePaths(text, this.project, this.nextWorkspaceIsolation)))) {
+        return {
+          text: !this.project.targetId ? this.t("Scegli dove eseguire la missione.") : this.t("Scegli almeno una verifica per avviare la missione."),
+          label: this.t("Configura workspace e verifiche"),
+          action: () => this.projectDialog(this.project, "execution")
+        };
+      }
       if (intent.mode === "chat" && this.activeChat?.phase.startsWith("Attesa modello") && this.activeChat.tasks.some((task) => task.status === "queued")) {
         const active = this.activeChat;
         return { text: active.phase, label: this.t("Annulla attesa e scegli modello"), action: () => {
@@ -12244,7 +12285,15 @@
       if (this.automaticModel && this.data?.models.some((model) => !this.provider(model.providerId)?.claudeSubscription && this.modelOnTeamPicker(model) && this.usableRoute(model))) {
         if (intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
         if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
-        if (intent.mode === "mission" && !this.editorWorkspaceEnabled && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: this.t("Scegli dove eseguire la missione e quali verifiche eseguire."), label: this.t("Configura workspace e verifiche"), action: () => this.projectDialog(this.project, "execution") };
+        return;
+      }
+      if (route && intent.mode === "mission" && this.q("#mode-select").value !== "mission" && this.requiresWorkspaceModel(route)) {
+        if (!this.workspaceFallback(route)) return {
+          text: this.t("Scegli un modello con strumenti per modificare i file del progetto."),
+          label: this.t("Scegli modello"),
+          action: () => this.modelDialog()
+        };
+        if (this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
         return;
       }
       const selectedProvider = this.provider(route?.providerId);
@@ -12262,7 +12311,6 @@
         this.updateComposer();
       } };
       if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
-      if (intent.mode === "mission" && !this.editorWorkspaceEnabled && (!this.project.targetId || !this.project.verifyRecipeIds.length)) return { text: !this.project.targetId ? this.t("Scegli dove eseguire la missione.") : this.t("Scegli almeno una verifica per avviare la missione."), label: this.t("Configura workspace e verifiche"), action: () => this.projectDialog(this.project, "execution") };
       if (intent.mode === "mission" && this.needsControlledReviewer(route)) {
         return { text: this.t("La missione richiede un revisore che possa leggere il workspace. Antigravity \xE8 configurato per la chat o lo sviluppo."), label: this.t("Imposta il revisore in Agenti"), action: () => {
           this.setView("agents");
@@ -16619,6 +16667,16 @@
       const { dialog, body } = this.modal(this.t("Autonomia della prossima missione"), this.t("La squadra lavora entro questi limiti. Puoi intervenire in ogni momento."));
       const form = this.el("form", "autonomy-form");
       const checks = {};
+      const mode = this.q("#mode-select");
+      const workflow = this.select([{ value: "auto", label: this.t("In base alla richiesta") }, { value: "mission", label: this.t("Avvia la squadra per il prossimo messaggio") }], mode.value === "mission" ? "mission" : "auto");
+      if (mode.value !== "chat") form.append(this.field(this.t("Prossimo messaggio"), workflow));
+      if (this.activeMission && this.canControlRun(this.activeMission) && this.activeMission.status !== "deploying") {
+        const run = this.activeMission;
+        form.append(this.button(this.t("Guida la squadra"), () => {
+          dialog.close();
+          this.steerDialog(run);
+        }, { className: "button subtle", icon: "edit" }));
+      }
       const actions = this.el("fieldset", "autonomy-actions");
       actions.append(this.el("legend", "", this.t("Azioni con approvazione automatica")));
       for (const [id, label] of [["write", this.t("Modifiche ai file del workspace")], ["commands", this.t("Ricette di comando configurate")], ["deploy", this.t("Rilascio dopo le verifiche")]]) {
@@ -16671,6 +16729,7 @@
         this.autonomy = { maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) };
         this.customParallel = !teamLimits || !inherit.checked;
         this.nextWorkspaceIsolation = local && (isolation.value === "shared" || isolation.value === "git-worktree") ? isolation.value : void 0;
+        if (workflow.isConnected) mode.value = workflow.value;
         dialog.close();
         this.updateComposer();
         this.toast(this.t("Limiti aggiornati per la prossima missione."));
@@ -16768,7 +16827,7 @@
       const text = input.value;
       if (!text.trim()) return;
       const mode = this.q("#mode-select").value;
-      const intent = this.requestIntent();
+      const { intent, mode: requestMode } = this.classifyComposerText(text, this.selectedAttachments.length);
       const mission = this.activeMission;
       const steer = mode === "steer" && intent.kind !== "service" ? mission : void 0;
       const blocker = this.composerBlocker(intent, !!steer);
@@ -16809,10 +16868,11 @@
             if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
             if (webSearch?.key === `${projectId}/new` && this.nextWebSearch === webSearch) webSearch.key = `${projectId}/${thread}`;
           }
-          run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: mode === "steer" ? "auto" : mode, attachmentIds, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} });
+          run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: requestMode, attachmentIds, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} });
         }
         if (epoch !== this.identityEpoch) return;
         if (run?.mode === "mission" && this.nextApproval === approval) this.nextApproval = void 0;
+        if (mode === "mission" && viewing() && this.q("#mode-select").value === "mission") this.q("#mode-select").value = "auto";
         if (run && webSearch?.key === `${projectId}/${thread}` && this.nextWebSearch === webSearch) this.nextWebSearch = void 0;
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
         this.customParallel = false;

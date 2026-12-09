@@ -3093,7 +3093,7 @@ var VERSION = package_default.version;
 // src/adapters/client-info.ts
 var NATIVE_CLIENT_INFO = Object.freeze({ name: "yed1z", title: "yed1z Control Room", version: VERSION });
 
-// src/inference-sources.ts
+// src/shared/inference-sources.ts
 function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
   if (includedUsageOnly && provider.kind === "claude-cli") return false;
   if (includedUsageOnly) cliAndLocalOnly = true;
