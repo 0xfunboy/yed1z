@@ -10025,42 +10025,47 @@ function notifyProjectMembers(store, actor, project, previous) {
     store.emit({ ownerId, ...ownerId === actor.id ? { projectId: project.id } : {}, type: "state.changed" });
   }
 }
-function editProjectDevelopers(store, user, projectId, input) {
-  const change = store.transaction(() => {
-    const project = store.projectFor(user, projectId);
-    assert(canManage(user, project), 403, "FORBIDDEN", "La squadra \xE8 gestita dal titolare del progetto o da un amministratore.");
-    assert(
-      Object.keys(input).length === 1 && (input.add !== void 0 || input.remove !== void 0 || input.addAll === true),
-      400,
-      "DEVELOPERS",
-      "Scegli i developer da aggiungere o rimuovere."
-    );
-    const previous = collaboratorIds(project);
-    const members = new Set(previous);
-    if (input.remove !== void 0) {
-      for (const id2 of memberList(input.remove)) {
-        assert(id2 !== project.ownerId, 400, "PROJECT_OWNER", "Il titolare resta associato al progetto.");
-        assert(!project.inheritedMemberIds?.includes(id2), 409, "PROJECT_VISIBILITY", "Questo developer ha accesso tramite il team. Cambia la visibilit\xE0 del progetto per revocarlo.");
-        if (members.delete(id2)) requireIdleDeveloper(store, projectId, id2);
-      }
-    } else {
-      const ids = input.addAll === true ? developerCandidates(store, user, [project.ownerId]).map((u) => u.id) : memberList(input.add);
-      for (const id2 of ids) {
-        assert(id2 !== project.ownerId, 400, "PROJECT_OWNER", "Il titolare \xE8 gi\xE0 associato al progetto.");
-        const target = store.get("user", id2);
-        assert(target && developerRole(target.role), 400, "DEVELOPER", "Uno degli utenti selezionati non \xE8 un developer.");
-        members.add(id2);
-      }
+async function editProjectDevelopers(store, user, projectId, input, checkWorkspace) {
+  const project = store.projectFor(user, projectId);
+  const original = JSON.stringify(project);
+  assert(canManage(user, project), 403, "FORBIDDEN", "La squadra \xE8 gestita dal titolare del progetto o da un amministratore.");
+  assert(
+    Object.keys(input).length === 1 && (input.add !== void 0 || input.remove !== void 0 || input.addAll === true),
+    400,
+    "DEVELOPERS",
+    "Scegli i developer da aggiungere o rimuovere."
+  );
+  const previous = collaboratorIds(project);
+  const members = new Set(previous);
+  if (input.remove !== void 0) {
+    for (const id2 of memberList(input.remove)) {
+      assert(id2 !== project.ownerId, 400, "PROJECT_OWNER", "Il titolare resta associato al progetto.");
+      assert(!project.inheritedMemberIds?.includes(id2), 409, "PROJECT_VISIBILITY", "Questo developer ha accesso tramite il team. Cambia la visibilit\xE0 del progetto per revocarlo.");
+      members.delete(id2);
     }
-    const next = [...members];
-    if (sameMembers(previous, next)) return;
+  } else {
+    const ids = input.addAll === true ? developerCandidates(store, user, [project.ownerId]).map((u) => u.id) : memberList(input.add);
+    for (const id2 of ids) {
+      assert(id2 !== project.ownerId, 400, "PROJECT_OWNER", "Il titolare \xE8 gi\xE0 associato al progetto.");
+      const target = store.get("user", id2);
+      assert(target && developerRole(target.role), 400, "DEVELOPER", "Uno degli utenti selezionati non \xE8 un developer.");
+      members.add(id2);
+    }
+  }
+  const next = [...members];
+  if (!sameMembers(previous, next)) {
     project.memberIds = next;
+    await checkWorkspace(project);
+    const actor = store.require("user", user.id);
+    const current = store.projectFor(actor, projectId);
+    assert(canManage(actor, current), 403, "FORBIDDEN", "La squadra \xE8 gestita dal titolare del progetto o da un amministratore.");
+    assert(JSON.stringify(current) === original, 409, "PROJECT_CHANGED", "Il progetto \xE8 cambiato. Riapri i developer prima di salvare.");
+    for (const id2 of previous) if (!members.has(id2)) requireIdleDeveloper(store, projectId, id2);
     project.membershipRevision = (project.membershipRevision ?? 0) + 1;
     project.updatedAt = now();
     store.put("project", project);
-    return { project, previous };
-  });
-  if (change) notifyProjectMembers(store, user, change.project, change.previous);
+    notifyProjectMembers(store, user, project, previous);
+  }
   return projectDevelopers(store, user, projectId);
 }
 
@@ -15096,23 +15101,40 @@ function assertWorkspaceRebindable(store, projectId) {
     ) LIMIT 1`).get(projectId);
   assert(!pending, 409, "WORKSPACE_BUSY", "Concludi o riconcilia le operazioni aperte sul workspace del progetto.");
 }
-async function assertDisjointWorkspace(store, config2, project, actor) {
+async function assertWorkspaceCompatibility(store, config2, project, actor) {
+  if (!project.targetId) return;
   const target = config2.targets.find((target2) => target2.id === project.targetId);
   assert(target, 400, "TARGET", "Target di esecuzione sconosciuto.");
   const family = physicalTargets(target, config2);
   const local = [...family].some((alias) => alias.kind === "local");
   const resource = (bound, relative2) => canonicalWorkspaceResource(local ? { ...bound, kind: "local" } : bound, relative2);
   const requested = await resource(target, project.workspace);
+  const audience = /* @__PURE__ */ new Set([project.ownerId, ...project.memberIds]);
   for (const other of store.all("project")) {
     if (other.id === project.id || !other.targetId) continue;
     const bound = config2.targets.find((item) => item.id === other.targetId);
     if (!bound || !family.has(bound)) continue;
     const existing = await resource(bound, other.workspace);
+    if (!workspaceResourcesOverlap(requested, { ...existing, machineId: requested.machineId })) continue;
+    const otherAudience = /* @__PURE__ */ new Set([other.ownerId, ...other.memberIds]);
+    if (project.visibility === "team" && other.visibility === "team" && audience.size === otherAudience.size && [...audience].every((id2) => otherAudience.has(id2))) {
+      const [writer, otherWriter] = await Promise.all([
+        canonicalWorkspaceResource(target, project.workspace),
+        canonicalWorkspaceResource(bound, other.workspace)
+      ]);
+      assert(
+        workspaceResourcesOverlap(writer, otherWriter),
+        409,
+        "WORKSPACE_OVERLAP",
+        "Seleziona lo stesso server per le cartelle condivise oppure chiedi di allineare l\u2019identit\xE0 dei suoi alias."
+      );
+      continue;
+    }
     assert(
-      !workspaceResourcesOverlap(requested, { ...existing, machineId: requested.machineId }),
+      false,
       409,
       "WORKSPACE_OVERLAP",
-      actor && canSeeProject(actor, other) ? `La cartella si sovrappone al progetto \xAB${other.name}\xBB, che usa ${existing.path}. Scegli un\u2019altra cartella oppure assegna a quel progetto una sottocartella dedicata.` : "La cartella si sovrappone a un altro progetto. Scegli una cartella distinta sullo stesso server."
+      actor && canSeeProject(actor, other) ? `La cartella si sovrappone al progetto \xAB${other.name}\xBB. Per condividerla, entrambi i progetti devono essere Del team e avere gli stessi partecipanti. Per un progetto privato scegli una cartella distinta.` : "La cartella \xE8 gi\xE0 associata a un progetto con accessi diversi. Scegli una cartella distinta sullo stesso server."
     );
   }
 }
@@ -15769,7 +15791,15 @@ var WorkbenchServers = class {
     const assertWritable = async () => {
       signal.throwIfAborted();
       check();
-      await assertDisjointWorkspace(this.store, this.config, { id: projectId ?? "", targetId: target.id, workspace }, this.actor(user));
+      const currentActor2 = this.actor(user);
+      const team = this.config.workspaceTeamUserIds ?? [];
+      const project = projectId ? this.projectOwner(currentActor2, projectId) : {
+        id: "",
+        ownerId: currentActor2.id,
+        memberIds: team.filter((id2) => id2 !== currentActor2.id && this.store.get("user", id2)),
+        visibility: team.includes(currentActor2.id) ? "team" : void 0
+      };
+      await assertWorkspaceCompatibility(this.store, this.config, { ...project, targetId: target.id, workspace }, currentActor2);
       await assertWorkspaceNotQuarantined(target, workspace, this.store.all("run"), (id2) => this.config.targets.find((t) => t.id === id2), workspaceEffects(this.store));
       check();
       signal.throwIfAborted();
@@ -16019,7 +16049,7 @@ var WorkbenchServers = class {
     assert(attestation.machineIdentity === preview2.machineIdentity && attestation.path === preview2.absolutePath && attestation.directoryIdentity === preview2.directoryIdentity, 409, "BINDING_CHANGED", "Macchina o directory cambiata dopo l\u2019anteprima.");
     const candidate = { ...project, targetId: target.id, workspace: attestation.relativePath };
     await assertNarrowWorkspace(target, candidate.workspace);
-    await assertDisjointWorkspace(this.store, this.config, candidate, this.actor(user));
+    await assertWorkspaceCompatibility(this.store, this.config, candidate, this.actor(user));
     await assertWorkspaceNotQuarantined(target, candidate.workspace, this.store.all("run"), (id2) => this.config.targets.find((t) => t.id === id2), workspaceEffects(this.store));
     check();
     if (project.targetId !== target.id) {
@@ -22016,32 +22046,44 @@ var Application = class {
         return;
       }
       if (method === "PATCH") {
-        const input = await body(req), actor = this.store.require("user", user.id);
-        json(res, 200, editProjectDevelopers(this.store, actor, key2, input));
+        const input = await body(req);
+        const developers = await this.serializeWorkspaceEdit(() => {
+          const actor = this.store.require("user", user.id);
+          return editProjectDevelopers(this.store, actor, key2, input, (project) => assertWorkspaceCompatibility(this.store, this.config, project, actor));
+        });
+        json(res, 200, developers);
         return;
       }
     }
     if (segments[1] === "projects" && segments.length === 4 && segments[3] === "visibility" && method === "PATCH") {
-      const input = await body(req), actor = this.store.require("user", user.id);
-      const { project, previous } = this.store.transaction(() => {
-        const project2 = this.store.projectFor(actor, key2);
-        assert(actor.role !== "viewer" && project2.ownerId === actor.id, 403, "PROJECT_OWNER", "Il proprietario decide la visibilit\xE0 del progetto.");
+      const input = await body(req);
+      await this.serializeWorkspaceEdit(async () => {
+        const actor = this.store.require("user", user.id);
+        const project = this.store.projectFor(actor, key2);
+        assert(actor.role !== "viewer" && project.ownerId === actor.id, 403, "PROJECT_OWNER", "Il proprietario decide la visibilit\xE0 del progetto.");
         assert(
-          input.expectedVisibility === (project2.visibility ?? "private") && input.expectedMembershipRevision === (project2.membershipRevision ?? 0),
+          input.expectedVisibility === (project.visibility ?? "private") && input.expectedMembershipRevision === (project.membershipRevision ?? 0),
           409,
           "MEMBERSHIP_CHANGED",
           "La squadra o la visibilit\xE0 sono cambiate. Riapri le impostazioni del progetto."
         );
-        const previous2 = [...project2.memberIds];
-        if (input.visibility !== project2.visibility) {
-          applyProjectVisibility(this.store, project2, input.visibility, this.config.workspaceTeamUserIds);
-          project2.updatedAt = now();
-          this.store.put("project", project2);
+        const previous = [...project.memberIds];
+        if (input.visibility !== project.visibility) {
+          const original = JSON.stringify(project);
+          const candidate = structuredClone(project);
+          applyProjectVisibility(this.store, candidate, input.visibility, this.config.workspaceTeamUserIds, false);
+          await assertWorkspaceCompatibility(this.store, this.config, candidate, actor);
+          const currentActor2 = this.store.require("user", user.id);
+          const current = this.store.projectFor(currentActor2, key2);
+          assert(currentActor2.role !== "viewer" && current.ownerId === currentActor2.id, 403, "PROJECT_OWNER", "Il proprietario decide la visibilit\xE0 del progetto.");
+          assert(JSON.stringify(current) === original, 409, "PROJECT_CHANGED", "Il progetto \xE8 cambiato. Riapri le impostazioni del progetto.");
+          applyProjectVisibility(this.store, project, input.visibility, this.config.workspaceTeamUserIds);
+          project.updatedAt = now();
+          this.store.put("project", project);
         }
-        return { project: project2, previous: previous2 };
+        notifyProjectMembers(this.store, actor, project, previous);
+        json(res, 200, { visibility: project.visibility });
       });
-      notifyProjectMembers(this.store, actor, project, previous);
-      json(res, 200, { visibility: project.visibility });
       return;
     }
     if (pathname === "/api/projects" && method === "POST") {
@@ -22074,7 +22116,7 @@ var Application = class {
         authorize();
         assert(this.store.all("project").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
         if (project.targetId) {
-          await assertDisjointWorkspace(this.store, this.config, project, this.store.require("user", user.id));
+          await assertWorkspaceCompatibility(this.store, this.config, project, this.store.require("user", user.id));
           await this.prepareProject(project, authorize);
         }
         authorize();
@@ -22114,6 +22156,7 @@ var Application = class {
       const original = structuredClone(p);
       this.configureProject(user, p, b);
       const changedBinding = bindProjectWorkspace(user, p, b, original);
+      const changedAccess = JSON.stringify(p.memberIds) !== JSON.stringify(previousMembers);
       const targetDefinition = JSON.stringify(this.config.targets.find((t) => t.id === p.targetId));
       const authorize = () => {
         const actor2 = this.store.require("user", user.id), current = this.store.projectFor(actor2, key2);
@@ -22135,13 +22178,10 @@ var Application = class {
         p.updatedAt = now();
         this.store.put("project", p);
       };
-      if (changedBinding) await this.serializeWorkspaceEdit(async () => {
+      if (changedBinding || changedAccess) await this.serializeWorkspaceEdit(async () => {
         authorize();
-        assertWorkspaceRebindable(this.store, key2);
-        if (p.targetId) {
-          await assertDisjointWorkspace(this.store, this.config, p, this.store.require("user", user.id));
-          await this.prepareProject(p, authorize);
-        }
+        await assertWorkspaceCompatibility(this.store, this.config, p, this.store.require("user", user.id));
+        if (changedBinding && p.targetId) await this.prepareProject(p, authorize);
         persist();
       });
       else persist();

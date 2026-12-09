@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Cartelle condivise](evidence/yed1z-team-folders-2026-12-09/validation.json) | Associazioni alla stessa cartella e a sottocartelle, verifica dei permessi e prova Qwen. |
 | [Cartelle dei progetti](evidence/yed1z-project-folders-2026-12-09/validation.json) | Creazione sul server, cambio cartella, selezione locale in VS Code e prova Qwen. |
 | [Gestione condivisa dei modelli](evidence/yed1z-team-model-management-2026-12-09/validation.json) | Azioni uguali per i tre operatori, protezioni delle rotte pubbliche, Web, VS Code e prova Qwen. |
 | [Rimozione del blocco Copilot Chat](evidence/yed1z-remove-copilot-2026-12-09/validation.json) | Pagine Web e VS Code, rimozione dello strumento e verifica dell’API Qwen di Cooper. |

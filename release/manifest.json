@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-09T19:41:45.063956+01:00",
-  "revision": "2548aa8a7cd7b9af652f58e260f7bea8925ccc2b",
-  "qualificationRevision": "2548aa8a7cd7b9af652f58e260f7bea8925ccc2b",
-  "sourceRevision": "2548aa8a7cd7b9af652f58e260f7bea8925ccc2b",
-  "sourceTree": "0711e80d6bb6dc831218c0c65cea1f7da52552cc",
+  "generatedAt": "2026-12-09T19:54:24.497462+01:00",
+  "revision": "df683264583dc5ab112fd3fd596b3dd13179b18f",
+  "qualificationRevision": "df683264583dc5ab112fd3fd596b3dd13179b18f",
+  "sourceRevision": "df683264583dc5ab112fd3fd596b3dd13179b18f",
+  "sourceTree": "4185e41cf8c45081e6fa4be57d9035b9e0ccd0ce",
   "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
+  "runtimeArtifactDigest": "a487e3f6ae17ed54a9fe87134894cd6ac471aea092a4abe6fdc5e1e60e0f6d98",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "d3751092cd7560dd310556297c35a917a385ddd77aee36a27aa6db7b0e9459a7",
+  "vsixSha256": "7445b2ef7f11c4d8662d39bb3cf888b748de255e9dd28eab03f6fc8fa46bd629",
   "vsixBytes": 2166239,
   "validation": {
     "tests": {
-      "tests": 942,
-      "pass": 942,
+      "tests": 943,
+      "pass": 943,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
@@ -41,28 +41,22 @@
     "chromium": 61,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-project-folders-2026-12-09/validation.json"
+    "detail": "release/evidence/yed1z-team-folders-2026-12-09/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-team-model-management/runtime/e602dc1087f280a8650b4402b865786f937ceb56584acd59bfcbfd8089c35d39",
-    "previousDigest": "e602dc1087f280a8650b4402b865786f937ceb56584acd59bfcbfd8089c35d39",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-project-folders/runtime/3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
-    "artifactDigest": "3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
-    "backupId": "project-folders-jnu48m5a",
-    "vsixSha256": "d3751092cd7560dd310556297c35a917a385ddd77aee36a27aa6db7b0e9459a7",
-    "previousVsixSha256": "295926c0897b74ce2a493133f9846e541d44aa20966210f22b409abf1e7364ca",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-project-folders/runtime/3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
+    "previousDigest": "3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-team-folders/runtime/a487e3f6ae17ed54a9fe87134894cd6ac471aea092a4abe6fdc5e1e60e0f6d98",
+    "artifactDigest": "a487e3f6ae17ed54a9fe87134894cd6ac471aea092a4abe6fdc5e1e60e0f6d98",
+    "backupId": "team-folders-ug5s9wf1",
+    "vsixSha256": "7445b2ef7f11c4d8662d39bb3cf888b748de255e9dd28eab03f6fc8fa46bd629",
+    "previousVsixSha256": "d3751092cd7560dd310556297c35a917a385ddd77aee36a27aa6db7b0e9459a7",
     "runnerSha256": "3b013d248cfb1a29dcc2efea4004f8850df231c2a9b4a1b293e4241ef854f978",
-    "oldDropSha256": "435d268ebaa33eed70c56b8183263f00713c06925bee736d3cd75f93c7801fd2",
-    "newDropSha256": "3551d87bcb310432f18fef0f0b90fe4d599fbfa909125f67e09fa8419dddd81d",
-    "oldConfigSha256": "6b9d1c42d2a18b4e61a7f95deaca28331c9926a88ff49cfda9f338a5d9e56a0e",
+    "oldDropSha256": "3551d87bcb310432f18fef0f0b90fe4d599fbfa909125f67e09fa8419dddd81d",
+    "newDropSha256": "84307ae1a019786026b4fd4c151459ded4f83229fc8128ba0f4b85a4ccf921ba",
+    "oldConfigSha256": "450f3eb897323280973f50050d3f4768e63b4e8742f0fc64c4dc4cb514f62c0f",
     "newConfigSha256": "450f3eb897323280973f50050d3f4768e63b4e8742f0fc64c4dc4cb514f62c0f",
-    "remoteRunnerTargets": [
-      "cuda-node",
-      "cuda-node-home",
-      "strix02",
-      "strix02-home"
-    ],
-    "deployedAt": "2026-12-09T19:41:45.063956+01:00",
+    "deployedAt": "2026-12-09T19:54:24.497462+01:00",
     "installedExtension": {
       "id": "funboy.haloforge",
       "version": "1.0.0-rc.6",
@@ -70,7 +64,7 @@
       "extensionFilesComparedByteForByte": 27,
       "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
       "displayName": "YED1Z",
-      "vsixSha256": "d3751092cd7560dd310556297c35a917a385ddd77aee36a27aa6db7b0e9459a7"
+      "vsixSha256": "7445b2ef7f11c4d8662d39bb3cf888b748de255e9dd28eab03f6fc8fa46bd629"
     },
     "publicAndLoopbackAssetsVerified": true,
     "downloadStatus": 404,
@@ -83,25 +77,25 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "2548aa8a7cd7b9af652f58e260f7bea8925ccc2b",
+    "head": "df683264583dc5ab112fd3fd596b3dd13179b18f",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-project-folders-2026-12-09/validation.json"
+    "release/evidence/yed1z-team-folders-2026-12-09/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-project-folders-2026-12-09",
+  "evidenceDirectory": "release/evidence/yed1z-team-folders-2026-12-09",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-project-folders-2026-12-09/validation.json",
+  "verification": "release/evidence/yed1z-team-folders-2026-12-09/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "1a7e60bedab9fb49b936e446d9a130e8775df419",
-    "runtimeArtifactDigest": "e602dc1087f280a8650b4402b865786f937ceb56584acd59bfcbfd8089c35d39",
-    "evidenceDirectory": "release/evidence/yed1z-team-model-management-2026-12-09",
-    "vsixSha256": "295926c0897b74ce2a493133f9846e541d44aa20966210f22b409abf1e7364ca"
+    "revision": "2548aa8a7cd7b9af652f58e260f7bea8925ccc2b",
+    "runtimeArtifactDigest": "3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
+    "evidenceDirectory": "release/evidence/yed1z-project-folders-2026-12-09",
+    "vsixSha256": "d3751092cd7560dd310556297c35a917a385ddd77aee36a27aa6db7b0e9459a7"
   },
   "ci": {
     "status": "local-qualification"

@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 19:54 Europe/Rome.**
+
+Funboy, Cooper e Math possono associare progetti **Del team** con gli stessi partecipanti alla stessa cartella o a una sua sottocartella. La cartella di Test Cooper resta `/home/funboy`. I progetti privati usano cartelle separate. Le chat private restano visibili al loro autore.
+
+Il sito serve il runtime `a487e3f6ae17`. Il VSIX corrispondente è installato su 01-EVO-X3. Math e Cooper hanno confermato le associazioni sul sito e Funboy ha associato la stessa sottocartella via API. L’API Qwen di Cooper ha risposto in JSON e SSE. Superati 943 test, 61 scenari Chromium e la prova di associazione in VS Code 1.146.0. [Evidenze](release/evidence/yed1z-team-folders-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 19:41 Europe/Rome.**
 
 La creazione di un progetto può partire senza un target. Il selettore del server apre la cartella corrente e offre **Nuova cartella**. Le cartelle distinte possono convivere sulla stessa macchina. Le missioni già avviate conservano la propria destinazione. In una finestra VS Code locale si può scegliere o creare una cartella del PC e aprirla nell’Explorer. Il percorso è salvato dall’estensione per l’utente e il progetto. Gli strumenti sui file richiedono un runner autorizzato.
