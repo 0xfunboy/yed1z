@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 18:35 Europe/Rome.**
+
+Funboy, Cooper e Math vedono le stesse azioni di gestione per i modelli condivisi. Il gateway verifica i permessi di modifica, priorità, archiviazione e rimozione. Il titolare gestisce il login e la sostituzione delle credenziali. Alias pubblici, account dei motori configurati e operazioni in corso sono protetti.
+
+Il sito serve il runtime `e602dc1087f2`. Il VSIX corrispondente è installato su 01-EVO-X3. I menu di Codex e Claude sono stati aperti con le tre identità sul sito. In produzione Antigravity è senza account attivi. Le tre CLI sono state provate con profili di test nell’editor. Rimozione e archiviazione sono state esercitate su fonti isolate. La chiave di Cooper ha ricevuto risposte Qwen in JSON e SSE. Superati 937 test, 61 scenari Chromium e la prova in VS Code 1.146.0. [Evidenze](release/evidence/yed1z-team-model-management-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 18:23 Europe/Rome.**
 
 Il sito e l’estensione mostrano le connessioni YED1Z senza il blocco di configurazione Copilot. La ricerca web si usa nella chat YED1Z. Il tool Copilot e il relativo download sono stati rimossi. L’API Qwen di Cooper ha risposto in JSON e SSE con la sua chiave.

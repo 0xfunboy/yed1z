@@ -7978,6 +7978,11 @@ var Catalog = class {
   teamSubscription(user, provider, account) {
     return account.providerId === provider.id && provider.enabled && !account.removedAt && this.sharesCloudWith(user, account.ownerId) && this.isolatedConversationRoute(provider, account) && (provider.claudeSubscription === true || provider.kind === "codex" || provider.kind === "antigravity") && !this.subscriptionDispatchDenial(provider, account);
   }
+  canManageTeamAccount(user, provider, account) {
+    const members = this.config.inferenceTeamUserIds;
+    if (!members?.includes(user.id) || !members.includes(provider.ownerId) || !members.includes(account.ownerId) || !["admin", "operator"].includes(user.role) || account.providerId !== provider.id || account.removedAt || !this.sourceAllowed(provider)) return false;
+    return this.managedTeamSource(provider) || this.teamSubscription(user, provider, account);
+  }
   claudePersonalProfile(provider) {
     if (provider.kind === "claude-cli" && provider.claudeSubscription)
       return this.config.providers.find((item) => item.id === provider.id && item.kind === provider.kind && item.enabled)?.claudePersonalProfile;
@@ -8293,9 +8298,10 @@ var Catalog = class {
     this.store.put("account", current);
   }
   async discover(user, accountId, signal) {
-    const account = this.store.own(user, "account", accountId);
+    const account = this.store.require("account", accountId);
     assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
     const provider = this.store.require("provider", account.providerId);
+    assert(account.ownerId === user.id || this.canManageTeamAccount(user, provider, account), 404, "NOT_FOUND", "Account non disponibile.");
     assert(provider.enabled && this.sourceAllowed(provider), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
     assert(this.teamCanAccess(user, provider), 404, "NOT_FOUND", "Connessione non disponibile.");
     const denial = provider.claudeSubscription && this.subscriptionDispatchDenial(provider, account);
@@ -8310,7 +8316,11 @@ var Catalog = class {
     this.inspectingAccounts.add(accountId);
     try {
       this.store.put("account", { ...account, catalogAttemptedAt: now() });
-      return await this.discoverAccount(account, provider, connection, signal);
+      const result2 = await this.discoverAccount(account, provider, connection, signal);
+      if (account.ownerId === user.id) return result2;
+      const published = this.accounts(user).find((item) => item.id === accountId);
+      assert(published, 404, "NOT_FOUND", "Account non disponibile.");
+      return { ...result2, account: published };
     } catch (error) {
       const current = this.store.require("account", accountId);
       if (!current.accessIssue) this.store.put("account", { ...current, catalogProblem: "unreachable" });

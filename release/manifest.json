@@ -17,46 +17,46 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-09T18:23:10.740739+01:00",
-  "revision": "8296bc8ad8ef7853be3b8eb36f4e1032a5b539e1",
-  "qualificationRevision": "8296bc8ad8ef7853be3b8eb36f4e1032a5b539e1",
-  "sourceRevision": "8296bc8ad8ef7853be3b8eb36f4e1032a5b539e1",
-  "sourceTree": "609a310c9655bb5b31be0dbf497bde654eab4f4d",
+  "generatedAt": "2026-12-09T18:35:20.004461+01:00",
+  "revision": "1a7e60bedab9fb49b936e446d9a130e8775df419",
+  "qualificationRevision": "1a7e60bedab9fb49b936e446d9a130e8775df419",
+  "sourceRevision": "1a7e60bedab9fb49b936e446d9a130e8775df419",
+  "sourceTree": "b815bdadfa952870f17f4c634826fc3478fa13a0",
   "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "3f96d726b700fe7d7d8b57d493c90cc1477abf2f9db56d97e4849db9d8811565",
+  "runtimeArtifactDigest": "e602dc1087f280a8650b4402b865786f937ceb56584acd59bfcbfd8089c35d39",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "9e5b47a609b7a148bcfe79d28921d84ea8452099731cf35981a58984a0e57405",
-  "vsixBytes": 2162964,
+  "vsixSha256": "295926c0897b74ce2a493133f9846e541d44aa20966210f22b409abf1e7364ca",
+  "vsixBytes": 2163429,
   "validation": {
     "tests": {
-      "tests": 934,
+      "tests": 937,
+      "pass": 937,
       "fail": 0,
       "cancelled": 0,
-      "skipped": 0,
-      "pass": 934
+      "skipped": 0
     },
     "chromium": 61,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-remove-copilot-2026-12-09/validation.json"
+    "detail": "release/evidence/yed1z-team-model-management-2026-12-09/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-background-missions/runtime/64cf47d56a79dcc10169faa1f273a38bb618075379f3a4372dc86066f880c967",
-    "previousDigest": "64cf47d56a79dcc10169faa1f273a38bb618075379f3a4372dc86066f880c967",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-remove-copilot/runtime/3f96d726b700fe7d7d8b57d493c90cc1477abf2f9db56d97e4849db9d8811565",
-    "artifactDigest": "3f96d726b700fe7d7d8b57d493c90cc1477abf2f9db56d97e4849db9d8811565",
-    "backupId": "remove-copilot-_omw3l0g",
-    "vsixSha256": "9e5b47a609b7a148bcfe79d28921d84ea8452099731cf35981a58984a0e57405",
-    "previousVsixSha256": "832484bb06596799bb02e73cd140e78ea32cd663fb22ae6a0051ba3be8a3f735",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-remove-copilot/runtime/3f96d726b700fe7d7d8b57d493c90cc1477abf2f9db56d97e4849db9d8811565",
+    "previousDigest": "3f96d726b700fe7d7d8b57d493c90cc1477abf2f9db56d97e4849db9d8811565",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-team-model-management/runtime/e602dc1087f280a8650b4402b865786f937ceb56584acd59bfcbfd8089c35d39",
+    "artifactDigest": "e602dc1087f280a8650b4402b865786f937ceb56584acd59bfcbfd8089c35d39",
+    "backupId": "team-model-management-e9ybcrsq",
+    "vsixSha256": "295926c0897b74ce2a493133f9846e541d44aa20966210f22b409abf1e7364ca",
+    "previousVsixSha256": "9e5b47a609b7a148bcfe79d28921d84ea8452099731cf35981a58984a0e57405",
     "runnerSha256": "1883f3cbe358b06548b3cac8f5112f9cf47c11d32d25c064d56a63d3544bc21d",
-    "oldDropSha256": "2afa4f60e391f4bf49009235a31180eb4e827e1c85b1a0911f56f0d4892165eb",
-    "newDropSha256": "04bd8822aa55928e155d284b75238752fb5b48d9fbbfcd62785725ccdd9efbce",
+    "oldDropSha256": "04bd8822aa55928e155d284b75238752fb5b48d9fbbfcd62785725ccdd9efbce",
+    "newDropSha256": "435d268ebaa33eed70c56b8183263f00713c06925bee736d3cd75f93c7801fd2",
     "oldConfigSha256": "6b9d1c42d2a18b4e61a7f95deaca28331c9926a88ff49cfda9f338a5d9e56a0e",
     "newConfigSha256": "6b9d1c42d2a18b4e61a7f95deaca28331c9926a88ff49cfda9f338a5d9e56a0e",
-    "deployedAt": "2026-12-09T18:23:10.740739+01:00",
+    "deployedAt": "2026-12-09T18:35:20.004461+01:00",
     "installedExtension": {
       "id": "funboy.haloforge",
       "version": "1.0.0-rc.6",
@@ -64,7 +64,7 @@
       "extensionFilesComparedByteForByte": 27,
       "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
       "displayName": "YED1Z",
-      "vsixSha256": "9e5b47a609b7a148bcfe79d28921d84ea8452099731cf35981a58984a0e57405"
+      "vsixSha256": "295926c0897b74ce2a493133f9846e541d44aa20966210f22b409abf1e7364ca"
     },
     "publicAndLoopbackAssetsVerified": true,
     "downloadStatus": 404,
@@ -77,25 +77,25 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "8296bc8ad8ef7853be3b8eb36f4e1032a5b539e1",
+    "head": "1a7e60bedab9fb49b936e446d9a130e8775df419",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-remove-copilot-2026-12-09/validation.json"
+    "release/evidence/yed1z-team-model-management-2026-12-09/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-remove-copilot-2026-12-09",
+  "evidenceDirectory": "release/evidence/yed1z-team-model-management-2026-12-09",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-remove-copilot-2026-12-09/validation.json",
+  "verification": "release/evidence/yed1z-team-model-management-2026-12-09/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "7a44e32f7741fcce0356487775a48044222f0b12",
-    "runtimeArtifactDigest": "64cf47d56a79dcc10169faa1f273a38bb618075379f3a4372dc86066f880c967",
-    "evidenceDirectory": "release/evidence/yed1z-background-missions-2026-12-09",
-    "vsixSha256": "832484bb06596799bb02e73cd140e78ea32cd663fb22ae6a0051ba3be8a3f735"
+    "revision": "8296bc8ad8ef7853be3b8eb36f4e1032a5b539e1",
+    "runtimeArtifactDigest": "3f96d726b700fe7d7d8b57d493c90cc1477abf2f9db56d97e4849db9d8811565",
+    "evidenceDirectory": "release/evidence/yed1z-remove-copilot-2026-12-09",
+    "vsixSha256": "9e5b47a609b7a148bcfe79d28921d84ea8452099731cf35981a58984a0e57405"
   },
   "ci": {
     "status": "local-qualification"

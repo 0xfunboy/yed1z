@@ -9221,6 +9221,11 @@ var Catalog = class {
   teamSubscription(user, provider, account) {
     return account.providerId === provider.id && provider.enabled && !account.removedAt && this.sharesCloudWith(user, account.ownerId) && this.isolatedConversationRoute(provider, account) && (provider.claudeSubscription === true || provider.kind === "codex" || provider.kind === "antigravity") && !this.subscriptionDispatchDenial(provider, account);
   }
+  canManageTeamAccount(user, provider, account) {
+    const members = this.config.inferenceTeamUserIds;
+    if (!members?.includes(user.id) || !members.includes(provider.ownerId) || !members.includes(account.ownerId) || !["admin", "operator"].includes(user.role) || account.providerId !== provider.id || account.removedAt || !this.sourceAllowed(provider)) return false;
+    return this.managedTeamSource(provider) || this.teamSubscription(user, provider, account);
+  }
   claudePersonalProfile(provider) {
     if (provider.kind === "claude-cli" && provider.claudeSubscription)
       return this.config.providers.find((item) => item.id === provider.id && item.kind === provider.kind && item.enabled)?.claudePersonalProfile;
@@ -9536,9 +9541,10 @@ var Catalog = class {
     this.store.put("account", current);
   }
   async discover(user, accountId, signal) {
-    const account = this.store.own(user, "account", accountId);
+    const account = this.store.require("account", accountId);
     assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
     const provider = this.store.require("provider", account.providerId);
+    assert(account.ownerId === user.id || this.canManageTeamAccount(user, provider, account), 404, "NOT_FOUND", "Account non disponibile.");
     assert(provider.enabled && this.sourceAllowed(provider), 409, "INFERENCE_SOURCE", "Sorgente di inferenza disabilitata su questa installazione.");
     assert(this.teamCanAccess(user, provider), 404, "NOT_FOUND", "Connessione non disponibile.");
     const denial = provider.claudeSubscription && this.subscriptionDispatchDenial(provider, account);
@@ -9553,7 +9559,11 @@ var Catalog = class {
     this.inspectingAccounts.add(accountId);
     try {
       this.store.put("account", { ...account, catalogAttemptedAt: now() });
-      return await this.discoverAccount(account, provider, connection, signal);
+      const result2 = await this.discoverAccount(account, provider, connection, signal);
+      if (account.ownerId === user.id) return result2;
+      const published = this.accounts(user).find((item) => item.id === accountId);
+      assert(published, 404, "NOT_FOUND", "Account non disponibile.");
+      return { ...result2, account: published };
     } catch (error) {
       const current = this.store.require("account", accountId);
       if (!current.accessIssue) this.store.put("account", { ...current, catalogProblem: "unreachable" });
@@ -10276,14 +10286,18 @@ var Connections = class {
     const presets = PRESETS.filter((p) => config2.includedUsageOnly ? NATIVE.has(p.kind) : !config2.cliAndLocalOnly || TEAM_PRESETS.has(p.id));
     return { presets: operator(user) ? structuredClone(presets) : [], configured: this.visible(user).filter((p) => operator(user) || !NATIVE.has(p.kind)).map((provider) => ({ provider: publicProvider(provider), accounts: accounts.filter((a) => a.providerId === provider.id), modelCount: models.filter((m) => m.providerId === provider.id).length })), detectionScope: SCOPE };
   }
+  canManageAccount(user, provider, account) {
+    return user.role !== "viewer" && !account.removedAt && (!NATIVE.has(provider.kind) && !provider.claudeSubscription || operator(user)) && (account.ownerId === user.id || this.catalog.canManageTeamAccount(user, provider, account));
+  }
   managedAccount(user, id2) {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Serve il permesso di modifica.");
-    const account = this.catalog.store.own(user, "account", id2);
+    const account = this.catalog.store.require("account", id2);
     assert(!account.removedAt, 404, "NOT_FOUND", "Account rimosso.");
     const provider = this.catalog.store.require("provider", account.providerId);
+    assert(account.ownerId === user.id || this.catalog.canManageTeamAccount(user, provider, account), 404, "NOT_FOUND", "Account non disponibile.");
     if (provider.claudeSubscription) assert(this.catalog.canUseAccount(user, account), 404, "NOT_FOUND", "Account non disponibile.");
-    assert(!NATIVE.has(provider.kind) || operator(user), 403, "TRUSTED_EXECUTION", "Le CLI sono riservate agli operatori fidati.");
-    if (account.label === "Principale" && provider.ownerId === user.id && this.catalog.config.providers.some((item) => item.id === provider.id) && !this.catalog.store.all("account").some((item) => item.providerId === provider.id && item.ownerId === user.id && item.configuredDefault))
+    assert(this.canManageAccount(user, provider, account), 403, "TRUSTED_EXECUTION", "Le CLI sono riservate agli operatori fidati.");
+    if (account.label === "Principale" && provider.ownerId === account.ownerId && this.catalog.config.providers.some((item) => item.id === provider.id) && !this.catalog.store.all("account").some((item) => item.providerId === provider.id && item.ownerId === account.ownerId && item.configuredDefault))
       account.configuredDefault = true;
     return { account, provider };
   }
@@ -10303,9 +10317,10 @@ var Connections = class {
     const label2 = str(input.label, "Nome account", 120).trim();
     assert(label2.length > 0, 400, "INVALID", "Inserisci un nome per l\u2019account.");
     const store = this.catalog.store;
-    assert(!store.all("account").some((other) => other.id !== id2 && !other.removedAt && other.ownerId === user.id && other.providerId === provider.id && other.label.toLowerCase() === label2.toLowerCase()), 409, "ACCOUNT_LABEL", "Questo nome \xE8 gi\xE0 in uso.");
+    assert(!store.all("account").some((other) => other.id !== id2 && !other.removedAt && other.ownerId === account.ownerId && other.providerId === provider.id && other.label.toLowerCase() === label2.toLowerCase()), 409, "ACCOUNT_LABEL", "Questo nome \xE8 gi\xE0 in uso.");
     const secret = optional(input.secret, "Chiave API", 65536);
     if (secret) {
+      assert(account.ownerId === user.id, 403, "FORBIDDEN", "La credenziale pu\xF2 essere sostituita dal titolare.");
       assert(!provider.claudeSubscription, 409, "CONFIGURED_PROVIDER", "Claude Code personale usa l\u2019accesso ufficiale sul coordinator.");
       assert(!this.catalog.config.includedUsageOnly, 409, "INCLUDED_USAGE_ONLY", "La credenziale di un motore locale si configura sul coordinator.");
       assert(provider.kind !== "claude-cli" || isClaudeConsoleKey(secret), 400, "CLAUDE_AUTH", "Inserisci una chiave Claude Console. I token di abbonamento non sono accettati.");
@@ -10323,7 +10338,7 @@ var Connections = class {
       account.automaticLabel = false;
     }
     if (input.quotaDomain !== void 0) {
-      assert(operator(user) && provider.kind !== "antigravity", 403, "FORBIDDEN", "Il dominio quota richiede un operatore e una fonte compatibile.");
+      assert(account.ownerId === user.id && operator(user) && provider.kind !== "antigravity", 403, "FORBIDDEN", "Il dominio quota si configura dal profilo del titolare.");
       const domain2 = optional(input.quotaDomain, "Dominio quota", 120)?.normalize("NFC") || void 0;
       assert(!domain2 || !/[\x00-\x1f\x7f]/.test(domain2), 400, "INVALID", "Dominio quota non valido.");
       account.quotaDomain = domain2;
@@ -10345,10 +10360,12 @@ var Connections = class {
     return this.catalog.accounts(user).find((item) => item.id === id2);
   }
   removeAccount(user, id2) {
-    const { account } = this.managedAccount(user, id2);
+    const { account, provider } = this.managedAccount(user, id2);
     this.requireIdleAccount(account);
     const store = this.catalog.store;
-    store.transaction(() => this.retireAccounts([account], now(), store.all("model").filter((route) => route.accountId === id2)));
+    const routes = store.all("model").filter((route) => route.accountId === id2);
+    assert(!this.protectedAccount(provider, account, routes), 409, "CONFIGURED_PROVIDER", "Questo account serve un motore o una rotta configurati sul coordinator.");
+    store.transaction(() => this.retireAccounts([account], now(), routes));
     return account;
   }
   retireAccounts(accounts, at, routes) {
@@ -10367,22 +10384,58 @@ var Connections = class {
     const defaults = [config2.defaultChatModel, config2.inferenceListener?.defaultChatModel].filter(Boolean);
     return !!seed?.models?.some((model) => model.aliases?.length) || !!seed && !config2.demo && (seed.sharedAccount !== false || localInferenceSource(seed)) || routes.some((route) => defaults.includes(route.id) || defaults.includes(route.model));
   }
+  protectedAccount(provider, account, routes) {
+    const configured = account.configuredDefault || account.ownerId === provider.ownerId && account.label === "Principale";
+    const { config: config2 } = this.catalog;
+    return routes.some((route) => this.protectedModel(provider, route)) || !!configured && (this.catalog.managedTeamSource(provider) || provider.id === config2.defaultEmbeddingProviderId || config2.providers.some((item) => item.id === provider.id && item.activation));
+  }
+  protectedModel(provider, route) {
+    const { config: config2 } = this.catalog;
+    const seed = config2.providers.find((item) => item.id === provider.id);
+    const defaults = [config2.defaultChatModel, config2.inferenceListener?.defaultChatModel];
+    return defaults.includes(route.id) || defaults.includes(route.model) || matchesConfiguredModel(route, config2.defaultConversationModel) || matchesConfiguredModel(route, config2.defaultMissionPlanner) || !!seed?.models?.some((model) => model.model === route.model && model.aliases?.length) || provider.id === config2.defaultEmbeddingProviderId && route.capabilities.includes("embedding");
+  }
+  requireArchivableModel(provider, account, route) {
+    assert(!this.protectedModel(provider, route), 409, "CONFIGURED_MODEL", "Questo modello \xE8 richiesto dalla configurazione del gateway o del progetto predefinito.");
+    this.requireIdleAccount(account);
+  }
+  modelManagement(user, accounts, models) {
+    const editableAccountIds = [], removableAccountIds = [], removableModelIds = [];
+    for (const { id: id2 } of accounts) {
+      const account = this.catalog.store.require("account", id2);
+      const provider = this.catalog.store.require("provider", account.providerId);
+      if (!this.canManageAccount(user, provider, account)) continue;
+      const routes = models.filter((route) => route.accountId === account.id);
+      editableAccountIds.push(account.id);
+      if (!this.protectedAccount(provider, account, routes)) removableAccountIds.push(account.id);
+      if (operator(user)) removableModelIds.push(...routes.filter((route) => !route.archived && !this.protectedModel(provider, route)).map((route) => route.id));
+    }
+    return { editableAccountIds, removableAccountIds, removableModelIds };
+  }
+  canManageProvider(user, provider, accounts) {
+    return provider.ownerId === user.id || accounts.some((account) => this.catalog.canManageTeamAccount(user, provider, account));
+  }
   removableProviderIds(user, providers) {
     if (!operator(user)) return [];
     const { store } = this.catalog;
-    const foreign = new Set(store.all("account").filter((account) => !account.removedAt && account.ownerId !== user.id).map((account) => account.providerId));
+    const accounts = store.all("account").filter((account) => !account.removedAt);
     const routes = store.all("model");
-    return providers.filter((provider) => provider.ownerId === user.id && !provider.archivedAt && !foreign.has(provider.id) && !this.protectedProvider(provider, routes.filter((route) => route.providerId === provider.id))).map((provider) => provider.id);
+    return providers.filter((provider) => {
+      if (provider.archivedAt || this.protectedProvider(provider, routes.filter((route) => route.providerId === provider.id))) return false;
+      const linked = accounts.filter((account) => account.providerId === provider.id);
+      return this.canManageProvider(user, provider, linked) && linked.every((account) => this.canManageAccount(user, provider, account));
+    }).map((provider) => provider.id);
   }
   removeProvider(user, id2) {
     assert(operator(user), 403, "FORBIDDEN", "Serve il ruolo di operatore per rimuovere una connessione.");
     const store = this.catalog.store;
-    const provider = store.own(user, "provider", id2);
+    const provider = store.require("provider", id2);
+    const accounts = store.all("account").filter((account) => account.providerId === id2 && !account.removedAt);
+    assert(this.canManageProvider(user, provider, accounts), 404, "NOT_FOUND", "Connessione non disponibile.");
     if (provider.archivedAt) return [user];
     const routes = store.all("model").filter((route) => route.providerId === id2);
     assert(!this.protectedProvider(provider, routes), 409, "CONFIGURED_PROVIDER", "Questa connessione \xE8 gestita dal coordinator.");
-    const accounts = store.all("account").filter((account) => account.providerId === id2 && !account.removedAt);
-    assert(!accounts.some((account) => account.ownerId !== user.id), 409, "PROVIDER_SHARED_ACCOUNTS", "Altri titolari hanno account su questa connessione.");
+    assert(accounts.every((account) => this.canManageAccount(user, provider, account)), 409, "PROVIDER_SHARED_ACCOUNTS", "Altri titolari hanno account personali su questa connessione.");
     assert(![...this.pending.values()].some((entry) => entry.scope.providerId === id2), 409, "PROVIDER_BUSY", "Attendi il completamento del collegamento in corso.");
     this.assertTopologyIdle(provider, "PROVIDER_BUSY");
     assert(!store.all("lifecycle-operation").some((operation) => operation.providerId === id2 && (operation.state === "running" || operation.state === "uncertain")), 409, "PROVIDER_BUSY", "Attendi la conclusione o riconcilia la commutazione in corso.");
@@ -19121,10 +19174,10 @@ async function connectionRoutes(context, req, res, user, url2) {
   }
   if (segments[1] === "models" && segments.length === 4 && segments[3] === "verify" && method === "DELETE") {
     const route = context.store.require("model", key2);
-    context.store.own(user, "account", route.accountId);
+    const { account } = context.connections.managedAccount(user, route.accountId);
     const health = new ConnectionHealth(context.catalog);
     context.store.transaction(() => health.clear(key2));
-    context.changed(user);
+    context.catalogChanged(account);
     json(res, 200, health.route(route));
     return true;
   }
@@ -19366,11 +19419,8 @@ async function connectionRoutes(context, req, res, user, url2) {
   if (segments[1] === "models" && segments.length === 4 && segments[3] === "account-routing" && method === "PATCH") {
     const input = await body(req);
     const route = context.store.require("model", key2);
-    const account = context.store.own(user, "account", route.accountId);
     const currentUser = context.store.require("user", user.id);
-    assert(currentUser.role !== "viewer", 403, "FORBIDDEN", "La configurazione richiede un profilo abilitato.");
-    const provider = context.store.require("provider", route.providerId);
-    if (provider.kind === "antigravity" || provider.kind === "codex") operator3(currentUser);
+    const { account } = context.connections.managedAccount(currentUser, route.accountId);
     const policy = updateAccountRoutingPolicy(route.accountRouting, input);
     if (policy !== route.accountRouting) {
       context.store.put("model", { ...route, accountRouting: policy });
@@ -19383,13 +19433,14 @@ async function connectionRoutes(context, req, res, user, url2) {
     operator3(user);
     const b = await body(req);
     const m = context.store.require("model", key2);
-    assert(!context.store.own(user, "account", m.accountId).removedAt, 404, "NOT_FOUND", "Account rimosso.");
+    const { account, provider } = context.connections.managedAccount(user, m.accountId);
     if (b.supportedReasoningEfforts !== void 0 || b.reasoningEffortFormat !== void 0)
-      updateReasoning(m, context.store.require("provider", m.providerId), b, context.catalog.withObservedCapabilities(m));
+      updateReasoning(m, provider, b, context.catalog.withObservedCapabilities(m));
     if (b.label !== void 0)
       m.label = str(b.label, "Nome", 200);
     if (b.enabled !== void 0) {
       assert(typeof b.enabled === "boolean", 400, "MODEL", "Stato modello non valido.");
+      if (!b.enabled) context.connections.requireArchivableModel(provider, account, m);
       m.enabled = b.enabled;
       m.archived = !b.enabled;
     }
@@ -19406,20 +19457,22 @@ async function connectionRoutes(context, req, res, user, url2) {
       m.capabilitiesOverridden = true;
     }
     if (b.resourceGroupIds !== void 0) {
+      assert(account.ownerId === user.id, 403, "FORBIDDEN", "Le risorse del modello si configurano dal profilo del titolare.");
       m.resourceGroupIds = textList(b.resourceGroupIds);
       assert(m.resourceGroupIds.every((g) => context.config.resourceGroups.some((x) => x.id === g)), 400, "RESOURCE", "Risorsa sconosciuta.");
     }
     context.store.put("model", m);
-    context.changed(user);
+    context.catalogChanged(account);
     json(res, 200, context.catalog.withObservedCapabilities(m));
     return true;
   }
   if (segments[1] === "models" && segments.length === 3 && method === "DELETE") {
     operator3(user);
     const m = context.store.require("model", key2);
-    context.store.own(user, "account", m.accountId);
+    const { account, provider } = context.connections.managedAccount(user, m.accountId);
+    context.connections.requireArchivableModel(provider, account, m);
     context.store.put("model", { ...m, enabled: false, archived: true });
-    context.changed(user);
+    context.catalogChanged(account);
     json(res, 200, { ok: true });
     return true;
   }
@@ -21406,6 +21459,7 @@ var Application = class {
       conversations: (archive?.conversations ?? legacyChats(this.store, user)).map((c) => personalConversationModel(this.catalog, c, models)),
       providers,
       removableProviderIds: this.connections.removableProviderIds(user, providers),
+      modelManagement: this.connections.modelManagement(user, accounts, models),
       accounts,
       models,
       teamModels: teamModelProfiles(models, providers),

@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Gestione condivisa dei modelli](evidence/yed1z-team-model-management-2026-12-09/validation.json) | Azioni uguali per i tre operatori, protezioni delle rotte pubbliche, Web, VS Code e prova Qwen. |
 | [Rimozione del blocco Copilot Chat](evidence/yed1z-remove-copilot-2026-12-09/validation.json) | Pagine Web e VS Code, rimozione dello strumento e verifica dell’API Qwen di Cooper. |
 | [Missioni in background e writer SSH](evidence/yed1z-background-missions-2026-12-09/validation.json) | Ripresa, approvazioni persistenti, integrazione Git remota, prova AIR3 e continuità Qwen per Cooper. |
 | [Scrittura con il modello scelto](evidence/yed1z-selected-workspace-final-2026-12-09/validation.json) | Scrittura con il modello della chat, approvazioni e continuità Qwen per Cooper. |
