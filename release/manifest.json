@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-09T22:48:32.375553+01:00",
-  "revision": "271b0a002e5914dd43a9d4a5065ced303377a424",
-  "qualificationRevision": "271b0a002e5914dd43a9d4a5065ced303377a424",
-  "sourceRevision": "271b0a002e5914dd43a9d4a5065ced303377a424",
-  "sourceTree": "b5d91b66ccae71baeb1c2bd1b61d98f769045714",
+  "generatedAt": "2026-12-09T23:08:37.368024+01:00",
+  "revision": "1585001841926dd8a3c2f7dfd48868d7ab10276e",
+  "qualificationRevision": "1585001841926dd8a3c2f7dfd48868d7ab10276e",
+  "sourceRevision": "1585001841926dd8a3c2f7dfd48868d7ab10276e",
+  "sourceTree": "9ce15ec70f413ffbebd03d2df6845b579c3dfa83",
   "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "55662411072a099ac6aab93ebf4e0a01df6adf1d7fab1d490b241fa4b34084c9",
+  "runtimeArtifactDigest": "708a729382b1460382cd1db0534bbe77a4675b0e77d12fc4899ae0df33ffa857",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "e9b201f9aba424daa70288dfe89fe49c034b867099153254ab622242133d4051",
-  "vsixBytes": 2168282,
+  "vsixSha256": "80ea1c11a3baae5c4888de3706212e0e1293191c9c94937b6a43988efd1a6cbb",
+  "vsixBytes": 2202841,
   "validation": {
     "tests": {
-      "tests": 944,
-      "pass": 944,
+      "tests": 945,
+      "pass": 945,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
@@ -41,22 +41,22 @@
     "chromium": 62,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-picker-redesign-2026-12-09/validation.json"
+    "detail": "release/evidence/yed1z-editor-session-2026-12-09/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-routing-ui/runtime/8bc5d2bd2f6f79e95968c5be9e85a7d3fc9b3a5dbc23cf9c812370499fd6c9dc",
-    "previousDigest": "8bc5d2bd2f6f79e95968c5be9e85a7d3fc9b3a5dbc23cf9c812370499fd6c9dc",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-picker-redesign/runtime/55662411072a099ac6aab93ebf4e0a01df6adf1d7fab1d490b241fa4b34084c9",
-    "artifactDigest": "55662411072a099ac6aab93ebf4e0a01df6adf1d7fab1d490b241fa4b34084c9",
-    "backupId": "picker-redesign-pn29okq2",
-    "vsixSha256": "e9b201f9aba424daa70288dfe89fe49c034b867099153254ab622242133d4051",
-    "previousVsixSha256": "8f0ac82a9027c2581d62a88a18ba2fa467fc6d42821bac135a4ac9865da9589c",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-picker-redesign/runtime/55662411072a099ac6aab93ebf4e0a01df6adf1d7fab1d490b241fa4b34084c9",
+    "previousDigest": "55662411072a099ac6aab93ebf4e0a01df6adf1d7fab1d490b241fa4b34084c9",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-editor-session/runtime/708a729382b1460382cd1db0534bbe77a4675b0e77d12fc4899ae0df33ffa857",
+    "artifactDigest": "708a729382b1460382cd1db0534bbe77a4675b0e77d12fc4899ae0df33ffa857",
+    "backupId": "editor-session-lf6hrq9p",
+    "vsixSha256": "80ea1c11a3baae5c4888de3706212e0e1293191c9c94937b6a43988efd1a6cbb",
+    "previousVsixSha256": "e9b201f9aba424daa70288dfe89fe49c034b867099153254ab622242133d4051",
     "runnerSha256": "3b013d248cfb1a29dcc2efea4004f8850df231c2a9b4a1b293e4241ef854f978",
-    "oldDropSha256": "d947a96ba070e117e350b1c26961f6353818d2094b3a98035ca4a428ed895aa0",
-    "newDropSha256": "cb3aa8900dc342b9038c7e7dedca4903d3ba2693b753579a36503efec37af53b",
+    "oldDropSha256": "cb3aa8900dc342b9038c7e7dedca4903d3ba2693b753579a36503efec37af53b",
+    "newDropSha256": "7b9b53f9914edeb585165aef5b8556a35f3547f0c55297f6f2a82f85c22c6481",
     "oldConfigSha256": "450f3eb897323280973f50050d3f4768e63b4e8742f0fc64c4dc4cb514f62c0f",
     "newConfigSha256": "450f3eb897323280973f50050d3f4768e63b4e8742f0fc64c4dc4cb514f62c0f",
-    "deployedAt": "2026-12-09T22:48:32.375553+01:00",
+    "deployedAt": "2026-12-09T23:08:37.368024+01:00",
     "installedExtension": {
       "id": "funboy.haloforge",
       "version": "1.0.0-rc.6",
@@ -64,7 +64,7 @@
       "extensionFilesComparedByteForByte": 27,
       "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
       "displayName": "YED1Z",
-      "vsixSha256": "e9b201f9aba424daa70288dfe89fe49c034b867099153254ab622242133d4051"
+      "vsixSha256": "80ea1c11a3baae5c4888de3706212e0e1293191c9c94937b6a43988efd1a6cbb"
     },
     "publicAndLoopbackAssetsVerified": true,
     "downloadStatus": 404,
@@ -77,25 +77,25 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "271b0a002e5914dd43a9d4a5065ced303377a424",
+    "head": "1585001841926dd8a3c2f7dfd48868d7ab10276e",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-picker-redesign-2026-12-09/validation.json"
+    "release/evidence/yed1z-editor-session-2026-12-09/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-picker-redesign-2026-12-09",
+  "evidenceDirectory": "release/evidence/yed1z-editor-session-2026-12-09",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-picker-redesign-2026-12-09/validation.json",
+  "verification": "release/evidence/yed1z-editor-session-2026-12-09/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "8c6ec9a1a7cb7ae8089d80254f7cfba1f1973c43",
-    "runtimeArtifactDigest": "8bc5d2bd2f6f79e95968c5be9e85a7d3fc9b3a5dbc23cf9c812370499fd6c9dc",
-    "evidenceDirectory": "release/evidence/yed1z-routing-ui-2026-12-09",
-    "vsixSha256": "8f0ac82a9027c2581d62a88a18ba2fa467fc6d42821bac135a4ac9865da9589c"
+    "revision": "271b0a002e5914dd43a9d4a5065ced303377a424",
+    "runtimeArtifactDigest": "55662411072a099ac6aab93ebf4e0a01df6adf1d7fab1d490b241fa4b34084c9",
+    "evidenceDirectory": "release/evidence/yed1z-picker-redesign-2026-12-09",
+    "vsixSha256": "e9b201f9aba424daa70288dfe89fe49c034b867099153254ab622242133d4051"
   },
   "ci": {
     "status": "local-qualification"

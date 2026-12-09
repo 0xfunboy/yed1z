@@ -227,7 +227,7 @@ var init_local_telemetry = __esm({
 // src/server.ts
 import { existsSync as existsSync2, readFileSync as readFileSync6, realpathSync as realpathSync3 } from "node:fs";
 import { createServer as createServer2 } from "node:http";
-import path30 from "node:path";
+import path31 from "node:path";
 import { Readable as Readable2 } from "node:stream";
 import { pathToFileURL } from "node:url";
 
@@ -2322,14 +2322,14 @@ function endpoint2(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path31 = url2.pathname.replace(/\/+$/, "");
+  const path32 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path31.endsWith(":streamGenerateContent")) url2.pathname = path31;
-    else url2.pathname = `${path31}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path32.endsWith(":streamGenerateContent")) url2.pathname = path32;
+    else url2.pathname = `${path32}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : profile2.kind === "anthropic" ? "/messages" : "/chat/completions";
-    url2.pathname = path31.endsWith(suffix) ? path31 : path31 + suffix;
+    url2.pathname = path32.endsWith(suffix) ? path32 : path32 + suffix;
   }
   return url2;
 }
@@ -5488,7 +5488,7 @@ function applyTextEdits(bytes, expected2, edits) {
 }
 
 // src/execution/write-patch.ts
-function writePatch(path31, before, after) {
+function writePatch(path32, before, after) {
   const lines2 = (text2) => text2.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const old = lines2(before ?? ""), next = lines2(after);
   let common = 0, tail = 0;
@@ -5497,7 +5497,7 @@ function writePatch(path31, before, after) {
   const start = Math.max(0, common - 3);
   const oldEnd = old.length - tail, newEnd = next.length - tail, context = Math.min(3, tail);
   const range = (count5) => `${count5 ? start + 1 : start},${count5}`;
-  const name = (prefix) => /[\s"\\]/.test(path31) ? JSON.stringify(prefix + path31) : prefix + path31;
+  const name = (prefix) => /[\s"\\]/.test(path32) ? JSON.stringify(prefix + path32) : prefix + path32;
   let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
 +++ ${name("b/")}
 @@ -${range(oldEnd + context - start)} +${range(newEnd + context - start)} @@
@@ -5518,7 +5518,7 @@ function writePatch(path31, before, after) {
   if (!truncated) add("-", old, common, oldEnd);
   if (!truncated) add("+", next, common, newEnd);
   if (!truncated) add(" ", next, newEnd, newEnd + context);
-  return { text: patch, truncated, path: path31 };
+  return { text: patch, truncated, path: path32 };
 }
 
 // src/execution/worktree.ts
@@ -6812,7 +6812,7 @@ Directory: ${command.cwd ?? "."}`)) return denied();
       const outcome = await runRecipe(request, workspace, command);
       if (!outcome.ok) return outcome;
       await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path31, sha2562]) => ({ path: path31, beforeSha256: before.get(path31) ?? null, sha256: sha2562 }));
+      const fileChanges = [...after].filter(([file, sha2]) => before.get(file) !== sha2).map(([path32, sha2562]) => ({ path: path32, beforeSha256: before.get(path32) ?? null, sha256: sha2562 }));
       if (fileChanges.length > 256) throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
       return { ...outcome, changedFiles: fileChanges.map((change) => change.path), data: { fileChanges } };
     }
@@ -7246,8 +7246,12 @@ async function acquireWorkspace(target, workspace = ".", signal) {
 
 // src/execution/index.ts
 async function execute(request) {
-  if (!request.target || !["local", "ssh"].includes(request.target.kind)) throw new Error("Unknown configured execution target.");
+  if (!request.target || !["local", "ssh", "editor"].includes(request.target.kind)) throw new Error("Unknown configured execution target.");
   if (isWorkspaceMutation(request.operation.kind)) await request.assertWritable?.();
+  if (request.target.kind === "editor") {
+    if (!request.target.editorExecute) throw new Error("The editor session is not available.");
+    return await request.target.editorExecute(request);
+  }
   return request.target.kind === "local" ? await executeLocal(request) : await executeRemote(request);
 }
 var schema = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
@@ -7293,9 +7297,10 @@ async function executeTool(call2, request, readOnly = false, editorRoot = false)
   if (editorRoot) {
     const key2 = call2.name === "list_files" ? "directory" : "path";
     const supplied = str2(key2, key2 === "directory") ?? ".";
-    const root = path17.posix.resolve(request.target.workspaceRoot, request.workspace ?? ".");
-    const absolute = path17.posix.resolve(root, supplied), relative2 = path17.posix.relative(root, absolute) || ".";
-    if (relative2 === ".." || relative2.startsWith("../") || supplied.split("/").includes("..") || workbenchProtectedPath(relative2))
+    const root = request.target.editorPath ?? path17.posix.resolve(request.target.workspaceRoot, request.workspace ?? ".");
+    const paths = /^[a-z]:\\/i.test(root) ? path17.win32 : path17.posix;
+    const absolute = paths.resolve(root, supplied), relative2 = paths.relative(root, absolute).split(paths.sep).join("/") || ".";
+    if (relative2 === ".." || relative2.startsWith("../") || paths.isAbsolute(relative2) || supplied.split(/[\\/]/).includes("..") || workbenchProtectedPath(relative2))
       throw new Error("The path is outside the open workspace or contains private editor or gateway data.");
     const journal = request.target.runnerStateDirectory;
     if (journal && (absolute === journal || absolute.startsWith(journal + "/"))) throw new Error("The persistent runner journal is private.");
@@ -7335,11 +7340,11 @@ async function executeTool(call2, request, readOnly = false, editorRoot = false)
       operation = { kind: "write", path: str2("path"), content: str2("content"), expectedSha256: str2("expectedSha256", true) };
       break;
     case "apply_patch": {
-      const path31 = str2("path"), expectedSha256 = str2("expectedSha256");
-      const original = await execute({ ...request, operationId: void 0, operation: { kind: "read-output", path: path31, raw: true } });
+      const path32 = str2("path"), expectedSha256 = str2("expectedSha256");
+      const original = await execute({ ...request, operationId: void 0, operation: { kind: "read-output", path: path32, raw: true } });
       const data = original.data;
       if (!original.ok || data?.encoding !== "base64" || typeof data.content !== "string") throw new Error("Cannot read the original file for patching.");
-      operation = { kind: "write", path: path31, expectedSha256, content: applyTextEdits(Buffer.from(data.content, "base64"), expectedSha256, args2.edits) };
+      operation = { kind: "write", path: path32, expectedSha256, content: applyTextEdits(Buffer.from(data.content, "base64"), expectedSha256, args2.edits) };
       break;
     }
     case "run_command": {
@@ -13707,8 +13712,8 @@ function conversationDeliveries(store, user, conversation) {
       }
       if (manual ? artifact.kind !== "attachment" : artifact.kind !== "deliverable" || artifact.runId !== run?.id || output2 && output2.sha256 !== artifact.sha256) continue;
       seen.add(key2);
-      const path31 = output2?.path ?? artifact.path ?? artifact.name;
-      const components = path31.split("/").map(portableName);
+      const path32 = output2?.path ?? artifact.path ?? artifact.name;
+      const components = path32.split("/").map(portableName);
       let archivePath = "";
       for (let version = 1; ; version++) {
         const prefix = version === 1 ? group : group + "-" + version;
@@ -13723,7 +13728,7 @@ function conversationDeliveries(store, user, conversation) {
       }
       files.push({
         artifactId: key2,
-        path: path31,
+        path: path32,
         archivePath,
         bytes: artifact.bytes,
         sha256: artifact.sha256,
@@ -13916,11 +13921,11 @@ function reviewEvidence(store, run, expected2) {
   const evidenceIds = [];
   const attemptId = task.attempts?.at(-1)?.id;
   const reads = task.evidenceIds.map((id2) => store.get("evidence", id2)).filter((e) => e?.ok && e.kind === "tool" && e.runId === run.id && e.projectId === run.projectId && e.taskId === task.id && e.title === "read_file" && (!attemptId || e.details?.attemptId === attemptId));
-  for (const [path31, sha2] of expected2) {
+  for (const [path32, sha2] of expected2) {
     const ranges = reads.flatMap((e) => {
       const r = e?.details?.sourceRead;
       const received = r?.delivered || e && store.get("review-input", "ri_" + e.id);
-      return received && r?.path === path31 && r.sha256 === sha2 ? [{ ...r, evidenceId: e.id }] : [];
+      return received && r?.path === path32 && r.sha256 === sha2 ? [{ ...r, evidenceId: e.id }] : [];
     }).sort((a, b) => a.first - b.first);
     let covered = 0, total = 0;
     for (const r of ranges) {
@@ -13929,7 +13934,7 @@ function reviewEvidence(store, run, expected2) {
       covered = r.last;
       evidenceIds.push(r.evidenceId);
     }
-    assert(total > 0 && covered === total, 409, "REVIEW_SOURCE_REQUIRED", "Il revisore deve leggere le righe del candidato con read_file: " + path31);
+    assert(total > 0 && covered === total, 409, "REVIEW_SOURCE_REQUIRED", "Il revisore deve leggere le righe del candidato con read_file: " + path32);
   }
   return [...new Set(evidenceIds)];
 }
@@ -14346,7 +14351,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         if (nativeWorkspace) {
           const after = /* @__PURE__ */ new Map();
           await workspaceDigest(nativeWorkspace, after);
-          const fileChanges = [...after].filter(([file, hash3]) => before.get(file) !== hash3).map(([path31, sha2562]) => ({ path: path31, beforeSha256: before.get(path31) ?? null, sha256: sha2562 }));
+          const fileChanges = [...after].filter(([file, hash3]) => before.get(file) !== hash3).map(([path32, sha2562]) => ({ path: path32, beforeSha256: before.get(path32) ?? null, sha256: sha2562 }));
           this.evidence(run, task, "tool", "File modificati durante la sessione nativa", true, fileChanges.map((change) => change.path).join("\n"), { operationId: operation?.id, fileChanges });
         }
         new ConnectionHealth(this.catalog).record(route, { chat: { state: "verified", detail: "Turno nativo completato", source: "runtime" }, identity: { state: "verified", detail: "Sessione accettata dal runtime", source: "runtime" }, metrics: { state: result2.usage ? "verified" : "unknown", detail: result2.usage ? "Uso riportato dal runtime" : "Uso non riportato", source: "runtime" } }, user.id);
@@ -14694,6 +14699,255 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
   }
 }
 
+// src/editor-workspaces.ts
+import path23 from "node:path";
+import { randomUUID as randomUUID8, timingSafeEqual } from "node:crypto";
+
+// src/editor-workspace-protocol.ts
+var operations = /* @__PURE__ */ new Set(["browse-directory", "read", "read-output", "inspect-workbench-entry", "create-directory", "write"]);
+function editorOperation(operation) {
+  return operations.has(operation.kind);
+}
+
+// src/editor-workspaces.ts
+var freshness = 18e3;
+var mountId = (projectId) => "editor-mount:" + projectId;
+function resourcePath(mount) {
+  const portable = mount.path.replace(/\\/g, "/");
+  return mount.platform === "linux" ? portable : (mount.platform === "win32" ? "/" + portable : portable).toLowerCase();
+}
+function editorTargetId(projectId) {
+  return "editor:" + projectId;
+}
+var EditorWorkspaces = class {
+  channels = /* @__PURE__ */ new Map();
+  store;
+  constructor(store) {
+    this.store = store;
+  }
+  readMount(input) {
+    const fields = object3(input);
+    const platform = fields.platform;
+    assert(platform === "win32" || platform === "darwin" || platform === "linux", 400, "EDITOR_MOUNT", "Piattaforma editor non supportata.");
+    const directory = str(fields.path, "Cartella editor", 4096);
+    const paths = platform === "win32" ? path23.win32 : path23.posix;
+    assert(
+      paths.isAbsolute(directory) && paths.normalize(directory) === directory && directory !== paths.parse(directory).root && (platform !== "win32" || /^[a-z]:\\[^\\]/i.test(directory)) && !/[\x00-\x1f\x7f]/u.test(directory) && !workbenchProtectedPath(directory),
+      400,
+      "EDITOR_MOUNT",
+      "Seleziona una cartella di progetto sul filesystem dell\u2019editor."
+    );
+    const digest2 = (field) => {
+      assert(typeof fields[field] === "string" && /^[a-f0-9]{64}$/u.test(fields[field]), 400, "EDITOR_MOUNT", "Identit\xE0 della cartella o della sessione non valida.");
+      return fields[field];
+    };
+    return {
+      platform,
+      path: directory,
+      host: str(fields.host, "Nome del computer", 120),
+      device: digest2("device"),
+      directoryIdentity: digest2("directoryIdentity"),
+      keyDigest: digest2("keyDigest")
+    };
+  }
+  bind(project, mount) {
+    const location = { machineId: mount.device, path: resourcePath(mount) };
+    assert(
+      !this.store.all("editor-mount").some((existing) => existing.projectId !== project.id && this.store.get("project", existing.projectId) && workspaceResourcesOverlap(location, { machineId: existing.device, path: resourcePath(existing) })),
+      409,
+      "EDITOR_FOLDER_IN_USE",
+      "Questa cartella si sovrappone alla cartella di un progetto YED1Z. Seleziona un\u2019altra cartella."
+    );
+    this.store.put("editor-mount", { ...mount, id: mountId(project.id), projectId: project.id, ownerId: project.ownerId });
+    project.editorFolder = { path: mount.path, host: mount.host };
+  }
+  existing(user, mount) {
+    const binding = this.store.all("editor-mount").find((item) => item.ownerId === user.id && item.keyDigest === mount.keyDigest);
+    if (binding && binding.directoryIdentity === mount.directoryIdentity && binding.path === mount.path && binding.device === mount.device)
+      return this.store.get("project", binding.projectId);
+  }
+  authorize(user, projectId, input) {
+    const project = this.store.get("project", projectId);
+    const mount = this.store.get("editor-mount", mountId(projectId));
+    assert(project?.ownerId === user.id && project.editorFolder && !project.targetId && mount && ["admin", "operator"].includes(this.store.require("user", user.id).role), 403, "EDITOR_ACCESS", "Accesso alla cartella dell\u2019editor non autorizzato.");
+    const key2 = input.key, session = input.session;
+    assert(
+      typeof key2 === "string" && /^[a-f0-9]{64}$/u.test(key2) && timingSafeEqual(Buffer.from(sha256(key2)), Buffer.from(mount.keyDigest)) && typeof session === "string" && /^[a-f0-9]{32}$/u.test(session),
+      403,
+      "EDITOR_ACCESS",
+      "La sessione non appartiene all\u2019estensione che ha collegato questa cartella."
+    );
+    return session;
+  }
+  async poll(user, projectId, input, signal) {
+    const id2 = this.authorize(user, projectId, input);
+    const previous = this.channels.get(projectId);
+    assert(
+      !previous || previous.id === id2 || Date.now() - previous.seen > freshness && !previous.pending,
+      409,
+      "EDITOR_BUSY",
+      "Il progetto \xE8 gi\xE0 collegato da un\u2019altra finestra di VS Code."
+    );
+    const channel = previous?.id === id2 ? previous : { id: id2, seen: Date.now() };
+    assert(!channel.wake, 409, "EDITOR_BUSY", "La sessione sta gi\xE0 attendendo un\u2019operazione.");
+    this.channels.set(projectId, channel);
+    channel.seen = Date.now();
+    if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
+      await new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", done);
+          channel.wake = void 0;
+          resolve();
+        };
+        const timer = setTimeout(done, 7e3).unref();
+        channel.wake = done;
+        signal.addEventListener("abort", done, { once: true });
+        if (signal.aborted) done();
+      });
+    }
+    signal.throwIfAborted();
+    this.authorize(user, projectId, input);
+    channel.seen = Date.now();
+    if (!channel.pending || channel.pending.claimed) return null;
+    channel.pending.claimed = true;
+    return channel.pending.job;
+  }
+  complete(user, projectId, input) {
+    const id2 = this.authorize(user, projectId, input);
+    const channel = this.channels.get(projectId), pending = channel?.pending;
+    assert(channel?.id === id2 && pending?.claimed && pending.job.id === input.jobId, 409, "EDITOR_JOB", "L\u2019operazione \xE8 scaduta.");
+    const value2 = object3(input.value);
+    assert(typeof value2.error === "string" || value2.result && typeof value2.result === "object" && typeof value2.result.ok === "boolean" && typeof value2.result.output === "string" && Array.isArray(value2.result.evidence), 400, "EDITOR_JOB", "Risultato dell\u2019editor non valido.");
+    channel.seen = Date.now();
+    pending.resolve(value2);
+  }
+  async confirm(user, projectId, input) {
+    const id2 = this.authorize(user, projectId, input);
+    const channel = this.channels.get(projectId), pending = channel?.pending;
+    assert(
+      channel?.id === id2 && pending?.claimed && pending.job.id === input.jobId && pending.job.approvalDigest && !pending.confirmed && Date.now() < pending.job.expiresAt,
+      409,
+      "EDITOR_JOB",
+      "L\u2019approvazione non \xE8 pi\xF9 valida."
+    );
+    await pending.authorizeWrite?.();
+    this.authorize(user, projectId, input);
+    assert(channel.pending === pending && !pending.confirmed && Date.now() < pending.job.expiresAt, 409, "EDITOR_JOB", "L\u2019approvazione \xE8 scaduta.");
+    pending.confirmed = true;
+  }
+  disconnect(user, projectId, input) {
+    const id2 = this.authorize(user, projectId, input);
+    if (this.channels.get(projectId)?.id === id2) this.revoke(projectId);
+  }
+  revoke(projectId) {
+    const channel = this.channels.get(projectId);
+    if (!channel) return;
+    this.channels.delete(projectId);
+    channel.pending?.reject(new AppError(409, "EDITOR_OFFLINE", "La finestra di VS Code \xE8 stata scollegata."));
+    channel.wake?.();
+  }
+  scope(user, project, session) {
+    const mount = this.store.get("editor-mount", mountId(project.id));
+    assert(project.ownerId === user.id && mount, 403, "EDITOR_ACCESS", "Il progetto \xE8 collegato alla finestra del titolare.");
+    const channel = this.channels.get(project.id);
+    assert(
+      channel && session === channel.id && Date.now() - channel.seen <= freshness,
+      409,
+      "EDITOR_OFFLINE",
+      "Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata."
+    );
+    return { targetId: editorTargetId(project.id), workspace: ".", proof: {
+      path: mount.path,
+      machineIdentity: "machine-sha256:" + mount.device,
+      directoryIdentity: mount.directoryIdentity,
+      windowRoot: true,
+      sessionId: channel.id
+    } };
+  }
+  launch(user, project, proof) {
+    assert(proof, 409, "EDITOR_OFFLINE", "Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata.");
+    return this.scope(user, project, this.authorize(user, project.id, { key: proof.key, session: proof.sessionId }));
+  }
+  target(project, session) {
+    const mount = this.store.get("editor-mount", mountId(project.id));
+    if (!project.editorFolder || !mount) return;
+    return {
+      id: editorTargetId(project.id),
+      nodeId: "editor",
+      kind: "editor",
+      workspaceRoot: resourcePath(mount),
+      editorPath: mount.path,
+      resourceMachineId: "editor:" + mount.device,
+      commands: [],
+      editorExecute: (request) => this.execute(project.id, session, request)
+    };
+  }
+  async execute(projectId, session, request) {
+    const operation = request.operation;
+    assert(editorOperation(operation) && (!request.workspace || request.workspace === "."), 403, "EDITOR_OPERATION", "Strumento non disponibile per la cartella dell\u2019editor.");
+    const dispatch = async (approvalDigest) => {
+      request.signal.throwIfAborted();
+      const channel = this.channels.get(projectId);
+      assert(channel && channel.id === session && Date.now() - channel.seen <= freshness, 409, "EDITOR_OFFLINE", "La sessione di VS Code \xE8 cambiata o si \xE8 interrotta.");
+      while (channel.pending) {
+        await channel.pending.finished;
+        request.signal.throwIfAborted();
+        assert(this.channels.get(projectId) === channel && Date.now() - channel.seen <= freshness, 409, "EDITOR_OFFLINE", "La sessione di VS Code si \xE8 interrotta.");
+      }
+      return new Promise((resolve, reject) => {
+        let settle = () => {
+        };
+        const finished = new Promise((done) => {
+          settle = done;
+        });
+        const finish = () => {
+          clearTimeout(timer);
+          request.signal.removeEventListener("abort", abort);
+          channel.pending = void 0;
+          settle();
+        };
+        const fail = (error) => {
+          const uncertain = !!approvalDigest && channel.pending?.confirmed;
+          finish();
+          reject(uncertain ? new RemoteExecutionUncertainError("L\u2019editor si \xE8 scollegato durante una scrittura. Verifica la cartella prima di riprovare.", request.operationId) : error);
+        };
+        const abort = () => fail(request.signal.reason);
+        const timer = setTimeout(() => fail(new AppError(409, "EDITOR_OFFLINE", "La sessione di VS Code non risponde.")), 25e3).unref();
+        channel.pending = {
+          job: { id: randomUUID8(), operation, operationId: request.operationId, approvalDigest, expiresAt: Date.now() + 25e3 },
+          finished,
+          authorizeWrite: request.assertWritable,
+          claimed: false,
+          resolve: (value2) => {
+            if ("error" in value2) {
+              fail(new AppError(409, "EDITOR_FILE", value2.error.slice(0, 500)));
+              return;
+            }
+            finish();
+            resolve(value2);
+          },
+          reject: fail
+        };
+        request.signal.addEventListener("abort", abort, { once: true });
+        channel.wake?.();
+      });
+    };
+    await request.assertReadable?.();
+    const prepared = await dispatch();
+    if (!prepared.approval) return prepared.result;
+    assert(
+      prepared.approval.kind === "write" && prepared.approval.targetId === request.target.id && prepared.approval.workspace === "." && /^[a-f0-9]{64}$/u.test(prepared.approval.digest),
+      409,
+      "EDITOR_APPROVAL",
+      "L\u2019editor ha restituito un\u2019approvazione non valida."
+    );
+    if (!await request.approve(prepared.approval)) return prepared.result;
+    await request.assertWritable?.();
+    return (await dispatch(prepared.approval.digest)).result;
+  }
+};
+
 // src/team-routing.ts
 function preference(route, provider, profile2, workload) {
   const local = provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama";
@@ -14951,10 +15205,10 @@ function publishModule(store, user, projectId, input) {
 }
 
 // src/workbench-servers.ts
-import path26 from "node:path";
+import path27 from "node:path";
 
 // src/project-workspaces.ts
-import path23 from "node:path";
+import path24 from "node:path";
 import { realpathSync as realpathSync2 } from "node:fs";
 
 // src/host-identity.ts
@@ -14983,7 +15237,7 @@ function personalArea(ownerId) {
   return personalRoot + "/" + ownerId;
 }
 function describeWorkspace(project) {
-  const targetId = project.targetId, relative2 = path23.posix.normalize(project.workspace || ".");
+  const targetId = project.targetId, relative2 = path24.posix.normalize(project.workspace || ".");
   const personal = !targetId || relative2.startsWith(personalArea(project.ownerId) + "/");
   const folder = targetId ? personal ? personalArea(project.ownerId) : relative2 : void 0;
   return {
@@ -15021,7 +15275,7 @@ function bindProjectWorkspace(user, project, input, previous) {
   } else if (!specified) {
     project.workspace = safeProjectDirectory(project);
   }
-  const normalized2 = (value2) => path23.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
+  const normalized2 = (value2) => path24.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
   const relative2 = normalized2(project.workspace);
   const unchanged = sameTarget && relative2 === normalized2(previous?.workspace);
   if (!unchanged) {
@@ -15089,7 +15343,7 @@ function privateProjectFolders(store, config2, user, target) {
   return privateProjects.flatMap((project) => {
     const bound = [...family].find((item) => item.id === project.targetId);
     if (!bound) return [];
-    const directory = path23.posix.resolve(bound.workspaceRoot, project.workspace ?? ".");
+    const directory = path24.posix.resolve(bound.workspaceRoot, project.workspace ?? ".");
     return bound.kind === "local" ? [canonicalProjectPath(directory)] : [directory];
   });
 }
@@ -15208,7 +15462,7 @@ function previewSshImport(text2) {
 }
 
 // src/workbench-provision.ts
-import path24 from "node:path";
+import path25 from "node:path";
 import os4 from "node:os";
 import { constants as constants6 } from "node:fs";
 import { open as open4, readFile as readFile5 } from "node:fs/promises";
@@ -15248,7 +15502,7 @@ var WorkbenchProvisioner = class {
     this.store = store;
     this.config = config2;
     this.transport = options.transport || sshProvisionTransport;
-    this.sshConfig = options.sshConfig || path24.join(os4.homedir(), ".ssh", "config");
+    this.sshConfig = options.sshConfig || path25.join(os4.homedir(), ".ssh", "config");
     this.bundlePath = options.bundlePath;
     this.attest = options.attest || execute;
     for (const record3 of store.all(targetKind)) {
@@ -15302,7 +15556,7 @@ var WorkbenchProvisioner = class {
     assert(alias && aliases2.aliases.some((a) => a.alias === alias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l\u2019accesso SSH; importare metadata dal PC non trasferisce credenziali.");
     const known = this.config.targets.find((t) => t.kind === "ssh" && t.sshHost === alias), launcher = known?.remoteNode || "node";
     const bundle = await this.bundle(), probe = await this.transport(alias, launcher, SERVER_PROBE_PROGRAM, { rootPath, journalDirectories: this.config.targets.map((t) => t.runnerStateDirectory).filter(Boolean), knownNodePaths: this.config.targets.map((t) => t.remoteNode).filter(Boolean) }, signal, known?.sshPort);
-    assert(/^machine-sha256:[a-f0-9]{64}$/u.test(probe.machineIdentity) && path24.isAbsolute(probe.home) && path24.isAbsolute(probe.rootPath) && path24.isAbsolute(probe.nodePath) && /^v24\./u.test(probe.nodeVersion), 502, "PROVISION_PROBE", "Attestazione SSH non valida.");
+    assert(/^machine-sha256:[a-f0-9]{64}$/u.test(probe.machineIdentity) && path25.isAbsolute(probe.home) && path25.isAbsolute(probe.rootPath) && path25.isAbsolute(probe.nodePath) && /^v24\./u.test(probe.nodeVersion), 502, "PROVISION_PROBE", "Attestazione SSH non valida.");
     assert(!workbenchProtectedPath(probe.rootPath), 403, "PROTECTED_PATH", "Scegli la home o una cartella di progetto, senza credenziali.");
     const local = await machineFingerprint();
     assert(probe.machineIdentity !== local, 409, "LOCAL_ALIAS", "L\u2019alias punta al coordinator: usa il server locale registrato, senza installare un secondo runner.");
@@ -15320,13 +15574,13 @@ var WorkbenchProvisioner = class {
     for (const { target: target2, observed } of sameMachine) assert(!!observed.runnerStateDirectory && observed.runnerStateDirectory === target2.runnerStateDirectory && observed.resourceMachineId === (target2.resourceMachineId || "node:" + target2.nodeId) && observed.runnerGeneration === (target2.runnerGeneration || 1), 409, "TOPOLOGY_UNVERIFIED", "Allinea resourceMachineId, runnerStateDirectory e generazione fra coordinator e nodo prima di aggiungere alias.");
     const matches = sameMachine.map((o) => o.target);
     const identities = new Set(matches.map((t) => t.resourceMachineId || "node:" + t.nodeId));
-    const journals = new Set(matches.map((t) => t.runnerStateDirectory || path24.posix.join(probe.home, ".local/share/yed1z-runner")));
+    const journals = new Set(matches.map((t) => t.runnerStateDirectory || path25.posix.join(probe.home, ".local/share/yed1z-runner")));
     const generations = new Set(matches.map((t) => t.runnerGeneration || 1));
     assert(identities.size <= 1 && journals.size <= 1 && generations.size <= 1, 409, "TOPOLOGY_AMBIGUOUS", "Gli alias della stessa macchina non condividono identit\xE0, journal e generazione. Allineali prima della preparazione.");
-    const journalDirectory = [...journals][0] || path24.posix.join(probe.home, ".local/share/yed1z-runner");
+    const journalDirectory = [...journals][0] || path25.posix.join(probe.home, ".local/share/yed1z-runner");
     assert(matches.length > 0 || probe.journals.length === 0, 409, "JOURNAL_UNREGISTERED", "Trovato un journal non associato ai target registrati. Importa la configurazione del controller esistente; non verr\xE0 creato un dominio parallelo.");
     assert(probe.journals.every((j) => j === journalDirectory), 409, "JOURNAL_AMBIGUOUS", "Trovati journal differenti sul nodo: verifica il dominio di esecuzione prima della preparazione.");
-    const runnerDigest = hash(bundle), targetId = "ssh_" + hash(JSON.stringify([alias, probe.machineIdentity, probe.rootPath, runnerDigest, journalDirectory, [...generations][0] || 1, [...identities][0] || probe.machineIdentity])).slice(0, 24), nodeId = matches[0]?.nodeId || "server_" + hash(probe.machineIdentity).slice(0, 16), base = path24.posix.join(probe.home, ".local/share/yed1z-runner");
+    const runnerDigest = hash(bundle), targetId = "ssh_" + hash(JSON.stringify([alias, probe.machineIdentity, probe.rootPath, runnerDigest, journalDirectory, [...generations][0] || 1, [...identities][0] || probe.machineIdentity])).slice(0, 24), nodeId = matches[0]?.nodeId || "server_" + hash(probe.machineIdentity).slice(0, 16), base = path25.posix.join(probe.home, ".local/share/yed1z-runner");
     const target = {
       id: targetId,
       nodeId,
@@ -15335,7 +15589,7 @@ var WorkbenchProvisioner = class {
       workspaceSubdirectoriesOnly: true,
       sshHost: alias,
       remoteNode: probe.nodePath,
-      remoteRunner: path24.posix.join(base, "installs", runnerDigest, "runner.mjs"),
+      remoteRunner: path25.posix.join(base, "installs", runnerDigest, "runner.mjs"),
       resourceMachineId: [...identities][0] || probe.machineIdentity,
       runnerStateDirectory: journalDirectory,
       runnerGeneration: [...generations][0] || 1,
@@ -15348,7 +15602,7 @@ var WorkbenchProvisioner = class {
     delete nodeTarget.sshHost;
     delete nodeTarget.sshPort;
     const configBytes = JSON.stringify({ stateDirectory: journalDirectory, targets: [nodeTarget] }) + "\n", configDigest = hash(configBytes);
-    target.remoteConfig = path24.posix.join(base, "targets", targetId, configDigest + ".json");
+    target.remoteConfig = path25.posix.join(base, "targets", targetId, configDigest + ".json");
     const record3 = {
       id: id("provision"),
       ownerId: user.id,
@@ -15433,9 +15687,16 @@ var WorkbenchProvisioner = class {
 };
 
 // src/project-execution-context.ts
-import path25 from "node:path";
+import path26 from "node:path";
 function projectExecutionContext(config2, project, inspection) {
   const context = { projectId: project.id, configured: false, commands: [], deployments: [] };
+  if (project.editorFolder && !project.targetId) return {
+    ...context,
+    configured: true,
+    directory: project.editorFolder.path,
+    relativeDirectory: ".",
+    target: { id: "editor:" + project.id, nodeId: "editor", label: project.editorFolder.host, kind: "editor" }
+  };
   const target = config2.targets.find((item) => item.id === project.targetId);
   if (!target) return context;
   const node = config2.nodes.find((item) => item.id === target.nodeId);
@@ -15446,7 +15707,7 @@ function projectExecutionContext(config2, project, inspection) {
     kind: target.kind,
     host: target.kind === "ssh" ? target.sshHost : node?.host
   };
-  const paths = target.kind === "ssh" ? path25.posix : path25;
+  const paths = target.kind === "ssh" ? path26.posix : path26;
   const relative2 = project.workspace || ".";
   if (!paths.isAbsolute(target.workspaceRoot) || paths.isAbsolute(relative2) || relative2.includes("\0")) return context;
   const directory = paths.resolve(target.workspaceRoot, relative2), within = paths.relative(target.workspaceRoot, directory);
@@ -15473,20 +15734,20 @@ function operator2(user) {
   assert(["admin", "operator"].includes(user.role), 403, "OPERATOR_REQUIRED", "Operazione riservata a un operatore.");
 }
 function relative(root, proposed) {
-  assert(path26.posix.isAbsolute(proposed) && proposed.length <= 4096 && !proposed.includes("\\") && !proposed.includes("\0") && !proposed.split("/").includes(".."), 400, "WORKSPACE_PATH", "Seleziona un percorso assoluto senza attraversamenti.");
-  const normalized2 = path26.posix.normalize(proposed), base = path26.posix.normalize(root), value2 = path26.posix.relative(base, normalized2);
-  assert(!value2.startsWith("../") && value2 !== ".." && !path26.posix.isAbsolute(value2), 403, "WORKSPACE_ROOT", "La cartella \xE8 fuori dalle root autorizzate del server.");
+  assert(path27.posix.isAbsolute(proposed) && proposed.length <= 4096 && !proposed.includes("\\") && !proposed.includes("\0") && !proposed.split("/").includes(".."), 400, "WORKSPACE_PATH", "Seleziona un percorso assoluto senza attraversamenti.");
+  const normalized2 = path27.posix.normalize(proposed), base = path27.posix.normalize(root), value2 = path27.posix.relative(base, normalized2);
+  assert(!value2.startsWith("../") && value2 !== ".." && !path27.posix.isAbsolute(value2), 403, "WORKSPACE_ROOT", "La cartella \xE8 fuori dalle root autorizzate del server.");
   return value2 || ".";
 }
 function includesFolder(root, directory) {
-  const suffix = path26.posix.relative(root, directory);
-  return suffix !== ".." && !suffix.startsWith("../") && !path26.posix.isAbsolute(suffix);
+  const suffix = path27.posix.relative(root, directory);
+  return suffix !== ".." && !suffix.startsWith("../") && !path27.posix.isAbsolute(suffix);
 }
 function editorProposal(input) {
   const value2 = object3(input), machineIdentity = str(value2.machineIdentity, "Identit\xE0 editor", 100);
   assert(/^machine-sha256:[a-f0-9]{64}$/u.test(machineIdentity), 400, "EDITOR_IDENTITY", "Identit\xE0 editor non valida.");
   const directory = str(value2.path, "Cartella editor", 4096);
-  return { machineIdentity, path: path26.posix.resolve("/", relative("/", directory)) };
+  return { machineIdentity, path: path27.posix.resolve("/", relative("/", directory)) };
 }
 var WorkbenchServers = class {
   store;
@@ -15501,6 +15762,7 @@ var WorkbenchServers = class {
     return this.store.require("user", user.id);
   }
   configured(target) {
+    assert(target.kind !== "editor", 400, "TARGET", "Il target dell\u2019editor \xE8 limitato al suo progetto.");
     return {
       id: "configured:" + target.id,
       label: this.config.nodes.find((n) => n.id === target.nodeId)?.label || target.id,
@@ -15653,7 +15915,7 @@ var WorkbenchServers = class {
     if (changingTarget) {
       assert(user.role === "admin", 403, "ADMIN_REQUIRED", "Un amministratore deve concedere target e root del server.");
       const target = this.config.targets.find((t) => t.id === input.targetId || input.targetId === void 0 && t.id === record3.targetId);
-      assert(target, 400, "TARGET", "Seleziona un target registrato nel coordinator.");
+      assert(target && target.kind !== "editor", 400, "TARGET", "Seleziona un target registrato nel coordinator.");
       const desired = input.rootPath === void 0 ? target.workspaceRoot : str(input.rootPath, "Root", 4096);
       const attestation = await this.run(target, relative(target.workspaceRoot, desired), { kind: "attest-workspace" }, () => {
         assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
@@ -15767,7 +16029,7 @@ var WorkbenchServers = class {
     const data = await this.run(target, scope.workspace, { kind: "browse-directory", path: requested, cursor }, () => {
       const current = this.record(user, serverId);
       assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
-      this.assertVisibleFolder(user, target, path26.posix.resolve(scope.absolute, requested));
+      this.assertVisibleFolder(user, target, path27.posix.resolve(scope.absolute, requested));
     }, signal);
     return { ...this.filterPrivateEntries(user, target, data), serverId };
   }
@@ -15776,8 +16038,8 @@ var WorkbenchServers = class {
     assert(validFolderName(input.name) && !workbenchProtectedPath(input.name), 400, "FOLDER_NAME", "Inserisci un nome di cartella valido, senza percorso.");
     const projectId = input.projectId === void 0 ? void 0 : str(input.projectId, "Progetto");
     const actor = this.actor(user), record3 = this.record(actor, serverId), target = this.target(record3);
-    const scope = this.root(record3, target), parentPath = path26.posix.resolve(scope.absolute, relative(scope.absolute, str(input.parent, "Cartella superiore", 4096)));
-    const destination = path26.posix.join(parentPath, input.name), workspace = relative(record3.observation?.rootPath || target.workspaceRoot, destination);
+    const scope = this.root(record3, target), parentPath = path27.posix.resolve(scope.absolute, relative(scope.absolute, str(input.parent, "Cartella superiore", 4096)));
+    const destination = path27.posix.join(parentPath, input.name), workspace = relative(record3.observation?.rootPath || target.workspaceRoot, destination);
     const check = () => {
       const actorNow = this.actor(user), current = this.record(actorNow, serverId);
       operator2(actorNow);
@@ -15841,7 +16103,7 @@ var WorkbenchServers = class {
     return this.run(target, scope.workspace, { kind: "inspect-file", path: requested }, () => {
       const current = this.record(user, serverId);
       assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
-      this.assertVisibleFolder(user, target, path26.posix.resolve(scope.absolute, requested));
+      this.assertVisibleFolder(user, target, path27.posix.resolve(scope.absolute, requested));
     }, signal);
   }
   async repositories(user, serverId, signal) {
@@ -15902,7 +16164,7 @@ var WorkbenchServers = class {
   async attestEditorRoot(user, projectId, targetId, workspace, editor, signal) {
     const target = this.config.targets.find((item) => item.id === targetId);
     assert(
-      target && relative(path26.posix.resolve(target.workspaceRoot), editor.path) === workspace && !workbenchProtectedPath(editor.path),
+      target && relative(path27.posix.resolve(target.workspaceRoot), editor.path) === workspace && !workbenchProtectedPath(editor.path),
       409,
       "EDITOR_WORKSPACE_MISMATCH",
       "La root di VS Code \xE8 fuori dalla destinazione autorizzata."
@@ -15934,7 +16196,7 @@ var WorkbenchServers = class {
       if (bound) return { targetId: bound.targetId, workspace: project.workspace, proof: { ...editor, directoryIdentity: bound.directoryIdentity } };
     }
     const candidates2 = this.config.targets.flatMap((target) => {
-      const root = path26.posix.resolve(target.workspaceRoot);
+      const root = path27.posix.resolve(target.workspaceRoot);
       if (editor.path !== root && !editor.path.startsWith(root === "/" ? "/" : root + "/") || !this.canUseTarget(user, target.id)) return [];
       const workspace = relative(root, editor.path);
       return workspace === "." && target.workspaceSubdirectoriesOnly ? [] : [{ target, workspace }];
@@ -16002,7 +16264,7 @@ var WorkbenchServers = class {
     if (input.editor !== void 0) {
       const proposal = object3(input.editor);
       editor = { machineIdentity: str(proposal.machineIdentity, "Identit\xE0 editor", 100), path: str(proposal.path, "Cartella editor", 4096) };
-      assert(editor.machineIdentity === attestation.machineIdentity && path26.posix.normalize(editor.path) === attestation.path, 409, "EDITOR_WORKSPACE_MISMATCH", "L\u2019editor e il runner non osservano la stessa macchina e cartella. Seleziona il server corretto.");
+      assert(editor.machineIdentity === attestation.machineIdentity && path27.posix.normalize(editor.path) === attestation.path, 409, "EDITOR_WORKSPACE_MISMATCH", "L\u2019editor e il runner non osservano la stessa macchina e cartella. Seleziona il server corretto.");
     }
     const value2 = {
       id: id("binding"),
@@ -16091,6 +16353,7 @@ var Orchestrator = class {
   completion;
   webSearch;
   engineReady;
+  editorWorkspaces;
   active = /* @__PURE__ */ new Map();
   approvalWaiters = /* @__PURE__ */ new Map();
   outputReservations = /* @__PURE__ */ new Map();
@@ -16129,6 +16392,7 @@ var Orchestrator = class {
     this.catalog = options.catalog;
     this.config = options.config;
     this.scheduler = options.scheduler;
+    this.editorWorkspaces = options.editorWorkspaces;
     this.engineReady = options.engineReady;
     this.completion = options.complete ?? complete;
     this.webSearch = options.webSearch ?? searchWeb;
@@ -16506,9 +16770,9 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
     });
   }
   target(project) {
-    const t = this.config.targets.find((t2) => t2.id === project.targetId);
-    assert(t, 409, "WORKSPACE", "Target di esecuzione non configurato.");
-    return t;
+    const target = project.targetId === editorTargetId(project.id) ? this.editorWorkspaces?.target(project, project.editorSessionId) : this.config.targets.find((item) => item.id === project.targetId);
+    assert(target, 409, "WORKSPACE", "Target di esecuzione non configurato.");
+    return target;
   }
   operationReceipts(run) {
     return (run.operations ?? []).filter((operation) => operation.state !== "denied" || !operation.approvalIds?.some((key2) => {
@@ -16532,7 +16796,7 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
     }
   }
   definitionDigest(project) {
-    const target = this.config.targets.find((t) => t.id === project.targetId);
+    const target = project.targetId === editorTargetId(project.id) ? this.editorWorkspaces?.target(project) : this.config.targets.find((t) => t.id === project.targetId);
     if (!target) return;
     return sha256(JSON.stringify({ target, workspace: project.workspace ?? ".", verifyRecipeIds: project.verifyRecipeIds, deploymentRecipeId: project.deploymentRecipeId, releaseProfile: project.releaseProfile }));
   }
@@ -16555,7 +16819,7 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   effectiveProject(user, run) {
     const project = this.store.projectFor(user, run.projectId);
     const spec = run.spec ??= this.runSpec(project);
-    const effective = { ...project, releaseProfile: spec.releaseProfile, taskModelPool: spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId };
+    const effective = { ...project, releaseProfile: spec.releaseProfile, taskModelPool: spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId, editorSessionId: spec.editorWorkspace?.sessionId };
     if (run.mode === "mission") assert(spec.definitionDigest === this.definitionDigest(effective), 409, "CONFIG_CHANGED", "La configurazione del target \xE8 cambiata. Avvia un nuovo run con la configurazione attuale.");
     return effective;
   }
@@ -16565,6 +16829,18 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
   async assertEditorWorkspace(user, project, run, signal) {
     const editor = run.spec?.editorWorkspace;
     if (!editor) return;
+    if (editor.sessionId && this.editorWorkspaces) {
+      const current = this.store.projectFor(user, run.projectId);
+      assert(!current.targetId, 409, "WORKSPACE_CHANGED", "La destinazione del progetto \xE8 cambiata.");
+      const scope = this.editorWorkspaces.scope(user, current, editor.sessionId);
+      assert(
+        scope.proof?.directoryIdentity === editor.directoryIdentity && scope.proof.path === editor.path,
+        409,
+        "WORKSPACE_CHANGED",
+        "La cartella di VS Code \xE8 cambiata dopo l\u2019invio."
+      );
+      return;
+    }
     const servers = new WorkbenchServers(this.store, this.config);
     const proof = editor.windowRoot ? await servers.attestEditorRoot(user, project.id, this.target(project).id, project.workspace ?? ".", editor, signal) : await servers.attestEditorProject(user, project, editor, signal);
     assert(
@@ -17432,11 +17708,11 @@ ${text2}`;
     }
     assert(files.length || directories.size || !requireChanges && !requestsWorkspaceChange(run.goal), 409, "DELIVERY_MISSING", "La squadra deve produrre la modifica richiesta nel workspace.");
     const entries = [];
-    for (const path31 of [...directories].sort()) {
-      const result2 = await execute({ target, workspace, operation: { kind: "inspect-workbench-entry", path: path31 }, signal, approve: async () => false });
+    for (const path32 of [...directories].sort()) {
+      const result2 = await execute({ target, workspace, operation: { kind: "inspect-workbench-entry", path: path32 }, signal, approve: async () => false });
       const entry = result2.data;
-      assert(result2.ok && entry?.kind === "directory", 409, "DELIVERY_CHANGED", "La directory osservata non \xE8 pi\xF9 disponibile: " + path31);
-      entries.push([path31, entry.identity]);
+      assert(result2.ok && entry?.kind === "directory", 409, "DELIVERY_CHANGED", "La directory osservata non \xE8 pi\xF9 disponibile: " + path32);
+      entries.push([path32, entry.identity]);
     }
     return { digest: sha256(JSON.stringify([run.spec?.resource, files.map((file) => [file.path, file.sha256]), entries])) };
   }
@@ -18232,20 +18508,20 @@ function publicBootstrap(version, config2, catalog, store) {
 // src/runtime-identity.ts
 import { createHash as createHash9 } from "node:crypto";
 import { readdirSync, readFileSync as readFileSync3 } from "node:fs";
-import path27 from "node:path";
+import path28 from "node:path";
 var hash2 = (value2) => createHash9("sha256").update(value2).digest("hex");
 function runtimeIdentity(root) {
   const files = [];
   function visit(relative2) {
-    for (const entry of readdirSync(path27.join(root, relative2), { withFileTypes: true }).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
-      const name = path27.posix.join(relative2, entry.name);
+    for (const entry of readdirSync(path28.join(root, relative2), { withFileTypes: true }).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
+      const name = path28.posix.join(relative2, entry.name);
       if (name === "build.json") continue;
       if (entry.isDirectory()) {
         visit(name);
         continue;
       }
       if (!entry.isFile()) throw new Error("Invalid runtime entry: " + name);
-      const bytes = readFileSync3(path27.join(root, name));
+      const bytes = readFileSync3(path28.join(root, name));
       files.push({ name, bytes: bytes.length, sha256: hash2(bytes) });
     }
   }
@@ -18253,7 +18529,7 @@ function runtimeIdentity(root) {
   return { files, artifactDigest: hash2(JSON.stringify(files)) };
 }
 function verifyRuntime(root, version, expected2) {
-  const manifest = JSON.parse(readFileSync3(path27.join(root, "build.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync3(path28.join(root, "build.json"), "utf8"));
   const observed = runtimeIdentity(root);
   if (manifest.version !== version || manifest.artifactDigest !== observed.artifactDigest || JSON.stringify(manifest.files) !== JSON.stringify(observed.files) || expected2 && expected2 !== observed.artifactDigest)
     throw new Error("Runtime digest mismatch: install the complete approved dist directory.");
@@ -20214,7 +20490,7 @@ var SshInspector = class {
 // src/store.ts
 import { DatabaseSync, backup } from "node:sqlite";
 import { chmodSync, closeSync as closeSync2, existsSync, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync4, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import path28 from "node:path";
+import path29 from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 var Store = class {
@@ -20225,11 +20501,11 @@ var Store = class {
   key;
   lock;
   constructor(directory, options = {}) {
-    this.directory = path28.resolve(directory);
+    this.directory = path29.resolve(directory);
     mkdirSync3(this.directory, { recursive: true, mode: 448 });
     chmodSync(this.directory, 448);
     if (options.lock !== false) {
-      this.lock = path28.join(this.directory, "coordinator.lock");
+      this.lock = path29.join(this.directory, "coordinator.lock");
       if (existsSync(this.lock)) {
         const pid = Number(readFileSync4(this.lock, "utf8"));
         let active5 = true;
@@ -20246,14 +20522,14 @@ var Store = class {
       writeFileSync2(fd, String(process.pid));
       closeSync2(fd);
     }
-    const keyPath = path28.join(this.directory, "master.key");
+    const keyPath = path29.join(this.directory, "master.key");
     if (!existsSync(keyPath))
       writeFileSync2(keyPath, randomBytes(32), { flag: "wx", mode: 384 });
     chmodSync(keyPath, 384);
     this.key = readFileSync4(keyPath);
     if (this.key.length !== 32)
       throw new Error("Invalid master.key");
-    const dbPath = path28.join(this.directory, "control.sqlite");
+    const dbPath = path29.join(this.directory, "control.sqlite");
     this.db = new DatabaseSync(dbPath);
     chmodSync(dbPath, 384);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
@@ -21098,7 +21374,7 @@ async function syncRemoteGit(context) {
 // src/workspace-git.ts
 import { mkdtemp as mkdtemp7, rm as rm7 } from "node:fs/promises";
 import { hostname as hostname3, tmpdir as tmpdir6 } from "node:os";
-import path29 from "node:path";
+import path30 from "node:path";
 
 // src/execution/process-identity.ts
 import { readFileSync as readFileSync5, readdirSync as readdirSync2 } from "node:fs";
@@ -21293,7 +21569,7 @@ var WorkspaceGit = class {
       } else assert(clone ? c.state === "empty" : c.state === "repository" && c.branch && c.head && c.repository, 409, "GIT_CHECKOUT", "Serve un checkout Git con origin abilitato e ramo attivo, oppure una cartella vuota per la clonazione.");
       const url2 = endpoint4(oldReceipt?.repository ?? (clone ? str(b.repository, "Repository", 1200) : c.repository), this.origins);
       const branch = validBranch(oldReceipt?.branch ?? (clone ? b.branch : c.branch));
-      temp = await mkdtemp7(path29.join(tmpdir6(), "yed1z-git-account-"));
+      temp = await mkdtemp7(path30.join(tmpdir6(), "yed1z-git-account-"));
       const local = { signal }, remote2 = { signal, network: true, auth: this.auth(currentProfile, url2) };
       await checked(temp, ["init", "--bare", "--template=", "."], local);
       const upstream = await this.remoteHead(temp, url2, branch, remote2);
@@ -21399,6 +21675,7 @@ var webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-in
 var historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 var closed = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
 var Application = class {
+  editorWorkspaces;
   config;
   store;
   catalog;
@@ -21461,6 +21738,7 @@ var Application = class {
     this.config = options.config;
     this.intentClassifier = new IntentClassifier(this.config.intentClassifier);
     this.store = new Store(options.directory);
+    this.editorWorkspaces = new EditorWorkspaces(this.store);
     this.store.recover();
     initializeProjectVisibility(this.store, this.config.workspaceTeamUserIds);
     this.dashboardUsage = new DashboardUsage(this.store.db);
@@ -21478,11 +21756,12 @@ var Application = class {
       catalog: this.catalog,
       knowledge: this.knowledge,
       scheduler: this.scheduler,
+      editorWorkspaces: this.editorWorkspaces,
       engineReady: (providerId) => this.engineStatus(providerId) === "ready",
       complete: options.complete,
       webSearch: options.webSearch ?? searchWeb
     });
-    this.staticDir = options.staticDir ?? path30.resolve("dist/web");
+    this.staticDir = options.staticDir ?? path31.resolve("dist/web");
     this.server = this.createHttpServer(false);
     if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
     const administrator = this.store.all("user").find((u) => u.role === "admin");
@@ -21565,7 +21844,7 @@ var Application = class {
       teamCloudCatalogue: this.catalog.teamCloudCatalogue(user),
       projectVisibility: this.config.workspaceTeamUserIds?.includes(user.id) === true,
       pendingDeliveries: pendingDeliveries(this.store, user, ids),
-      workbenchFeatures: { contextCompaction: true, serverExplorer: true, editorWorkspace: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
+      workbenchFeatures: { contextCompaction: true, serverExplorer: true, editorWorkspace: true, editorSessions: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
       user,
       workspaces: visibleWorkspaces(projects, this.store),
       executionContexts: projects.map((project) => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ""))),
@@ -21604,11 +21883,11 @@ var Application = class {
         return !!run && run.ownerId === a.ownerId && run.projectId === a.projectId && canRunAccess(this.store, user, run, "view");
       }),
       evidence: evidencePage.items,
-      targets: this.config.targets.filter((t) => this.workbench.canBrowseTarget(user, t.id)).map((t) => ({
+      targets: this.config.targets.filter((t) => t.kind !== "editor" && this.workbench.canBrowseTarget(user, t.id)).map((t) => ({
         id: t.id,
         label: t.id,
         nodeId: t.nodeId,
-        kind: t.kind,
+        kind: t.kind === "ssh" ? "ssh" : "local",
         ...["admin", "operator"].includes(user.role) && t.kind === "ssh" ? { sshInspection: this.sshInspector.last(t.id) } : {},
         commands: t.commands.filter((c) => c.verification === true).map((c) => ({ id: c.id, label: c.label })),
         deployments: (t.deployments ?? []).map((d) => ({ id: d.id, label: d.label }))
@@ -21811,6 +22090,38 @@ var Application = class {
       this.csrf(req, identity.session);
     }
     const { user, session, isGuest } = identity;
+    const segments = pathname.split("/").filter(Boolean), key2 = segments[2];
+    if (segments[1] === "editor-workspaces" && segments.length === 4 && method === "POST") {
+      assert(!isGuest && !session && /^Bearer /u.test(req.headers.authorization ?? ""), 401, "UNAUTHORIZED", "Accedi dall\u2019estensione con la tua chiave personale.");
+      const input = await body(req);
+      if (segments[3] === "poll") {
+        const abort = new AbortController();
+        const closed2 = () => abort.abort();
+        res.once("close", closed2);
+        const signal = AbortSignal.any([abort.signal, this.shutdown.signal]);
+        try {
+          const job = await this.editorWorkspaces.poll(user, key2, input, signal);
+          if (!res.destroyed) {
+            assert(this.user(req).user.id === user.id, 401, "UNAUTHORIZED", "L\u2019accesso \xE8 cambiato.");
+            json(res, 200, { job });
+          }
+        } catch (error) {
+          if (!signal.aborted) throw error;
+          if (!res.destroyed) res.end();
+        } finally {
+          res.removeListener("close", closed2);
+        }
+        return;
+      }
+      if (segments[3] === "complete") this.editorWorkspaces.complete(user, key2, input);
+      else if (segments[3] === "confirm") {
+        await this.editorWorkspaces.confirm(user, key2, input);
+        assert(this.user(req).user.id === user.id, 401, "UNAUTHORIZED", "L\u2019accesso \xE8 cambiato.");
+      } else if (segments[3] === "disconnect") this.editorWorkspaces.disconnect(user, key2, input);
+      else throw new AppError(404, "NOT_FOUND", "Operazione editor non disponibile.");
+      json(res, 200, { ok: true });
+      return;
+    }
     if (pathname === "/api/logout" && method === "POST") {
       if (session)
         this.store.logout(session);
@@ -21864,7 +22175,6 @@ var Application = class {
       json(res, 200, method === "GET" ? state.position(user) ?? null : state.savePosition(user, await body(req)));
       return;
     }
-    const segments = pathname.split("/").filter(Boolean), key2 = segments[2];
     if (segments[1] === "projects" && segments[3] === "journey") {
       res.setHeader("Cache-Control", "private, no-store");
       const threadId = segments[4], action = segments[5];
@@ -22088,6 +22398,21 @@ var Application = class {
     }
     if (pathname === "/api/projects" && method === "POST") {
       const b = await body(req);
+      const mount = b.editorMount === void 0 ? void 0 : this.editorWorkspaces.readMount(b.editorMount);
+      if (mount) {
+        assert(!session && !isGuest && ["admin", "operator"].includes(user.role), 403, "EDITOR_ACCESS", "Collega la cartella da VS Code con una chiave operatore.");
+        const existing = this.editorWorkspaces.existing(user, mount);
+        if (existing) {
+          json(res, 200, existing);
+          return;
+        }
+        assert(
+          !b.targetId && !b.workspace && !b.releaseProfile && !b.deploymentRecipeId && !b.taskModelPool && (b.verifyRecipeIds === void 0 || Array.isArray(b.verifyRecipeIds) && !b.verifyRecipeIds.length) && (b.workspaceIsolation === void 0 || b.workspaceIsolation === "shared"),
+          400,
+          "EDITOR_MOUNT",
+          "La cartella di VS Code \xE8 la destinazione di esecuzione del progetto."
+        );
+      }
       assert(this.store.all("project").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
       const project = { id: id("prj"), ownerId: user.id, memberIds: [], name: str(b.name, "Nome", 120), description: b.description === void 0 ? "" : str(b.description, "Descrizione", 12e3, true), routes: this.catalog.initialProjectRoutes(user), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
       const seed = structuredClone(project);
@@ -22097,7 +22422,7 @@ var Application = class {
       const targetDefinition = JSON.stringify(this.config.targets.find((t) => t.id === project.targetId));
       const authorize = () => {
         const actor = this.store.require("user", user.id);
-        assert(actor.role !== "viewer", 403, "FORBIDDEN", "Il ruolo di scrittura \xE8 stato ritirato.");
+        assert(mount ? ["admin", "operator"].includes(actor.role) : actor.role !== "viewer", 403, "FORBIDDEN", "Il ruolo di scrittura \xE8 stato ritirato.");
         const candidate = structuredClone(seed);
         this.configureProject(actor, candidate, b);
         if (b.visibility !== void 0 || this.config.workspaceTeamUserIds) applyProjectVisibility(this.store, candidate, b.visibility ?? "private", this.config.workspaceTeamUserIds);
@@ -22112,7 +22437,13 @@ var Application = class {
         assert(targetDefinition === JSON.stringify(this.config.targets.find((t) => t.id === project.targetId)), 409, "TARGET_CHANGED", "Il server \xE8 cambiato durante l\u2019attesa.");
         assert(this.store.all("project").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
       };
-      await this.serializeWorkspaceEdit(async () => {
+      const duplicate = await this.serializeWorkspaceEdit(async () => {
+        if (mount) {
+          const actor = this.store.require("user", user.id);
+          assert(["admin", "operator"].includes(actor.role), 403, "EDITOR_ACCESS", "Il permesso di collegare la cartella \xE8 stato ritirato.");
+          const existing = this.editorWorkspaces.existing(actor, mount);
+          if (existing) return existing;
+        }
         authorize();
         assert(this.store.all("project").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
         if (project.targetId) {
@@ -22120,8 +22451,15 @@ var Application = class {
           await this.prepareProject(project, authorize);
         }
         authorize();
-        this.store.put("project", project);
+        this.store.transaction(() => {
+          if (mount) this.editorWorkspaces.bind(project, mount);
+          this.store.put("project", project);
+        });
       });
+      if (duplicate) {
+        json(res, 200, duplicate);
+        return;
+      }
       notifyProjectMembers(this.store, user, project, []);
       json(res, 201, project.taskModelPool ? personalProjectModels(this.catalog, user, project) : project);
       return;
@@ -22130,6 +22468,7 @@ var Application = class {
       await this.serializeWorkspaceEdit(async () => {
         const executing = Array.from(this.orchestrator.active.values()).some((activity) => activity.run.projectId === key2);
         deleteProject(this.store, user.id, key2, executing);
+        this.editorWorkspaces.revoke(key2);
         this.knowledge.collectDeletedProjectBlobs();
       });
       json(res, 200, { ok: true });
@@ -22484,13 +22823,19 @@ var Application = class {
       const original = rewrite && this.store.own(user, "conversation", key2).messages.find((message) => message.id === rewrite.messageId);
       const attachmentIds = b.attachmentIds === void 0 ? original ? original.attachmentIds?.filter((key3) => this.store.get("artifact", key3)) ?? [] : [] : textList(b.attachmentIds, 12);
       let editorScope;
-      if (b.editorScope !== void 0) {
+      if (b.editorScope !== void 0 || this.store.get("project", this.store.own(user, "conversation", key2).projectId)?.editorFolder) {
         assert(typeof b.text === "string", 400, "INVALID", "Messaggio non valido.");
         const conversation = this.store.own(user, "conversation", key2);
         const project = this.store.projectFor(user, conversation.projectId);
         const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId });
-        const editor = b.editorScope === null ? void 0 : editorProposal(b.editorScope);
-        if (!intent.service) {
+        if (project.editorFolder && !project.targetId) {
+          if (intent.mode === "mission") {
+            const proof = b.editorScope ? object3(b.editorScope) : void 0;
+            assert(!session && !isGuest, 403, "EDITOR_ACCESS", "Invia il lavoro dalla finestra di VS Code collegata.");
+            editorScope = this.editorWorkspaces.launch(user, project, proof);
+          }
+        } else if (!intent.service && b.editorScope !== void 0) {
+          const editor = b.editorScope === null ? void 0 : editorProposal(b.editorScope);
           editorScope = {};
           if (editor) {
             const destination = await this.workbench.editorExecution(user, project, editor, AbortSignal.timeout(12e3), intent.mode === "mission").catch((error) => {
@@ -22748,7 +23093,7 @@ var Application = class {
       assert(target || !p.targetId, 400, "TARGET", "Target sconosciuto.");
       if (b.workspace !== void 0) {
         const workspace = str(b.workspace, "Workspace", 2e3, true) || ".";
-        assert(!path30.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
+        assert(!path31.isAbsolute(workspace) && !workspace.split(/[\\/]/).includes("..") && !workspace.includes("\0"), 400, "WORKSPACE", "Workspace relativo al target richiesto.");
         p.workspace = workspace;
       }
       if (b.workspaceIsolation !== void 0) {
@@ -22823,7 +23168,7 @@ var Application = class {
     };
     const page = pages[pathname];
     if (page) {
-      const target = path30.resolve(this.staticDir, page);
+      const target = path31.resolve(this.staticDir, page);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
@@ -22865,7 +23210,7 @@ var Application = class {
     };
     const file = files[pathname];
     if (file) {
-      const target = path30.join(this.staticDir, file[0]);
+      const target = path31.join(this.staticDir, file[0]);
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": file[1],
@@ -22994,14 +23339,14 @@ var Application = class {
   }
 };
 async function main() {
-  const directory = path30.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path30.join(directory, "config.json");
+  const directory = path31.resolve(process.env.YED1Z_STATE_DIR ?? "state"), file = process.env.YED1Z_CONFIG ?? path31.join(directory, "config.json");
   assert(existsSync2(file), 500, "SETUP", "Esegui prima node dist/cli.mjs init.");
-  const bundled = process.argv[1]?.endsWith(".mjs"), runtime = path30.dirname(realpathSync3(process.argv[1]));
-  const staticDir = path30.resolve(process.env.YED1Z_WEB_DIR ?? (bundled ? path30.join(runtime, "web") : "dist/web"));
+  const bundled = process.argv[1]?.endsWith(".mjs"), runtime = path31.dirname(realpathSync3(process.argv[1]));
+  const staticDir = path31.resolve(process.env.YED1Z_WEB_DIR ?? (bundled ? path31.join(runtime, "web") : "dist/web"));
   const digest2 = bundled ? verifyRuntime(runtime, VERSION, process.env.YED1Z_EXPECTED_RUNTIME) : void 0;
-  if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest2 && realpathSync3(staticDir) === realpathSync3(path30.join(runtime, "web")), 500, "SETUP", "Il client web deve appartenere al runtime approvato.");
+  if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest2 && realpathSync3(staticDir) === realpathSync3(path31.join(runtime, "web")), 500, "SETUP", "Il client web deve appartenere al runtime approvato.");
   const app = new Application({ directory, config: loadConfig(file), staticDir });
-  if (digest2 && realpathSync3(staticDir) === realpathSync3(path30.join(runtime, "web"))) app.runtimeDigest = digest2;
+  if (digest2 && realpathSync3(staticDir) === realpathSync3(path31.join(runtime, "web"))) app.runtimeDigest = digest2;
   assert(app.store.all("user").length, 500, "SETUP", "Nessun utente: esegui setup.");
   const port = await app.listen().catch(async (error) => {
     await app.close();

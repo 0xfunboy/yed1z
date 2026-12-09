@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 23:08 Europe/Rome.**
+
+Da **Nuovo progetto** in VS Code, **Scegli cartella su questo computer** collega la directory scelta al progetto. Il collaudo ha usato una chiave operatore, il selettore nativo e una missione con approvazione manuale. L’estensione ha creato la cartella di prova sul proprio host e la sessione è scaduta dopo l’arresto dell’host di test. La prova in VS Code ha usato Linux.
+
+Il sito serve il runtime `708a729382b1`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 945 test, 62 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Il sito pubblico è stato controllato a 320 e 1440 px. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-editor-session-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 22:48 Europe/Rome.**
 
 Il selettore apre il catalogo con ricerca, filtri e modelli raggruppati. La scheda **Se il modello è occupato** raccoglie le scelte, l’attesa e le alternative. I passaggi fra le schede conservano la ricerca e le modifiche in corso. **Applica alla chat** aggiorna le regole del modello corrente.

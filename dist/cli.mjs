@@ -6211,8 +6211,12 @@ async function executeRemote(request) {
 
 // src/execution/index.ts
 async function execute(request) {
-  if (!request.target || !["local", "ssh"].includes(request.target.kind)) throw new Error("Unknown configured execution target.");
+  if (!request.target || !["local", "ssh", "editor"].includes(request.target.kind)) throw new Error("Unknown configured execution target.");
   if (isWorkspaceMutation(request.operation.kind)) await request.assertWritable?.();
+  if (request.target.kind === "editor") {
+    if (!request.target.editorExecute) throw new Error("The editor session is not available.");
+    return await request.target.editorExecute(request);
+  }
   return request.target.kind === "local" ? await executeLocal(request) : await executeRemote(request);
 }
 
