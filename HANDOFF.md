@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 20:31 Europe/Rome.**
+
+Nei pannelli stretti, **File** raccoglie il collegamento dei modelli e le impostazioni del progetto. **Visualizza** contiene lingua e tema. L’intestazione della chat lascia spazio al titolo e alle azioni della conversazione. La schermata della chat vuota e il composer hanno gli stessi margini. Cambiare larghezza mantiene visibile l’ultima risposta durante la lettura in fondo, e conserva la posizione durante la lettura dei turni precedenti.
+
+I dialoghi lunghi mantengono titolo e chiusura visibili durante lo scorrimento. Il selettore modelli allinea ricerca, filtri, elenco e regole. La freccia Indietro compare nei passaggi con una schermata precedente.
+
+Il sito serve il runtime `49bf489691e8`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 943 test, 61 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Il sito pubblico è stato controllato a 320 e 1440 px. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-frontend-audit-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 19:54 Europe/Rome.**
 
 Funboy, Cooper e Math possono associare progetti **Del team** con gli stessi partecipanti alla stessa cartella o a una sua sottocartella. La cartella di Test Cooper resta `/home/funboy`. I progetti privati usano cartelle separate. Le chat private restano visibili al loro autore.

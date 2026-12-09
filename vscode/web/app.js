@@ -155,7 +155,6 @@
     Richiesta: "Request",
     "Se il modello \xE8 occupato": "When the model is busy",
     "Quota ignota": "Unknown quota",
-    "Usa un\u2019alternativa autorizzata disponibile": "Use an available authorized alternative",
     "Attendi il modello selezionato": "Wait for the selected model",
     "Instradamento quando il modello \xE8 occupato": "Routing when the model is busy",
     "Stesso modello, account automatico nel provider scelto.": "Same model, automatic account within the selected provider.",
@@ -1215,7 +1214,10 @@
     "Server predefinito non disponibile": "Default server unavailable",
     "Consegna verificata": "Verified delivery",
     "Apri consegna": "Open delivery",
-    "Conserva il modello e scegli l\u2019account automaticamente": "Keep the model and choose the account automatically",
+    "Stesso modello, account auto": "Same model, auto account",
+    "Alternativa autorizzata": "Authorized alternative",
+    "Modello e account fissi": "Fixed model and account",
+    "Risposta pi\xF9 rapida": "Fastest response",
     "Modello selezionato \xB7 Account {0}": "Selected model \xB7 Account {0}",
     "Il modello selezionato non \xE8 disponibile in questa conversazione.": "The selected model is unavailable in this conversation.",
     "1 modello": "1 model",
@@ -1225,7 +1227,6 @@
     "Modelli per task \xB7 {0}": "Task models \xB7 {0}",
     "La missione richiede un revisore che possa leggere il workspace. Antigravity \xE8 configurato per la chat o lo sviluppo.": "This mission requires a reviewer that can read the workspace. Antigravity is configured for chat or development.",
     "Imposta il revisore in Agenti": "Set the reviewer in Agents",
-    "Mantieni modello e account selezionati": "Keep the selected model and account",
     "Modelli di questa connessione. La scelta mantiene questo account.": "Models from this connection. Your choice keeps this account.",
     "Cambia modello senza perdere il lavoro. Le tue regole di routing restano attive.": "Change model without losing your work. Your routing rules stay active.",
     "Modello e account fissi. Nessuna rotazione automatica.": "Fixed model and account. No automatic rotation.",
@@ -5705,6 +5706,7 @@
     const back = document2.createElement("button");
     back.type = "button";
     back.className = "icon-button dialog-back";
+    back.hidden = !root.querySelector("dialog[open]");
     back.title = document2.documentElement.lang === "en" ? "Back" : "Indietro";
     back.setAttribute("aria-label", back.title);
     back.append(createIcon(document2, "back"));
@@ -5733,7 +5735,7 @@
     });
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.setAttribute("open", "");
-    return { dialog, body };
+    return { dialog, body, back };
   }
 
   // src/shared/folder-name.ts
@@ -5880,6 +5882,7 @@
         }
       }
       const menu = q("#wb-menubar");
+      const focusedMenu = Array.from(menu.querySelectorAll(".wb-menu > summary")).indexOf(doc.activeElement);
       const brand = el("div", void 0, "wb-brand");
       const mark = el("span", void 0, "wb-mark");
       const logo = el("span", void 0, "product-logo");
@@ -5887,20 +5890,35 @@
       mark.append(logo);
       brand.append(mark, el("span", "YED1Z", "wb-product-name"));
       menu.replaceChildren(brand);
+      const user = data?.user;
+      const canConfigureProject = project && user?.role !== "viewer" && (user?.role === "admin" || user?.id === project.ownerId);
       const menus = [
-        ["File", [[t("Apri cartella\u2026", "Open folder\u2026"), () => {
-          void openFolderPicker({ projectId: project?.id });
-        }], [t("Nuovo progetto", "New project"), () => q("#new-project").click()], [t("Nuova conversazione", "New conversation"), () => q("#new-conversation").click(), !project]], "file"],
+        ["File", [
+          [t("Apri cartella\u2026", "Open folder\u2026"), () => {
+            void openFolderPicker({ projectId: project?.id });
+          }],
+          [t("Nuovo progetto", "New project"), () => q("#new-project").click()],
+          [t("Nuova conversazione", "New conversation"), () => q("#new-conversation").click(), !project],
+          [t("Collega modello", "Connect model"), () => q("#quick-connect").click(), data?.user.role === "viewer", "plug"],
+          [t("Impostazioni del progetto", "Project settings"), options.configureProject, !canConfigureProject, "settings"]
+        ], "file"],
         [t("Modifica", "Edit"), [[t("Copia percorso workspace", "Copy workspace path"), () => {
           if (projectPath()) void copy(projectPath());
-        }, !projectPath()], [t("Impostazioni progetto", "Project settings"), options.configureProject, !project]]],
-        [t("Visualizza", "View"), [[t("Mostra/nascondi barra laterale", "Toggle primary sidebar"), toggleSidebar], [t("Mostra/nascondi squadra", "Toggle team inspector"), toggleInspector, shell.hasAttribute("data-awaiting-chat")], [t("Ripristina disposizione", "Reset layout"), () => {
-          Object.assign(layout, { sidebar: 260, inspector: 300 });
-          applyLayout();
-          saveLayout();
-          setPanelOpen("sidebar", false);
-          setPanelOpen("team", false);
-        }], ...["explorer", "remote", "settings"].map((id) => [activityLabel(id), () => activate(id), id === "explorer" && !project])], "grid"],
+        }, !projectPath()]]],
+        [t("Visualizza", "View"), [
+          [t("Mostra/nascondi barra laterale", "Toggle primary sidebar"), toggleSidebar],
+          [t("Mostra/nascondi squadra", "Toggle team inspector"), toggleInspector, shell.hasAttribute("data-awaiting-chat")],
+          [t("Passa all\u2019inglese", "Switch to Italian"), () => q("#language-switch").click()],
+          [t("Cambia tema", "Switch theme"), () => q("#theme-switch").click(), false, "appearance"],
+          [t("Ripristina disposizione", "Reset layout"), () => {
+            Object.assign(layout, { sidebar: 260, inspector: 300 });
+            applyLayout();
+            saveLayout();
+            setPanelOpen("sidebar", false);
+            setPanelOpen("team", false);
+          }],
+          ...["explorer", "remote", "settings"].map((id) => [activityLabel(id), () => activate(id), id === "explorer" && !project])
+        ], "grid"],
         [t("Vai", "Go"), [[t("Chat", "Chat"), () => navigate("control"), !project], [t("Percorso del progetto", "Project Journey"), () => navigate("journey"), !project], [t("Consegne e rilasci", "Deliveries and releases"), () => navigate("releases"), !project]]],
         [t("Aiuto", "Help"), [[t("Manuale interattivo", "Interactive manual"), () => navigate("manual")], [t("Account e connessioni", "Accounts and connections"), () => navigate("connections")]]]
       ];
@@ -5976,7 +5994,7 @@
         menu.append(engineRoom);
       }
       menu.append(sidebar, inspector);
-      const user = data?.user, profile = options.profile;
+      const profile = options.profile;
       if (user && user.id !== "guest" && profile) {
         const { details, summary, list } = appendMenu(user.name, [
           [t("Le mie conversazioni", "My conversations"), () => {
@@ -5998,6 +6016,7 @@
         list.prepend(header);
       }
       updatePanelToggles();
+      if (focusedMenu >= 0) menu.querySelectorAll(".wb-menu > summary")[focusedMenu]?.focus({ preventScroll: true });
       lastChromeKey = chromeKey();
       renderStatus();
     }
@@ -6909,7 +6928,8 @@
       const captured = epoch;
       const destination = data?.projects.find((entry) => entry.id === picker.projectId);
       const title = picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination ? destination.targetId ? t("Cambia cartella del progetto", "Change project folder") : t("Imposta cartella predefinita", "Set default folder") : t("Apri cartella sul server", "Open server folder");
-      const { dialog: modal, body } = dialog(title, destination?.name);
+      const { dialog: modal, body, back: dialogBack } = dialog(title, destination?.name);
+      const openedFromDialog = !dialogBack.hidden;
       info(body, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
         let showFolderForm2 = function() {
@@ -7130,6 +7150,8 @@
             const back = button(t("Cambia cartella", "Change folder"), () => {
               for (const element of [select, controls, explorer]) element.hidden = false;
               footer.replaceChildren(choose);
+              dialogBack.hidden = !openedFromDialog;
+              path.focus({ preventScroll: true });
               void load(selection.path);
             });
             back.dataset.changeFolder = "";
@@ -7161,6 +7183,7 @@
             });
             confirm.classList.add("primary");
             footer.replaceChildren(back, confirm);
+            dialogBack.hidden = false;
             confirm.focus({ preventScroll: true });
           } catch (reason) {
             if (valid(captured) && modal.isConnected && sequence2 === request) {
@@ -9427,12 +9450,26 @@
       const messages2 = this.q("#messages");
       const Resize = this.document.defaultView?.ResizeObserver;
       if (Resize) {
+        let width = messages2.clientWidth, height = messages2.clientHeight;
+        let followsLatest = true;
+        const onScroll = () => {
+          if (width === messages2.clientWidth && height === messages2.clientHeight)
+            followsLatest = messages2.scrollHeight - messages2.clientHeight - messages2.scrollTop <= 4;
+        };
+        messages2.addEventListener("scroll", onScroll, { passive: true });
         const observer = new Resize(() => {
+          const resized = width !== messages2.clientWidth || height !== messages2.clientHeight;
+          width = messages2.clientWidth;
+          height = messages2.clientHeight;
           const gutter = `${(messages2.offsetWidth - messages2.clientWidth) / 2}px`;
           if (messages2.style.getPropertyValue("--thread-scroll-inset") !== gutter) messages2.style.setProperty("--thread-scroll-inset", gutter);
+          if (resized && height && followsLatest) messages2.scrollTop = messages2.scrollHeight;
         });
         observer.observe(messages2);
-        this.disposers.push(() => observer.disconnect());
+        this.disposers.push(() => {
+          observer.disconnect();
+          messages2.removeEventListener("scroll", onScroll);
+        });
       }
       this.updateShellLanguage = bindShellLanguage(root, this.t);
       this.setLanguage(this.api.getLanguage?.() ?? readLanguage(this.win));
@@ -10281,10 +10318,14 @@
     routingEditor(initial, onChange) {
       const wrapper = this.el("details", "routing-editor advanced");
       wrapper.append(this.el("summary", "", this.t("Se il modello \xE8 occupato")));
-      const strategy = this.select([{ value: "same-model", label: this.t("Conserva il modello e scegli l\u2019account automaticamente") }, { value: "auto", label: this.t("Usa un\u2019alternativa autorizzata disponibile") }, { value: "pinned", label: this.t("Mantieni modello e account selezionati") }], initial.accountSelection === "same-model" ? "same-model" : initial.strategy);
+      const strategy = this.select([
+        { value: "same-model", label: this.t("Stesso modello, account auto") },
+        { value: "auto", label: this.t("Alternativa autorizzata") },
+        { value: "pinned", label: this.t("Modello e account fissi") }
+      ], initial.accountSelection === "same-model" ? "same-model" : initial.strategy);
       strategy.setAttribute("aria-label", this.t("Instradamento quando il modello \xE8 occupato"));
       wrapper.append(this.field(this.t("Comportamento"), strategy));
-      const optimization = this.select([{ value: "ordered", label: this.t("Ordine delle alternative") }, { value: "least-cost", label: this.t("Costo stimato minore") }, { value: "fastest", label: this.t("Caricamento e generazione pi\xF9 rapidi") }], initial.optimization ?? "ordered");
+      const optimization = this.select([{ value: "ordered", label: this.t("Ordine delle alternative") }, { value: "least-cost", label: this.t("Costo stimato minore") }, { value: "fastest", label: this.t("Risposta pi\xF9 rapida") }], initial.optimization ?? "ordered");
       const quality = this.input("number", initial.minimumQualityTier?.toString() ?? "", this.t("Nessun minimo"));
       quality.min = "0";
       quality.max = "10";
@@ -11756,7 +11797,7 @@
       this.q("#context-meter-value").textContent = percent ?? "\u2014";
       meter.title = percent === void 0 ? this.english ? "No input budget recorded yet" : "Budget di input ancora da rilevare" : this.english ? `Last prompt \xB7 ${percent} of input budget` : `Ultimo prompt \xB7 ${percent} del budget di input`;
       meter.setAttribute("aria-label", this.q("#context-meter-label").textContent + " \xB7 " + meter.title);
-      meter.disabled = !this.conversationId;
+      meter.hidden = !this.conversationId;
       const messages2 = this.q("#messages");
       const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
       const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
