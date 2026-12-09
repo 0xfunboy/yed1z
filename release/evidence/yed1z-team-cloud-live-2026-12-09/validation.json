@@ -1,0 +1,216 @@
+{
+  "configuration": {
+    "artifactDigest": "418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
+    "oldConfigSha256": "51cc1f04439fc14b47c3715e66cf320993831955efa1325d23584594c477a63d",
+    "newConfigSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
+    "activatedAt": "2026-12-09T14:57:12.241761+01:00",
+    "members": [
+      "cooper",
+      "funboy",
+      "math"
+    ],
+    "cooperLegacyBindings": 3,
+    "includedUsageOnly": true,
+    "teamCloudSubscriptions": true,
+    "access": {
+      "funboy": [
+        {
+          "provider": "antigravity",
+          "model": "Gemini 4 Hydrogen",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        },
+        {
+          "provider": "codex",
+          "model": "GPT-6-Luna",
+          "status": "cooldown",
+          "reason": "Riserva quota del 5% raggiunta. Residuo 0%. Attendi il ripristino o scegli un modello disponibile."
+        },
+        {
+          "provider": "codex",
+          "model": "GPT-6.1-Sol",
+          "status": "cooldown",
+          "reason": "Riserva quota del 5% raggiunta. Residuo 0%. Attendi il ripristino o scegli un modello disponibile."
+        },
+        {
+          "provider": "codex",
+          "model": "GPT-6.2-Astra",
+          "status": "cooldown",
+          "reason": "Riserva quota del 5% raggiunta. Residuo 0%. Attendi il ripristino o scegli un modello disponibile."
+        },
+        {
+          "provider": "claude-cli",
+          "model": "Claude Haiku",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        },
+        {
+          "provider": "claude-cli",
+          "model": "Claude Sonnet",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        },
+        {
+          "provider": "claude-cli",
+          "model": "Claude Opus",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        }
+      ],
+      "cooper": [
+        {
+          "provider": "antigravity",
+          "model": "Gemini 4 Hydrogen",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        },
+        {
+          "provider": "codex",
+          "model": "GPT-6-Luna",
+          "status": "disabled",
+          "reason": "Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team."
+        },
+        {
+          "provider": "codex",
+          "model": "GPT-6.1-Sol",
+          "status": "disabled",
+          "reason": "Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team."
+        },
+        {
+          "provider": "codex",
+          "model": "GPT-6.2-Astra",
+          "status": "disabled",
+          "reason": "Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team."
+        },
+        {
+          "provider": "claude-cli",
+          "model": "Claude Haiku",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        },
+        {
+          "provider": "claude-cli",
+          "model": "Claude Sonnet",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        },
+        {
+          "provider": "claude-cli",
+          "model": "Claude Opus",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        }
+      ],
+      "math": [
+        {
+          "provider": "antigravity",
+          "model": "Gemini 4 Hydrogen",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        },
+        {
+          "provider": "codex",
+          "model": "GPT-6-Luna",
+          "status": "disabled",
+          "reason": "Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team."
+        },
+        {
+          "provider": "codex",
+          "model": "GPT-6.1-Sol",
+          "status": "disabled",
+          "reason": "Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team."
+        },
+        {
+          "provider": "codex",
+          "model": "GPT-6.2-Astra",
+          "status": "disabled",
+          "reason": "Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team."
+        },
+        {
+          "provider": "claude-cli",
+          "model": "Claude Haiku",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        },
+        {
+          "provider": "claude-cli",
+          "model": "Claude Sonnet",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        },
+        {
+          "provider": "claude-cli",
+          "model": "Claude Opus",
+          "status": "available",
+          "reason": "Capacità del coordinator disponibile. La risposta del provider viene verificata all’invio."
+        }
+      ]
+    }
+  },
+  "backupId": "team-cloud-settings-w5jk8np1",
+  "realProviderChats": {
+    "checks": [
+      {
+        "name": "cooper",
+        "provider": "claude-cli",
+        "model": "Claude Haiku",
+        "status": "complete",
+        "actualRouteMatched": true
+      },
+      {
+        "name": "math",
+        "provider": "claude-cli",
+        "model": "Claude Haiku",
+        "status": "complete",
+        "actualRouteMatched": true
+      },
+      {
+        "name": "math",
+        "provider": "antigravity",
+        "model": "Gemini 4 Hydrogen",
+        "status": "complete",
+        "actualRouteMatched": true
+      },
+      {
+        "name": "cooper",
+        "provider": "antigravity",
+        "model": "Gemini 4 Hydrogen",
+        "status": "complete",
+        "actualRouteMatched": true
+      }
+    ],
+    "errors": [],
+    "codex": {
+      "eligibility": false,
+      "reason": "Codex segnala crediti extra disponibili. L’uso incluso richiede saldo extra a zero e ricarica automatica disattivata.",
+      "quota": [
+        {
+          "windowMinutes": 10080,
+          "usedPercent": 100,
+          "resetAt": "2026-12-10T08:09:05.000Z"
+        }
+      ]
+    }
+  },
+  "browserPicker": [
+    {
+      "name": "cooper",
+      "claudeSelectable": true,
+      "antigravitySelectable": true,
+      "codexBlocked": true
+    },
+    {
+      "name": "math",
+      "claudeSelectable": true,
+      "antigravitySelectable": true,
+      "codexBlocked": true
+    }
+  ],
+  "publicQwen": {
+    "model": "qwen38-uncensored-gufo",
+    "jsonStatus": 200,
+    "sseStatus": 200,
+    "completeSSE": true,
+    "authorizedOperator": "cooper"
+  }
+}

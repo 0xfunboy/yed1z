@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 14:57 Europe/Rome.**
+
+Il gateway serve le connessioni cloud del team a Funboy, Cooper e Math. Claude Haiku e Gemini 4 Hydrogen hanno completato quattro chat di collaudo con le chiavi di Cooper e Math. Il selettore pubblico li offre a entrambe le identità. Il profilo Codex compare anche nel team. Al momento del collaudo la quota settimanale era allo 0% con ripristino previsto il 10/12/2026 alle 09:09. Il runtime rileva inoltre crediti extra disponibili. L’uso incluso richiede saldo extra a zero e attestazione della ricarica automatica disattivata.
+
+Il rollout della configurazione usa il runtime `418b5e685ac4`. Qwen ha risposto in JSON e streaming con una chiave di Cooper. [Evidenze](release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json)
+
 **Aggiornamento corrente del 09/12/2026 alle 14:39 Europe/Rome.**
 
 Funboy, Cooper e Math vedono il catalogo cloud e l’elenco del team. I nuovi progetti propongono **Del team** e **Privato**. Il proprietario può cambiare la visibilità. Le chat private rimangono accessibili all’autore anche nei progetti del team. I progetti esistenti sono classificati come privati con gli inviti già presenti.

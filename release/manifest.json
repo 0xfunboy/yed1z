@@ -161,5 +161,13 @@
   },
   "product": "YED1Z",
   "editorProduct": "YED1Z",
-  "sourcePatchSha256": "383a196d0c5055af95a45753b64836a232c46493138a4b5f6068751ba00b6bfe"
+  "sourcePatchSha256": "383a196d0c5055af95a45753b64836a232c46493138a4b5f6068751ba00b6bfe",
+  "operationalConfiguration": {
+    "updatedAt": "2026-12-09T14:57:12.241761+01:00",
+    "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
+    "teamCloudSubscriptions": true,
+    "includedUsageOnly": true,
+    "backupId": "team-cloud-settings-w5jk8np1",
+    "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json"
+  }
 }

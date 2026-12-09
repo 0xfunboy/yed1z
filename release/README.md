@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Connessioni cloud del team](evidence/yed1z-team-cloud-live-2026-12-09/validation.json) | Attivazione centralizzata, prove Claude e Antigravity con due operatori, stato Codex e prova Qwen Copilot. |
 | [Visibilità del team](evidence/yed1z-team-visibility-2026-12-09/validation.json) | Catalogo cloud comune, elenco del team, progetti condivisi o privati, chat private e continuità Qwen. |
 | [Server condivisi del team](evidence/yed1z-team-workspaces-2026-12-09/validation.json) | Accesso alle cinque destinazioni, associazione Web di Cooper, confini dei progetti e prova Qwen Copilot. |
 | [Identità della Home](evidence/yed1z-identity-home-2026-12-09/validation.json) | Cambio utente, sessione isolata dal ripristino della Engine Room, Web, VSIX, rollout e continuità Qwen. |
