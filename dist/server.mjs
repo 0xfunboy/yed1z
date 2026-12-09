@@ -3067,9 +3067,11 @@ var RpcRemoteError = class extends Error {
   code;
   category;
   providerCode;
+  status;
   constructor(label2, method, value2) {
     const error = record2(value2);
-    const category = string2(record2(error.data).type);
+    const data = record2(error.data);
+    const category = string2(data.type);
     const knownCategory = category === "modelProviderMismatch" ? category : "";
     const code = typeof error.code === "number" ? error.code : -32603;
     const access5 = providerAccessFailure({ code: typeof error.code === "string" ? error.code : category, message: string2(error.message) });
@@ -3078,6 +3080,7 @@ var RpcRemoteError = class extends Error {
     this.code = code;
     this.category = knownCategory;
     this.providerCode = access5?.code;
+    if (!access5 && method === "session/prompt" && (code === 429 || data.status === 429 || data.status === "RESOURCE_EXHAUSTED")) this.status = 429;
   }
 };
 function deferred() {
@@ -7852,11 +7855,21 @@ function personalProjectModels(catalog, user, project, visible2, selection = pro
   }
   return { ...project, routes };
 }
-function validateModelSelection(catalog, user, routeId, selection) {
+function validateModelSelection(catalog, user, routeId, selection, chatPreference = false) {
   assert(selection === void 0 || selection === "same-model" || selection === "pinned", 400, "ROUTING", "Selezione account non valida.");
   if (selection === "same-model") {
     assert(catalog.models(user).some((model) => model.id === routeId), 404, "NOT_FOUND", "Modello non disponibile.");
-  } else catalog.resolve(user, routeId);
+  } else {
+    if (chatPreference && ["admin", "operator"].includes(user.role)) {
+      const route = catalog.models(user).find((model) => model.id === routeId);
+      if (route && catalog.chatQuotaLimited(
+        route,
+        catalog.store.require("provider", route.providerId),
+        catalog.store.require("account", route.accountId)
+      )) return;
+    }
+    catalog.resolve(user, routeId);
+  }
 }
 function spendableQuota(quota, credit) {
   if (quota.source !== "observed" || !credit?.length) return quota.remaining;
@@ -8382,7 +8395,10 @@ var RouteRouter = class {
     if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
       return deny("REASONING", "La rotta non offre il livello selezionato per questo modello.");
     const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account, user.id);
-    if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
+    if (billingDenial) {
+      if (options.isolatedChat && this.catalog.chatQuotaLimited(route, provider, account)) candidate.quotaLimited = true;
+      return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
+    }
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
       return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
     if (options.ownCodexOnly && provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready"))
@@ -8515,6 +8531,7 @@ var RouteRouter = class {
       ...base,
       status: unavailable.status,
       reason: unavailable.reason,
+      ...candidate.quotaLimited || ["QUOTA", "QUOTA_RESERVE"].includes(unavailable.code) ? { quotaLimited: true } : {},
       source: unavailable.status === "cooldown" || ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "NODE_QUARANTINED"].includes(unavailable.code) ? "provider" : "configuration",
       ...candidate.load ? { observedAt: candidate.load.observedAt ?? candidate.load.lastAttemptAt } : {},
       ...candidate.load?.activeRequests !== void 0 ? { externalActiveRequests: candidate.load.activeRequests } : {},
@@ -9041,7 +9058,10 @@ var Catalog = class {
     const accounts = new Set(this.accounts(user).map((a) => a.id));
     return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
   }
-  resolve(user, routeId, options) {
+  chatQuotaLimited(route, provider, account) {
+    return usesSubscriptionQuota(provider) && route.enabled && provider.enabled && !route.archived && route.discoveryStatus !== "missing" && !account.accessIssue && !account.removedAt && account.status !== "error" && account.status !== "unknown" && !this.subscriptionDispatchDenial(provider, account) && routeQuotaSignal({ ...account, quota: this.effectiveQuota(account) }, route, Date.now(), { provider }).blocked;
+  }
+  resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
     const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user.id);
@@ -9049,10 +9069,8 @@ var Catalog = class {
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
     const quota = this.effectiveQuota(account);
-    if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now()) {
-      const allowFallback = options?.allowLocalReserveFallback && this.config.defaultConversationModel && quotaReserveDenial(routeQuotaSignal({ ...account, quota }, route, Date.now(), { provider }), route, provider);
-      assert(allowFallback, 429, "QUOTA", "Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.");
-    }
+    if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now())
+      throw new AppError(429, "QUOTA", "Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.");
     const connection = this.connection(provider, account);
     if (user.id !== account.ownerId) delete connection.codexExtraCreditsIdentity;
     const configured = this.config.providers.find((p) => p.id === route.providerId);
@@ -13764,7 +13782,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
         originalRouteId: initialRouteId,
         accountSelection: allowFallback && family ? "same-model" : void 0,
         excludedAccountIds: exhaustedAccounts,
-        alternativeRouteIds: family ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
+        alternativeRouteIds: family || run.mode === "chat" && run.routing?.strategy === "pinned" ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
         strategy: allowFallback && task.accountSelection !== "pinned" ? family ? "auto" : run.routing?.strategy ?? "pinned" : "pinned",
         optimization: run.routing?.optimization,
         inputTokensEstimate: run.routing?.inputTokensEstimate,
@@ -13800,7 +13818,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
       if (attempt) attempt.routeId = result2.route.id;
       if (allowFallback) {
         const requestedRouteId = task.quotaFallbackFrom ?? initialRouteId;
-        const reason = task.quotaFallbackFrom ? "Riserva quota cloud raggiunta \xB7 modello locale" : httpAlternatives ? "Alternativa autorizzata dopo indisponibilit\xE0 del provider" : result2.reason;
+        const reason = task.quotaFallbackFrom ? "Limite quota cloud raggiunto \xB7 alternativa autorizzata" : httpAlternatives ? "Alternativa autorizzata dopo indisponibilit\xE0 del provider" : result2.reason;
         task.routing = { ...result2.accountDecision ? { accountDecision: result2.accountDecision } : {}, requestedRouteId, chosenRouteId: result2.chosenRouteId, switched: requestedRouteId !== result2.chosenRouteId, waitMs: queueMs, reason, ...result2.estimate ? { estimate: result2.estimate } : {} };
       }
       run.phase = run.mode === "chat" ? "Risposta diretta dell\u2019orchestratore" : task.label;
@@ -13997,6 +14015,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
             this.ephemeral(run, "task.delta", { delta: event.text }, task.id);
           } else if (event.type === "summary") sawNonTextOutput = true;
           else if (event.type === "tool") {
+            sawNonTextOutput = true;
             collectedActions.push({ title: event.name ?? "tool", detail: event.detail, status: "observed" });
             this.emit(run, "task.status", event.detail ?? event.name, { name: event.name }, task.id);
           } else if (event.type === "quota") onQuota(normalizeNativeQuota(event.quota));
@@ -15821,7 +15840,7 @@ var Orchestrator = class {
           "In questa missione prepara il piano il coordinator. Scegli Chat diretta o un modello che prepara il piano."
         );
         reasoningEffort = effort;
-        routing = { ...resolvedRouting, fallbackRouteIds: [] };
+        routing = { ...resolvedRouting, fallbackRouteIds: intent.mode === "chat" ? resolvedRouting?.fallbackRouteIds ?? [] : [] };
       }
     }
     if (!intent.service) {
@@ -15830,7 +15849,7 @@ var Orchestrator = class {
       assert(routeId, 409, "MODEL_REQUIRED", "Collega un modello per questa domanda. Saluti e stato del servizio sono gi\xE0 disponibili.");
       assert(route, 404, "NOT_FOUND", editorRoot ? "Scegli un modello HTTP per lavorare nella root aperta in VS Code." : "Modello non disponibile.");
       if (!routing?.accountSelection && (routing?.strategy === "pinned" || !routing?.fallbackRouteIds.length))
-        this.catalog.resolve(user, routeId, { allowLocalReserveFallback: intent.mode === "chat" });
+        validateModelSelection(this.catalog, user, routeId, void 0, intent.mode === "chat");
     }
     if (intent.mode === "mission") {
       const provider = route && this.store.require("provider", route.providerId);
@@ -16222,27 +16241,51 @@ ${item.excerpt}`).join("\n\n"),
       }
     });
     const result2 = await respond().catch(async (error) => {
-      if (error?.code !== "QUOTA_RESERVE" || signal.aborted || message.text || task.actions?.length || run.operations?.length) throw error;
+      if (signal.aborted || message.text || task.actions?.length || run.operations?.length) throw error;
       const attempted = this.store.get("model", task.routeId);
       const provider = attempted && this.store.get("provider", attempted.providerId);
-      if (!provider || !(provider.kind === "codex" || provider.kind === "antigravity" || provider.claudeSubscription)) throw error;
+      if (!attempted || !provider || !usesSubscriptionQuota(provider)) throw error;
+      const failure = error;
+      const account = this.store.require("account", attempted.accountId);
+      const limited = failure?.code === "QUOTA_RESERVE" || failure?.code === "QUOTA" || !(error instanceof AppError) && failure?.status === 429 || failure?.code === "INCLUDED_USAGE_ONLY" && this.catalog.chatQuotaLimited(attempted, provider, account);
+      if (!limited) throw error;
       const current = currentActor(this.store, user.id, { projectId: run.projectId });
-      const local = this.catalog.models(current).find((route) => {
-        if (!matchesConfiguredModel(route, this.config.defaultConversationModel) || !route.enabled || route.archived || route.discoveryStatus === "missing" || route.id === task.routeId) return false;
+      const visible2 = new Map(this.catalog.models(current).map((route) => [route.id, route]));
+      if (!visible2.has(attempted.id)) throw error;
+      const alternatives = run.routing?.fallbackRouteIds ?? [];
+      const candidates2 = alternatives.length ? alternatives : [...visible2.values()].filter((route) => {
         const source2 = this.store.get("provider", route.providerId);
-        return !!source2 && localInferenceSource(source2);
-      });
-      if (!local) throw error;
+        return matchesConfiguredModel(route, this.config.defaultConversationModel) && !!source2 && localInferenceSource(source2);
+      }).map((route) => route.id);
+      const eligible = new Map(new RouteRouter(this.catalog).availability(current, {
+        purpose: "chat",
+        accessUse: "interactive",
+        isolatedChat: true,
+        nativeAllowed: !run.spec?.editorWorkspace?.windowRoot && this.config.targets.some((target) => target.id === project.targetId && target.kind === "local"),
+        minimumQualityTier: run.routing?.minimumQualityTier,
+        minimumContextTokens: estimateTokens(task.instruction) + 1500
+      }).filter((report) => ["available", "busy", "unknown"].includes(report.status)).map((report) => [report.routeId, report.status]));
+      const usable = candidates2.map((id2) => visible2.get(id2)).filter((route) => !!route && route.accountId !== account.id && eligible.has(route.id) && compatibleModelProfile(attempted, route));
+      const next = usable.find((route) => eligible.get(route.id) !== "busy") ?? usable[0];
+      if (!next) throw error;
+      if (matchesConfiguredModel(next, this.config.defaultConversationModel))
+        this.active.get(run.id)?.extendChatDeadline?.();
       task.quotaFallbackFrom = task.routeId;
-      task.routeId = message.routeId = local.id;
+      task.routeId = message.routeId = next.id;
       task.inference = void 0;
       task.accountSelection = "pinned";
+      task.error = task.endedAt = void 0;
       message.reasoningEffort = void 0;
-      message.routingNotice = "cloud-quota-local";
+      message.routingNotice = localInferenceSource(this.store.require("provider", next.providerId)) ? "cloud-quota-local" : "cloud-quota-alternative";
+      if (run.budget.callsUsed >= run.budget.maxModelCalls) run.budget.maxModelCalls++;
       const thread = this.store.require("conversation", run.conversationId);
       Object.assign(thread.messages.find((item) => item.id === message.id), message);
       this.store.put("conversation", thread);
-      this.emit(run, "route.quota_fallback", "Riserva quota cloud raggiunta. La richiesta prosegue sul modello locale.", { requestedRouteId: task.quotaFallbackFrom, chosenRouteId: local.id }, task.id);
+      this.emit(run, "route.quota_fallback", "Limite quota cloud raggiunto. La richiesta prosegue su un\u2019alternativa autorizzata.", {
+        requestedRouteId: task.quotaFallbackFrom,
+        chosenRouteId: next.id,
+        code: failure?.code ?? "QUOTA"
+      }, task.id);
       return respond();
     });
     message.text = result2.text;
@@ -21513,7 +21556,7 @@ var Application = class {
       assert(b.visibility === void 0 || b.visibility === "private" || b.visibility === "project", 400, "VISIBILITY", "Scegli una visibilit\xE0 valida.");
       assert(b.accountSelection === void 0 || b.accountSelection === "same-model" || b.accountSelection === "pinned", 400, "ROUTING", "Selezione account non valida.");
       assert(b.intentRouting === void 0 || typeof b.intentRouting === "boolean" && (!b.intentRouting || !b.routeId), 400, "ROUTING", "Scegli Auto o un modello per la conversazione.");
-      if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, "Modello"), b.accountSelection);
+      if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, "Modello"), b.accountSelection, true);
       assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 1e5, 413, "LIMIT", "Archivio personale pieno: esporta le conversazioni prima di crearne altre.");
       const c = { id: id("conv"), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, "Titolo", 200) : "Nuova conversazione", routeId: b.routeId, accountSelection: b.accountSelection, ...b.intentRouting ? { intentRouting: true } : {}, messages: [], createdAt: now(), updatedAt: now() };
       this.store.transaction(() => {
@@ -22001,7 +22044,7 @@ var Application = class {
             continue;
           }
           const routeId = str(routes[key2], "Modello");
-          validateModelSelection(this.catalog, user, routeId, key2 === "embedding" ? void 0 : p.routing?.accountSelection);
+          validateModelSelection(this.catalog, user, routeId, key2 === "embedding" ? void 0 : p.routing?.accountSelection, key2 === "primary");
           p.routes[key2] = routeId;
         }
     }

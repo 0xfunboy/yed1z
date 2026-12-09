@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 15:20 Europe/Rome.**
+
+I modelli cloud con quota limitata si possono scegliere. La chat diretta tenta un’alternativa autorizzata o il modello locale predefinito. Il turno indica il modello che ha risposto e la preferenza della conversazione resta salvata.
+
+Il sito serve il runtime `7b6c7a195810`. Il VSIX corrispondente è installato su 01-EVO-X3. La prova pubblica con Cooper ha commutato da GPT-6-Luna a Qwen4 35B A3B Uncensored in una sola inferenza. L’API Qwen per Copilot ha risposto in JSON e SSE. Superati 929 test, 61 scenari Chromium e la prova in VS Code 1.146.0. [Evidenze](release/evidence/yed1z-quota-fallback-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 14:57 Europe/Rome.**
 
 Il gateway serve le connessioni cloud del team a Funboy, Cooper e Math. Claude Haiku e Gemini 4 Hydrogen hanno completato quattro chat di collaudo con le chiavi di Cooper e Math. Il selettore pubblico li offre a entrambe le identità. Il profilo Codex compare anche nel team. Al momento del collaudo la quota settimanale era allo 0% con ripristino previsto il 10/12/2026 alle 09:09. Il runtime rileva inoltre crediti extra disponibili. L’uso incluso richiede saldo extra a zero e attestazione della ricarica automatica disattivata.

@@ -2746,9 +2746,11 @@ var RpcRemoteError = class extends Error {
   code;
   category;
   providerCode;
+  status;
   constructor(label3, method, value2) {
     const error = record2(value2);
-    const category = string2(record2(error.data).type);
+    const data = record2(error.data);
+    const category = string2(data.type);
     const knownCategory = category === "modelProviderMismatch" ? category : "";
     const code = typeof error.code === "number" ? error.code : -32603;
     const access3 = providerAccessFailure({ code: typeof error.code === "string" ? error.code : category, message: string2(error.message) });
@@ -2757,6 +2759,7 @@ var RpcRemoteError = class extends Error {
     this.code = code;
     this.category = knownCategory;
     this.providerCode = access3?.code;
+    if (!access3 && method === "session/prompt" && (code === 429 || data.status === 429 || data.status === "RESOURCE_EXHAUSTED")) this.status = 429;
   }
 };
 function deferred() {
@@ -7156,7 +7159,10 @@ var RouteRouter = class {
     if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
       return deny("REASONING", "La rotta non offre il livello selezionato per questo modello.");
     const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account, user.id);
-    if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
+    if (billingDenial) {
+      if (options.isolatedChat && this.catalog.chatQuotaLimited(route, provider, account)) candidate.quotaLimited = true;
+      return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
+    }
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
       return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
     if (options.ownCodexOnly && provider.kind === "codex" && (account.ownerId !== user.id || account.status !== "ready"))
@@ -7289,6 +7295,7 @@ var RouteRouter = class {
       ...base,
       status: unavailable.status,
       reason: unavailable.reason,
+      ...candidate.quotaLimited || ["QUOTA", "QUOTA_RESERVE"].includes(unavailable.code) ? { quotaLimited: true } : {},
       source: unavailable.status === "cooldown" || ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "NODE_QUARANTINED"].includes(unavailable.code) ? "provider" : "configuration",
       ...candidate.load ? { observedAt: candidate.load.observedAt ?? candidate.load.lastAttemptAt } : {},
       ...candidate.load?.activeRequests !== void 0 ? { externalActiveRequests: candidate.load.activeRequests } : {},
@@ -7815,7 +7822,10 @@ var Catalog = class {
     const accounts = new Set(this.accounts(user).map((a) => a.id));
     return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
   }
-  resolve(user, routeId, options) {
+  chatQuotaLimited(route, provider, account) {
+    return usesSubscriptionQuota(provider) && route.enabled && provider.enabled && !route.archived && route.discoveryStatus !== "missing" && !account.accessIssue && !account.removedAt && account.status !== "error" && account.status !== "unknown" && !this.subscriptionDispatchDenial(provider, account) && routeQuotaSignal({ ...account, quota: this.effectiveQuota(account) }, route, Date.now(), { provider }).blocked;
+  }
+  resolve(user, routeId) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
     const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user.id);
@@ -7823,10 +7833,8 @@ var Catalog = class {
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
     const quota = this.effectiveQuota(account);
-    if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now()) {
-      const allowFallback = options?.allowLocalReserveFallback && this.config.defaultConversationModel && quotaReserveDenial(routeQuotaSignal({ ...account, quota }, route, Date.now(), { provider }), route, provider);
-      assert(allowFallback, 429, "QUOTA", "Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.");
-    }
+    if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now())
+      throw new AppError(429, "QUOTA", "Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.");
     const connection = this.connection(provider, account);
     if (user.id !== account.ownerId) delete connection.codexExtraCreditsIdentity;
     const configured = this.config.providers.find((p) => p.id === route.providerId);

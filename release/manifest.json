@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-09T14:39:03.903544+01:00",
-  "revision": "37c0a5f5355147c7cf89d9205269424e961693e5",
-  "qualificationRevision": "37c0a5f5355147c7cf89d9205269424e961693e5",
-  "sourceRevision": "37c0a5f5355147c7cf89d9205269424e961693e5",
-  "sourceTree": "3c6b8c61fe2592bc2cc51793045da3a3ab68e4a9",
-  "revisionMeaning": "Base Git del checkout locale. sourceTree e sourcePatchSha256 identificano gli aggiornamenti qualificati e riprodotti nel runtime.",
+  "generatedAt": "2026-12-09T15:20:25.793930+01:00",
+  "revision": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
+  "qualificationRevision": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
+  "sourceRevision": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
+  "sourceTree": "9ebbc0cc316ca3e2112e35fbb9c20a9cd081b491",
+  "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
+  "runtimeArtifactDigest": "7b6c7a195810d97adb89fc8deaf2de1d24f66f6a759310c13ec736b688444967",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "dbf3d8029a212f3be12b3bca100e9ef00c967fa9d0bba2374cfb36e5cb30096c",
-  "vsixBytes": 2162373,
+  "vsixSha256": "367be16d399324444390f6c0f32740a74bdb188de6e13112dca68dcd73f548c9",
+  "vsixBytes": 2162945,
   "validation": {
     "tests": {
       "tests": 929,
@@ -41,19 +41,19 @@
     "chromium": 61,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-team-visibility-2026-12-09/validation.json"
+    "detail": "release/evidence/yed1z-quota-fallback-2026-12-09/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-team-workspaces/runtime/8df5296bcd3d8668aa29c9dd08d310f6ac1dcb1a6f307ff83ae13f114f5bb27f",
-    "previousDigest": "8df5296bcd3d8668aa29c9dd08d310f6ac1dcb1a6f307ff83ae13f114f5bb27f",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-team-visibility/runtime/418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
-    "artifactDigest": "418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
-    "previousVsixSha256": "69031fdf6c1901069bd099392cbfb5b930a6efef18c0d1677026ab80d02716af",
-    "oldDropSha256": "7422bba627c6c06cdcbe6dc9b3dc832feda02292f88265b626d548903efb806e",
-    "newDropSha256": "3345f47bd423bc1a30db4b7a9fc5936f7b25663afeac30cbeec4abcbf2dfe906",
-    "vsixSha256": "dbf3d8029a212f3be12b3bca100e9ef00c967fa9d0bba2374cfb36e5cb30096c",
-    "oldConfigSha256": "51cc1f04439fc14b47c3715e66cf320993831955efa1325d23584594c477a63d",
-    "newConfigSha256": "51cc1f04439fc14b47c3715e66cf320993831955efa1325d23584594c477a63d",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-team-visibility/runtime/418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
+    "previousDigest": "418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-quota-fallback/runtime/7b6c7a195810d97adb89fc8deaf2de1d24f66f6a759310c13ec736b688444967",
+    "artifactDigest": "7b6c7a195810d97adb89fc8deaf2de1d24f66f6a759310c13ec736b688444967",
+    "previousVsixSha256": "dbf3d8029a212f3be12b3bca100e9ef00c967fa9d0bba2374cfb36e5cb30096c",
+    "oldDropSha256": "3345f47bd423bc1a30db4b7a9fc5936f7b25663afeac30cbeec4abcbf2dfe906",
+    "newDropSha256": "43ddb454d45d516bbe495365ac779ac1ffb69076d821bf1748020df37fea296f",
+    "vsixSha256": "367be16d399324444390f6c0f32740a74bdb188de6e13112dca68dcd73f548c9",
+    "oldConfigSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
+    "newConfigSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
     "workspaceTeamMembers": [
       "funboy",
       "cooper",
@@ -66,7 +66,7 @@
       "strix02",
       "strix02-home"
     ],
-    "deployedAt": "2026-12-09T14:39:03.903544+01:00",
+    "deployedAt": "2026-12-09T15:20:25.793930+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "inferencePolicyVerified": true,
@@ -80,43 +80,42 @@
     "backupDbQuickCheck": true,
     "publicQwenCatalogue": true,
     "codexExtraCreditsEnabledProfiles": 1,
-    "claudeOwnerOnly": true,
+    "claudeTeamSubscription": true,
     "claudeCatalogAliases": 3,
     "ingressesAndStylesheetVerified": true,
     "publicAndLoopbackHtmlCssJsByteVerified": true,
     "masterKeyUnchanged": true,
     "rollbackExecuted": false,
-    "backupId": "team-visibility-20261209T143858-1hhcs62k"
+    "backupId": "quota-fallback-20261209T152019-dzxsjvee"
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "37c0a5f5355147c7cf89d9205269424e961693e5",
+    "head": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-team-visibility-2026-12-09/validation.json"
+    "release/evidence/yed1z-quota-fallback-2026-12-09/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-team-visibility-2026-12-09",
+  "evidenceDirectory": "release/evidence/yed1z-quota-fallback-2026-12-09",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-team-visibility-2026-12-09/validation.json",
+  "verification": "release/evidence/yed1z-quota-fallback-2026-12-09/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
     "revision": "37c0a5f5355147c7cf89d9205269424e961693e5",
-    "runtimeArtifactDigest": "8df5296bcd3d8668aa29c9dd08d310f6ac1dcb1a6f307ff83ae13f114f5bb27f",
-    "evidenceDirectory": "release/evidence/yed1z-team-workspaces-2026-12-09",
-    "vsixSha256": "69031fdf6c1901069bd099392cbfb5b930a6efef18c0d1677026ab80d02716af"
+    "runtimeArtifactDigest": "418b5e685ac44db4eb0aeead2a61d01d0ae3adac59a00b958e03cf7261f40c53",
+    "evidenceDirectory": "release/evidence/yed1z-team-visibility-2026-12-09",
+    "vsixSha256": "dbf3d8029a212f3be12b3bca100e9ef00c967fa9d0bba2374cfb36e5cb30096c"
   },
   "ci": {
     "status": "local-qualification"
   },
   "limits": [
-    "Il catalogo cloud del team pubblica nomi di provider e modelli. L’esecuzione usa i profili autorizzati e i limiti del provider. La configurazione delle sottoscrizioni e delle quote di produzione è conservata.",
-    "I progetti precedenti sono classificati come privati con gli inviti espliciti già presenti. Un progetto temporaneo è stato condiviso e poi reso privato nel collaudo con le tre identità di produzione.",
-    "VSIX installato su 01-EVO-X3. La modifica della visibilità è stata provata in un extension host di collaudo. Una finestra desktop già aperta può caricarlo con Developer: Reload Window."
+    "Il fallback vale per la chat diretta e si applica al turno che raggiunge un limite prima della risposta o degli strumenti.",
+    "Il collaudo sul sito ha usato il limite reale Codex. Il 429 Claude e la selezione a quota esaurita dei tre provider in VS Code sono stati provati con fixture."
   ],
   "priorArchive": {
     "historical": true,
@@ -161,7 +160,6 @@
   },
   "product": "YED1Z",
   "editorProduct": "YED1Z",
-  "sourcePatchSha256": "383a196d0c5055af95a45753b64836a232c46493138a4b5f6068751ba00b6bfe",
   "operationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
