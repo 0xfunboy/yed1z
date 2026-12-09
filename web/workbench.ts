@@ -124,6 +124,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }
     }
     const menu = q('#wb-menubar');
+    const focusedMenu = Array.from(menu.querySelectorAll('.wb-menu > summary')).indexOf(doc.activeElement!);
     const brand = el('div', undefined, 'wb-brand');
     const mark = el('span', undefined, 'wb-mark');
     const logo = el('span', undefined, 'product-logo');
@@ -131,10 +132,16 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     mark.append(logo);
     brand.append(mark, el('span', 'YED1Z', 'wb-product-name'));
     menu.replaceChildren(brand);
+    const user = data?.user;
+    const canConfigureProject = project && user?.role !== 'viewer' && (user?.role === 'admin' || user?.id === project.ownerId);
     const menus: Array<[string, MenuEntry[], IconName?]> = [
-      ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project]], 'file'],
-      [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()], [t('Impostazioni progetto', 'Project settings'), options.configureProject, !project]]],
-      [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')], [t('Ripristina disposizione', 'Reset layout'), () => {
+      ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project],
+        [t('Collega modello', 'Connect model'), () => q('#quick-connect').click(), data?.user.role === 'viewer', 'plug'],
+        [t('Impostazioni del progetto', 'Project settings'), options.configureProject, !canConfigureProject, 'settings']], 'file'],
+      [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()]]],
+      [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')],
+        [t('Passa all’inglese', 'Switch to Italian'), () => q('#language-switch').click()],
+        [t('Cambia tema', 'Switch theme'), () => q('#theme-switch').click(), false, 'appearance'], [t('Ripristina disposizione', 'Reset layout'), () => {
         Object.assign(layout, { sidebar: 260, inspector: 300 }); applyLayout(); saveLayout();
         setPanelOpen('sidebar', false); setPanelOpen('team', false);
       }], ...(['explorer', 'remote', 'settings'] as Activity[]).map((id): MenuEntry => [activityLabel(id), () => activate(id), id === 'explorer' && !project])], 'grid'],
@@ -206,7 +213,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       menu.append(engineRoom);
     }
     menu.append(sidebar, inspector);
-    const user = data?.user, profile = options.profile;
+    const profile = options.profile;
     if (user && user.id !== 'guest' && profile) {
       const { details, summary, list } = appendMenu(user.name, [
         [t('Le mie conversazioni', 'My conversations'), () => {
@@ -228,6 +235,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       list.prepend(header);
     }
     updatePanelToggles();
+    if (focusedMenu >= 0) menu.querySelectorAll<HTMLElement>('.wb-menu > summary')[focusedMenu]?.focus({preventScroll:true});
     lastChromeKey = chromeKey(); renderStatus();
   }
   function updatePanelToggles() {
@@ -647,7 +655,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const title = picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection')
       : destination ? destination.targetId ? t('Cambia cartella del progetto', 'Change project folder') : t('Imposta cartella predefinita', 'Set default folder')
       : t('Apri cartella sul server', 'Open server folder');
-    const { dialog: modal, body } = dialog(title, destination?.name);
+    const { dialog: modal, body, back: dialogBack } = dialog(title, destination?.name);
+    const openedFromDialog = !dialogBack.hidden;
     info(body, t('Lettura server…', 'Loading servers…'));
     try {
       const available = await getServers(); if (!valid(captured) || !modal.isConnected) return; body.replaceChildren();
@@ -761,6 +770,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           const back = button(t('Cambia cartella','Change folder'),()=>{
             for (const element of [select,controls,explorer]) element.hidden=false;
             footer.replaceChildren(choose);
+            dialogBack.hidden = !openedFromDialog;
+            path.focus({preventScroll:true});
             void load(selection.path);
           });
           back.dataset.changeFolder = '';
@@ -785,6 +796,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           });
           confirm.classList.add('primary');
           footer.replaceChildren(back,confirm);
+          dialogBack.hidden = false;
           confirm.focus({preventScroll:true});
         } catch (reason) {
           if (valid(captured) && modal.isConnected && sequence===request) { feedback.replaceChildren(); error(feedback, reason); }

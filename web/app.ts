@@ -250,14 +250,25 @@ export class ControlRoom {
     const messages = this.q('#messages');
     const Resize = this.document.defaultView?.ResizeObserver;
     if (Resize) {
+      let width = messages.clientWidth, height = messages.clientHeight;
+      let followsLatest = true;
+      const onScroll = () => {
+        if (width === messages.clientWidth && height === messages.clientHeight)
+          followsLatest = messages.scrollHeight - messages.clientHeight - messages.scrollTop <= 4;
+      };
+      messages.addEventListener('scroll', onScroll, {passive:true});
       // The scrolling region reserves gutters on both sides. Count them as
       // part of the reading inset so the chat stays aligned with the composer.
       const observer = new Resize(() => {
+        const resized = width !== messages.clientWidth || height !== messages.clientHeight;
+        width = messages.clientWidth;
+        height = messages.clientHeight;
         const gutter = `${(messages.offsetWidth - messages.clientWidth) / 2}px`;
         if (messages.style.getPropertyValue('--thread-scroll-inset') !== gutter) messages.style.setProperty('--thread-scroll-inset', gutter);
+        if (resized && height && followsLatest) messages.scrollTop = messages.scrollHeight;
       });
       observer.observe(messages);
-      this.disposers.push(() => observer.disconnect());
+      this.disposers.push(() => { observer.disconnect(); messages.removeEventListener('scroll', onScroll); });
     }
     this.updateShellLanguage = bindShellLanguage(root, this.t);
     this.setLanguage(this.api.getLanguage?.() ?? readLanguage(this.win));
@@ -945,10 +956,14 @@ export class ControlRoom {
   }
   private routingEditor(initial: RoutingDraft, onChange: (value: RoutingDraft) => void): HTMLElement {
     const wrapper = this.el('details', 'routing-editor advanced'); wrapper.append(this.el('summary', '', this.t('Se il modello è occupato')));
-    const strategy = this.select([{value:'same-model',label:this.t('Conserva il modello e scegli l’account automaticamente')}, { value: 'auto', label: this.t('Usa un’alternativa autorizzata disponibile') }, { value: 'pinned', label: this.t('Mantieni modello e account selezionati') }], initial.accountSelection === 'same-model' ? 'same-model' : initial.strategy);
+    const strategy = this.select([
+      {value:'same-model', label:this.t('Stesso modello, account auto')},
+      {value:'auto', label:this.t('Alternativa autorizzata')},
+      {value:'pinned', label:this.t('Modello e account fissi')},
+    ], initial.accountSelection === 'same-model' ? 'same-model' : initial.strategy);
     strategy.setAttribute('aria-label', this.t('Instradamento quando il modello è occupato'));
     wrapper.append(this.field(this.t('Comportamento'), strategy));
-    const optimization = this.select([{ value: 'ordered', label: this.t('Ordine delle alternative') }, { value: 'least-cost', label: this.t('Costo stimato minore') }, { value: 'fastest', label: this.t('Caricamento e generazione più rapidi') }], initial.optimization ?? 'ordered');
+    const optimization = this.select([{ value: 'ordered', label: this.t('Ordine delle alternative') }, { value: 'least-cost', label: this.t('Costo stimato minore') }, { value: 'fastest', label: this.t('Risposta più rapida') }], initial.optimization ?? 'ordered');
     const quality = this.input('number', initial.minimumQualityTier?.toString() ?? '', this.t('Nessun minimo')); quality.min = '0'; quality.max = '10'; quality.step = '1';
     const alternatives = this.el('div', 'routing-alternatives');
     alternatives.append(this.field(this.t('Fra le rotte libere'), optimization, this.t('Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l’ordine.')));
@@ -2161,7 +2176,7 @@ export class ControlRoom {
     meter.title = percent === undefined ? (this.english ? 'No input budget recorded yet' : 'Budget di input ancora da rilevare')
       : (this.english ? `Last prompt · ${percent} of input budget` : `Ultimo prompt · ${percent} del budget di input`);
     meter.setAttribute('aria-label', this.q('#context-meter-label').textContent + ' · ' + meter.title);
-    meter.disabled = !this.conversationId;
+    meter.hidden = !this.conversationId;
     const messages = this.q('#messages');
     const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
     const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;

@@ -103,7 +103,7 @@ async function navigate(page: any, view: string) {
     if (settings) {
         const [section, it, en] = settings;
         const settingsActivity = page.locator('[data-activity="settings"]:visible');
-        if (!await settingsActivity.count()) await page.locator('#mobile-menu').click();
+        if (!await settingsActivity.count()) await page.locator('#wb-toggle-sidebar').click();
         await settingsActivity.click();
         const group = page.locator(`#settings-${section}`);
         if (await group.getAttribute('open') === null) await group.locator('summary').click();
@@ -119,7 +119,7 @@ async function navigate(page: any, view: string) {
         const drawer = () => page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'));
         let tab = page.locator(`[data-activity="${activity}"]:visible`);
         if (!await tab.count()) {
-            if (!await drawer()) await page.locator('#mobile-menu').click();
+            if (!await drawer()) await page.locator('#wb-toggle-sidebar').click();
             tab = page.locator(`[data-activity="${activity}"]:visible`);
         }
         await tab.click();
@@ -143,6 +143,20 @@ async function appearance(page: any, theme: 'light' | 'dark', motion: 'on' | 'of
     await page.getByRole('dialog').getByRole('button', { name: 'Salva', exact: true }).click();
     await page.waitForFunction((value: string) => document.documentElement.dataset.theme === value, theme);
     if (openedNavigation) await page.locator('#close-navigation').click();
+}
+async function switchLanguage(page: any, desired: string | null) {
+    const current = await page.locator('html').getAttribute('lang');
+    if (current === desired) return;
+    const switcher = page.locator('#language-switch');
+    if (await switcher.isVisible()) await switcher.click();
+    else {
+        const view = page.locator('#wb-menubar .wb-menu-compact').filter({ has: page.locator(`summary[aria-label="${current === 'en' ? 'View' : 'Visualizza'}"]`) });
+        await view.locator('summary').click();
+        await view.getByRole('menuitem', { name:current === 'en' ? 'Switch to Italian' : 'Passa all’inglese', exact:true }).click();
+        const nextMenu = page.locator(`#wb-menubar summary[aria-label="${desired === 'en' ? 'View' : 'Visualizza'}"]`);
+        assert.ok(await nextMenu.evaluate((summary: HTMLElement) => summary === document.activeElement));
+    }
+    await page.waitForFunction((language: string) => document.documentElement.lang === language, desired);
 }
 
 try {
@@ -472,8 +486,17 @@ try {
             assert.equal(position.projectId, sshProject.id); assert.equal(position.view, 'control');
             assert.deepEqual(application!.store.get('ui-position', 'position_' + user.id), position);
             await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
-            if(await page.locator('html').getAttribute('lang')!==language)await page.locator('#language-switch').click();
-            await page.waitForFunction((value:string)=>document.documentElement.lang===value,language);
+            await switchLanguage(page,language);
+            const welcome = await page.locator('#messages .welcome').boundingBox();
+            const composer = await page.locator('#composer').boundingBox();
+            assert.ok(welcome && composer && Math.abs(welcome.x - composer.x) <= 1 && Math.abs(welcome.width - composer.width) <= 1,
+                `The empty chat and composer should share their edges: ${JSON.stringify({welcome,composer})}`);
+            if (width <= 480) {
+                const title = await page.locator('#page-title').boundingBox();
+                assert.ok(title && title.width >= width / 2, 'The compact header leaves room for the page title');
+                assert.equal(await page.locator('.topbar #show-team').isVisible(),false);
+                assert.ok(await page.locator('#wb-toggle-team').isVisible());
+            }
             const executionContext=page.locator('#agent-drawer #execution-context');
             assert.equal(await executionContext.evaluate((node:HTMLDetailsElement)=>node.open),false);
             assert.equal(await page.locator('.conversation #execution-context').count(),0);
@@ -518,8 +541,8 @@ try {
         await page.keyboard.press('Escape');
         if(originalViewport)await page.setViewportSize(originalViewport);
         await page.goto(originalUrl,{waitUntil:'domcontentloaded'});
-        await page.locator('#language-switch').waitFor({state:'visible'});
-        if(await page.locator('html').getAttribute('lang')!==originalLanguage)await page.locator('#language-switch').click();
+        await page.locator('#wb-menubar .wb-brand').waitFor({state:'visible'});
+        await switchLanguage(page,originalLanguage);
         await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,project.id);
         await page.locator('#message-input').waitFor({state:'visible'});
     }
@@ -562,6 +585,11 @@ try {
         try {
             await thread.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chat.id}`);
             await assertAtLatest();
+            const viewport = thread.viewportSize()!;
+            await thread.setViewportSize({width:320,height:450});
+            await assertAtLatest();
+            await thread.setViewportSize(viewport);
+            await assertAtLatest();
 
             const composer = thread.locator('#message-input');
             await composer.fill('Bozza da conservare durante lo streaming');
@@ -569,6 +597,11 @@ try {
                 node.scrollTop = 450;
                 return node.scrollTop;
             });
+            await settled(thread);
+            await thread.setViewportSize({...viewport,height:500});
+            await settled(thread);
+            assert.equal(await thread.locator('#messages').evaluate((node: HTMLElement) => node.scrollTop), scrollback);
+            await thread.setViewportSize(viewport);
             const delta = '\n\n' + Array.from({length: 12}, () => 'Nuovo testo del turno in streaming.').join('\n\n');
             application!.store.emit({ownerId: user.id, projectId: project.id, type: 'message.delta',
                 data: {messageId: latest.id, offset: latest.text.length, delta}});
@@ -585,7 +618,7 @@ try {
             await thread.locator('[data-message-id="qa-user-message"]').waitFor();
             await choose(chat.id);
             await assertAtLatest();
-            return {opening:'direct link and conversation list', scrollbackPreserved:true, draftAndFocusPreserved:true, modelCalls:0};
+            return {opening:'direct link and conversation list', resizeKeepsLatest:true, scrollbackPreserved:true, draftAndFocusPreserved:true, modelCalls:0};
         } finally {
             await thread.close();
             application!.store.remove('conversation', chat.id);
@@ -705,7 +738,12 @@ try {
             return {fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,equalWidthOriginFilters:true,modelCalls};
         });
         await check(`wizard-${width}-keyboard-and-presets`, async () => {
-            await page.locator('#quick-connect').focus(); await page.keyboard.press('Enter');
+            const quickConnect = page.locator('#quick-connect');
+            const compact = !await quickConnect.isVisible();
+            const file = page.locator('#wb-menubar summary[aria-label="File"]');
+            const trigger = compact ? file : quickConnect;
+            await trigger.press('Enter');
+            if (compact) await page.getByRole('menuitem', {name:'Collega modello', exact:true}).press('Enter');
             const dialog = page.locator('.connection-dialog'); await dialog.waitFor({ state: 'visible' });
             for (const preset of ['codex', 'antigravity', 'openai', 'custom']) {
                 await dialog.locator(`[data-preset="${preset}"]`).click();
@@ -713,21 +751,31 @@ try {
                 assert.equal(await dialog.getByLabel('Indirizzo del servizio', { exact: true }).isVisible(), preset === 'custom');
             }
             const result = await layout(page, `wizard-${width}`);
+            if (width <= 480) {
+                const body = dialog.locator('.dialog-body');
+                const header = dialog.locator('.dialog-header');
+                assert.equal(await dialog.locator('.dialog-back').isVisible(),false);
+                const top = await header.evaluate((element: HTMLElement) => element.getBoundingClientRect().top);
+                await body.evaluate((element: HTMLElement) => { element.scrollTop = element.scrollHeight; });
+                assert.ok(await body.evaluate((element: HTMLElement) => element.scrollTop > 0));
+                assert.equal(await header.evaluate((element: HTMLElement) => element.getBoundingClientRect().top),top);
+                assert.ok(await header.getByRole('button',{name:'Chiudi',exact:true}).isVisible());
+            }
             await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
-            assert.equal(await page.evaluate(() => document.activeElement?.id), 'quick-connect');
+            assert.ok(await trigger.evaluate((element: HTMLElement) => document.activeElement === element));
             if (width <= 720) {
-                await page.locator('#mobile-menu').click();
-                assert.equal(await page.locator('#mobile-menu').getAttribute('aria-expanded'), 'true');
+                await page.locator('#wb-toggle-sidebar').click();
+                assert.equal(await page.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'), 'true');
                 assert.equal(await page.locator('.workspace').evaluate((area: HTMLElement) => area.inert), true);
                 await page.locator('#user-action').focus(); await page.keyboard.press('Tab');
                 assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.sidebar')), true);
                 await page.keyboard.press('Escape');
-                assert.equal(await page.locator('#mobile-menu').getAttribute('aria-expanded'), 'false');
-                assert.equal(await page.evaluate(() => document.activeElement?.id), 'mobile-menu');
-                await page.locator('#show-team').click();
+                assert.equal(await page.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'), 'false');
+                assert.equal(await page.evaluate(() => document.activeElement?.id), 'wb-toggle-sidebar');
+                await page.locator('#wb-toggle-team').click();
                 assert.equal(await page.evaluate(() => document.activeElement?.id), 'close-team');
                 await page.keyboard.press('Escape');
-                assert.equal(await page.evaluate(() => document.activeElement?.id), 'show-team');
+                assert.equal(await page.evaluate(() => document.activeElement?.id), 'wb-toggle-team');
             }
             return result;
         });
@@ -1065,7 +1113,7 @@ try {
             await ui.locator('#close-team').click();
             for(const width of [320,480]) {
                 await ui.setViewportSize({width,height:width===320 ? 450 : 900});
-                await ui.locator('#show-team').click();
+                await ui.locator('#wb-toggle-team').click();
                 await disclosure.locator('summary').click();
                 assert.equal(await disclosure.locator('.activity-node:visible').count(),5);
                 await disclosure.locator('[data-activity-node="evidence"]').scrollIntoViewIfNeeded();

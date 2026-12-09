@@ -84,7 +84,7 @@
   .workspace-git .git-commits li { grid-template-columns: auto minmax(0, 1fr); }
   .workspace-git .git-commits time { grid-column: 2; justify-self: start; margin-inline-start: 0; }
 }
-@media (max-width: 420px) {
+@media (max-width: 620px) {
   :root[data-theme] .workbench-shell .topbar h1 {
     display: -webkit-box;
     -webkit-box-orient: vertical;

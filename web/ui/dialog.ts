@@ -10,7 +10,7 @@ interface DialogOptions {
 let sequence = 0;
 
 /** One focus/announcement contract for every dialog in the shared application. */
-export function openDialog(root: HTMLElement, options: DialogOptions): { dialog: HTMLDialogElement; body: HTMLElement } {
+export function openDialog(root: HTMLElement, options: DialogOptions): { dialog: HTMLDialogElement; body: HTMLElement; back: HTMLButtonElement } {
   const document = root.ownerDocument;
   const active = document.activeElement as HTMLElement | null;
   const dialog = document.createElement('dialog');
@@ -24,6 +24,7 @@ export function openDialog(root: HTMLElement, options: DialogOptions): { dialog:
   close.addEventListener('click', () => dialog.close());
   const back = document.createElement('button');
   back.type = 'button'; back.className = 'icon-button dialog-back';
+  back.hidden = !root.querySelector('dialog[open]');
   back.title = document.documentElement.lang === 'en' ? 'Back' : 'Indietro';
   back.setAttribute('aria-label', back.title);
   back.append(createIcon(document, 'back'));
@@ -47,5 +48,5 @@ export function openDialog(root: HTMLElement, options: DialogOptions): { dialog:
     if (restore && active?.isConnected && (!top || top.contains(active))) active.focus();
   });
   if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
-  return { dialog, body };
+  return { dialog, body, back };
 }
