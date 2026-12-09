@@ -423,15 +423,17 @@ test('a background mission resumes automatically after a checkpointed runtime re
 });
 test('a background mission waits for quota and retries the same task from its checkpoint',async t=>{
   let quotaBlocked=true;
-  const f=await fixture(t,{completion:async()=>{
-    if(quotaBlocked) throw new AppError(429,'QUOTA_RESERVE','Known quota reserve reached.');
-    return {...result(''),toolCalls:[{id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:'after-quota'})}]};
+  const f=await fixture(t,{completion:async request=>{
+    if(request.model.id==='reviewer') return result('{"approved":true,"issues":[],"summary":"Verified candidate."}');
+    const observations=request.messages.filter(message=>message.role==='tool');
+    if(observations.length===1 && quotaBlocked) throw new AppError(429,'QUOTA_RESERVE','Known quota reserve reached.');
+    if(observations.length>=2) return result('Both files are available.');
+    const proposal=observations.length ? {path:'after-quota.txt',content:'Second stage complete.\n'} : {path:'product.ts',content:'export const answer = 42;\n'};
+    return {...result(''),toolCalls:[{id:'write-'+observations.length,name:'write_file',arguments:JSON.stringify(proposal)}]};
   }});
-  f.project.verifyRecipeIds=[];
-  f.app.store.put('project',f.project);
   const conversation=f.conversation();
-  const response=await f.api('/api/conversations/'+conversation.id+'/messages',{body:{text:'Crea una cartella chiamata after-quota.',mode:'auto',routeId:f.routes.planner.id,useSelectedWorkspaceModel:true,permissions:{write:true},
-    background:{durationMinutes:45,acceptanceCriteria:'La cartella after-quota esiste.'}}});
+  const response=await f.api('/api/conversations/'+conversation.id+'/messages',{body:{text:'Crea i file product.ts e after-quota.txt.',mode:'auto',routeId:f.routes.coder.id,useSelectedWorkspaceModel:true,permissions:{write:true},
+    background:{durationMinutes:45,acceptanceCriteria:'Entrambi i file sono presenti e il test passa.'}}});
   assert.equal(response.status,202,JSON.stringify(response.data));
   const id=response.data.id;
   await f.app.orchestrator.idle(id);
@@ -439,7 +441,8 @@ test('a background mission waits for quota and retries the same task from its ch
   assert.equal(waiting.status,'paused',waiting.error);
   assert.equal(waiting.errorCode,'MISSION_MODEL_WAIT');
   assert.ok(Date.parse(waiting.background!.retryAt!)>Date.now());
-  await assert.rejects(stat(path.join(f.workspace,'after-quota')),{code:'ENOENT'});
+  assert.equal(await readFile(path.join(f.workspace,'product.ts'),'utf8'),'export const answer = 42;\n');
+  await assert.rejects(stat(path.join(f.workspace,'after-quota.txt')),{code:'ENOENT'});
   quotaBlocked=false;
   waiting.background!.retryAt=new Date(Date.now()-1000).toISOString();
   f.app.store.put('run',waiting);
@@ -448,7 +451,10 @@ test('a background mission waits for quota and retries the same task from its ch
   const done=f.app.store.require<Run>('run',id);
   assert.equal(done.status,'succeeded',done.error);
   assert.equal(done.tasks.find(task=>task.role==='coder')?.id,waiting.tasks.find(task=>task.role==='coder')?.id);
-  assert.equal(done.operations?.filter(op=>op.kind==='write' && op.state==='succeeded').length,1);
+  const writes=done.operations?.filter(op=>op.kind==='write' && op.state==='succeeded') ?? [];
+  assert.deepEqual(writes.map(op=>op.label),['write_file · product.ts','write_file · after-quota.txt']);
+  assert.equal(await readFile(path.join(f.workspace,'after-quota.txt'),'utf8'),'Second stage complete.\n');
+  assert.ok(done.verificationPassed);
 });
 test('a background mission retries malformed review without re-invoking its writer', async t=>{
   let reviews=0,writes=0;
@@ -472,6 +478,37 @@ test('a background mission retries malformed review without re-invoking its writ
   assert.equal(writes,1);
   assert.equal(reviews,2);
   assert.ok(done.verificationPassed);
+});
+test('steering a parked mission invalidates its old approval and verifies the revised output',async t=>{
+  const f=await fixture(t,{completion:async request=>{
+    if(request.model.id==='reviewer') return result('{"approved":true,"issues":[],"summary":"Verified candidate."}');
+    if(request.messages.some(m=>m.role==='tool')) return result('File created.');
+    const revised=request.messages.some(m=>m.content.includes('USE VALUE 42'));
+    return {...result(''),toolCalls:[{id:'write',name:'write_file',arguments:JSON.stringify({path:'product.ts',content:
+      'export const answer = '+(revised ? 42 : 0)+';\n'})}]};
+  }});
+  const conversation=f.conversation();
+  const response=await f.api('/api/conversations/'+conversation.id+'/messages',{body:{text:'Implementa il file product.ts.',mode:'auto',routeId:f.routes.coder.id,useSelectedWorkspaceModel:true,
+    background:{durationMinutes:45,acceptanceCriteria:'La verifica del progetto stampa product verified.'}}});
+  assert.equal(response.status,202,JSON.stringify(response.data));
+  const id=response.data.id;
+  await f.app.orchestrator.idle(id);
+  const pending=()=>f.app.store.all<Approval>('approval').find(a=>a.runId===id && a.status==='pending')!;
+  const before=pending();
+  assert.ok(before.parkedOperationDigest);
+  assert.equal((await f.api('/api/runs/'+id+'/steer',{body:{text:'USE VALUE 42'}})).status,200);
+  assert.equal(f.app.store.require<Approval>('approval',before.id).status,'expired');
+  assert.equal(f.app.store.secret('parked-tool:'+before.id),undefined);
+  assert.equal((await f.api('/api/approvals/'+before.id,{body:{approved:true}})).status,409);
+  assert.equal((await f.api('/api/runs/'+id+'/resume',{body:{}})).status,200);
+  await f.app.orchestrator.idle(id);
+  const corrected=pending();
+  assert.notEqual(before.digest,corrected.digest);
+  assert.equal((await f.api('/api/approvals/'+corrected.id,{body:{approved:true}})).status,200);
+  await f.app.orchestrator.idle(id);
+  const done=f.app.store.require<Run>('run',id);
+  assert.equal(done.status,'succeeded',done.error);
+  assert.equal(await readFile(path.join(f.workspace,'product.ts'),'utf8'),'export const answer = 42;\n');
 });
 test('real HTTP requires auth, rejects credential queries and gates cookie mutations by origin',async t=>{
   const f=await fixture(t);const guest=await f.api('/api/bootstrap',{token:null});assert.equal(guest.status,200);assert.equal(guest.data.user.id,'guest');assert.deepEqual(guest.data.accounts,[]);assert.deepEqual(guest.data.conversations,[]);assert.equal((await f.api('/api/projects',{token:null,body:{name:'denied'}})).status,401);assert.equal((await f.api('/api/bootstrap?token=secret',{token:null})).status,400);assert.equal((await f.api('/api/health',{token:null})).status,200);
