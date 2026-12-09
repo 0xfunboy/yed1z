@@ -55,6 +55,8 @@ export interface Config {
     /** Account ID to digest of the ChatGPT identity authorized to use extra credits in personal chat. */
     codexExtraCreditsProfiles?: Record<string, string>;
     inferenceTeamUserIds?: string[];
+    /** Expose eligible official subscription sessions to the configured inference team in direct chat. */
+    teamCloudSubscriptions?: boolean;
     /** Dedicated loopback endpoint for bounded, tool-free request classification. */
     intentClassifier?: { baseUrl: string; model: string; timeoutMs: number };
     /** Additional trusted Git HTTP(S) origins. Plain HTTP requires explicit loopback. */
@@ -62,6 +64,8 @@ export interface Config {
     defaultEmbeddingProviderId?: string;
     isolatedAntigravityText?: boolean;
     requireConfiguredTargetGrants?: boolean;
+    /** Operators who inherit access to coordinator-managed workspace servers. */
+    workspaceTeamUserIds?: string[];
     defaultChatModel?: string;
     /** Team default for harness conversations. The public inference API has its own default. */
     defaultConversationModel?: { providerId: string; model: string };
@@ -124,7 +128,13 @@ export function loadConfig(file: string): Config {
     assert(cfg.inferenceTeamUserIds === undefined || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 &&
         cfg.inferenceTeamUserIds.every(value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,200}$/.test(value)) &&
         new Set(cfg.inferenceTeamUserIds).size === cfg.inferenceTeamUserIds.length, 400, 'CONFIG', 'Gli ID degli utenti del team di inferenza devono essere distinti e validi.');
+    assert(cfg.teamCloudSubscriptions === undefined || typeof cfg.teamCloudSubscriptions === 'boolean' &&
+        (!cfg.teamCloudSubscriptions || cfg.includedUsageOnly === true && !!cfg.inferenceTeamUserIds?.length),
+        400, 'CONFIG', 'Le sottoscrizioni del team richiedono l’elenco dei membri e la modalità solo abbonamenti inclusi.');
     assert(cfg.requireConfiguredTargetGrants === undefined || typeof cfg.requireConfiguredTargetGrants === 'boolean', 400, 'CONFIG', 'requireConfiguredTargetGrants deve essere booleano.');
+    assert(cfg.workspaceTeamUserIds === undefined || Array.isArray(cfg.workspaceTeamUserIds) && cfg.workspaceTeamUserIds.length > 0 &&
+        cfg.workspaceTeamUserIds.every(value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,200}$/u.test(value)) &&
+        new Set(cfg.workspaceTeamUserIds).size === cfg.workspaceTeamUserIds.length, 400, 'CONFIG', 'Gli ID degli utenti del team workspace devono essere distinti e validi.');
     if (cfg.defaultChatModel !== undefined) cfg.defaultChatModel = str(cfg.defaultChatModel, 'Modello chat predefinito').trim();
     for (const key of ['defaultConversationModel', 'defaultMissionPlanner'] as const) {
         if (cfg[key] === undefined) continue;

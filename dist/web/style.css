@@ -5300,6 +5300,9 @@ button.activity-compact-model:hover { color:var(--text); }
 .control-home-inner { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; width: 100%; max-width: var(--room-width); margin-inline: auto; }
 .control-home h2 { font-size: clamp(17px, 3vw, 24px); line-height: 1.35; }
 .control-home h2:focus { outline: none; }
+.control-home-identity { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding-block-end: 8px; border-block-end: 1px solid var(--line); }
+.control-home-user { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; color: var(--muted); }
+.control-home-user strong { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
 .control-home-project-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .control-home-project-heading { flex-wrap: wrap; }
 .control-home-project-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -5600,9 +5603,38 @@ body:has(.control-room-interface) { padding: 0; }
 }
 /* Navigation and document context use the same insets and hit targets. */
 :root[data-theme] .workbench-shell .wb-menubar { gap: 3px; padding-inline: 0 8px; }
-@media (max-width: 360px) {
+.wb-menubar > .wb-brand { flex-shrink: 0; }
+.wb-menu-compact > summary > .icon { display: none; }
+#wb-profile-menu { flex: 0 1 auto; min-width: 0; max-width: min(174px, 36vw); }
+#wb-profile-menu > summary {
+  display: flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 6px;
+  border: 1px solid var(--room-divider); background: var(--bg);
+}
+#wb-profile-menu > summary:hover, #wb-profile-menu[open] > summary { background: var(--hover); }
+#wb-profile-menu > summary .icon { width: 14px; height: 14px; flex: 0 0 14px; }
+.wb-profile-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#wb-profile-menu > .wb-menu-items { inset-inline: auto 0; }
+.wb-profile-header {
+  display: grid; gap: 2px; padding: 6px 7px 8px; margin-block-end: 4px;
+  border-block-end: 1px solid var(--room-divider); overflow-wrap: anywhere;
+}
+.wb-profile-header > small { color: var(--muted); font-size: 11px; }
+@media (max-width: 720px) {
+  #wb-profile-menu > .wb-menu-items { inset-inline-end: 4px; }
+}
+@media (max-width: 440px) {
   #wb-engine-room { justify-content: center; padding-inline: 5px; }
   #wb-engine-room > span { display: none; }
+  #wb-profile-menu > summary .icon[data-icon=down] { display: none; }
+}
+@media (max-width: 360px) {
+  :root[data-theme] .workbench-shell .wb-menubar { gap: 2px; padding-inline-end: 4px; }
+  .wb-menubar .wb-mark { flex-basis: 30px; }
+  .wb-menu-compact > summary { padding-inline: 4px; }
+  .wb-menu-compact > summary > span { display: none; }
+  .wb-menu-compact > summary > .icon { display: block; width: 15px; height: 15px; }
+  #wb-profile-menu > summary { padding-inline: 5px; }
+  #wb-profile-menu > summary .icon { display: none; }
 }
 :root[data-theme] .workbench-shell .topbar { padding: 8px var(--room-gutter); border-color: var(--room-divider); }
 :root[data-theme] .workbench-shell :is(.topbar-actions, .topbar-workflows) { align-items: center; gap: 6px; }
@@ -5618,6 +5650,17 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .project-switch { min-height: 32px; padding-inline: 9px; }
 :root[data-theme] .control-room-shell .nav-item { min-height: 32px; gap: 8px; }
 :root[data-theme] .control-room-shell :is(.nav-item.active, .history-row:has(.history-item.active)) { background: var(--room-selection); }
+.history-scopes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.wb-conversations > .history-scopes { margin-block-end: 6px; }
+#app .history-scopes .button {
+  min-width: 0; min-height: 32px; justify-content: center; gap: 5px;
+  padding: 5px 6px; font-size: 11px; line-height: 1.25; text-align: center; white-space: normal;
+}
+.history-scopes .button svg { flex: 0 0 14px; }
+#app .history-scopes .button[aria-pressed=true], #app #chat-sharing[data-shared] {
+  color: var(--text); background: var(--room-selection); border-color: var(--accent);
+}
+.history-row .history-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .settings-groups, .editor-workspace-section {
   width: 100%; max-width: var(--room-width); margin-inline: auto;

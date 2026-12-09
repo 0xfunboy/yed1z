@@ -6,7 +6,7 @@ import path from 'node:path';
 import {Application} from '../src/server.ts';
 import {defaultConfig} from '../src/config.ts';
 import {Store} from '../src/store.ts';
-import {conversationPage} from '../src/chat-archive.ts';
+import {archiveIndex, conversationPage, messagePage, setConversationVisibility} from '../src/chat-archive.ts';
 import {accessibleRun, canRunAccess, replaceRunGrants} from '../src/run-access.ts';
 import {Scheduler} from '../src/scheduler.ts';
 import {Knowledge} from '../src/knowledge.ts';
@@ -38,6 +38,48 @@ test('RC6 metadata pages cover 1201 chats; edits, search, cursor scope and revoc
     store.put('project',{...p,memberIds:[]});
     assert.throws(()=>conversationPage(store,teammate,{projectId:p.id}),{code:'NOT_FOUND'});
     assert.equal(conversationPage(store,teammate).total,0);
+});
+
+test('Personal and team pages stay inside the project and follow the author’s visibility grant', async t => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-chat-scope-')), store = new Store(directory);
+    t.after(async () => { store.close(); await rm(directory, {recursive:true, force:true}); });
+    const funboy = store.createUser('funboy', 'admin').user;
+    const cooper = store.createUser('cooper', 'operator').user;
+    const math = store.createUser('math', 'operator').user;
+    const p = store.put('project', project(funboy, [cooper]));
+    const second = store.put('project', {...project(cooper, [math]), id:'p2'});
+    const personal = store.put('conversation', conversation(p, 7, cooper.id));
+    const draft = store.put('conversation', conversation(p, 8, cooper.id));
+    const fromOwner = store.put('conversation', conversation(p, 9));
+    const otherProject = store.put('conversation', conversation(second, 10));
+    setConversationVisibility(store, funboy, fromOwner.id, 'project', 0);
+    setConversationVisibility(store, cooper, otherProject.id, 'project', 0);
+    const items = (user: User, scope: 'mine' | 'team', projectId = p.id) => conversationPage(store, user, {projectId, scope}).items.map(c => c.id);
+    assert.deepEqual(items(cooper, 'mine'), [draft.id, personal.id]);
+    assert.deepEqual(items(cooper, 'team'), [fromOwner.id]);
+    assert.deepEqual(items(math, 'team', second.id), [otherProject.id]);
+    assert.equal(conversationPage(store, funboy, {projectId:p.id, scope:'team', q:'early memory boundary'}).total, 0);
+    assert.throws(() => messagePage(store, funboy, personal.id, null), {code:'NOT_FOUND'});
+    const cursor = conversationPage(store, cooper, {projectId:p.id, scope:'mine', limit:1}).nextCursor!;
+    assert.ok(cursor);
+    assert.throws(() => conversationPage(store, cooper, {projectId:p.id, scope:'team', cursor}), {code:'CURSOR'});
+
+    setConversationVisibility(store, cooper, personal.id, 'project', 0);
+    assert.deepEqual(items(cooper, 'mine'), [draft.id, personal.id]);
+    assert.deepEqual(items(funboy, 'team'), [fromOwner.id, personal.id]);
+    assert.deepEqual(conversationPage(store, funboy, {projectId:p.id, scope:'team', q:'early memory boundary'}).items.map(c => c.id), [personal.id]);
+    assert.ok(archiveIndex(store, funboy, 1).chatArchive.sharedIds.includes(personal.id));
+    assert.throws(() => messagePage(store, math, personal.id, null), {code:'NOT_FOUND'});
+    const shared = messagePage(store, funboy, personal.id, null);
+    assert.equal(shared.ownerLabel, 'cooper');
+    assert.equal(shared.messages[0]?.authorLabel, 'cooper');
+    assert.throws(() => setConversationVisibility(store, funboy, personal.id, 'private', 1), {code:'NOT_FOUND'});
+
+    setConversationVisibility(store, cooper, personal.id, 'private', 1);
+    assert.deepEqual(items(funboy, 'team'), [fromOwner.id]);
+    assert.ok(!archiveIndex(store, funboy, 1).chatArchive.sharedIds.includes(personal.id));
+    assert.throws(() => messagePage(store, funboy, personal.id, null), {code:'NOT_FOUND'});
+    assert.deepEqual(items(cooper, 'mine'), [draft.id, personal.id]);
 });
 
 test('RC6 explicit mission grants do not share private chats or accounts; CAS, role and membership revoke authority', async t => {

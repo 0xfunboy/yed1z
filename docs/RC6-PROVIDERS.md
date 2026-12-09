@@ -8,7 +8,7 @@ L’ACL di yed1z stabilisce chi può usare una risorsa nel team. Non concede dir
 
 La FAQ aggiornata ammette l’uso della CLI originale attraverso ACP e headless e vieta l’uso come proxy di inferenza e la condivisione delle quote individuali. [FAQ Antigravity](https://antigravity.google/docs/faq/#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts) · [Documentazione ACP](https://antigravity.google/docs/ide/extensions/acp/)
 
-La restrizione introdotta è una policy conservativa del prodotto. Non è una garanzia legale che ogni possibile uso personale sia autorizzato. Un’accettazione nella UI non può elevarla.
+La policy predefinita del prodotto riserva i profili personali al titolare. L’accesso applicativo non prova che il provider autorizzi la modalità d’uso.
 
 ## Contratto applicato
 
@@ -24,6 +24,12 @@ La restrizione introdotta è una policy conservativa del prodotto. Non è una ga
 | Altri endpoint | Conservano la policy applicativa esistente. |
 
 Il chiamante fidato del router distingue `accessUse: interactive | orchestration | probe`. L’assenza del campo è conservativa. `auto`, `same-model` e alternative automatiche non sono ammessi per un account Antigravity personale. Il controllo viene ripetuto dopo la coda e prima di ogni invio. L’API HTTP compatibile OpenAI continua a escludere i runtime nativi.
+
+### Connessioni del team
+
+L’opzione del coordinator `teamCloudSubscriptions: true`, con `includedUsageOnly: true` e `inferenceTeamUserIds` configurato, espone i profili nativi isolati dei membri abilitati alla chat diretta del team. Le tre chiavi YED1Z restano personali. Il coordinatore usa un solo profilo per la connessione scelta e lo stesso limite di concorrenza e credito per ogni membro che lo usa.
+
+Il titolare collega e rinnova l’accesso ufficiale. Gli altri membri selezionano il modello in chat. Per Codex il profilo condiviso usa l’attestazione `codexNoReloadProfiles` e la quota inclusa. Per Antigravity serve il percorso isolato `isolatedAntigravityText`. Claude usa il profilo ufficiale configurato sul coordinator con Utilizzo extra disattivato. Logout, rimozione, scadenze e blocchi del provider si riflettono su tutte le chiavi. Se un membro viene rimosso dall’elenco, una sua richiesta già in coda deve superare il nuovo controllo prima di partire.
 
 Il coordinator aggiorna periodicamente il catalogo dei profili Antigravity attivi e legge le quote dei profili isolati con `agy usage --json`. Appena Google richiede la verifica dell’account, il titolare può aprire il collegamento ufficiale da YED1Z e ricontrollare lo stato. Il controllo delle quote può avvenire senza inviare domande al modello. [Quote della CLI Antigravity](https://antigravity.google/docs/cli/commands/usage/)
 

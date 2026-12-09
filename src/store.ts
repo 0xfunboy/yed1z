@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { purgeJourneyThread } from './project-journey.ts';
+import { administratorProjectAccess, canSeeProject } from './project-access.ts';
 import type { AgentTask, Approval, Artifact, ContextCheckpoint, ContextManifest, ContextReport, Conversation, Evidence, HistoryPage, KnowledgeCitation, Memory, Project, Run, RunEvent, User } from './contracts.ts';
 import { checkpointDraft, compactReply, estimateTokens, type ContextMessage } from './context.ts';
 import { AppError, assert, hash, id, now, str } from './util.ts';
@@ -192,7 +193,7 @@ export class Store {
             .all(...(includeGranted ? [owner, owner, after, limit] : [owner, after, limit]))
             .map(r => ({ ...JSON.parse(String(r.data)), id: Number(r.id) }));
     }
-    projectFor(user: User, key: string): Project { const p = this.require<Project>('project', key); if (p.ownerId !== user.id && !p.memberIds.includes(user.id) && user.role !== 'admin')
+    projectFor(user: User, key: string): Project { const p = this.require<Project>('project', key); if (!canSeeProject(user, p))
         throw new AppError(404, 'NOT_FOUND', 'Progetto non trovato.'); return p; }
     own<T extends Entity>(user: User, kind: string, key: string): T { const x = this.require<T>(kind, key); if (x.ownerId !== user.id)
         throw new AppError(404, 'NOT_FOUND', 'Elemento non trovato.'); if (x.projectId)
@@ -223,7 +224,7 @@ export class Store {
             WHERE ra.kind='run-access' AND json_extract(ra.data,'$.runId')=${runId} AND ra.project=e.project
               AND json_extract(g.value,'$.userId')=? AND EXISTS(SELECT 1 FROM json_each(g.value,'$.capabilities') cap WHERE cap.value='view')
               AND (rp.owner=? OR EXISTS (SELECT 1 FROM json_each(rp.data,'$.memberIds') member WHERE member.value=?)))`;
-        const filters = ["e.kind=?", `(e.owner=? OR ${grant})`, "EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ?='admin' OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))"];
+        const filters = ["e.kind=?", `(e.owner=? OR ${grant})`, `EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ${administratorProjectAccess} OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))`];
         const values: Array<string | number> = [kind, user.id, user.id, user.id, user.id, user.id, user.role, user.id];
         if (options.projectId) { filters.push('e.project=?'); values.push(options.projectId); }
         if (options.conversationId) { filters.push("json_extract(e.data,'$.conversationId')=?"); values.push(options.conversationId); }

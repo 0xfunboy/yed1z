@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { realpathSync } from 'node:fs';
 import { localHostIdentity, normalizeHost, isKnownLocalHost } from './host-identity.ts';
 import type { Project, ProjectWorkspace, User } from './contracts.ts';
 import type { Config } from './config.ts';
@@ -7,6 +8,7 @@ import { canonicalWorkspaceResource, workspaceResourcesOverlap } from './resourc
 import { relativePath } from './execution/workspace.ts';
 import type { Store } from './store.ts';
 import { assert, hash } from './util.ts';
+import { canSeeProject } from './project-access.ts';
 
 const personalRoot = 'yed1z-lab/workspaces';
 
@@ -103,6 +105,23 @@ function physicalTargets(target: ExecutionTarget, config: Config): Set<Execution
         }
     }
     return family;
+}
+
+export function canonicalProjectPath(directory: string): string {
+    try { return realpathSync(directory); } catch { return directory; }
+}
+
+export function privateProjectFolders(store: Store, config: Config, user: User, target: ExecutionTarget): string[] {
+    const privateProjects = store.all<Project>('project').filter(project => project.targetId &&
+        project.visibility === 'private' && !canSeeProject(user, project));
+    if (!privateProjects.length) return [];
+    const family = physicalTargets(target, config);
+    return privateProjects.flatMap(project => {
+        const bound = [...family].find(item => item.id === project.targetId);
+        if (!bound) return [];
+        const directory = path.posix.resolve(bound.workspaceRoot, project.workspace ?? '.');
+        return bound.kind === 'local' ? [canonicalProjectPath(directory)] : [directory];
+    });
 }
 
 /** Rebinding cannot strand an unresolved writer or Git operation on the old directory. */

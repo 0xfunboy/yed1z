@@ -29,14 +29,31 @@ async function fixture(t:test.TestContext, providers:SeedProvider[]) {
     app.catalog.seed(owner.user);
     const url='http://127.0.0.1:'+await app.listen();
     t.after(async()=>{await app.close();await rm(directory,{recursive:true,force:true});});
-    const request=async (suffix:string,body?:unknown,method=body===undefined?'GET':'POST')=>{
-        const response=await fetch(url+suffix,{method,headers:{Authorization:'Bearer '+owner.token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const request=async (suffix:string,body?:unknown,method=body===undefined?'GET':'POST',token=owner.token)=>{
+        const response=await fetch(url+suffix,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
         return {status:response.status,data:await response.json()};
     };
     return {app,owner,peer,directory,request,url};
 }
 const seed=(baseUrl:string):SeedProvider=>({id:'http',label:'Fixture HTTP',kind:'openai-compatible',baseUrl,enabled:true,nodeIds:[],resourceGroupIds:[],models:[{model:'m',label:'M'}]});
 const denied=(code:string)=>(error:unknown)=>(error as {code?:string})?.code===code;
+
+test('team catalogue exposes model labels without delegating the private provider account', async t => {
+    const f=await fixture(t,[{id:'owner-codex',label:'Private profile label',kind:'codex',enabled:true,nodeIds:[],resourceGroupIds:[],
+        models:[{model:'gpt-6.2-astra',label:'GPT-6.2 Astra'}]}]);
+    f.app.config.inferenceTeamUserIds=[f.owner.user.id,f.peer.user.id];
+    const account=f.app.store.all<Account>('account')[0];
+    const route=f.app.store.all<ModelRoute>('model')[0];
+    f.app.store.put('model',{...route,enabled:true,discoveryStatus:'present'});
+    const owner=await f.request('/api/bootstrap',undefined,'GET',f.owner.token);
+    const peer=await f.request('/api/bootstrap',undefined,'GET',f.peer.token);
+    assert.deepEqual(peer.data.teamCloudCatalogue, owner.data.teamCloudCatalogue);
+    assert.deepEqual(peer.data.teamCloudCatalogue.find((entry:{provider:string})=>entry.provider==='codex'),{provider:'codex',models:['GPT-6.2 Astra']});
+    assert.equal(peer.data.accounts.length,0);
+    assert.equal(peer.data.models.length,0);
+    assert.ok(!JSON.stringify(peer.data.teamCloudCatalogue).includes(account.id));
+    assert.throws(()=>f.app.catalog.resolve(f.peer.user,route.id),denied('NOT_FOUND'));
+});
 
 test('Antigravity usage accepts only a dedicated official Google verification action', () => {
     const challenge = 'https://accounts.google.com/v3/signin/continue?continue=https%3A%2F%2Fdevelopers.google.com%2Ffixture&authuser=0';
@@ -174,6 +191,80 @@ if (process.argv[2] === 'auth') {
     assert.equal(switched.budget.callsUsed, 1);
     assert.equal(switched.tasks[0].routing.requestedRouteId, route.id);
     assert.equal(switched.tasks[0].routing.chosenRouteId, local.id);
+});
+
+test('one connected account serves three team keys in direct chat, with isolated CLI, shared limits and private ownership', async t => {
+    const provider = (id: string, kind: SeedProvider['kind']): SeedProvider => ({
+        id, kind, label: id, tag: 'cloud', enabled: true, nodeIds: [], resourceGroupIds: [],
+        models: [{model: id, label: id, capabilities: ['chat']}],
+    });
+    const f = await fixture(t, [provider('codex-team', 'codex'), provider('antigravity-team', 'antigravity')]);
+    const math = f.app.store.createUser('Math', 'operator'), outsider = f.app.store.createUser('Other', 'operator');
+    const viewer = f.app.store.createUser('Read only', 'viewer');
+    const team = [f.owner, f.peer, math];
+    const config = f.app.config;
+    config.includedUsageOnly = true;
+    config.teamCloudSubscriptions = true;
+    config.inferenceTeamUserIds = [...team.map(actor => actor.user.id), viewer.user.id];
+    const clause = provider('claude-team', 'claude-cli');
+    config.providers.push({...clause, command: '/bin/false', sharedAccount: false,
+        claudePersonalProfile: { ownerId:f.owner.user.id, directory: path.join(f.directory, 'claude-team'),
+            identityHash: 'e'.repeat(64), extraUsageDisabled: true },
+    });
+    f.app.catalog.seed(f.owner.user);
+    const account = (providerId: string) => f.app.catalog.accounts(f.owner.user).find(a => a.providerId === providerId)!;
+    const claude = account(clause.id), codex = account('codex-team');
+    config.codexNoReloadProfiles = {[codex.id]:'a'.repeat(64)};
+    config.codexExtraCreditsProfiles = {[codex.id]:'b'.repeat(64)};
+    const routes = [...f.app.store.all<ModelRoute>('model'), {id:'claude-haiku', providerId:clause.id, accountId:claude.id,
+        model:'haiku', label:'Haiku', nodeIds:[], resourceGroupIds:[], capabilities:['chat'], enabled:true} satisfies ModelRoute];
+    for (const route of routes) {
+        f.app.store.put('model', {...route, enabled:true, discoveryStatus:'present'});
+        const ownerProfile = f.app.store.require<Account>('account', route.accountId);
+        f.app.store.put('account', {...ownerProfile, status:'ready'});
+    }
+
+    const router = new RouteRouter(f.app.catalog);
+    const reserve = (route: ModelRoute, user = f.peer.user) => router.reserve({
+        user, preferredRouteId:route.id, purpose:'chat', accessUse:'interactive', isolatedChat:true,
+        strategy:'pinned', maxWaitMs:0, signal:AbortSignal.timeout(2000)
+    });
+    for (const actor of team) {
+        const state = (await f.request('/api/bootstrap', undefined, 'GET', actor.token)).data;
+        assert.deepEqual(new Set(state.models.map((route: ModelRoute) => route.id)), new Set(routes.map(route => route.id)));
+        assert.ok(state.accounts.every((item: Account) => item.shared && item.teamSubscription && item.ownerId === f.owner.user.id));
+        assert.ok(!JSON.stringify(state).includes(f.directory));
+        for (const route of routes) {
+            const lease = await reserve(route, actor.user);
+            try {
+                assert.equal(lease.account.id, route.accountId);
+                assert.equal(lease.connection.codexExtraCreditsIdentity, actor === f.owner && route.accountId === codex.id ? 'b'.repeat(64) : undefined);
+                await lease.invoke(1, async () => ({ usage: {inputTokens:1, outputTokens:1} }));
+            } finally { lease.release(); }
+        }
+    }
+    for (const actor of [outsider, viewer]) {
+        const state = (await f.request('/api/bootstrap', undefined, 'GET', actor.token)).data;
+        assert.equal(state.models.length, 0);
+    }
+    assert.equal((await f.request('/api/accounts/' + codex.id + '/login', undefined, 'GET', f.peer.token)).status, 404);
+    const p = (await f.request('/api/projects', {name:'Peer private project'}, 'POST', f.peer.token)).data;
+    const thread = await f.request('/api/conversations', {projectId:p.id, routeId:routes[0]!.id}, 'POST', f.peer.token);
+    assert.equal(thread.status, 201);
+    assert.equal(thread.data.ownerId, f.peer.user.id);
+    assert.equal(thread.data.visibility, 'private');
+    assert.equal((await f.request('/api/conversations/' + thread.data.id + '/window', undefined, 'GET', math.token)).status, 404);
+
+    const codexRoute = routes.find(route => route.accountId === codex.id)!;
+    await assert.rejects(router.reserve({user:f.peer.user, preferredRouteId:codexRoute.id, purpose:'coder',
+        accessUse:'orchestration', nativeAllowed:true, strategy:'pinned', signal:AbortSignal.timeout(2000)}), denied('PROVIDER_ACCESS_POLICY'));
+    delete config.codexNoReloadProfiles;
+    await assert.rejects(reserve(codexRoute), denied('INCLUDED_USAGE_ONLY'));
+
+    const lease = await reserve(routes.find(route => route.accountId === claude.id)!);
+    config.inferenceTeamUserIds = config.inferenceTeamUserIds.filter(userId => userId !== f.peer.user.id);
+    try { await assert.rejects(lease.invoke(1, async () => assert.fail('Revoked membership must stop dispatch')), denied('NOT_FOUND')); }
+    finally { lease.release(); }
 });
 
 test('RC6 personal ACP is pinned to its owner, cannot become an orchestrator or delegated pool, and migration retains identity',async t=>{

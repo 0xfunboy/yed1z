@@ -118,7 +118,7 @@ test('an intermittent Strix tachometer keeps its last measured zero RPM and time
 
 test('locking the monitor drops private rows immediately, ignores late private polls and survives reload without logging Control Room out', async t => {
   const privateSnapshot = {links:[{id:'lan',address:'192.0.2.13',speedMbps:100}],stats:{recent_sessions:[{time:'12:30:00',user:'private operator'}]}};
-  let credentials = '', release:() => void = () => {}, hold = false;
+  let credentials = '', bearer: string | undefined, release:() => void = () => {}, hold = false;
   const paths:string[] = [];
   async function open(locked = false) {
     const dom = new JSDOM(html,{url:'http://localhost/',runScripts:'outside-only'}), w=dom.window;
@@ -127,10 +127,11 @@ test('locking the monitor drops private rows immediately, ignores late private p
     w.matchMedia=()=>({matches:false,addEventListener(){}});
     w.requestAnimationFrame=()=>0; w.setInterval=()=>0;
     w.HTMLCanvasElement.prototype.getContext=()=>new Proxy({},{get:()=>()=>{}});
-    w.fetch=async(url:string,options:{credentials?:string})=>{
+    w.fetch=async(url:string,options:{credentials?:string;headers?:Record<string,string>})=>{
       paths.push(url);
       if (url==='/api/telemetry') {
         credentials=String(options.credentials);
+        bearer=options.headers?.Authorization;
         if (hold && credentials!=='omit') {
           hold=false;
           await new Promise<void>(resolve=>{release=resolve});
@@ -158,5 +159,6 @@ test('locking the monitor drops private rows immediately, ignores late private p
   assert.equal(credentials,'omit');assert.doesNotMatch(loaded.document.getElementById('lan-speed-val')!.textContent,/192\.0/);
   assert.ok(!paths.includes('/api/logout'));
   loaded.eval('setAdminUnlocked(true,"fixture")');await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(credentials,'same-origin');assert.match(loaded.document.getElementById('lan-speed-val')!.textContent,/192\.0/);
+  assert.equal(credentials,'omit');assert.equal(bearer,'Bearer fixture');
+  assert.match(loaded.document.getElementById('lan-speed-val')!.textContent,/192\.0/);
 });

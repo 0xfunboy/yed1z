@@ -12,6 +12,7 @@ export const sha256 = (value: string | Buffer): string => createHash('sha256').u
 export function protectedPath(relative: string): boolean {
   return relative.split(/[\\/]/).some(part => EXCLUDED.has(part) ||
     (/^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part)) ||
+    (/^api_keys\.json(?:\.|$)/i.test(part) && !/^api_keys\.json\.(?:example|sample|template)$/i.test(part)) ||
     /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
 export function relativePath(value: string, label = 'path'): string {

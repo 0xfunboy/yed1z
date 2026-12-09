@@ -464,6 +464,39 @@ test('account catalogue uses coordinator availability and does not promote a mis
   assert.equal(ui.root.querySelectorAll('[data-activate-route-id]').length,0);
 });
 
+test('a teammate can choose a shared Codex model from the chat without selecting or signing into a profile', async t => {
+  const api = new FixtureApi();
+  api.state.includedUsageOnly = true;
+  api.state.teamCloudSubscriptions = true;
+  api.state.providers.push({id:'codex-team', ownerId:'another-user', label:'Codex', kind:'codex', enabled:true,
+    nodeIds:[], resourceGroupIds:[], createdAt:now});
+  api.state.accounts.push({id:'team-profile', providerId:'codex-team', ownerId:'another-user', label:'Connected profile',
+    shared:true, teamSubscription:true, status:'ready', hasSecret:false, nativeProfile:'isolated',
+    accessPolicy:{version:1, authKind:'consumer', source:'runtime', reason:'Team chat',
+      permissions:{interactive:true, orchestrate:false, delegate:false, rotate:true}}});
+  api.state.models.push({id:'astra-team', accountId:'team-profile', providerId:'codex-team', model:'gpt-6.2-astra',
+    label:'GPT-6.2 Astra', enabled:true, nodeIds:[], resourceGroupIds:[], capabilities:['chat']});
+  api.state.routeAvailability = [{routeId:'astra-team', status:'unavailable', reason:'Solo chat diretta', queueCount:0, observedAt:now}];
+  api.state.interactiveRouteAvailability = [{routeId:'astra-team', status:'available', reason:'Pronto', queueCount:0, observedAt:now}];
+  const ui = await setup(t, api);
+  ui.click('#model-picker');
+  const option = ui.root.querySelector<HTMLButtonElement>('[data-route-id="astra-team"]')!;
+  assert.equal(option.disabled, false);
+  assert.match(option.textContent!, /Abbonamento del team · chat diretta/);
+  assert.doesNotMatch(option.textContent!, /Connected profile/);
+  option.click(); await ui.flush();
+  assert.equal(ui.root.querySelector('.model-access-dialog[open]'), null);
+  assert.equal(ui.root.querySelector('#model-label')!.textContent, 'GPT-6.2 Astra');
+  const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Spiega il materiale di prova.';
+  input.dispatchEvent(new ui.dom.window.Event('input'));
+  ui.click('#send'); await ui.flush();
+  const sent = api.calls.find(call => call.method === 'POST' && call.path.endsWith('/messages'));
+  assert.equal(sent?.body.routeId, 'astra-team');
+  assert.equal(sent?.body.mode, 'chat');
+  assert.equal(sent?.body.routing.strategy, 'pinned');
+});
+
 test('a manually configured HTTP model without an enumerable catalogue remains selectable without activation',async t=>{
   const api=new FixtureApi();api.state.accounts[0]!.status='unknown';api.state.models[0]!.discoveryStatus='unverified';
   const ui=await setup(t,api);ui.click('[data-view="connections"]');ui.buttonText('Scegli modello').click();

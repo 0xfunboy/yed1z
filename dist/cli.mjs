@@ -938,9 +938,10 @@ function effectiveAccessPolicy(provider, account, includedUsageOnly) {
     reason: provider.kind === "codex" ? "Runtime ufficiale Codex; accesso e quote restano soggetti al profilo configurato." : "Endpoint di inferenza configurato dal titolare; deleghe, budget e quote del coordinator restano applicati."
   };
 }
-function accessPolicyDenial(provider, account, actorId, use = "orchestration", automatedSelection = false) {
+function accessPolicyDenial(provider, account, actorId, use = "orchestration", automatedSelection = false, teamChat = false) {
   const policy = effectiveAccessPolicy(provider, account);
-  if (account.ownerId !== actorId && !policy.permissions.delegate) return "Il profilo del provider \xE8 personale e non pu\xF2 essere delegato.";
+  if (account.ownerId !== actorId && !policy.permissions.delegate && !(teamChat && use === "interactive"))
+    return "Il profilo del provider \xE8 personale e non pu\xF2 essere delegato.";
   if (automatedSelection && !policy.permissions.rotate) return "Questo profilo richiede un account fisso: selezione automatica, pool e rotazione non sono autorizzati.";
   if (use === "orchestration" && !policy.permissions.orchestrate) return policy.reason;
   if ((use === "interactive" || use === "probe") && !policy.permissions.interactive) return policy.reason;
@@ -3269,13 +3270,13 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs, includedUsage = fa
             if (!id2 || id2.length > 300 || ids.has(id2)) continue;
             ids.add(id2);
             const context = row.contextWindow ?? row.context_window ?? row.maxContextTokens;
-            const efforts = Array.isArray(row.supportedReasoningEfforts) ? [...new Set(row.supportedReasoningEfforts.slice(0, 32).map((option) => record2(option).reasoningEffort).filter(validReasoningEffort))] : [];
-            const defaultEffort = typeof row.defaultReasoningEffort === "string" && efforts.includes(row.defaultReasoningEffort) ? row.defaultReasoningEffort : void 0;
+            const efforts2 = Array.isArray(row.supportedReasoningEfforts) ? [...new Set(row.supportedReasoningEfforts.slice(0, 32).map((option) => record2(option).reasoningEffort).filter(validReasoningEffort))] : [];
+            const defaultEffort = typeof row.defaultReasoningEffort === "string" && efforts2.includes(row.defaultReasoningEffort) ? row.defaultReasoningEffort : void 0;
             models.push({
               id: id2,
               name: label(row.displayName ?? row.name, id2),
               ...Number.isSafeInteger(context) && Number(context) > 0 ? { context_window: Number(context) } : {},
-              ...efforts.length ? { supportedReasoningEfforts: efforts, defaultReasoningEffort: defaultEffort } : {}
+              ...efforts2.length ? { supportedReasoningEfforts: efforts2, defaultReasoningEffort: defaultEffort } : {}
             });
           }
           cursor = string2(result2.nextCursor);
@@ -3503,8 +3504,8 @@ async function inspectAntigravity(options) {
     const currentModel = models.get(cleanLabel(modelSelector?.currentValue));
     if (currentModel) {
       const offered = new Set(acpChoices(acpSelector(configs, "thought_level")?.options).map((option) => option.value));
-      const efforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"].filter((level) => offered.has(level));
-      if (efforts.length) currentModel.supportedReasoningEfforts = efforts;
+      const efforts2 = ["none", "minimal", "low", "medium", "high", "xhigh", "max"].filter((level) => offered.has(level));
+      if (efforts2.length) currentModel.supportedReasoningEfforts = efforts2;
     }
     const legacy = record2(session.models);
     if (!modelSelector) for (const raw of (Array.isArray(legacy.availableModels) ? legacy.availableModels : []).slice(0, 500)) {
@@ -4211,6 +4212,52 @@ var ConnectionHealth = class {
   }
 };
 
+// src/shared/team-models.ts
+var slots = {
+  codex: {
+    light: ["gpt-6-luna", "gpt-5.6-luna"],
+    balanced: ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-sol", "gpt-5.6-sol"],
+    strong: ["gpt-6.2-astra", "gpt-6-astra"]
+  },
+  claude: {
+    light: ["haiku", "claude-haiku-5-5", "claude-haiku-4-5", "claude-3-5-haiku"],
+    balanced: ["sonnet", "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5"],
+    strong: ["opus", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6"]
+  },
+  antigravity: {
+    light: ["gemini-4-hydrogen", "gemini-3.8-flash"],
+    balanced: ["gemini-4-carbon", "gemini-4-argon"],
+    strong: ["gemini-4-neon"]
+  }
+};
+var efforts = { light: "low", balanced: "medium", strong: "high" };
+function teamProvider(provider, model) {
+  if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
+  if (provider?.kind === "claude-cli" || provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
+}
+function modelKey(model, provider) {
+  const key2 = model.toLowerCase();
+  return provider === "claude" ? key2.replace(/-\d{8}$/u, "") : provider === "antigravity" ? key2.replace(/-(?:low|medium|high|xhigh|max)$/u, "") : key2;
+}
+function teamModelProfiles(models, providers) {
+  const providerById = new Map(providers.filter((provider) => provider.enabled).map((provider) => [provider.id, provider]));
+  const profiles = {};
+  for (const [family, levels] of Object.entries(slots)) {
+    const candidates = models.filter((route) => route.discoveryStatus !== "missing" && teamProvider(providerById.get(route.providerId), route.model) === family);
+    for (const [tier, ids] of Object.entries(levels)) {
+      const enabled = candidates.filter((route) => route.enabled && !route.archived);
+      const choice = ids.find((key2) => enabled.some((route) => modelKey(route.model, family) === key2)) ?? ids.find((key2) => candidates.some((route) => route.discoveryStatus === "present" && modelKey(route.model, family) === key2));
+      const matching = candidates.filter((route) => modelKey(route.model, family) === choice);
+      const live = matching.filter((route) => route.enabled && !route.archived);
+      const variants = live.length ? live : matching.filter((route) => route.discoveryStatus === "present");
+      const selected = variants.find((route) => family === "antigravity" && route.model.toLowerCase() === choice + "-" + efforts[tier]) ?? variants.find((route) => route.model.toLowerCase() === choice) ?? [...variants].sort((a, b) => b.model.localeCompare(a.model))[0];
+      for (const route of matching) if (route.model === selected?.model)
+        profiles[route.id] = { provider: family, tier, effort: efforts[tier] };
+    }
+  }
+  return profiles;
+}
+
 // src/execution/git-lifecycle.ts
 var reservations = /* @__PURE__ */ new Set();
 async function acquireGitLifecycleFence(target, workspace, caller) {
@@ -4249,7 +4296,7 @@ var WORKBENCH_TRASH = ".yed1z-trash";
 var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKBENCH_TRASH, WORKTREE_DIRECTORY]);
 var sha256 = (value2) => createHash4("sha256").update(value2).digest("hex");
 function protectedPath(relative) {
-  return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
+  return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^api_keys\.json(?:\.|$)/i.test(part) && !/^api_keys\.json\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
 function relativePath(value2, label3 = "path") {
   if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path7.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
@@ -6622,9 +6669,9 @@ function rankModelAccounts(choices, availabilityRank) {
     groups.set(key2, indices);
   });
   const ranked = rows.map((row) => row.choice);
-  for (const slots of groups.values()) {
-    const ordered = slots.map((i) => rows[i]).sort((a, b) => b.quota.remaining - a.quota.remaining || b.priority - a.priority);
-    slots.forEach((index, i) => {
+  for (const slots2 of groups.values()) {
+    const ordered = slots2.map((i) => rows[i]).sort((a, b) => b.quota.remaining - a.quota.remaining || b.priority - a.priority);
+    slots2.forEach((index, i) => {
       ranked[index] = ordered[i].choice;
     });
   }
@@ -6739,7 +6786,14 @@ function loadConfig(file) {
     cfg[key2] = Object.fromEntries(bindings);
   }
   assert(cfg.inferenceTeamUserIds === void 0 || Array.isArray(cfg.inferenceTeamUserIds) && cfg.inferenceTeamUserIds.length > 0 && cfg.inferenceTeamUserIds.every((value2) => typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,200}$/.test(value2)) && new Set(cfg.inferenceTeamUserIds).size === cfg.inferenceTeamUserIds.length, 400, "CONFIG", "Gli ID degli utenti del team di inferenza devono essere distinti e validi.");
+  assert(
+    cfg.teamCloudSubscriptions === void 0 || typeof cfg.teamCloudSubscriptions === "boolean" && (!cfg.teamCloudSubscriptions || cfg.includedUsageOnly === true && !!cfg.inferenceTeamUserIds?.length),
+    400,
+    "CONFIG",
+    "Le sottoscrizioni del team richiedono l\u2019elenco dei membri e la modalit\xE0 solo abbonamenti inclusi."
+  );
   assert(cfg.requireConfiguredTargetGrants === void 0 || typeof cfg.requireConfiguredTargetGrants === "boolean", 400, "CONFIG", "requireConfiguredTargetGrants deve essere booleano.");
+  assert(cfg.workspaceTeamUserIds === void 0 || Array.isArray(cfg.workspaceTeamUserIds) && cfg.workspaceTeamUserIds.length > 0 && cfg.workspaceTeamUserIds.every((value2) => typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,200}$/u.test(value2)) && new Set(cfg.workspaceTeamUserIds).size === cfg.workspaceTeamUserIds.length, 400, "CONFIG", "Gli ID degli utenti del team workspace devono essere distinti e validi.");
   if (cfg.defaultChatModel !== void 0) cfg.defaultChatModel = str(cfg.defaultChatModel, "Modello chat predefinito").trim();
   for (const key2 of ["defaultConversationModel", "defaultMissionPlanner"]) {
     if (cfg[key2] === void 0) continue;
@@ -6998,7 +7052,14 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
     const actor = catalog.store.require("user", actorId);
     if (actor.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 inviare richieste.");
     const { account, route, provider } = catalog.resolve(actor, routeId);
-    const denied2 = accessPolicyDenial(provider, account, actorId, access3.use, access3.automaticSelection);
+    const denied2 = accessPolicyDenial(
+      provider,
+      account,
+      actorId,
+      access3.use,
+      access3.automaticSelection,
+      access3.isolatedChat === true && catalog.teamSubscription(actor, provider, account)
+    );
     if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
     if (["codex", "antigravity"].includes(provider.kind) && !["admin", "operator"].includes(actor.role))
       throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede ancora un operatore fidato al momento dell\u2019invio.");
@@ -7094,7 +7155,7 @@ var RouteRouter = class {
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
     if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
       return deny("REASONING", "La rotta non offre il livello selezionato per questo modello.");
-    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account);
+    const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account, user.id);
     if (billingDenial) return deny("INCLUDED_USAGE_ONLY", billingDenial, "disabled");
     if (provider.kind === "claude-cli" && (options.accessUse !== "interactive" || options.purpose !== "chat"))
       return deny("CLI_CONVERSATION_ONLY", "Claude Code \xE8 disponibile nella chat personale della Control Room.");
@@ -7103,14 +7164,23 @@ var RouteRouter = class {
     if (options.ownCodexOnly && this.catalog.config.includedUsageOnly && provider.kind === "codex" && !account.codexIncludedUsage?.eligible)
       return deny("INCLUDED_USAGE_ONLY", "La scelta automatica usa la quota inclusa attestata dal runtime Codex.");
     if (account.accessIssue) return deny(isAccessQuarantined(account) ? "PROVIDER_SUSPENDED" : "PROVIDER_AUTH_REQUIRED", account.accessIssue.message);
-    const accessDenied = accessPolicyDenial(provider, this.catalog.accountAccess(account), user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === "same-model");
+    const isolatedChat = this.permitsIsolatedChat(provider, account, options);
+    const teamChat = isolatedChat && this.catalog.teamSubscription(user, provider, account);
+    const accessDenied = accessPolicyDenial(
+      provider,
+      this.catalog.accountAccess(account, user),
+      user.id,
+      options.accessUse,
+      options.accessAccountRotation || options.accountSelection === "same-model",
+      teamChat
+    );
     if (accessDenied) return deny("PROVIDER_ACCESS_POLICY", accessDenied);
     if (!route.enabled || !provider.enabled) return deny("DISABLED", "Connessione disabilitata.", "disabled");
     if (this.catalog.isSaturated(route.id)) return deny("MODEL_CAPACITY", capacityMessage, "cooldown");
     if (hardware.some((group) => !this.catalog.scheduler.groups.has(group))) return deny("RESOURCE", "Gruppo di risorse non configurato.");
     candidate.credit = this.catalog.credits.inspect(account, account.quota);
     if (route.archived || route.discoveryStatus === "missing") return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
-    const allowCodexPlanOverage = options.accessUse === "interactive" && !options.accessAccountRotation && options.accountSelection !== "same-model" && !!this.catalog.codexExtraCreditsIdentity(provider, account);
+    const allowCodexPlanOverage = options.accessUse === "interactive" && !options.accessAccountRotation && options.accountSelection !== "same-model" && user.id === account.ownerId && !!this.catalog.codexExtraCreditsIdentity(provider, account);
     const quota = routeQuotaSignal(account, route, Date.now(), { allowCodexPlanOverage, provider });
     const reserve = quotaReserveDenial(quota, route, provider);
     if (reserve) return deny("QUOTA_RESERVE", reserve + " Attendi il ripristino o scegli un modello disponibile.", "cooldown");
@@ -7123,7 +7193,6 @@ var RouteRouter = class {
     if (native && !["admin", "operator"].includes(user.role)) return deny("TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
     if (provider.kind === "antigravity" && options.plannedWorker && (options.purpose !== "coder" || !options.plannedWorker.antigravityWriter))
       return deny("READ_ONLY_UNSUPPORTED", "Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.");
-    const isolatedChat = this.permitsIsolatedChat(provider, account, options);
     if (native && options.nativeAllowed === false && !isolatedChat) return deny("NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
     const isolatedText = isolatedChat || this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === "chat" || options.purpose === "primary");
     if (provider.kind === "antigravity" && options.purpose && options.purpose !== "coder" && !isolatedText) return deny("READ_ONLY_UNSUPPORTED", "Antigravity \xE8 disponibile per task di sviluppo autorizzati; la sola lettura non \xE8 garantita dal runtime.");
@@ -7293,9 +7362,16 @@ var RouteRouter = class {
         throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede un operatore fidato.");
       if (["codex", "antigravity"].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options))
         throw new AppError(409, "NATIVE_TARGET", "Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.");
-      const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexBillingDenial(originalProvider, originalAccount);
+      const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount) ?? this.catalog.codexBillingDenial(originalProvider, originalAccount, user.id);
       if (subscriptionDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", subscriptionDenial);
-      const denied2 = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount), user.id, options.accessUse, options.accessAccountRotation);
+      const denied2 = accessPolicyDenial(
+        originalProvider,
+        this.catalog.accountAccess(originalAccount, user),
+        user.id,
+        options.accessUse,
+        options.accessAccountRotation,
+        this.permitsIsolatedChat(originalProvider, originalAccount, options) && this.catalog.teamSubscription(user, originalProvider, originalAccount)
+      );
       if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
       const allowedIds = family ? accountsForModel(this.catalog, original, visible.values(), request.familyScope).map((route) => route.id) : ids;
       let candidates = allowedIds.flatMap((id2) => {
@@ -7392,7 +7468,11 @@ var RouteRouter = class {
           current.id,
           request.creditTokens ?? 1,
           signal,
-          { use: options.accessUse, automaticSelection: options.accessAccountRotation }
+          {
+            use: options.accessUse,
+            automaticSelection: options.accessAccountRotation,
+            isolatedChat: this.permitsIsolatedChat(candidate.provider, candidate.account, options)
+          }
         );
         let released = false;
         return {
@@ -7529,9 +7609,31 @@ var Catalog = class {
   managedTeamSource(provider) {
     return !!this.config.inferenceTeamUserIds && localInferenceSource(provider);
   }
+  teamCloudCatalogue(user) {
+    const members = this.config.inferenceTeamUserIds;
+    if (!members?.includes(user.id)) return;
+    const providers = this.store.all("provider").filter((provider) => members.includes(provider.ownerId) && ["codex", "claude-cli", "antigravity"].includes(provider.kind) && this.sourceAllowed(provider));
+    const providerIds = new Set(providers.map((provider) => provider.id));
+    const connections = new Set(this.store.all("account").filter((account) => !account.removedAt && providerIds.has(account.providerId) && members.includes(account.ownerId)).map((account) => account.id));
+    const models = this.store.all("model").filter((model) => connections.has(model.accountId));
+    const profiles = teamModelProfiles(models, providers);
+    return ["codex", "claude", "antigravity"].map((provider) => ({ provider, models: [...new Set(models.filter((model) => profiles[model.id]?.provider === provider).sort((a, b) => ["strong", "balanced", "light"].indexOf(profiles[a.id].tier) - ["strong", "balanced", "light"].indexOf(profiles[b.id].tier)).map((model) => model.label))].slice(0, 3) }));
+  }
+  sharesCloudWith(user, ownerId) {
+    const members = this.config.inferenceTeamUserIds;
+    if (this.config.teamCloudSubscriptions !== true || this.config.includedUsageOnly !== true || !members?.includes(user.id) || !members.includes(ownerId) || !["admin", "operator"].includes(user.role)) return false;
+    const owner = ownerId === user.id ? user : this.store.get("user", ownerId);
+    return !!owner && ["admin", "operator"].includes(owner.role);
+  }
   teamCanAccess(user, provider) {
-    if (provider.claudeSubscription) return this.claudePersonalProfile(provider)?.ownerId === user.id && ["admin", "operator"].includes(user.role);
+    if (provider.claudeSubscription) {
+      const profile2 = this.claudePersonalProfile(provider);
+      return !!profile2 && (profile2.ownerId === user.id && ["admin", "operator"].includes(user.role) || this.sharesCloudWith(user, profile2.ownerId));
+    }
     return !this.managedTeamSource(provider) || this.config.inferenceTeamUserIds.includes(user.id);
+  }
+  teamSubscription(user, provider, account) {
+    return account.providerId === provider.id && provider.enabled && !account.removedAt && this.sharesCloudWith(user, account.ownerId) && this.isolatedConversationRoute(provider, account) && (provider.claudeSubscription === true || provider.kind === "codex" || provider.kind === "antigravity") && !this.subscriptionDispatchDenial(provider, account);
   }
   claudePersonalProfile(provider) {
     if (provider.kind === "claude-cli" && provider.claudeSubscription)
@@ -7549,9 +7651,9 @@ var Catalog = class {
     if (provider.kind === "antigravity" && account.nativeProfile !== "isolated")
       return "Questo profilo Antigravity richiede un account isolato con extra disabilitati.";
   }
-  codexBillingDenial(provider, account) {
-    if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id] && !this.codexExtraCreditsIdentity(provider, account))
-      return "Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all\u2019amministratore YED1Z.";
+  codexBillingDenial(provider, account, actorId = account.ownerId) {
+    if (this.config.includedUsageOnly && provider.kind === "codex" && !this.config.codexNoReloadProfiles?.[account.id] && !(actorId === account.ownerId && this.codexExtraCreditsIdentity(provider, account)))
+      return actorId === account.ownerId ? "Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all\u2019amministratore YED1Z." : "Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team.";
   }
   codexExtraCreditsIdentity(provider, account) {
     if (this.config.includedUsageOnly && provider.kind === "codex" && account.nativeProfile === "isolated" && !account.hasSecret)
@@ -7615,11 +7717,11 @@ var Catalog = class {
       }
     }
   }
-  accountAccess(account) {
+  accountAccess(account, user) {
     const provider = this.store.require("provider", account.providerId);
     const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
-    const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
-    const codexExtraCreditsEnabled = !!this.codexExtraCreditsIdentity(provider, account);
+    const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user?.id);
+    const codexExtraCreditsEnabled = (!user || user.id === account.ownerId) && !!this.codexExtraCreditsIdentity(provider, account);
     if (denial) {
       accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
       accessPolicy.reason = denial;
@@ -7633,7 +7735,15 @@ var Catalog = class {
       const current = this.store.require("account", account.id);
       this.store.put("account", { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
     }
-    return { ...account, accessPolicy, codexExtraCreditsEnabled: codexExtraCreditsEnabled || void 0 };
+    const teamSubscription = user && this.teamSubscription(user, provider, account);
+    if (teamSubscription && !denial && !codexExtraCreditsEnabled)
+      accessPolicy.reason = "Abbonamento collegato al team per la chat diretta. Si applicano i limiti del provider.";
+    return {
+      ...account,
+      accessPolicy,
+      teamSubscription: teamSubscription ? true : void 0,
+      codexExtraCreditsEnabled: codexExtraCreditsEnabled || void 0
+    };
   }
   accessFailure(accountId, error) {
     const failure = providerAccessFailure(error);
@@ -7650,7 +7760,9 @@ var Catalog = class {
     if (account.removedAt) return false;
     const provider = this.store.get("provider", account.providerId);
     if (!provider || !this.sourceAllowed(provider)) return false;
-    if (provider.claudeSubscription) return this.teamCanAccess(user, provider) && !this.subscriptionDispatchDenial(provider, account);
+    if (this.teamSubscription(user, provider, account)) return true;
+    if (provider.claudeSubscription)
+      return account.ownerId === user.id && this.teamCanAccess(user, provider) && !this.subscriptionDispatchDenial(provider, account);
     if (this.managedTeamSource(provider)) return this.teamCanAccess(user, provider);
     const policy = this.accountAccess(account).accessPolicy;
     return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
@@ -7661,11 +7773,11 @@ var Catalog = class {
       const quota = this.effectiveQuota(account, accounts);
       const cooldownUntil = Date.parse(quota?.cooldownUntil ?? "");
       const status2 = account.status === "ready" && cooldownUntil > Date.now() ? "cooldown" : account.status === "cooldown" && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? "ready" : account.status;
-      const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account);
+      const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account, user);
       const provider = this.store.require("provider", account.providerId);
       return {
         ...published,
-        ...this.managedTeamSource(provider) && { shared: true },
+        ...(published.teamSubscription || this.managedTeamSource(provider)) && { shared: true },
         quota,
         status: status2,
         ...account.ownerId === user.id ? { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt } : {}
@@ -7706,7 +7818,7 @@ var Catalog = class {
   resolve(user, routeId, options) {
     const route = this.store.require("model", routeId), provider = this.store.require("provider", route.providerId), account = this.store.require("account", route.accountId);
     assert(this.canUseAccount(user, account), 404, "NOT_FOUND", "Modello non disponibile.");
-    const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
+    const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user.id);
     if (billingDenial) throw new AppError(409, "INCLUDED_USAGE_ONLY", billingDenial);
     this.assertAccessAvailable(account);
     assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, "DISABLED", "Connessione o profilo modello disabilitato.");
@@ -7716,13 +7828,14 @@ var Catalog = class {
       assert(allowFallback, 429, "QUOTA", "Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.");
     }
     const connection = this.connection(provider, account);
+    if (user.id !== account.ownerId) delete connection.codexExtraCreditsIdentity;
     const configured = this.config.providers.find((p) => p.id === route.providerId);
     if (route.mayaAbliteration) {
       connection.maya = { baseModel: route.mayaAbliteration.baseModel, ablate: true };
     } else if (configured?.models?.some((m) => m.mayaAbliteration?.baseModel === route.model)) {
       connection.maya = { baseModel: route.model, ablate: false };
     }
-    return { route: this.withObservedCapabilities(route), provider, account: { ...this.accountAccess(account), quota }, connection, secret: this.store.secret(account.id) };
+    return { route: this.withObservedCapabilities(route), provider, account: { ...this.accountAccess(account, user), quota }, connection, secret: this.store.secret(account.id) };
   }
   connection(p, a) {
     const connection = {
@@ -8547,6 +8660,14 @@ async function probeInference(connection, options) {
 
 // src/project-workspaces.ts
 import path17 from "node:path";
+
+// src/project-access.ts
+function canSeeProject(user, project) {
+  return project.ownerId === user.id || project.memberIds.includes(user.id) || user.role === "admin" && project.visibility !== "private";
+}
+var administratorProjectAccess = "(?='admin' AND COALESCE(json_extract(p.data,'$.visibility'),'')<>'private')";
+
+// src/project-workspaces.ts
 var personalRoot = "yed1z-lab/workspaces";
 function personalArea(ownerId) {
   return personalRoot + "/" + ownerId;
@@ -8945,7 +9066,7 @@ var Store = class {
   }
   projectFor(user, key2) {
     const p = this.require("project", key2);
-    if (p.ownerId !== user.id && !p.memberIds.includes(user.id) && user.role !== "admin")
+    if (!canSeeProject(user, p))
       throw new AppError(404, "NOT_FOUND", "Progetto non trovato.");
     return p;
   }
@@ -8983,7 +9104,7 @@ var Store = class {
             WHERE ra.kind='run-access' AND json_extract(ra.data,'$.runId')=${runId} AND ra.project=e.project
               AND json_extract(g.value,'$.userId')=? AND EXISTS(SELECT 1 FROM json_each(g.value,'$.capabilities') cap WHERE cap.value='view')
               AND (rp.owner=? OR EXISTS (SELECT 1 FROM json_each(rp.data,'$.memberIds') member WHERE member.value=?)))`;
-    const filters = ["e.kind=?", `(e.owner=? OR ${grant})`, "EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ?='admin' OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))"];
+    const filters = ["e.kind=?", `(e.owner=? OR ${grant})`, `EXISTS (SELECT 1 FROM entities p WHERE p.kind='project' AND p.id=e.project AND (p.owner=? OR ${administratorProjectAccess} OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') member WHERE member.value=?)))`];
     const values = [kind, user.id, user.id, user.id, user.id, user.id, user.role, user.id];
     if (options.projectId) {
       filters.push("e.project=?");

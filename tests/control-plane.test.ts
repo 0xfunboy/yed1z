@@ -359,6 +359,21 @@ test('real HTTP requires auth, rejects credential queries and gates cookie mutat
   assert.equal((await f.api('/api/projects',{token:null,body:{name:'allowed'},headers:{Cookie:cookie,Origin:f.url}})).status,201);
   assert.equal((await f.api('/api/logout',{token:null,method:'POST',body:{},headers:{Cookie:cookie,Origin:f.url}})).status,200);assert.equal((await f.api('/api/bootstrap',{token:null,headers:{Cookie:cookie}})).status,401);
 });
+test('Engine Room bearer verification preserves the Control Room identity and private conversations',async t=>{
+  const f=await fixture(t),privateChat=f.conversation();
+  const login=await f.api('/api/login',{token:null,body:{token:f.bob.token}});
+  assert.equal(login.status,200);
+  assert.equal(login.data.user.id,f.bob.user.id);
+  const cookie=login.response.headers.get('set-cookie')!.split(';')[0];
+  const restore=await f.api('/api/auth/verify',{token:f.alice.token,body:{admin_key:f.alice.token},headers:{Cookie:cookie}});
+  assert.equal(restore.status,200);
+  assert.equal(restore.data.user.id,f.alice.user.id);
+  assert.equal(restore.response.headers.has('set-cookie'),false);
+  const open=await f.api('/api/bootstrap',{token:null,headers:{Cookie:cookie}});
+  assert.equal(open.data.user.id,f.bob.user.id);
+  assert.ok(!open.data.conversations.some((chat:Conversation)=>chat.id===privateChat.id));
+  assert.equal((await f.api('/api/conversations/'+privateChat.id,{token:null,headers:{Cookie:cookie}})).status,404);
+});
 test('HTTP object ownership, operator roles and static allowlist stay enforced',async t=>{
   const f=await fixture(t),conversation=f.conversation(),artifact=f.app.knowledge.addArtifact(f.alice.user,f.project.id,'private.md','Alice only');
   assert.equal((await f.api(`/api/conversations/${conversation.id}`,{token:f.bob.token})).status,404);assert.equal((await f.api(`/api/artifacts/${artifact.id}`,{token:f.bob.token})).status,404);assert.equal((await f.api('/api/users',{token:f.bob.token})).status,403);

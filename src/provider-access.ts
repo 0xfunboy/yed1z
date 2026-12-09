@@ -64,9 +64,10 @@ export function effectiveAccessPolicy(provider: Pick<Provider, 'kind' | 'claudeS
 }
 
 export function accessPolicyDenial(provider: Pick<Provider, 'kind' | 'claudeSubscription'>, account: Account, actorId: string,
-    use: ProviderAccessUse = 'orchestration', automatedSelection = false): string | undefined {
+    use: ProviderAccessUse = 'orchestration', automatedSelection = false, teamChat = false): string | undefined {
     const policy = effectiveAccessPolicy(provider, account);
-    if (account.ownerId !== actorId && !policy.permissions.delegate) return 'Il profilo del provider è personale e non può essere delegato.';
+    if (account.ownerId !== actorId && !policy.permissions.delegate && !(teamChat && use === 'interactive'))
+        return 'Il profilo del provider è personale e non può essere delegato.';
     if (automatedSelection && !policy.permissions.rotate) return 'Questo profilo richiede un account fisso: selezione automatica, pool e rotazione non sono autorizzati.';
     if (use === 'orchestration' && !policy.permissions.orchestrate) return policy.reason;
     if ((use === 'interactive' || use === 'probe') && !policy.permissions.interactive) return policy.reason;

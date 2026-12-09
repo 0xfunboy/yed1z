@@ -1176,6 +1176,25 @@ test('model links choose a visible route and pin an explicit chat only after log
   assert.deepEqual(sent?.body.routing,{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]});
 });
 
+test('key login keeps the app hidden when the browser session returns another user', async t => {
+  class WrongSessionApi extends FixtureApi {
+    override async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+      if (path === '/api/login' && method === 'POST') return { ok: true, user: { ...this.state.user, id: 'key-owner' } } as T;
+      return super.request<T>(method, path, body);
+    }
+  }
+  const api = new WrongSessionApi();
+  api.state = { ...api.state, user: { ...api.state.user, id: 'guest' } };
+  const { root, dom, flush } = await setup(t, api);
+  api.state = fixture();
+  const form = root.querySelector('dialog form')!;
+  form.querySelector('input')!.value = 'fixture-key';
+  form.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
+  assert.equal(root.querySelector<HTMLElement>('.control-room-interface')!.hidden, true);
+  assert.match(root.querySelector('dialog[open] [role=alert]')!.textContent!, /sessione non corrisponde/);
+  assert.equal(root.querySelector('.wb-profile-name'), null);
+});
+
 test('model shortcuts select a single logical model and explicit account links fail closed on revocation', async t => {
   const api = new FixtureApi(), original = api.state.models[1]!;
   const account = api.state.accounts.find(a=>a.id===original.accountId)!;

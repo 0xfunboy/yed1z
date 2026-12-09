@@ -5,7 +5,11 @@ export function providerAccessNotice(doc: Document, provider: Pick<Provider, 'ki
   const policy = account?.accessPolicy, issue = account?.accessIssue, en = doc.documentElement.lang === 'en';
   if (provider.kind !== 'antigravity' && !issue && (!policy || policy.permissions.orchestrate && policy.permissions.rotate)) return;
   const root = doc.createElement('div'); root.className = 'provider-access-note'; root.dataset.providerAccess = issue?.kind ?? policy?.authKind ?? 'unknown';
-  const title = doc.createElement('strong'); title.textContent = issue ? (en ? 'Provider access needs attention' : 'Accesso al provider da verificare') : provider.kind === 'antigravity' && !policy?.permissions.orchestrate ? (en ? 'Personal Antigravity · fixed account' : 'Antigravity personale · account fisso') : (en ? 'Provider access policy' : 'Regole di accesso del provider');
+  const title = doc.createElement('strong');
+  title.textContent = issue ? (en ? 'Provider access needs attention' : 'Accesso al provider da verificare')
+    : account?.teamSubscription ? (en ? 'Team subscription' : 'Abbonamento del team')
+      : provider.kind === 'antigravity' && !policy?.permissions.orchestrate ? (en ? 'Personal Antigravity · fixed account' : 'Antigravity personale · account fisso')
+        : (en ? 'Provider access policy' : 'Regole di accesso del provider');
   const text = doc.createElement('p');
   text.textContent = issue?.message ?? policy?.reason ?? (en
     ? 'Uses the official runtime and sign-in. Consumer accounts are not included in automatic rotation or team pools. A successful sign-in does not attest permission for external orchestration.'

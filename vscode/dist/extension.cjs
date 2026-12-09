@@ -125,6 +125,7 @@ function apiPath(raw) {
       const value = params.get(field);
       if (field === "q") return value.length <= 500 && !/[\x00-\x1f\x7f]/.test(value);
       if (field === "projectId") return /^[a-zA-Z0-9_-]{1,200}$/.test(value);
+      if (field === "scope") return value === "mine" || value === "team";
       if (field === "cursor") return /^[a-zA-Z0-9_-]{1,2048}$/.test(value);
       return field === "limit" && /^\d{1,3}$/.test(value) && Number(value) > 0 && Number(value) <= 100;
     });
@@ -513,7 +514,42 @@ async function findCli(cli, name) {
   }
   throw new Error(`Installa ${name} sulla macchina collegata a VS Code e riprova.`);
 }
-async function openPersonalCli(cli, modelId) {
+function personalEnvironment(overrides) {
+  const env3 = { ...process.env };
+  for (const key of Object.keys(env3)) if (overrides.includes(key.toUpperCase())) delete env3[key];
+  return env3;
+}
+async function claudeLoginStatus(executable, cwd, env3) {
+  const result = await exec(
+    executable,
+    ["auth", "status", "--json"],
+    { cwd, env: { ...env3, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
+  ).catch((error) => ({ stdout: error?.stdout ?? "", failed: true }));
+  try {
+    const status = JSON.parse(result.stdout);
+    if (status.loggedIn === false) return "sign-in-required";
+    if (status.loggedIn === true && (status.authMethod !== "claude.ai" || status.apiProvider !== "firstParty")) return "sign-in-required";
+    if (status.loggedIn === true && !("failed" in result)) return "signed-in";
+  } catch {
+  }
+  return "unknown";
+}
+async function claudeHostStatus() {
+  if (!vscode3.workspace.isTrusted) return "workspace-untrusted";
+  let executable;
+  try {
+    executable = await findCli("claude", "Claude Code");
+  } catch {
+    return "not-installed";
+  }
+  return claudeLoginStatus(executable, (0, import_node_os.homedir)(), personalEnvironment(claudeOverrides));
+}
+async function openClaudeSignIn() {
+  if (!vscode3.workspace.isTrusted) throw new Error("Rendi attendibile la cartella in VS Code per accedere a Claude Code.");
+  const executable = await findCli("claude", "Claude Code");
+  showPersonalTerminal("Claude Code \xB7 Accesso", (0, import_node_os.homedir)(), executable, claudeOverrides, ["auth", "login", "--claudeai"]);
+}
+async function openPersonalCli(cli, modelId, remoteControl = false) {
   const claude = cli === "claude";
   const name = claude ? "Claude Code" : "Codex";
   const model = claude ? claudeSubscriptionModels.find((item) => item.id === modelId)?.id : typeof modelId === "string" && /^[a-z0-9][a-z0-9._-]{0,119}$/u.test(modelId) ? modelId : void 0;
@@ -528,42 +564,41 @@ async function openPersonalCli(cli, modelId) {
   if (!(await (0, import_promises2.stat)(cwd)).isDirectory()) throw new Error("La cartella di VS Code non \xE8 disponibile.");
   const executable = await findCli(cli, name);
   const overrides = claude ? claudeOverrides : codexOverrides;
-  const args = claude ? [] : codexConfig;
-  const env3 = { ...process.env };
-  for (const key of Object.keys(env3)) if (overrides.includes(key.toUpperCase())) delete env3[key];
+  const args = claude ? remoteControl ? ["--remote-control"] : [] : codexConfig;
+  const env3 = personalEnvironment(overrides);
   let subscription = false;
-  try {
+  if (claude) subscription = await claudeLoginStatus(executable, cwd, env3) === "signed-in";
+  else try {
     const { stdout, stderr } = await exec(
       executable,
-      claude ? ["auth", "status", "--json"] : [...args, "login", "status"],
+      [...args, "login", "status"],
       { cwd, env: { ...env3, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
     );
-    if (claude) {
-      const status = JSON.parse(stdout);
-      subscription = status.loggedIn === true && status.authMethod === "claude.ai" && status.apiProvider === "firstParty";
-    } else {
-      subscription = [stdout.trim(), stderr.trim()].includes("Logged in using ChatGPT");
-    }
+    subscription = [stdout.trim(), stderr.trim()].includes("Logged in using ChatGPT");
   } catch {
   }
   if (!subscription) throw new Error(`Accedi con il tuo abbonamento su questa macchina usando ${claude ? "claude auth login" : "codex login"}, poi riprova.`);
-  const launch = `Apri ${name}`;
-  const billing = claude ? "Uso incluso: mantieni disattivato l\u2019utilizzo extra nel tuo account Claude." : "Uso incluso: apri solo con ricarica automatica disattivata e saldo crediti a pagamento a zero.";
-  if (await vscode3.window.showInformationMessage(`Aprire ${name} con la tua sessione personale?`, {
+  const launch = remoteControl ? "Avvia Controllo remoto" : `Apri ${name}`;
+  const billing = claude ? "Uso incluso: mantieni disattivato l\u2019utilizzo extra nel tuo account Claude." : "Quote, crediti e ricarica seguono le impostazioni del profilo ChatGPT attivo in questo terminale.";
+  const remoteDetail = remoteControl ? "Claude Code resta in esecuzione qui. Per continuare nel browser, apri il collegamento claude.ai mostrato nel terminale." : void 0;
+  if (await vscode3.window.showInformationMessage(remoteControl ? "Avviare Claude Code con Controllo remoto?" : `Aprire ${name} con la tua sessione personale?`, {
     modal: true,
-    detail: [[model, (0, import_node_os.hostname)(), cwd].filter(Boolean).join(" \xB7 "), billing].join("\n\n")
+    detail: [[model, (0, import_node_os.hostname)(), cwd].filter(Boolean).join(" \xB7 "), remoteDetail, billing].filter(Boolean).join("\n\n")
   }, launch) !== launch) return false;
+  showPersonalTerminal(remoteControl ? "Claude Code \xB7 Controllo remoto" : `${name} \xB7 Abbonamento`, folder?.uri ?? cwd, executable, overrides, args, model);
+  return true;
+}
+function showPersonalTerminal(name, cwd, executable, overrides, args, model = "") {
   const terminal = vscode3.window.createTerminal({
-    name: `${name} \xB7 Abbonamento`,
-    cwd: folder?.uri ?? cwd,
+    name,
+    cwd,
     shellPath: process.execPath,
-    shellArgs: ["-e", runInTerminal, "--", executable, model ?? "", JSON.stringify({ overrides, args })],
+    shellArgs: ["-e", runInTerminal, "--", executable, model, JSON.stringify({ overrides, args })],
     strictEnv: true,
     isTransient: true,
-    env: { ...env3, ELECTRON_RUN_AS_NODE: "1", TERM: "xterm-256color", COLORTERM: "truecolor" }
+    env: { ...personalEnvironment(overrides), ELECTRON_RUN_AS_NODE: "1", TERM: "xterm-256color", COLORTERM: "truecolor" }
   });
   terminal.show();
-  return true;
 }
 
 // vscode/src/copilot-web-search.ts
@@ -740,9 +775,26 @@ var CommandView = class {
       await this.postHost();
       return;
     }
+    if (message.type === "claudeHostStatus" && typeof message.id === "string" && message.id.length <= 120) {
+      const data = await claudeHostStatus().catch(() => "unknown");
+      await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
+      return;
+    }
+    if (message.type === "openClaudeSignIn" && typeof message.id === "string" && message.id.length <= 120) {
+      try {
+        await openClaudeSignIn();
+        await this.post({ type: "api.result", id: message.id, ok: true, status: 200 });
+      } catch (error) {
+        await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { error: error instanceof Error ? error.message : "Apertura del terminale non riuscita." } });
+      }
+      return;
+    }
     if ((message.type === "openClaudeSubscription" || message.type === "openCodexSubscription") && typeof message.id === "string" && message.id.length <= 120) {
       try {
-        const opened = await openPersonalCli(message.type === "openCodexSubscription" ? "codex" : "claude", message.model);
+        const claude = message.type === "openClaudeSubscription";
+        if (message.remoteControl !== void 0 && (!claude || typeof message.remoteControl !== "boolean"))
+          throw new Error("Opzione Controllo remoto non valida.");
+        const opened = await openPersonalCli(claude ? "claude" : "codex", message.model, message.remoteControl === true);
         await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data: opened });
       } catch (error) {
         await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: {

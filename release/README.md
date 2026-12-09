@@ -7,6 +7,10 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Visibilità del team](evidence/yed1z-team-visibility-2026-12-09/validation.json) | Catalogo cloud comune, elenco del team, progetti condivisi o privati, chat private e continuità Qwen. |
+| [Server condivisi del team](evidence/yed1z-team-workspaces-2026-12-09/validation.json) | Accesso alle cinque destinazioni, associazione Web di Cooper, confini dei progetti e prova Qwen Copilot. |
+| [Identità della Home](evidence/yed1z-identity-home-2026-12-09/validation.json) | Cambio utente, sessione isolata dal ripristino della Engine Room, Web, VSIX, rollout e continuità Qwen. |
+| [Menu utente e chat di progetto](evidence/yed1z-profile-menu-2026-12-09/validation.json) | Nome autenticato, accessi rapidi, chat personali e del team, VSIX, rollout e continuità Qwen. |
 | [Riserva cloud al 5%](evidence/yed1z-measured-reserve-2026-12-08/validation.json) | Quote misurate, limite al 95% e passaggio a Qwen. |
 | [Quote e riconnessione](evidence/yed1z-quota-reconnect-2026-12-08/validation.json) | Riserva cloud, coda Qwen e accesso guidato. |
 | [Origine delle risposte](evidence/yed1z-turn-provenance-2026-12-08/validation.json) | Autore, provider e modello in chat, continuità fra fonti e verifica di Antigravity. |

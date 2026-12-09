@@ -61,14 +61,18 @@ export function modelChoices(data: Bootstrap, routes: ModelRoute[], compatible: 
     const providers = new Map(data.providers.map(p => [p.id,p]));
     const accounts = new Map(data.accounts.map(a => [a.id,a]));
     const reports = new Map(data.routeAvailability?.map(a => [a.routeId,a]));
+    const fixedAccount = (accountId: string) => {
+        const account = accounts.get(accountId);
+        return account?.accessPolicy?.permissions.rotate === false || personalInteractive && account?.teamSubscription === true;
+    };
     if (personalInteractive) for (const report of data.interactiveRouteAvailability ?? []) {
         const route = routes.find(item => item.id === report.routeId);
-        if (route && compatible(route) && accounts.get(route.accountId)?.accessPolicy?.permissions.rotate === false) reports.set(route.id, report);
+        if (route && compatible(route) && fixedAccount(route.accountId)) reports.set(route.id, report);
     }
     for (const route of routes) {
         const provider = providers.get(route.providerId), account = accounts.get(route.accountId);
         if (!route.enabled || route.archived || route.discoveryStatus === 'missing' || !account || account.providerId !== route.providerId || !provider?.enabled) continue;
-        const key = providerModelIdentity(route, provider, data.resourceGroups) + (account.accessPolicy?.permissions.rotate === false ? ':account:' + account.id : '');
+        const key = providerModelIdentity(route, provider, data.resourceGroups) + (fixedAccount(account.id) ? ':account:' + account.id : '');
         const members = byModel.get(key) ?? [];
         members.push(route); byModel.set(key,members);
     }

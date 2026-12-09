@@ -1,6 +1,30 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**Aggiornamento corrente del 08/12/2026 alle 21:34 Europe/Rome.**
+**Aggiornamento corrente del 09/12/2026 alle 14:39 Europe/Rome.**
+
+Funboy, Cooper e Math vedono il catalogo cloud e l’elenco del team. I nuovi progetti propongono **Del team** e **Privato**. Il proprietario può cambiare la visibilità. Le chat private rimangono accessibili all’autore anche nei progetti del team. I progetti esistenti sono classificati come privati con gli inviti già presenti.
+
+Il sito serve il runtime `418b5e685ac4`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 929 test, 61 scenari Chromium e la prova in VS Code 1.146.0. Il browser autenticato ha verificato catalogo, elenco del team e passaggio da condiviso a privato. L’API Qwen ha risposto in JSON e SSE con una chiave di Cooper. [Evidenze](release/evidence/yed1z-team-visibility-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+**Aggiornamento precedente del 09/12/2026 alle 14:18 Europe/Rome.**
+
+Funboy, Cooper e Math ereditano dal coordinator le cinque destinazioni di lavoro registrate per tre server. Cooper ha associato una cartella a un progetto di collaudo dal portale. Le impostazioni del server sono riservate agli amministratori. Le chat seguono l’identità personale e la visibilità scelta dall’autore.
+
+Il sito serve il runtime `8df5296bcd3d`. Gli asset del VSIX già installato su 01-EVO-X3 coincidono con quelli compilati per questa consegna. Superati 927 test e 61 scenari Chromium. Qwen ha risposto in JSON e streaming con una chiave di Cooper. [Evidenze](release/evidence/yed1z-team-workspaces-2026-12-09/validation.json)
+
+**Aggiornamento precedente del 09/12/2026 alle 12:56 Europe/Rome.**
+
+La Home mostra l’identità autenticata nella scelta del progetto e della conversazione. **Cambia utente** permette di entrare con un’altra chiave personale. Il ripristino automatico della Engine Room usa la propria chiave. Il browser della Control Room conserva la sessione scelta.
+
+Il sito serve il runtime `e6049c3199b2`. Il VSIX corrispondente è installato su 01-EVO-X3. Le finestre VS Code già aperte possono caricarlo con **Developer: Reload Window**. Superati 925 test, 61 scenari Chromium e la prova in VS Code 1.146.0. Sul portale pubblico sono stati provati il cambio utente e il ripristino della Engine Room nello stesso browser. L’alias pubblico Qwen ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-identity-home-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+**Aggiornamento precedente del 09/12/2026 alle 12:38 Europe/Rome.**
+
+La barra superiore mostra l’identità connessa e apre **Le mie conversazioni**, **Impostazioni**, **Aspetto** ed **Esci**. Il progetto distingue le chat personali dalle chat condivise esplicitamente con il team.
+
+Il sito serve il runtime `05ba71bc2600`. Il VSIX corrispondente è installato su 01-EVO-X3. Le finestre VS Code già aperte possono caricarlo con **Developer: Reload Window**. Superati 923 test, 60 scenari Chromium e la prova in VS Code 1.146.0. Il browser autenticato ha verificato il menu sul portale pubblico a 390 e 1.366 px. L’alias pubblico Qwen ha risposto in JSON e SSE. La configurazione cloud di produzione conserva la riserva al 5% e la condivisione dei profili nativi è disattivata. [Evidenze](release/evidence/yed1z-profile-menu-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+**Aggiornamento precedente del 08/12/2026 alle 21:34 Europe/Rome.**
 
 Codex, Claude e Antigravity usano una riserva predefinita del 5%. Al 95% di utilizzo di una finestra rilevata, le nuove chat dirette passano al modello locale configurato. La quota resta sconosciuta in assenza dei dati del provider. [Regole delle connessioni](docs/RC6-PROVIDERS.md)
 

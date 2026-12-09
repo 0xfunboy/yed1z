@@ -73,11 +73,11 @@ export function mountConnectionWizard(options: WizardOptions): void {
   if (operator) for (const preset of presets) { const option = element('option', '', preset.label); option.value = preset.id; choice.append(option); }
   const choices = element('div', 'provider-tiles'); choices.setAttribute('aria-label', t('Scegli il provider'));
   const personalClaude = data.includedUsageOnly ? options.openClaudeSubscription : undefined;
-  const managedClaude = operator && data.accounts.some(account => account.ownerId === data.user.id && !account.removedAt &&
+  const managedClaude = operator && data.accounts.some(account => (account.ownerId === data.user.id || account.teamSubscription) && !account.removedAt &&
     data.providers.some(provider => provider.id === account.providerId && provider.claudeSubscription));
   const tiles = operator ? [...presets] : [];
   if (personalClaude) tiles.push({ id: 'claude-subscription', label: 'Claude Code CLI',
-    detail: managedClaude ? (english ? 'Models in your personal subscription' : 'Modelli del tuo abbonamento personale')
+    detail: managedClaude ? (english ? 'Open the model catalogue' : 'Apri il catalogo dei modelli')
       : (english ? 'Open the official Claude session' : 'Apri la sessione ufficiale Claude'), mark: 'CL', url: '' });
   for (const preset of tiles) {
     const button = element('button', 'provider-tile'); button.type = 'button'; button.dataset.preset = preset.id;
@@ -145,7 +145,10 @@ export function mountConnectionWizard(options: WizardOptions): void {
     const label = existing ? connectionLabel(existing) : preset?.label ?? t('Scegli un servizio');
     selected.replaceChildren(element('strong', '', repairing ? `${label} · ${repairing.label}` : label), element('p', '', kind === 'codex' ? t('Usa il login ufficiale. Non servono URL o API key.') : kind === 'antigravity' ? t('Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.') : repairing ? t('Puoi verificare la chiave salvata o inserirne una nuova per questo account.') : t('Il coordinator verifica la connessione e legge il catalogo.')));
     const accessNote = providerAccessNotice(document, { kind: kind === 'antigravity' ? 'antigravity' : kind === 'codex' ? 'codex' : 'openai-compatible' }, repairing, data.includedUsageOnly);
-    if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));
+    if (native && data.teamCloudSubscriptions) selected.append(element('p','fine-print',english
+      ? 'After sign-in, the team can use this account in direct chat.'
+      : 'Dopo l’accesso, il team potrà usare questo account in chat diretta.'));
+    else if (accessNote) selected.append(element('p','fine-print',english ? 'Personal chat · fixed account' : 'Chat personale · account fisso'));
     if (claude) {
       selected.querySelector('p')!.textContent = english ? 'Use a Console key for this connection. The subscription opens a separate Claude Code session.' : 'Usa una chiave Console per questa connessione. L’abbonamento apre una sessione Claude Code separata.';
       if (options.openClaudeSubscription) {

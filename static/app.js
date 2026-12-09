@@ -261,6 +261,10 @@ function syncAppearance(change) {
     try {
       if (publicMonitorOnly) return;
       const options = change ? { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) } : { cache: 'no-store' };
+      if (currentAdminToken) {
+        options.credentials = 'omit';
+        options.headers = { ...options.headers, Authorization: `Bearer ${currentAdminToken}` };
+      }
       const response = await fetch('/api/me/appearance', options);
       const saved = response.ok ? await response.json() : undefined;
       if (saved && revision === appearanceRevision) updateAppearance(saved);
@@ -727,9 +731,12 @@ async function fetchTelemetry() {
   if (fetchingRevision === revision) return;
   fetchingRevision = revision;
   try {
-    const res = await fetch('/api/telemetry', {
-      cache: 'no-store', credentials: publicMonitorOnly ? 'omit' : 'same-origin', signal: AbortSignal.timeout(8000)
-    });
+    const options = { cache: 'no-store', credentials: publicMonitorOnly ? 'omit' : 'same-origin', signal: AbortSignal.timeout(8000) };
+    if (!publicMonitorOnly && currentAdminToken) {
+      options.credentials = 'omit';
+      options.headers = { Authorization: `Bearer ${currentAdminToken}` };
+    }
+    const res = await fetch('/api/telemetry', options);
     if (revision !== feedRevision) return;
     if (res.status === 401 || res.status === 403) { lastTelemetry = null; ClassicHud.forgetNetwork(); }
     if (!res.ok) throw Error('Telemetry unavailable');
@@ -783,7 +790,7 @@ function updateMatrixButtons(data) {
 // ADMIN AUTHENTICATION & ACCESS CONTROL
 // ============================================================================
 const ADMIN_STORAGE_KEY = 'yed1z_admin_token';
-let currentAdminToken = sessionStorage.getItem(ADMIN_STORAGE_KEY) || null;
+let currentAdminToken = null;
 let pendingSwitchAction = null;
 
 function isAdminUnlocked() {
@@ -858,11 +865,12 @@ async function verifySavedAdminToken() {
   try {
     const res = await fetch('/api/auth/verify', {
       method: 'POST',
+      credentials: 'omit',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       },
-      body: JSON.stringify({ admin_key: token })
+      body: '{}'
     });
     const data = await res.json();
     if (revision !== feedRevision) return;
@@ -956,11 +964,12 @@ async function submitAdminAuth() {
   try {
     const res = await fetch('/api/auth/verify', {
       method: 'POST',
+      credentials: 'omit',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${keyVal}`
       },
-      body: JSON.stringify({ admin_key: keyVal })
+      body: '{}'
     });
 
     const data = await res.json();

@@ -29,11 +29,11 @@ export function formatWebToolResult(research: WebResearch): string {
         JSON.stringify({ query: research.query, provider: research.provider, observedAt: research.observedAt, sources });
 }
 
-const webRequest = /^(?:(?:ciao|hello|hi)[,!.]\s*)?(?:(?:per favore|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|(?:fai|fare|fammi|esegui)\s+(?:una\s+)?(?:ricerca|ricerche)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|internet|online|rete)|search\s+(?:(?:on|the)\s+)*(?:web|internet|online)|(?:look up|find)\s+(?:on the web|online))\b[\s:–—-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\s+)?/iu;
+const webRequest = /^(?:(?:ciao|hello|hi)[,!.]\s*)?(?:(?:per favore|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|interne[tr]|online|rete)|(?:fai|fare|fammi|esegui)\s+(?:una\s+)?(?:ricerca|ricerche)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|interne[tr]|online|rete)|search\s+(?:(?:on|the)\s+)*(?:web|internet|online)|(?:look up|find)\s+(?:on the web|online))\b[\s:–—-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\s+)?/iu;
 const documentation = '(?:docs?|documentazione|documentation|manuale|manual|reference)';
 const documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official))?\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, 'iu');
 const documentationSuffix = new RegExp(`\\s+(?:(?:ufficiale|official)\\s+)?${documentation}$`, 'iu');
-const onlineSuffix = /\s+(?:online|sul web|su internet|in rete|on the web|on the internet)$/iu;
+const onlineSuffix = /\s+(?:online|sul web|su interne[tr]|in rete|on the web|on the internet)$/iu;
 const lookupPrefix = /^(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)|trov(?:a|ami|are)|search(?: for)?|find|look up)\s+/iu;
 
 export function documentationTopic(query: string): string | undefined {

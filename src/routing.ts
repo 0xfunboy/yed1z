@@ -119,7 +119,7 @@ export class RouteRouter {
         if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model
             || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
             return deny('REASONING', 'La rotta non offre il livello selezionato per questo modello.');
-        const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account);
+        const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account, user.id);
         if (billingDenial) return deny('INCLUDED_USAGE_ONLY', billingDenial, 'disabled');
         if (provider.kind === 'claude-cli' && (options.accessUse !== 'interactive' || options.purpose !== 'chat'))
             return deny('CLI_CONVERSATION_ONLY', 'Claude Code è disponibile nella chat personale della Control Room.');
@@ -128,7 +128,10 @@ export class RouteRouter {
         if (options.ownCodexOnly && this.catalog.config.includedUsageOnly && provider.kind === 'codex' && !account.codexIncludedUsage?.eligible)
             return deny('INCLUDED_USAGE_ONLY', 'La scelta automatica usa la quota inclusa attestata dal runtime Codex.');
         if (account.accessIssue) return deny(isAccessQuarantined(account) ? 'PROVIDER_SUSPENDED' : 'PROVIDER_AUTH_REQUIRED', account.accessIssue.message);
-        const accessDenied = accessPolicyDenial(provider, this.catalog.accountAccess(account), user.id, options.accessUse, options.accessAccountRotation || options.accountSelection === 'same-model');
+        const isolatedChat = this.permitsIsolatedChat(provider, account, options);
+        const teamChat = isolatedChat && this.catalog.teamSubscription(user, provider, account);
+        const accessDenied = accessPolicyDenial(provider, this.catalog.accountAccess(account, user), user.id, options.accessUse,
+            options.accessAccountRotation || options.accountSelection === 'same-model', teamChat);
         if (accessDenied) return deny('PROVIDER_ACCESS_POLICY', accessDenied);
         if (!route.enabled || !provider.enabled) return deny('DISABLED', 'Connessione disabilitata.', 'disabled');
         if (this.catalog.isSaturated(route.id)) return deny('MODEL_CAPACITY', capacityMessage, 'cooldown');
@@ -136,7 +139,7 @@ export class RouteRouter {
         candidate.credit=this.catalog.credits.inspect(account,account.quota);
         if (route.archived || route.discoveryStatus === 'missing') return deny('DISABLED', 'Modello assente dal catalogo corrente.', 'disabled');
         const allowCodexPlanOverage = options.accessUse === 'interactive' && !options.accessAccountRotation
-            && options.accountSelection !== 'same-model' && !!this.catalog.codexExtraCreditsIdentity(provider, account);
+            && options.accountSelection !== 'same-model' && user.id === account.ownerId && !!this.catalog.codexExtraCreditsIdentity(provider, account);
         const quota = routeQuotaSignal(account, route, Date.now(), {allowCodexPlanOverage, provider});
         const reserve = quotaReserveDenial(quota, route, provider);
         if (reserve) return deny('QUOTA_RESERVE', reserve + ' Attendi il ripristino o scegli un modello disponibile.', 'cooldown');
@@ -149,7 +152,6 @@ export class RouteRouter {
         if (native && !['admin', 'operator'].includes(user.role)) return deny('TRUSTED_EXECUTION', 'La CLI richiede un operatore fidato.');
         if (provider.kind === 'antigravity' && options.plannedWorker && (options.purpose !== 'coder' || !options.plannedWorker.antigravityWriter))
             return deny('READ_ONLY_UNSUPPORTED','Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.');
-        const isolatedChat = this.permitsIsolatedChat(provider, account, options);
         if (native && options.nativeAllowed === false && !isolatedChat) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
         const isolatedText = isolatedChat || this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === 'chat' || options.purpose === 'primary');
         if (provider.kind === 'antigravity' && options.purpose && options.purpose !== 'coder' && !isolatedText) return deny('READ_ONLY_UNSUPPORTED', 'Antigravity è disponibile per task di sviluppo autorizzati; la sola lettura non è garantita dal runtime.');
@@ -328,9 +330,11 @@ export class RouteRouter {
             if (['codex','antigravity'].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options))
                 throw new AppError(409,'NATIVE_TARGET','Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
             const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount)
-                ?? this.catalog.codexBillingDenial(originalProvider, originalAccount);
+                ?? this.catalog.codexBillingDenial(originalProvider, originalAccount, user.id);
             if (subscriptionDenial) throw new AppError(409, 'INCLUDED_USAGE_ONLY', subscriptionDenial);
-            const denied = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount), user.id, options.accessUse, options.accessAccountRotation);
+            const denied = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount, user), user.id,
+                options.accessUse, options.accessAccountRotation,
+                this.permitsIsolatedChat(originalProvider, originalAccount, options) && this.catalog.teamSubscription(user, originalProvider, originalAccount));
             if (denied) throw new AppError(403, 'PROVIDER_ACCESS_POLICY', denied);
             // A fallback from a shared project may belong to another user. Filter
             // it privately; do not reveal that account or its reason for denial.
@@ -425,7 +429,8 @@ export class RouteRouter {
                 const switched = lease.choiceId !== request.preferredRouteId;
                 const estimate = eligible.find(item => item.route.id === lease.choiceId)?.estimate;
                 const credit = reserveQuotaAttempt(this.catalog,user.id,candidate.account,current.id,request.creditTokens ?? 1,signal,
-                    { use: options.accessUse, automaticSelection: options.accessAccountRotation });
+                    { use: options.accessUse, automaticSelection: options.accessAccountRotation,
+                        isolatedChat: this.permitsIsolatedChat(candidate.provider, candidate.account, options) });
                 let released = false;
                 return {
                     automaticSwitch, creditAttemptId:credit.id, invoke:credit.invoke,

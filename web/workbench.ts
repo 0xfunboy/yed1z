@@ -1,6 +1,6 @@
 import { createIcon, type IconName } from './ui/icons.ts';
 import type { ClientApi } from './api.ts';
-import type { Bootstrap, Project } from '../src/contracts.ts';
+import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
 
@@ -14,6 +14,12 @@ export interface WorkbenchOptions {
   bindEditor?(): void | Promise<void>;
   openEditorProject?(): void | Promise<void>;
   importEditorSsh?(): Promise<string | undefined>;
+  profile?: {
+    showOwnConversations(): boolean;
+    openAppearance(): void;
+    signOut(): void;
+    roleLabel(role: Role): string;
+  };
 }
 export interface Workbench {
   update(data: Bootstrap, project: Project | undefined, view: string, conversationId?: string): void;
@@ -26,6 +32,7 @@ export interface Workbench {
 }
 type Activity = 'explorer' | 'git' | 'remote' | 'settings' | 'conversations';
 type Layout = { sidebar: number; inspector: number; activity: Activity };
+type MenuEntry = [label: string, action: () => void, disabled?: boolean, icon?: IconName];
 const layoutKey = 'yed1z.workbench.layout.v1';
 
 
@@ -69,7 +76,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (saved.activity === 'search') layout.activity = 'explorer';
   } catch { /* Layout storage is optional; it never holds project data. */ }
   let lastChromeKey = '';
-  const chromeKey = () => JSON.stringify([identity, project?.id, project?.name, data?.version, shell.hasAttribute('data-awaiting-chat'), doc.documentElement.lang]);
+  const chromeKey = () => JSON.stringify([identity, data?.user.name, project?.id, project?.name, data?.version, shell.hasAttribute('data-awaiting-chat'), doc.documentElement.lang]);
   const saveLayout = () => { try { win.localStorage.setItem(layoutKey, JSON.stringify(layout)); } catch { /* Private browsing. */ } };
   const applyLayout = () => {
     shell.style.setProperty('--wb-sidebar-width', `${layout.sidebar}px`); shell.style.setProperty('--wb-inspector-width', `${layout.inspector}px`);
@@ -123,21 +130,26 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     mark.append(logo);
     brand.append(mark, el('span', 'YED1Z', 'wb-product-name'));
     menu.replaceChildren(brand);
-    const menus: Array<[string, Array<[string, () => void, boolean?]>]> = [
-      ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project]]],
+    const menus: Array<[string, MenuEntry[], IconName?]> = [
+      ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project]], 'file'],
       [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()], [t('Impostazioni progetto', 'Project settings'), options.configureProject, !project]]],
       [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')], [t('Ripristina disposizione', 'Reset layout'), () => {
         Object.assign(layout, { sidebar: 260, inspector: 300 }); applyLayout(); saveLayout();
         setPanelOpen('sidebar', false); setPanelOpen('team', false);
-      }], ...(['explorer', 'remote', 'settings'] as Activity[]).map(id => [activityLabel(id), () => activate(id), id === 'explorer' && !project] as [string, () => void, boolean])]],
+      }], ...(['explorer', 'remote', 'settings'] as Activity[]).map((id): MenuEntry => [activityLabel(id), () => activate(id), id === 'explorer' && !project])], 'grid'],
       [t('Vai', 'Go'), [[t('Chat', 'Chat'), () => navigate('control'), !project], [t('Percorso del progetto', 'Project Journey'), () => navigate('journey'), !project], [t('Consegne e rilasci', 'Deliveries and releases'), () => navigate('releases'), !project]]],
       [t('Aiuto', 'Help'), [[t('Manuale interattivo', 'Interactive manual'), () => navigate('manual')], [t('Account e connessioni', 'Accounts and connections'), () => navigate('connections')]]],
     ];
-    for (const [label, entries] of menus) {
+    const appendMenu = (label: string, entries: MenuEntry[]) => {
       const details = el('details', undefined, 'wb-menu'), summary = el('summary', label), list = el('div', undefined, 'wb-menu-items');
       summary.setAttribute('aria-haspopup', 'menu');
       list.setAttribute('role', 'menu');
-      for (const [text, action, disabled] of entries) { const item = button(text, () => { details.open = false; summary.focus(); action(); }); item.setAttribute('role', 'menuitem'); item.disabled = !!disabled; if (disabled) item.title = t('Apri prima un progetto', 'Open a project first'); list.append(item); }
+      for (const [text, action, disabled, icon] of entries) {
+        const item = button(text, () => { details.open = false; summary.focus(); action(); }, icon);
+        item.setAttribute('role', 'menuitem'); item.disabled = !!disabled;
+        if (disabled) item.title = t('Apri prima un progetto', 'Open a project first');
+        list.append(item);
+      }
       details.append(summary, list);
       details.addEventListener('toggle', () => {
         if (details.open) for (const other of menu.querySelectorAll<HTMLDetailsElement>('.wb-menu[open]')) if (other !== details) other.open = false;
@@ -162,6 +174,16 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         else items[at <= 0 ? last : at - 1].focus();
       });
       menu.append(details);
+      return { details, summary, list };
+    };
+    for (const [label, entries, compactIcon] of menus) {
+      const { details, summary } = appendMenu(label, entries);
+      if (compactIcon) {
+        details.classList.add('wb-menu-compact');
+        summary.title = label;
+        summary.setAttribute('aria-label', label);
+        summary.replaceChildren(svg(compactIcon), el('span', label));
+      }
     }
     const sidebar = iconButton(t('Pannello laterale', 'Sidebar'), toggleSidebar, 'left');
     sidebar.id = 'wb-toggle-sidebar'; sidebar.setAttribute('aria-controls', 'navigation-sidebar');
@@ -183,6 +205,27 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       menu.append(engineRoom);
     }
     menu.append(sidebar, inspector);
+    const user = data?.user, profile = options.profile;
+    if (user && user.id !== 'guest' && profile) {
+      const { details, summary, list } = appendMenu(user.name, [
+        [t('Le mie conversazioni', 'My conversations'), () => {
+          if (!profile.showOwnConversations()) return;
+          if (shell.hasAttribute('data-home')) q('#native-start-title').focus({ preventScroll: true });
+          else activate('conversations');
+        }, false, 'conversations'],
+        [t('Impostazioni', 'Settings'), () => navigate('settings'), false, 'settings'],
+        [t('Aspetto', 'Appearance'), profile.openAppearance, false, 'appearance'],
+        [t('Esci', 'Sign out'), profile.signOut, false, 'logout'],
+      ]);
+      details.id = 'wb-profile-menu';
+      summary.title = user.name;
+      summary.setAttribute('aria-label', t(`Menu utente · ${user.name}`, `User menu · ${user.name}`));
+      summary.replaceChildren(svg('person'), el('span', user.name, 'wb-profile-name'), svg('down'));
+      const header = el('div', undefined, 'wb-profile-header');
+      header.append(el('strong', user.name), el('small', profile.roleLabel(user.role)));
+      header.setAttribute('role', 'presentation');
+      list.prepend(header);
+    }
     updatePanelToggles();
     lastChromeKey = chromeKey(); renderStatus();
   }
@@ -847,7 +890,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       currentConversationId = conversationId;
       if (lastChromeKey !== chromeKey()) renderChrome(); else updatePanelToggles(); if (changed || openServers || areaChanged || !panel.childNodes.length) { directory = undefined; renderActivity(); }
     },
-    clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; panel.replaceChildren(); showFile(undefined); renderStatus(); },
+    clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; q('#wb-profile-menu')?.remove(); panel.replaceChildren(); showFile(undefined); renderStatus(); },
     dispose() { this.clear(); disposed = true; for (const cleanup of cleanups) cleanup(); sidebarObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
     openFolderPicker, openEditorFolderPicker, bindEditor,
     openRepositories: () => activate('git'),

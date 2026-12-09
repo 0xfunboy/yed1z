@@ -86,9 +86,10 @@ export function editProjectDevelopers(container:HTMLElement,api:ClientApi,id:str
     const roster=el('ul','project-roster');
     for(const person of [team.owner,...team.members]){
       const row=el('li'),identity=el('div','grow');
-      identity.append(el('strong','',person.name),el('small','fine-print',person.id===team.owner.id?say('Proprietario','Owner') : person.role==='viewer'?say('Osservatore','Viewer'):'Developer'));
+      const inherited=team.inheritedMemberIds?.includes(person.id);
+      identity.append(el('strong','',person.name),el('small','fine-print',person.id===team.owner.id?say('Proprietario','Owner') : inherited?say('Accesso dal team','Team access') : person.role==='viewer'?say('Osservatore','Viewer'):'Developer'));
       row.append(identity);
-      if(team.canManage && person.id!==team.owner.id){
+      if(team.canManage && person.id!==team.owner.id && !inherited){
         const remove=button(say('Rimuovi','Remove'),()=>{
           const controls=el('div','row');
           controls.append(button(say('Conferma rimozione','Confirm removal'),()=>change({remove:[person.id]},say('Accesso rimosso.','Access removed.')),'button small danger'),

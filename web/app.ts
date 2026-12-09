@@ -15,7 +15,7 @@ import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } fr
 import { claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { DraftSync, type DraftContent } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
-import type { ContextCheckpoint, ContextManifest, HistoryPage } from '../src/contracts.ts';
+import type { ContextCheckpoint, ContextManifest, ConversationScope, HistoryPage } from '../src/contracts.ts';
 import type { ConversationDraft, WorkspacePosition } from '../src/session-types.ts';
 import type { RouteReadiness } from '../src/connection-types.ts';
 import type { LifecycleOperation } from '../src/lifecycle-journal.ts';
@@ -189,6 +189,7 @@ export class ControlRoom {
   private readonly workbench: Workbench;
   private conversationPages = new Map<string, { items: Conversation[]; nextCursor: string | null; total: number; loading: boolean; error?: string }>();
   private conversationPagingAvailable = true;
+  private conversationScope: ConversationScope = 'mine';
   private threadSearchTimer?: ReturnType<typeof setTimeout>;
   private projectSelections = new Map<string, { conversationId: string; runId: string; taskId: string }>();
   private creatingConversation = false;
@@ -236,6 +237,12 @@ export class ControlRoom {
       setPanelOpen: (panel, open, trigger) => this.setPanelOpen(panel, open, trigger),
       openEditorProject: () => this.openEditorProject(),
       importEditorSsh: api.importSshConfig,
+      profile: {
+        showOwnConversations: () => this.showOwnConversations(),
+        openAppearance: () => this.appearanceDialog(),
+        signOut: () => { void this.logout(); },
+        roleLabel: role => this.roleLabels[role] ?? role,
+      },
     });
     this.disposers.push(() => this.workbench.dispose());
     const messages = this.q('#messages');
@@ -405,6 +412,9 @@ export class ControlRoom {
     this.q('#chat-options').addEventListener('click', () => {
       if (this.conversation) this.conversationOptions(this.conversation, true);
     });
+    this.q('#chat-sharing').addEventListener('click', () => {
+      if (this.conversation) this.visibilityDialog(this.conversation);
+    });
     const followHash = () => { if (this.data) this.applyShortcut(); };
     this.win.addEventListener('hashchange', followHash);
     this.disposers.push(() => this.win.removeEventListener('hashchange', followHash));
@@ -429,6 +439,7 @@ export class ControlRoom {
     });
     this.q<HTMLSelectElement>('#project-select').addEventListener('change', event => this.selectProject((event.target as HTMLSelectElement).value, this.choosingHome));
     this.bindHistorySearch(this.q('#history-search'));
+    this.q('#history-scopes').replaceWith(this.historyScopes('history-scopes'));
     this.q('#older-threads').addEventListener('click', () => this.loadEarlierConversations());
     this.q('#new-project').addEventListener('click', () => this.projectDialog());
     this.q('#project-settings').addEventListener('click', () => this.projectDialog(this.project));
@@ -647,13 +658,16 @@ export class ControlRoom {
       provider?.kind === 'antigravity' && account?.nativeProfile === 'isolated' && account.accessPolicy?.permissions.orchestrate === false;
   }
   private get connectedClaudeSubscription(): boolean {
-    return this.operator && !!this.data?.accounts.some(account => account.ownerId === this.data!.user.id &&
+    return !!this.data?.accounts.some(account => this.canUseSubscription(account) &&
       !account.removedAt && this.provider(account.providerId)?.claudeSubscription === true);
+  }
+  private canUseSubscription(account: Account | undefined): boolean {
+    return this.operator && !!account && (account.ownerId === this.data?.user.id || account.teamSubscription === true);
   }
   private personalSubscriptionReason(route: ModelRoute): string | undefined {
     const account = this.account(route.accountId);
     const claude = this.provider(route.providerId)?.claudeSubscription === true;
-    if (claude && (!this.operator || account?.ownerId !== this.data?.user.id))
+    if (claude && !this.canUseSubscription(account))
       return this.english ? 'Only the Claude account owner can use this model.' : 'Può usare questo modello soltanto il titolare dell’account Claude.';
     if (account?.accessIssue) return account.accessIssue.message;
     if (account?.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
@@ -669,8 +683,8 @@ export class ControlRoom {
   }
   private usableRoute(route: ModelRoute, writeRole = false, textOnly = true): boolean {
     const provider = this.provider(route.providerId), kind = provider?.kind;
-    return (!this.includedCodex(provider) || textOnly && !writeRole && this.account(route.accountId)?.ownerId === this.data?.user.id) &&
-      (!provider?.claudeSubscription || this.operator && textOnly && !writeRole && this.account(route.accountId)?.ownerId === this.data?.user.id) &&
+    return (!(this.includedCodex(provider) || provider?.claudeSubscription) ||
+      textOnly && !writeRole && this.canUseSubscription(this.account(route.accountId))) &&
       !this.account(route.accountId)?.accessIssue && this.account(route.accountId)?.accessPolicy?.permissions.interactive !== false && route.enabled && !route.archived && route.discoveryStatus !== 'missing' &&
       !((route.effectiveCapabilities ?? route.capabilities).includes('embedding') && !(route.effectiveCapabilities ?? route.capabilities).includes('chat')) &&
       (this.operator || !['codex','antigravity'].includes(kind ?? '')) &&
@@ -736,7 +750,8 @@ export class ControlRoom {
   }
   private availability(routeId: string, personalInteractive = false) {
     const route = this.route(routeId);
-    if (personalInteractive && route && this.account(route.accountId)?.accessPolicy?.permissions.rotate === false && this.routeCompatible(route)) {
+    const account = this.account(route?.accountId);
+    if (personalInteractive && route && (account?.teamSubscription || account?.accessPolicy?.permissions.rotate === false) && this.routeCompatible(route)) {
       const report = this.data?.interactiveRouteAvailability?.find(item => item.routeId === routeId);
       if (report) return report;
     }
@@ -957,7 +972,7 @@ export class ControlRoom {
     if (selected && /^[a-zA-Z0-9_-]{1,200}$/.test(selected)) params.set('selected',selected);
     return '/api/bootstrap?'+params;
   }
-  async refresh(initial = false): Promise<void> {
+  async refresh(initial = false, loginUserId?: string): Promise<void> {
     if (this.disposed) return;
     if (this.loading) return this.loading;
     const epoch = this.identityEpoch;
@@ -966,6 +981,7 @@ export class ControlRoom {
       try {
         const data = await this.api.request<Bootstrap>('GET', this.bootstrapPath);
         if (this.disposed || epoch !== this.identityEpoch) return;
+        if (loginUserId && data.user.id !== loginUserId) throw new Error('La sessione non corrisponde alla chiave inserita. Accedi di nuovo.');
         if (data.user.id === 'guest') { this.requireLogin(); return; }
         const previousUser = this.data?.user.id;
         const previousThreads = previousUser === data.user.id ? this.data?.conversations ?? [] : [];
@@ -1002,7 +1018,13 @@ export class ControlRoom {
         // thread whose ownership/project permission disappeared from the index.
         if (data.chatArchive && previousUser === data.user.id) {
           const previousIds = new Set(this.data?.chatArchive?.ids ?? previousThreads.map(chat => chat.id));
-          for (const chat of data.conversations) if (!previousIds.has(chat.id)) this.updateThreadPagesForCreation(chat);
+          const previousShared = new Set(this.data?.chatArchive?.sharedIds);
+          const incomingShared = data.chatArchive.sharedIds && new Set(data.chatArchive.sharedIds);
+          if (incomingShared && (incomingShared.size !== previousShared.size || [...incomingShared].some(id => !previousShared.has(id)))) {
+            for (const key of this.conversationPages.keys()) if (key.split('\0')[1] === 'team') this.conversationPages.delete(key);
+            for (const chat of previousThreads) chat.visibility = incomingShared.has(chat.id) ? 'project' : 'private';
+          }
+          for (const chat of data.conversations) if (!previousIds.has(chat.id)) this.updateThreadPagesForCreation(chat, data.user.id);
           data.conversations = [...new Map([...previousThreads.filter(chat => incomingIds.has(chat.id)), ...data.conversations].map(chat => [chat.id, chat])).values()];
           for (const page of this.conversationPages.values()) page.items = page.items.filter(chat => incomingIds.has(chat.id));
         }
@@ -1077,6 +1099,7 @@ export class ControlRoom {
         this.finishStartup();
       } catch (error) {
         if (this.disposed || epoch !== this.identityEpoch) return;
+        if (loginUserId) { this.finishStartup(false); throw error; }
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
           this.requireLogin();
         } else if (this.interface.hidden) this.startupError(error);
@@ -1542,11 +1565,13 @@ export class ControlRoom {
 
   private selectProject(projectId: string, chooseConversation: boolean): void {
     if (!this.data?.projects.some(project => project.id === projectId)) return;
+    if (projectId !== this.projectId) this.conversationScope = 'mine';
     if (!this.choosingHome) this.projectSelections.set(this.projectId, { conversationId: this.conversationId, runId: this.runId, taskId: this.taskId });
     this.clearTeamJourney(); this.saveDraft(); this.leaveModelShortcut(); this.projectId = projectId;
     const remembered = this.projectSelections.get(projectId);
     this.conversationId = remembered?.conversationId ?? ''; this.runId = remembered?.runId ?? ''; this.taskId = remembered?.taskId ?? ''; this.journeyEventId = undefined;
-    this.searchQuery = ''; this.searchResults = undefined; this.q<HTMLInputElement>('#history-search').value = '';
+    this.searchQuery = ''; this.searchResults = undefined;
+    for (const search of this.root.querySelectorAll<HTMLInputElement>('#history-search, #home-history-search')) search.value = '';
     if (chooseConversation) this.homePhase = 'conversation';
     this.chooseConversation();
     if (chooseConversation) { this.restoreDraft(false); this.setView('control', false); }
@@ -1691,7 +1716,43 @@ export class ControlRoom {
     return this.root.querySelector<HTMLInputElement>('#home-history-search') ?? this.q('#history-search');
   }
 
-  private get threadPageKey(): string { return this.projectId + '\0' + this.historySearch.value.trim(); }
+  private get threadPageKey(): string { return [this.projectId, this.conversationScope, this.historySearch.value.trim()].join('\0'); }
+
+  private historyScopes(id: string): HTMLElement {
+    const scopes = this.el('div', 'history-scopes');
+    scopes.id = id;
+    scopes.setAttribute('role', 'group');
+    for (const scope of ['mine', 'team'] as const) {
+      const option = this.button('', () => {
+        if (scope === this.conversationScope) return;
+        this.conversationScope = scope;
+        clearTimeout(this.threadSearchTimer);
+        this.renderHistory();
+      }, { className: 'button subtle', icon: scope === 'mine' ? 'person' : 'people' });
+      option.dataset.historyScope = scope;
+      option.append(this.el('span'));
+      scopes.append(option);
+    }
+    return scopes;
+  }
+
+  private showOwnConversations(): boolean {
+    this.conversationScope = 'mine';
+    if (!this.project) { this.openHome(); return false; }
+    clearTimeout(this.threadSearchTimer);
+    for (const search of this.root.querySelectorAll<HTMLInputElement>('#history-search, #home-history-search')) search.value = '';
+    this.renderHistory();
+    return true;
+  }
+
+  private conversationAuthor(chat: Conversation): string {
+    return chat.ownerLabel || (chat.ownerId === this.data?.user.id ? this.data.user.name : this.english ? 'Project member' : 'Membro del progetto');
+  }
+
+  private conversationVisibilityLabel(chat: Conversation): string {
+    if (chat.visibility === 'project') return this.english ? 'Shared with the project' : 'Condivisa col progetto';
+    return this.english ? 'Private' : 'Privata';
+  }
 
   private bindHistorySearch(input: HTMLInputElement): void {
     input.addEventListener('input', () => {
@@ -1708,11 +1769,13 @@ export class ControlRoom {
     else { this.threadLimit = Math.min(250, this.threadLimit + 24); void this.refreshThreads(); }
   }
 
-  private updateThreadPagesForCreation(chat: Conversation): void {
+  private updateThreadPagesForCreation(chat: Conversation, userId = this.data?.user.id): void {
     const projectKey = chat.projectId + '\0';
     for (const [key, page] of this.conversationPages) {
       if (!key.startsWith(projectKey)) continue;
-      if (key !== projectKey || page.loading) {
+      const [, scope, search] = key.split('\0');
+      if (scope === 'mine' ? chat.ownerId !== userId : chat.visibility !== 'project') continue;
+      if (search || page.loading) {
         // Search includes message text on the server. Re-query when this filter is shown.
         this.conversationPages.delete(key);
       } else if (!page.items.some(item => item.id === chat.id)) {
@@ -1729,7 +1792,7 @@ export class ControlRoom {
     if (page?.loading || (!append && page && !refresh) || (append && page && !page.nextCursor && !page.error)) return;
     page ??= { items: [], nextCursor: null, total: 0, loading: false };
     this.conversationPages.set(key, page); page.loading = true; page.error = undefined;
-    const epoch = this.identityEpoch, params = new URLSearchParams({ projectId, limit: '24' });
+    const epoch = this.identityEpoch, params = new URLSearchParams({ projectId, limit: '24', scope: this.conversationScope });
     if (query) params.set('q', query);
     if (append && page.nextCursor) params.set('cursor', page.nextCursor);
     this.renderHistory(false);
@@ -1744,6 +1807,10 @@ export class ControlRoom {
       for (const summary of items) {
         const existing = this.data.conversations.find(chat => chat.id === summary.id);
         if (!existing) this.data.conversations.push(summary);
+        else if (summary.ownerId === this.data.user.id && (summary.visibilityRevision ?? 0) > (existing.visibilityRevision ?? 0)) {
+          existing.visibility = summary.visibility;
+          existing.visibilityRevision = summary.visibilityRevision;
+        }
       }
     } catch (error) {
       if (epoch !== this.identityEpoch || this.conversationPages.get(key) !== page) return;
@@ -1757,10 +1824,23 @@ export class ControlRoom {
 
   private renderHistory(load = true): void {
     const query = this.historySearch.value.trim().toLocaleLowerCase();
+    const mine = this.conversationScope === 'mine';
+    this.q<HTMLInputElement>('#history-search').placeholder = this.english ? 'Search conversations…' : 'Cerca conversazioni…';
+    for (const group of this.root.querySelectorAll<HTMLElement>('.history-scopes')) {
+      group.setAttribute('aria-label', this.english ? 'Project conversations' : 'Conversazioni del progetto');
+      for (const choice of group.querySelectorAll<HTMLButtonElement>('[data-history-scope]')) {
+        const personal = choice.dataset.historyScope === 'mine';
+        choice.setAttribute('aria-pressed', String(mine === personal));
+        choice.lastElementChild!.textContent = personal ? (this.english ? 'My chats' : 'Le mie chat') : (this.english ? 'Team chats' : 'Chat del team');
+      }
+    }
+    const matchesScope = (chat: Conversation) => mine ? chat.ownerId === this.data?.user.id : chat.visibility === 'project';
     const paged = this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== 'guest';
     const page = paged ? this.conversationPages.get(this.threadPageKey) : undefined;
-    const local = this.data?.conversations.filter(item => item.projectId === this.projectId && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
-    const conversations = page ? page.items.map(item => this.data?.conversations.find(chat => chat.id === item.id) ?? item) : local;
+    const local = this.data?.conversations.filter(item => item.projectId === this.projectId && matchesScope(item)
+      && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
+    const conversations = page && (!page.loading || page.items.length)
+      ? page.items.map(item => this.data?.conversations.find(chat => chat.id === item.id) ?? item).filter(matchesScope) : local;
     const total = this.data?.chatArchive?.totals[this.projectId] ?? 0;
     for (const more of this.root.querySelectorAll<HTMLButtonElement>('#older-threads, #home-older-threads')) {
       more.hidden = page ? !page.nextCursor && !page.error && !page.loading : total <= this.threadLimit;
@@ -1769,8 +1849,10 @@ export class ControlRoom {
       more.title = page?.error ?? '';
     }
     for (const history of [this.conversationHistory, this.homeHistory]) history?.update(conversations, this.conversationId,
-      page?.loading ? (this.english ? 'Searching your conversations…' : 'Ricerca nelle tue conversazioni…') : query ? this.t('Nessuna conversazione trovata.') : this.t('Le conversazioni di questo progetto compariranno qui.'),
-      c => this.t`${c.branch ? this.t('Ramo · ') : ''}${this.relativeTime(c.updatedAt)} · ${c.messageWindow?.total ?? c.messages.length} messaggi`,
+      page?.loading ? (this.english ? 'Loading conversations…' : 'Caricamento delle conversazioni…') : query ? this.t('Nessuna conversazione trovata.')
+        : mine ? (this.english ? 'Your conversations in this project will appear here.' : 'Qui troverai le tue chat di questo progetto.')
+          : (this.english ? 'No conversations shared with this project yet.' : 'Nessuna chat condivisa in questo progetto.'),
+      c => this.t`${this.conversationAuthor(c)} · ${this.conversationVisibilityLabel(c)} · ${this.relativeTime(c.updatedAt)}`,
       title => this.t`Opzioni per “${title}”`);
     this.renderMissionNavigation();
     if (load && paged && !page && this.projectId && (!this.choosingHome || this.homePhase === 'conversation')) void this.loadConversationPage();
@@ -1866,19 +1948,24 @@ export class ControlRoom {
     const owner = chat.ownerId === this.data?.user.id && this.canWrite;
     const { dialog, body } = this.modal(this.english ? 'Conversation visibility' : 'Visibilità conversazione', chat.title);
     dialog.dataset.managedConversation = chat.id;
+    body.append(this.el('p', 'fine-print', this.english ? `Created by ${this.conversationAuthor(chat)}` : `Creata da ${this.conversationAuthor(chat)}`));
     body.append(this.el('p','',shared
-      ? (this.english ? 'All project members can read earlier and future messages. Only the author can send messages or change visibility.' : 'Tutti i membri del progetto possono leggere i messaggi precedenti e futuri. Solo l’autore può scrivere e cambiare la visibilità.')
+      ? (this.english ? 'Project members can read the entire conversation. Only the author can send messages or change visibility.' : 'I membri del progetto possono leggere tutta la conversazione. Solo l’autore può scrivere e cambiare la visibilità.')
       : (this.english ? 'Only you can read this conversation.' : 'Solo tu puoi leggere questa conversazione.')));
     if (!owner) return;
     if (!shared) body.append(this.el('p','fine-print',this.english
       ? 'Sharing includes the title and the text of earlier and future messages. Attachments, tools and mission access have separate permissions.'
       : 'Condividendo la chat, i membri del progetto potranno leggere il titolo e il testo dei messaggi precedenti e futuri. Allegati, strumenti e accesso alle missioni hanno permessi separati.'));
     const target = shared ? 'private' : 'project';
-    const change = this.button(shared ? (this.english ? 'Make private' : 'Rendi privata') : (this.english ? 'Share with project' : 'Condividi con il progetto'), async () => {
-      await this.api.request('PATCH','/api/conversations/'+encodeURIComponent(chat.id)+'/visibility',{visibility:target, expectedRevision:chat.visibilityRevision ?? 0});
+    const epoch = this.identityEpoch, error = this.el('p', 'form-error');
+    error.setAttribute('role', 'alert'); error.hidden = true;
+    const change = this.button(shared ? (this.english ? 'Make private' : 'Rendi privata') : (this.english ? 'Share with project' : 'Condividi con il progetto'), () => this.formAction(change, error, async () => {
+      const expectedRevision = chat.visibilityRevision ?? 0;
+      await this.api.request('PATCH','/api/conversations/'+encodeURIComponent(chat.id)+'/visibility',{visibility:target, expectedRevision});
+      if (this.disposed || epoch !== this.identityEpoch) return;
       dialog.close(); await this.loading; await this.refresh();
-    },{className:'button primary full',icon:shared?'eyeOff':'eye'});
-    body.append(change);
+    }),{className:'button primary full',icon:shared?'eyeOff':'eye'});
+    body.append(error, change);
   }
 
   private conversationOptions(conversation: Conversation, fromChat = false): void {
@@ -1935,31 +2022,31 @@ export class ControlRoom {
       back.focus();
     };
     const actions = this.el('div', 'history-command-list');
+    const openAction = (action: () => void) => {
+      dialog.close();
+      if (fromChat) this.q('#chat-options').focus();
+      action();
+    };
+    if (this.data?.workbenchFeatures?.conversationVisibility) {
+      const label = this.conversationVisibilityLabel(conversation);
+      const visibility = this.button(label, () => openAction(() => {
+        const chat = latest();
+        if (chat) this.visibilityDialog(chat);
+      }), { icon: conversation.visibility === 'project' ? 'people' : 'eyeOff', title: label });
+      visibility.id = 'conversation-visibility';
+      actions.append(visibility);
+    }
     if (fromChat) {
-      const openAction = (action: () => void) => {
-        dialog.close();
-        this.q('#chat-options').focus();
-        action();
-      };
       if (!this.readingSharedChat && this.canWrite) {
-        actions.append(this.button(this.english ? 'Open Claude Code' : 'Apri Claude Code',
-          () => openAction(() => this.claudeSubscriptionDialog()), { icon: 'terminal' }));
         const model = this.route(this.routeId);
-        if (model && !this.automaticModel && this.includedCodex(this.provider(model.providerId))) actions.append(this.button(
+        const account = this.account(model?.accountId);
+        const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
+        if (!usesColleagueSubscription) actions.append(this.button(this.english ? 'Open Claude Code' : 'Apri Claude Code',
+          () => openAction(() => this.claudeSubscriptionDialog()), { icon: 'terminal' }));
+        if (model && !usesColleagueSubscription && !this.automaticModel && this.includedCodex(this.provider(model.providerId))) actions.append(this.button(
           this.english ? 'Open Codex terminal' : 'Apri terminale Codex',
           () => openAction(() => this.codexSubscriptionDialog(model)), { icon: 'terminal' },
         ));
-      }
-      if (this.data?.workbenchFeatures?.conversationVisibility) {
-        const shared = conversation.visibility === 'project';
-        const label = shared ? (this.english ? 'Visibility: project members' : 'Visibilità: membri del progetto')
-          : (this.english ? 'Visibility: private' : 'Visibilità: privata');
-        const visibility = this.button(label, () => openAction(() => {
-          const chat = latest();
-          if (chat) this.visibilityDialog(chat);
-        }), { icon: shared ? 'eye' : 'eyeOff', title: label });
-        visibility.id = 'conversation-visibility';
-        actions.append(visibility);
       }
       if (!this.readingSharedChat) {
         const context = this.button(this.t("Contesto dell'ultima attività"), () => openAction(() => {
@@ -2071,7 +2158,8 @@ export class ControlRoom {
     this.q('#execution-context').hidden = !this.project;
     const reader = this.readingSharedChat;
     this.q('#shared-chat-note').hidden = !reader;
-    this.q('#shared-chat-note').textContent = this.english ? 'Shared conversation · read only' : 'Conversazione condivisa · sola lettura';
+    this.q('#shared-chat-note').textContent = reader && conversation
+      ? `${this.conversationAuthor(conversation)} · ${this.english ? 'Read only' : 'Sola lettura'}` : '';
     this.q('.composer-wrap').hidden = reader;
     this.q('#open-journey').hidden = !this.project;
     const people=this.q<HTMLButtonElement>('#add-developer');
@@ -2422,7 +2510,7 @@ export class ControlRoom {
   private updateComposer(): void {
     const input = this.q<HTMLTextAreaElement>('#message-input');
     const mode = this.q<HTMLSelectElement>('#mode-select');
-    const route = this.route(this.routeId), provider = this.provider(route?.providerId);
+    const route = this.route(this.routeId), provider = this.provider(route?.providerId), account = this.account(route?.accountId);
     const personalChat = !this.automaticModel && this.fixedPersonalChat(route);
     const mission = mode.querySelector<HTMLOptionElement>('[value="mission"]')!;
     mission.disabled = !this.operator || personalChat; mission.textContent = this.operator ? this.t('Squadra') : this.t('Squadra · solo operatori');
@@ -2455,11 +2543,12 @@ export class ControlRoom {
     this.q('#approval-label').textContent = this.t('Approvazioni');
     this.q('#approval-mode-hint').textContent = approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.') : approveAutomatically ? this.t('Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.') : this.t('La prossima missione usa le autorizzazioni scelte nelle impostazioni.');
     mode.title = personalChat
-      ? (this.english ? 'Personal profile · direct chat' : 'Profilo personale · chat diretta')
+      ? account?.teamSubscription ? (this.english ? 'Team subscription · direct chat' : 'Abbonamento del team · chat diretta')
+        : (this.english ? 'Personal profile · direct chat' : 'Profilo personale · chat diretta')
       : this.t('Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.');
     const automatic = this.automaticModel, modelLabel = this.q('#model-label'), modelPicker = this.q('#model-picker');
-    const showAccount = this.routing.strategy === 'pinned' && provider?.kind !== 'antigravity' && !provider?.claudeSubscription;
-    const selectedModel = route && (showAccount ? [route.label, this.account(route.accountId)?.label].filter(Boolean).join(' · ')
+    const showAccount = this.routing.strategy === 'pinned' && !account?.teamSubscription && provider?.kind !== 'antigravity' && !provider?.claudeSubscription;
+    const selectedModel = route && (showAccount ? [route.label, account?.label].filter(Boolean).join(' · ')
       : provider ? modelPresentation(route, provider).label : route.label);
     modelLabel.textContent = automatic ? this.t('Modello automatico') : selectedModel ?? (this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello'));
     modelPicker.title = modelLabel.textContent;
@@ -2743,6 +2832,15 @@ export class ControlRoom {
   private syncView(): void {
     const titles: Record<View, string> = { control: this.t('Chat e squadra'), journey: this.t('Percorso del progetto'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza del progetto'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Workspace e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni') };
     const home = this.choosingHome && this.view === 'control';
+    const sharing = this.q<HTMLButtonElement>('#chat-sharing'), chat = this.conversation;
+    sharing.hidden = this.view !== 'control' || home || !chat || !this.data?.workbenchFeatures?.conversationVisibility;
+    if (!sharing.hidden && chat) {
+      const shared = chat.visibility === 'project', icon = shared ? 'people' : 'eyeOff';
+      const label = `${this.conversationVisibilityLabel(chat)} · ${this.conversationAuthor(chat)}`;
+      sharing.title = label; sharing.setAttribute('aria-label', label);
+      sharing.toggleAttribute('data-shared', shared);
+      if (sharing.firstElementChild?.getAttribute('data-icon') !== icon) sharing.replaceChildren(this.icon(icon));
+    }
     this.q('#shell').toggleAttribute('data-awaiting-chat', this.choosingHome);
     this.q('#page-title').textContent = home ? this.t('Home') :
       (this.view === 'control' && this.conversation?.title.trim()) || titles[this.view];
@@ -2815,9 +2913,9 @@ export class ControlRoom {
       this.homeHistory?.clear(); this.homeHistory = undefined;
       pane.replaceChildren(); this.homeKey = ''; return;
     }
-    const projects = this.data!.projects;
-    const projectKey = (entry: Project) => [entry.id, entry.name, this.canManageProject(entry), this.canBindDefaultFolder(entry), this.workspaceLabel(entry, true)];
-    const key = JSON.stringify([this.document.documentElement.lang, this.canWrite, project
+    const { projects, user } = this.data!;
+    const projectKey = (entry: Project) => [entry.id, entry.name, entry.visibility, entry.membershipRevision, this.canManageProject(entry), this.canBindDefaultFolder(entry), this.workspaceLabel(entry, true)];
+    const key = JSON.stringify([this.document.documentElement.lang, user.id, user.name, this.canWrite, project
       ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
     if (key === this.homeKey) return;
     const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
@@ -2828,13 +2926,22 @@ export class ControlRoom {
     title.id = 'native-start-title'; title.tabIndex = -1;
     const inner = this.el('div', 'control-home-inner');
     if (project) inner.append(this.button(this.t('Progetti'), () => this.openHome(), { className: 'button subtle control-home-back', icon: 'back' }));
-    inner.append(title);
+    const identity = this.el('div', 'control-home-identity');
+    const name = this.el('p', 'control-home-user');
+    name.append(this.icon('person'), this.el('span', '', this.t('Connesso come')), this.el('strong', '', user.name));
+    identity.append(name, this.button(this.t('Cambia utente'), () => {
+      if (this.api.native) this.api.configure?.();
+      else void this.logout();
+    }, { className: 'button subtle small' }));
+    inner.append(title, identity);
     if (project) {
       const heading = this.el('div', 'control-home-project-heading');
       heading.append(this.el('p', 'control-home-project-name', project.name));
       if (this.canManageProject(project)) {
         const controls = this.el('div', 'control-home-project-controls');
         if (this.canBindDefaultFolder(project)) controls.append(this.defaultFolderButton(project));
+        if (this.data?.projectVisibility && this.data.user.id === project.ownerId)
+          controls.append(this.button(this.t('Visibilità progetto'), () => this.projectVisibilityDialog(project), { icon: 'people', className: 'button subtle' }));
         controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
         heading.append(controls);
       }
@@ -2851,13 +2958,13 @@ export class ControlRoom {
     }
     actions.append(settings); inner.append(actions);
     if (project) {
-      const search = this.input('search', query, this.t('Cerca nelle tue conversazioni…'));
+      const search = this.input('search', query, this.english ? 'Search conversations…' : 'Cerca conversazioni…');
       search.id = 'home-history-search'; search.className = 'history-search'; search.autocomplete = 'off';
       search.setAttribute('aria-label', this.t('Cerca una conversazione')); this.bindHistorySearch(search);
       const history = this.el('div', 'history control-home-history'); history.id = 'home-history';
       const more = this.button('', () => this.loadEarlierConversations(), { className: 'text-button' });
       more.id = 'home-older-threads'; more.hidden = true;
-      inner.append(search, history, more);
+      inner.append(this.historyScopes('home-history-scopes'), search, history, more);
       pane.replaceChildren(inner);
       const find = (id: string) => this.data?.conversations.find(item => item.id === id && item.projectId === project.id);
       this.homeHistory = new ConversationHistory(history, id => { const chat = find(id); if (chat) this.selectConversation(chat); },
@@ -2873,14 +2980,15 @@ export class ControlRoom {
           const copy = this.el('span');
           open.setAttribute('aria-label', entry.name);
           copy.append(this.el('span', '', entry.name));
+          const visibility = entry.visibility && this.t(entry.visibility === 'team' ? 'Del team' : 'Privato');
           if (entry.targetId) {
             const location = this.workspaceLabel(entry, true);
-            const detail = this.el('small', '', entry.id === this.editorLookup?.projectId
-              ? this.t('Cartella aperta nell’editor') + ' · ' + location : location);
+            const detail = this.el('small', '', [visibility, entry.id === this.editorLookup?.projectId
+              ? this.t('Cartella aperta nell’editor') + ' · ' + location : location].filter(Boolean).join(' · '));
             detail.id = 'home-location-' + entry.id;
             open.setAttribute('aria-describedby', detail.id);
             copy.append(detail);
-          }
+          } else if (visibility) copy.append(this.el('small', '', visibility));
           open.append(copy, this.icon('chevron'));
           item.append(open);
           if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
@@ -2938,6 +3046,28 @@ export class ControlRoom {
     });
     button.id = 'default-folder-project-' + project.id;
     return button;
+  }
+
+  private projectVisibilityField(value: Project['visibility'] = 'private'): HTMLSelectElement {
+    return this.select([{value:'team',label:this.t('Del team')},{value:'private',label:this.t('Privato')}],value);
+  }
+
+  private projectVisibilityDialog(project: Project): void {
+    const {dialog,body} = this.modal(this.t('Visibilità progetto'), project.name);
+    const form = this.el('form'), selection = this.projectVisibilityField(project.visibility);
+    const error = this.el('p','form-error'); error.hidden = true;
+    const save = this.el('button','button primary full',this.t('Salva visibilità')); save.type = 'submit';
+    form.append(this.field(this.t('Visibilità progetto'),selection),
+      this.el('p','fine-print',this.t('Il team può aprire il progetto e lavorare nella sua cartella. Le chat private restano visibili all’autore.')),
+      error, save);
+    body.append(form);
+    form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(save,error,async () => {
+      await this.api.request('PATCH', `/api/projects/${encodeURIComponent(project.id)}/visibility`, {
+        visibility:selection.value, expectedVisibility:project.visibility ?? 'private', expectedMembershipRevision:project.membershipRevision ?? 0,
+      });
+      if (!dialog.isConnected) return;
+      dialog.close(); await this.refresh();
+    }); });
   }
 
   private renameProjectButton(project: Project, showLabel: boolean): HTMLButtonElement {
@@ -4207,6 +4337,24 @@ export class ControlRoom {
     );
   }
 
+  private cloudCatalogueWithoutAccess(words: string[] = []) {
+    const names = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' };
+    const kinds = { codex: 'codex', claude: 'claude-cli', antigravity: 'antigravity' };
+    return (this.data?.teamCloudCatalogue ?? []).flatMap(entry => {
+      const personal = new Set(this.data!.providers.filter(provider => provider.kind === kinds[entry.provider] &&
+        this.data!.accounts.some(account => account.providerId === provider.id)).map(provider=>provider.id));
+      const known = new Set(this.data!.models.filter(model => personal.has(model.providerId) && !model.archived && this.modelOnTeamPicker(model)).map(model=>model.label));
+      const label = names[entry.provider];
+      const models = entry.models.filter(model => !known.has(model) && words.every(word => (label + ' ' + model).toLocaleLowerCase().includes(word)));
+      if (!models.length && (personal.size || words.length && !words.every(word => label.toLocaleLowerCase().includes(word)))) return [];
+      return [{ id: 'team-cloud:' + entry.provider, label, models, provider: entry.provider }];
+    });
+  }
+
+  private cloudCatalogueStatus(): string {
+    return this.english ? 'Visible in the team catalogue. Connect your account to use it.' : 'Visibile nel catalogo del team. Collega il tuo account per usarlo.';
+  }
+
   private renderCatalog(page: HTMLElement, openGroups: Set<string | undefined>): void {
     const data = this.data!, guest = data.user.id === 'guest';
     const providers = new Map(data.providers.map(p => [p.id, p]));
@@ -4228,6 +4376,7 @@ export class ControlRoom {
       label: families.some(other => other !== section && other.title === section.title)
         ? section.title + ' · ' + (section.detail || section.id.slice(section.id.indexOf(':') + 1)) : section.title,
     }));
+    options.push(...this.cloudCatalogueWithoutAccess().map(group => ({value:group.id,label:group.label})));
     // Older links use a display label. Preserve their filter, including links
     // to an engine that now belongs to a larger machine section.
     const legacySource = !!familyId && !options.some(option => option.value === familyId);
@@ -4250,11 +4399,21 @@ export class ControlRoom {
     });
     const groups = directory.group(filtered.sort((a,b) => a.label.localeCompare(b.label)), route => route);
     const identities = new Set(filtered.map(model => providerModelIdentity(model,providers.get(model.providerId)!,data.resourceGroups)));
+    const teamCloud = this.cloudCatalogueWithoutAccess(words).filter(group => !familyId || familyId === group.id);
     const claudeHandoff = !guest && this.canWrite && data.includedUsageOnly && !this.connectedClaudeSubscription &&
-      (!familyId || familyId === 'claude:subscription') && this.matchesClaudeHandoff(words);
-    const visibleCount = identities.size;
+      !teamCloud.some(group=>group.provider==='claude') && (!familyId || familyId === 'claude:subscription') && this.matchesClaudeHandoff(words);
+    const visibleCount = identities.size + teamCloud.reduce((count,group)=>count+group.models.length,0);
     const summary = this.el('div','catalog-summary', visibleCount === 1 ? this.t('1 modello') : this.t`${visibleCount} modelli`);
     summary.setAttribute('role','status'); page.append(summary);
+    for (const group of teamCloud) {
+      const section = this.el('details','catalog-group'); section.dataset.modelSection = group.id;
+      section.open = expandMatches || openGroups.has(group.id);
+      const head = this.modelSectionHeading({id:group.id,title:group.label,order:0},true);
+      head.append(this.inferenceBadge('cloud')); section.append(head);
+      section.append(this.el('p','catalog-coverage',this.cloudCatalogueStatus()));
+      for (const model of group.models) section.append(this.el('div','catalog-coverage',model));
+      page.append(section);
+    }
     if (claudeHandoff) {
       const claudeSubscriptionSection: ModelSection = { id: 'claude:subscription', title: 'Claude Code', order: 0 };
       const section = this.el('details', 'catalog-group');
@@ -4277,7 +4436,7 @@ export class ControlRoom {
         line.append(this.button(this.english ? 'Connect Claude' : 'Collega Claude', () => this.connectionDialog(connection, preset), {className:'button small',icon:'plug'}));
       empty.append(line); page.append(empty);
     }
-    if (!visibleCount && !claudeHandoff) {
+    if (!visibleCount && !claudeHandoff && !teamCloud.length) {
       page.append(this.info(routes.length ? this.t('Nessuna corrispondenza. Cambia ricerca o fonte.') : this.t('Collega un account e aggiorna il suo catalogo per vedere i modelli.')));
       if (routes.length) page.append(this.button(this.t('Azzera filtri'), () => { this.catalogQuery=''; this.catalogFamily=''; this.renderPage(); }));
     }
@@ -4568,6 +4727,14 @@ export class ControlRoom {
     page.append(copilot);
     const query = this.accountSearch.trim().toLocaleLowerCase();
     const grid = this.el('div', 'cards-grid');
+    for (const group of this.cloudCatalogueWithoutAccess(query.split(/\s+/).filter(Boolean))) {
+      const card = this.el('article','card connection-card');
+      const heading = this.el('div','row'); heading.append(this.el('h3','grow',group.label),this.inferenceBadge('cloud'));
+      card.append(heading,this.el('p','fine-print',this.cloudCatalogueStatus()));
+      if (group.models.length) card.append(this.el('p','fine-print',group.models.join(' · ')));
+      if (this.canWrite) card.append(this.button(this.t('Collega un account'),()=>this.connectionDialog(),{className:'button small',icon:'plug'}));
+      grid.append(card);
+    }
     for (const { provider, accounts: providerAccounts } of connectionInventory(this.data!)) {
       const label = connectionLabel(provider);
       const origin = inferenceOrigin(provider);
@@ -4583,7 +4750,7 @@ export class ControlRoom {
       for (const account of accounts) {
         const owned = account.ownerId === this.data!.user.id;
         const native = provider.kind === 'codex' || provider.kind === 'antigravity';
-        const managedTeam = this.data!.managedInferenceTeam && inferenceOrigin(provider) === 'local';
+        const managedTeam = account.teamSubscription || this.data!.managedInferenceTeam && inferenceOrigin(provider) === 'local';
         const scope = managedTeam ? (this.english ? 'Shared with the team' : 'Condiviso con il team')
           : account.shared ? this.t('condiviso') : !owned || account.grantedUserIds?.length ? this.t('delegato') : this.t('personale');
         const row = this.el('section','connection-account');
@@ -4606,7 +4773,7 @@ export class ControlRoom {
         if (this.data!.includedUsageOnly && account.accessPolicy?.permissions.interactive === false)
           row.append(this.el('p','fine-print',account.accessPolicy.reason));
         if (provider.claudeSubscription && owned) {
-          row.append(this.el('p','fine-print',this.english
+          if (!account.teamSubscription) row.append(this.el('p','fine-print',this.english
             ? 'Personal subscription · direct chat' : 'Abbonamento personale · chat diretta'));
           const expiresAt = Date.parse(account.sessionExpiresAt ?? '');
           if (Number.isFinite(expiresAt) && !account.accessIssue) {
@@ -4670,7 +4837,7 @@ export class ControlRoom {
     }
     if (!grid.childElementCount) grid.append(this.el('p', 'empty', query ? this.t('Nessuna connessione corrisponde alla ricerca.') : this.t('Collega il primo provider.')));
     page.append(grid, this.info(this.t('Le quote sono quelle osservate dal provider, con la data dell’ultimo aggiornamento. Una quota sconosciuta non significa illimitata. Il cambio account conserva la conversazione e non ripete automaticamente azioni già eseguite.')));
-    if (this.data!.user.role === 'admin') { const section = this.el('section', 'page-section'); const heading = this.el('div', 'section-heading'); heading.append(this.el('h3', '', this.t('Utenti della control room')), this.button(this.t('Gestisci utenti'), () => this.usersDialog(), { icon: 'people' })); section.append(heading, this.el('p', 'fine-print', this.t('Identità, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.'))); page.append(section); }
+    if (this.operator) { const section = this.el('section', 'page-section'); const heading = this.el('div', 'section-heading'); heading.append(this.el('h3', '', this.t('Utenti della control room')), this.button(this.t(this.data!.user.role === 'admin' ? 'Gestisci utenti' : 'Vedi utenti'), () => this.usersDialog(), { icon: 'people' })); section.append(heading, this.el('p', 'fine-print', this.t('Identità, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.'))); page.append(section); }
   }
 
   private removeProviderAction(provider: Provider): HTMLButtonElement | undefined {
@@ -4951,15 +5118,15 @@ export class ControlRoom {
     if (this.api.native) {
       body.append(this.el('p', 'fine-print', this.t('Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.')), this.button(this.t('Configura connessione'), () => this.api.configure?.(), { className: 'button primary full', icon: 'plug' })); return;
     }
-    const form = this.el('form'); const token = this.input('password', '', this.t('Chiave personale del gateway')); token.autocomplete = 'current-password'; token.required = true;
+    const form = this.el('form'); const token = this.input('password', '', this.t('Chiave personale del gateway')); token.autocomplete = 'off'; token.required = true;
     const submit = this.el('button', 'button primary full', this.t('Accedi')); submit.type = 'submit';
     const error = this.el('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert'); form.append(this.field(this.t('Chiave di accesso'), token), error, submit); body.append(form);
     form.addEventListener('submit', event => {
       event.preventDefault();
       if (submit.disabled) return;
       const secret = token.value; token.value = ''; error.hidden = true; submit.disabled = language.disabled = true;
-      void this.api.request('POST', '/api/login', { token: secret }).then(async () => {
-        this.beginStartup(); dialog.close(); this.loginDialog = undefined; await this.refresh(true);
+      void this.api.request<{ user: Bootstrap['user'] }>('POST', '/api/login', { token: secret }).then(async ({ user }) => {
+        this.beginStartup(); await this.refresh(true, user.id);
       }).catch(reason => {
         error.textContent = this.errorMessage(reason); error.hidden = false;
         if (dialog.open) token.focus();
@@ -4978,6 +5145,7 @@ export class ControlRoom {
     this.conversationHistory.clear();
     this.teamProfileView = undefined; this.taskMailboxes.clear(); this.runAccess.clear(); this.runAccessLoading.clear(); this.activityOpenRuns.clear();
     this.conversationPages.clear(); this.projectSelections.clear(); clearTimeout(this.threadSearchTimer); this.conversationPagingAvailable = true;
+    this.conversationScope = 'mine';
     this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.threadOpening = false;
     this.editorLookup = undefined;
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];
@@ -4996,7 +5164,8 @@ export class ControlRoom {
     this.autonomy = { maxIterations: 3, maxParallel: 3 }; this.nextApproval = undefined; this.nextWebSearch = undefined;
     this.nextWorkspaceIsolation = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
-    for (const id of ['history', 'messages', 'team-body', 'page-view', 'fleet-ribbon', 'task-detail', 'project-select', 'attachments-preview', 'activity-strip', 'composer-next']) this.q(`#${id}`).replaceChildren();
+    this.homeHistory?.clear(); this.homeHistory = undefined; this.homeKey = '';
+    for (const id of ['history', 'messages', 'team-body', 'page-view', 'fleet-ribbon', 'task-detail', 'project-select', 'attachments-preview', 'activity-strip', 'composer-next', 'native-start']) this.q(`#${id}`).replaceChildren();
     const scope = this.q('#project-workspace'); scope.replaceChildren(); scope.removeAttribute('title'); scope.hidden = true;
     this.q('#manage-workspace').hidden = true;
     this.renderExecutionLocation();
@@ -5024,6 +5193,8 @@ export class ControlRoom {
     const options = [{ value: '', label: this.t('Scegli al primo messaggio') }, ...this.groupedOptions(primaryModels,project?.routes.primary)];
     const primary = this.select(options, project?.routes.primary ?? this.routeId);
     form.append(this.field(this.t('Nome del progetto'), name), this.field(this.t('Orchestratore primario (chat & pianificazione)'), primary));
+    const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField('team') : undefined;
+    if (visibility) form.append(this.field(this.t('Visibilità progetto'), visibility));
     const roleInputs = {} as Record<'coder' | 'reviewer' | 'researcher' | 'embedding', HTMLSelectElement>;
     const roles = this.el('div', 'form-grid');
     for (const [role, label] of [['coder', this.t('Sviluppatore (scrittura codice)')], ['reviewer', this.t('Revisore (ispezione verifiche)')], ['researcher', this.t('Ricercatore (analisi & doc)')], ['embedding', this.t('Embedding memoria')]] as const) {
@@ -5126,6 +5297,7 @@ export class ControlRoom {
       // is re-attested immediately before binding; a failed bind preserves the
       // newly created project for repair rather than creating duplicates.
       const existing = savedProject ?? project;
+      if (!existing && visibility) value.visibility = visibility.value;
       const bindingSettings = pickedWorkspace ? {verifyRecipeIds:value.verifyRecipeIds, deploymentRecipeId:value.deploymentRecipeId, workspaceIsolation:isolation.value} : undefined;
       if (pickedWorkspace) {
         value.targetId = existing?.targetId ?? '';
@@ -5288,7 +5460,8 @@ export class ControlRoom {
       if (!account || !provider?.enabled) return this.english ? 'Connection unavailable.' : 'Connessione non disponibile.';
       if (account.accessIssue) return account.accessIssue.message;
       if (account.accessPolicy?.permissions.interactive === false) return account.accessPolicy.reason;
-      if ((provider.claudeSubscription || account.accessPolicy?.permissions.delegate === false) && account.ownerId !== this.data?.user.id) return this.english ? 'Personal profile: only its owner can use it.' : 'Profilo personale: utilizzabile soltanto dal titolare.';
+      if ((provider.claudeSubscription || account.accessPolicy?.permissions.delegate === false) && !this.canUseSubscription(account))
+        return this.english ? 'Personal profile: only its owner can use it.' : 'Profilo personale: utilizzabile soltanto dal titolare.';
       if (model.discoveryStatus === 'missing') return this.english ? 'Absent from the latest catalogue; retained in history.' : 'Non presente nell’ultimo catalogo; conservato nello storico.';
       if (account.status === 'error' || account.status === 'unknown' && ['codex','antigravity'].includes(provider.kind)) return this.english ? 'Account access has not been verified. Check this account.' : 'Accesso dell’account non verificato. Verifica questo account.';
       if (activating) {
@@ -5386,7 +5559,8 @@ export class ControlRoom {
           if (profile) facts.unshift(this.teamModelDetail(profile));
           const installation = directory.connectionDetail(model);
           if (installation) facts.unshift(installation);
-          if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english?'Personal chat · fixed account':'Chat personale · account fisso');
+          if (account?.teamSubscription) facts.push(this.english ? 'Team subscription · direct chat' : 'Abbonamento del team · chat diretta');
+          else if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english?'Personal chat · fixed account':'Chat personale · account fisso');
           const availability = this.availability(model.id,!task);
           if (!inactive && !reason && (availability?.status === 'busy' || availability?.status === 'cooldown')) facts.push(availability.reason);
           text.append(this.el('small','model-choice-detail',facts.join(' · ')));
@@ -5416,7 +5590,7 @@ export class ControlRoom {
       const routes = source.filter(route => {
         const provider = this.provider(route.providerId), account = this.account(route.accountId);
         if (task && account?.accessPolicy?.permissions.orchestrate === false) return false;
-        return this.usableRoute(route,taskWrites,!task) || !task && this.operator && account?.ownerId === this.data!.user.id &&
+        return this.usableRoute(route,taskWrites,!task) || !task && this.canUseSubscription(account) &&
           (this.includedCodex(provider) || provider?.claudeSubscription === true);
       });
       const selectedId = task?.routeId ?? this.routeId;
@@ -5437,7 +5611,9 @@ export class ControlRoom {
           const keywords = [choice.label, choice.keywords, section.title, section.detail, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has('local') ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
           return (!originFilter || choice.origins.has(originFilter)) && words.every(word => keywords.includes(word));
         });
-      summary.textContent = choices.length === 1 ? this.t('1 modello') : this.t`${choices.length} modelli`;
+      const teamCloud = !task && !providerFilter && originFilter !== 'local' ? this.cloudCatalogueWithoutAccess(words) : [];
+      const modelCount = choices.length + teamCloud.reduce((count, group) => count + group.models.length, 0);
+      summary.textContent = modelCount === 1 ? this.t('1 modello') : this.t`${modelCount} modelli`;
       list.replaceChildren();
       if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every(word => 'modello automatico automatic model auto'.includes(word))) {
         const option = this.el('button', 'model-option team-auto-option' + (this.automaticModel ? ' selected' : ''));
@@ -5481,9 +5657,13 @@ export class ControlRoom {
             const preferred = pinnedRoute && personalChoices.find(item=>item.model.providerId === pinnedRoute.providerId && item.model.accountId === pinnedRoute.accountId);
             directAntigravity = preferred ? active.find(item=>item === preferred) : active.length === 1 ? active[0] : undefined;
           }
-          const model = directAntigravity?.model ?? choice.model;
+          const directTeam = !task && !accountId ? choice.accessChoices.find(item =>
+            this.account(item.model.accountId)?.teamSubscription && !item.archivedCatalogueEntry &&
+            item.compatible && item.eligibleAccounts > 0 && !accountModelReason(item.model)) : undefined;
+          const direct = directTeam ?? directAntigravity;
+          const model = direct?.model ?? choice.model;
           const provider = this.provider(model.providerId), codex = this.includedCodex(provider), claude = provider?.claudeSubscription === true;
-          const needsAccessChoice=!task && !accountId && !claude && !directAntigravity && personalChoices.length>0 && (!codex || choice.accessChoices.length > 1 || !!choice.archivedCatalogueEntry);
+          const needsAccessChoice=!task && !accountId && !claude && !direct && personalChoices.length>0 && (!codex || choice.accessChoices.length > 1 || !!choice.archivedCatalogueEntry);
           const automaticChoices=choice.accessChoices.filter(item=>!personalChoices.includes(item));
           const selected = Boolean(selectedId && choice.ids.includes(selectedId));
           const option = this.el('button','model-option' + (selected ? ' selected' : ''));
@@ -5519,11 +5699,12 @@ export class ControlRoom {
             const current=personalChoices.find(item=>item.ids.includes(this.routeId));
             if(current)facts.push((this.english?'Current profile: ':'Profilo attuale: ')+this.account(current.model.accountId)?.label);
             if(choice.busy)facts.push(this.t('Occupato'));
-          } else if (claude || directAntigravity) {
-            facts.push(claude ? (this.english ? 'Personal subscription · direct chat' : 'Abbonamento personale · chat diretta') : this.english ? 'Direct chat' : 'Chat diretta');
-            const direct = directAntigravity ?? choice;
-            if (direct.busy) facts.push(this.t('Occupato'));
-            if (direct.queue) facts.push(this.t`${direct.queue} in coda`);
+          } else if (claude || direct) {
+            if (directTeam) facts.push(this.english ? 'Team subscription · direct chat' : 'Abbonamento del team · chat diretta');
+            else facts.push(claude ? (this.english ? 'Personal subscription · direct chat' : 'Abbonamento personale · chat diretta') : this.english ? 'Direct chat' : 'Chat diretta');
+            const availability = direct ?? choice;
+            if (availability.busy) facts.push(this.t('Occupato'));
+            if (availability.queue) facts.push(this.t`${availability.queue} in coda`);
           } else {
             if (codex) facts.push(this.account(model.accountId)?.codexExtraCreditsEnabled
               ? (this.english ? 'Direct chat · extra credits allowed' : 'Chat diretta · crediti extra consentiti')
@@ -5550,7 +5731,20 @@ export class ControlRoom {
           group.append(option);
         }
       }
-      const claudeHandoff = this.data.includedUsageOnly && !this.connectedClaudeSubscription && !task && !accountId && !providerFilter && this.canWrite &&
+      for (const group of teamCloud) {
+        const section = this.el('section','model-choice-group'); section.dataset.modelSection = group.id;
+        const heading = this.modelSectionHeading({id:group.id,title:group.label,order:0});
+        heading.append(this.inferenceBadge('cloud')); section.append(heading);
+        for (const model of group.models) {
+          const item = this.el('button','model-option'); item.type = 'button'; item.disabled = true;
+          const text = this.el('span','model-choice-text');
+          text.append(this.el('strong','model-choice-name',model),this.el('small','model-choice-detail',this.cloudCatalogueStatus()));
+          item.append(text); section.append(item);
+        }
+        if (!group.models.length) section.append(this.el('p','fine-print',this.cloudCatalogueStatus()));
+        list.append(section);
+      }
+      const claudeHandoff = !teamCloud.some(group=>group.provider==='claude') && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !task && !accountId && !providerFilter && this.canWrite &&
         (!originFilter || originFilter === 'cloud') && this.matchesClaudeHandoff(words);
       if (claudeHandoff) {
         const section = this.el('section', 'model-choice-group');
@@ -5559,7 +5753,7 @@ export class ControlRoom {
           this.claudeHandoffAction(() => dialog.close()));
         list.append(section);
       }
-      if (!choices.length && !claudeHandoff) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
+      if (!choices.length && !claudeHandoff && !teamCloud.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
       if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {
         const hint = this.el('p','fine-print',this.nativeWorkspaceReason());
         if (this.canConfigureTeam() && !this.editorWorkspaceEnabled) hint.append(' ', this.button(this.t('Configura workspace'), () => { dialog.close(); this.projectDialog(this.project, 'execution'); }, {className:'text-button'}));
@@ -5897,6 +6091,7 @@ export class ControlRoom {
       if (this.disposed || epoch !== this.identityEpoch) return;
       if (!viewing()) { await this.refresh(); return conversation; }
       this.saveDraft(); this.conversationId = conversation.id; this.runId = ''; this.taskId = '';
+      this.conversationScope = 'mine';
       this.homePhase = 'done';
       this.updateThreadPagesForCreation(conversation);
       await this.refresh();
@@ -6196,8 +6391,11 @@ export class ControlRoom {
   private textDialog(title: string, text: string): void { const { body } = this.modal(title); const content = this.el('div', 'message-body'); content.style.paddingLeft = '0'; content.append(renderMarkdown(this.document, text)); body.append(content); }
 
   private async usersDialog(): Promise<void> {
-    const result = await this.api.request<{ users: Array<{ id: string; name: string; role: string }> } | Array<{ id: string; name: string; role: string }>>('GET', '/api/users'); const users = Array.isArray(result) ? result : result.users;
-    const { dialog, body } = this.modal(this.t('Utenti della control room'), this.t('Ogni persona ha una chiave distinta e un ruolo verificato sul server.')); body.append(this.table([this.t('Nome'), this.t('Ruolo'), 'ID'], users.map(item => [item.name, this.roleLabels[item.role] ?? item.role, item.id])));
+    const admin = this.data?.user.role === 'admin', epoch = this.identityEpoch;
+    const result = await this.api.request<{ users: Array<{ id: string; name: string; role: string }> } | Array<{ id: string; name: string; role: string }>>('GET', admin ? '/api/users' : '/api/workbench/server-members'); const users = Array.isArray(result) ? result : result.users;
+    if (epoch !== this.identityEpoch) return;
+    const { dialog, body } = this.modal(this.t('Utenti della control room'), this.t('Ogni persona ha una chiave distinta e un ruolo verificato sul server.')); body.append(this.table([this.t('Nome'), this.t('Ruolo')], users.map(item => [item.name, this.roleLabels[item.role] ?? item.role])));
+    if (!admin) return;
     const form = this.el('form'); const name = this.input('text', '', this.t('Nome della persona')); name.required = true; const role = this.select([{ value: 'member', label: this.t('Membro · progetti e agenti') }, { value: 'viewer', label: this.t('Osservatore · sola lettura') }, { value: 'operator', label: this.t('Operatore · infrastruttura e rilasci') }, { value: 'admin', label: this.t('Amministratore') }], 'member'); const error = this.el('p', 'form-error'); error.hidden = true; const submit = this.el('button', 'button primary full', this.t('Crea utente')); submit.type = 'submit'; form.append(this.field(this.t('Nome'), name), this.field(this.t('Ruolo'), role), error, submit); body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => { const result = await this.api.request<{ user: { name: string }; token: string }>('POST', '/api/users', { name: name.value, role: role.value }); dialog.close(); const secret = this.modal(this.t('Chiave del nuovo utente'), this.t`Chiave di ${result.user.name}. Copiala ora e consegnala alla persona tramite un canale appropriato.`); const input = this.input('text', result.token); input.readOnly = true; input.setAttribute('aria-label', this.t('Chiave personale mostrata una sola volta')); secret.body.append(input, this.el('p', 'fine-print', this.t('Questa chiave viene mostrata una sola volta e non sarà inclusa nello storico della chat.'))); input.select(); }); });
   }

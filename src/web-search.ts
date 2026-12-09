@@ -14,7 +14,7 @@ doc docs documentazione documentation manual manuale official ufficiale ufficial
 // Only these verified publisher URLs can be fetched directly. A query or a
 // result link cannot add a host, path, query parameter or redirect target.
 const documentationSites = [
-    { topic: /\brobinhood\s+chain\b/iu, title: /\brobinhood\s+chain\b/iu, urls: [
+    { topic: /\b(?:robinhood|ribunhood)\s+chain\b/iu, title: /\brobinhood\s+chain\b/iu, urls: [
         'https://docs.robinhood.com/chain/',
         'https://docs.robinhood.com/chain/connecting/',
     ] },

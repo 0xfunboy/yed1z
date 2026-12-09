@@ -52,6 +52,7 @@ export class FixtureApi implements ClientApi {
     this.calls.push({ method, path, body });
     const fault = this.fault?.(method, path, body); if (fault) throw fault;
     if (path === '/api/bootstrap') return structuredClone(this.state) as T;
+    if (path === '/api/login' && method === 'POST') return { ok: true, user: this.state.user } as T;
     const threadPath = /^\/api\/conversations\/([^/]+)$/.exec(path);
     if (threadPath && (method==='DELETE' || method==='PATCH')) {
       const c = this.state.conversations.find(item=>item.id===threadPath[1])!;

@@ -45,10 +45,10 @@ test('native transport preserves scoped history and historical source queries', 
 
 test('RC6 editor transport supports Unicode chat search and bounded task pages without permitting encoded paths or credential queries', () => {
   const query=new URLSearchParams({projectId:'p1',q:'memoria è corretta? C++',limit:'24'});
-  for(const value of ['/api/conversations?'+query,'/api/conversations?cursor=YWJj&limit=100',
+  for(const value of ['/api/conversations?'+query+'&scope=mine','/api/conversations?cursor=YWJj&limit=100','/api/conversations?projectId=p1&scope=team',
     '/api/runs/r1/tasks?limit=24&cursor=24','/api/runs/r1/tasks/t1/messages?limit=24&cursor=2']) assert.equal(apiPath(value),value);
   for(const value of ['/api/projects/p1/%2e%2e/p2','/api/conversations?token=secret','/api/conversations?limit=101',
-    '/api/conversations?q='+encodeURIComponent('a'.repeat(501)),'/api/conversations?q=ok&q=else',
+    '/api/conversations?q='+encodeURIComponent('a'.repeat(501)),'/api/conversations?q=ok&q=else','/api/conversations?scope=all','/api/conversations?scope=mine&scope=team',
     '/api/runs/r1/tasks?cursor=notanumber','/api/runs/r1/tasks/t1/messages?secret=x']) assert.throws(()=>apiPath(value));
 });
 

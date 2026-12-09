@@ -2,6 +2,7 @@ import type { Evidence, Project, Run, User, VerificationReceipt } from './contra
 import type { Store } from './store.ts';
 import { assert, hash, now, object, str } from './util.ts';
 import { relativePath } from './execution/workspace.ts';
+import { canSeeProject } from './project-access.ts';
 
 export interface ReleaseModule { name: string; path: string; originProjectId: string; }
 export interface ReleaseProfile { label: string; modules: ReleaseModule[]; reviewPaths: string[]; }
@@ -60,7 +61,7 @@ export function candidateBill(store: Store, run: Run, receipt: VerificationRecei
 }
 function visibleProject(store: Store,user: User,id:string): boolean {
     const p=store.get<Project>('project',id);
-    return !!p && (p.ownerId===user.id || p.memberIds.includes(user.id) || user.role==='admin');
+    return !!p && canSeeProject(user,p);
 }
 function promotionKey(projectId:string,name:string):string{return 'mod_'+hash(JSON.stringify([projectId,name]));}
 function summary(store:Store,user:User,run:Run):CandidateSummary {

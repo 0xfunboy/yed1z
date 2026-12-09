@@ -64,6 +64,38 @@ test('operator workspaces group only visible projects; creating, sharing and rev
     assert.ok(!revoked.approvals.some(a=>a.id==='old-check'));
 });
 
+test('team visibility shares the project and files while private chats and private project folders remain scoped',async t=>{
+    const f=await fixture(t), {owner,collaborator,admin,stranger}=f;
+    f.app.config.workspaceTeamUserIds=[owner.user.id,collaborator.user.id,admin.user.id];
+    const created=await f.create(owner.token,{visibility:'team',memberIds:[stranger.user.id]}); assert.equal(created.status,201);
+    const project=created.data, url='/api/projects/'+project.id;
+    assert.deepEqual(new Set(project.inheritedMemberIds),new Set([collaborator.user.id,admin.user.id]));
+    const directory=path.join(f.workspaceRoot,project.workspace!);
+    await writeFile(path.join(directory,'private.txt'),'fixture');
+    const conversation=await f.api<{id:string}>(owner.token,'/api/conversations','POST',{projectId:project.id});
+    assert.equal(conversation.status,201);
+    const transcript=`/api/conversations/${conversation.data.id}/window`;
+    assert.equal((await f.api(collaborator.token,url+'/file?path=private.txt')).status,200);
+    assert.equal((await f.api(collaborator.token,transcript)).status,404);
+    assert.equal((await f.api(admin.token,transcript)).status,404);
+    assert.equal((await f.api(owner.token,url+'/developers','PATCH',{remove:[collaborator.user.id]})).status,409);
+    const visibility={visibility:'private',expectedVisibility:'team',expectedMembershipRevision:project.membershipRevision};
+    assert.equal((await f.api(admin.token,url+'/visibility','PATCH',visibility)).status,403);
+    assert.equal((await f.api(owner.token,url+'/visibility','PATCH',visibility)).status,200);
+    assert.equal((await f.api(owner.token,url+'/visibility','PATCH',visibility)).status,409);
+    for (const actor of [collaborator,admin]) {
+        const state=(await f.api<Bootstrap>(actor.token,'/api/bootstrap')).data;
+        assert.ok(!state.projects.some(item => item.id===project.id));
+        assert.equal((await f.api(actor.token,url+'/file?path=private.txt')).status,404);
+        const scope=f.app.config.targets[1];
+        const file=encodeURIComponent(path.join(scope.workspaceRoot,project.workspace!,'private.txt'));
+        assert.equal((await f.api(actor.token,'/api/workbench/servers/configured%3Alocal-alias/file?path='+file)).status,404);
+    }
+    assert.equal((await f.api(stranger.token,url+'/file?path=private.txt')).status,200);
+    await f.restart();
+    assert.equal((await f.api(admin.token,url+'/execution-context')).status,404);
+});
+
 test('project removal respects owners and journals, erases scoped data, and preserves shared files across restart', async t => {
     const f = await fixture(t);
     const project = (await f.create(f.owner.token, { memberIds:[f.collaborator.user.id] })).data;

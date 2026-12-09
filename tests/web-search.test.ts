@@ -94,6 +94,9 @@ test('natural requests for documentation online authorize just the query in the 
         assert.equal(webSearchQuery(prompt, false), undefined);
     }
     assert.equal(webSearchQuery('Find the documentation for Node.js online'), 'the documentation for Node.js');
+    assert.equal(webSearchQuery('cerca su interner la docs di ribunhood chain'), 'la docs di ribunhood chain');
+    assert.equal(webSearchQuery('Cerca la documentazione di Robinhood Chain su interner'), 'la documentazione di Robinhood Chain');
+    assert.equal(webSearchQuery('cerca su interner la docs di ribunhood chain', false), undefined);
     assert.equal(webSearchQuery('Cerca la documentazione ufficiale nel progetto'), undefined);
     assert.equal(webSearchQuery('Cerca le docs di Robinhood Chain'), undefined);
 });
@@ -107,7 +110,7 @@ test('identified documentation returns observed metadata from fixed official URL
             <body><a href="https://unrelated.example/path">Unrelated</a>
             <article><p>Official documentation for Robinhood Chain</p></article></body></html>`, { headers:{'Content-Type':'text/html'} });
     });
-    const query = 'le docs di Robinhood Chain';
+    const query = webSearchQuery('cerca su interner la docs di ribunhood chain')!;
     const research = await searchWeb(query, new AbortController().signal);
     assert.equal(research.query, query);
     assert.equal(research.provider, 'Documentation');

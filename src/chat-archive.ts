@@ -1,6 +1,7 @@
 import type { ChatMessage, Conversation, ConversationVisibility, HistoryPage, User } from './contracts.ts';
 import type { Store } from './store.ts';
 import { notifyProjectMembers } from './project-developers.ts';
+import { administratorProjectAccess } from './project-access.ts';
 import { AppError, assert, hash } from './util.ts';
 
 // Keep grants separate from the transcript. A finishing run can hold an earlier
@@ -10,33 +11,38 @@ const grant = `FROM entities g WHERE g.id='${grantPrefix}'||c.id AND g.kind='con
  AND g.owner=c.owner AND g.project=c.project`;
 const shared = `EXISTS (SELECT 1 ${grant} AND json_extract(g.data,'$.visibility')='project')`;
 const revision = `COALESCE((SELECT json_extract(g.data,'$.revision') ${grant}),0) AS visibilityRevision`;
+const author = "(SELECT json_extract(u.data,'$.name') FROM entities u WHERE u.id=c.owner AND u.kind='user') AS ownerLabel";
 const visible = `FROM entities c JOIN entities p ON c.project=p.id AND p.kind='project'
  WHERE c.kind='conversation' AND (c.owner=? OR ${shared}) AND
  (p.owner=? OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') m WHERE m.value=?)
- OR (?='admin' AND c.owner=?))`;
+ OR (${administratorProjectAccess} AND c.owner=?))`;
 const args = (user: User) => [user.id, user.id, user.id, user.role, user.id];
-const summary = `json_remove(c.data,'$.messages') AS metadata, json_array_length(c.data,'$.messages') AS total, ${shared} AS shared, ${revision}`;
+const access = `${shared} AS shared, ${revision}, ${author}`;
+const summary = `json_remove(c.data,'$.messages') AS metadata, json_array_length(c.data,'$.messages') AS total, ${access}`;
 
-function ownerMessage(message: ChatMessage): ChatMessage {
+function ownerMessage(message: ChatMessage, ownerLabel?: string): ChatMessage {
     const {thinking: _legacyReasoning, ...visible} = message;
+    if (visible.role === 'user' && !visible.authorLabel) visible.authorLabel = ownerLabel;
     return visible;
 }
 
-function projectMessage({id, role, text, createdAt, status}: ChatMessage): ChatMessage {
-    return {id, role, text, createdAt, ...(status && {status})};
+function projectMessage({id, role, text, createdAt, status, authorLabel}: ChatMessage, ownerLabel?: string): ChatMessage {
+    return {id, role, text, createdAt, ...(status && {status}),
+        ...(role === 'user' && {authorLabel: authorLabel ?? ownerLabel})};
 }
 
-function projectConversation(c: Conversation, user: User, isShared: boolean, visibilityRevision: number): Conversation {
-    const visibility = isShared ? 'project' : 'private';
-    if (c.ownerId === user.id) return { ...c, messages:c.messages.map(ownerMessage), visibility, visibilityRevision };
+function projectConversation(c: Conversation, user: User, row: Record<string, unknown>): Conversation {
+    const visibility = row.shared ? 'project' : 'private';
+    const ownerLabel = typeof row.ownerLabel === 'string' ? row.ownerLabel : undefined;
+    if (c.ownerId === user.id) return { ...c, ownerLabel, messages:c.messages.map(message => ownerMessage(message, ownerLabel)), visibility, visibilityRevision: Number(row.visibilityRevision) };
     const {id, ownerId, projectId, title, createdAt, updatedAt, historyRevision, messageWindow} = c;
     return {id, ownerId, projectId, title, createdAt, updatedAt, historyRevision, messageWindow,
-        visibility, messages:c.messages.map(projectMessage)};
+        ownerLabel, visibility, messages:c.messages.map(message => projectMessage(message, ownerLabel))};
 }
 
 function metadata(row: Record<string, unknown>, user: User): Conversation {
     const total = Number(row.total);
-    return projectConversation({...JSON.parse(String(row.metadata)), messages: [], messageWindow: {total, before: total}}, user, !!row.shared, Number(row.visibilityRevision));
+    return projectConversation({...JSON.parse(String(row.metadata)), messages: [], messageWindow: {total, before: total}}, user, row);
 }
 
 export function readableConversationProject(store: Store, user: User, id: string): string {
@@ -46,9 +52,9 @@ export function readableConversationProject(store: Store, user: User, id: string
 }
 
 export function readableConversation(store: Store, user: User, id: string): Conversation {
-    const row = store.db.prepare(`SELECT c.data,${shared} AS shared,${revision} ${visible} AND c.id=?`).get(...args(user), id);
+    const row = store.db.prepare(`SELECT c.data,${access} ${visible} AND c.id=?`).get(...args(user), id);
     assert(row,404,'NOT_FOUND','Conversazione non disponibile.');
-    return projectConversation(JSON.parse(String(row.data)),user,!!row.shared,Number(row.visibilityRevision));
+    return projectConversation(JSON.parse(String(row.data)),user,row);
 }
 
 export function setConversationVisibility(store: Store, user: User, id: string, value: unknown, expected: unknown): ConversationVisibility {
@@ -70,14 +76,15 @@ export function setConversationVisibility(store: Store, user: User, id: string, 
 export function archiveIndex(store: Store, user: User, limit=24, selected='') {
     assert(Number.isSafeInteger(limit) && limit>0 && limit<=250,400,'CHAT_LIMIT','Dimensione della pagina non valida.');
     // Only authorized IDs leave SQLite for off-page rows.
-    const ids = store.db.prepare('SELECT c.id,c.project '+visible+' ORDER BY c.updated DESC,c.id').all(...args(user));
+    const ids = store.db.prepare(`SELECT c.id,c.project,${shared} AS shared ${visible} ORDER BY c.updated DESC,c.id`).all(...args(user));
     const totals: Record<string,number> = Object.create(null);
     for(const row of ids) totals[String(row.project)]=(totals[String(row.project)] ?? 0)+1;
     const conversations = store.db.prepare(`WITH ranked AS (SELECT c.id,
         row_number() OVER (PARTITION BY c.project ORDER BY c.updated DESC,c.id) AS n ${visible})
         SELECT ${summary} FROM ranked JOIN entities c ON c.id=ranked.id
         WHERE ranked.n<=? OR c.id=? ORDER BY c.updated DESC,c.id`).all(...args(user),limit,selected).map(row => metadata(row,user));
-    return {conversations,chatArchive:{ids:ids.map(row=>String(row.id)),totals}};
+    return {conversations,chatArchive:{ids:ids.map(row=>String(row.id)),totals,
+        sharedIds:ids.filter(row=>row.shared).map(row=>String(row.id))}};
 }
 
 /** Bounded metadata pages, ordered by immutable creation time. Unlike activity
@@ -85,15 +92,18 @@ export function archiveIndex(store: Store, user: User, limit=24, selected='') {
  * a colleague or another client appends messages. ACL is checked on every page.
  * Search matches content in SQLite; transcripts never leave the DB for indexing. */
 export function conversationPage(store: Store, user: User, options: {
-    projectId?: string; q?: string; cursor?: string; limit?: number;
+    projectId?: string; q?: string; scope?: string; cursor?: string; limit?: number;
 } = {}): HistoryPage<Conversation> {
     const limit = options.limit ?? 24, query = (options.q ?? '').trim();
     assert(Number.isSafeInteger(limit) && limit > 0 && limit <= 100, 400, 'CHAT_LIMIT', 'Dimensione della pagina non valida.');
     assert(query.length <= 500, 400, 'CHAT_SEARCH', 'Ricerca troppo lunga.');
+    assert(options.scope === undefined || options.scope === 'mine' || options.scope === 'team', 400, 'CHAT_SCOPE', 'Vista conversazioni non valida.');
     if (options.projectId) store.projectFor(user, options.projectId);
     let filter = visible;
     const values: Array<string | number> = args(user);
     if (options.projectId) { filter += ' AND c.project=?'; values.push(options.projectId); }
+    if (options.scope === 'mine') { filter += ' AND c.owner=?'; values.push(user.id); }
+    if (options.scope === 'team') filter += ' AND ' + shared;
     if (query) {
         filter += ` AND (instr(lower(json_extract(c.data,'$.title')),lower(?))>0 OR EXISTS
             (SELECT 1 FROM json_each(c.data,'$.messages') msg WHERE instr(lower(json_extract(msg.value,'$.text')),lower(?))>0))`;
@@ -101,7 +111,7 @@ export function conversationPage(store: Store, user: User, options: {
     }
     const total = Number(store.db.prepare('SELECT count(*) AS n ' + filter).get(...values)!.n);
     const created = "COALESCE(json_extract(c.data,'$.createdAt'),'')";
-    const scope = [1, user.id, options.projectId ?? '', hash(query)];
+    const scope = [1, user.id, options.projectId ?? '', hash(options.scope ? options.scope + '\0' + query : query)];
     if (options.cursor) {
         let cursor: unknown;
         try {
@@ -135,13 +145,13 @@ export function messagePage(store: Store, user: User, id: string, cursor: string
         if (bytes && bytes+size>1024*1024) break;
         bytes += size;
         const message = JSON.parse(json) as ChatMessage;
-        chat.messages.unshift(chat.ownerId === user.id ? ownerMessage(message) : projectMessage(message));
+        chat.messages.unshift(chat.ownerId === user.id ? ownerMessage(message, chat.ownerLabel) : projectMessage(message, chat.ownerLabel));
     }
     chat.messageWindow = {total,before:end-chat.messages.length};
     return chat;
 }
 
 export function legacyChats(store: Store, user: User): Conversation[] {
-    return store.db.prepare(`SELECT c.data,${shared} AS shared,${revision} ${visible} ORDER BY c.rowid`).all(...args(user))
-        .map(row => projectConversation(JSON.parse(String(row.data)),user,!!row.shared,Number(row.visibilityRevision)));
+    return store.db.prepare(`SELECT c.data,${access} ${visible} ORDER BY c.rowid`).all(...args(user))
+        .map(row => projectConversation(JSON.parse(String(row.data)),user,row));
 }

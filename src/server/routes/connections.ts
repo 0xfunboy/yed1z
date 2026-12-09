@@ -148,7 +148,8 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
     if (pathname === '/api/connections' && method === 'POST') {
         const input = await body(req);
         const result = await context.connections.connect(user, input as ConnectionInput, AbortSignal.any([context.shutdown, AbortSignal.timeout(15000)]));
-        context.changed(user);
+        const account = context.store.get<Account>('account', result.account.id);
+        if (account) context.catalogChanged(account);
         json(res, 200, result);
         return true;
     }
@@ -256,7 +257,10 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
             const data = { ...state };
             if (data.status === 'complete') delete data.accountVerificationUri;
             context.store.events.emit('event', { id: 0, ownerId: user.id, type: 'account.login', createdAt: now(), data });
-            if (state.status === 'complete') context.changed(user);
+            if (state.status === 'complete' || state.status === 'error') {
+                const account = context.store.get<Account>('account', key);
+                if (account) context.catalogChanged(account);
+            }
         }));
         return true;
     }

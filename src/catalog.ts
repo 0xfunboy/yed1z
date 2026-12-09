@@ -13,7 +13,8 @@ import { normalizeTelemetry } from './adapters/telemetry.ts';
 import type { AdapterConnection,InferenceResult,QuotaObservation } from './adapters/types.ts';
 import { type Config } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
-import type { Account,Metrics,ModelRoute,NetworkLink,Project,Provider,Quota,Telemetry,User } from './contracts.ts';
+import type { Account,Bootstrap,Metrics,ModelRoute,NetworkLink,Project,Provider,Quota,Telemetry,User } from './contracts.ts';
+import { teamModelProfiles,type TeamProvider } from './shared/team-models.ts';
 import { acquireGitLifecycleFence } from './execution/git-lifecycle.ts';
 import { assertWorkspaceNotQuarantined,execute } from './execution/index.ts';
 import { combineObservation } from './hardware-observations.ts';
@@ -118,9 +119,41 @@ export class Catalog {
     managedTeamSource(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'>): boolean {
         return !!this.config.inferenceTeamUserIds && localInferenceSource(provider);
     }
+    teamCloudCatalogue(user: User): Bootstrap['teamCloudCatalogue'] {
+        const members = this.config.inferenceTeamUserIds;
+        if (!members?.includes(user.id)) return;
+        const providers = this.store.all<Provider>('provider').filter(provider => members.includes(provider.ownerId) &&
+            ['codex', 'claude-cli', 'antigravity'].includes(provider.kind) && this.sourceAllowed(provider));
+        const providerIds = new Set(providers.map(provider => provider.id));
+        const connections = new Set(this.store.all<Account>('account').filter(account =>
+            !account.removedAt && providerIds.has(account.providerId) && members.includes(account.ownerId)).map(account => account.id));
+        const models = this.store.all<ModelRoute>('model').filter(model => connections.has(model.accountId));
+        const profiles = teamModelProfiles(models, providers);
+        return (['codex', 'claude', 'antigravity'] as TeamProvider[]).map(provider => ({ provider, models: [...new Set(models
+            .filter(model => profiles[model.id]?.provider === provider)
+            .sort((a,b) => ['strong', 'balanced', 'light'].indexOf(profiles[a.id].tier) - ['strong', 'balanced', 'light'].indexOf(profiles[b.id].tier))
+            .map(model => model.label))].slice(0,3) }));
+    }
+    private sharesCloudWith(user: User, ownerId: string): boolean {
+        const members = this.config.inferenceTeamUserIds;
+        if (this.config.teamCloudSubscriptions !== true || this.config.includedUsageOnly !== true ||
+            !members?.includes(user.id) || !members.includes(ownerId) || !['admin', 'operator'].includes(user.role)) return false;
+        const owner = ownerId === user.id ? user : this.store.get<User>('user', ownerId);
+        return !!owner && ['admin', 'operator'].includes(owner.role);
+    }
     teamCanAccess(user: User, provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl' | 'claudeSubscription'>): boolean {
-        if (provider.claudeSubscription) return this.claudePersonalProfile(provider)?.ownerId === user.id && ['admin', 'operator'].includes(user.role);
+        if (provider.claudeSubscription) {
+            const profile = this.claudePersonalProfile(provider);
+            return !!profile && (profile.ownerId === user.id && ['admin', 'operator'].includes(user.role) ||
+                this.sharesCloudWith(user, profile.ownerId));
+        }
         return !this.managedTeamSource(provider) || this.config.inferenceTeamUserIds!.includes(user.id);
+    }
+    teamSubscription(user: User, provider: Provider, account: Account): boolean {
+        return account.providerId === provider.id && provider.enabled && !account.removedAt &&
+            this.sharesCloudWith(user, account.ownerId) && this.isolatedConversationRoute(provider, account) &&
+            (provider.claudeSubscription === true || provider.kind === 'codex' || provider.kind === 'antigravity') &&
+            !this.subscriptionDispatchDenial(provider, account);
     }
     private claudePersonalProfile(provider: Pick<Provider, 'id' | 'kind' | 'claudeSubscription'>) {
         if (provider.kind === 'claude-cli' && provider.claudeSubscription)
@@ -139,10 +172,12 @@ export class Catalog {
         if (provider.kind === 'antigravity' && account.nativeProfile !== 'isolated')
             return 'Questo profilo Antigravity richiede un account isolato con extra disabilitati.';
     }
-    codexBillingDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'id' | 'nativeProfile' | 'hasSecret'>): string | undefined {
+    codexBillingDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'id' | 'nativeProfile' | 'hasSecret' | 'ownerId'>, actorId = account.ownerId): string | undefined {
         if (this.config.includedUsageOnly && provider.kind === 'codex'
-            && !this.config.codexNoReloadProfiles?.[account.id] && !this.codexExtraCreditsIdentity(provider, account))
-            return 'Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all’amministratore YED1Z.';
+            && !this.config.codexNoReloadProfiles?.[account.id] && !(actorId === account.ownerId && this.codexExtraCreditsIdentity(provider, account)))
+            return actorId === account.ownerId
+                ? 'Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all’amministratore YED1Z.'
+                : 'Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team.';
     }
     codexExtraCreditsIdentity(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'id' | 'nativeProfile' | 'hasSecret'>): string | undefined {
         if (this.config.includedUsageOnly && provider.kind === 'codex' && account.nativeProfile === 'isolated' && !account.hasSecret)
@@ -210,11 +245,11 @@ export class Catalog {
             }
         }
     }
-    accountAccess(account: Account): Account {
+    accountAccess(account: Account, user?: User): Account {
         const provider = this.store.require<Provider>('provider', account.providerId);
         const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
-        const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
-        const codexExtraCreditsEnabled = !!this.codexExtraCreditsIdentity(provider, account);
+        const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user?.id);
+        const codexExtraCreditsEnabled = (!user || user.id === account.ownerId) && !!this.codexExtraCreditsIdentity(provider, account);
         if (denial) {
             accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
             accessPolicy.reason = denial;
@@ -230,7 +265,11 @@ export class Catalog {
             const current = this.store.require<Account>('account', account.id);
             this.store.put('account', { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
         }
-        return { ...account, accessPolicy, codexExtraCreditsEnabled: codexExtraCreditsEnabled || undefined };
+        const teamSubscription = user && this.teamSubscription(user, provider, account);
+        if (teamSubscription && !denial && !codexExtraCreditsEnabled)
+            accessPolicy.reason = 'Abbonamento collegato al team per la chat diretta. Si applicano i limiti del provider.';
+        return { ...account, accessPolicy, teamSubscription: teamSubscription ? true : undefined,
+            codexExtraCreditsEnabled: codexExtraCreditsEnabled || undefined };
     }
     accessFailure(accountId: string, error: unknown): AppError | undefined {
         const failure = providerAccessFailure(error);
@@ -248,7 +287,9 @@ export class Catalog {
         if (account.removedAt) return false;
         const provider = this.store.get<Provider>('provider', account.providerId);
         if (!provider || !this.sourceAllowed(provider)) return false;
-        if (provider.claudeSubscription) return this.teamCanAccess(user, provider) && !this.subscriptionDispatchDenial(provider, account);
+        if (this.teamSubscription(user, provider, account)) return true;
+        if (provider.claudeSubscription)
+            return account.ownerId === user.id && this.teamCanAccess(user, provider) && !this.subscriptionDispatchDenial(provider, account);
         if (this.managedTeamSource(provider)) return this.teamCanAccess(user, provider);
         const policy = this.accountAccess(account).accessPolicy!;
         return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
@@ -260,9 +301,9 @@ export class Catalog {
             const cooldownUntil = Date.parse(quota?.cooldownUntil ?? '');
             const status = account.status === 'ready' && cooldownUntil > Date.now() ? 'cooldown'
                 : account.status === 'cooldown' && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? 'ready' : account.status;
-            const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account);
+            const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account, user);
             const provider = this.store.require<Provider>('provider', account.providerId);
-            return { ...published, ...(this.managedTeamSource(provider) && { shared: true }), quota, status,
+            return { ...published, ...((published.teamSubscription || this.managedTeamSource(provider)) && { shared: true }), quota, status,
                 ...(account.ownerId === user.id ? { quotaDomain,grantedUserIds,suggestedLabel,sessionExpiresAt } : {}) };
         });
     }
@@ -313,7 +354,7 @@ export class Catalog {
     } {
         const route = this.store.require<ModelRoute>('model', routeId), provider = this.store.require<Provider>('provider', route.providerId), account = this.store.require<Account>('account', route.accountId);
         assert(this.canUseAccount(user,account), 404, 'NOT_FOUND', 'Modello non disponibile.');
-        const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account);
+        const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user.id);
         if (billingDenial) throw new AppError(409, 'INCLUDED_USAGE_ONLY', billingDenial);
         this.assertAccessAvailable(account);
         assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, 'DISABLED', 'Connessione o profilo modello disabilitato.');
@@ -324,13 +365,14 @@ export class Catalog {
             assert(allowFallback, 429, 'QUOTA', 'Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.');
         }
         const connection = this.connection(provider, account);
+        if (user.id !== account.ownerId) delete connection.codexExtraCreditsIdentity;
         const configured = this.config.providers.find(p => p.id === route.providerId);
         if (route.mayaAbliteration) {
             connection.maya = { baseModel: route.mayaAbliteration.baseModel, ablate: true };
         } else if (configured?.models?.some(m => m.mayaAbliteration?.baseModel === route.model)) {
             connection.maya = { baseModel: route.model, ablate: false };
         }
-        return { route:this.withObservedCapabilities(route), provider, account: { ...this.accountAccess(account), quota }, connection, secret: this.store.secret(account.id) };
+        return { route:this.withObservedCapabilities(route), provider, account: { ...this.accountAccess(account, user), quota }, connection, secret: this.store.secret(account.id) };
     }
     connection(p: Provider, a: Account): AdapterConnection {
         const connection: AdapterConnection = { id: p.id, label: p.label, kind: p.kind, baseUrl: p.baseUrl, accountId: a.id, command: p.command, args: p.args, env: p.env ? { ...p.env } : undefined,

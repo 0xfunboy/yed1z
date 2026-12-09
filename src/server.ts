@@ -17,7 +17,8 @@ import { Knowledge } from './knowledge.ts';
 import { lifecycleJournal,lifecycleResources,reconcileLifecycleOperation,stopLifecycleOperation } from './lifecycle-journal.ts';
 import { personalConversationModel,personalProjectModels,validateModelSelection } from './model-accounts.ts';
 import { Orchestrator,type Completion } from './orchestrator.ts';
-import { developerCandidates,editProjectDevelopers,notifyProjectMembers,projectDevelopers,replaceProjectMembers } from './project-developers.ts';
+import { applyProjectVisibility,developerCandidates,editProjectDevelopers,initializeProjectVisibility,notifyProjectMembers,projectDevelopers,replaceProjectMembers } from './project-developers.ts';
+import { canSeeProject } from './project-access.ts';
 import { deleteProject } from './project-deletion.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
 import { addJourneyNote,continueJourney,journeyDetail,journeyNotes,listJourney,removeJourneyNote,shareJourney } from './project-journey.ts';
@@ -134,6 +135,7 @@ export class Application {
         this.intentClassifier = new IntentClassifier(this.config.intentClassifier);
         this.store = new Store(options.directory);
         this.store.recover();
+        initializeProjectVisibility(this.store, this.config.workspaceTeamUserIds);
         this.dashboardUsage = new DashboardUsage(this.store.db);
         this.speculativeTelemetry = new SpeculativeTelemetry(this.store.db, this.config.providers, this.config.telemetryIntervalMs);
         this.scheduler = new Scheduler(this.config.resourceGroups);
@@ -216,7 +218,7 @@ export class Application {
             const visible=new Set(state.nodes.filter(node=>this.workbench.canBrowseNode(user,node.id)).map(node=>node.id));
             return {...state,nodes:state.nodes.filter(node=>visible.has(node.id)),telemetry:state.telemetry.filter(value=>visible.has(value.nodeId)),links:state.links.filter(link=>visible.has(link.from)&&visible.has(link.to))};
         }
-        const projects = this.store.all<Project>('project').filter(p => p.ownerId === user.id || p.memberIds.includes(user.id) || user.role === 'admin');
+        const projects = this.store.all<Project>('project').filter(project => canSeeProject(user, project));
         const ids = new Set(projects.map(p => p.id));
         const accounts = this.catalog.accounts(user), providerIds = new Set(accounts.map(a => a.providerId));
         const providers = this.store.all<Provider>('provider').filter(p => this.catalog.sourceAllowed(p) && this.catalog.teamCanAccess(user, p) && (p.ownerId === user.id || providerIds.has(p.id))).map(p => { const { env, command, args, inferenceHostNodeIds, ...publicProvider } = p;
@@ -238,6 +240,10 @@ export class Application {
             includedUsageOnly: this.config.includedUsageOnly,
             webSearchProvider: configuredWebSearchProvider(),
             managedInferenceTeam: !!this.config.inferenceTeamUserIds,
+            teamCloudSubscriptions: this.config.teamCloudSubscriptions === true &&
+                this.config.inferenceTeamUserIds?.includes(user.id) && ['admin', 'operator'].includes(user.role),
+            teamCloudCatalogue: this.catalog.teamCloudCatalogue(user),
+            projectVisibility: this.config.workspaceTeamUserIds?.includes(user.id) === true,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
             workbenchFeatures: { contextCompaction:true, serverExplorer:true, editorWorkspace:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
@@ -446,7 +452,10 @@ export class Application {
         if (['/api/login', '/api/auth/verify'].includes(pathname) && method === 'POST') {
             const input = await body(req), ip = req.socket.remoteAddress ?? 'unknown', prior = this.failures.get(ip);
             assert(!prior || prior.until < Date.now() || prior.count < 12, 429, 'RATE_LIMIT', 'Troppi tentativi. Attendi un minuto.');
-            const token = str(input.token ?? input.admin_key ?? input.key ?? req.headers.authorization?.match(/^Bearer (.+)$/)?.[1], 'Chiave', 1024), user = this.store.authenticate(token, 'key');
+            // The Engine Room validates its saved bearer on startup, including in older open tabs.
+            const verifyBearer = pathname === '/api/auth/verify' && req.headers.authorization !== undefined;
+            const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+            const token = str(verifyBearer ? bearer : input.token ?? input.admin_key ?? input.key ?? bearer, 'Chiave', 1024), user = this.store.authenticate(token, 'key');
             if (!user) {
                 if (this.failures.size > 5000)
                     this.failures.clear();
@@ -456,8 +465,10 @@ export class Application {
             if (req.headers.origin)
                 assert(this.acceptsOrigin(req), 403, 'ORIGIN', 'Origine non autorizzata.');
             this.failures.delete(ip);
-            const session = this.store.session(user);
-            res.setHeader('Set-Cookie', `yed1z_session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${this.config.secureCookies ? '; Secure' : ''}`);
+            if (!verifyBearer) {
+                const session = this.store.session(user);
+                res.setHeader('Set-Cookie', `yed1z_session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${this.config.secureCookies ? '; Secure' : ''}`);
+            }
             json(res, 200, { ok: true, user });
             return;
         }
@@ -710,18 +721,43 @@ export class Application {
             }
         }
 
+        if (segments[1] === 'projects' && segments.length === 4 && segments[3] === 'visibility' && method === 'PATCH') {
+            const input = await body(req), actor = this.store.require<User>('user', user.id);
+            const { project, previous } = this.store.transaction(() => {
+                const project = this.store.projectFor(actor, key);
+                assert(actor.role !== 'viewer' && project.ownerId === actor.id, 403, 'PROJECT_OWNER', 'Il proprietario decide la visibilità del progetto.');
+                assert(input.expectedVisibility === (project.visibility ?? 'private') && input.expectedMembershipRevision === (project.membershipRevision ?? 0),
+                    409, 'MEMBERSHIP_CHANGED', 'La squadra o la visibilità sono cambiate. Riapri le impostazioni del progetto.');
+                const previous = [...project.memberIds];
+                if (input.visibility !== project.visibility) {
+                    applyProjectVisibility(this.store, project, input.visibility, this.config.workspaceTeamUserIds);
+                    project.updatedAt = now();
+                    this.store.put('project', project);
+                }
+                return { project, previous };
+            });
+            notifyProjectMembers(this.store, actor, project, previous);
+            json(res, 200, { visibility: project.visibility });
+            return;
+        }
+
         if (pathname === '/api/projects' && method === 'POST') {
             const b = await body(req);
             assert(this.store.all<Project>('project').filter(p => p.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite progetti raggiunto.');
             const project: Project = { id: id('prj'), ownerId: user.id, memberIds: [], name: str(b.name, 'Nome', 120), description: b.description === undefined ? '' : str(b.description, 'Descrizione', 12000, true), routes: this.catalog.initialProjectRoutes(user), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
             const seed=structuredClone(project);
             this.configureProject(user, project, b);
+            if (b.visibility !== undefined || this.config.workspaceTeamUserIds) applyProjectVisibility(this.store, project, b.visibility ?? 'private', this.config.workspaceTeamUserIds);
             bindProjectWorkspace(user,project,b);
             const targetDefinition=JSON.stringify(this.config.targets.find(t=>t.id===project.targetId));
             const authorize=()=>{
                 const actor=this.store.require<User>('user',user.id);
                 assert(actor.role!=='viewer',403,'FORBIDDEN','Il ruolo di scrittura è stato ritirato.');
-                const candidate=structuredClone(seed);this.configureProject(actor,candidate,b);bindProjectWorkspace(actor,candidate,b);
+                const candidate=structuredClone(seed);this.configureProject(actor,candidate,b);
+                if (b.visibility !== undefined || this.config.workspaceTeamUserIds) applyProjectVisibility(this.store, candidate, b.visibility ?? 'private', this.config.workspaceTeamUserIds);
+                assert(candidate.memberIds.length === project.memberIds.length && candidate.memberIds.every(id => project.memberIds.includes(id)),
+                    409, 'MEMBERSHIP_CHANGED', 'La squadra è cambiata durante la creazione del progetto.');
+                bindProjectWorkspace(actor,candidate,b);
                 if(project.targetId)this.workbench.assertCanUseTarget(actor,project.targetId);
                 assert(targetDefinition===JSON.stringify(this.config.targets.find(t=>t.id===project.targetId)),409,'TARGET_CHANGED','Il server è cambiato durante l’attesa.');
                 assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length<100,413,'LIMIT','Limite progetti raggiunto.');
@@ -843,7 +879,7 @@ export class Application {
         if (pathname === '/api/conversations' && method === 'GET') {
             const page = conversationPage(this.store, user, {
                 projectId: url.searchParams.get('projectId') ?? undefined,
-                q: url.searchParams.get('q') ?? undefined, cursor: url.searchParams.get('cursor') ?? undefined,
+                q: url.searchParams.get('q') ?? undefined, scope: url.searchParams.get('scope') ?? undefined, cursor: url.searchParams.get('cursor') ?? undefined,
                 limit: integer(url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined, 24, 1, 100)
             });
             json(res, 200, {...page, items: page.items.map(c => personalConversationModel(this.catalog, c, this.catalog.models(user)))});
@@ -862,7 +898,7 @@ export class Application {
                 if (b.visibility === 'project') setConversationVisibility(this.store,user,c.id,'project',0);
             });
             if (b.visibility !== 'project') this.changed(user, c.projectId);
-            json(res, 201, { ...c, visibility:b.visibility ?? 'private', visibilityRevision:b.visibility === 'project' ? 1 : 0 });
+            json(res, 201, { ...c, ownerLabel:user.name, visibility:b.visibility ?? 'private', visibilityRevision:b.visibility === 'project' ? 1 : 0 });
             return;
         }
 

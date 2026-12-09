@@ -229,6 +229,133 @@ try {
         assert.equal(other.conversations.some(item => item.id === conversation.id), false);
         return { role: 'operator', otherOperatorCannotReadConversation: true, viewerFixturePresent: !!viewer.user.id };
     });
+    await check('home-shows-key-owner-and-switches-without-retaining-private-chats', async () => {
+        const accountContext = await browser.newContext({ viewport: { width: 320, height: 900 }, locale: 'it-IT' });
+        const ui = await accountContext.newPage();
+        observe(ui, 'home-identity');
+        const signIn = async (key: string, name: string) => {
+            await ui.getByPlaceholder('Chiave personale del gateway').fill(key);
+            await ui.locator('.login-dialog').getByRole('button', { name: 'Accedi', exact: true }).click();
+            await ui.locator('.control-home-user').getByText(name, { exact: true }).waitFor();
+            assert.equal(await ui.locator('.wb-profile-name').textContent(), name);
+        };
+        try {
+            await ui.goto(origin + '/control');
+            await signIn(token, user.name);
+            await layout(ui, 'home-project-identity-320');
+            await ui.locator('.control-home-project').filter({ hasText: project.name }).click();
+            await ui.locator('#home-history').getByText(conversation.title, { exact: true }).waitFor();
+            assert.equal(await ui.locator('.control-home-user strong').textContent(), user.name);
+            await ui.getByRole('button', { name: 'Cambia utente' }).click();
+            await ui.locator('.login-dialog').waitFor();
+            assert.equal(await ui.locator('.control-room-interface').isVisible(), false);
+            assert.equal(await ui.locator('#native-start').getByText(conversation.title, { exact: true }).count(), 0);
+            await signIn(colleague.token, colleague.user.name);
+            const restore = await accountContext.request.post(origin + '/api/auth/verify', {
+                headers: { Authorization: `Bearer ${token}` }, data: { admin_key: token },
+            });
+            assert.equal(restore.status(), 200);
+            assert.equal(restore.headers()['set-cookie'], undefined);
+            await ui.reload();
+            await ui.locator('.control-home-user').getByText(colleague.user.name, { exact: true }).waitFor();
+            await ui.locator('.control-home-project').filter({ hasText: project.name }).click();
+            await ui.locator('#home-history').getByText('Qui troverai le tue chat di questo progetto.').waitFor();
+            assert.equal(await ui.locator('#home-history').getByText(conversation.title, { exact: true }).count(), 0);
+            assert.equal(await ui.locator('.control-home-user strong').textContent(), colleague.user.name);
+            return { identityOnBothSteps: true, explicitAccountSwitch: true, oldDashboardClientCannotReplaceSession: true, privateChatHidden: true };
+        } finally { await accountContext.close(); }
+    });
+    await check('top-bar-profile-opens-personal-conversations-and-settings', async () => {
+        const ui = await context.newPage();
+        observe(ui, 'profile-menu');
+        const menu = ui.locator('#wb-profile-menu'), trigger = menu.locator('summary');
+        const myChats = menu.getByRole('menuitem', { name: 'Le mie conversazioni' });
+        try {
+            await ui.goto(controlUrl, { waitUntil: 'domcontentloaded' });
+            await ui.locator('#message-input').waitFor();
+            const widths = [280, 320, 390, 480, 1366];
+            for (const width of widths) {
+                await ui.setViewportSize({ width, height: 900 });
+                const name = trigger.locator('.wb-profile-name');
+                assert.equal(await name.textContent(), user.name);
+                assert.ok(await name.evaluate((item: HTMLElement) => item.clientWidth + 1 >=
+                    (innerWidth < 320 ? Math.min(42, item.scrollWidth) : item.scrollWidth)), `Profile label is clipped at ${width}px`);
+                assert.equal(await trigger.getAttribute('aria-label'), 'Menu utente · ' + user.name);
+                await trigger.press('ArrowDown');
+                assert.equal(await myChats.evaluate((item: HTMLElement) => item === document.activeElement), true);
+                assert.equal(await menu.locator('.wb-profile-header strong').textContent(), user.name);
+                await layout(ui, `profile-menu-${width}`);
+                await ui.keyboard.press('Escape');
+                assert.equal(await myChats.isVisible(), false);
+                assert.equal(await trigger.evaluate((item: HTMLElement) => item === document.activeElement), true);
+            }
+            await ui.setViewportSize({ width: 320, height: 900 });
+            const draft = await ui.locator('#message-input').inputValue();
+            await ui.locator('#wb-toggle-sidebar').click();
+            await ui.locator('#history-scopes [data-history-scope="team"]').click();
+            await ui.locator('#close-navigation').click();
+            await trigger.click();
+            await myChats.click();
+            await ui.locator('#history-scopes [data-history-scope="mine"][aria-pressed=true]').waitFor();
+            await ui.locator('#close-navigation').click();
+            assert.equal(await ui.locator('#message-input').inputValue(), draft);
+            assert.equal(await ui.locator('#project-select').inputValue(), project.id);
+
+            await trigger.click();
+            await menu.getByRole('menuitem', { name: 'Aspetto' }).click();
+            await ui.locator('#appearance-theme').waitFor();
+            await ui.keyboard.press('Escape');
+            await trigger.click();
+            await menu.getByRole('menuitem', { name: 'Impostazioni' }).click();
+            await ui.locator('#settings-general').waitFor();
+            return { widths, displayName: true, keyboard: true, personalList: true, draftPreserved: true };
+        } finally { await ui.close(); }
+    });
+    await check('personal-and-team-chat-views-follow-sharing-in-real-time', async () => {
+        const readerContext = await browser.newContext({ viewport: { width: 320, height: 900 }, locale: 'it-IT' });
+        const reader = await readerContext.newPage();
+        observe(reader, 'team-conversations');
+        const sharing = page.locator('#chat-sharing'), home = reader.locator('#native-start');
+        const empty = home.locator('#home-history .empty'), matchingChat = (parent: any) => parent.locator('[data-conversation-id="qa-conversation"]');
+        let published = false;
+        try {
+            await reader.goto(origin + '/control', { waitUntil: 'domcontentloaded' });
+            await reader.getByPlaceholder('Chiave personale del gateway').fill(colleague.token);
+            await reader.locator('.login-dialog').getByRole('button', { name: 'Accedi', exact: true }).click();
+            await home.getByRole('button', { name: project.name, exact: false }).click();
+            const mine = home.getByRole('button', { name: 'Le mie chat' }), team = home.getByRole('button', { name: 'Chat del team' });
+            assert.equal(await mine.getAttribute('aria-pressed'), 'true');
+            await team.click();
+            await empty.filter({ hasText: 'Nessuna chat condivisa' }).waitFor();
+            await layout(reader, 'chat-scopes-320');
+
+            assert.match(await sharing.getAttribute('aria-label'), /Privata.*Operatore QA/);
+            await sharing.click();
+            await page.getByRole('button', { name: 'Condividi con il progetto' }).click();
+            published = true;
+            const sharedChat = matchingChat(home);
+            await sharedChat.waitFor();
+            assert.match(await sharedChat.innerText(), /Operatore QA.*Condivisa col progetto/);
+            await mine.click();
+            await sharedChat.waitFor({ state: 'detached' });
+            await team.click();
+            await sharedChat.click();
+            await reader.locator('#messages .message-author').filter({ hasText: 'Operatore QA' }).waitFor();
+            assert.equal(await reader.locator('#message-input').isVisible(), false);
+            await sharing.click();
+            await page.getByRole('button', { name: 'Rendi privata' }).click();
+            await reader.locator('#messages').getByText('fixture di interfaccia', { exact: false }).waitFor({ state: 'detached' });
+            published = false;
+            return { width: 320, startsInPersonalArchive: true, authorVisible: true, readOnlyTeamView: true, liveRevocation: true };
+        } finally {
+            if (published) {
+                const chat = application!.bootstrap(user).conversations.find(item => item.id === conversation.id);
+                if (chat?.visibility === 'project') await page.request.patch(origin + '/api/conversations/' + conversation.id + '/visibility',
+                    { data: { visibility: 'private', expectedRevision: chat.visibilityRevision } });
+            }
+            await readerContext.close();
+        }
+    });
     await check('share-note-action-padding-and-counter', async () => {
         const viewport = page.viewportSize()!;
         const dialog = page.locator('dialog').filter({ has: page.locator('.share-note-actions') });
@@ -1144,11 +1271,12 @@ try {
             assert.ok((await strip.getAttribute('data-execution-key'))?.includes('/projects/team/Eliza/nested-checkout'));
             assert.ok((await ui.locator('#project-workspace').getAttribute('title'))?.includes('team/Eliza/nested-checkout'));
             await ui.locator('#close-team').click();
-            const logout=ui.locator('#user-action');
-            if(!await logout.isVisible())await ui.locator('#mobile-menu').click();
+            const profile=ui.locator('#wb-profile-menu');
+            await profile.locator('summary').click();
             const loggedOut=ui.waitForResponse((response:any)=>response.url().endsWith('/api/logout')&&response.request().method()==='POST');
-            await logout.click();assert.equal((await loggedOut).status(),200);
+            await profile.getByRole('menuitem',{name:'Esci'}).click();assert.equal((await loggedOut).status(),200);
             await ui.locator('.login-dialog').waitFor({state:'visible'});
+            assert.equal(await profile.count(),0);
             const cleared=await ui.evaluate(()=>{
                 const strip=document.querySelector<HTMLElement>('#execution-location')!,scope=document.querySelector<HTMLElement>('#project-workspace')!;
                 return {stripHidden:strip.hidden,stripText:strip.textContent,stripChildren:strip.childElementCount,

@@ -181,6 +181,8 @@ export interface Account {
     configuredDefault?: boolean;
     removedAt?: string;
     shared: boolean;
+    /** Coordinator projection: direct chat through a team-managed subscription. */
+    teamSubscription?: true;
     status: 'unknown' | 'ready' | 'cooldown' | 'error';
     /** Most recent catalog inspection and last complete, authoritative listing for this account. */
     catalogAttemptedAt?: string;
@@ -258,6 +260,7 @@ export interface ProjectDevelopers {
     projectId: string;
     owner: ProjectDeveloper;
     members: ProjectDeveloper[];
+    inheritedMemberIds?: string[];
     candidates: ProjectDeveloper[];
     canManage: boolean;
 }
@@ -271,6 +274,8 @@ export interface ProjectWorkspace {
     projectIds: string[];
 }
 export interface Project {
+    visibility?: 'private' | 'team';
+    inheritedMemberIds?: string[];
     teamProfile?: import('./team-contracts.ts').TeamProfile;
     releaseProfile?: import('./release-candidates.ts').ReleaseProfile;
     workspaceId?: string;
@@ -385,10 +390,12 @@ export interface ProjectJourneyNote { id: string; authorId: string; authorName: 
 export interface ProjectJourneyPage<T> { items: T[]; nextCursor: string | null; }
 export interface ProjectJourneyDetail extends ProjectJourneyPage<ProjectJourneyRun> { thread: ProjectJourneyThread; }
 export type ConversationVisibility = 'private' | 'project';
+export type ConversationScope = 'mine' | 'team';
 export interface Conversation {
     /** Coordinator projection. Missing on legacy/private transcripts. */
     visibility?: ConversationVisibility;
     visibilityRevision?: number;
+    ownerLabel?: string;
     intentRouting?: boolean;
     /** Changes when a previous part of the transcript is replaced. */
     historyRevision?: number;
@@ -817,6 +824,9 @@ export interface Bootstrap {
     includedUsageOnly?: boolean;
     webSearchProvider?: 'DuckDuckGo' | 'Brave';
     managedInferenceTeam?: boolean;
+    teamCloudSubscriptions?: boolean;
+    teamCloudCatalogue?: Array<{ provider: import('./shared/team-models.ts').TeamProvider; models: string[] }>;
+    projectVisibility?: boolean;
     teamModels?: Record<string, import('./shared/team-models.ts').TeamModelProfile>;
     conversationDefaults?: { preferredRouteId?: string };
     defaultMissionPlannerRouteId?: string;
@@ -828,7 +838,7 @@ export interface Bootstrap {
     user: User;
     projects: Project[];
     conversations: Conversation[];
-    chatArchive?: { ids:string[]; totals:Record<string,number> };
+    chatArchive?: { ids:string[]; totals:Record<string,number>; sharedIds?:string[] };
     providers: Provider[];
     removableProviderIds?: string[];
     accounts: Account[];

@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, rename } from 'node:f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.ts';
-import { defaultConfig } from '../src/config.ts';
+import { defaultConfig, type Config } from '../src/config.ts';
 import type { Project, Run, User } from '../src/contracts.ts';
 import type { DirectoryListing, WorkspaceBindingPreview, WorkbenchServersView, ServerAttestation, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { WorkbenchServers } from '../src/workbench-servers.ts';
@@ -21,7 +21,7 @@ async function fixture(t:test.TestContext) {
     await writeFile(path.join(root,'repo','main.ts'),'export const answer = 42;\n');await writeFile(path.join(root,'.ssh','config'),'secret');
     await writeFile(path.join(root,'.bash_history'),'export TOKEN=secret');await symlink(path.join(root,'.ssh'),path.join(root,'innocent'));
     const store=new Store(path.join(directory,'state'));
-    const config={...defaultConfig(),targets:[{id:'local',kind:'local' as const,nodeId:'one',workspaceRoot:root,commands:[]}],nodes:[]};
+    const config:Config={...defaultConfig(),targets:[{id:'local',kind:'local',nodeId:'one',workspaceRoot:root,commands:[]}],nodes:[]};
     const workbench=new WorkbenchServers(store,config),admin=store.createUser('Admin','admin'),owner=store.createUser('Funboy','operator'),viewer=store.createUser('Cooper','viewer'),other=store.createUser('Other','operator');
     const tokens=new Map([admin,owner,viewer,other].map(x=>[x.token,x.user]));let serial=Promise.resolve();
     const context={workbench,changed:()=>{},serializeWorkspaceEdit:<T>(action:()=>Promise<T>)=>{const next=serial.then(action,action);serial=next.then(()=>{},()=>{});return next;}};
@@ -58,6 +58,38 @@ test('configured target grants preserve existing project access and fence new bi
     assert.equal(workbench.canUseTarget(f.owner.user,'local'),true);
     assert.equal(workbench.canUseTarget(f.other.user,'local'),true);
     assert.equal(workbench.canUseTarget(f.viewer.user,'local'),false);
+});
+
+test('workspace team inherits coordinator servers and can bind a project without server ownership',async t=>{
+    const f=await fixture(t), server='/api/workbench/servers/configured%3Alocal';
+    f.config.workspaceTeamUserIds=[f.admin.user.id,f.owner.user.id,f.viewer.user.id];
+    assert.equal(f.workbench.canUseTarget(f.owner.user,'local'),true);
+    assert.equal(f.workbench.canUseTarget(f.viewer.user,'local'),false);
+    assert.equal(f.workbench.canUseTarget(f.other.user,'local'),false);
+    assert.equal((await f.api(f.other.token,server+'/tree')).status,404);
+    const list=await f.api<WorkbenchServersView>(f.owner.token,'/api/workbench/servers');
+    assert.equal(list.status,200);
+    assert.deepEqual(list.data.servers.map(({canBind,canBrowse,canManage,ownerId})=>({canBind,canBrowse,canManage,ownerId})),
+        [{canBind:true,canBrowse:true,canManage:false,ownerId:undefined}]);
+    assert.equal((await f.api(f.owner.token,server,'PATCH',{expectedVersion:1,label:'Rename'})).status,403);
+    assert.equal((await f.api(f.owner.token,server+'/tree')).status,200);
+    const project=f.project(),route=`/api/projects/${project.id}/workspace`;
+    const preview=await f.api<WorkspaceBindingPreview>(f.owner.token,route+'/preview','POST',{serverId:'configured:local',path:path.join(f.root,'repo')});
+    assert.equal(preview.status,200);
+    assert.equal((await f.api<Project>(f.owner.token,route+'/bind','POST',{previewId:preview.data.id})).data.workspace,'repo');
+    const added={...f.config.targets[0],id:'new-target'};
+    f.config.targets.push(added);
+    assert.equal(f.workbench.canUseTarget(f.owner.user,'new-target'),true);
+    const privateTarget='/api/workbench/servers/configured%3Anew-target';
+    f.store.put('workbench-target',{id:'target:new-target',schema:1,target:added,node:{id:'one'},nodeCreated:true});
+    assert.equal((await f.api(f.owner.token,privateTarget+'/tree')).status,404);
+    assert.equal(f.workbench.canUseTarget(f.owner.user,'new-target'),false);
+    f.store.remove('workbench-target','target:new-target');
+    assert.equal((await f.api(f.admin.token,privateTarget,'PATCH',{expectedVersion:1,ownerId:f.other.user.id})).status,200);
+    assert.equal((await f.api(f.owner.token,privateTarget+'/tree')).status,404);
+    assert.equal(f.workbench.canUseTarget(f.owner.user,'new-target'),false);
+    assert.equal((await f.api(f.admin.token,server,'DELETE',{expectedVersion:1})).status,200);
+    assert.equal(f.workbench.canUseTarget(f.owner.user,'local'),false);
 });
 
 test('HTTP explorer exposes real directories, protects secrets and symlinks, separates server and project grants',async t=>{
