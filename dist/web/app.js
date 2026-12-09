@@ -13642,7 +13642,8 @@
         body.append(sources);
       } else body.append(this.info(this.english ? "The meter appears when the coordinator assembles a prompt for the orchestrator." : "La percentuale appare quando il coordinator assembla un prompt per l\u2019orchestratore."));
       if (!this.data?.workbenchFeatures?.contextCompaction || !this.canWrite || chat.ownerId !== this.data.user.id) return;
-      body.append(this.el("p", "fine-print", this.english ? "Compact long replies for future prompts. The model receives the beginning and end of each reply. Your requests and the original conversation remain available." : "Compatta le risposte lunghe per i prossimi prompt. Il modello ne ricever\xE0 l\u2019inizio e la fine. Le tue richieste e la conversazione originale restano disponibili."));
+      const controls = this.el("div", "context-compaction");
+      controls.append(this.el("p", "fine-print", this.english ? "Compact long replies for future prompts. The model receives the beginning and end of each reply. Your requests and the original conversation remain available." : "Compatta le risposte lunghe per i prossimi prompt. Il modello ne ricever\xE0 l\u2019inizio e la fine. Le tue richieste e la conversazione originale restano disponibili."));
       const feedback = this.el("p", "fine-print");
       feedback.setAttribute("role", "status");
       const lastId = chat.messages.at(-1)?.id;
@@ -13654,9 +13655,10 @@
         const result = await this.api.request("POST", endpoint + "/compact", { lastMessageId: lastId, expectedRevision: checkpoint?.revision ?? 0 });
         if (!current() || !dialog.open) return;
         feedback.textContent = result.replyCount ? this.english ? `${result.replyCount} replies compacted. Estimated history reduction: ${this.formatNumber(result.estimatedTokensSaved)} tokens. The meter updates with the next assembled prompt.` : `Risposte compattate: ${result.replyCount}. Riduzione stimata della cronologia: ${this.formatNumber(result.estimatedTokensSaved)} token. La percentuale si aggiorna al prossimo prompt assemblato.` : this.english ? "The history is already compact. There are no additional long replies." : "La cronologia \xE8 gi\xE0 compatta. Non ci sono altre risposte lunghe.";
-      }, { className: "button primary", icon: "layers", disabled: !lastId || !!this.activeChat || !!this.activeMission });
+      }, { className: "button primary full", icon: "layers", disabled: !lastId || !!this.activeChat || !!this.activeMission });
       if (this.activeChat || this.activeMission) feedback.textContent = this.english ? "Available when the current activity finishes." : "Disponibile al termine dell\u2019attivit\xE0 in corso.";
-      body.append(compact, feedback);
+      controls.append(compact);
+      body.append(controls, feedback);
     }
     async manifestsDialog(run) {
       const current = this.runStillVisible(run);

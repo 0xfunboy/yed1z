@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 22:19 Europe/Rome.**
+
+Nel dialogo Contesto della chat, **Compatta contesto** occupa tutta la riga. Il composer e i campi di scrittura conservano il contorno quando ricevono il cursore. I pulsanti e le caselle di selezione mostrano il focus da tastiera.
+
+Il sito serve il runtime `d9e58e4f409f`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 944 test, 62 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Il sito pubblico è stato controllato a 320 e 1440 px. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-context-style-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 22:09 Europe/Rome.**
 
 La freccia **Indietro** è nella testata, accanto a **Home**. Chiude l’anteprima di un file, risale dal dettaglio di una missione al percorso del progetto e permette di tornare dalla chat alle conversazioni e ai progetti. La scritta di stato sotto il composer è stata rimossa. Avvisi e approvazioni che richiedono un’azione compaiono sopra il campo.

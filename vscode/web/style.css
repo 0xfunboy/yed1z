@@ -77,12 +77,15 @@ p {
 }
 button:focus-visible,
 a:focus-visible,
-input:focus-visible,
+input:read-only:focus-visible,
 select:focus-visible,
-textarea:focus-visible,
+textarea:read-only:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 3px;
+}
+:is(input, textarea):read-write:focus {
+  outline: none;
 }
 [hidden] {
   display: none !important;
@@ -904,9 +907,6 @@ summary:focus-visible {
   border-radius: 11px;
   background: var(--panel);
   overflow: hidden;
-}
-.composer:focus-within {
-  border-color: #5b8e9d;
 }
 .composer textarea {
   background: none;
@@ -3020,10 +3020,6 @@ textarea,
   background: #0e1522;
   box-shadow: 0 0 0 4px #06080e;
 }
-.composer:focus-within {
-  border-color: #00e7f280;
-  box-shadow: 0 0 0 4px #06080e, 0 0 25px #00e7f208;
-}
 .composer textarea {
   font: 14px/1.7 var(--sans);
   min-height: 72px;
@@ -4358,7 +4354,6 @@ textarea,
 :root[data-theme=light] :is(input, textarea)::placeholder { color: var(--faint); }
 :root[data-theme=light] .composer-wrap { background: linear-gradient(transparent, var(--nav) 20%); }
 :root[data-theme=light] .composer { box-shadow: 0 0 0 3px var(--bg); border-color: var(--line); }
-:root[data-theme=light] .composer:focus-within { border-color: var(--cyan); }
 :root[data-theme=light] .composer-tools { border-color: var(--soft); }
 :root[data-theme=light] :is(.nav-item.active, .history-item.active, .message-avatar, .provider-logo, .provider-tile.selected, .model-option.selected, .task-card.selected, .activity-node.live, .activity-node.packet, .context-chip, .info-card, .connection-progress, .run-phase, .pill.active) {
   background: var(--surface-cyan);
@@ -4848,7 +4843,6 @@ textarea,
 :root[data-theme] .welcome-grid .button { border: 1px solid var(--soft); border-radius: 10px; background: var(--panel); }
 :root[data-theme] .composer-wrap { padding: 12px clamp(14px,2.8vw,36px) 18px; background: var(--bg); }
 :root[data-theme] .composer { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 3px 15px #00000008; }
-:root[data-theme] .composer:focus-within { border-color: var(--muted); box-shadow: 0 0 0 1px var(--soft); }
 :root[data-theme] .composer textarea { background: transparent; min-height: 86px; padding: 16px 16px 6px; font-size: 14px; line-height: 1.6; border-radius: 14px; }
 :root[data-theme] .composer-tools { padding: 8px 10px 10px; gap: 7px; }
 :root[data-theme] .composer-tools select, :root[data-theme] .model-button { background: transparent; font-size: 11px; border: 0; border-radius: 6px; }
@@ -5987,6 +5981,7 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .model-choice-dialog :is(.model-search, .model-options, .model-choice-footer) { padding-inline: var(--dialog-gutter); }
 .wb-binding-footer { flex: none; padding-inline: var(--dialog-gutter); }
 .wb-binding-footer > .wb-button { min-width: 0; white-space: normal; }
+.context-compaction { display: grid; gap: 8px; }
 :root[data-theme] .toast-stack { inset-block: 92px auto; inset-inline-end: 12px; max-inline-size: min(360px, calc(100vw - 24px)); pointer-events: none; }
 :root[data-theme] .dialog-actions, .model-choice-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .model-choice-footer > :not(.button) { min-width: 0; flex: 1 0 100%; }
