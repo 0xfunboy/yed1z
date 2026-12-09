@@ -21,6 +21,7 @@ import { applyProjectVisibility,developerCandidates,editProjectDevelopers,initia
 import { canSeeProject } from './project-access.ts';
 import { deleteProject } from './project-deletion.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
+import { EditorWorkspaces } from './editor-workspaces.ts';
 import { addJourneyNote,continueJourney,journeyDetail,journeyNotes,listJourney,removeJourneyNote,shareJourney } from './project-journey.ts';
 import { assertWorkspaceCompatibility,assertWorkspaceRebindable,bindProjectWorkspace,describeWorkspace,visibleWorkspaces } from './project-workspaces.ts';
 import { guestUser,publicBootstrap,publicTelemetry } from './public-dashboard.ts';
@@ -59,6 +60,7 @@ const historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; styl
 const closed = new Set(['succeeded', 'failed', 'cancelled']);
 
 export class Application {
+    readonly editorWorkspaces: EditorWorkspaces;
     config: Config;
     store: Store;
     catalog: Catalog;
@@ -130,6 +132,7 @@ export class Application {
         this.config = options.config;
         this.intentClassifier = new IntentClassifier(this.config.intentClassifier);
         this.store = new Store(options.directory);
+        this.editorWorkspaces = new EditorWorkspaces(this.store);
         this.store.recover();
         initializeProjectVisibility(this.store, this.config.workspaceTeamUserIds);
         this.dashboardUsage = new DashboardUsage(this.store.db);
@@ -147,6 +150,7 @@ export class Application {
             catalog: this.catalog,
             knowledge: this.knowledge,
             scheduler: this.scheduler,
+            editorWorkspaces: this.editorWorkspaces,
             engineReady: providerId => this.engineStatus(providerId) === 'ready',
             complete: options.complete,
             webSearch: options.webSearch ?? searchWeb
@@ -241,7 +245,7 @@ export class Application {
             teamCloudCatalogue: this.catalog.teamCloudCatalogue(user),
             projectVisibility: this.config.workspaceTeamUserIds?.includes(user.id) === true,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
-            workbenchFeatures: { contextCompaction:true, serverExplorer:true, editorWorkspace:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
+            workbenchFeatures: { contextCompaction:true, serverExplorer:true, editorWorkspace:true, editorSessions:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
             workspaces: visibleWorkspaces(projects,this.store),
             executionContexts: projects.map(project => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ''))),
@@ -278,11 +282,11 @@ export class Application {
                 return !!run && run.ownerId === a.ownerId && run.projectId === a.projectId && canRunAccess(this.store, user, run, 'view');
             }),
             evidence: evidencePage.items,
-            targets: this.config.targets.filter(t=>this.workbench.canBrowseTarget(user,t.id)).map(t => ({
+            targets: this.config.targets.filter(t=>t.kind !== 'editor' && this.workbench.canBrowseTarget(user,t.id)).map(t => ({
                 id: t.id,
                 label: t.id,
                 nodeId: t.nodeId,
-                kind: t.kind,
+                kind: t.kind === 'ssh' ? 'ssh' : 'local',
                 ...(['admin', 'operator'].includes(user.role) && t.kind === 'ssh' ? {sshInspection: this.sshInspector.last(t.id)} : {}),
                 commands: t.commands.filter(c => c.verification === true).map(c => ({ id: c.id, label: c.label })),
                 deployments: (t.deployments ?? []).map(d => ({ id: d.id, label: d.label }))
@@ -480,6 +484,38 @@ export class Application {
             this.csrf(req, identity.session);
         }
         const { user, session, isGuest } = identity;
+        const segments = pathname.split('/').filter(Boolean), key = segments[2];
+
+        if (segments[1] === 'editor-workspaces' && segments.length === 4 && method === 'POST') {
+            assert(!isGuest && !session && /^Bearer /u.test(req.headers.authorization ?? ''),401,'UNAUTHORIZED','Accedi dall’estensione con la tua chiave personale.');
+            const input = await body(req);
+            if (segments[3] === 'poll') {
+                const abort = new AbortController();
+                const closed = () => abort.abort();
+                res.once('close',closed);
+                const signal = AbortSignal.any([abort.signal,this.shutdown.signal]);
+                try {
+                    const job = await this.editorWorkspaces.poll(user,key,input,signal);
+                    if (!res.destroyed) {
+                        assert(this.user(req).user.id===user.id,401,'UNAUTHORIZED','L’accesso è cambiato.');
+                        json(res,200,{job});
+                    }
+                } catch (error) {
+                    if (!signal.aborted) throw error;
+                    if (!res.destroyed) res.end();
+                } finally { res.removeListener('close',closed); }
+                return;
+            }
+            if (segments[3] === 'complete') this.editorWorkspaces.complete(user,key,input);
+            else if (segments[3] === 'confirm') {
+                await this.editorWorkspaces.confirm(user,key,input);
+                assert(this.user(req).user.id===user.id,401,'UNAUTHORIZED','L’accesso è cambiato.');
+            }
+            else if (segments[3] === 'disconnect') this.editorWorkspaces.disconnect(user,key,input);
+            else throw new AppError(404,'NOT_FOUND','Operazione editor non disponibile.');
+            json(res,200,{ok:true});
+            return;
+        }
 
         if (pathname === '/api/logout' && method === 'POST') {
             if (session)
@@ -537,7 +573,6 @@ export class Application {
             json(res, 200, method === 'GET' ? state.position(user) ?? null : state.savePosition(user, await body(req)));
             return;
         }
-        const segments = pathname.split('/').filter(Boolean), key = segments[2];
         if (segments[1] === 'projects' && segments[3] === 'journey') {
             res.setHeader('Cache-Control','private, no-store');
             const threadId = segments[4], action = segments[5];
@@ -716,6 +751,16 @@ export class Application {
 
         if (pathname === '/api/projects' && method === 'POST') {
             const b = await body(req);
+            const mount = b.editorMount === undefined ? undefined : this.editorWorkspaces.readMount(b.editorMount);
+            if (mount) {
+                assert(!session && !isGuest && ['admin','operator'].includes(user.role),403,'EDITOR_ACCESS','Collega la cartella da VS Code con una chiave operatore.');
+                const existing = this.editorWorkspaces.existing(user,mount);
+                if (existing) { json(res,200,existing);return; }
+                assert(!b.targetId && !b.workspace && !b.releaseProfile && !b.deploymentRecipeId && !b.taskModelPool &&
+                    (b.verifyRecipeIds === undefined || Array.isArray(b.verifyRecipeIds) && !b.verifyRecipeIds.length) &&
+                    (b.workspaceIsolation === undefined || b.workspaceIsolation === 'shared'),
+                    400,'EDITOR_MOUNT','La cartella di VS Code è la destinazione di esecuzione del progetto.');
+            }
             assert(this.store.all<Project>('project').filter(p => p.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite progetti raggiunto.');
             const project: Project = { id: id('prj'), ownerId: user.id, memberIds: [], name: str(b.name, 'Nome', 120), description: b.description === undefined ? '' : str(b.description, 'Descrizione', 12000, true), routes: this.catalog.initialProjectRoutes(user), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
             const seed=structuredClone(project);
@@ -725,7 +770,7 @@ export class Application {
             const targetDefinition=JSON.stringify(this.config.targets.find(t=>t.id===project.targetId));
             const authorize=()=>{
                 const actor=this.store.require<User>('user',user.id);
-                assert(actor.role!=='viewer',403,'FORBIDDEN','Il ruolo di scrittura è stato ritirato.');
+                assert(mount ? ['admin','operator'].includes(actor.role) : actor.role!=='viewer',403,'FORBIDDEN','Il ruolo di scrittura è stato ritirato.');
                 const candidate=structuredClone(seed);this.configureProject(actor,candidate,b);
                 if (b.visibility !== undefined || this.config.workspaceTeamUserIds) applyProjectVisibility(this.store, candidate, b.visibility ?? 'private', this.config.workspaceTeamUserIds);
                 assert(candidate.memberIds.length === project.memberIds.length && candidate.memberIds.every(id => project.memberIds.includes(id)),
@@ -735,15 +780,26 @@ export class Application {
                 assert(targetDefinition===JSON.stringify(this.config.targets.find(t=>t.id===project.targetId)),409,'TARGET_CHANGED','Il server è cambiato durante l’attesa.');
                 assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length<100,413,'LIMIT','Limite progetti raggiunto.');
             };
-            await this.serializeWorkspaceEdit(async () => {
+            const duplicate = await this.serializeWorkspaceEdit(async () => {
+                if (mount) {
+                    const actor = this.store.require<User>('user',user.id);
+                    assert(['admin','operator'].includes(actor.role),403,'EDITOR_ACCESS','Il permesso di collegare la cartella è stato ritirato.');
+                    const existing = this.editorWorkspaces.existing(actor,mount);
+                    if (existing) return existing;
+                }
                 authorize();
                 assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length < 100,413,'LIMIT','Limite progetti raggiunto.');
                 if (project.targetId) {
                     await assertWorkspaceCompatibility(this.store,this.config,project,this.store.require<User>('user',user.id));
                     await this.prepareProject(project,authorize);
                 }
-                authorize();this.store.put('project', project);
+                authorize();
+                this.store.transaction(() => {
+                    if (mount) this.editorWorkspaces.bind(project,mount);
+                    this.store.put('project', project);
+                });
             });
+            if (duplicate) { json(res,200,duplicate);return; }
             notifyProjectMembers(this.store,user,project,[]);
             json(res, 201, project.taskModelPool ? personalProjectModels(this.catalog,user,project) : project);
             return;
@@ -753,6 +809,7 @@ export class Application {
             await this.serializeWorkspaceEdit(async () => {
                 const executing = Array.from(this.orchestrator.active.values()).some(activity => activity.run.projectId === key);
                 deleteProject(this.store, user.id, key, executing);
+                this.editorWorkspaces.revoke(key);
                 this.knowledge.collectDeletedProjectBlobs();
             });
             json(res, 200, { ok: true });
@@ -1060,13 +1117,19 @@ export class Application {
                 ? (original ? original.attachmentIds?.filter(key => this.store.get<Artifact>('artifact', key)) ?? [] : [])
                 : textList(b.attachmentIds, 12);
             let editorScope: { targetId?: string; workspace?: string; proof?: RunSpec['editorWorkspace'] } | undefined;
-            if (b.editorScope !== undefined) {
+            if (b.editorScope !== undefined || this.store.get<Project>('project',this.store.own<Conversation>(user,'conversation',key).projectId)?.editorFolder) {
                 assert(typeof b.text === 'string', 400, 'INVALID', 'Messaggio non valido.');
                 const conversation = this.store.own<Conversation>(user, 'conversation', key);
                 const project = this.store.projectFor(user, conversation.projectId);
                 const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId });
-                const editor = b.editorScope === null ? undefined : editorProposal(b.editorScope);
-                if (!intent.service) {
+                if (project.editorFolder && !project.targetId) {
+                    if (intent.mode === 'mission') {
+                        const proof = b.editorScope ? object(b.editorScope) : undefined;
+                        assert(!session && !isGuest,403,'EDITOR_ACCESS','Invia il lavoro dalla finestra di VS Code collegata.');
+                        editorScope = this.editorWorkspaces.launch(user,project,proof);
+                    }
+                } else if (!intent.service && b.editorScope !== undefined) {
+                    const editor = b.editorScope === null ? undefined : editorProposal(b.editorScope);
                     editorScope = {};
                     if (editor) {
                         const destination = await this.workbench.editorExecution(user, project, editor, AbortSignal.timeout(12000), intent.mode === 'mission')

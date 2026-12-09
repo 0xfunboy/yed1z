@@ -20,6 +20,7 @@ import { Catalog } from './catalog.ts';
 import { Store } from './store.ts';
 import { Knowledge } from './knowledge.ts';
 import { workspaceEffects, assertWorkspaceNotQuarantined, canonicalWorkspaceResource } from './resource-quarantine.ts';
+import { editorTargetId, type EditorWorkspaces } from './editor-workspaces.ts';
 import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
@@ -70,6 +71,7 @@ export class Orchestrator {
     completion: Completion;
     private readonly webSearch: typeof searchWeb;
     private readonly engineReady: (providerId: string) => boolean;
+    private readonly editorWorkspaces?: EditorWorkspaces;
     active = new Map<string, Active>();
     approvalWaiters = new Map<string, (approved: boolean) => void>();
     outputReservations = new Map<string, number>();
@@ -105,9 +107,10 @@ export class Orchestrator {
         config: Config;
         scheduler: Scheduler;
         engineReady: (providerId: string) => boolean;
+        editorWorkspaces?: EditorWorkspaces;
         complete?: Completion;
         webSearch?: typeof searchWeb;
-    }) { this.store = options.store; this.knowledge = options.knowledge; this.catalog = options.catalog; this.config = options.config; this.scheduler = options.scheduler; this.engineReady = options.engineReady; this.completion = options.complete ?? complete; this.webSearch = options.webSearch ?? searchWeb; this.store.events.on('event',this.teamProfileChanged); }
+    }) { this.store = options.store; this.knowledge = options.knowledge; this.catalog = options.catalog; this.config = options.config; this.scheduler = options.scheduler; this.editorWorkspaces = options.editorWorkspaces; this.engineReady = options.engineReady; this.completion = options.complete ?? complete; this.webSearch = options.webSearch ?? searchWeb; this.store.events.on('event',this.teamProfileChanged); }
     emit(run: Run, type: string, text?: string, data?: Record<string, unknown>, taskId?: string): void { this.store.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, text, data }); }
     ephemeral(run: Run, type: string, data: Record<string, unknown>, taskId?: string): void { this.store.events.emit('event', { id: 0, ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId, type, data, createdAt: now() }); }
     save(run: Run): void { run.updatedAt = new Date(Math.max(Date.now(), Date.parse(run.updatedAt) + 1)).toISOString(); saveRunWithNotice(this.store, run); this.emit(run, 'run.updated', run.phase, { status: run.status }); }
@@ -428,7 +431,12 @@ export class Orchestrator {
             this.save(run);
         }).finally(() => { this.active.delete(run.id); });
     }
-    target(project: Project): ExecutionTarget { const t = this.config.targets.find(t => t.id === project.targetId); assert(t, 409, 'WORKSPACE', 'Target di esecuzione non configurato.'); return t; }
+    target(project: Project & { editorSessionId?: string }): ExecutionTarget {
+        const target = project.targetId === editorTargetId(project.id) ? this.editorWorkspaces?.target(project,project.editorSessionId)
+            : this.config.targets.find(item => item.id === project.targetId);
+        assert(target,409,'WORKSPACE','Target di esecuzione non configurato.');
+        return target;
+    }
     operationReceipts(run: Run): RunOperation[] {
         return (run.operations ?? []).filter(operation => operation.state !== 'denied' || !operation.approvalIds?.some(key => {
             const approval = this.store.get<Approval>('approval',key);
@@ -444,7 +452,8 @@ export class Orchestrator {
         if (run.spec) { run.spec.resource = await canonicalWorkspaceResource(this.target(project), project.workspace); this.store.put('run', run); }
     }
     definitionDigest(project: Project): string | undefined {
-        const target = this.config.targets.find(t => t.id === project.targetId);
+        const target = project.targetId === editorTargetId(project.id) ? this.editorWorkspaces?.target(project)
+            : this.config.targets.find(t => t.id === project.targetId);
         if (!target) return;
         return sha256(JSON.stringify({ target, workspace: project.workspace ?? '.', verifyRecipeIds: project.verifyRecipeIds, deploymentRecipeId: project.deploymentRecipeId, releaseProfile:project.releaseProfile }));
     }
@@ -459,7 +468,7 @@ export class Orchestrator {
     effectiveProject(user: User, run: Run): Project {
         const project = this.store.projectFor(user, run.projectId);
         const spec = run.spec ??= this.runSpec(project);
-        const effective = { ...project, releaseProfile:spec.releaseProfile, taskModelPool:spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId };
+        const effective = { ...project, releaseProfile:spec.releaseProfile, taskModelPool:spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId, editorSessionId:spec.editorWorkspace?.sessionId };
         if (run.mode === 'mission') assert(spec.definitionDigest === this.definitionDigest(effective), 409, 'CONFIG_CHANGED', 'La configurazione del target è cambiata. Avvia un nuovo run con la configurazione attuale.');
         return effective;
     }
@@ -469,6 +478,14 @@ export class Orchestrator {
     async assertEditorWorkspace(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
         const editor = run.spec?.editorWorkspace;
         if (!editor) return;
+        if (editor.sessionId && this.editorWorkspaces) {
+            const current = this.store.projectFor(user,run.projectId);
+            assert(!current.targetId,409,'WORKSPACE_CHANGED','La destinazione del progetto è cambiata.');
+            const scope = this.editorWorkspaces.scope(user,current,editor.sessionId);
+            assert(scope.proof?.directoryIdentity === editor.directoryIdentity && scope.proof.path === editor.path,
+                409,'WORKSPACE_CHANGED','La cartella di VS Code è cambiata dopo l’invio.');
+            return;
+        }
         const servers = new WorkbenchServers(this.store, this.config);
         const proof = editor.windowRoot
             ? await servers.attestEditorRoot(user, project.id, this.target(project).id, project.workspace ?? '.', editor, signal)

@@ -20,6 +20,8 @@ import type { Account, Approval, ContextManifest, Conversation, Evidence, Memory
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
 import { topics } from '../web/manual-topics.ts';
 import { machineFingerprint } from '../src/execution/workbench-fs.ts';
+import { executeEditorJob, selectedDirectory } from '../src/execution/editor-files.ts';
+import type { EditorJob, EditorMount } from '../src/editor-workspace-protocol.ts';
 import type { searchWeb } from '../src/web-search.ts';
 
 const signal=()=>new AbortController().signal;
@@ -973,6 +975,100 @@ test('a VS Code request writes from the verified open root independently of its 
   assert.equal((await stat(destination)).isDirectory(), true);
   assert.equal(f.app.store.require<Project>('project',f.project.id).workspace,'configured-project');
   await assert.rejects(stat(path.join(f.workspace,'configured-project/test')), {code:'ENOENT'});
+});
+
+test('an operator uses the linked editor project over HTTP with a private runner key and a fresh write approval', {timeout:15_000}, async t => {
+  const f = await fixture(t,{completion:async request=>{
+    const role=request.messages.find(message=>message.role==='system')?.content?.match(/Your role: ([a-z]+)/)?.[1];
+    if(role==='primary') return result(JSON.stringify({tasks:[{id:'directory',title:'Create test',role:'coder',instruction:'Create the requested test directory.',dependsOn:[]}]}));
+    if(role==='coder' && !request.messages.some(message=>message.role==='tool')) {
+      assert.equal(request.tools?.some(tool=>tool.name==='run_command'),false);
+      return {...result(''),toolCalls:[
+        {id:'protected',name:'read_file',arguments:JSON.stringify({path:'.ssh/private'})},
+        {id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:'test'})},
+      ],finishReason:'tool_calls'};
+    }
+    if(role==='coder') {
+      assert.match(String(request.messages.find(message=>message.toolCallId==='protected')?.content),/private editor or gateway data/u);
+      return result('Created test.');
+    }
+    return result(JSON.stringify({approved:true,issues:[],summary:'Directory created.',methodCandidate:null}));
+  }});
+  const operator=f.app.store.createUser('Operator','operator');
+  f.app.catalog.seed(operator.user);
+  const model=f.app.catalog.models(operator.user).find(route=>route.model==='planner')!;
+  const pc=path.join(f.root,'editor-pc');
+  await mkdir(pc);await mkdir(path.join(pc,'.ssh'));await writeFile(path.join(pc,'.ssh/private'),'must never cross the channel');
+  const key='a'.repeat(64), session='b'.repeat(32);
+  const mount:EditorMount={...await selectedDirectory(pc),host:'Editor fixture',platform:'linux',
+    device:'c'.repeat(64),keyDigest:createHash('sha256').update(key).digest('hex')};
+  const api=(endpoint:string,body?:unknown)=>f.api(endpoint,{token:operator.token,body});
+  const projectInput={name:'PC workspace',routes:{primary:model.id},editorMount:mount};
+  const created=await api('/api/projects',projectInput);
+  assert.equal(created.status,201,JSON.stringify(created.data));
+  const project=created.data as Project;
+  assert.deepEqual(project.editorFolder,{path:pc,host:mount.host});
+  assert.equal(project.targetId,undefined);
+  assert.equal((await api('/api/projects',projectInput)).data.id,project.id,'retries return the original project');
+  const overlap=await api('/api/projects',{...projectInput,editorMount:{...mount,keyDigest:'d'.repeat(64)}});
+  assert.equal(overlap.data.code,'EDITOR_FOLDER_IN_USE');
+  const base='/api/editor-workspaces/'+project.id;
+  const auth={key,session};
+  assert.equal((await f.api(base+'/poll',{body:{...auth,wait:false}})).status,403);
+  assert.equal((await api(base+'/poll',{...auth,key:'e'.repeat(64),wait:false})).status,403);
+  assert.equal((await api(base+'/poll',{...auth,wait:false})).status,200);
+  const {data:conversation}=await api('/api/conversations',{projectId:project.id});
+  const messages='/api/conversations/'+conversation.id+'/messages';
+  const body={text:'Ciao, mi fai una folder test qui?',mode:'auto',routeId:model.id,maxIterations:1,useSelectedWorkspaceModel:true};
+  assert.equal((await api(messages,body)).data.code,'EDITOR_OFFLINE');
+  assert.equal((await api(messages,{...body,editorScope:{sessionId:session}})).data.code,'EDITOR_ACCESS');
+  const started=await api(messages,{...body,editorScope:{sessionId:session,key}});
+  assert.equal(started.status,202,JSON.stringify(started.data));
+  assert.doesNotMatch(JSON.stringify(started.data),new RegExp(key));
+  const take=async()=> {
+    const response=await api(base+'/poll',auth);
+    assert.equal(response.status,200,JSON.stringify(response.data));
+    return response.data.job as EditorJob;
+  };
+  const apply=async(job:EditorJob)=>{
+    const value=await executeEditorJob(mount,project.id,job,AbortSignal.timeout(3000),async()=>{
+      const confirmed=await api(base+'/confirm',{...auth,jobId:job.id});
+      assert.equal(confirmed.status,200,JSON.stringify(confirmed.data));
+    });
+    const receipt=await api(base+'/complete',{...auth,jobId:job.id,value});
+    assert.equal(receipt.status,200,JSON.stringify(receipt.data));
+  };
+  const prepared=await take();
+  assert.equal(prepared.operation.kind,'create-directory');
+  assert.equal(prepared.approvalDigest,undefined);
+  assert.equal((await api(base+'/confirm',{...auth,jobId:prepared.id})).status,409);
+  await apply(prepared);
+  const pending=()=>f.app.store.all<Approval>('approval').find(approval=>approval.runId===started.data.id && approval.status==='pending');
+  await eventually(()=>Boolean(pending()));
+  await assert.rejects(stat(path.join(pc,'test')),{code:'ENOENT'});
+  f.app.orchestrator.decide(operator.user,pending()!.id,true);
+  const approved=await take();
+  assert.ok(approved.approvalDigest);
+  await apply(approved);
+  let verifiedPaths=0;
+  for (let attempt=0;attempt<200 && f.app.orchestrator.active.has(started.data.id);attempt++) {
+    const response=await api(base+'/poll',{...auth,wait:false});
+    assert.equal(response.status,200,JSON.stringify(response.data));
+    if (response.data.job) {
+      assert.equal(response.data.job.operation.kind,'inspect-workbench-entry');
+      await apply(response.data.job);
+      verifiedPaths++;
+    } else await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.ok(verifiedPaths>0);
+  assert.equal(f.app.orchestrator.active.has(started.data.id),false);
+  await f.app.orchestrator.idle(started.data.id);
+  const run=f.app.store.require<Run>('run',started.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal((await stat(path.join(pc,'test'))).isDirectory(),true);
+  await assert.rejects(stat(path.join(f.workspace,'test')),{code:'ENOENT'});
+  assert.equal((await api(base+'/disconnect',auth)).status,200);
+  assert.equal((await api(messages,{...body,editorScope:{sessionId:session,key}})).data.code,'EDITOR_OFFLINE');
 });
 
 test('a chat-only model writes through the coordinator without switching models and honors approvals', async t => {

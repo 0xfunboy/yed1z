@@ -17,8 +17,12 @@ export { artifactManifest, stageArtifact } from './artifacts.ts';
 export { canonicalWorkspaceResource, workspaceResourcesOverlap, assertWorkspaceNotQuarantined, WorkspaceQuarantinedError } from '../resource-quarantine.ts';
 
 export async function execute(request:ExecutionRequest):Promise<ExecutionResult>{
-  if(!request.target||!['local','ssh'].includes(request.target.kind))throw new Error('Unknown configured execution target.');
+  if(!request.target||!['local','ssh','editor'].includes(request.target.kind))throw new Error('Unknown configured execution target.');
   if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
+  if(request.target.kind==='editor') {
+    if(!request.target.editorExecute) throw new Error('The editor session is not available.');
+    return await request.target.editorExecute(request);
+  }
   return request.target.kind==='local'?await executeLocal(request):await executeRemote(request);
 }
 const schema=(properties:Record<string,unknown>,required:string[]=[])=>({type:'object',properties,required,additionalProperties:false});
@@ -53,9 +57,10 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
   if(editorRoot) {
     const key = call.name === 'list_files' ? 'directory' : 'path';
     const supplied = str(key,key === 'directory') ?? '.';
-    const root = path.posix.resolve(request.target.workspaceRoot, request.workspace ?? '.');
-    const absolute = path.posix.resolve(root, supplied), relative = path.posix.relative(root, absolute) || '.';
-    if(relative === '..' || relative.startsWith('../') || supplied.split('/').includes('..') || workbenchProtectedPath(relative))
+    const root = request.target.editorPath ?? path.posix.resolve(request.target.workspaceRoot, request.workspace ?? '.');
+    const paths = /^[a-z]:\\/i.test(root) ? path.win32 : path.posix;
+    const absolute = paths.resolve(root, supplied), relative = paths.relative(root, absolute).split(paths.sep).join('/') || '.';
+    if(relative === '..' || relative.startsWith('../') || paths.isAbsolute(relative) || supplied.split(/[\\/]/).includes('..') || workbenchProtectedPath(relative))
       throw new Error('The path is outside the open workspace or contains private editor or gateway data.');
     const journal = request.target.runnerStateDirectory;
     if(journal && (absolute === journal || absolute.startsWith(journal+'/'))) throw new Error('The persistent runner journal is private.');

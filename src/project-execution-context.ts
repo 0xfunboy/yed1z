@@ -7,6 +7,10 @@ import { agentCommandRecipes } from './execution/index.ts';
  * credentials or user-supplied editor metadata as execution authority. */
 export function projectExecutionContext(config: Config, project: Project, inspection?: SshInspection): ProjectExecutionContext {
     const context: ProjectExecutionContext = { projectId: project.id, configured: false, commands: [], deployments: [] };
+    if (project.editorFolder && !project.targetId) return {
+        ...context, configured:true, directory:project.editorFolder.path, relativeDirectory:'.',
+        target:{id:'editor:'+project.id,nodeId:'editor',label:project.editorFolder.host,kind:'editor'},
+    };
     const target = config.targets.find(item => item.id === project.targetId);
     if (!target) return context;
     const node = config.nodes.find(item => item.id === target.nodeId);

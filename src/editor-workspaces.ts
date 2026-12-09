@@ -1,0 +1,233 @@
+import path from 'node:path';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
+import type { Project, User } from './contracts.ts';
+import type { Store } from './store.ts';
+import type { EditorExecutionScope } from './workbench-types.ts';
+import type { ExecutionRequest, ExecutionTarget } from './execution/types.ts';
+import { sha256 } from './execution/workspace.ts';
+import { RemoteExecutionUncertainError } from './execution/remote.ts';
+import { AppError, assert, object, str } from './util.ts';
+import { editorOperation, type EditorJob, type EditorJobResult, type EditorMount } from './editor-workspace-protocol.ts';
+import { workspaceResourcesOverlap } from './resource-quarantine.ts';
+import { workbenchProtectedPath } from './execution/workbench-fs.ts';
+
+const freshness = 18_000;
+interface Pending {
+    job: EditorJob;
+    claimed: boolean;
+    resolve: (value: EditorJobResult) => void;
+    reject: (error: unknown) => void;
+    finished: Promise<void>;
+    authorizeWrite?: () => Promise<void>;
+    confirmed?: boolean;
+}
+interface Channel {
+    id: string;
+    seen: number;
+    pending?: Pending;
+    wake?: () => void;
+}
+type BoundMount = EditorMount & { id: string; projectId: string; ownerId: string };
+const mountId = (projectId: string) => 'editor-mount:'+projectId;
+
+function resourcePath(mount: EditorMount): string {
+    const portable = mount.path.replace(/\\/g, '/');
+    return mount.platform === 'linux' ? portable :
+        (mount.platform === 'win32' ? '/' + portable : portable).toLowerCase();
+}
+
+export function editorTargetId(projectId: string): string {
+    return 'editor:' + projectId;
+}
+
+export class EditorWorkspaces {
+    private readonly channels = new Map<string, Channel>();
+    private readonly store: Store;
+    constructor(store: Store) { this.store=store; }
+
+    readMount(input: unknown): EditorMount {
+        const fields = object(input);
+        const platform = fields.platform;
+        assert(platform === 'win32' || platform === 'darwin' || platform === 'linux',400,'EDITOR_MOUNT','Piattaforma editor non supportata.');
+        const directory = str(fields.path,'Cartella editor',4096);
+        const paths = platform === 'win32' ? path.win32 : path.posix;
+        assert(paths.isAbsolute(directory) && paths.normalize(directory) === directory && directory !== paths.parse(directory).root &&
+            (platform !== 'win32' || /^[a-z]:\\[^\\]/i.test(directory)) && !/[\x00-\x1f\x7f]/u.test(directory) && !workbenchProtectedPath(directory),
+            400,'EDITOR_MOUNT','Seleziona una cartella di progetto sul filesystem dell’editor.');
+        const digest = (field: string) => {
+            assert(typeof fields[field] === 'string' && /^[a-f0-9]{64}$/u.test(fields[field]),400,'EDITOR_MOUNT','Identità della cartella o della sessione non valida.');
+            return fields[field];
+        };
+        return {platform,path:directory,host:str(fields.host,'Nome del computer',120),device:digest('device'),
+            directoryIdentity:digest('directoryIdentity'),keyDigest:digest('keyDigest')};
+    }
+
+    bind(project: Project, mount: EditorMount): void {
+        const location = {machineId:mount.device,path:resourcePath(mount)};
+        assert(!this.store.all<BoundMount>('editor-mount').some(existing =>
+            existing.projectId !== project.id && this.store.get<Project>('project',existing.projectId) &&
+            workspaceResourcesOverlap(location,{machineId:existing.device,path:resourcePath(existing)})),
+            409,'EDITOR_FOLDER_IN_USE','Questa cartella si sovrappone alla cartella di un progetto YED1Z. Seleziona un’altra cartella.');
+        this.store.put<BoundMount>('editor-mount',{...mount,id:mountId(project.id),projectId:project.id,ownerId:project.ownerId});
+        project.editorFolder = {path:mount.path,host:mount.host};
+    }
+
+    existing(user: User, mount: EditorMount): Project | undefined {
+        const binding = this.store.all<BoundMount>('editor-mount')
+            .find(item => item.ownerId === user.id && item.keyDigest === mount.keyDigest);
+        if (binding && binding.directoryIdentity === mount.directoryIdentity && binding.path === mount.path && binding.device === mount.device)
+            return this.store.get<Project>('project',binding.projectId);
+    }
+
+    private authorize(user: User, projectId: string, input: Record<string, unknown>): string {
+        const project = this.store.get<Project>('project',projectId);
+        const mount = this.store.get<BoundMount>('editor-mount',mountId(projectId));
+        assert(project?.ownerId === user.id && project.editorFolder && !project.targetId && mount &&
+            ['admin','operator'].includes(this.store.require<User>('user',user.id).role),403,'EDITOR_ACCESS','Accesso alla cartella dell’editor non autorizzato.');
+        const key = input.key, session = input.session;
+        assert(typeof key === 'string' && /^[a-f0-9]{64}$/u.test(key) &&
+            timingSafeEqual(Buffer.from(sha256(key)),Buffer.from(mount.keyDigest)) &&
+            typeof session === 'string' && /^[a-f0-9]{32}$/u.test(session),
+            403,'EDITOR_ACCESS','La sessione non appartiene all’estensione che ha collegato questa cartella.');
+        return session;
+    }
+
+    async poll(user: User, projectId: string, input: Record<string, unknown>, signal: AbortSignal): Promise<EditorJob | null> {
+        const id = this.authorize(user,projectId,input);
+        const previous = this.channels.get(projectId);
+        assert(!previous || previous.id === id || (Date.now() - previous.seen > freshness && !previous.pending),
+            409,'EDITOR_BUSY','Il progetto è già collegato da un’altra finestra di VS Code.');
+        const channel = previous?.id === id ? previous : {id,seen:Date.now()};
+        assert(!channel.wake,409,'EDITOR_BUSY','La sessione sta già attendendo un’operazione.');
+        this.channels.set(projectId,channel);
+        channel.seen = Date.now();
+        if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
+            await new Promise<void>(resolve => {
+                const done = () => {
+                    clearTimeout(timer);
+                    signal.removeEventListener('abort',done);
+                    channel.wake = undefined;
+                    resolve();
+                };
+                const timer = setTimeout(done,7000).unref();
+                channel.wake = done;
+                signal.addEventListener('abort',done,{once:true});
+                if (signal.aborted) done();
+            });
+        }
+        signal.throwIfAborted();
+        this.authorize(user,projectId,input);
+        channel.seen = Date.now();
+        if (!channel.pending || channel.pending.claimed) return null;
+        channel.pending.claimed = true;
+        return channel.pending.job;
+    }
+
+    complete(user: User, projectId: string, input: Record<string, unknown>): void {
+        const id = this.authorize(user,projectId,input);
+        const channel = this.channels.get(projectId), pending = channel?.pending;
+        assert(channel?.id === id && pending?.claimed && pending.job.id === input.jobId,409,'EDITOR_JOB','L’operazione è scaduta.');
+        const value = object(input.value);
+        assert(typeof value.error === 'string' || value.result && typeof value.result === 'object' &&
+            typeof (value.result as Record<string,unknown>).ok === 'boolean' &&
+            typeof (value.result as Record<string,unknown>).output === 'string' &&
+            Array.isArray((value.result as Record<string,unknown>).evidence),400,'EDITOR_JOB','Risultato dell’editor non valido.');
+        channel.seen = Date.now();
+        pending.resolve(value as unknown as EditorJobResult);
+    }
+
+    async confirm(user: User, projectId: string, input: Record<string, unknown>): Promise<void> {
+        const id = this.authorize(user,projectId,input);
+        const channel = this.channels.get(projectId), pending = channel?.pending;
+        assert(channel?.id === id && pending?.claimed && pending.job.id === input.jobId &&
+            pending.job.approvalDigest && !pending.confirmed && Date.now() < pending.job.expiresAt,
+            409,'EDITOR_JOB','L’approvazione non è più valida.');
+        await pending.authorizeWrite?.();
+        this.authorize(user,projectId,input);
+        assert(channel.pending === pending && !pending.confirmed && Date.now() < pending.job.expiresAt,409,'EDITOR_JOB','L’approvazione è scaduta.');
+        pending.confirmed = true;
+    }
+
+    disconnect(user: User, projectId: string, input: Record<string, unknown>): void {
+        const id = this.authorize(user,projectId,input);
+        if (this.channels.get(projectId)?.id === id) this.revoke(projectId);
+    }
+
+    revoke(projectId: string): void {
+        const channel = this.channels.get(projectId);
+        if (!channel) return;
+        this.channels.delete(projectId);
+        channel.pending?.reject(new AppError(409,'EDITOR_OFFLINE','La finestra di VS Code è stata scollegata.'));
+        channel.wake?.();
+    }
+
+    scope(user: User, project: Project, session?: string): EditorExecutionScope {
+        const mount = this.store.get<BoundMount>('editor-mount',mountId(project.id));
+        assert(project.ownerId === user.id && mount,403,'EDITOR_ACCESS','Il progetto è collegato alla finestra del titolare.');
+        const channel = this.channels.get(project.id);
+        assert(channel && session === channel.id && Date.now() - channel.seen <= freshness,
+            409,'EDITOR_OFFLINE','Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata.');
+        return {targetId:editorTargetId(project.id),workspace:'.',proof:{path:mount.path,machineIdentity:'machine-sha256:'+mount.device,
+            directoryIdentity:mount.directoryIdentity,windowRoot:true,sessionId:channel.id}};
+    }
+
+    launch(user: User, project: Project, proof?: Record<string, unknown>): EditorExecutionScope {
+        assert(proof,409,'EDITOR_OFFLINE','Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata.');
+        return this.scope(user,project,this.authorize(user,project.id,{key:proof.key,session:proof.sessionId}));
+    }
+
+    target(project: Project, session?: string): ExecutionTarget | undefined {
+        const mount = this.store.get<BoundMount>('editor-mount',mountId(project.id));
+        if (!project.editorFolder || !mount) return;
+        return { id:editorTargetId(project.id), nodeId:'editor', kind:'editor', workspaceRoot:resourcePath(mount),editorPath:mount.path,
+            resourceMachineId:'editor:'+mount.device, commands:[], editorExecute:request=>this.execute(project.id,session,request) };
+    }
+
+    private async execute(projectId: string, session: string | undefined, request: ExecutionRequest) {
+        const operation = request.operation;
+        assert(editorOperation(operation) && (!request.workspace || request.workspace === '.'),403,'EDITOR_OPERATION','Strumento non disponibile per la cartella dell’editor.');
+        const dispatch = async (approvalDigest?: string) => {
+            request.signal.throwIfAborted();
+            const channel = this.channels.get(projectId);
+            assert(channel && channel.id === session && Date.now() - channel.seen <= freshness,409,'EDITOR_OFFLINE','La sessione di VS Code è cambiata o si è interrotta.');
+            while (channel.pending) {
+                await channel.pending.finished;
+                request.signal.throwIfAborted();
+                assert(this.channels.get(projectId) === channel && Date.now() - channel.seen <= freshness,409,'EDITOR_OFFLINE','La sessione di VS Code si è interrotta.');
+            }
+            return new Promise<Exclude<EditorJobResult,{error:string}>>((resolve,reject) => {
+                let settle = () => {};
+                const finished = new Promise<void>(done=>{ settle=done; });
+                const finish = () => {
+                    clearTimeout(timer);request.signal.removeEventListener('abort',abort);
+                    channel.pending = undefined;
+                    settle();
+                };
+                const fail = (error: unknown) => {
+                    const uncertain = !!approvalDigest && channel.pending?.confirmed;
+                    finish();
+                    reject(uncertain ? new RemoteExecutionUncertainError('L’editor si è scollegato durante una scrittura. Verifica la cartella prima di riprovare.',request.operationId) : error);
+                };
+                const abort = () => fail(request.signal.reason);
+                const timer = setTimeout(()=>fail(new AppError(409,'EDITOR_OFFLINE','La sessione di VS Code non risponde.')),25_000).unref();
+                channel.pending = {job:{id:randomUUID(),operation,operationId:request.operationId,approvalDigest,expiresAt:Date.now()+25_000},
+                    finished,authorizeWrite:request.assertWritable,claimed:false,
+                    resolve:value=>{
+                        if ('error' in value) { fail(new AppError(409,'EDITOR_FILE',value.error.slice(0,500)));return; }
+                        finish();resolve(value);
+                    },reject:fail};
+                request.signal.addEventListener('abort',abort,{once:true});
+                channel.wake?.();
+            });
+        };
+        await request.assertReadable?.();
+        const prepared = await dispatch();
+        if (!prepared.approval) return prepared.result;
+        assert(prepared.approval.kind === 'write' && prepared.approval.targetId === request.target.id &&
+            prepared.approval.workspace === '.' && /^[a-f0-9]{64}$/u.test(prepared.approval.digest),
+            409,'EDITOR_APPROVAL','L’editor ha restituito un’approvazione non valida.');
+        if (!await request.approve(prepared.approval)) return prepared.result;
+        await request.assertWritable?.();
+        return (await dispatch(prepared.approval.digest)).result;
+    }
+}

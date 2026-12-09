@@ -274,6 +274,7 @@ export interface ProjectWorkspace {
     projectIds: string[];
 }
 export interface Project {
+    editorFolder?: { path: string; host: string };
     visibility?: 'private' | 'team';
     inheritedMemberIds?: string[];
     teamProfile?: import('./team-contracts.ts').TeamProfile;
@@ -819,7 +820,7 @@ export interface TargetSummary {
 export interface ProjectExecutionContext {
     projectId: string;
     configured: boolean;
-    target?: { id: string; nodeId: string; label: string; kind: 'local' | 'ssh'; host?: string };
+    target?: { id: string; nodeId: string; label: string; kind: 'local' | 'ssh' | 'editor'; host?: string };
     directory?: string;
     relativeDirectory?: string;
     commands: Array<{ id: string; label: string; verification: boolean }>;
@@ -841,7 +842,7 @@ export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { contextCompaction?: boolean; serverExplorer?: boolean; editorWorkspace?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { contextCompaction?: boolean; serverExplorer?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

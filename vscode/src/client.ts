@@ -77,9 +77,28 @@ export async function consumeEvents(response:Response,onEvent:(event:StreamEvent
   try{while(true){signal.throwIfAborted();const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});if(buffer.length>2_000_000)throw new Error('Evento troppo grande.');let boundary:number;while((boundary=buffer.indexOf('\n'))>=0){line(buffer.slice(0,boundary).replace(/\r$/,''));buffer=buffer.slice(boundary+1);}}buffer+=decoder.decode();if(buffer)line(buffer);if(data.length)dispatch();signal.throwIfAborted();}
   finally{signal.removeEventListener('abort',abort);await reader.cancel().catch(()=>{});}
 }
+export class EditorConnectionDenied extends Error {}
+export function secureEditorEndpoint(endpoint: string): void {
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:' && !/^(?:localhost|127\.0\.0\.1|\[::1\])$/u.test(url.hostname))
+    throw new Error('Per collegare la cartella da un altro computer usa un gateway HTTPS.');
+}
 export class GatewayClient{
   readonly endpoint:string;private readonly token:string;
   constructor(endpoint:string,token:string){this.endpoint=gatewayUrl(endpoint);this.token=token;}
+  async editorRequest<T>(projectId:string, action:'poll'|'confirm'|'complete'|'disconnect', body:Record<string,unknown>, signal:AbortSignal):Promise<T> {
+    secureEditorEndpoint(this.endpoint);
+    if (!/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId)) throw new Error('Progetto non valido.');
+    const response = await fetch(this.endpoint+'/api/editor-workspaces/'+projectId+'/'+action,{
+      method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(16_000)]),redirect:'error',
+      headers:{ Authorization:'Bearer '+this.token,'Content-Type':'application/json' },
+      body:JSON.stringify(body),
+    });
+    const data = await boundedJson(response) as {error?:string} | null;
+    if ([401,403,404].includes(response.status)) throw new EditorConnectionDenied(data?.error ?? 'Accesso alla cartella di VS Code revocato.');
+    if (!response.ok) throw new Error(data?.error ?? 'Connessione alla cartella di VS Code non riuscita.');
+    return data as T;
+  }
   async request(method:string,path:string,body:unknown,signal:AbortSignal):Promise<Response>{
     const target = apiPath(path);
     const scopedPut = method === 'PUT' && [

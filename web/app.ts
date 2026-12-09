@@ -1583,8 +1583,10 @@ export class ControlRoom {
     projectSelect.value = this.projectId;
     const manageWorkspace = this.q<HTMLButtonElement>('#manage-workspace');
     const needsFolder = !!this.project && !this.project.targetId;
-    manageWorkspace.hidden = !this.project || needsFolder && !this.canBindDefaultFolder(this.project) && !(this.localFolderPicker && this.canWrite);
-    manageWorkspace.textContent = this.t(needsFolder ? 'Imposta cartella predefinita' : 'Gestisci server e cartella');
+    const editorFolder = needsFolder && this.project?.editorFolder;
+    manageWorkspace.hidden = !this.project || (editorFolder ? !this.api.openProjectFolder || !this.canWrite
+      : needsFolder && !this.canBindDefaultFolder(this.project) && !(this.localFolderPicker && this.canWrite));
+    manageWorkspace.textContent = this.t(editorFolder ? 'Apri cartella in VS Code' : needsFolder ? 'Imposta cartella predefinita' : 'Gestisci server e cartella');
     this.renderExecutionLocation();
     this.q('#user-name').textContent = isGuest ? this.t('Ospite (Cluster)') : this.data.user.name;
     this.q('#user-role').textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} · v${this.data.version}`;
@@ -1717,6 +1719,7 @@ export class ControlRoom {
       if (this.editorWorkspaceEnabled) {
         const status = this.host.trusted === false
           ? (this.english ? 'Restricted Mode. Use Manage Workspace Trust in VS Code to enable project work.' : 'Modalità con restrizioni. Usa Gestisci attendibilità area di lavoro in VS Code per abilitare il lavoro.')
+          : this.project?.editorFolder && !this.project.targetId ? this.t('Cartella di lavoro del progetto') + ' · ' + this.project.editorFolder.path
           : this.editorProjectMatch ? (this.english ? 'Project linked to this editor folder.' : 'Progetto associato alla cartella di questo editor.')
           : this.editorLookup?.pending ? (this.english ? 'Looking for the project on this host…' : 'Ricerca del progetto su questo host…')
           : (this.english ? 'Requests use the root of this VS Code window.' : 'Le richieste usano la root di questa finestra di VS Code.');
@@ -1732,7 +1735,7 @@ export class ControlRoom {
     if (strip.hidden || !this.project) { strip.replaceChildren(); delete strip.dataset.executionKey; return; }
     const context = this.data?.executionContexts?.find(item => item.projectId === this.projectId);
     const heading = this.t('Workspace del progetto');
-    const label = context?.target ? `${heading} · ${context.target.label} · ${context.target.kind === 'ssh' ? 'SSH' : 'coordinator'}` : this.workspaceLabel(this.project);
+    const label = context?.target ? `${heading} · ${context.target.label} · ${context.target.kind === 'editor' ? 'VS Code' : context.target.kind === 'ssh' ? 'SSH' : 'coordinator'}` : this.workspaceLabel(this.project);
     const key = JSON.stringify([this.projectId, label, context?.directory, this.english]);
     if (strip.dataset.executionKey === key) return;
     strip.dataset.executionKey = key; strip.replaceChildren();
@@ -2714,8 +2717,10 @@ export class ControlRoom {
       text: this.english ? 'VS Code is in Restricted Mode. Open Manage Workspace Trust to send messages.' : 'VS Code è in modalità con restrizioni. Apri Gestisci attendibilità area di lavoro per inviare messaggi.',
       label: ''
     };
-    if (this.editorWorkspaceEnabled && intent.mode === 'mission' && this.host?.folders?.length === 0)
+    if (this.editorWorkspaceEnabled && intent.mode === 'mission' && !this.project.editorFolder && this.host?.folders?.length === 0)
       return {text:this.english ? 'Open a workspace in this VS Code window to use filesystem tools.' : 'Apri un workspace in questa finestra di VS Code per usare gli strumenti sui file.',label:''};
+    if (intent.mode === 'mission' && !this.editorWorkspaceEnabled && this.project.editorFolder && !this.project.targetId)
+      return {text:this.t('Apri il progetto in YED1Z su VS Code per lavorare sui file di questo computer.'),label:''};
     if (intent.mode === 'mission' && !this.editorWorkspaceEnabled &&
         (!this.project.targetId || !this.project.verifyRecipeIds.length &&
           (this.approvalPermissions.deploy || !canVerifyWorkspacePaths(text, this.project, this.nextWorkspaceIsolation)))) {
@@ -3033,7 +3038,9 @@ export class ControlRoom {
       heading.append(this.el('p', 'control-home-project-name', project.name));
       if (this.canManageProject(project) || this.localFolderPicker && this.canWrite) {
         const controls = this.el('div', 'control-home-project-controls');
-        if (this.operator && this.canManageProject(project) || this.localFolderPicker && this.canWrite) controls.append(this.defaultFolderButton(project));
+        if (project.editorFolder && !project.targetId ? this.api.openProjectFolder && this.data?.user.id === project.ownerId
+          : this.operator && this.canManageProject(project) || this.localFolderPicker && this.canWrite)
+          controls.append(this.defaultFolderButton(project));
         if (this.data?.projectVisibility && this.data.user.id === project.ownerId)
           controls.append(this.button(this.t('Visibilità progetto'), () => this.projectVisibilityDialog(project), { icon: 'people', className: 'button subtle' }));
         if (this.canManageProject(project)) controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
@@ -3075,7 +3082,7 @@ export class ControlRoom {
           open.setAttribute('aria-label', entry.name);
           copy.append(this.el('span', '', entry.name));
           const visibility = entry.visibility && this.t(entry.visibility === 'team' ? 'Del team' : 'Privato');
-          if (entry.targetId) {
+          if (entry.targetId || entry.editorFolder) {
             const location = this.workspaceLabel(entry, true);
             const detail = this.el('small', '', [visibility, entry.id === this.editorLookup?.projectId
               ? this.t('Cartella aperta nell’editor') + ' · ' + location : location].filter(Boolean).join(' · '));
@@ -3124,7 +3131,7 @@ export class ControlRoom {
   private get managesProject(): boolean { return this.canManageProject(this.project); }
 
   private canBindDefaultFolder(project?: Project): boolean {
-    return this.operator && this.canManageProject(project) && !project?.targetId;
+    return this.operator && this.canManageProject(project) && !project?.targetId && !project?.editorFolder;
   }
 
   private get localFolderPicker(): boolean {
@@ -3134,12 +3141,16 @@ export class ControlRoom {
   private setDefaultFolder(projectId: string): void {
     const project = this.data?.projects.find(entry => entry.id === projectId);
     if (!project || !this.canWrite) return;
+    if (project.editorFolder && !project.targetId) {
+      void this.api.openProjectFolder?.(projectId).catch(error=>this.toast(this.errorMessage(error),true));
+      return;
+    }
     if (this.localFolderPicker) this.localFolderDialog(project);
     else if (this.operator && this.canManageProject(project)) void this.workbench.openFolderPicker({ projectId });
   }
 
   private defaultFolderButton(project: Project): HTMLButtonElement {
-    const label = this.t(project.targetId ? 'Cambia cartella del progetto' : 'Imposta cartella predefinita');
+    const label = this.t(project.editorFolder && !project.targetId ? 'Apri cartella in VS Code' : project.targetId ? 'Cambia cartella del progetto' : 'Imposta cartella predefinita');
     const button = this.button(label, () => this.setDefaultFolder(project.id), {
       className: 'button subtle project-default-folder', icon: 'folder',
       title: `${label} · ${project.name}`,
@@ -5327,6 +5338,30 @@ export class ControlRoom {
     const options = [{ value: '', label: this.t('Scegli al primo messaggio') }, ...this.groupedOptions(primaryModels,project?.routes.primary)];
     const primary = this.select(options, project?.routes.primary ?? this.routeId);
     form.append(this.field(this.t('Nome del progetto'), name), this.field(this.t('Orchestratore primario (chat & pianificazione)'), primary));
+    let editorChoice: { id: string; path: string } | undefined;
+    const editorPath = this.el('p','fine-print');
+    let choosingFolder = false;
+    if (!project && this.operator && this.data.workbenchFeatures?.editorSessions && this.api.chooseEditorProjectFolder) {
+      const choose = this.button(this.t('Scegli cartella su questo computer…'), async () => {
+        choosingFolder = true;
+        try {
+          await this.formAction(choose,folderError,async()=>{
+            const picked = await this.api.chooseEditorProjectFolder?.();
+            if (!picked || !dialog.open || this.identityEpoch !== dialogEpoch) return;
+            target.value = '';workspace.value = '';pickedWorkspace = undefined;pickedPath.textContent = '';
+            const changed = this.document.createEvent('Event'); changed.initEvent('change',true,false); target.dispatchEvent(changed);
+            editorChoice = picked;
+            editorPath.textContent = picked.path;
+          });
+        } finally { choosingFolder = false; }
+      }, {icon:'folder',className:'button full'});
+      const folderError = this.el('p','form-error'); folderError.hidden = true; folderError.setAttribute('role','alert');
+      const field = this.el('section','editor-project-folder');
+      field.append(this.el('p','field-label',this.t('Cartella di lavoro')),choose,editorPath,folderError);
+      form.append(field);
+    } else if (project?.editorFolder && !project.targetId) {
+      form.append(this.info(project.editorFolder.host + ' · ' + project.editorFolder.path));
+    }
     const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField('team') : undefined;
     if (visibility) form.append(this.field(this.t('Visibilità progetto'), visibility));
     const roleInputs = {} as Record<'coder' | 'reviewer' | 'researcher' | 'embedding', HTMLSelectElement>;
@@ -5361,6 +5396,7 @@ export class ControlRoom {
         initialPath: pickedWorkspace?.targetId === target.value ? pickedWorkspace?.path :
           project?.targetId === target.value ? this.data?.executionContexts?.find(context=>context.projectId===project?.id)?.directory : undefined,
         onSelect: (selection: WorkspaceSelection) => {
+          editorChoice = undefined; editorPath.textContent = '';
           pickedWorkspace = selection;
           if (selection.targetId) target.value = selection.targetId;
           workspace.value = selection.relativePath ?? '';
@@ -5371,7 +5407,7 @@ export class ControlRoom {
       advanced.append(this.button(this.t('Sfoglia cartelle del server…'), () => this.workbench.openFolderPicker(picker()), { icon: 'folder' }));
       if (this.api.editorFolder) advanced.append(this.button(this.t('Usa una cartella aperta in VS Code…'), () => this.workbench.openEditorFolderPicker(picker()), { icon: 'folder' }));
       advanced.append(pickedPath);
-      workspace.addEventListener('input', () => { pickedWorkspace = undefined; pickedPath.textContent = ''; });
+      workspace.addEventListener('input', () => { pickedWorkspace = undefined; pickedPath.textContent = ''; editorChoice = undefined; editorPath.textContent = ''; });
     }
     const isolation = this.select([{ value: 'shared', label: this.t('Workspace del progetto') }, { value: 'git-worktree', label: this.t('Checkout Git separato per missione') }], project?.workspaceIsolation ?? 'shared');
     if (this.operator && !newPersonal) advanced.append(this.field(this.t('Macchina di esecuzione'), target, this.t('La macchina che esegue i tool può essere diversa da quella che fornisce inferenza.')));
@@ -5391,6 +5427,7 @@ export class ControlRoom {
       if (!configured && isolation.value === 'git-worktree') isolation.value = 'shared';
     };
     target.addEventListener('change', () => {
+      if (target.value) { editorChoice = undefined; editorPath.textContent = ''; }
       if (pickedWorkspace && pickedWorkspace.targetId !== target.value) {
         pickedWorkspace = undefined; workspace.value = ''; pickedPath.textContent = '';
       }
@@ -5411,6 +5448,7 @@ export class ControlRoom {
     if (focus === 'execution') form.prepend(advanced); else form.append(advanced);
     const submit = this.el('button', 'button primary full', project ? this.t('Salva progetto') : this.t('Crea progetto')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
+      if (choosingFolder) return;
       const selection=pickedWorkspace, selectedTarget=target.value, selectedWorkspace=workspace.value;
       const guard=()=>{
         if(this.disposed||this.identityEpoch!==dialogEpoch||this.projectId!==dialogProjectId||!dialog.isConnected||!dialog.open||selection!==pickedWorkspace||target.value!==selectedTarget||workspace.value!==selectedWorkspace)
@@ -5434,6 +5472,14 @@ export class ControlRoom {
       // newly created project for repair rather than creating duplicates.
       const existing = savedProject ?? project;
       if (!existing && visibility) value.visibility = visibility.value;
+      if (!existing && editorChoice) {
+        value.editorFolderChoice = editorChoice.id;
+        delete value.taskModelPool;
+        delete value.releaseProfile;
+        value.workspaceIsolation = 'shared';
+        value.verifyRecipeIds = [];
+        value.deploymentRecipeId = '';
+      }
       const bindingSettings = pickedWorkspace ? {verifyRecipeIds:value.verifyRecipeIds, deploymentRecipeId:value.deploymentRecipeId, workspaceIsolation:isolation.value} : undefined;
       if (pickedWorkspace) {
         value.targetId = existing?.targetId ?? '';
@@ -6393,7 +6439,7 @@ export class ControlRoom {
       ...(this.webSearchSelection === undefined ? {} : { webSearch:this.webSearchSelection }),
       ...(!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}),
       ...(background ? {background:{durationMinutes:background.durationMinutes,acceptanceCriteria:background.acceptanceCriteria}} : {}),
-      ...(this.editorWorkspaceEnabled && !background ? { editorScope: null } : {})
+      ...(this.editorWorkspaceEnabled && !background ? { editorScope: null, ...(mission && this.project?.editorFolder && !this.project.targetId ? { editorProjectId:this.project.id } : {}) } : {})
     };
   }
 

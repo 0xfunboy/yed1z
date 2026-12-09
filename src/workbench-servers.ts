@@ -48,6 +48,7 @@ export class WorkbenchServers {
     constructor(store: Store, config: Config) { this.store=store; this.config=config;this.provisioner=new WorkbenchProvisioner(store,config); }
     private actor(user: User): User { return this.store.require<User>('user',user.id); }
     private configured(target: ExecutionTarget): ServerRecord {
+        assert(target.kind !== 'editor',400,'TARGET','Il target dell’editor è limitato al suo progetto.');
         return {id:'configured:'+target.id,label:this.config.nodes.find(n=>n.id===target.nodeId)?.label || target.id,
             targetId:target.id,kind:target.kind,source:'configured',memberIds:[],sshAlias:target.sshHost,rootPath:target.workspaceRoot,
             state:'configured',version:1,diagnostics:[]};
@@ -157,7 +158,7 @@ export class WorkbenchServers {
         if(changingTarget) {
             assert(user.role==='admin',403,'ADMIN_REQUIRED','Un amministratore deve concedere target e root del server.');
             const target=this.config.targets.find(t=>t.id===input.targetId || input.targetId===undefined && t.id===record.targetId);
-            assert(target,400,'TARGET','Seleziona un target registrato nel coordinator.');
+            assert(target && target.kind !== 'editor',400,'TARGET','Seleziona un target registrato nel coordinator.');
             const desired=input.rootPath===undefined ? target.workspaceRoot : str(input.rootPath,'Root',4096);
             const attestation=await this.run<ServerAttestation>(target,relative(target.workspaceRoot,desired),{kind:'attest-workspace'},()=>{
                 assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Autorizzazione amministrativa ritirata.');

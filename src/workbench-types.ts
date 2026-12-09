@@ -31,6 +31,7 @@ export interface SshImportPreview { aliases: SshAliasPreview[]; diagnostics: str
 export interface WorkspaceEditorProposal { machineIdentity: string; path: string; }
 export interface EditorWorkspaceProof extends WorkspaceEditorProposal {
     directoryIdentity: string;
+    sessionId?: string;
     /** The editor supplies this run's destination independently of the saved project. */
     windowRoot?: true;
 }

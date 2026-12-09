@@ -37,6 +37,7 @@ export interface ClientApi {
   openCodexSubscription?(model: string): Promise<boolean>;
   openControlRoom?(context: ControlRoomLink): Promise<void>;
   editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
+  chooseEditorProjectFolder?(): Promise<{ id: string; path: string } | undefined>;
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
   localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
@@ -228,6 +229,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     openCodexSubscription: model => hostRequest<boolean>({ type: 'openCodexSubscription', model }),
     openControlRoom: context => hostRequest<void>({ type: 'openControlRoom', context }),
     editorFolder: (interactive = true) => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder', interactive }),
+    chooseEditorProjectFolder: () => hostRequest<{ id: string; path: string } | undefined>({ type: 'chooseEditorProjectFolder' }),
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
     localProjectFolder: (projectId, action) => hostRequest<string | undefined>({ type: 'localProjectFolder', projectId, action }),

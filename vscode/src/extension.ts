@@ -9,6 +9,8 @@ import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from '
 import { chooseEditorFolder, chooseLocalProjectFolder, editorFolder, editorMachineIdentity, importSshConfig, openLocalProjectFolder, openVerifiedProjectFolder, supportsLocalProjectFolders } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-cli.ts';
+import { EditorSessions } from './editor-session.ts';
+import type { Project } from '../../src/contracts.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
 class GatewayNotConfigured extends Error {}
@@ -20,13 +22,19 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   private configurePromise?:Promise<void>;
   private readonly context:vscode.ExtensionContext;
   private readonly hostSubscription:vscode.Disposable;
+  private readonly editorSessions:EditorSessions;
   constructor(context:vscode.ExtensionContext){
     this.context=context;
+    this.editorSessions=new EditorSessions(context);
     this.hostSubscription=vscode.workspace.onDidChangeWorkspaceFolders(()=>{void this.postHost();});
     const activeEditor = vscode.window.onDidChangeActiveTextEditor?.(() => { void this.postHost(); });
     if (activeEditor) context.subscriptions.push(activeEditor);
     const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => { void this.postHost(); });
     if (trust) context.subscriptions.push(trust);
+    const secretChanges = context.secrets.onDidChange?.(event => {
+      if (event.key === keyName(this.endpoint())) this.editorSessions.dispose();
+    });
+    if (secretChanges) context.subscriptions.push(secretChanges);
   }
   private endpoint(){return this.context.globalState.get<string>('yed1z.endpoint','http://127.0.0.1:8081');}
   private post(message:unknown){return this.view?.webview.postMessage(message);}
@@ -65,7 +73,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new GatewayNotConfigured('Collega il gateway con URL e chiave.');return new GatewayClient(endpoint,token);}
   private async openProjectFolder(value: unknown) {
     if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(value)) throw new Error('Progetto non valido.');
-    const response = await (await this.client()).request('POST', `/api/projects/${value}/workspace/editor`,
+    const client = await this.client();
+    const linked = await this.editorSessions.folder(client,value);
+    if (linked) return openVerifiedProjectFolder(linked);
+    const response = await client.request('POST', `/api/projects/${value}/workspace/editor`,
       { machineIdentity: await editorMachineIdentity() }, AbortSignal.timeout(35_000));
     const directory = await boundedJson(response) as { path?: string; error?: string } | null;
     if (!response.ok || typeof directory?.path !== 'string')
@@ -104,6 +115,16 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return;const message=raw as Record<string,unknown>;
     if(message.type==='configure'){await this.configure();return;}
     if(message.type==='host-context'){await this.postHost();return;}
+    if (message.type === 'chooseEditorProjectFolder' && typeof message.id === 'string' && message.id.length <= 120) {
+      try {
+        const client = await this.client();
+        const data = await this.editorSessions.choose(client.endpoint);
+        await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
+      } catch (error) {
+        await this.post({type:'api.result',id:message.id,ok:false,status:400,data:{error:error instanceof Error ? error.message : 'Scelta cartella non riuscita.'}});
+      }
+      return;
+    }
     if (message.type === 'claudeHostStatus' && typeof message.id === 'string' && message.id.length <= 120) {
       const data = await claudeHostStatus().catch(() => 'unknown');
       await this.post({ type: 'api.result', id: message.id, ok: true, status: 200, data });
@@ -219,11 +240,13 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         return;
       }
       const method=typeof message.method==='string'?message.method:'GET';
+      if (endpointPath.startsWith('/api/editor-workspaces/')) throw new Error('La connessione ai file appartiene all’host di VS Code.');
       if (method === 'POST' && endpointPath === '/api/logout') {
         const endpoint = this.endpoint();
         await this.configurePromise;
         if (endpoint !== this.endpoint()) throw new Error('Il gateway è cambiato durante la disconnessione.');
         await this.context.secrets.delete(keyName(endpoint));
+        this.editorSessions.dispose();
         if (endpoint === this.endpoint()) this.abortAll();
         await this.post({ type: 'api.result', id, ok: true, status: 200 });
         return;
@@ -231,11 +254,26 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       const personalPreference=method==='PATCH'&&['/api/me/appearance','/api/me/position'].includes(endpointPath) || method==='POST' && /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath);
       if(method!=='GET'&&!vscode.workspace.isTrusted&&!personalPreference)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
       let body=message.body;
+      let editorSelection: Awaited<ReturnType<EditorSessions['prepare']>> | undefined;
+      const client = await this.client();
       if (method === 'POST' && body && typeof body === 'object' && !Array.isArray(body)) {
         const input = body as Record<string, unknown>;
+        if (endpointPath === '/api/projects') {
+          const {editorFolderChoice,editorMount:_,...project} = input;
+          if (editorFolderChoice !== undefined) editorSelection = await this.editorSessions.prepare(client,editorFolderChoice);
+          body = {...project,...(editorSelection ? {editorMount:editorSelection.mount} : {})};
+        }
         if (endpointPath === '/api/workbench/editor') body = { ...input, editor: await editorFolder(false).catch(() => undefined) ?? null };
-        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(endpointPath) && 'editorScope' in input)
-          body = { ...input, editorScope: await editorFolder(false).catch(() => undefined) ?? null };
+        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(endpointPath) && 'editorScope' in input) {
+          const {editorProjectId,...message} = input;
+          const execution = typeof editorProjectId === 'string'
+            ? await this.editorSessions.connect(client,editorProjectId).catch(error=>{
+                if (message.mode === 'mission') throw error;
+                return null;
+              })
+            : await editorFolder(false).catch(() => undefined) ?? null;
+          body = {...message,editorScope:execution};
+        }
       }
       if((method==='POST'&&['/api/accounts','/api/connections'].includes(endpointPath) || method==='PATCH'&&/^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath))&&body&&typeof body==='object'&&!Array.isArray(body)){
         const account={...body as Record<string,unknown>};
@@ -263,8 +301,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         delete response.requestCode;
         body = response;
       }
-      const response=await(await this.client()).request(method,endpointPath,body,controller.signal);
+      const response=await client.request(method,endpointPath,body,controller.signal);
       let data:unknown;try{data=await boundedJson(response);}catch{data={error:`Il gateway ha risposto HTTP ${response.status}.`,code:'invalid_response'};}
+      if (editorSelection && response.ok) await this.editorSessions.remember(client,data as Project,editorSelection);
       await this.post({type:'api.result',id,ok:response.ok,status:response.status,data});
     }catch(error){
       const status = controller.signal.aborted ? 499 : error instanceof GatewayNotConfigured ? 401 : 502;
@@ -302,7 +341,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(entered===undefined)return;const token=entered||previous;if(!token)return;
     try{
       const response=await new GatewayClient(endpoint,token).request('GET','/api/bootstrap',undefined,AbortSignal.timeout(15_000));if(!response.ok)throw new Error(`Connessione HTTP ${response.status}. Verifica URL e chiave.`);await boundedJson(response);
-      this.abortAll();await this.context.secrets.store(keyName(endpoint),token);await this.context.globalState.update('yed1z.endpoint',endpoint);
+      this.editorSessions.dispose();this.abortAll();await this.context.secrets.store(keyName(endpoint),token);await this.context.globalState.update('yed1z.endpoint',endpoint);
       await this.context.globalState.update('yed1z.endpoints',[endpoint,...saved.filter(item => item !== endpoint)].slice(0, 25));
       await this.postHost();await this.post({type:'configured'});
       void vscode.window.showInformationMessage('YED1Z è collegato. Progetti, conversazioni e squadre sono condivisi con il portale.');
@@ -315,7 +354,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     await vscode.commands.executeCommand('haloforge.chat.focus');await this.post({type:'selection',name:vscode.workspace.asRelativePath(editor.document.uri),content});
   }
   async openPortal(){await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + '/control'));}
-  dispose(){this.hostSubscription.dispose();this.abortAll();}
+  dispose(){this.hostSubscription.dispose();this.editorSessions.dispose();this.abortAll();}
 }
 export function activate(context:vscode.ExtensionContext){
   const view=new CommandView(context);context.subscriptions.push(view,vscode.window.registerWebviewViewProvider('haloforge.chat',view,{webviewOptions:{retainContextWhenHidden:true}}),

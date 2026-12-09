@@ -29,7 +29,10 @@ export interface DeploymentRecipe {
 export interface ExecutionTarget {
   id: string;
   nodeId: string;
-  kind: 'local' | 'ssh';
+  kind: 'local' | 'ssh' | 'editor';
+  /** In-memory transport for an authenticated, project-scoped editor session. */
+  editorExecute?: (request: ExecutionRequest) => Promise<ExecutionResult>;
+  editorPath?: string;
   /** Absolute path on the execution machine; configured by its operator. */
   workspaceRoot: string;
   /** Operator-approved browsing namespace. Mutations require a proper child
