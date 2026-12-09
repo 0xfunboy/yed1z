@@ -455,5 +455,26 @@
     "Il canary AIR3 usa un caso estratto dalla revisione 879af05e e una verifica di portabilità isolata. La correzione di riferimento è 4eb64ba8.",
     "La ripresa dopo quota esaurita usa un rifiuto controllato nel test di integrazione. Le prove con il modello reale passano dal gateway condiviso.",
     "La tenuta su tre ore resta da attestare. La durata del budget della missione non misura il tempo effettivo di inferenza."
-  ]
+  ],
+  "postRolloutTests": {
+    "testRevision": "0e5b0c42682a157e6240f4500563a9b7622ca2dd",
+    "suite": {
+      "tests": 935,
+      "pass": 935,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "covered": [
+      "Quota esaurita dopo la prima scrittura confermata. Sono applicati entrambi i file, ciascuno una volta.",
+      "Lo steering ritira la proposta precedente e verifica il file prodotto dalla nuova istruzione."
+    ]
+  },
+  "air3SoakProgress": {
+    "samples": 1,
+    "holdUntil": "2026-12-09T19:24:37.768Z",
+    "observedAt": "2026-12-09T16:24:37.790Z",
+    "status": "awaiting_approval",
+    "elapsedMs": 22
+  }
 }

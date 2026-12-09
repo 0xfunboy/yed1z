@@ -41,7 +41,15 @@
     "chromium": 61,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-background-missions-2026-12-09/validation.json"
+    "detail": "release/evidence/yed1z-background-missions-2026-12-09/validation.json",
+    "postRolloutTests": {
+      "revision": "0e5b0c42682a157e6240f4500563a9b7622ca2dd",
+      "tests": 935,
+      "pass": 935,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
   },
   "deployment": {
     "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-selected-workspace-final/runtime/5847551139caf24ad39c2b43d4b57e0b10ac16e14ce5946217e2e0d973278c0a",
