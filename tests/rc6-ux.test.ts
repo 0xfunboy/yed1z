@@ -237,7 +237,7 @@ test('model picker separates API access and groups the personal profiles of one 
   click('[data-route-id="qwen"]');assert.equal(root.querySelectorAll('.model-access-dialog [data-access-route-id]').length,2);
   buttonText('Torna ai modelli').click();await flush();
   assert.equal(root.querySelectorAll('.model-access-dialog').length,0);
-  assert.match(root.querySelector('.model-policy-summary')!.textContent!,/Stesso modello, account automatico/);
+  assert.equal(root.querySelector<HTMLInputElement>('.routing-strategy input:checked')!.value,'same-model');
   assert.deepEqual(state.projects[0]!.routing,{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[],optimization:'least-cost',maxWaitMs:1200});
   click('[data-route-id="qwen"]');click('[data-access-route-id="hydrogen-personal-second"]');await flush();
   assert.equal(root.querySelectorAll('.model-choice-dialog,.model-access-dialog').length,0);
@@ -259,7 +259,7 @@ test('the explicit API choice preserves authorized alternatives and sends a vali
   assert.equal(root.querySelector<HTMLButtonElement>('[data-route-id="qwen"]')!.disabled,true);
   assert.match(root.querySelector('[data-route-id="qwen"]')!.textContent!,/non disponibile per missioni/);
   click('[data-route-id="remote"]');await flush();
-  click('#model-picker');assert.match(root.querySelector('.model-policy-summary')!.textContent!,/alternative autorizzate/);
+  click('#model-picker');assert.equal(root.querySelector<HTMLElement>('.routing-alternatives')!.hidden,false);
   buttonText('Applica regole al modello attuale').click();await flush();
   mode.value='chat';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
   const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Spiegami la differenza fra due tipi di dati';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));

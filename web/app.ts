@@ -947,22 +947,47 @@ export class ControlRoom {
     body.append(this.button(this.t('Scegli modello per la conversazione'), () => { this.modelDialog(); }, { className: 'button small' }));
   }
   private routingEditor(initial: RoutingDraft, onChange: (value: RoutingDraft) => void): HTMLElement {
-    const wrapper = this.el('details', 'routing-editor advanced'); wrapper.append(this.el('summary', '', this.t('Se il modello è occupato')));
-    const strategy = this.select([
-      {value:'same-model', label:this.t('Stesso modello, account auto')},
-      {value:'auto', label:this.t('Alternativa autorizzata')},
-      {value:'pinned', label:this.t('Modello e account fissi')},
+    const wrapper = this.el('section', 'routing-editor');
+    const radioGroup = <T extends string>(title: string, className: string,
+      entries: {value:T; label:string; help?:string}[], selected: T) => {
+      const fieldset = this.el('fieldset', `routing-choice-group ${className}`);
+      const choices = this.el('div', 'routing-choice-grid');
+      const name = `routing-${Math.random().toString(36).slice(2)}`;
+      for (const entry of entries) {
+        const radio = this.input('radio', entry.value);
+        radio.name = name; radio.checked = entry.value === selected;
+        const label = this.el('label', 'routing-choice');
+        const copy = this.el('span', 'routing-choice-copy');
+        copy.append(this.el('strong', '', entry.label));
+        if (entry.help) {
+          const help = this.el('small', '', entry.help);
+          help.id = `${name}-${entry.value}-help`;
+          radio.setAttribute('aria-describedby', help.id);
+          copy.append(help);
+        }
+        radio.setAttribute('aria-label', entry.label);
+        label.append(radio, copy); choices.append(label);
+      }
+      fieldset.append(this.el('legend', '', title), choices);
+      return {fieldset, value: () => (fieldset.querySelector<HTMLInputElement>('input:checked')?.value ?? selected) as T};
+    };
+    const strategy = radioGroup(this.t('Se il modello è occupato'), 'routing-strategy', [
+      {value:'same-model', label:this.t('Stesso modello'), help:this.t('Cerca un altro account nello stesso provider.')},
+      {value:'auto', label:this.t('Alternativa autorizzata'), help:this.t('Usa un modello dall’elenco che autorizzi.')},
+      {value:'pinned', label:this.t('Modello e account fissi'), help:this.t('Attendi la disponibilità della scelta corrente.')},
     ], initial.accountSelection === 'same-model' ? 'same-model' : initial.strategy);
-    strategy.setAttribute('aria-label', this.t('Instradamento quando il modello è occupato'));
-    wrapper.append(this.field(this.t('Comportamento'), strategy));
-    const optimization = this.select([{ value: 'ordered', label: this.t('Ordine delle alternative') }, { value: 'least-cost', label: this.t('Costo stimato minore') }, { value: 'fastest', label: this.t('Risposta più rapida') }], initial.optimization ?? 'ordered');
+    const optimization = radioGroup(this.t('Fra le rotte libere'), 'routing-optimization', [
+      {value:'ordered', label:this.t('Ordine delle alternative')},
+      {value:'least-cost', label:this.t('Costo stimato minore')},
+      {value:'fastest', label:this.t('Risposta più rapida')},
+    ], initial.optimization ?? 'ordered');
     const quality = this.input('number', initial.minimumQualityTier?.toString() ?? '', this.t('Nessun minimo')); quality.min = '0'; quality.max = '10'; quality.step = '1';
     const alternatives = this.el('div', 'routing-alternatives');
-    alternatives.append(this.field(this.t('Fra le rotte libere'), optimization, this.t('Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l’ordine.')));
     const qualityField = this.field(this.t('Livello minimo del modello, 0–10'), quality, this.t('Livello assegnato dall’operatore. Non viene dedotto dal nome del modello.'));
     const wait = this.input('number', initial.maxWaitMs == null ? '' : String(initial.maxWaitMs / 1000), this.t('Automatico'));
     wait.min = '0'; wait.max = '120'; wait.step = '0.001';
-    wrapper.append(this.field(this.t('Attesa massima (secondi)'), wait, this.t('Vuoto usa il limite della modalità. Zero prova la disponibilità immediata.')));
+    const limits = this.el('div', 'routing-limits');
+    limits.append(this.field(this.t('Attesa massima (secondi)'), wait, this.t('Vuoto usa il limite della modalità. Zero prova la disponibilità immediata.')), qualityField);
     const choices = this.el('div', 'fallback-choices');
     const routes = this.data?.models.filter(route => this.usableRoute(route) && !this.provider(route.providerId)?.claudeSubscription &&
       this.account(route.accountId)?.accessPolicy?.permissions.rotate !== false) ?? [];
@@ -980,16 +1005,23 @@ export class ControlRoom {
       if (input.checked) selectedIds.add(input.value); else selectedIds.delete(input.value);
     });
     const help = this.el('p', 'fine-print', this.t('Solo i modelli che autorizzi qui. Il servizio non sposta il contesto su altri provider senza questa scelta.'));
-    alternatives.append(this.el('p', 'field-label', this.t('Alternative autorizzate')), choices, help);
-    wrapper.append(qualityField, alternatives);
-    const update = () => {
-      alternatives.hidden = strategy.value !== 'auto';
-      optimization.disabled = strategy.value !== 'auto';
-      if (!wait.validity.valid || !quality.validity.valid) return;
-      onChange({ ...initial, optimization: optimization.value as RoutingPreferences['optimization'], minimumQualityTier: quality.value ? quality.valueAsNumber : null, strategy: strategy.value === 'pinned' ? 'pinned' : 'auto', accountSelection: strategy.value === 'same-model' ? 'same-model' : undefined, fallbackRouteIds: strategy.value === 'same-model' ? [] : [...selectedIds], maxWaitMs: wait.value === '' ? null : Math.round(wait.valueAsNumber * 1000) });
+    alternatives.append(this.el('h4', '', this.t('Alternative autorizzate')), choices, help, optimization.fieldset,
+      this.el('p', 'fine-print', this.t('Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l’ordine.')));
+    wrapper.append(strategy.fieldset, limits, alternatives);
+    const syncAlternatives = () => {
+      alternatives.hidden = strategy.value() !== 'auto';
+      optimization.fieldset.disabled = alternatives.hidden;
     };
-    optimization.disabled = strategy.value !== 'auto';
-    optimization.addEventListener('change', update); quality.addEventListener('input', update); strategy.addEventListener('change', update); choices.addEventListener('change', update); wait.addEventListener('input', update); alternatives.hidden = strategy.value !== 'auto'; return wrapper;
+    const update = () => {
+      syncAlternatives();
+      if (!wait.validity.valid || !quality.validity.valid) return;
+      const behavior = strategy.value();
+      onChange({ ...initial, optimization: optimization.value(), minimumQualityTier: quality.value ? quality.valueAsNumber : null, strategy: behavior === 'pinned' ? 'pinned' : 'auto', accountSelection: behavior === 'same-model' ? 'same-model' : undefined, fallbackRouteIds: behavior === 'same-model' ? [] : [...selectedIds], maxWaitMs: wait.value === '' ? null : Math.round(wait.valueAsNumber * 1000) });
+    };
+    wrapper.addEventListener('change', update);
+    quality.addEventListener('input', update); wait.addEventListener('input', update);
+    syncAlternatives();
+    return wrapper;
   }
 
 
@@ -5473,26 +5505,18 @@ export class ControlRoom {
     const inheritedPolicy: RoutingDraft = !changingPersonalModel ? currentPolicy : currentPolicy.fallbackRouteIds.length
       ? {...currentPolicy,strategy:'auto'} : this.projectModelRouting();
     let pendingPolicy: RoutingDraft = accountId ? {strategy:'pinned',fallbackRouteIds:[]} : { ...inheritedPolicy, fallbackRouteIds: [...inheritedPolicy.fallbackRouteIds] };
-    const policySummary = this.el('p','fine-print model-policy-summary');
-    const describePolicy = () => {
-      policySummary.textContent = accountId || pendingPolicy.strategy === 'pinned' ? this.t('Modello e account fissi. Nessuna rotazione automatica.')
-        : pendingPolicy.accountSelection === 'same-model' ? this.t('Stesso modello, account automatico nel provider scelto.')
-        : this.t`Auto · ${pendingPolicy.fallbackRouteIds.length} alternative autorizzate · ${pendingPolicy.optimization === 'least-cost' ? this.t('Costo stimato minore') : pendingPolicy.optimization === 'fastest' ? this.t('Caricamento e generazione più rapidi') : this.t('Ordine delle alternative')}`;
-    };
-    describePolicy();
     if (!task) {
-      footer.append(policySummary);
-      if (!accountId)
-        footer.append(this.routingEditor(pendingPolicy, policy => { pendingPolicy = policy; describePolicy(); this.modelPickerRender?.(); }));
+      if (accountId) footer.append(this.el('p', 'fine-print model-policy-summary', this.t('Modello e account fissi. Nessuna rotazione automatica.')));
+      else footer.append(this.routingEditor(pendingPolicy, policy => { pendingPolicy = policy; this.modelPickerRender?.(); }));
     }
     const defaultCheck = this.input('checkbox'); defaultCheck.id = 'make-default-orchestrator';
     const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
     if (!task && !scopedClaude && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === 'admin')) {
       const label = this.el('label', 'default-checkbox-label');
-      label.append(defaultCheck,this.document.createTextNode(this.t`Usa come predefinito per «${this.project.name}»`));
+      const copy = this.el('span', 'routing-choice-copy');
+      copy.append(this.el('strong', '', this.t('Usa come predefinito per il progetto')), this.el('small', '', this.project.name));
+      label.append(copy, defaultCheck);
       footer.append(label);
-      if (this.connectedClaudeSubscription) footer.append(this.el('p','fine-print',this.english
-        ? 'Personal Claude applies to this conversation.' : 'Claude personale vale per questa conversazione.'));
     }
     const error = this.el('p','form-error'); error.hidden = true; error.setAttribute('role','alert');
     const summary = this.el('p','fine-print model-choice-count'); summary.setAttribute('role','status');
@@ -5834,6 +5858,7 @@ export class ControlRoom {
             if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
           }
           if (quotaSelection && !needsAccessChoice) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
+          if (claude && defaultCheck.checked) facts.push(this.t('La scelta vale per la chat corrente.'));
           const report = needsAccessChoice ? undefined : this.availability(model.id,!task);
           if (report && (report.externalActiveRequests !== undefined || report.externalQueuedRequests !== undefined)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? '—'} attive · ${report.externalQueuedRequests ?? '—'} in coda`);
           detail.textContent = facts.join(' · ');
@@ -5902,6 +5927,7 @@ export class ControlRoom {
     } else if (!accountId && this.canWrite) footerActions.append(this.button(this.t('Collega un account'),()=>{this.connectionDialog();},{className:'button small subtle',icon:'plug'}));
     if (providerFilter) footer.append(this.button(this.t('Tutti i modelli'),()=>{dialog.close();this.modelDialog();},{className:'text-button'}));
     if (footerActions.childNodes.length) footer.append(footerActions);
+    defaultCheck.addEventListener('change', render);
     render();search.focus();
   }
 

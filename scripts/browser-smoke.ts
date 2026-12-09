@@ -764,19 +764,29 @@ try {
             assert.ok(Math.abs(originFilter.left - originFilter.searchLeft) <= 1 && Math.abs(originFilter.right - originFilter.searchRight) <= 1);
             assert.ok(Math.abs(all.left - originFilter.left) <= 1 && Math.abs(local.right - originFilter.right) <= 1 &&
                 Math.abs((cloud.left - all.right) - (local.left - cloud.right)) <= 1);
-            await dialog.locator('.routing-editor summary').click();
-            const behavior=dialog.getByLabel('Instradamento quando il modello è occupato');
-            await behavior.selectOption('pinned');
-            assert.ok((await dialog.locator('.model-policy-summary').innerText()).includes('Nessuna rotazione'));
-            await behavior.selectOption('auto');
-            await dialog.getByLabel('Fra le rotte libere').selectOption('least-cost');
+            const routing=dialog.locator('section.routing-editor');
+            assert.ok(await routing.getByRole('group',{name:'Se il modello è occupato'}).isVisible());
+            assert.equal(await routing.locator('details, select').count(),0);
+            await routing.getByRole('radio',{name:'Modello e account fissi',exact:true}).check();
+            assert.equal(await routing.locator('.routing-alternatives').isVisible(),false);
+            await routing.getByRole('radio',{name:'Alternativa autorizzata',exact:true}).check();
+            await routing.getByRole('radio',{name:'Costo stimato minore',exact:true}).check();
             await dialog.locator('.fallback-choices input').first().check();
-            assert.ok((await dialog.locator('.model-policy-summary').innerText()).includes('Costo stimato minore'));
+            assert.ok(await routing.locator('.routing-optimization input[value="least-cost"]').isChecked());
+            const defaultRow = dialog.locator('.default-checkbox-label');
+            assert.ok(await defaultRow.evaluate((label:HTMLElement)=>{
+                const row = label.getBoundingClientRect(), checkbox = label.querySelector('input')!.getBoundingClientRect();
+                return checkbox.right <= row.right - 8 && checkbox.left >= row.right - 30 && Math.abs(checkbox.top + checkbox.height / 2 - row.top - row.height / 2) <= 1;
+            }));
+            await defaultRow.click();
+            assert.ok(await defaultRow.locator('input').isChecked());
+            await defaultRow.click();
+            assert.doesNotMatch(await dialog.innerText(),/Claude personale vale per questa conversazione/);
             await layout(page,`picker-routing-${width}`);
             assert.equal(await dialog.getByRole('button',{name:'Collega un account',exact:true}).isVisible(),true);
             await dialog.getByRole('button',{name:'Applica regole al modello attuale',exact:true}).click();
             await dialog.waitFor({state:'detached'});
-            return {fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,equalWidthOriginFilters:true,modelCalls};
+            return {dedicatedRoutingSection:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
         });
         await check(`wizard-${width}-keyboard-and-presets`, async () => {
             const quickConnect = page.locator('#quick-connect');

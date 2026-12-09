@@ -3439,9 +3439,6 @@ textarea,
   border-bottom: 1px solid var(--line);
   background: #101724;
 }
-.routing-editor .form-field {
-  margin: 10px 0;
-}
 .fallback-choices {
   display: grid;
   gap: 5px;
@@ -4128,14 +4125,6 @@ textarea,
   align-items: center;
   gap: 8px;
 }
-.default-checkbox-label {
-  margin-top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--cyan);
-  cursor: pointer;
-}
 
 /* A single project workspace for chat, live work and its history. */
 .host-context {
@@ -4699,12 +4688,8 @@ textarea,
 .model-choice-footer { border-top:1px solid var(--line); padding:.6rem 1.2rem; }
 .model-choice-footer > .button { margin:.4rem .45rem .2rem 0; max-width:100%; white-space:normal; }
 .model-policy-summary { margin:.15rem 0 .4rem; line-height:1.5; color:var(--muted); }
-.model-choice-footer .routing-editor { min-width:0; }
-.model-choice-footer .routing-editor summary { color:var(--cyan); }
 .routing-estimate p { overflow-wrap:anywhere; }
 .model-choice-footer:empty { display:none; }
-.model-choice-dialog .default-checkbox-label { color:var(--muted); margin:0; display:flex; gap:.45rem; line-height:1.4; }
-.model-choice-dialog .default-checkbox-label input { width:1rem; height:1rem; flex:0 0 1rem; margin:0; }
 .model-choice-dialog .form-error:not([hidden]) { margin:.4rem 1rem .7rem; }
 
 .project-workspace { display: block; margin: 4px 0 8px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }

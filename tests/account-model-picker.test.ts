@@ -295,7 +295,7 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
   assert.match(ui.root.querySelector('#model-label')!.textContent!,/Qwen/);
   assert.equal(mode.querySelector<HTMLOptionElement>('[value=auto]')!.disabled,false);
   ui.click('#model-picker');
-  assert.match(ui.root.querySelector('dialog[open] .model-policy-summary')?.textContent ?? '',/account automatico/);
+  assert.equal(ui.root.querySelector<HTMLInputElement>('dialog[open] .routing-strategy input:checked')!.value,'same-model');
   ui.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
   ui.click('[data-view="connections"]');
   assert.equal(ui.root.querySelector('a[href="https://chatgpt.com/settings/usage"]')?.textContent,'Utilizzo e crediti Codex');
@@ -370,7 +370,7 @@ for (const native of [false,true]) test(`account catalogue ${native?'VS Code':'W
   assert.equal(api.state.models.filter(model=>model.providerId==='agy'&&model.enabled).length,1);
   assert.equal(api.state.models.find(model=>model.id==='protected')!.archived,true);
   assert.equal(api.calls.some(call=>call.path.endsWith('/messages')),false,'Activation is not inference');
-  ui.click('#model-picker'); assert.match(ui.root.querySelector('.model-policy-summary')!.textContent!,/Modello e account fissi/);
+  ui.click('#model-picker'); assert.equal(ui.root.querySelector<HTMLInputElement>('.routing-strategy input:checked')!.value,'pinned');
 });
 
 test('completed Antigravity login confirms OAuth separately, then opens the catalogue on request', async t => {
@@ -541,8 +541,11 @@ for (const native of [false, true]) test(`Claude personal uses the current chat 
   assert.doesNotMatch(option.textContent!, /Private profile/);
   assert.equal(option.closest('[data-model-section]')?.querySelector('[data-inference-origin="cloud"]')?.textContent, 'Cloud');
   assert.equal(picker.querySelector('[data-model-section="claude:subscription"]'), null);
-  picker.querySelector<HTMLInputElement>('#make-default-orchestrator')!.checked = true;
-  option.click(); await ui.flush();
+  assert.doesNotMatch(picker.textContent!, /Claude personale vale per questa conversazione/);
+  picker.querySelector<HTMLInputElement>('#make-default-orchestrator')!.click();
+  const currentOption = picker.querySelector<HTMLButtonElement>('[data-route-id="personal-sonnet"]')!;
+  assert.match(currentOption.textContent!, /La scelta vale per la chat corrente/);
+  currentOption.click(); await ui.flush();
   assert.equal(ui.root.querySelector('.model-choice-dialog[open]'), null);
   assert.equal(ui.root.querySelector('.model-access-dialog[open]'), null);
   assert.equal(ui.root.querySelector('#model-label')!.textContent, 'Claude Sonnet');

@@ -180,8 +180,10 @@ test('picker preserves explicit efficiency rules when changing model and lets th
   api.state.projects[0]!.routing = {strategy:'auto',fallbackRouteIds:['qwen','remote'],optimization:'least-cost',minimumQualityTier:7,maxWaitMs:45000};
   const {root,dom,click,flush}=await setup(t,api);
   click('#model-picker');
-  assert.match(root.querySelector('.model-policy-summary')!.textContent!,/2 alternative autorizzate.*Costo stimato minore/);
-  const editor=root.querySelector<HTMLDetailsElement>('dialog .routing-editor')!;editor.open=true;
+  const editor=root.querySelector<HTMLElement>('dialog section.routing-editor')!;
+  assert.equal(editor.querySelector<HTMLInputElement>('.routing-strategy input:checked')!.value,'auto');
+  assert.equal(editor.querySelector<HTMLInputElement>('.routing-optimization input:checked')!.value,'least-cost');
+  assert.equal(editor.querySelectorAll('.fallback-choices input:checked').length,2);
   const wait=editor.querySelector<HTMLInputElement>('input[max="120"]')!;
   assert.equal(wait.value,'45');wait.value='';wait.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
   click('[data-route-id="remote"]');await flush();
@@ -197,13 +199,12 @@ test('picker preserves explicit efficiency rules when changing model and lets th
 });
 
 test('picker separates account rotation from model fallback and repairs an empty catalog in place', async t => {
-  const {root,dom,api,app,click,buttonText}=await setup(t);
+  const {root,api,app,click,buttonText}=await setup(t);
   click('#model-picker');
-  assert.match(root.querySelector('.model-policy-summary')!.textContent!,/Stesso modello, account automatico/);
-  const editor=root.querySelector<HTMLDetailsElement>('dialog .routing-editor')!;editor.open=true;
-  const selects=editor.querySelectorAll<HTMLSelectElement>('select');
-  assert.equal(selects[1]!.disabled,true);
-  selects[0]!.value='pinned';selects[0]!.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  const editor=root.querySelector<HTMLElement>('dialog section.routing-editor')!;
+  assert.equal(editor.querySelector<HTMLInputElement>('.routing-strategy input:checked')!.value,'same-model');
+  assert.equal(editor.querySelector<HTMLFieldSetElement>('.routing-optimization')!.disabled,true);
+  editor.querySelector<HTMLInputElement>('.routing-strategy input[value="pinned"]')!.click();
   buttonText('Applica regole al modello attuale').click();
   assert.match(root.querySelector('#model-label')!.textContent!,/Cluster condiviso/);
   api.state.models=[];await app.refresh();
@@ -1079,7 +1080,7 @@ test('il blocco della prima missione apre la configurazione pertinente e conserv
   buttonText('Configura workspace e verifiche').click();
   const details = Array.from(root.querySelectorAll<HTMLDetailsElement>('dialog details'));
   assert.equal(details.find(item => item.textContent?.startsWith('Server e cartella'))?.open, true);
-  assert.equal(details.find(item => item.textContent?.startsWith('Se il modello è occupato'))?.open, false);
+  assert.ok(root.querySelector('dialog section.routing-editor .routing-strategy'));
   assert.equal(input.value, 'Correggi l’importazione');
 });
 
