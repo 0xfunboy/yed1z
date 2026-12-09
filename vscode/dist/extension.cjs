@@ -37,23 +37,23 @@ __export(extension_exports, {
 module.exports = __toCommonJS(extension_exports);
 
 // web/transport-limits.ts
-function isConversationTransfer(method, path3) {
-  if (typeof path3 !== "string") return false;
-  return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path3) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path3);
+function isConversationTransfer(method, path4) {
+  if (typeof path4 !== "string") return false;
+  return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path4) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path4);
 }
-function gatewayTimeoutMs(method, path3) {
-  return isConversationTransfer(method, path3) ? 3e5 : 12e4;
+function gatewayTimeoutMs(method, path4) {
+  return isConversationTransfer(method, path4) ? 3e5 : 12e4;
 }
 
 // vscode/src/extension.ts
 var vscode4 = __toESM(require("vscode"), 1);
 var import_node_crypto2 = require("node:crypto");
-var import_node_os2 = require("node:os");
-var import_node_path2 = __toESM(require("node:path"), 1);
+var import_node_os3 = require("node:os");
+var import_node_path3 = __toESM(require("node:path"), 1);
 
 // web/download.ts
-function isDeliveryDownload(path3) {
-  return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path3) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path3);
+function isDeliveryDownload(path4) {
+  return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path4) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path4);
 }
 function downloadFilename(input) {
   const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
@@ -102,7 +102,7 @@ function gatewayUrl(raw) {
 function apiPath(raw) {
   if (typeof raw !== "string" || raw.length > 8192 || !raw.startsWith("/api/") || /[\\#\s]/.test(raw)) throw new Error("Percorso API non consentito.");
   const pathname = raw.split("?")[0];
-  const configuredServer = /^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|verify|repositories))?$/.test(pathname);
+  const configuredServer = /^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|verify|repositories|folders))?$/.test(pathname);
   if (pathname.includes("%") && !configuredServer || pathname.split("/").some((part) => part === "." || part === "..")) throw new Error("Percorso API non consentito.");
   const url = new URL(raw, "https://yed1z.invalid");
   if (url.origin !== "https://yed1z.invalid" || !configuredServer && !/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname)) throw new Error("Percorso API non consentito.");
@@ -220,8 +220,8 @@ var GatewayClient = class {
     this.endpoint = gatewayUrl(endpoint);
     this.token = token;
   }
-  async request(method, path3, body, signal) {
-    const target = apiPath(path3);
+  async request(method, path4, body, signal) {
+    const target = apiPath(path4);
     const scopedPut = method === "PUT" && [
       /^\/api\/projects\/[a-zA-Z0-9_-]+\/journey\/[a-zA-Z0-9_-]+\/share$/,
       /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/,
@@ -242,6 +242,8 @@ var GatewayClient = class {
 var vscode = __toESM(require("vscode"), 1);
 var import_promises = require("node:fs/promises");
 var import_node_crypto = require("node:crypto");
+var import_node_os = require("node:os");
+var import_node_path = __toESM(require("node:path"), 1);
 
 // src/util.ts
 var AppError = class extends Error {
@@ -326,6 +328,11 @@ function previewSshImport(text) {
   return result;
 }
 
+// src/shared/folder-name.ts
+function validFolderName(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 120 && value === value.trim() && !/[<>:"/\\|?*\p{Cc}]/u.test(value) && !value.endsWith(".") && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(value);
+}
+
 // vscode/src/workbench-host.ts
 async function editorFolder(interactive = true) {
   if (!vscode.workspace.isTrusted) throw new Error("Rendi attendibile il workspace prima di associarlo al progetto.");
@@ -379,6 +386,51 @@ async function chooseEditorFolder() {
   if (!chosen) return "cancelled";
   if (!["file", "vscode-remote"].includes(chosen.scheme)) throw new Error("Scegli una cartella del filesystem locale o remoto di VS Code.");
   return openFolder(chosen);
+}
+function supportsLocalProjectFolders() {
+  return !vscode.env.remoteName && !!vscode.UIKind && vscode.env.uiKind === vscode.UIKind.Desktop;
+}
+async function chooseLocalProjectFolder(create) {
+  const [picked] = await vscode.window.showOpenDialog({
+    title: create ? "YED1Z \xB7 Dove creare la cartella?" : "YED1Z \xB7 Cartella del progetto sul PC",
+    openLabel: create ? "Scegli cartella superiore" : "Usa questa cartella",
+    canSelectFiles: false,
+    canSelectFolders: true,
+    canSelectMany: false,
+    defaultUri: vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === "file")?.uri ?? vscode.Uri.file((0, import_node_os.homedir)())
+  }) ?? [];
+  if (!picked) return;
+  if (picked.scheme !== "file") throw new Error("Scegli una cartella di questo computer.");
+  const parent = await (0, import_promises.realpath)(picked.fsPath);
+  const before = await (0, import_promises.stat)(parent);
+  if (!before.isDirectory()) throw new Error("Scegli una cartella di questo computer.");
+  if (!create) return parent;
+  const name = await vscode.window.showInputBox({
+    title: "YED1Z \xB7 Nuova cartella",
+    prompt: parent,
+    ignoreFocusOut: true,
+    validateInput: (value) => validFolderName(value) ? void 0 : "Inserisci un nome, senza percorso."
+  });
+  if (name === void 0) return;
+  if (!validFolderName(name)) throw new Error("Nome cartella non valido.");
+  const current = await (0, import_promises.stat)(parent);
+  if (await (0, import_promises.realpath)(parent) !== parent || before.dev !== current.dev || before.ino !== current.ino)
+    throw new Error("La cartella superiore \xE8 cambiata. Sceglila di nuovo.");
+  const directory = import_node_path.default.join(parent, name);
+  await (0, import_promises.mkdir)(directory, { mode: 448 });
+  return await (0, import_promises.realpath)(directory);
+}
+async function openLocalProjectFolder(directory) {
+  const canonical = await (0, import_promises.realpath)(directory);
+  if (canonical !== directory || !(await (0, import_promises.stat)(canonical)).isDirectory()) throw new Error("La cartella salvata \xE8 cambiata. Sceglila di nuovo.");
+  const uri = vscode.Uri.file(canonical), folders = vscode.workspace.workspaceFolders ?? [];
+  if (!folders.length) {
+    await openFolder(uri);
+    return;
+  }
+  if (!folders.some((folder) => folder.uri.toString() === uri.toString()) && !vscode.workspace.updateWorkspaceFolders(folders.length, 0, { uri }))
+    throw new Error("Non \xE8 stato possibile aggiungere la cartella all\u2019Explorer.");
+  await vscode.commands.executeCommand("workbench.view.explorer");
 }
 async function importSshConfig() {
   if (!vscode.workspace.isTrusted) throw new Error("Rendi attendibile il workspace prima di importare una configurazione SSH.");
@@ -465,8 +517,8 @@ var vscode3 = __toESM(require("vscode"), 1);
 var import_node_child_process = require("node:child_process");
 var import_promises2 = require("node:fs/promises");
 var import_node_fs = require("node:fs");
-var import_node_os = require("node:os");
-var import_node_path = __toESM(require("node:path"), 1);
+var import_node_os2 = require("node:os");
+var import_node_path2 = __toESM(require("node:path"), 1);
 var import_node_util = require("node:util");
 
 // src/shared/team-models.ts
@@ -503,9 +555,9 @@ child.on('exit', (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0)
 `;
 async function findCli(cli, name) {
   const executable = process.platform === "win32" ? `${cli}.exe` : cli;
-  const directories = [...(process.env.PATH ?? "").split(import_node_path.default.delimiter), import_node_path.default.join((0, import_node_os.homedir)(), ".local", "bin")];
-  for (const directory of new Set(directories.filter((entry) => import_node_path.default.isAbsolute(entry)))) {
-    const candidate = import_node_path.default.join(directory, executable);
+  const directories = [...(process.env.PATH ?? "").split(import_node_path2.default.delimiter), import_node_path2.default.join((0, import_node_os2.homedir)(), ".local", "bin")];
+  for (const directory of new Set(directories.filter((entry) => import_node_path2.default.isAbsolute(entry)))) {
+    const candidate = import_node_path2.default.join(directory, executable);
     try {
       await (0, import_promises2.access)(candidate, import_node_fs.constants.X_OK);
       if ((await (0, import_promises2.stat)(candidate)).isFile()) return candidate;
@@ -515,15 +567,15 @@ async function findCli(cli, name) {
   throw new Error(`Installa ${name} sulla macchina collegata a VS Code e riprova.`);
 }
 function personalEnvironment(overrides) {
-  const env3 = { ...process.env };
-  for (const key of Object.keys(env3)) if (overrides.includes(key.toUpperCase())) delete env3[key];
-  return env3;
+  const env4 = { ...process.env };
+  for (const key of Object.keys(env4)) if (overrides.includes(key.toUpperCase())) delete env4[key];
+  return env4;
 }
-async function claudeLoginStatus(executable, cwd, env3) {
+async function claudeLoginStatus(executable, cwd, env4) {
   const result = await exec(
     executable,
     ["auth", "status", "--json"],
-    { cwd, env: { ...env3, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
+    { cwd, env: { ...env4, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
   ).catch((error) => ({ stdout: error?.stdout ?? "", failed: true }));
   try {
     const status = JSON.parse(result.stdout);
@@ -542,12 +594,12 @@ async function claudeHostStatus() {
   } catch {
     return "not-installed";
   }
-  return claudeLoginStatus(executable, (0, import_node_os.homedir)(), personalEnvironment(claudeOverrides));
+  return claudeLoginStatus(executable, (0, import_node_os2.homedir)(), personalEnvironment(claudeOverrides));
 }
 async function openClaudeSignIn() {
   if (!vscode3.workspace.isTrusted) throw new Error("Rendi attendibile la cartella in VS Code per accedere a Claude Code.");
   const executable = await findCli("claude", "Claude Code");
-  showPersonalTerminal("Claude Code \xB7 Accesso", (0, import_node_os.homedir)(), executable, claudeOverrides, ["auth", "login", "--claudeai"]);
+  showPersonalTerminal("Claude Code \xB7 Accesso", (0, import_node_os2.homedir)(), executable, claudeOverrides, ["auth", "login", "--claudeai"]);
 }
 async function openPersonalCli(cli, modelId, remoteControl = false) {
   const claude = cli === "claude";
@@ -560,19 +612,19 @@ async function openPersonalCli(cli, modelId, remoteControl = false) {
   const activeFolder = active && vscode3.workspace.getWorkspaceFolder(active);
   const folder = folders.find((entry) => entry === activeFolder) ?? folders[0];
   if (!folder && vscode3.workspace.workspaceFolders?.length) throw new Error("Apri una cartella della macchina collegata a VS Code.");
-  const cwd = await (0, import_promises2.realpath)(folder?.uri.fsPath ?? (0, import_node_os.homedir)());
+  const cwd = await (0, import_promises2.realpath)(folder?.uri.fsPath ?? (0, import_node_os2.homedir)());
   if (!(await (0, import_promises2.stat)(cwd)).isDirectory()) throw new Error("La cartella di VS Code non \xE8 disponibile.");
   const executable = await findCli(cli, name);
   const overrides = claude ? claudeOverrides : codexOverrides;
   const args = claude ? remoteControl ? ["--remote-control"] : [] : codexConfig;
-  const env3 = personalEnvironment(overrides);
+  const env4 = personalEnvironment(overrides);
   let subscription = false;
-  if (claude) subscription = await claudeLoginStatus(executable, cwd, env3) === "signed-in";
+  if (claude) subscription = await claudeLoginStatus(executable, cwd, env4) === "signed-in";
   else try {
     const { stdout, stderr } = await exec(
       executable,
       [...args, "login", "status"],
-      { cwd, env: { ...env3, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
+      { cwd, env: { ...env4, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
     );
     subscription = [stdout.trim(), stderr.trim()].includes("Logged in using ChatGPT");
   } catch {
@@ -583,7 +635,7 @@ async function openPersonalCli(cli, modelId, remoteControl = false) {
   const remoteDetail = remoteControl ? "Claude Code resta in esecuzione qui. Per continuare nel browser, apri il collegamento claude.ai mostrato nel terminale." : void 0;
   if (await vscode3.window.showInformationMessage(remoteControl ? "Avviare Claude Code con Controllo remoto?" : `Aprire ${name} con la tua sessione personale?`, {
     modal: true,
-    detail: [[model, (0, import_node_os.hostname)(), cwd].filter(Boolean).join(" \xB7 "), remoteDetail, billing].filter(Boolean).join("\n\n")
+    detail: [[model, (0, import_node_os2.hostname)(), cwd].filter(Boolean).join(" \xB7 "), remoteDetail, billing].filter(Boolean).join("\n\n")
   }, launch) !== launch) return false;
   showPersonalTerminal(remoteControl ? "Claude Code \xB7 Controllo remoto" : `${name} \xB7 Abbonamento`, folder?.uri ?? cwd, executable, overrides, args, model);
   return true;
@@ -642,7 +694,7 @@ var CommandView = class {
     const host2 = vscode4.env.remoteName ? `Host remoto (${vscode4.env.remoteName})` : "Host locale";
     let machine;
     try {
-      machine = (0, import_node_os2.hostname)();
+      machine = (0, import_node_os3.hostname)();
     } catch {
     }
     const uri = vscode4.window.activeTextEditor?.document.uri;
@@ -654,6 +706,7 @@ var CommandView = class {
       scope: "editor",
       folders,
       trusted: vscode4.workspace.isTrusted,
+      ...supportsLocalProjectFolders() ? { localFolderPicker: true } : {},
       ...activeFolder ? { activeFolder } : {},
       ...machine ? { machine } : {},
       ...vscode4.env.remoteName ? { remoteName: vscode4.env.remoteName } : {}
@@ -702,6 +755,37 @@ var CommandView = class {
     if (!response.ok || typeof directory?.path !== "string")
       throw new Error(directory?.error || "La cartella del progetto non \xE8 disponibile da questa finestra. Controlla la connessione Remote SSH.");
     return openVerifiedProjectFolder(directory.path);
+  }
+  async localProjectFolder(projectId, action) {
+    if (!supportsLocalProjectFolders()) throw new Error("Apri YED1Z in una finestra VS Code locale per scegliere una cartella del PC.");
+    if (typeof projectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId) || typeof action !== "string" || !["get", "choose", "create", "open"].includes(action)) throw new Error("Progetto o azione non valida.");
+    const endpoint = this.endpoint(), authKey = keyName(endpoint), token = await this.context.secrets.get(authKey);
+    if (!token) throw new GatewayNotConfigured("Collega il gateway con URL e chiave.");
+    const response = await new GatewayClient(endpoint, token).request(
+      "GET",
+      `/api/projects/${projectId}/local-editor`,
+      void 0,
+      AbortSignal.timeout(15e3)
+    );
+    const access2 = await boundedJson(response);
+    if (!response.ok || !access2?.userId) throw new Error(access2?.error || "Progetto non disponibile.");
+    const pref = "yed1z.localProjectFolder." + (0, import_node_crypto2.createHash)("sha256").update(JSON.stringify([endpoint, access2.userId, projectId])).digest("hex");
+    const checkSession = async () => {
+      if (this.endpoint() !== endpoint || await this.context.secrets.get(authKey) !== token) throw new Error("L\u2019accesso a YED1Z \xE8 cambiato. Ripeti la scelta.");
+    };
+    await checkSession();
+    const saved = this.context.globalState.get(pref, void 0);
+    if (action === "get") return saved;
+    if (action === "open") {
+      if (saved) await openLocalProjectFolder(saved);
+      return saved;
+    }
+    if (access2.canChoose !== true) throw new Error("Serve un account abilitato alla chat per associare una cartella locale.");
+    const selected = await chooseLocalProjectFolder(action === "create");
+    if (selected === void 0) return saved;
+    await checkSession();
+    await this.context.globalState.update(pref, selected);
+    return selected;
   }
   async message(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
@@ -758,9 +842,9 @@ var CommandView = class {
       await vscode4.commands.executeCommand("workbench.view.extensions");
       return;
     }
-    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "openProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
+    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "openProjectFolder" || message.type === "localProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
       try {
-        const data = message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
+        const data = message.type === "localProjectFolder" ? await this.localProjectFolder(message.projectId, message.action) : message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
         await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
         await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { code: "editor_observation", error: error instanceof Error ? error.message : "Osservazione dell\u2019editor non riuscita." } });
@@ -772,8 +856,8 @@ var CommandView = class {
       return;
     }
     if (message.type === "openCockpit") {
-      const path3 = message.path === "/" ? "/" : "/cockpit";
-      await vscode4.env.openExternal(vscode4.Uri.parse(gatewayUrl(this.endpoint()) + path3));
+      const path4 = message.path === "/" ? "/" : "/cockpit";
+      await vscode4.env.openExternal(vscode4.Uri.parse(gatewayUrl(this.endpoint()) + path4));
       return;
     }
     if (message.type === "copyText") {
@@ -799,7 +883,7 @@ var CommandView = class {
     if (message.type === "saveFile") {
       try {
         if (typeof message.name !== "string" || typeof message.content !== "string" || Buffer.byteLength(message.content) > 16e6) throw new Error("File da esportare non valido o troppo grande.");
-        const name = import_node_path2.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
+        const name = import_node_path3.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
         if (!name || name === "." || name === "..") throw new Error("Nome del file non valido.");
         const destination = await vscode4.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode4.Uri.file(name) });
         if (!destination) {

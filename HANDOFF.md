@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 19:41 Europe/Rome.**
+
+La creazione di un progetto può partire senza un target. Il selettore del server apre la cartella corrente e offre **Nuova cartella**. Le cartelle distinte possono convivere sulla stessa macchina. Le missioni già avviate conservano la propria destinazione. In una finestra VS Code locale si può scegliere o creare una cartella del PC e aprirla nell’Explorer. Il percorso è salvato dall’estensione per l’utente e il progetto. Gli strumenti sui file richiedono un runner autorizzato.
+
+Il sito serve il runtime `3baea81b649d`. Il VSIX corrispondente è installato su 01-EVO-X3. Creazione verificata sui runner Strix02 e RTX 3090. La scelta locale è coperta da prove del bridge su un filesystem di test. Cooper ha aperto il selettore sul sito e la sua chiave ha ricevuto risposte Qwen in JSON e SSE. Superati 942 test, 61 scenari Chromium e la prova del selettore remoto in VS Code 1.146.0. [Evidenze](release/evidence/yed1z-project-folders-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 18:35 Europe/Rome.**
 
 Funboy, Cooper e Math vedono le stesse azioni di gestione per i modelli condivisi. Il gateway verifica i permessi di modifica, priorità, archiviazione e rimozione. Il titolare gestisce il login e la sostituzione delle credenziali. Alias pubblici, account dei motori configurati e operazioni in corso sono protetti.

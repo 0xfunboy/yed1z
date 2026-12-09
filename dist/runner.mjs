@@ -1316,6 +1316,9 @@ function workbenchProtectedPath(value2) {
 function isWorkbenchRead(kind) {
   return ["browse-directory", "attest-workspace", "inspect-file", "scan-workbench", "inspect-workbench-entry"].includes(kind);
 }
+function directoryIdentity(entry) {
+  return sha256(JSON.stringify([entry.dev, entry.ino, entry.birthtimeMs]));
+}
 async function entryIdentity(workspace, relative) {
   const absolute = await workspace.resolve(relative);
   assert(absolute !== workspace.root && !workbenchProtectedPath(relative), 403, "PROTECTED_PATH", "Seleziona un file o una sottocartella del progetto.");
@@ -1456,7 +1459,7 @@ async function readWorkbench(request) {
         path: await realpath4(resolved),
         relativePath: path6.relative(await realpath4(request.target.workspaceRoot), resolved) || ".",
         checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
-        directoryIdentity: sha256(JSON.stringify([before.dev, before.ino, before.birthtimeMs])),
+        directoryIdentity: directoryIdentity(before),
         runnerStateDirectory: journal,
         runnerGeneration: request.target.runnerGeneration || 1,
         resourceMachineId: request.target.resourceMachineId || "local:" + os2.hostname()
@@ -1705,6 +1708,14 @@ async function executeLocal(request) {
     const base = await realpath6(request.target.workspaceRoot);
     if (!(await lstat6(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
+    const sameParent = async () => {
+      if (op.parentIdentity === void 0) return true;
+      if (relative === "." || !/^[a-f0-9]{64}$/u.test(op.parentIdentity)) return false;
+      const parent = await guard.resolve(path9.dirname(relative)).then((folder) => lstat6(folder)).catch(() => void 0);
+      return !!parent?.isDirectory() && directoryIdentity(parent) === op.parentIdentity;
+    };
+    const changed = () => ({ ok: false, output: "The parent folder changed. Reload the folder picker.", evidence: [] });
+    if (!await sameParent()) return changed();
     let exists = false;
     try {
       const entry = await lstat6(destination);
@@ -1718,8 +1729,9 @@ async function executeLocal(request) {
 Create project workspace: ${relative}
 The operator-configured parent must already exist.`;
     if (!await approval(request, "write", `Prepare workspace ${relative}`, detail)) return denied();
+    if (!await sameParent()) return changed();
     await guard.resolve(relative, true);
-    await mkdir5(destination, { recursive: true, mode: 448 });
+    await mkdir5(destination, { recursive: op.parentIdentity === void 0, mode: 448 });
     await guard.resolve(relative);
     return result(request, startedAt, "Project workspace prepared.", { targetId: request.target.id, workspace: relative, created: true });
   }
@@ -2338,7 +2350,7 @@ async function startRunner(argv = process.argv.slice(2)) {
             if (frame.protocol !== 2 || frame.generation !== generation) throw Object.assign(new Error("Runner protocol or configured controller generation differs. Upgrade both ends before dispatch."), { code: "RUNNER_PROTOCOL_REQUIRED", effectDispatched: false });
             getJournal().fence(generation);
             negotiated = true;
-            send({ type: "hello", protocol: 2, generation, capabilities: ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1"] });
+            send({ type: "hello", protocol: 2, generation, capabilities: ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create"] });
           } catch (error2) {
             fail(error2);
           }

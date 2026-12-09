@@ -6271,6 +6271,9 @@ function workbenchProtectedPath(value2) {
 function isWorkbenchRead(kind) {
   return ["browse-directory", "attest-workspace", "inspect-file", "scan-workbench", "inspect-workbench-entry"].includes(kind);
 }
+function directoryIdentity(entry) {
+  return sha256(JSON.stringify([entry.dev, entry.ino, entry.birthtimeMs]));
+}
 async function entryIdentity(workspace, relative2) {
   const absolute = await workspace.resolve(relative2);
   assert(absolute !== workspace.root && !workbenchProtectedPath(relative2), 403, "PROTECTED_PATH", "Seleziona un file o una sottocartella del progetto.");
@@ -6411,7 +6414,7 @@ async function readWorkbench(request) {
         path: await realpath9(resolved),
         relativePath: path12.relative(await realpath9(request.target.workspaceRoot), resolved) || ".",
         checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
-        directoryIdentity: sha256(JSON.stringify([before.dev, before.ino, before.birthtimeMs])),
+        directoryIdentity: directoryIdentity(before),
         runnerStateDirectory: journal,
         runnerGeneration: request.target.runnerGeneration || 1,
         resourceMachineId: request.target.resourceMachineId || "local:" + os2.hostname()
@@ -6660,6 +6663,14 @@ async function executeLocal(request) {
     const base = await realpath11(request.target.workspaceRoot);
     if (!(await lstat9(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative2 = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative2, true);
+    const sameParent = async () => {
+      if (op.parentIdentity === void 0) return true;
+      if (relative2 === "." || !/^[a-f0-9]{64}$/u.test(op.parentIdentity)) return false;
+      const parent = await guard.resolve(path15.dirname(relative2)).then((folder) => lstat9(folder)).catch(() => void 0);
+      return !!parent?.isDirectory() && directoryIdentity(parent) === op.parentIdentity;
+    };
+    const changed = () => ({ ok: false, output: "The parent folder changed. Reload the folder picker.", evidence: [] });
+    if (!await sameParent()) return changed();
     let exists = false;
     try {
       const entry = await lstat9(destination);
@@ -6673,8 +6684,9 @@ async function executeLocal(request) {
 Create project workspace: ${relative2}
 The operator-configured parent must already exist.`;
     if (!await approval(request, "write", `Prepare workspace ${relative2}`, detail)) return denied();
+    if (!await sameParent()) return changed();
     await guard.resolve(relative2, true);
-    await mkdir6(destination, { recursive: true, mode: 448 });
+    await mkdir6(destination, { recursive: op.parentIdentity === void 0, mode: 448 });
     await guard.resolve(relative2);
     return result(request, startedAt, "Project workspace prepared.", { targetId: request.target.id, workspace: relative2, created: true });
   }
@@ -7059,6 +7071,7 @@ async function executeRemote(request) {
   const gitOperation = isRemoteGit(request.operation.kind);
   const requiredCapabilities = ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", ...gitOperation ? ["remote-git-v1"] : [], ...["browse-directory", "attest-workspace", "inspect-file"].includes(request.operation.kind) ? ["workbench-read"] : [], ...request.operation.kind === "scan-workbench" ? ["workbench-scan"] : [], ...["trash-workbench-entry", "inspect-workbench-entry"].includes(request.operation.kind) ? ["workbench-trash"] : []];
   if (request.operation.kind === "create-directory") requiredCapabilities.push("create-directory");
+  if (request.operation.kind === "prepare" && request.operation.parentIdentity !== void 0) requiredCapabilities.push("workbench-folder-create");
   if (request.operation.kind.startsWith("worktree-")) requiredCapabilities.push("managed-worktrees-v1");
   const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve, reject) => {
@@ -15083,7 +15096,7 @@ function assertWorkspaceRebindable(store, projectId) {
     ) LIMIT 1`).get(projectId);
   assert(!pending, 409, "WORKSPACE_BUSY", "Concludi o riconcilia le operazioni aperte sul workspace del progetto.");
 }
-async function assertDisjointWorkspace(store, config2, project) {
+async function assertDisjointWorkspace(store, config2, project, actor) {
   const target = config2.targets.find((target2) => target2.id === project.targetId);
   assert(target, 400, "TARGET", "Target di esecuzione sconosciuto.");
   const family = physicalTargets(target, config2);
@@ -15099,7 +15112,7 @@ async function assertDisjointWorkspace(store, config2, project) {
       !workspaceResourcesOverlap(requested, { ...existing, machineId: requested.machineId }),
       409,
       "WORKSPACE_OVERLAP",
-      "Questa directory coincide con il workspace di un progetto o ne contiene una parte. Scegli una cartella disgiunta sul server."
+      actor && canSeeProject(actor, other) ? `La cartella si sovrappone al progetto \xAB${other.name}\xBB, che usa ${existing.path}. Scegli un\u2019altra cartella oppure assegna a quel progetto una sottocartella dedicata.` : "La cartella si sovrappone a un altro progetto. Scegli una cartella distinta sullo stesso server."
     );
   }
 }
@@ -15425,6 +15438,11 @@ function projectExecutionContext(config2, project, inspection) {
   return context;
 }
 
+// src/shared/folder-name.ts
+function validFolderName(value2) {
+  return typeof value2 === "string" && value2.length > 0 && value2.length <= 120 && value2 === value2.trim() && !/[<>:"/\\|?*\p{Cc}]/u.test(value2) && !value2.endsWith(".") && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(value2);
+}
+
 // src/workbench-servers.ts
 var terminal = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
 var serverKind = "workbench-server";
@@ -15731,6 +15749,61 @@ var WorkbenchServers = class {
     }, signal);
     return { ...this.filterPrivateEntries(user, target, data), serverId };
   }
+  async createFolder(user, serverId, input, signal) {
+    assert(Object.keys(input).every((key2) => ["parent", "name", "projectId"].includes(key2)), 400, "FOLDER_INPUT", "Indica la cartella superiore e il nome della nuova cartella.");
+    assert(validFolderName(input.name) && !workbenchProtectedPath(input.name), 400, "FOLDER_NAME", "Inserisci un nome di cartella valido, senza percorso.");
+    const projectId = input.projectId === void 0 ? void 0 : str(input.projectId, "Progetto");
+    const actor = this.actor(user), record3 = this.record(actor, serverId), target = this.target(record3);
+    const scope = this.root(record3, target), parentPath = path26.posix.resolve(scope.absolute, relative(scope.absolute, str(input.parent, "Cartella superiore", 4096)));
+    const destination = path26.posix.join(parentPath, input.name), workspace = relative(record3.observation?.rootPath || target.workspaceRoot, destination);
+    const check = () => {
+      const actorNow = this.actor(user), current = this.record(actorNow, serverId);
+      operator2(actorNow);
+      assert(current.version === record3.version && this.target(current) === target, 409, "SERVER_CHANGED", "Accesso al server cambiato.");
+      assert(this.usable(actorNow, current), 403, "SERVER_USE", "Serve l\u2019accesso developer per creare una cartella.");
+      if (projectId) this.projectOwner(actorNow, projectId);
+      this.assertVisibleFolder(actorNow, target, destination, true);
+      assert(!workbenchProtectedPath(destination), 403, "PROTECTED_PATH", "Scegli una cartella di progetto.");
+    };
+    check();
+    const assertWritable = async () => {
+      signal.throwIfAborted();
+      check();
+      await assertDisjointWorkspace(this.store, this.config, { id: projectId ?? "", targetId: target.id, workspace }, this.actor(user));
+      await assertWorkspaceNotQuarantined(target, workspace, this.store.all("run"), (id2) => this.config.targets.find((t) => t.id === id2), workspaceEffects(this.store));
+      check();
+      signal.throwIfAborted();
+    };
+    const unlock = await acquireWorkspace(target, workspace, signal);
+    try {
+      await assertNarrowWorkspace(target, workspace);
+      await assertWritable();
+      const parent = await this.verify(actor, serverId, parentPath, signal);
+      assert(parent.path === parentPath, 409, "WORKSPACE_CHANGED", "La cartella superiore \xE8 cambiata. Aggiorna il selettore.");
+      try {
+        const result2 = await execute({
+          target,
+          workspace,
+          operation: { kind: "prepare", parentIdentity: parent.directoryIdentity },
+          signal,
+          assertWritable,
+          approve: async (approval2) => approval2.kind === "write"
+        });
+        assert(result2.ok, 409, "FOLDER_CREATE", "Impossibile creare la cartella. Controlla il percorso e aggiorna l\u2019elenco.");
+      } catch (error) {
+        if (error instanceof RemoteExecutionUncertainError) {
+          throw new AppError(409, "FOLDER_CREATE_UNCERTAIN", "Il server non ha confermato la creazione. Aggiorna l\u2019elenco prima di riprovare.");
+        }
+        if (error instanceof Error && error.message.includes("Runner capabilities"))
+          throw new AppError(409, "RUNNER_FOLDER_REQUIRED", "Aggiorna il runner per creare cartelle su questo server.");
+        throw error;
+      }
+      await assertWritable();
+      return await this.verify(actor, serverId, destination, signal);
+    } finally {
+      unlock();
+    }
+  }
   async file(user, serverId, proposed, signal) {
     const record3 = this.record(user, serverId), target = this.target(record3), scope = this.root(record3, target);
     const requested = relative(scope.absolute, proposed);
@@ -15938,7 +16011,7 @@ var WorkbenchServers = class {
       assert(this.usable(this.actor(user), server), 403, "SERVER_USE", "Delega developer sul server ritirata.");
       assert(hash(JSON.stringify(current)) === preview2.projectDigest && server.version === preview2.serverVersion && hash(JSON.stringify(this.target(server))) === preview2.targetDigest, 409, "BINDING_CHANGED", "Progetto o server modificato dopo l\u2019anteprima. Ripeti la selezione.");
       assertWorkspaceRebindable(this.store, projectId);
-      assert(!this.store.all("run").some((r) => r.projectId === projectId && !terminal.has(r.status)), 409, "ACTIVE_RUN", "Concludi i task aperti prima di cambiare workspace.");
+      assert(!this.store.all("run").some((r) => r.projectId === projectId && !terminal.has(r.status) && (r.mode === "mission" || !!r.spec?.editorWorkspace)), 409, "ACTIVE_RUN", "La missione in corso continua nella cartella attuale. Potrai cambiare la cartella del progetto quando termina.");
     };
     check();
     const attestation = await this.verify(user, record3.id, preview2.absolutePath, signal);
@@ -15946,7 +16019,7 @@ var WorkbenchServers = class {
     assert(attestation.machineIdentity === preview2.machineIdentity && attestation.path === preview2.absolutePath && attestation.directoryIdentity === preview2.directoryIdentity, 409, "BINDING_CHANGED", "Macchina o directory cambiata dopo l\u2019anteprima.");
     const candidate = { ...project, targetId: target.id, workspace: attestation.relativePath };
     await assertNarrowWorkspace(target, candidate.workspace);
-    await assertDisjointWorkspace(this.store, this.config, candidate);
+    await assertDisjointWorkspace(this.store, this.config, candidate, this.actor(user));
     await assertWorkspaceNotQuarantined(target, candidate.workspace, this.store.all("run"), (id2) => this.config.targets.find((t) => t.id === id2), workspaceEffects(this.store));
     check();
     if (project.targetId !== target.id) {
@@ -19668,6 +19741,13 @@ async function workbenchRoutes(context, req, res, user, url2) {
   if (parts[0] !== "api") return false;
   if (parts[1] === "projects" && parts.length >= 4) {
     const projectId = parts[2];
+    if (method === "GET" && parts.length === 4 && parts[3] === "local-editor") {
+      const actor = context.workbench.store.require("user", user.id);
+      const project = context.workbench.store.get("project", projectId);
+      assert(project && canSeeProject(actor, project), 404, "NOT_FOUND", "Progetto non trovato.");
+      json(res, 200, { userId: actor.id, canChoose: actor.role !== "viewer" });
+      return true;
+    }
     if (parts[3] === "files" && parts[4] === "trash") {
       const files = new WorkbenchFileOperations(context.workbench.store, context.workbench.config);
       if (method === "GET" && parts.length === 5) {
@@ -19788,6 +19868,11 @@ async function workbenchRoutes(context, req, res, user, url2) {
     }
     if (parts[4] === "tree" && method === "GET") {
       json(res, 200, await context.workbench.tree(user, serverId, url2.searchParams.get("path") || void 0, url2.searchParams.get("cursor") || void 0, signal));
+      return true;
+    }
+    if (parts[4] === "folders" && method === "POST") {
+      const input = await body(req);
+      json(res, 201, await context.serializeWorkspaceEdit(() => context.workbench.createFolder(user, serverId, input, signal)));
       return true;
     }
     if (parts[4] === "repositories" && method === "GET") {
@@ -21989,7 +22074,7 @@ var Application = class {
         authorize();
         assert(this.store.all("project").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
         if (project.targetId) {
-          await assertDisjointWorkspace(this.store, this.config, project);
+          await assertDisjointWorkspace(this.store, this.config, project, this.store.require("user", user.id));
           await this.prepareProject(project, authorize);
         }
         authorize();
@@ -22054,7 +22139,7 @@ var Application = class {
         authorize();
         assertWorkspaceRebindable(this.store, key2);
         if (p.targetId) {
-          await assertDisjointWorkspace(this.store, this.config, p);
+          await assertDisjointWorkspace(this.store, this.config, p, this.store.require("user", user.id));
           await this.prepareProject(p, authorize);
         }
         persist();

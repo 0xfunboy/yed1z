@@ -1,0 +1,350 @@
+{
+  "sourceRevision": "2548aa8a7cd7b9af652f58e260f7bea8925ccc2b",
+  "artifactDigest": "3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
+  "reproducedRuntimeAndExtensionEntrypoint": true,
+  "testSuite": {
+    "tests": 942,
+    "pass": 942,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "browserScenarios": [
+    {
+      "name": "control-room-opens-directly-on-key-login",
+      "passed": true
+    },
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "home-shows-key-owner-and-switches-without-retaining-private-chats",
+      "passed": true
+    },
+    {
+      "name": "top-bar-profile-opens-personal-conversations-and-settings",
+      "passed": true
+    },
+    {
+      "name": "personal-and-team-chat-views-follow-sharing-in-real-time",
+      "passed": true
+    },
+    {
+      "name": "share-note-action-padding-and-counter",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "long-chat-opens-on-the-latest-reply",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "editor": {
+    "artifactDigest": "3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
+    "vsix": "yed1z-1.0.0-rc.6.vsix",
+    "packageSha": "d3751092cd7560dd310556297c35a917a385ddd77aee36a27aa6db7b0e9459a7",
+    "modelCalls": 0,
+    "browser": "159.0.8154.6",
+    "editor": "1.146.0",
+    "assets": {
+      "app.js": "8cbffb6c438492bfc0b2c786260a3b87eb58a95507976265d3d79f1d88cfa876",
+      "style.css": "65c2df9a75cbe0837eda79eeb0cd25136243ddf724a189f77c2b830960be423f",
+      "index.html": "0823c4d4395ae8e5d3e4533906dc76a42af132cddc31ce97d254f07c686accae",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "folders": {
+      "serverFolderCreated": true,
+      "createdFolderSelected": true,
+      "remoteEditorUsesServerPicker": true
+    }
+  },
+  "runnerFolderChecks": [
+    {
+      "target": "strix02",
+      "createdAtAuthorizedRoot": true,
+      "createdChild": true,
+      "repeatedWithoutReplacement": true,
+      "visibleInListing": true
+    },
+    {
+      "target": "cuda-node",
+      "createdAtAuthorizedRoot": true,
+      "createdChild": true,
+      "repeatedWithoutReplacement": true,
+      "visibleInListing": true
+    }
+  ],
+  "localFolderNativeBridgeVerifiedWithFilesystemFixtures": true,
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-team-model-management/runtime/e602dc1087f280a8650b4402b865786f937ceb56584acd59bfcbfd8089c35d39",
+    "previousDigest": "e602dc1087f280a8650b4402b865786f937ceb56584acd59bfcbfd8089c35d39",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-project-folders/runtime/3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
+    "artifactDigest": "3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
+    "backupId": "project-folders-jnu48m5a",
+    "vsixSha256": "d3751092cd7560dd310556297c35a917a385ddd77aee36a27aa6db7b0e9459a7",
+    "previousVsixSha256": "295926c0897b74ce2a493133f9846e541d44aa20966210f22b409abf1e7364ca",
+    "runnerSha256": "3b013d248cfb1a29dcc2efea4004f8850df231c2a9b4a1b293e4241ef854f978",
+    "oldDropSha256": "435d268ebaa33eed70c56b8183263f00713c06925bee736d3cd75f93c7801fd2",
+    "newDropSha256": "3551d87bcb310432f18fef0f0b90fe4d599fbfa909125f67e09fa8419dddd81d",
+    "oldConfigSha256": "6b9d1c42d2a18b4e61a7f95deaca28331c9926a88ff49cfda9f338a5d9e56a0e",
+    "newConfigSha256": "450f3eb897323280973f50050d3f4768e63b4e8742f0fc64c4dc4cb514f62c0f",
+    "remoteRunnerTargets": [
+      "cuda-node",
+      "cuda-node-home",
+      "strix02",
+      "strix02-home"
+    ],
+    "deployedAt": "2026-12-09T19:41:45.063956+01:00",
+    "installedExtension": {
+      "id": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "host": "01-EVO-X3",
+      "extensionFilesComparedByteForByte": 27,
+      "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+      "displayName": "YED1Z",
+      "vsixSha256": "d3751092cd7560dd310556297c35a917a385ddd77aee36a27aa6db7b0e9459a7"
+    },
+    "publicAndLoopbackAssetsVerified": true,
+    "downloadStatus": 404,
+    "backupDbQuickCheck": true,
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "publicQwenCatalogue": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "rollbackExecuted": false
+  },
+  "live": {
+    "artifactDigest": "3baea81b649d5e218e3dbec3065a5f3920132d6fad7ec8ea293e56535cfcfb8d",
+    "controls": {
+      "existingProjectCanChooseNewFolder": true,
+      "folderPlusVisible": true,
+      "opensCurrentFolder": true,
+      "cancellationVerified": true
+    },
+    "publicQwen": {
+      "authorizedOperator": "cooper",
+      "model": "qwen38-uncensored-gufo",
+      "catalogueStatus": 200,
+      "jsonStatus": 200,
+      "sseStatus": 200,
+      "retries": 0
+    }
+  }
+}

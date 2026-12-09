@@ -5293,6 +5293,9 @@ function workbenchProtectedPath(value2) {
 function isWorkbenchRead(kind) {
   return ["browse-directory", "attest-workspace", "inspect-file", "scan-workbench", "inspect-workbench-entry"].includes(kind);
 }
+function directoryIdentity(entry) {
+  return sha256(JSON.stringify([entry.dev, entry.ino, entry.birthtimeMs]));
+}
 async function entryIdentity(workspace, relative) {
   const absolute = await workspace.resolve(relative);
   assert(absolute !== workspace.root && !workbenchProtectedPath(relative), 403, "PROTECTED_PATH", "Seleziona un file o una sottocartella del progetto.");
@@ -5433,7 +5436,7 @@ async function readWorkbench(request) {
         path: await realpath9(resolved),
         relativePath: path11.relative(await realpath9(request.target.workspaceRoot), resolved) || ".",
         checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
-        directoryIdentity: sha256(JSON.stringify([before.dev, before.ino, before.birthtimeMs])),
+        directoryIdentity: directoryIdentity(before),
         runnerStateDirectory: journal,
         runnerGeneration: request.target.runnerGeneration || 1,
         resourceMachineId: request.target.resourceMachineId || "local:" + os2.hostname()
@@ -5682,6 +5685,14 @@ async function executeLocal(request) {
     const base = await realpath11(request.target.workspaceRoot);
     if (!(await lstat9(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request.workspace ?? ".", guard = new Workspace(base, request.signal), destination = await guard.resolve(relative, true);
+    const sameParent = async () => {
+      if (op.parentIdentity === void 0) return true;
+      if (relative === "." || !/^[a-f0-9]{64}$/u.test(op.parentIdentity)) return false;
+      const parent = await guard.resolve(path14.dirname(relative)).then((folder) => lstat9(folder)).catch(() => void 0);
+      return !!parent?.isDirectory() && directoryIdentity(parent) === op.parentIdentity;
+    };
+    const changed = () => ({ ok: false, output: "The parent folder changed. Reload the folder picker.", evidence: [] });
+    if (!await sameParent()) return changed();
     let exists = false;
     try {
       const entry = await lstat9(destination);
@@ -5695,8 +5706,9 @@ async function executeLocal(request) {
 Create project workspace: ${relative}
 The operator-configured parent must already exist.`;
     if (!await approval(request, "write", `Prepare workspace ${relative}`, detail)) return denied();
+    if (!await sameParent()) return changed();
     await guard.resolve(relative, true);
-    await mkdir6(destination, { recursive: true, mode: 448 });
+    await mkdir6(destination, { recursive: op.parentIdentity === void 0, mode: 448 });
     await guard.resolve(relative);
     return result(request, startedAt, "Project workspace prepared.", { targetId: request.target.id, workspace: relative, created: true });
   }
@@ -6081,6 +6093,7 @@ async function executeRemote(request) {
   const gitOperation = isRemoteGit(request.operation.kind);
   const requiredCapabilities = ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", ...gitOperation ? ["remote-git-v1"] : [], ...["browse-directory", "attest-workspace", "inspect-file"].includes(request.operation.kind) ? ["workbench-read"] : [], ...request.operation.kind === "scan-workbench" ? ["workbench-scan"] : [], ...["trash-workbench-entry", "inspect-workbench-entry"].includes(request.operation.kind) ? ["workbench-trash"] : []];
   if (request.operation.kind === "create-directory") requiredCapabilities.push("create-directory");
+  if (request.operation.kind === "prepare" && request.operation.parentIdentity !== void 0) requiredCapabilities.push("workbench-folder-create");
   if (request.operation.kind.startsWith("worktree-")) requiredCapabilities.push("managed-worktrees-v1");
   const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   return await new Promise((resolve, reject) => {

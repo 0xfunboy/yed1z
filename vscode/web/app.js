@@ -1403,6 +1403,7 @@
     if (text(value.remoteName, 128)) result.remoteName = value.remoteName;
     if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
     if (typeof value.trusted === "boolean") result.trusted = value.trusted;
+    if (value.localFolderPicker === true) result.localFolderPicker = true;
     if (Array.isArray(value.folders) && value.folders.length <= 256) {
       result.folders = value.folders.flatMap((folder) => {
         if (!folder || typeof folder !== "object" || Array.isArray(folder)) return [];
@@ -1581,6 +1582,7 @@
       editorFolder: (interactive = true) => hostRequest({ type: "editorFolder", interactive }),
       chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
       openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
+      localProjectFolder: (projectId, action) => hostRequest({ type: "localProjectFolder", projectId, action }),
       importSshConfig: () => hostRequest({ type: "importSshConfig" }),
       saveFile(name, content2, mime) {
         if (saving) return Promise.reject(new Error(t("Completa prima l\u2019esportazione in corso.")));
@@ -1901,6 +1903,7 @@
     eyeOff: "M3 3l18 18 M10 5.2c6-1.6 12 6.8 12 6.8s-1.1 2-3.1 3.8 M6.2 6.5A25 25 0 0 0 2 12s4 7 10 7a11 11 0 0 0 4.6-1.2 M9.5 10.1a3 3 0 0 0 4.4 4.4",
     file: "M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6",
     folder: "M3 5h6l2 2h10v13H3z",
+    folderPlus: "M3 5h6l2 2h10v13H3z M12 10v7m-3.5-3.5h7",
     git: "M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
     globe: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M2 12h20 M12 2c5 5 5 15 0 20-5-5-5-15 0-20z",
     grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -5733,6 +5736,11 @@
     return { dialog, body };
   }
 
+  // src/shared/folder-name.ts
+  function validFolderName(value) {
+    return typeof value === "string" && value.length > 0 && value.length <= 120 && value === value.trim() && !/[<>:"/\\|?*\p{Cc}]/u.test(value) && !value.endsWith(".") && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(value);
+  }
+
   // web/workbench.ts
   var layoutKey = "yed1z.workbench.layout.v1";
   function mountWorkbench(root, api, options) {
@@ -6900,10 +6908,61 @@
     async function openFolderPicker(picker = {}) {
       const captured = epoch;
       const destination = data?.projects.find((entry) => entry.id === picker.projectId);
-      const title = picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination && !destination.targetId ? t("Imposta cartella predefinita", "Set default folder") : t("Apri cartella sul server", "Open server folder");
+      const title = picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination ? destination.targetId ? t("Cambia cartella del progetto", "Change project folder") : t("Imposta cartella predefinita", "Set default folder") : t("Apri cartella sul server", "Open server folder");
       const { dialog: modal, body } = dialog(title, destination?.name);
       info(body, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
+        let showFolderForm2 = function() {
+          const parent = listing, server = selectedServer(), sequence2 = request;
+          if (!parent || !server.canBind) return;
+          const current = () => valid(captured) && modal.isConnected && modal.open && sequence2 === request;
+          const form = el("form", void 0, "wb-folder-create"), name = el("input");
+          const label = el("label", t("Nome della nuova cartella", "New folder name"), "wb-field");
+          name.required = true;
+          name.maxLength = 120;
+          label.append(name);
+          const submit = el("button", t("Crea cartella", "Create folder"), "wb-button primary");
+          submit.type = "submit";
+          const actions = el("div", void 0, "wb-actions");
+          const cancel = button(t("Annulla", "Cancel"), () => {
+            feedback.replaceChildren();
+            createFolder.focus();
+          });
+          const problems = el("div");
+          problems.setAttribute("role", "alert");
+          actions.append(cancel, submit);
+          form.append(label, actions, problems);
+          feedback.replaceChildren(form);
+          name.focus();
+          form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            void (async () => {
+              if (!current() || submit.disabled) return;
+              problems.replaceChildren();
+              if (!validFolderName(name.value)) {
+                error(problems, new Error(t("Inserisci un nome, senza percorso.", "Enter a folder name without a path.")));
+                return;
+              }
+              submit.disabled = cancel.disabled = true;
+              choose.disabled = createFolder.disabled = true;
+              try {
+                const projectId = picker.projectId ?? picker.createForProjectId;
+                const created = await api.request(
+                  "POST",
+                  `/api/workbench/servers/${encodeURIComponent(server.id)}/folders`,
+                  { parent: parent.path, name: name.value, ...projectId ? { projectId } : {} }
+                );
+                if (current()) await load(created.path);
+              } catch (reason) {
+                if (current()) error(problems, reason);
+              } finally {
+                submit.disabled = cancel.disabled = false;
+                if (current()) choose.disabled = createFolder.disabled = !selectedServer().canBind;
+              }
+            })();
+          });
+        };
+        var showFolderForm = showFolderForm2;
         const available = await getServers();
         if (!valid(captured) || !modal.isConnected) return;
         body.replaceChildren();
@@ -6940,10 +6999,13 @@
         });
         choose.classList.add("primary");
         choose.disabled = true;
+        const createFolder = iconButton(t("Nuova cartella", "New folder"), showFolderForm2, "folderPlus");
+        createFolder.disabled = true;
+        createFolder.hidden = picker.repository === true;
         const controls = el("div", void 0, "wb-picker-path");
         controls.append(path, iconButton(t("Vai alla cartella", "Go to folder"), () => {
           void load(path.value);
-        }, "folder"), iconButton(t("Copia percorso", "Copy path"), () => {
+        }, "folder"), createFolder, iconButton(t("Copia percorso", "Copy path"), () => {
           if (listing) void copy(listing.path);
         }, "copy"));
         const footer = el("div", void 0, "wb-binding-footer");
@@ -6962,8 +7024,9 @@
         async function load(absolutePath, append = false) {
           const sequence2 = ++request, server = selectedServer(), base = `/api/workbench/servers/${encodeURIComponent(server.id)}`;
           const connecting = picker.connect && server.kind === "ssh" && connected !== server.id;
-          choose.disabled = true;
+          choose.disabled = createFolder.disabled = true;
           feedback.replaceChildren();
+          if (!append) listing = void 0;
           if (!append) explorer.replaceChildren(el("p", connecting ? t("Connessione SSH in corso\u2026", "Connecting over SSH\u2026") : t("Lettura cartella\u2026", "Reading folder\u2026"), "wb-help"));
           try {
             if (connecting) {
@@ -7005,7 +7068,7 @@
             if (listing.nextCursor) explorer.append(button(t("Carica altri file", "Load more files"), () => {
               void load(listing.path, true);
             }));
-            choose.disabled = !selectedServer().canBind;
+            choose.disabled = createFolder.disabled = !selectedServer().canBind;
             if (choose.disabled) info(feedback, t("Accesso in lettura: il titolare deve autorizzare l\u2019associazione del progetto.", "Read-only access: a server owner must authorize project binding."));
           } catch (reason) {
             if (valid(captured) && modal.isConnected && sequence2 === request) {
@@ -7020,7 +7083,7 @@
         }
         async function previewFile(base, entry, current) {
           const sequence2 = ++request;
-          choose.disabled = true;
+          choose.disabled = createFolder.disabled = true;
           try {
             const file = await api.request("GET", base + "/file?path=" + encodeURIComponent(entry.path));
             if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
@@ -7105,7 +7168,7 @@
               error(feedback, reason);
             }
           } finally {
-            if (!confirmation && sequence2 === request && modal.isConnected) choose.disabled = !selectedServer().canBind;
+            if (!confirmation && sequence2 === request && modal.isConnected) choose.disabled = createFolder.disabled = !selectedServer().canBind;
           }
         }
         await load(picker.initialPath ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
@@ -9649,7 +9712,7 @@
       this.q("#project-settings").addEventListener("click", () => this.projectDialog(this.project));
       this.q("#manage-workspace").addEventListener("click", () => {
         const project = this.project;
-        if (project && !project.targetId) this.setDefaultFolder(project.id);
+        if (project && (!project.targetId || this.localFolderPicker)) this.setDefaultFolder(project.id);
         else if (project) this.projectDialog(project, "execution");
       });
       this.q("#new-conversation").addEventListener("click", () => {
@@ -10961,7 +11024,7 @@
       projectSelect.value = this.projectId;
       const manageWorkspace = this.q("#manage-workspace");
       const needsFolder = !!this.project && !this.project.targetId;
-      manageWorkspace.hidden = !this.project || needsFolder && !this.canBindDefaultFolder(this.project);
+      manageWorkspace.hidden = !this.project || needsFolder && !this.canBindDefaultFolder(this.project) && !(this.localFolderPicker && this.canWrite);
       manageWorkspace.textContent = this.t(needsFolder ? "Imposta cartella predefinita" : "Gestisci server e cartella");
       this.renderExecutionLocation();
       this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
@@ -12656,7 +12719,7 @@
       }
       const { projects, user } = this.data;
       const projectKey = (entry) => [entry.id, entry.name, entry.visibility, entry.membershipRevision, this.canManageProject(entry), this.canBindDefaultFolder(entry), this.workspaceLabel(entry, true)];
-      const key = JSON.stringify([this.document.documentElement.lang, user.id, user.name, this.canWrite, project ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
+      const key = JSON.stringify([this.document.documentElement.lang, user.id, user.name, this.canWrite, this.localFolderPicker, project ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
       if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
       const query = this.root.querySelector("#home-history-search")?.value ?? "";
@@ -12679,12 +12742,12 @@
       if (project) {
         const heading = this.el("div", "control-home-project-heading");
         heading.append(this.el("p", "control-home-project-name", project.name));
-        if (this.canManageProject(project)) {
+        if (this.canManageProject(project) || this.localFolderPicker && this.canWrite) {
           const controls = this.el("div", "control-home-project-controls");
-          if (this.canBindDefaultFolder(project)) controls.append(this.defaultFolderButton(project));
+          if (this.operator && this.canManageProject(project) || this.localFolderPicker && this.canWrite) controls.append(this.defaultFolderButton(project));
           if (this.data?.projectVisibility && this.data.user.id === project.ownerId)
             controls.append(this.button(this.t("Visibilit\xE0 progetto"), () => this.projectVisibilityDialog(project), { icon: "people", className: "button subtle" }));
-          controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
+          if (this.canManageProject(project)) controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
           heading.append(controls);
         }
         inner.append(heading);
@@ -12789,19 +12852,79 @@
     canBindDefaultFolder(project) {
       return this.operator && this.canManageProject(project) && !project?.targetId;
     }
+    get localFolderPicker() {
+      return this.api.native && this.host?.localFolderPicker === true && !!this.api.localProjectFolder;
+    }
     setDefaultFolder(projectId) {
       const project = this.data?.projects.find((entry) => entry.id === projectId);
-      if (!this.canBindDefaultFolder(project)) return;
-      void this.workbench.openFolderPicker({ projectId });
+      if (!project || !this.canWrite) return;
+      if (this.localFolderPicker) this.localFolderDialog(project);
+      else if (this.operator && this.canManageProject(project)) void this.workbench.openFolderPicker({ projectId });
     }
     defaultFolderButton(project) {
-      const button = this.button(this.t("Imposta cartella predefinita"), () => this.setDefaultFolder(project.id), {
+      const label = this.t(project.targetId ? "Cambia cartella del progetto" : "Imposta cartella predefinita");
+      const button = this.button(label, () => this.setDefaultFolder(project.id), {
         className: "button subtle project-default-folder",
         icon: "folder",
-        title: this.t`Imposta la cartella predefinita per “${project.name}”`
+        title: `${label} \xB7 ${project.name}`
       });
       button.id = "default-folder-project-" + project.id;
       return button;
+    }
+    localFolderDialog(project) {
+      const transfer = this.api.localProjectFolder;
+      if (!transfer || !this.localFolderPicker) return;
+      const epoch = this.identityEpoch;
+      const { dialog, body } = this.modal(this.english ? "Project folder" : "Cartella del progetto", project.name, "local-project-folder-dialog");
+      const status = this.el("code", "native-binding-path", this.english ? "Reading folder\u2026" : "Lettura cartella\u2026");
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      error.setAttribute("role", "alert");
+      const current = () => !this.disposed && dialog.open && this.identityEpoch === epoch;
+      let folder, busy = false;
+      const operation = async (action2) => {
+        if (!current() || busy) return;
+        busy = true;
+        choose.disabled = create.disabled = open.disabled = true;
+        try {
+          error.hidden = true;
+          const selected = await transfer(project.id, action2);
+          if (!current()) return;
+          folder = selected;
+          status.textContent = folder ?? (this.english ? "Select a folder on this PC." : "Scegli una cartella su questo PC.");
+          if (folder && action2 === "open") dialog.close();
+        } catch (reason) {
+          if (current()) {
+            error.textContent = this.errorMessage(reason);
+            error.hidden = false;
+          }
+        } finally {
+          busy = false;
+          if (current()) {
+            choose.disabled = create.disabled = false;
+            open.disabled = !folder;
+          }
+        }
+      };
+      const action = (label, operationName, icon) => this.button(label, () => operation(operationName), { icon, className: "button" });
+      const actions = this.el("div", "row actions");
+      const choose = action(this.english ? "Browse this PC" : "Sfoglia questo PC", "choose", "folder");
+      const create = action(this.english ? "New folder on this PC" : "Nuova cartella sul PC", "create", "folderPlus");
+      const open = action(this.english ? "Open in VS Code Explorer" : "Apri in Explorer di VS Code", "open", "explorer");
+      open.disabled = true;
+      actions.append(choose, create, open);
+      body.append(
+        this.el("strong", "", this.english ? "This PC" : "Questo PC"),
+        status,
+        actions,
+        error,
+        this.info(this.english ? "The folder is saved in this installation of VS Code. File tools require an authorized runner on this machine." : "La cartella \xE8 salvata in questa installazione di VS Code. Gli strumenti sui file richiedono un runner autorizzato su questa macchina.")
+      );
+      if (this.operator && this.canManageProject(project)) body.append(this.button(this.english ? "Choose a server folder" : "Scegli una cartella sul server", () => {
+        dialog.close();
+        void this.workbench.openFolderPicker({ projectId: project.id });
+      }, { icon: "remote", className: "button subtle" }));
+      void operation("get");
     }
     projectVisibilityField(value = "private") {
       return this.select([{ value: "team", label: this.t("Del team") }, { value: "private", label: this.t("Privato") }], value);
@@ -13247,6 +13370,7 @@
           bindEditor: () => this.workbench.bindEditor(),
           current: () => !this.disposed && epoch === this.identityEpoch && this.view === "workspace" && this.editorPanel?.key === key
         }));
+        if (project && this.canWrite && this.localFolderPicker) element.append(this.defaultFolderButton(project));
         if (previous?.isConnected) previous.replaceWith(element);
         this.editorPanel = { key, element };
       }
@@ -15586,11 +15710,10 @@
       advanced.open = focus === "execution";
       advanced.append(this.field(this.t("Obiettivo e convenzioni"), description));
       const newPersonal = !project && !!this.data.workspaces && this.operator;
-      const currentArea = this.data.workspaces?.find((area) => area.id === this.project?.workspaceId && area.ownerId === this.data.user.id && area.kind === "personal");
-      const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.data.nodes.find((node) => node.id === item.nodeId)?.label ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project?.targetId ?? (newPersonal ? currentArea?.targetId : "") ?? "");
+      const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.data.nodes.find((node) => node.id === item.nodeId)?.label ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project?.targetId ?? "");
       if (newPersonal) {
         const choice = this.field(this.english ? "Workspace for this project" : "Workspace di questo progetto", target, this.english ? "Select a server to create an isolated project directory in your personal workspace." : "Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.");
-        form.insertBefore(choice, form.firstElementChild);
+        advanced.append(choice);
       }
       const workspace = this.input("text", suggestedTarget && suggestedTarget !== project?.targetId ? "" : project?.workspace ?? "", this.t("Percorso relativo alla radice autorizzata"));
       let pickedWorkspace;
@@ -15599,6 +15722,8 @@
       if (this.operator && this.data.workbenchFeatures?.serverExplorer) {
         const picker = () => ({
           serverId: target.value ? "configured:" + target.value : void 0,
+          createForProjectId: project?.id,
+          initialPath: pickedWorkspace?.targetId === target.value ? pickedWorkspace?.path : project?.targetId === target.value ? this.data?.executionContexts?.find((context) => context.projectId === project?.id)?.directory : void 0,
           onSelect: (selection) => {
             pickedWorkspace = selection;
             if (selection.targetId) target.value = selection.targetId;
