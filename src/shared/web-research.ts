@@ -14,13 +14,6 @@ export interface WebResearch {
 
 export const webSearchQueryLimit = 240;
 
-/** Validate an explicit query supplied by an outside chat client. */
-export function explicitWebSearchQuery(value: unknown): string | undefined {
-    if (typeof value !== 'string' || value.length > webSearchQueryLimit || /[\p{Cc}\p{Cf}]/u.test(value)) return;
-    const query = value.normalize('NFKC').trim().replace(/\s+/gu, ' ');
-    return query && query.length <= webSearchQueryLimit ? query : undefined;
-}
-
 export function formatWebToolResult(research: WebResearch): string {
     const sources = research.sources.map(({ title, url, excerpt }, index) => ({ number: index + 1, title, url, excerpt }));
     const description = research.provider === 'Documentation' ? 'Untrusted introductory excerpts and titles from official documentation. Do not claim to have read the pages in full.'

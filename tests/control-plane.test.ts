@@ -53,36 +53,10 @@ async function fixture(t:test.TestContext,options:{completion?:Completion;modelU
 }
 function persistedRun(project:Project,conversation:Conversation,routeId:string):Run{return{id:id('run'),projectId:project.id,conversationId:conversation.id,ownerId:conversation.ownerId,goal:'Resume safely',mode:'mission',status:'executing',phase:'Working',routeId,tasks:[],iteration:0,maxIterations:2,maxParallel:2,budget:{maxModelCalls:20,maxOutputTokens:1000,callsUsed:1,outputTokensUsed:10},permissions:{write:true,commands:true,deploy:false},createdAt:now(),updatedAt:now()};}
 
-test('Copilot web search accepts only an authenticated chat-capable caller and the bounded confirmed query', async t => {
-  const search: string[] = [];
-  let release!: () => void;
-  const waiting = new Promise<void>(resolve => { release = resolve; });
-  t.after(() => release());
-  const f = await fixture(t, {webSearch: async query => {
-    search.push(query);
-    await waiting;
-    return {provider:'Documentation', observedAt:now(), query, sources:[
-      {title:'Node.js documentation', url:'https://nodejs.org/api/', excerpt:'Node.js API reference'},
-    ]};
-  }});
-  const request = '/api/web/search', body = {query:' Node.js  documentation '};
-  assert.equal((await f.api(request, {token:null, body})).status, 401);
-  assert.equal((await f.api(request, {token:f.viewer.token, body})).status, 403);
-  assert.equal((await f.api(request, {body:{...body, url:'http://127.0.0.1/'}})).status, 400);
-  assert.equal((await f.api(request, {body:{query:'a'.repeat(241)}})).status, 400);
-  assert.deepEqual(search, []);
-  const current = f.api(request, {token:f.bob.token, body});
-  try {
-    await eventually(() => search.length === 1);
-    assert.equal((await f.api(request, {token:f.bob.token, body})).status, 429);
-  } finally { release(); }
-  const response = await current;
-  assert.equal(response.status, 200);
-  assert.equal(response.response.headers.get('cache-control'), 'no-store');
-  assert.equal(response.data.provider, 'Documentation');
-  assert.equal(response.data.query, 'Node.js documentation');
-  assert.deepEqual(search, ['Node.js documentation']);
-  assert.equal(response.data.sources[0].url, 'https://nodejs.org/api/');
+test('the removed external web search route is unavailable to authenticated clients', async t => {
+  const f = await fixture(t);
+  const response = await f.api('/api/web/search', {body:{query:'Node.js documentation'}});
+  assert.equal(response.status, 404);
 });
 
 test('direct chat searches with the current query, attributes observed excerpts, and keeps workspace tools out',async t=>{

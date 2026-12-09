@@ -117,24 +117,12 @@ try {
   for (const page of ['/cockpit','/assets/cockpit.js','/static/style.css','/static/app.js','/static/assets/strix_halo_dual_cluster.jpg','/static/assets/strix_halo_die_schematic.jpg']) {
     const response = await fetch(url+page); assert.equal(response.status,200,page); await response.arrayBuffer();
   }
-  const downloadPath = '/downloads/chatLanguageModels.json';
-  const download = await fetch(url + downloadPath);
-  assert.equal(download.status, 200);
-  assert.match(download.headers.get('content-type') ?? '', /^application\/json/);
-  assert.equal(download.headers.get('content-disposition'), 'attachment; filename="chatLanguageModels.json"');
-  const [editorGroup] = await download.json();
-  assert.equal(editorGroup.vendor, 'customendpoint');
-  assert.equal(Object.hasOwn(editorGroup,'apiKey'), false);
+  assert.equal((await fetch(url + '/downloads/chatLanguageModels.json')).status, 404);
   const exampleGroups = await (await fetch(url + '/examples/vscode-local-models.json')).json();
-  assert.deepEqual(editorGroup.models, exampleGroups.flatMap((group: {models: unknown[]}) => group.models));
-  assert.deepEqual(new Set(editorGroup.models.map((m: {id: string}) => m.id)), new Set([
+  assert.deepEqual(new Set(exampleGroups.flatMap((group: {models: Array<{id: string}>}) => group.models.map(model => model.id))), new Set([
     'qwen38-uncensored-gufo','ds41-abliterated-q2-imatrix','qwen38-strata-100tps','ds41-strata-cuda',
     'glm-5.3-flash','glm-5.3-flash-abliterated'
   ]));
-  const headDownload = await fetch(url + downloadPath, { method: 'HEAD' });
-  assert.equal(headDownload.status, 200);
-  assert.equal(headDownload.headers.get('content-disposition'), download.headers.get('content-disposition'));
-  assert.equal((await headDownload.arrayBuffer()).byteLength, 0);
   const asset = await fetch(url + '/assets/app.js');
   assert.equal(asset.status, 200);
   assert.ok((await asset.text()).length > 10000);

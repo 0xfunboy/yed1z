@@ -1,6 +1,5 @@
 import { runtimeIdentity } from '../src/runtime-identity.ts';
 import { build } from 'esbuild';
-import copilotGroups from '../examples/vscode-local-models.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { buildRoot, sourceRoot as root } from './build-root.ts';
@@ -60,12 +59,6 @@ for (const page of ['web/index.html', 'web/cockpit.html', 'classic/index.html'])
   await writeFile(filename, html);
 }
 await cp(path.join(root,'examples/vscode-local-models.json'),path.join(buildRoot,'dist/vscode-local-models.json'));
-// One provider group lets an editor configure a single credential for all local routes.
-const copilotDownload = [{
-  name: 'yed1z', vendor: 'customendpoint', apiType: 'chat-completions',
-  models: copilotGroups.flatMap(group => group.models)
-}];
-await writeFile(path.join(buildRoot,'dist/chatLanguageModels.json'), JSON.stringify(copilotDownload,null,2)+'\n');
 await cp(path.join(buildRoot,'dist/web'),path.join(buildRoot,'vscode/web'),{recursive:true});
 if (path.resolve(root) !== buildRoot) {
   for (const file of ['package.json', 'README.md', '.vscodeignore', 'media'])

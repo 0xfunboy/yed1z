@@ -141,7 +141,6 @@ Il bootstrap ospite ha `routeAvailability:[]` e non espone `providerLoads`.
 
 Le statistiche coprono il traffico che passa dal coordinator. Una chiamata diretta alla porta nativa del modello può influire sui sensori fisici, ma la sua generazione non compare nel registro del gateway. I probe dei modelli, le letture hardware e le richieste HTTP alla dashboard non incrementano i contatori di inferenza.
 
-**Configurazione di Copilot Chat.** `GET /downloads/chatLanguageModels.json` scarica il gruppo pubblico `yed1z` con i sei profili locali. La risposta porta `Content-Disposition: attachment` e il nome atteso dall’editor. Ogni utente associa la propria credenziale al gruppo in VS Code. [Istruzioni di importazione](PROVA-MODELLI.md#profili-locali-in-vs-code)
 
 ### Stream SSE
 

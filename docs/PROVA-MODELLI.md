@@ -52,11 +52,7 @@ Il 19 novembre 2026 il client ufficiale OpenAI Python ha verificato sul dominio 
 
 ## Profili locali in VS Code
 
-Scarica **chatLanguageModels.json** dal pannello **App client** del monitor hardware oppure da **Account e connessioni** nella Control Room. Il file contiene un gruppo `yed1z` con i sei modelli locali e il loro endpoint Chat Completions. [Scarica il JSON per Copilot Chat](https://yed1z.ai/downloads/chatLanguageModels.json)
-
-In VS Code apri la palette dei comandi con **F1** e scegli **Chat: Open Language Models (JSON)**. Si apre `chatLanguageModels.json` del tuo profilo. Se contiene già gruppi come Copilot o OpenAI, aggiungi l’oggetto `yed1z` all’array e conserva le altre voci. Salva, apri **Chat: Manage Language Models** e scegli **… → Update API Key** sul gruppo `yed1z`. La chiave personale del gateway serve per tutti e sei i modelli. VS Code la conserva nel proprio archivio delle credenziali. [Guida di VS Code ai modelli personalizzati](https://code.visualstudio.com/docs/agent-customization/language-models)
-
-Il file di esempio precedente resta disponibile per chi usa gruppi distinti per motore. [Esempio per gruppi separati](https://yed1z.ai/examples/vscode-local-models.json)
+I profili locali già configurati usano l’API di inferenza e la chiave personale del gateway. Gli identificativi riportati qui sotto si possono verificare nel catalogo `GET /v1/models`. [Prova dell’API di inferenza](#client-api-qwen)
 
 | Nome nel selettore | ID modello | Budget input | Budget output | Livelli di ragionamento del profilo |
 |---|---|---:|---:|---|

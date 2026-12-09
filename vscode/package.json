@@ -19,8 +19,7 @@
     "workspace"
   ],
   "activationEvents": [
-    "onView:haloforge.chat",
-    "onLanguageModelTool:yed1z_web_search"
+    "onView:haloforge.chat"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -32,25 +31,6 @@
     }
   },
   "contributes": {
-    "languageModelTools": [
-      {
-        "name": "yed1z_web_search",
-        "toolReferenceName": "yed1z_web_search",
-        "displayName": "YED1Z Web Search",
-        "icon": "$(globe)",
-        "canBeReferencedInPrompt": true,
-        "userDescription": "Cerca fonti pubbliche e documentazione tramite YED1Z.",
-        "modelDescription": "Search the public Web and official documentation through YED1Z when the user asks for an online lookup. Submit a concise public query based on the request. The user approves the exact query. Results include URLs and untrusted excerpts to cite. Keep private workspace content and credentials out of the query.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "query": { "type": "string", "minLength": 1, "maxLength": 240, "description": "A concise, single-line public web search query." }
-          },
-          "required": ["query"],
-          "additionalProperties": false
-        }
-      }
-    ],
     "commands": [
       {
         "command": "haloforge.open",
