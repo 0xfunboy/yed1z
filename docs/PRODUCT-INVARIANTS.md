@@ -13,7 +13,11 @@ Questa è la memoria normativa degli obiettivi del titolare, non un elenco di fu
 
 Web e pannello yed1z in VS Code usano bordi squadrati per i controlli, i pannelli e i messaggi. Su una stessa riga pulsanti, icone, etichette e campi condividono il centro verticale. Nel pannello stretto i controlli vanno a capo in gruppi leggibili. La forma dei quadranti rappresenta la misura del sensore. Le bolle delle richieste utente si adattano al contenuto e si allineano a destra, anche nel pannello VS Code. Le risposte dei modelli occupano tutta la colonna di lettura durante e dopo lo streaming.
 
-Dal composer, un operatore sceglie le approvazioni per la prossima missione. La modalità manuale presenta le decisioni in chat. La modalità automatica copre le modifiche e le ricette di comando autorizzate. Il rilascio ha una decisione separata e può essere configurato in modo esplicito nelle impostazioni della missione. La scelta vale per la conversazione e si consuma con l’avvio della missione.
+Il composer usa il testo per distinguere una risposta da un lavoro nel workspace. Se il modello è limitato alla chat, il coordinator può eseguire il lavoro con un modello locale operativo configurato per il progetto o per il servizio. Il composer indica il cambio e la scelta del modello della conversazione resta disponibile per le risposte successive. Le opzioni avanzate permettono di avviare esplicitamente la squadra.
+
+Nel workspace associato, una modifica può essere verificata controllando direttamente i file e le cartelle osservati dalle operazioni autorizzate. I checkout Git isolati e i flussi di rilascio richiedono le ricette di verifica del progetto.
+
+Dal composer, un operatore sceglie le approvazioni per la prossima missione. La modalità manuale è predefinita e presenta le decisioni in chat. La modalità automatica copre le modifiche e le ricette di comando autorizzate. Il rilascio ha una decisione separata e può essere configurato in modo esplicito nelle impostazioni della missione. La scelta vale per la conversazione e si consuma con l’avvio della missione.
 
 Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una richiesta di implementazione. Una futura notifica esterna richiede un canale configurato e l’autorizzazione applicabile; non è implicita nella chiusura della missione.
 

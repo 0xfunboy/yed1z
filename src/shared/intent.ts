@@ -1,4 +1,4 @@
-import type { RequestedMode } from '../contracts.ts';
+import type { Project, RequestedMode } from '../contracts.ts';
 import { webSearchQuery } from './web-research.ts';
 
 export type ServiceIntent = 'greeting' | 'thanks' | 'presence' | 'help' | 'status' | 'models' | 'delivery' | 'delivery-guidance';
@@ -19,7 +19,7 @@ function asksForChatOnly(value: string): boolean {
 }
 
 const greetingPrefix = /^(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)[,!:.]\s+/u;
-const requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
+const requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:mi )?(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
 const deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
 const directoryAction = /^(?:(?:mi (?:fai|crei|prepari)|fammi|crea(?:mi|re)?|aggiung(?:i|ere)|prepara(?:mi|re)?|make|create|add)(?: me)? (?:(?:un[ao]?|la|le|a|an|the|new|nuov[ae]) )*(?:cartell[ae]|folders?|director(?:y|ies))\b|mkdir\s+\S)/u;
 
@@ -27,7 +27,7 @@ function requestedOutput(value: string): 'inline' | 'workspace' | 'directory' | 
   if (asksForChatOnly(value)) return 'inline';
   const request = value.replace(greetingPrefix, '').replace(requestPrefix, '');
   if (directoryAction.test(request)) return 'directory';
-  const action = deliveryAction.exec(request);
+  const action = deliveryAction.exec(request) ?? /^mi (?:scrivi|salvi|modifichi|aggiorni|crei|sistemi)\b/u.exec(request);
   if (!action) return;
   const object = request.slice(action[0].length).trimStart();
   if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object)) return 'inline';
@@ -49,6 +49,10 @@ export function requestsSoftwareDelivery(text: string): boolean {
 export function requestsWorkspaceChange(text: string): boolean {
   const output = requestedOutput(normalized(text));
   return output === 'workspace' || output === 'directory';
+}
+
+export function canVerifyWorkspacePaths(text: string, project: Pick<Project, 'workspaceIsolation' | 'deploymentRecipeId' | 'releaseProfile'>, isolation = project.workspaceIsolation): boolean {
+  return isolation !== 'git-worktree' && !project.deploymentRecipeId && !project.releaseProfile && requestsWorkspaceChange(text);
 }
 
 export function asksForAllDeliveries(text: string): boolean {

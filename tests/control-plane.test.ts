@@ -770,26 +770,40 @@ test('a VS Code request writes from the verified open root independently of its 
   await assert.rejects(stat(path.join(f.workspace,'configured-project/test')), {code:'ENOENT'});
 });
 
-test('Auto creates a requested folder only after approval and records proof of the effect', async t => {
+test('a chat-only model hands off workspace changes to a local model and honors approval settings', async t => {
+  let destination = 'test';
   const f = await fixture(t, { completion: async request => {
+    assert.equal(request.connection.id, 'fixture-provider');
     const role = request.messages.find(message => message.role === 'system')?.content?.match(/Your role: ([a-z]+)/)?.[1];
     if (role === 'primary') return result(JSON.stringify({tasks:[{id:'directory',title:'Create test',role:'coder',instruction:'Create the empty directory test.',dependsOn:[]}]}));
     if (role === 'coder' && !request.messages.some(message => message.role === 'tool')) {
       assert.ok(request.tools?.some(tool => tool.name === 'create_directory'));
-      return {...result(''), toolCalls:[{id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:'test'})}], finishReason:'tool_calls'};
+      return {...result(''), toolCalls:[{id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:destination})}], finishReason:'tool_calls'};
     }
     if (role === 'coder') return result('Created test.');
     assert.equal(role, 'reviewer');
     assert.equal(request.tools?.some(tool => tool.name === 'create_directory'), false);
     return result(JSON.stringify({approved:true,issues:[],summary:'Test directory created.',methodCandidate:null}));
   } });
-  f.app.config.targets[0]!.commands[0]!.argv = [process.execPath, '-e', 'if(!require("node:fs").statSync("test").isDirectory())process.exit(1)'];
+  f.app.config.includedUsageOnly = true;
+  f.app.config.defaultMissionPlanner = {providerId:f.routes.planner.providerId, model:f.routes.planner.model};
+  f.app.store.put('provider', {id:'chat-provider', ownerId:f.alice.user.id, label:'Codex', kind:'codex', enabled:true,
+    nodeIds:[], resourceGroupIds:[], createdAt:now()});
+  f.app.store.put<Account>('account', {id:'chat-account', providerId:'chat-provider', ownerId:f.alice.user.id, label:'Chat only',
+    status:'ready', nativeProfile:'isolated', shared:false, hasSecret:false});
+  const chatOnly = f.app.store.put<ModelRoute>('model', {...f.routes.planner, id:'chat-only',
+    providerId:'chat-provider', accountId:'chat-account', model:'chat-only', capabilities:['chat']});
+  f.project.verifyRecipeIds = [];
+  delete f.project.deploymentRecipeId;
+  f.app.store.put('project', f.project);
   const conversation = f.conversation();
+  f.app.store.put('conversation', {...conversation, routeId:chatOnly.id});
   const response = await f.api(`/api/conversations/${conversation.id}/messages`, {body:{
-    text:'Ciao, mi fai una folder test qui?',mode:'auto',routeId:f.routes.planner.id,maxIterations:1
+    text:'Ciao, mi fai una folder test qui?',mode:'auto',routeId:chatOnly.id,maxIterations:1
   }});
   assert.equal(response.status, 202, JSON.stringify(response.data));
   assert.equal(response.data.mode, 'mission');
+  assert.equal(response.data.routeId, f.routes.planner.id);
   const runId = response.data.id;
   const pending = () => f.app.store.all<Approval>('approval').find(approval => approval.runId === runId && approval.status === 'pending');
   await eventually(() => Boolean(pending()));
@@ -798,10 +812,23 @@ test('Auto creates a requested folder only after approval and records proof of t
   await f.app.orchestrator.idle(runId);
   const run = f.app.store.require<Run>('run', runId);
   assert.equal(run.status, 'succeeded', run.error);
+  assert.match(run.tasks.find(task => task.role === 'tester')!.output ?? '', /file e delle cartelle modificati/);
   assert.equal((await stat(path.join(f.workspace, 'test'))).isDirectory(), true);
   const evidence = f.app.store.all<Evidence>('evidence').find(item => item.runId === runId && item.title === 'create_directory');
   assert.equal(evidence?.ok, true);
   assert.equal(run.operations?.find(operation => operation.evidenceId === evidence?.id)?.state, 'succeeded');
+  assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).routeId, chatOnly.id);
+
+  destination = 'automatic';
+  const automatic = await f.api(`/api/conversations/${conversation.id}/messages`, {body:{
+    text:'Crea una cartella chiamata automatic.',mode:'auto',routeId:chatOnly.id,maxIterations:1,permissions:{write:true,commands:true}
+  }});
+  assert.equal(automatic.status, 202, JSON.stringify(automatic.data));
+  await f.app.orchestrator.idle(automatic.data.id);
+  const completed = f.app.store.require<Run>('run', automatic.data.id);
+  assert.equal(completed.status, 'succeeded', completed.error);
+  assert.ok((await stat(path.join(f.workspace, destination))).isDirectory());
+  assert.ok(!f.app.store.all<Approval>('approval').some(approval => approval.runId === completed.id && approval.kind === 'write'));
 });
 
 async function missionFixture(t:test.TestContext,options:{healthStatus?:number;badProduct?:boolean;worktree?:boolean;claimOnly?:boolean;reviewReads?:boolean;critical?:boolean}={}){

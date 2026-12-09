@@ -548,6 +548,8 @@ for (const native of [false, true]) test(`Claude personal uses the current chat 
   assert.equal(ui.root.querySelector('#model-label')!.textContent, 'Claude Sonnet');
   assert.equal(ui.root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat');
   assert.equal(ui.root.querySelector<HTMLOptionElement>('#mode-select [value=mission]')!.disabled, true);
+  assert.equal(ui.root.querySelector<HTMLSelectElement>('#mode-select')!.hidden, true);
+  assert.equal(ui.root.querySelector<HTMLElement>('#approval-control')!.hidden, false);
   const effort = ui.root.querySelector<HTMLSelectElement>('#reasoning-effort')!;
   effort.value = 'high';
   effort.dispatchEvent(new ui.dom.window.Event('change'));
@@ -562,6 +564,29 @@ for (const native of [false, true]) test(`Claude personal uses the current chat 
   assert.equal(call?.body.reasoningEffort, 'high');
   assert.deepEqual(call?.body.routing, {strategy:'pinned',fallbackRouteIds:[],intentRouting:false});
   assert.equal(api.calls.some(entry => entry.method === 'PATCH' && entry.path === '/api/projects/p1'), false);
+
+  api.state.projects[0]!.targetId = 'coordinator';
+  api.state.projects[0]!.workspace = 'fixture';
+  api.state.projects[0]!.verifyRecipeIds = [];
+  delete api.state.projects[0]!.deploymentRecipeId;
+  api.state.runs = [{ ...runFixture('succeeded'), mode:'chat' }];
+  api.state.defaultMissionPlannerRouteId = 'qwen';
+  api.state.providers.find(provider => provider.id === 'cluster')!.baseUrl = 'http://127.0.0.1:8082/v1';
+  await ui.app.refresh();
+  input.value = 'Mi scrivi un file chiamato test.txt nel progetto?';
+  input.dispatchEvent(new ui.dom.window.Event('input'));
+  assert.match(ui.root.querySelector('#composer-status')!.textContent!, /Modifiche con Qwen.*chiederò conferma/u,
+    ui.root.querySelector('#composer-next')!.textContent ?? '');
+  const approval = ui.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  approval.value = 'automatic';
+  approval.dispatchEvent(new ui.dom.window.Event('change'));
+  assert.match(ui.root.querySelector('#composer-status')!.textContent!, /Scrittura approvata in automatico/u);
+  ui.click('#send'); await ui.flush();
+  const workspaceRequest = api.calls.filter(entry => entry.method === 'POST' && entry.path.endsWith('/messages')).at(-1);
+  assert.equal(workspaceRequest?.body.mode, 'auto');
+  assert.equal(workspaceRequest?.body.routeId, 'personal-sonnet');
+  assert.deepEqual(workspaceRequest?.body.permissions, {write:true,commands:true,deploy:false});
+  assert.match(ui.root.querySelector('#model-label')!.textContent!, /Claude Sonnet/);
   ui.click('#model-picker');
   ui.click('dialog[open] [data-route-id="qwen"]');
   await ui.flush();

@@ -1589,7 +1589,11 @@ test('il composer verifica il revisore della missione prima dell’invio e conse
   buttonText('Imposta il revisore in Agenti').click();
   assert.equal(dom.window.document.activeElement?.id,'agent-pick-reviewer');
   click('[data-view=control]');assert.match(input.value,/parser CSV/);
-  changeMode('chat');assert.equal(send.disabled,false);changeMode('mission');
+  changeMode('chat');assert.equal(send.disabled,true);
+  const task = input.value;
+  input.value = 'Spiegami come funziona il parser CSV.';input.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(send.disabled,false);
+  input.value = task;input.dispatchEvent(new dom.window.Event('input'));changeMode('mission');
   api.state.models.push({...native,id:'codex-sibling',providerId:'native-codex',accountId:'codex-prof'});
   await app.refresh();assert.equal(send.disabled,true, 'Selecting an ACP deployment never authorizes Codex');
   project.routing={strategy:'auto',fallbackRouteIds:['codex-sibling']};await app.refresh();assert.equal(send.disabled,false);

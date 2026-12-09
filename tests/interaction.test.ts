@@ -546,12 +546,12 @@ test('auto work requests require execution setup while explicit chat overrides w
     const missingWorkspace = await f.send(conversation, { text: 'Crea una funzione TypeScript per ordinare un array', mode: 'auto' });
     assert.equal(missingWorkspace.status, 409); assert.equal(missingWorkspace.data.code, 'WORKSPACE'); assert.equal(f.calls.length, 0);
     const configured = await f.api('/api/projects/' + f.project.id, { targetId: 'target', workspace: '.', verifyRecipeIds: [] }, f.owner.token, 'PATCH'); assert.equal(configured.status, 200);
-    const missingVerification = await f.send(conversation, { text: 'Crea una funzione TypeScript per ordinare un array', mode: 'auto' });
+    const missingVerification = await f.send(conversation, { text: 'Crea una funzione TypeScript per ordinare un array', mode: 'auto', workspaceIsolation: 'git-worktree' });
     assert.equal(missingVerification.status, 409); assert.equal(missingVerification.data.code, 'VERIFICATION');
     const explicitChat = await f.send(conversation, { text: 'Crea una funzione TypeScript per ordinare un array', mode: 'chat' });
     assert.equal(explicitChat.status, 202); const run = await f.done(explicitChat.data);
     assert.equal(run.mode, 'chat'); assert.equal(run.status, 'succeeded'); assert.equal(f.calls.length, 0);
-    assert.match(run.summary ?? '', /Auto o Squadra/u); assert.deepEqual(await readdir(f.workspace), []);
+    assert.match(run.summary ?? '', /in sola risposta/u); assert.deepEqual(await readdir(f.workspace), []);
     const snippet = await f.send(conversation, { text: 'Scrivi un esempio di funzione TypeScript, solo in chat', mode: 'chat' });
     assert.equal(snippet.status, 202); assert.equal((await f.done(snippet.data)).status, 'succeeded');
     assert.equal(f.calls.length, 1); assert.deepEqual(await readdir(f.workspace), []);

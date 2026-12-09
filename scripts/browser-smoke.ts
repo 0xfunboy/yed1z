@@ -524,7 +524,7 @@ try {
         await page.locator('#message-input').waitFor({state:'visible'});
     }
     await check('deterministic-greeting-zero-model-calls', async () => {
-        await page.locator('#mode-select').selectOption('auto');
+        await page.locator('#mode-select').waitFor({state:'hidden'});
         await page.locator('#message-input').fill('come stai?');
         const responsePromise = page.waitForResponse((response: any) => response.url().endsWith(`/api/conversations/${conversation.id}/messages`) && response.request().method() === 'POST');
         await page.locator('#send').click();
