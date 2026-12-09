@@ -193,7 +193,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "95731e194c6444f17b7ffbbaaa6d6baa752a113f157d8e94f23df4879aa805c5"
+      "sha256": "d07aa7c6edfcdeac3e0c9cc034f2a2aa4baf8a0e6c02f1dc7f7c04ca26373701"
     },
     {
       "name": "web/logo.png",
@@ -202,11 +202,11 @@
     },
     {
       "name": "web/style.css",
-      "bytes": 236162,
-      "sha256": "b509e61b302d053039ad1595617199766875dc828bd8cb56205764a74b543d7a"
+      "bytes": 236233,
+      "sha256": "e2a2dec34e6888e5b085ceeaad55ff44c0a1dd5bc475e589dfb427d5e12f58cf"
     }
   ],
-  "artifactDigest": "708a729382b1460382cd1db0534bbe77a4675b0e77d12fc4899ae0df33ffa857",
+  "artifactDigest": "0be330bf77aefa68f8b6469900df470d574bbd3455d29b32a90a36e3be1dec93",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",
