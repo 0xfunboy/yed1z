@@ -59,11 +59,18 @@ export function personalProjectModels(catalog: Catalog, user: User, project: Pro
     return {...project, routes};
 }
 
-export function validateModelSelection(catalog: Catalog, user: User, routeId: string, selection: unknown): void {
+export function validateModelSelection(catalog: Catalog, user: User, routeId: string, selection: unknown, chatPreference = false): void {
     assert(selection === undefined || selection === 'same-model' || selection === 'pinned', 400, 'ROUTING', 'Selezione account non valida.');
     if (selection === 'same-model') {
         assert(catalog.models(user).some(model => model.id === routeId), 404, 'NOT_FOUND', 'Modello non disponibile.');
-    } else catalog.resolve(user, routeId);
+    } else {
+        if (chatPreference && ['admin', 'operator'].includes(user.role)) {
+            const route = catalog.models(user).find(model => model.id === routeId);
+            if (route && catalog.chatQuotaLimited(route, catalog.store.require<Provider>('provider', route.providerId),
+                catalog.store.require<Account>('account', route.accountId))) return;
+        }
+        catalog.resolve(user, routeId);
+    }
 }
 
 export function spendableQuota(quota: ReturnType<typeof routeQuotaSignal>, credit?: import('./quota-credit.ts').CreditCounter[]): number | undefined {

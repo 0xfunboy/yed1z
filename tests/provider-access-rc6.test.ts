@@ -88,7 +88,7 @@ test('Antigravity account verification is owner-only and a failed probe keeps th
     assert.equal(f.app.store.all('run').length,0);
 });
 
-test('owner changes model to personal Claude Code and back in the same private conversation', async t => {
+test('owner changes Claude model in the same chat and can keep it selected across quota limits', async t => {
     let turns = 0;
     let lastLocalPrompt = '';
     const endpoint = await upstream(t, (req, res) => {
@@ -99,7 +99,7 @@ test('owner changes model to personal Claude Code and back in the same private c
             res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: ++turns === 1 ? 'marker-local' : 'marker-return' }, finish_reason: 'stop' }] }));
         });
     });
-    const f = await fixture(t, [{ ...seed(endpoint), tag: 'local' }]);
+    const f = await fixture(t, [{ ...seed(endpoint), tag: 'local', models: [{model:'m',label:'M'}, {model:'backup',label:'Explicit backup'}] }]);
     const profile = path.join(f.directory, 'claude-profile');
     const binary = path.join(f.directory, 'fixture-claude');
     await mkdir(profile, { mode: 0o700 });
@@ -113,6 +113,10 @@ if (process.argv[2] === 'auth') {
     for await (const chunk of process.stdin) input += chunk;
     const context = JSON.parse(input);
     if (!context.some(turn => turn.role === 'assistant' && turn.content.trim() === 'marker-local')) process.exit(2);
+    if (context.at(-1).content.includes('fixture-runtime-limit')) {
+        console.log(JSON.stringify({ type: 'result', is_error: true, api_error_status: 429 }));
+        process.exit(0);
+    }
     console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: {
         status: 'allowed', rateLimitType: 'five_hour', utilization: 0.25, resetsAt: Math.floor(Date.now() / 1000) + 3600,
     } }));
@@ -130,7 +134,8 @@ if (process.argv[2] === 'auth') {
     assert.equal(discovered.account.sessionExpiresAt, loginExpiresAt);
     assert.deepEqual(discovered.models.map(route => route.model).sort(), ['haiku', 'opus', 'sonnet']);
     const route = discovered.models.find(model => model.model === 'haiku')!;
-    const local = f.app.catalog.models(f.owner.user).find(model => model.providerId === 'http')!;
+    const local = f.app.catalog.models(f.owner.user).find(model => model.providerId === 'http' && model.model === 'm')!;
+    const backup = f.app.catalog.models(f.owner.user).find(model => model.providerId === 'http' && model.model === 'backup')!;
     const peer = await fetch(f.url + '/api/bootstrap', { headers: { Authorization: `Bearer ${f.peer.token}` } });
     const peerState = await peer.json();
     assert.ok(!peerState.providers.some((provider: Provider) => provider.id === route.providerId));
@@ -170,6 +175,9 @@ if (process.argv[2] === 'auth') {
         ...observedQuota, cooldownUntil: observedQuota!.windows![0].resetAt,
         windows: [{ ...observedQuota!.windows![0], usedPercent: 100 }],
     } });
+    const limited = await f.request('/api/conversations', { projectId: project.id, routeId: route.id, accountSelection: 'pinned' });
+    assert.equal(limited.status, 201);
+    assert.equal(limited.data.routeId, route.id);
     const fallback = await f.request(thread + '/messages', { mode: 'chat', routeId: route.id, text: 'Continue the marker from the same conversation.', routing: { strategy: 'pinned', fallbackRouteIds: [] } });
     assert.ok(fallback.status < 300, JSON.stringify(fallback.data));
     const deadline = Date.now() + 10000;
@@ -191,6 +199,28 @@ if (process.argv[2] === 'auth') {
     assert.equal(switched.budget.callsUsed, 1);
     assert.equal(switched.tasks[0].routing.requestedRouteId, route.id);
     assert.equal(switched.tasks[0].routing.chosenRouteId, local.id);
+    assert.equal((await f.request(thread)).data.routeId, route.id);
+
+    f.app.store.put('account', storedAccount);
+    const rejected = await f.request(thread + '/messages', {
+        mode: 'chat', routeId: route.id, text: 'Write the verification marker fixture-runtime-limit.',
+        routing: { strategy: 'pinned', fallbackRouteIds: [backup.id] },
+    });
+    assert.ok(rejected.status < 300, JSON.stringify(rejected.data));
+    const expires = Date.now() + 10000;
+    while (true) {
+        const run = (await f.request(`/api/runs/${rejected.data.id}`)).data;
+        if (run.status === 'succeeded') {
+            assert.equal(run.budget.callsUsed, 2);
+            assert.equal(run.tasks[0].routing.requestedRouteId, route.id);
+            assert.equal(run.tasks[0].routing.chosenRouteId, backup.id);
+            assert.equal(JSON.parse(lastLocalPrompt).model, backup.model);
+            assert.match(lastLocalPrompt, /marker-claude/);
+            break;
+        }
+        assert.ok(!['failed', 'interrupted'].includes(run.status) && Date.now() < expires, JSON.stringify(run));
+        await new Promise(resolve => setTimeout(resolve, 20));
+    }
 });
 
 test('one connected account serves three team keys in direct chat, with isolated CLI, shared limits and private ownership', async t => {
@@ -259,6 +289,17 @@ test('one connected account serves three team keys in direct chat, with isolated
     await assert.rejects(router.reserve({user:f.peer.user, preferredRouteId:codexRoute.id, purpose:'coder',
         accessUse:'orchestration', nativeAllowed:true, strategy:'pinned', signal:AbortSignal.timeout(2000)}), denied('PROVIDER_ACCESS_POLICY'));
     delete config.codexNoReloadProfiles;
+    await assert.rejects(reserve(codexRoute), denied('INCLUDED_USAGE_ONLY'));
+    assert.equal((await f.request('/api/conversations', {projectId:p.id, routeId:codexRoute.id}, 'POST', f.peer.token)).status, 409);
+    const codexAccount = f.app.store.require<Account>('account', codex.id);
+    const at = new Date().toISOString();
+    f.app.store.put('account', {...codexAccount, quota: {observedAt: at, observationSource: 'official-runtime', windows: [{
+        label: 'Weekly', scope: 'codex-included', usedPercent: 100, resetAt: new Date(Date.now() + 3_600_000).toISOString(),
+    }]}});
+    const limited = (await f.request('/api/bootstrap', undefined, 'GET', f.peer.token)).data.interactiveRouteAvailability.find((entry: {routeId:string}) => entry.routeId === codexRoute.id);
+    assert.equal(limited.status, 'disabled');
+    assert.equal(limited.quotaLimited, true);
+    assert.equal((await f.request('/api/conversations', {projectId:p.id, routeId:codexRoute.id}, 'POST', f.peer.token)).status, 201);
     await assert.rejects(reserve(codexRoute), denied('INCLUDED_USAGE_ONLY'));
 
     const lease = await reserve(routes.find(route => route.accountId === claude.id)!);

@@ -92,8 +92,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const searching = ui.run?.phase === 'Ricerca sul web' || actions?.some(action => action.title === 'web_search' && action.status === 'running');
   const pendingText = searching ? ui.t('Ricerca sul web…') : ui.t('Preparazione della risposta…');
   const body = ui.el('div', 'message-body');
-  if (message.routingNotice === 'cloud-quota-local') {
-    const notice = ui.el('p', 'fine-print', english ? 'Cloud quota reserve reached. Continuing on the local model.' : 'Riserva quota cloud raggiunta. La richiesta prosegue sul modello locale.');
+  if (message.routingNotice === 'cloud-quota-local' || message.routingNotice === 'cloud-quota-alternative') {
+    const notice = ui.el('p', 'fine-print', english ? 'Cloud quota limit reached. This turn was routed to the model shown above.' : 'Limite di quota cloud raggiunto. Per questo turno è stato scelto il modello indicato sopra.');
     notice.setAttribute('role', 'status');
     body.append(notice);
   }

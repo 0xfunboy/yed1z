@@ -45,6 +45,7 @@ export interface RouteAvailability {
     busyResourceLabels: string[];
     oldestWaitMs?: number;
     cooldownUntil?: string;
+    quotaLimited?: true;
     reason: string;
     observedAt: string;
     source: 'coordinator' | 'provider' | 'configuration';

@@ -120,7 +120,10 @@ export class RouteRouter {
             || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
             return deny('REASONING', 'La rotta non offre il livello selezionato per questo modello.');
         const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account, user.id);
-        if (billingDenial) return deny('INCLUDED_USAGE_ONLY', billingDenial, 'disabled');
+        if (billingDenial) {
+            if (options.isolatedChat && this.catalog.chatQuotaLimited(route, provider, account)) candidate.quotaLimited = true;
+            return deny('INCLUDED_USAGE_ONLY', billingDenial, 'disabled');
+        }
         if (provider.kind === 'claude-cli' && (options.accessUse !== 'interactive' || options.purpose !== 'chat'))
             return deny('CLI_CONVERSATION_ONLY', 'Claude Code è disponibile nella chat personale della Control Room.');
         if (options.ownCodexOnly && provider.kind === 'codex' && (account.ownerId !== user.id || account.status !== 'ready'))
@@ -259,6 +262,7 @@ export class RouteRouter {
         };
         if (unavailable) return {
             ...base, status: unavailable.status, reason: unavailable.reason,
+            ...(candidate.quotaLimited || ['QUOTA', 'QUOTA_RESERVE'].includes(unavailable.code) ? {quotaLimited: true as const} : {}),
             source: unavailable.status === 'cooldown' || ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'NODE_QUARANTINED'].includes(unavailable.code) ? 'provider' : 'configuration',
             ...(candidate.load ? { observedAt: candidate.load.observedAt ?? candidate.load.lastAttemptAt } : {}),
             ...(candidate.load?.activeRequests !== undefined ? { externalActiveRequests: candidate.load.activeRequests } : {}),

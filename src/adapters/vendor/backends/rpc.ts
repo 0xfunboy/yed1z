@@ -62,9 +62,11 @@ export class RpcRemoteError extends Error {
   readonly code: number;
   readonly category: string;
     readonly providerCode?: string;
+  readonly status?: number;
   constructor(label: string, method: string, value: unknown) {
     const error = record(value);
-    const category = string(record(error.data).type);
+    const data = record(error.data);
+    const category = string(data.type);
     const knownCategory = category === 'modelProviderMismatch' ? category : '';
     const code = typeof error.code === 'number' ? error.code : -32603;
     const access = providerAccessFailure({ code: typeof error.code === 'string' ? error.code : category, message: string(error.message) });
@@ -73,6 +75,8 @@ export class RpcRemoteError extends Error {
     this.code = code;
     this.category = knownCategory;
     this.providerCode = access?.code;
+    if (!access && method === 'session/prompt' &&
+      (code === 429 || data.status === 429 || data.status === 'RESOURCE_EXHAUSTED')) this.status = 429;
   }
 }
 

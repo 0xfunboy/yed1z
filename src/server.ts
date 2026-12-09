@@ -890,7 +890,7 @@ export class Application {
             assert(b.visibility === undefined || b.visibility === 'private' || b.visibility === 'project',400,'VISIBILITY','Scegli una visibilità valida.');
             assert(b.accountSelection === undefined || b.accountSelection === 'same-model' || b.accountSelection === 'pinned', 400, 'ROUTING', 'Selezione account non valida.');
             assert(b.intentRouting === undefined || typeof b.intentRouting === 'boolean' && (!b.intentRouting || !b.routeId), 400, 'ROUTING', 'Scegli Auto o un modello per la conversazione.');
-            if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, 'Modello'), b.accountSelection);
+            if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, 'Modello'), b.accountSelection, true);
             assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 100000, 413, 'LIMIT', 'Archivio personale pieno: esporta le conversazioni prima di crearne altre.');
             const c: Conversation = { id: id('conv'), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, 'Titolo', 200) : 'Nuova conversazione', routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, ...(b.intentRouting ? {intentRouting:true} : {}), messages: [], createdAt: now(), updatedAt: now() };
             this.store.transaction(() => {
@@ -1335,7 +1335,7 @@ export class Application {
                         continue;
                     }
                     const routeId = str(routes[key], 'Modello');
-                    validateModelSelection(this.catalog, user, routeId, key === 'embedding' ? undefined : p.routing?.accountSelection);
+                    validateModelSelection(this.catalog, user, routeId, key === 'embedding' ? undefined : p.routing?.accountSelection, key === 'primary');
                     p.routes[key] = routeId;
                 }
         }

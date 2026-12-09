@@ -28,6 +28,8 @@ import { webSearchQuery, type WebResearch } from './shared/web-research.ts';
 import { searchWeb } from './web-search.ts';
 import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
 import { localInferenceSource } from './inference-sources.ts';
+import { usesSubscriptionQuota } from './account-routing-policy.ts';
+import { estimateTokens } from './context.ts';
 import { chooseTeamRoute } from './team-routing.ts';
 import { routingPreferences } from './request-policy.ts';
 import { complete } from './adapters/index.ts';
@@ -219,7 +221,7 @@ export class Orchestrator {
                 reasoningEffort = effort;
                 // An explicit effort belongs to the selected concrete model.
                 // Automatic account selection can still choose an authorized account for it.
-                routing = { ...resolvedRouting, fallbackRouteIds: [] };
+                routing = { ...resolvedRouting, fallbackRouteIds: intent.mode === 'chat' ? resolvedRouting?.fallbackRouteIds ?? [] : [] };
             }
         }
         if (!intent.service) {
@@ -228,7 +230,7 @@ export class Orchestrator {
             assert(routeId, 409, 'MODEL_REQUIRED', 'Collega un modello per questa domanda. Saluti e stato del servizio sono già disponibili.');
             assert(route, 404, 'NOT_FOUND', editorRoot ? 'Scegli un modello HTTP per lavorare nella root aperta in VS Code.' : 'Modello non disponibile.');
             if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length))
-                this.catalog.resolve(user, routeId, { allowLocalReserveFallback: intent.mode === 'chat' });
+                validateModelSelection(this.catalog, user, routeId, undefined, intent.mode === 'chat');
         }
         if (intent.mode === 'mission') {
             const provider = route && this.store.require<Provider>('provider', route.providerId);
@@ -544,27 +546,49 @@ export class Orchestrator {
             }
         });
         const result = await respond().catch(async (error: unknown) => {
-            if ((error as {code?: string})?.code !== 'QUOTA_RESERVE' || signal.aborted || message.text || task.actions?.length || run.operations?.length) throw error;
+            if (signal.aborted || message.text || task.actions?.length || run.operations?.length) throw error;
             const attempted = this.store.get<ModelRoute>('model', task.routeId);
             const provider = attempted && this.store.get<Provider>('provider', attempted.providerId);
-            if (!provider || !(provider.kind === 'codex' || provider.kind === 'antigravity' || provider.claudeSubscription)) throw error;
+            if (!attempted || !provider || !usesSubscriptionQuota(provider)) throw error;
+            const failure = error as {code?: string; status?: number} | undefined;
+            const account = this.store.require<Account>('account', attempted.accountId);
+            const limited = failure?.code === 'QUOTA_RESERVE' || failure?.code === 'QUOTA' ||
+                (!(error instanceof AppError) && failure?.status === 429) ||
+                (failure?.code === 'INCLUDED_USAGE_ONLY' && this.catalog.chatQuotaLimited(attempted, provider, account));
+            if (!limited) throw error;
             const current = currentActor(this.store, user.id, { projectId: run.projectId });
-            const local = this.catalog.models(current).find(route => {
-                if (!matchesConfiguredModel(route, this.config.defaultConversationModel) || !route.enabled || route.archived || route.discoveryStatus === 'missing' || route.id === task.routeId) return false;
+            const visible = new Map(this.catalog.models(current).map(route => [route.id, route]));
+            if (!visible.has(attempted.id)) throw error;
+            const alternatives = run.routing?.fallbackRouteIds ?? [];
+            const candidates = alternatives.length ? alternatives : [...visible.values()].filter(route => {
                 const source = this.store.get<Provider>('provider', route.providerId);
-                return !!source && localInferenceSource(source);
-            });
-            if (!local) throw error;
+                return matchesConfiguredModel(route, this.config.defaultConversationModel) && !!source && localInferenceSource(source);
+            }).map(route => route.id);
+            const eligible = new Map(new RouteRouter(this.catalog).availability(current, {
+                purpose: 'chat', accessUse: 'interactive', isolatedChat: true,
+                nativeAllowed: !run.spec?.editorWorkspace?.windowRoot && this.config.targets.some(target => target.id === project.targetId && target.kind === 'local'),
+                minimumQualityTier: run.routing?.minimumQualityTier, minimumContextTokens: estimateTokens(task.instruction) + 1500
+            }).filter(report => ['available', 'busy', 'unknown'].includes(report.status)).map(report => [report.routeId, report.status]));
+            const usable = candidates.map(id => visible.get(id)).filter((route): route is ModelRoute =>
+                !!route && route.accountId !== account.id && eligible.has(route.id) && compatibleModelProfile(attempted, route));
+            const next = usable.find(route => eligible.get(route.id) !== 'busy') ?? usable[0];
+            if (!next) throw error;
+            if (matchesConfiguredModel(next, this.config.defaultConversationModel))
+                this.active.get(run.id)?.extendChatDeadline?.();
             task.quotaFallbackFrom = task.routeId;
-            task.routeId = message.routeId = local.id;
+            task.routeId = message.routeId = next.id;
             task.inference = undefined;
             task.accountSelection = 'pinned';
+            task.error = task.endedAt = undefined;
             message.reasoningEffort = undefined;
-            message.routingNotice = 'cloud-quota-local';
+            message.routingNotice = localInferenceSource(this.store.require<Provider>('provider', next.providerId)) ? 'cloud-quota-local' : 'cloud-quota-alternative';
+            if (run.budget.callsUsed >= run.budget.maxModelCalls) run.budget.maxModelCalls++;
             const thread = this.store.require<Conversation>('conversation', run.conversationId);
             Object.assign(thread.messages.find(item => item.id === message.id)!, message);
             this.store.put('conversation', thread);
-            this.emit(run, 'route.quota_fallback', 'Riserva quota cloud raggiunta. La richiesta prosegue sul modello locale.', { requestedRouteId: task.quotaFallbackFrom, chosenRouteId: local.id }, task.id);
+            this.emit(run, 'route.quota_fallback', 'Limite quota cloud raggiunto. La richiesta prosegue su un’alternativa autorizzata.', {
+                requestedRouteId: task.quotaFallbackFrom, chosenRouteId: next.id, code: failure?.code ?? 'QUOTA'
+            }, task.id);
             return respond();
         });
         message.text = result.text;

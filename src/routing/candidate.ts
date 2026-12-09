@@ -4,6 +4,7 @@ import type { CreditCounter } from '../quota-credit.ts';
 import type { RouteAvailability, RoutingEstimate } from '../routing-types.ts';
 
 export interface Candidate {
+    quotaLimited?: true;
     credit?: CreditCounter[];
     route: ModelRoute;
     provider: Provider;

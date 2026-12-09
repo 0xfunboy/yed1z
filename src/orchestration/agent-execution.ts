@@ -120,7 +120,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 ownCodexOnly: run.routing?.intentRouting === true && !task.operatorModel,
                 automaticSwitch: run.mode!=='chat' && ['coder','researcher','reviewer'].includes(task.role) && task.accountSelection!=='pinned' || run.routing?.strategy==='auto' && !family, originalRouteId:initialRouteId,
                 accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
-                alternativeRouteIds: family ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
+                alternativeRouteIds: family || run.mode === 'chat' && run.routing?.strategy === 'pinned' ? []
+                    : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
                 strategy: allowFallback && task.accountSelection !== 'pinned' ? (family ? 'auto' : run.routing?.strategy ?? 'pinned') : 'pinned',
                 optimization: run.routing?.optimization, inputTokensEstimate: run.routing?.inputTokensEstimate, outputTokensEstimate: run.routing?.outputTokensEstimate, minimumQualityTier: run.routing?.minimumQualityTier,
                 purpose: run.mode === 'chat' ? 'chat' : (task.role === 'coder' || task.role === 'researcher' || task.role === 'reviewer' ? task.role : 'primary'),
@@ -154,7 +155,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (attempt) attempt.routeId = result.route.id;
             if (allowFallback) {
                 const requestedRouteId = task.quotaFallbackFrom ?? initialRouteId;
-                const reason = task.quotaFallbackFrom ? 'Riserva quota cloud raggiunta · modello locale' : httpAlternatives ? 'Alternativa autorizzata dopo indisponibilità del provider' : result.reason;
+                const reason = task.quotaFallbackFrom ? 'Limite quota cloud raggiunto · alternativa autorizzata' : httpAlternatives ? 'Alternativa autorizzata dopo indisponibilità del provider' : result.reason;
                 task.routing = { ...(result.accountDecision ? {accountDecision: result.accountDecision} : {}), requestedRouteId, chosenRouteId: result.chosenRouteId, switched: requestedRouteId !== result.chosenRouteId, waitMs: queueMs, reason, ...(result.estimate ? { estimate: result.estimate } : {}) };
             }
             run.phase = run.mode === 'chat' ? 'Risposta diretta dell’orchestratore' : task.label;
@@ -321,6 +322,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     }
                     else if (event.type === 'summary') sawNonTextOutput = true;
                     else if (event.type === 'tool') {
+                        sawNonTextOutput = true;
                         collectedActions.push({ title: event.name ?? 'tool', detail: event.detail, status: 'observed' });
                         this.emit(run, 'task.status', event.detail ?? event.name, { name: event.name }, task.id);
                     }

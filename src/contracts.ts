@@ -346,7 +346,7 @@ export interface ChatMessage {
     inference?: InferenceProvenance;
     /** Explicit effort requested for the concrete model used for this turn. */
     reasoningEffort?: string;
-    routingNotice?: 'cloud-quota-local';
+    routingNotice?: 'cloud-quota-local' | 'cloud-quota-alternative';
     runId?: string;
     status?: 'streaming' | 'complete' | 'error' | 'cancelled';
     metrics?: Metrics;
