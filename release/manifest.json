@@ -17,114 +17,91 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-09T17:21:25.274324+01:00",
-  "revision": "7a44e32f7741fcce0356487775a48044222f0b12",
-  "qualificationRevision": "7a44e32f7741fcce0356487775a48044222f0b12",
-  "sourceRevision": "7a44e32f7741fcce0356487775a48044222f0b12",
-  "sourceTree": "00e22ab73309d11609cef4df215d56ebac888afe",
+  "generatedAt": "2026-12-09T18:23:10.740739+01:00",
+  "revision": "8296bc8ad8ef7853be3b8eb36f4e1032a5b539e1",
+  "qualificationRevision": "8296bc8ad8ef7853be3b8eb36f4e1032a5b539e1",
+  "sourceRevision": "8296bc8ad8ef7853be3b8eb36f4e1032a5b539e1",
+  "sourceTree": "609a310c9655bb5b31be0dbf497bde654eab4f4d",
   "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "64cf47d56a79dcc10169faa1f273a38bb618075379f3a4372dc86066f880c967",
+  "runtimeArtifactDigest": "3f96d726b700fe7d7d8b57d493c90cc1477abf2f9db56d97e4849db9d8811565",
   "buildManifest": "dist/build.json",
-  "runtimeFiles": 42,
+  "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "832484bb06596799bb02e73cd140e78ea32cd663fb22ae6a0051ba3be8a3f735",
-  "vsixBytes": 2165210,
+  "vsixSha256": "9e5b47a609b7a148bcfe79d28921d84ea8452099731cf35981a58984a0e57405",
+  "vsixBytes": 2162964,
   "validation": {
     "tests": {
       "tests": 934,
-      "pass": 934,
       "fail": 0,
       "cancelled": 0,
-      "skipped": 0
+      "skipped": 0,
+      "pass": 934
     },
     "chromium": 61,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-background-missions-2026-12-09/validation.json",
-    "postRolloutTests": {
-      "revision": "0e5b0c42682a157e6240f4500563a9b7622ca2dd",
-      "tests": 935,
-      "pass": 935,
-      "fail": 0,
-      "cancelled": 0,
-      "skipped": 0
-    }
+    "detail": "release/evidence/yed1z-remove-copilot-2026-12-09/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-selected-workspace-final/runtime/5847551139caf24ad39c2b43d4b57e0b10ac16e14ce5946217e2e0d973278c0a",
-    "previousDigest": "5847551139caf24ad39c2b43d4b57e0b10ac16e14ce5946217e2e0d973278c0a",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-background-missions/runtime/64cf47d56a79dcc10169faa1f273a38bb618075379f3a4372dc86066f880c967",
-    "artifactDigest": "64cf47d56a79dcc10169faa1f273a38bb618075379f3a4372dc86066f880c967",
-    "previousVsixSha256": "fab278fdeb0a0c6f04f73b2170066876e6ffe558a6ab34a1aa11a26c25c8572d",
-    "oldDropSha256": "2074bf16203453b490cace6a30752bc9ae50fdd780510f65e6da022ab3abfdfa",
-    "newDropSha256": "2afa4f60e391f4bf49009235a31180eb4e827e1c85b1a0911f56f0d4892165eb",
-    "vsixSha256": "832484bb06596799bb02e73cd140e78ea32cd663fb22ae6a0051ba3be8a3f735",
-    "oldConfigSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-background-missions/runtime/64cf47d56a79dcc10169faa1f273a38bb618075379f3a4372dc86066f880c967",
+    "previousDigest": "64cf47d56a79dcc10169faa1f273a38bb618075379f3a4372dc86066f880c967",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-remove-copilot/runtime/3f96d726b700fe7d7d8b57d493c90cc1477abf2f9db56d97e4849db9d8811565",
+    "artifactDigest": "3f96d726b700fe7d7d8b57d493c90cc1477abf2f9db56d97e4849db9d8811565",
+    "backupId": "remove-copilot-_omw3l0g",
+    "vsixSha256": "9e5b47a609b7a148bcfe79d28921d84ea8452099731cf35981a58984a0e57405",
+    "previousVsixSha256": "832484bb06596799bb02e73cd140e78ea32cd663fb22ae6a0051ba3be8a3f735",
+    "runnerSha256": "1883f3cbe358b06548b3cac8f5112f9cf47c11d32d25c064d56a63d3544bc21d",
+    "oldDropSha256": "2afa4f60e391f4bf49009235a31180eb4e827e1c85b1a0911f56f0d4892165eb",
+    "newDropSha256": "04bd8822aa55928e155d284b75238752fb5b48d9fbbfcd62785725ccdd9efbce",
+    "oldConfigSha256": "6b9d1c42d2a18b4e61a7f95deaca28331c9926a88ff49cfda9f338a5d9e56a0e",
     "newConfigSha256": "6b9d1c42d2a18b4e61a7f95deaca28331c9926a88ff49cfda9f338a5d9e56a0e",
-    "workspaceTeamMembers": [
-      "funboy",
-      "cooper",
-      "math"
-    ],
-    "workspaceTeamTargets": [
-      "coordinator",
-      "cuda-node",
-      "cuda-node-home",
-      "strix02",
-      "strix02-home"
-    ],
-    "deployedAt": "2026-12-09T17:21:25.274324+01:00",
+    "deployedAt": "2026-12-09T18:23:10.740739+01:00",
+    "installedExtension": {
+      "id": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "host": "01-EVO-X3",
+      "extensionFilesComparedByteForByte": 27,
+      "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+      "displayName": "YED1Z",
+      "vsixSha256": "9e5b47a609b7a148bcfe79d28921d84ea8452099731cf35981a58984a0e57405"
+    },
+    "publicAndLoopbackAssetsVerified": true,
+    "downloadStatus": 404,
+    "backupDbQuickCheck": true,
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
-    "inferencePolicyVerified": true,
-    "includedUsagePolicyVerified": true,
-    "inferenceTeamMembers": [
-      "funboy",
-      "cooper",
-      "math"
-    ],
-    "qwenAndBridgeProcessesPreserved": true,
-    "backupDbQuickCheck": true,
     "publicQwenCatalogue": true,
-    "codexExtraCreditsEnabledProfiles": 1,
-    "claudeTeamSubscription": true,
-    "claudeCatalogAliases": 3,
-    "ingressesAndStylesheetVerified": true,
-    "publicAndLoopbackHtmlCssJsByteVerified": true,
-    "masterKeyUnchanged": true,
-    "rollbackExecuted": false,
-    "backupId": "background-missions-20261209T172119-0rmelmoe"
+    "qwenAndBridgeProcessesPreserved": true,
+    "rollbackExecuted": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "7a44e32f7741fcce0356487775a48044222f0b12",
+    "head": "8296bc8ad8ef7853be3b8eb36f4e1032a5b539e1",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-background-missions-2026-12-09/validation.json"
+    "release/evidence/yed1z-remove-copilot-2026-12-09/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-background-missions-2026-12-09",
+  "evidenceDirectory": "release/evidence/yed1z-remove-copilot-2026-12-09",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-background-missions-2026-12-09/validation.json",
+  "verification": "release/evidence/yed1z-remove-copilot-2026-12-09/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "36facfaf4d2d5a9baa50b146fba1f4a0f28042e9",
-    "runtimeArtifactDigest": "5847551139caf24ad39c2b43d4b57e0b10ac16e14ce5946217e2e0d973278c0a",
-    "evidenceDirectory": "release/evidence/yed1z-selected-workspace-final-2026-12-09",
-    "vsixSha256": "fab278fdeb0a0c6f04f73b2170066876e6ffe558a6ab34a1aa11a26c25c8572d"
+    "revision": "7a44e32f7741fcce0356487775a48044222f0b12",
+    "runtimeArtifactDigest": "64cf47d56a79dcc10169faa1f273a38bb618075379f3a4372dc86066f880c967",
+    "evidenceDirectory": "release/evidence/yed1z-background-missions-2026-12-09",
+    "vsixSha256": "832484bb06596799bb02e73cd140e78ea32cd663fb22ae6a0051ba3be8a3f735"
   },
   "ci": {
     "status": "local-qualification"
   },
   "limits": [
-    "Il canary AIR3 usa un caso estratto dalla revisione 879af05e e una verifica di portabilità isolata. La correzione di riferimento è 4eb64ba8.",
-    "La ripresa dopo quota esaurita usa un rifiuto controllato nel test di integrazione. Le prove con il modello reale passano dal gateway condiviso.",
-    "La tenuta su tre ore resta da attestare. La durata del budget della missione non misura il tempo effettivo di inferenza."
+    "Su richiesta del team, il collaudo AIR3 di tre ore è rimandato a dopo le prove manuali."
   ],
   "priorArchive": {
     "historical": true,

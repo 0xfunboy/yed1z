@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 18:23 Europe/Rome.**
+
+Il sito e l’estensione mostrano le connessioni YED1Z senza il blocco di configurazione Copilot. La ricerca web si usa nella chat YED1Z. Il tool Copilot e il relativo download sono stati rimossi. L’API Qwen di Cooper ha risposto in JSON e SSE con la sua chiave.
+
+Il sito serve il runtime `3f96d726b700`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 934 test, 61 scenari Chromium e la prova della pagina connessioni in VS Code 1.146.0. [Evidenze](release/evidence/yed1z-remove-copilot-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 17:21 Europe/Rome.**
 
 **Avvia una missione in background** è disponibile nelle impostazioni della prossima missione. Puoi indicare durata e criteri di completamento. Le approvazioni persistono e si riferiscono alla proposta esatta. La ripresa automatica controlla checkpoint, permessi, scadenza e ricevute.

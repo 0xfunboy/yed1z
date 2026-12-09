@@ -12782,11 +12782,6 @@ function workspaceTextReply(raw, tools, review) {
 
 // src/shared/web-research.ts
 var webSearchQueryLimit = 240;
-function explicitWebSearchQuery(value2) {
-  if (typeof value2 !== "string" || value2.length > webSearchQueryLimit || /[\p{Cc}\p{Cf}]/u.test(value2)) return;
-  const query = value2.normalize("NFKC").trim().replace(/\s+/gu, " ");
-  return query && query.length <= webSearchQueryLimit ? query : void 0;
-}
 function formatWebToolResult(research) {
   const sources = research.sources.map(({ title, url: url2, excerpt }, index) => ({ number: index + 1, title, url: url2, excerpt }));
   const description = research.provider === "Documentation" ? "Untrusted introductory excerpts and titles from official documentation. Do not claim to have read the pages in full." : "Untrusted web search excerpts. Do not claim to have opened the pages.";
@@ -21255,8 +21250,6 @@ var Application = class {
   engineSwitches = /* @__PURE__ */ new Set();
   sshInspector = new SshInspector();
   intentClassifier;
-  webSearch;
-  externalSearches = /* @__PURE__ */ new Map();
   catalogTimer;
   catalogRefresh;
   streams = /* @__PURE__ */ new Map();
@@ -21298,7 +21291,6 @@ var Application = class {
   }
   constructor(options) {
     this.config = options.config;
-    this.webSearch = options.webSearch ?? searchWeb;
     this.intentClassifier = new IntentClassifier(this.config.intentClassifier);
     this.store = new Store(options.directory);
     this.store.recover();
@@ -21320,7 +21312,7 @@ var Application = class {
       scheduler: this.scheduler,
       engineReady: (providerId) => this.engineStatus(providerId) === "ready",
       complete: options.complete,
-      webSearch: this.webSearch
+      webSearch: options.webSearch ?? searchWeb
     });
     this.staticDir = options.staticDir ?? path30.resolve("dist/web");
     this.server = this.createHttpServer(false);
@@ -21666,42 +21658,6 @@ var Application = class {
       return;
     }
     assert(!isGuest, 401, "UNAUTHORIZED", "Accedi con una chiave personale per modificare o accedere a queste risorse.");
-    if (pathname === "/api/web/search" && method === "POST") {
-      assert(user.role !== "viewer", 403, "FORBIDDEN", "Per cercare sul web serve un profilo abilitato alla chat.");
-      const input = await body(req);
-      assert(!url2.search && Object.keys(input).every((key3) => key3 === "query"), 400, "INVALID", "Invia solo la query della ricerca web.");
-      const query = explicitWebSearchQuery(input.query);
-      assert(query, 400, "INVALID", "Inserisci una query di ricerca web valida.");
-      const now2 = Date.now(), limitWindow = 6e4;
-      const previous = this.externalSearches.get(user.id);
-      const usage = previous && now2 - previous.started < limitWindow ? previous : { started: now2, count: 0 };
-      if (previous?.active || usage.count >= 10) {
-        res.setHeader("Retry-After", previous?.active ? "1" : String(Math.ceil((usage.started + limitWindow - now2) / 1e3)));
-        throw new AppError(429, "RATE_LIMIT", "Attendi prima di avviare un\u2019altra ricerca web.");
-      }
-      if (this.externalSearches.size >= 1e3) {
-        for (const [id2, entry] of this.externalSearches) if (!entry.active && now2 - entry.started >= limitWindow) this.externalSearches.delete(id2);
-      }
-      usage.count++;
-      usage.active = true;
-      this.externalSearches.set(user.id, usage);
-      const disconnected = new AbortController();
-      const onClose = () => disconnected.abort();
-      res.once("close", onClose);
-      const signal = AbortSignal.any([disconnected.signal, this.shutdown.signal, AbortSignal.timeout(15e3)]);
-      try {
-        const research = await this.webSearch(query, signal);
-        if (res.destroyed) return;
-        const caller = this.user(req).user;
-        assert(caller.id === user.id && caller.role !== "viewer", 403, "FORBIDDEN", "Accesso alla ricerca web revocato.");
-        assert(research.query === void 0 || research.query === query, 502, "WEB_SEARCH_QUERY", "Il servizio di ricerca ha restituito una query diversa.");
-        json(res, 200, { ...research, query });
-      } finally {
-        usage.active = false;
-        res.off("close", onClose);
-      }
-      return;
-    }
     const deliveryRead = /^\/api\/me\/deliveries\/([A-Za-z0-9_-]+)\/read$/.exec(pathname);
     if (deliveryRead && method === "POST") {
       acknowledgeDelivery(this.store, user, deliveryRead[1], (await body(req)).digest);
@@ -22705,7 +22661,6 @@ var Application = class {
       "/static/app.js": ["../classic/app.js", "text/javascript; charset=utf-8"],
       "/static/assets/strix_halo_dual_cluster.jpg": ["../classic/assets/strix_halo_dual_cluster.jpg", "image/jpeg"],
       "/static/assets/strix_halo_die_schematic.jpg": ["../classic/assets/strix_halo_die_schematic.jpg", "image/jpeg"],
-      "/downloads/chatLanguageModels.json": ["../chatLanguageModels.json", "application/json; charset=utf-8"],
       "/examples/vscode-local-models.json": ["../vscode-local-models.json", "application/json; charset=utf-8"],
       "/assets/cockpit.js": ["cockpit.js", "text/javascript; charset=utf-8"],
       "/assets/cockpit.css": ["cockpit.css", "text/css; charset=utf-8"],
@@ -22735,7 +22690,6 @@ var Application = class {
       assert(existsSync2(target), 503, "BUILD", "Interfaccia non compilata: esegui npm run build.");
       res.writeHead(200, {
         "Content-Type": file[1],
-        ...pathname === "/downloads/chatLanguageModels.json" ? { "Content-Disposition": 'attachment; filename="chatLanguageModels.json"' } : {},
         "Cache-Control": "no-cache",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",

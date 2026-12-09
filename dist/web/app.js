@@ -518,9 +518,6 @@
     "Percorso di download non valido.": "Invalid download path.",
     "Download non riuscito.": "Download failed.",
     "Scarica documento": "Download document",
-    "Scarica JSON per Copilot Chat": "Download JSON for Copilot Chat",
-    "Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave personale.": "Add the yed1z group to your VS Code models and set your personal key.",
-    "In Copilot Chat, aggiungi #yed1z_web_search per cercare con YED1Z.": "Add #yed1z_web_search in Copilot Chat to search through YED1Z.",
     "Dimentica questo allegato?": "Forget this attachment?",
     "Il file \u201C{0}\u201D verr\xE0 eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.": "\u201C{0}\u201D and its index will be deleted. The file cannot be removed while in use.",
     "Elimina documento": "Delete document",
@@ -1571,7 +1568,6 @@
       attachSelection: () => host.postMessage({ type: "attachSelection" }),
       openAuth: (url) => host.postMessage({ type: "openAuth", url }),
       openCockpit: (path) => host.postMessage({ type: "openCockpit", path }),
-      downloadCopilotConfig: () => host.postMessage({ type: "downloadCopilotConfig" }),
       copyText: (text) => hostRequest({ type: "copyText", text }),
       openDiff: (text) => host.postMessage({ type: "openDiff", text }),
       openExtensions: () => host.postMessage({ type: "openExtensions" }),
@@ -3483,12 +3479,12 @@
     {
       id: "clients",
       group: "admin",
-      title: c("Usare le API e Copilot Chat", "Use the API and Copilot Chat"),
+      title: c("Usare l\u2019API di inferenza", "Use the inference API"),
       destination: "models",
       action: c("Controlla gli ID modello", "Inspect model IDs"),
-      keywords: "Copilot OpenAI-compatible /v1/models /v1/chat/completions Responses API JSON Bearer curl discovery",
+      keywords: "OpenAI-compatible /v1/models /v1/chat/completions Responses API JSON Bearer curl discovery",
       summary: c("Un client pu\xF2 usare direttamente le rotte HTTP autorizzate tramite il gateway di inferenza.", "A client can call authorized HTTP routes directly through the inference gateway."),
-      steps: [c("Dalla dashboard scarica la configurazione JSON per Copilot Chat e associa la tua chiave personale nel client. Per un altro client imposta la base /v1 del gateway di inferenza.", "Download the Copilot Chat JSON configuration from the dashboard and associate your personal key in the client. For another client set the inference gateway\u2019s /v1 base."), c("Richiedi GET /v1/models con autenticazione Bearer. Copia l\u2019ID esatto. Per pi\xF9 account con lo stesso nome seleziona l\u2019ID della rotta desiderata.", "Call GET /v1/models with Bearer authentication. Copy the exact ID. For multiple accounts with the same model name select the intended route ID."), c("Invia un messaggio breve a /v1/chat/completions, oppure usa Responses con una rotta compatibile. Attiva streaming, immagini o tool solo quando sono supportati.", "Send a short message to /v1/chat/completions, or use Responses on a compatible route. Enable streaming, images or tools when supported.")],
+      steps: [c("Imposta nel client la base /v1 del gateway di inferenza e la tua chiave personale.", "Set the inference gateway\u2019s /v1 base URL and your personal key in the client."), c("Richiedi GET /v1/models con autenticazione Bearer. Copia l\u2019ID esatto. Per pi\xF9 account con lo stesso nome seleziona l\u2019ID della rotta desiderata.", "Call GET /v1/models with Bearer authentication. Copy the exact ID. For multiple accounts with the same model name select the intended route ID."), c("Invia un messaggio breve a /v1/chat/completions, oppure usa Responses con una rotta compatibile. Attiva streaming, immagini o tool solo quando sono supportati.", "Send a short message to /v1/chat/completions, or use Responses on a compatible route. Enable streaming, images or tools when supported.")],
       check: c("Il catalogo del client dipende dalla chiave personale. Se un modello compare nella dashboard ma il client lo rifiuta, confronta l\u2019ID richiesto, l\u2019account e le capacit\xE0.", "A client\u2019s catalog depends on its personal key. If a dashboard model is rejected in the client, compare the requested ID, account and capabilities.")
     },
     {
@@ -14868,24 +14864,6 @@
       }
       if (this.data?.user.id !== "guest") toolbar.append(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
       page.append(toolbar);
-      const copilot = this.el("div", "copilot-config");
-      const downloadLabel = this.t("Scarica JSON per Copilot Chat");
-      const hint = this.el("small", "fine-print", this.t("Aggiungi il gruppo yed1z ai modelli di VS Code e configura la tua chiave personale."));
-      hint.id = "copilot-config-help";
-      if (this.api.native) {
-        const button = this.button(downloadLabel, () => this.api.downloadCopilotConfig?.(), { icon: "download" });
-        button.setAttribute("aria-describedby", hint.id);
-        copilot.append(button);
-      } else {
-        const link = this.el("a", "button", downloadLabel);
-        link.href = "/downloads/chatLanguageModels.json";
-        link.download = "chatLanguageModels.json";
-        link.setAttribute("aria-describedby", hint.id);
-        link.prepend(this.icon("download"));
-        copilot.append(link);
-      }
-      copilot.append(hint, this.el("small", "fine-print", this.t("In Copilot Chat, aggiungi #yed1z_web_search per cercare con YED1Z.")));
-      page.append(copilot);
       const query = this.accountSearch.trim().toLocaleLowerCase();
       const grid = this.el("div", "cards-grid");
       for (const group of this.cloudCatalogueWithoutAccess(query.split(/\s+/).filter(Boolean))) {
