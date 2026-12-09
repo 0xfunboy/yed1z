@@ -785,6 +785,7 @@ test('a VS Code request writes from the verified open root independently of its 
 test('a chat-only model writes through the coordinator without switching models and honors approvals', async t => {
   let destination = 'test';
   let writeDocument = false;
+  let documentReplies = 0;
   let forbiddenProposal = false;
   const f = await fixture(t, { completion: async request => {
     assert.equal(request.connection.id, 'fixture-provider');
@@ -800,9 +801,15 @@ test('a chat-only model writes through the coordinator without switching models 
         : {tool:'read_file', arguments:{path:destination}}));
     }
     assert.match(protocol, /create_directory/);
-    if (observed)
-      return result(JSON.stringify({answer:writeDocument ? 'File creato.' : 'Cartella creata.'}));
-    if (writeDocument) return result(JSON.stringify({tool:'write_file',arguments:{path:destination,content:'Contenuto esatto.\n'}}));
+    if (writeDocument) {
+      const proposal = {tool:'write_file',arguments:{path:destination,content:'Contenuto esatto.\n'}};
+      if (!observed) return result(JSON.stringify(proposal));
+      documentReplies++;
+      if (documentReplies === 1) return result('File creato.');
+      if (documentReplies === 2) return result(JSON.stringify(proposal));
+      return result(JSON.stringify({answer:'File creato.'}));
+    }
+    if (observed) return result(JSON.stringify({answer:'Cartella creata.'}));
     return result(JSON.stringify({tool:forbiddenProposal ? 'unlisted_tool' : 'create_directory',arguments:{path:destination}}));
   } });
   const chatOnly = f.app.store.put<ModelRoute>('model', {...f.routes.planner, id:'chat-only', model:'chat-only', capabilities:['chat']});
@@ -846,6 +853,8 @@ test('a chat-only model writes through the coordinator without switching models 
   assert.equal(completed.status, 'succeeded', completed.error);
   assert.equal(await readFile(path.join(f.workspace, destination),'utf8'),'Contenuto esatto.\n');
   assert.equal(completed.tasks.find(task => task.role === 'reviewer')?.routeId, chatOnly.id);
+  assert.equal(documentReplies, 3);
+  assert.equal(completed.operations?.filter(operation => operation.kind === 'write').length,1);
   assert.ok(!f.app.store.all<Approval>('approval').some(approval => approval.runId === completed.id && approval.kind === 'write'));
 
   destination = 'invalid';
