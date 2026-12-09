@@ -8438,6 +8438,18 @@
     else if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Metti in pausa"), () => options.runAction(run, "pause"), { className: "button small", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small danger", disabled: !options.canWrite }));
     if (options.accessDialog) controls.append(ui.button(ui.document.documentElement.lang === "en" ? "Team access" : "Accesso alla missione", () => options.accessDialog(run), { className: "button small subtle", icon: "people" }));
     if (run.phase && run.phase !== run.status) card.append(ui.el("p", "run-phase", run.phase));
+    if (run.background && run.spec?.acceptanceCriteria) {
+      const english = ui.document.documentElement.lang === "en";
+      const checkpoint = ui.el("details", "mission-checkpoint");
+      checkpoint.append(ui.el("summary", "", english ? "Objective and checkpoint" : "Obiettivo e checkpoint"), ui.el("p", "", run.spec.acceptanceCriteria));
+      const completed = run.tasks.filter((task) => task.status === "succeeded" && task.endedAt).sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
+      const next = run.tasks.find((task) => task.status === "running") ?? run.tasks.find((task) => task.status === "queued" || task.status === "blocked");
+      if (completed) checkpoint.append(ui.el("p", "fine-print", (english ? "Last completed step \xB7 " : "Ultima tappa completata \xB7 ") + completed.label));
+      if (next) checkpoint.append(ui.el("p", "fine-print", (english ? "Next step \xB7 " : "Prossima tappa \xB7 ") + next.label));
+      if (run.verification?.verifiedAt) checkpoint.append(ui.el("p", "fine-print", (english ? "Verified \xB7 " : "Verificato \xB7 ") + (run.verification.gitCommit?.slice(0, 12) ?? new Date(run.verification.verifiedAt).toLocaleString())));
+      checkpoint.append(ui.el("p", "fine-print", (english ? "Deadline \xB7 " : "Scadenza \xB7 ") + new Date(run.background.deadlineAt).toLocaleString()));
+      card.append(checkpoint);
+    }
     if (run.error) card.append(ui.el("p", "fine-print", run.error));
     if (controls.childElementCount) card.append(controls);
     body.append(card);
@@ -8515,7 +8527,8 @@
     provenance.open = routingOpened;
     provenance.append(ui.el("summary", "", (ui.document.documentElement.lang === "en" ? "Execution \xB7 " : "Esecuzione \xB7 ") + (coordinatorPlan ? "Coordinator" : route?.label ?? task.routeId)), routePanel);
     target.append(provenance);
-    if (!historical && !deterministic && (task.status === "queued" || taskPaused(task))) target.append(ui.button(ui.t("Cambia modello"), () => options.modelDialog(task), { className: "text-button", disabled: !options.operator }));
+    const waitingForModel = run.background && run.status === "paused" && run.errorCode === "MISSION_MODEL_WAIT" && task.status === "blocked";
+    if (!historical && !deterministic && (task.status === "queued" || taskPaused(task) || waitingForModel)) target.append(ui.button(ui.t("Cambia modello"), () => options.modelDialog(task), { className: "text-button", disabled: !options.operator }));
     const individualControl = !historical && options.operator && (!!task.roleId || ["researcher", "coder"].includes(task.role)) && run.mode === "mission" && activeRunStatuses.has(run.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
     if (individualControl) {
       const controls = ui.el("div", "run-controls agent-controls");
@@ -9222,6 +9235,7 @@
     nextWebSearch;
     inlineApprovalKey = "";
     nextWorkspaceIsolation;
+    nextBackground;
     customParallel = false;
     accountLoginDialog;
     loginAccountId;
@@ -10332,6 +10346,7 @@
             this.openHome();
           }
           if (previousRuns || data.pendingDeliveries) this.updateDeliveryNotices(previousRuns ?? [], data.runs);
+          this.updateBackgroundApprovalNotice();
           if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
           if (previousUser !== data.user.id) {
             this.q("#mode-select").value = ["admin", "operator"].includes(data.user.role) ? "auto" : "chat";
@@ -12193,6 +12208,8 @@
       if (!this.sending && !blocker && !guide && intent.mode === "mission") {
         const approval = permissions.write ? this.t("Scrittura approvata in automatico.") : this.t("Ti chieder\xF2 conferma prima di scrivere.");
         this.q("#composer-status").textContent = route && !automatic && mode.value !== "mission" ? `${this.t`Modifiche con ${route.label}`} \xB7 ${approval}` : approval;
+        const background = this.nextBackground?.key === this.routingKey ? this.nextBackground : void 0;
+        if (background) this.q("#composer-status").textContent = this.english ? `Background mission \xB7 ${background.durationMinutes} min \xB7 ${approval}` : `Missione in background \xB7 ${background.durationMinutes} min \xB7 ${approval}`;
       }
       if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === "chat" && !this.activeMission) {
         const base = this.route(this.data?.conversationDefaults?.preferredRouteId);
@@ -12214,6 +12231,8 @@
     }
     classifyComposerText(text, attachmentCount) {
       const selected = this.q("#mode-select").value;
+      if (selected !== "steer" && this.nextBackground?.key === this.routingKey && this.operator)
+        return { mode: "mission", intent: classifyRequest(text, { mode: "mission", attachmentCount }) };
       let mode = selected === "steer" ? "auto" : selected;
       const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId };
       if (mode === "chat" && this.operator && classifyRequest(text, { ...options, mode: "auto" }).mode === "mission") mode = "auto";
@@ -15500,6 +15519,7 @@
       this.nextApproval = void 0;
       this.nextWebSearch = void 0;
       this.nextWorkspaceIsolation = void 0;
+      this.nextBackground = void 0;
       this.customParallel = false;
       this.root.querySelectorAll("dialog").forEach((dialog) => dialog.close());
       this.loginDialog = void 0;
@@ -15609,7 +15629,7 @@
       if (this.operator && !newPersonal) advanced.append(this.field(this.t("Macchina di esecuzione"), target, this.t("La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.")));
       if (this.operator) {
         advanced.append(this.field(this.t("Cartella relativa sul server"), workspace, this.data.workspaces ? this.english ? "Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout." : "Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore pu\xF2 collegare un checkout esistente." : this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")));
-        advanced.append(this.field(this.t("Isolamento Git"), isolation, this.t("Il checkout separato richiede un repository sul target locale.")));
+        advanced.append(this.field(this.t("Isolamento Git"), isolation, this.english ? "The separate checkout requires a Git repository on the execution server." : "Il checkout separato richiede un repository Git sul server di esecuzione."));
       } else if (project?.targetId) advanced.append(this.info(this.t("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.")));
       const currentExecution = this.data.executionContexts?.find((item) => item.projectId === project?.id);
       if (currentExecution?.directory) advanced.append(this.info((this.english ? "Currently configured directory: " : "Cartella attualmente configurata: ") + currentExecution.directory));
@@ -15642,9 +15662,9 @@
       };
       const refreshTarget = () => {
         renderRecipes();
-        const local = this.data.targets.some((item) => item.id === target.value && item.kind === "local");
-        isolation.querySelector('[value="git-worktree"]').disabled = !local;
-        if (!local && isolation.value === "git-worktree") isolation.value = "shared";
+        const configured = this.data.targets.some((item) => item.id === target.value);
+        isolation.querySelector('[value="git-worktree"]').disabled = !configured;
+        if (!configured && isolation.value === "git-worktree") isolation.value = "shared";
       };
       target.addEventListener("change", () => {
         if (pickedWorkspace && pickedWorkspace.targetId !== target.value) {
@@ -16700,9 +16720,34 @@
       const grid = this.el("div", "form-grid");
       grid.append(this.field(this.t("Agenti in parallelo"), parallel, this.t("La capacit\xE0 dei nodi pu\xF2 ridurre il parallelismo effettivo.")), this.field(this.t("Iterazioni massime"), iterations, this.t("Quando raggiunge il limite, la squadra si ferma con un resoconto.")));
       form.append(grid);
-      const local = this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local");
+      const executionTarget = this.data?.targets.some((target) => target.id === this.project?.targetId);
       const isolation = this.select([{ value: "", label: this.t("Usa configurazione del progetto") }, { value: "shared", label: this.t("Workspace del progetto") }, { value: "git-worktree", label: this.t("Checkout Git separato") }], this.nextWorkspaceIsolation ?? "");
-      if (local) form.append(this.field(this.t("Workspace della prossima missione"), isolation, this.t("L\u2019isolamento usa un checkout Git dedicato sul target locale.")));
+      if (executionTarget) form.append(this.field(this.t("Workspace della prossima missione"), isolation));
+      const activeBackground = this.nextBackground?.key === key ? this.nextBackground : void 0;
+      const background = this.input("checkbox");
+      background.checked = !!activeBackground;
+      const backgroundLabel = this.el("label", "check-row");
+      backgroundLabel.append(background, this.document.createTextNode(this.english ? "Run a background mission" : "Avvia una missione in background"));
+      const backgroundFields = this.el("div", "form-grid");
+      const durationLimit = Math.floor((this.project.teamProfile?.limits.maxDurationMs ?? 36e5) / 6e4);
+      background.disabled = durationLimit < 15 || !this.project.targetId;
+      const duration = this.input("number", String(activeBackground?.durationMinutes ?? Math.min(durationLimit, 60)));
+      duration.min = "15";
+      duration.max = String(durationLimit);
+      const criteria = this.el("textarea");
+      criteria.rows = 3;
+      criteria.maxLength = 12e3;
+      criteria.value = activeBackground?.acceptanceCriteria ?? "";
+      backgroundFields.append(this.field(this.english ? "Duration (minutes)" : "Durata (minuti)", duration), this.field(this.english ? "Completion criteria" : "Criteri di completamento", criteria));
+      const updateBackground = () => {
+        const enabled = background.checked && !background.disabled;
+        backgroundFields.hidden = !enabled;
+        duration.required = criteria.required = enabled;
+        duration.disabled = criteria.disabled = !enabled;
+      };
+      background.addEventListener("change", updateBackground);
+      updateBackground();
+      form.append(backgroundLabel, backgroundFields, this.el("p", "fine-print", this.english ? "Background missions use the server and folder configured for the project. Pending approvals stay in the conversation." : "Le missioni in background usano server e cartella configurati nel progetto. Le richieste di approvazione restano nella conversazione."));
       const submit = this.el("button", "button primary full", this.t("Usa questi limiti"));
       submit.type = "submit";
       form.append(submit);
@@ -16713,7 +16758,8 @@
         this.nextApproval = { key, permissions: { write: checks.write.checked, commands: checks.commands.checked, deploy: checks.deploy.checked } };
         this.autonomy = { maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) };
         this.customParallel = !teamLimits || !inherit.checked;
-        this.nextWorkspaceIsolation = local && (isolation.value === "shared" || isolation.value === "git-worktree") ? isolation.value : void 0;
+        this.nextWorkspaceIsolation = executionTarget && (isolation.value === "shared" || isolation.value === "git-worktree") ? isolation.value : void 0;
+        this.nextBackground = !backgroundFields.hidden ? { key, durationMinutes: Number(duration.value), acceptanceCriteria: criteria.value.trim() } : void 0;
         if (workflow.isConnected) mode.value = workflow.value;
         dialog.close();
         this.updateComposer();
@@ -16788,19 +16834,21 @@
       }
     }
     turnSettings(mission) {
+      const background = mission && this.nextBackground?.key === this.routingKey ? this.nextBackground : void 0;
       const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
       const route = auto ? void 0 : this.route(this.routeId);
       const reasoningEffort = route && this.reasoningPreference(route);
       return {
         routeId: auto ? "" : this.routeId,
-        ...mission && route && this.q("#mode-select").value !== "mission" ? { useSelectedWorkspaceModel: true } : {},
+        ...mission && route && (this.q("#mode-select").value !== "mission" || background && this.workspaceTextTools(route)) ? { useSelectedWorkspaceModel: true } : {},
         ...reasoningEffort ? { reasoningEffort } : {},
         routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
         permissions: mission ? this.approvalPermissions : { write: false, commands: false, deploy: false },
         maxIterations: autonomy.maxIterations,
         ...this.webSearchSelection === void 0 ? {} : { webSearch: this.webSearchSelection },
         ...!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {},
-        ...this.editorWorkspaceEnabled ? { editorScope: null } : {}
+        ...background ? { background: { durationMinutes: background.durationMinutes, acceptanceCriteria: background.acceptanceCriteria } } : {},
+        ...this.editorWorkspaceEnabled && !background ? { editorScope: null } : {}
       };
     }
     async send() {
@@ -16824,7 +16872,7 @@
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const auto = this.automaticModel;
       const settings = this.turnSettings(intent.mode === "mission");
-      const approval = this.nextApproval, webSearch = this.nextWebSearch;
+      const approval = this.nextApproval, webSearch = this.nextWebSearch, background = this.nextBackground;
       const { routeId, routing } = settings;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
       const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, ...this.personalPickerDraft() };
@@ -16858,6 +16906,7 @@
         }
         if (epoch !== this.identityEpoch) return;
         if (run?.mode === "mission" && this.nextApproval === approval) this.nextApproval = void 0;
+        if (run?.background && this.nextBackground === background) this.nextBackground = void 0;
         if (mode === "mission" && viewing() && this.q("#mode-select").value === "mission") this.q("#mode-select").value = "auto";
         if (run && webSearch?.key === `${projectId}/${thread}` && this.nextWebSearch === webSearch) this.nextWebSearch = void 0;
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
@@ -17617,6 +17666,23 @@
         notice.append(actions);
         notices.append(notice);
       }
+    }
+    updateBackgroundApprovalNotice() {
+      const container = this.q("#toasts");
+      const pending = this.data?.approvals.find((approval) => approval.parkedOperationDigest && approval.status === "pending" && Date.parse(approval.expiresAt) > Date.now() && this.data?.runs.some((run2) => run2.id === approval.runId && run2.status === "paused" && run2.conversationId !== this.conversationId && this.canControlRun(run2, "approve")));
+      const existing = container.querySelector("[data-background-approval]");
+      if (existing?.dataset.backgroundApproval === pending?.id && existing) return;
+      existing?.remove();
+      if (!pending) return;
+      const run = this.data.runs.find((run2) => run2.id === pending.runId);
+      const notice = this.el("div", "toast delivery-notice");
+      notice.dataset.backgroundApproval = pending.id;
+      notice.append(this.el("strong", "", this.t("Serve approvazione")), this.el("span", "", this.runConversationTitle(run)));
+      notice.append(this.button(this.t("Apri missione"), () => {
+        notice.remove();
+        this.openRun(run, "control");
+      }, { className: "button small" }));
+      container.append(notice);
     }
     toast(text, error = false) {
       const toast = this.el("div", `toast ${error ? "error" : ""}`, text);

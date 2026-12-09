@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Missioni in background e writer SSH](evidence/yed1z-background-missions-2026-12-09/validation.json) | Ripresa, approvazioni persistenti, integrazione Git remota, prova AIR3 e continuità Qwen per Cooper. |
 | [Scrittura con il modello scelto](evidence/yed1z-selected-workspace-final-2026-12-09/validation.json) | Scrittura con il modello della chat, approvazioni e continuità Qwen per Cooper. |
 | [Composer e approvazioni](evidence/yed1z-composer-approvals-2026-12-09/validation.json) | Scelta delle approvazioni in chat, scrittura verificata nel workspace e continuità Qwen per Cooper. |
 | [Modelli e limite quota](evidence/yed1z-quota-fallback-2026-12-09/validation.json) | Modelli cloud selezionabili al limite, passaggio al locale provato sul sito e continuità Qwen per Cooper. |
