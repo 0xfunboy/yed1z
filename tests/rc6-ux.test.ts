@@ -260,7 +260,8 @@ test('the explicit API choice preserves authorized alternatives and sends a vali
   assert.match(root.querySelector('[data-route-id="qwen"]')!.textContent!,/non disponibile per missioni/);
   click('[data-route-id="remote"]');await flush();
   click('#model-picker');assert.equal(root.querySelector<HTMLElement>('.routing-alternatives')!.hidden,false);
-  buttonText('Applica regole al modello attuale').click();await flush();
+  click('.model-picker-tabs [aria-controls$="-pane-1"]');
+  buttonText('Applica alla chat').click();await flush();
   mode.value='chat';mode.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
   const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Spiegami la differenza fra due tipi di dati';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
   root.querySelector<HTMLFormElement>('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();

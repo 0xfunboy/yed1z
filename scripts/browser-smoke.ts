@@ -742,6 +742,10 @@ try {
             await page.locator('#model-picker').click();
             const dialog=page.locator('.model-choice-dialog');
             const search = dialog.locator('input[type=search]');
+            const modelsTab = dialog.getByRole('tab',{name:'Modelli',exact:true});
+            const rulesTab = dialog.getByRole('tab',{name:'Se il modello è occupato',exact:true});
+            assert.equal(await modelsTab.getAttribute('aria-selected'),'true');
+            assert.equal(await dialog.locator('.routing-editor').isVisible(),false);
             await search.click();
             assert.equal(await search.evaluate((input:HTMLElement)=>getComputedStyle(input).outlineStyle),'none');
             await search.press('Tab');
@@ -764,8 +768,13 @@ try {
             assert.ok(Math.abs(originFilter.left - originFilter.searchLeft) <= 1 && Math.abs(originFilter.right - originFilter.searchRight) <= 1);
             assert.ok(Math.abs(all.left - originFilter.left) <= 1 && Math.abs(local.right - originFilter.right) <= 1 &&
                 Math.abs((cloud.left - all.right) - (local.left - cloud.right)) <= 1);
+            await search.fill('qwen');
+            await modelsTab.focus();
+            await modelsTab.press('ArrowRight');
+            assert.equal(await rulesTab.getAttribute('aria-selected'),'true');
+            assert.equal(await search.isVisible(),false);
             const routing=dialog.locator('section.routing-editor');
-            assert.ok(await routing.getByRole('group',{name:'Se il modello è occupato'}).isVisible());
+            assert.ok(await routing.getByRole('group',{name:'Comportamento'}).isVisible());
             assert.equal(await routing.locator('details, select').count(),0);
             await routing.getByRole('radio',{name:'Modello e account fissi',exact:true}).check();
             assert.equal(await routing.locator('.routing-alternatives').isVisible(),false);
@@ -773,6 +782,11 @@ try {
             await routing.getByRole('radio',{name:'Costo stimato minore',exact:true}).check();
             await dialog.locator('.fallback-choices input').first().check();
             assert.ok(await routing.locator('.routing-optimization input[value="least-cost"]').isChecked());
+            await layout(page,`picker-routing-${width}`);
+            await dialog.getByRole('button',{name:'Scegli un modello',exact:true}).click();
+            assert.equal(await search.inputValue(),'qwen');
+            assert.equal(await dialog.getByRole('tabpanel',{name:'Modelli'}).isVisible(),true);
+            await search.clear();
             const defaultRow = dialog.locator('.default-checkbox-label');
             assert.ok(await defaultRow.evaluate((label:HTMLElement)=>{
                 const row = label.getBoundingClientRect(), checkbox = label.querySelector('input')!.getBoundingClientRect();
@@ -782,11 +796,13 @@ try {
             assert.ok(await defaultRow.locator('input').isChecked());
             await defaultRow.click();
             assert.doesNotMatch(await dialog.innerText(),/Claude personale vale per questa conversazione/);
-            await layout(page,`picker-routing-${width}`);
             assert.equal(await dialog.getByRole('button',{name:'Collega un account',exact:true}).isVisible(),true);
-            await dialog.getByRole('button',{name:'Applica regole al modello attuale',exact:true}).click();
+            await layout(page,`picker-catalogue-${width}`);
+            await rulesTab.click();
+            assert.ok(await routing.getByRole('radio',{name:'Costo stimato minore',exact:true}).isChecked());
+            await dialog.getByRole('button',{name:'Applica alla chat',exact:true}).click();
             await dialog.waitFor({state:'detached'});
-            return {dedicatedRoutingSection:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
+            return {dedicatedRoutingSection:true,keyboardTabs:true,draftAcrossTabs:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
         });
         await check(`wizard-${width}-keyboard-and-presets`, async () => {
             const quickConnect = page.locator('#quick-connect');

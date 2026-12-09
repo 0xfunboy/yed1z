@@ -4633,11 +4633,6 @@ textarea,
 .account-policy-facts dt { color: var(--muted); } .account-policy-facts dd { margin: 0; overflow-wrap: anywhere; }
 .account-policy-editor input { width: 100%; min-width: 0; }
 
-.model-choice-dialog .dialog-body { padding: 0; }
-.model-choice-dialog .model-search { display:grid; gap:.4rem; padding:.8rem 1.2rem .55rem; }
-.model-choice-count { margin:0; }
-.model-choice-dialog .model-options { display:grid; gap:2px; padding:.4rem .55rem; max-height:min(52dvh,32rem); }
-.model-choice-dialog .model-option { display:flex; justify-content:space-between; align-items:center; min-width:0; padding:.68rem .7rem; }
 .model-choice-head { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem .5rem; }
 .model-choice-name { font-size:.86rem; overflow-wrap:anywhere; }
 .model-choice-text { min-width:0; display:grid; gap:.22rem; }
@@ -4685,12 +4680,7 @@ textarea,
 .model-origin-filter [data-origin-filter="cloud"] .icon { color: var(--cyan); }
 .model-origin-filter [data-origin-filter="local"] .icon { color: var(--lime); }
 .connection-card .provider-kind { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-.model-choice-footer { border-top:1px solid var(--line); padding:.6rem 1.2rem; }
-.model-choice-footer > .button { margin:.4rem .45rem .2rem 0; max-width:100%; white-space:normal; }
-.model-policy-summary { margin:.15rem 0 .4rem; line-height:1.5; color:var(--muted); }
 .routing-estimate p { overflow-wrap:anywhere; }
-.model-choice-footer:empty { display:none; }
-.model-choice-dialog .form-error:not([hidden]) { margin:.4rem 1rem .7rem; }
 
 .project-workspace { display: block; margin: 4px 0 8px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .project-workspace[hidden] { display: none; }

@@ -946,7 +946,7 @@ export class ControlRoom {
     }
     body.append(this.button(this.t('Scegli modello per la conversazione'), () => { this.modelDialog(); }, { className: 'button small' }));
   }
-  private routingEditor(initial: RoutingDraft, onChange: (value: RoutingDraft) => void): HTMLElement {
+  private routingEditor(initial: RoutingDraft, onChange: (value: RoutingDraft) => void, behaviorLabel = this.t('Se il modello è occupato')): HTMLElement {
     const wrapper = this.el('section', 'routing-editor');
     const radioGroup = <T extends string>(title: string, className: string,
       entries: {value:T; label:string; help?:string}[], selected: T) => {
@@ -971,7 +971,7 @@ export class ControlRoom {
       fieldset.append(this.el('legend', '', title), choices);
       return {fieldset, value: () => (fieldset.querySelector<HTMLInputElement>('input:checked')?.value ?? selected) as T};
     };
-    const strategy = radioGroup(this.t('Se il modello è occupato'), 'routing-strategy', [
+    const strategy = radioGroup(behaviorLabel, 'routing-strategy', [
       {value:'same-model', label:this.t('Stesso modello'), help:this.t('Cerca un altro account nello stesso provider.')},
       {value:'auto', label:this.t('Alternativa autorizzata'), help:this.t('Usa un modello dall’elenco che autorizzi.')},
       {value:'pinned', label:this.t('Modello e account fissi'), help:this.t('Attendi la disponibilità della scelta corrente.')},
@@ -1007,7 +1007,7 @@ export class ControlRoom {
     const help = this.el('p', 'fine-print', this.t('Solo i modelli che autorizzi qui. Il servizio non sposta il contesto su altri provider senza questa scelta.'));
     alternatives.append(this.el('h4', '', this.t('Alternative autorizzate')), choices, help, optimization.fieldset,
       this.el('p', 'fine-print', this.t('Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l’ordine.')));
-    wrapper.append(strategy.fieldset, limits, alternatives);
+    wrapper.append(strategy.fieldset, alternatives, limits);
     const syncAlternatives = () => {
       alternatives.hidden = strategy.value() !== 'auto';
       optimization.fieldset.disabled = alternatives.hidden;
@@ -5475,11 +5475,65 @@ export class ControlRoom {
   private modelDialog(task?: AgentTask, accountId?: string, providerFilter?: string): void {
     const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
     const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t('Seleziona modello'),
-      accountId ? this.t('Modelli di questa connessione. La scelta mantiene questo account.') : task ? this.t('Il coordinator sceglie un account autorizzato per il modello selezionato.') : this.t('Cambia modello senza perdere il lavoro. Le tue regole di routing restano attive.'), 'model-choice-dialog');
+      accountId ? this.t('Modelli di questa connessione. La scelta mantiene questo account.') : '', 'model-choice-dialog');
+    const catalogue = this.el('div', 'model-picker-pane model-picker-catalogue');
+    const policyPane = this.el('div', 'model-picker-pane model-picker-policy');
+    const policyContent = this.el('div', 'model-picker-policy-content');
+    const list = this.el('div', 'model-options');
+    const hasRouting = !task && !accountId;
+    const tabs: HTMLButtonElement[] = [];
+    let catalogueScroll = 0;
+    let cataloguePanelScroll = 0;
+    const showPane = (index: number, focus = false) => {
+      if (!catalogue.hidden && index === 1) {
+        catalogueScroll = list.scrollTop;
+        cataloguePanelScroll = catalogue.scrollTop;
+      }
+      catalogue.hidden = index !== 0;
+      policyPane.hidden = index !== 1;
+      if (index === 0) {
+        list.scrollTop = catalogueScroll;
+        catalogue.scrollTop = cataloguePanelScroll;
+      }
+      for (const [tabIndex, tab] of tabs.entries()) {
+        tab.setAttribute('aria-selected', String(tabIndex === index));
+        tab.tabIndex = tabIndex === index ? 0 : -1;
+      }
+      if (focus) tabs[index]?.focus();
+    };
+    if (hasRouting) {
+      const navigation = this.el('div', 'model-picker-tabs');
+      navigation.setAttribute('role', 'tablist');
+      navigation.setAttribute('aria-label', this.t('Opzioni modello'));
+      const id = dialog.querySelector('h2')!.id;
+      for (const [index, [label, icon, pane]] of ([
+        [this.t('Modelli'), 'chip', catalogue],
+        [this.t('Se il modello è occupato'), 'sliders', policyPane],
+      ] as const).entries()) {
+        const tab = this.button(label, () => showPane(index), { icon });
+        tab.id = `${id}-tab-${index}`;
+        pane.id = `${id}-pane-${index}`;
+        pane.setAttribute('role', 'tabpanel');
+        pane.setAttribute('aria-labelledby', tab.id);
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-controls', pane.id);
+        tabs.push(tab);
+        navigation.append(tab);
+      }
+      navigation.addEventListener('keydown', event => {
+        const index = tabs.findIndex(tab => tab === event.target);
+        if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        showPane(event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index, true);
+      });
+      body.append(navigation);
+    }
     const searchWrap = this.el('div', 'model-search');
+    const searchField = this.el('div', 'model-search-field');
     const search = this.input('search', '', this.t('Cerca per modello o tag'));
     search.setAttribute('aria-label', this.t('Cerca per modello o tag'));
-    searchWrap.append(search);
+    searchField.append(this.icon('search'), search);
+    searchWrap.append(searchField);
     let originFilter: '' | 'cloud' | 'local' = '';
     if (!accountId && !providerFilter) {
       const filters = this.el('div', 'model-origin-filter');
@@ -5498,7 +5552,6 @@ export class ControlRoom {
       }
       searchWrap.append(filters);
     }
-    const list = this.el('div', 'model-options');
     const footer = this.el('div','model-choice-footer');
     const changingPersonalModel = !this.automaticModel && this.fixedPersonalChat(this.route(this.routeId));
     const currentPolicy = this.routing;
@@ -5507,7 +5560,7 @@ export class ControlRoom {
     let pendingPolicy: RoutingDraft = accountId ? {strategy:'pinned',fallbackRouteIds:[]} : { ...inheritedPolicy, fallbackRouteIds: [...inheritedPolicy.fallbackRouteIds] };
     if (!task) {
       if (accountId) footer.append(this.el('p', 'fine-print model-policy-summary', this.t('Modello e account fissi. Nessuna rotazione automatica.')));
-      else footer.append(this.routingEditor(pendingPolicy, policy => { pendingPolicy = policy; this.modelPickerRender?.(); }));
+      else policyContent.append(this.routingEditor(pendingPolicy, policy => { pendingPolicy = policy; this.modelPickerRender?.(); }, this.t('Comportamento')));
     }
     const defaultCheck = this.input('checkbox'); defaultCheck.id = 'make-default-orchestrator';
     const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
@@ -5521,13 +5574,26 @@ export class ControlRoom {
     const error = this.el('p','form-error'); error.hidden = true; error.setAttribute('role','alert');
     const summary = this.el('p','fine-print model-choice-count'); summary.setAttribute('role','status');
     searchWrap.append(summary);
-    body.append(searchWrap,list,footer,error);
+    catalogue.append(searchWrap,list,footer);
+    body.append(catalogue);
+    if (hasRouting) {
+      policyPane.append(policyContent);
+      body.append(policyPane);
+    }
+    body.append(error);
+    showPane(0);
+    const validateRouting = () => {
+      const invalid = policyContent.querySelector<HTMLInputElement>('input:invalid');
+      if (!invalid) return true;
+      showPane(1);
+      return invalid.reportValidity();
+    };
     const current = () => !this.disposed && dialogEpoch === this.identityEpoch && dialogScope === this.routingKey && dialog.isConnected && dialog.open;
     let selectionPending = false;
     const selectModel = (model: ModelRoute, button: HTMLButtonElement, feedback = error, accessDialog?: HTMLDialogElement, automatic = false, activate = false) => {
       if (!task && this.choosingHome && !this.project) { accessDialog?.close(); dialog.close(); this.openHome(); return; }
       if (!current() || selectionPending) return;
-      if (!Array.from(footer.querySelectorAll<HTMLInputElement>('input')).every(input => input.reportValidity())) return;
+      if (!validateRouting()) { accessDialog?.close(); return; }
       const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
       selectionPending = true;
       void this.formAction(button,feedback,async () => {
@@ -5653,7 +5719,7 @@ export class ControlRoom {
     const render = () => {
       if (!this.data || !current()) return;
       const focusedKey = list.contains(this.document.activeElement) ? (this.document.activeElement?.closest('[data-model-key]') as HTMLElement)?.dataset.modelKey : undefined;
-      const scroll = list.scrollTop;
+      const scroll = catalogue.hidden ? catalogueScroll : list.scrollTop;
       const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
       const directory = modelDirectory(this.data, this.english);
       const source = (providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models).filter(route => this.modelOnTeamPicker(route));
@@ -5769,7 +5835,7 @@ export class ControlRoom {
         }
         option.append(description);
         option.addEventListener('click', () => { void this.formAction(option, error, async () => {
-          if (!current()) return;
+          if (!current() || !validateRouting()) return;
           const policy: RoutingDraft = { ...pendingPolicy, strategy:'auto', accountSelection:pendingPolicy.fallbackRouteIds.length ? undefined : 'same-model', intentRouting:true, fallbackRouteIds:[...pendingPolicy.fallbackRouteIds] };
           if (defaultCheck.checked && this.project && this.canWrite) {
             const saved = await this.api.request<Project>('PATCH', `/api/projects/${encodeURIComponent(this.project.id)}`, { routing: policy });
@@ -5866,7 +5932,9 @@ export class ControlRoom {
           if (selected) { const check = this.el('span','check');check.append(this.icon('check'));option.append(check); }
           option.addEventListener('click', () => {
             if (option.disabled) return;
-            if(needsAccessChoice)chooseAccess(choice.label,choice.accessChoices,option);
+            if(needsAccessChoice) {
+              if (validateRouting()) chooseAccess(choice.label,choice.accessChoices,option);
+            }
             else selectModel(model,option);
           });
           group.append(option);
@@ -5903,17 +5971,25 @@ export class ControlRoom {
       if (focusedKey) Array.from(list.querySelectorAll<HTMLElement>('[data-model-key]')).find(element => element.dataset.modelKey===focusedKey)?.focus({preventScroll:true});
       list.scrollTop=scroll;
     };
-    search.addEventListener('input',render);
+    search.addEventListener('input',() => { list.scrollTop = 0; render(); });
     this.modelPickerRender=render;
     dialog.addEventListener('close',()=>{if(this.modelPickerRender===render)this.modelPickerRender=undefined;},{once:true});
+    if (hasRouting) {
+      const actions = this.el('div', 'model-choice-footer model-policy-footer');
+      actions.append(this.button(this.t('Scegli un modello'), () => showPane(0, true), {className:'button subtle',icon:'back'}));
+      if (!changingPersonalModel && this.route(this.routeId)) {
+        actions.append(this.button(this.t('Applica alla chat'), () => {
+          if (!current() || !validateRouting()) return;
+          this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
+          this.saveDraft(); dialog.close(); this.updateComposer();
+          this.toast(this.t('Regole attive per i prossimi messaggi di questa conversazione.'));
+        }, {className:'button primary',icon:'check'}));
+      } else {
+        actions.prepend(this.el('p', 'fine-print', this.t('Per applicare le regole, scegli un modello compatibile.')));
+      }
+      policyPane.append(actions);
+    }
     const footerActions = this.el('div','model-footer-actions');
-    if (!task && !accountId && !changingPersonalModel) footerActions.append(this.button(this.t('Applica regole al modello attuale'), () => {
-      if (!this.route(this.routeId)) return;
-      if (!Array.from(footer.querySelectorAll<HTMLInputElement>('input')).every(input => input.reportValidity())) return;
-      this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
-      this.saveDraft(); dialog.close(); this.updateComposer();
-      this.toast(this.t('Regole attive per i prossimi messaggi di questa conversazione.'));
-    }, {className:'button small subtle',disabled:!this.route(this.routeId)}));
     const scopedAccount = this.account(accountId), scopedProvider = this.provider(scopedAccount?.providerId);
     if (scopedAccount && scopedProvider && canEditInferenceAccount(this.data, scopedAccount, scopedProvider)) {
       const refresh = this.button(this.t('Aggiorna catalogo'), () => this.formAction(refresh,error,async () => {

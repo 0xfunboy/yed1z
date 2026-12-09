@@ -180,12 +180,14 @@ test('picker preserves explicit efficiency rules when changing model and lets th
   api.state.projects[0]!.routing = {strategy:'auto',fallbackRouteIds:['qwen','remote'],optimization:'least-cost',minimumQualityTier:7,maxWaitMs:45000};
   const {root,dom,click,flush}=await setup(t,api);
   click('#model-picker');
+  click('.model-picker-tabs [aria-controls$="-pane-1"]');
   const editor=root.querySelector<HTMLElement>('dialog section.routing-editor')!;
   assert.equal(editor.querySelector<HTMLInputElement>('.routing-strategy input:checked')!.value,'auto');
   assert.equal(editor.querySelector<HTMLInputElement>('.routing-optimization input:checked')!.value,'least-cost');
   assert.equal(editor.querySelectorAll('.fallback-choices input:checked').length,2);
   const wait=editor.querySelector<HTMLInputElement>('input[max="120"]')!;
   assert.equal(wait.value,'45');wait.value='';wait.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  click('.model-picker-tabs [aria-controls$="-pane-0"]');
   click('[data-route-id="remote"]');await flush();
   const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;input.value='Spiega questo errore di compilazione';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
   root.querySelector('form#composer')!.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await flush();
@@ -201,11 +203,12 @@ test('picker preserves explicit efficiency rules when changing model and lets th
 test('picker separates account rotation from model fallback and repairs an empty catalog in place', async t => {
   const {root,api,app,click,buttonText}=await setup(t);
   click('#model-picker');
+  click('.model-picker-tabs [aria-controls$="-pane-1"]');
   const editor=root.querySelector<HTMLElement>('dialog section.routing-editor')!;
   assert.equal(editor.querySelector<HTMLInputElement>('.routing-strategy input:checked')!.value,'same-model');
   assert.equal(editor.querySelector<HTMLFieldSetElement>('.routing-optimization')!.disabled,true);
   editor.querySelector<HTMLInputElement>('.routing-strategy input[value="pinned"]')!.click();
-  buttonText('Applica regole al modello attuale').click();
+  buttonText('Applica alla chat').click();
   assert.match(root.querySelector('#model-label')!.textContent!,/Cluster condiviso/);
   api.state.models=[];await app.refresh();
   click('#model-picker');buttonText('Collega un account').click();
