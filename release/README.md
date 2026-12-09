@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Scelte quando il modello è occupato](evidence/yed1z-routing-ui-2026-12-09/validation.json) | Sezione sempre visibile, predefinito del progetto su una riga e prova Web e VS Code. |
 | [Contesto della chat e focus](evidence/yed1z-context-style-2026-12-09/validation.json) | Azione a tutta riga, contorni stabili durante la scrittura e prova Web e VS Code. |
 | [Navigazione Indietro e composer](evidence/yed1z-navigation-2026-12-09/validation.json) | Barra superiore, ritorno tra progetto e conversazioni, bozza conservata e chat senza didascalia. |
 | [Audit interfaccia Web e VS Code](evidence/yed1z-frontend-audit-2026-12-09/validation.json) | Pannelli stretti, titolo e margini, ridimensionamento delle chat, dialoghi e verifica sul sito pubblico. |

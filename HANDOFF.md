@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 22:28 Europe/Rome.**
+
+Nel selettore modelli la sezione **Se il modello è occupato** mostra le tre scelte direttamente. La spunta per salvare il predefinito del progetto ha una riga dedicata. L’avviso sulla chat corrente appare sulla singola scelta di Claude quando la spunta è attiva.
+
+Il sito serve il runtime `8bc5d2bd2f6f`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 944 test, 62 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Il sito pubblico è stato controllato a 320 e 1440 px. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-routing-ui-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 22:19 Europe/Rome.**
 
 Nel dialogo Contesto della chat, **Compatta contesto** occupa tutta la riga. Il composer e i campi di scrittura conservano il contorno quando ricevono il cursore. I pulsanti e le caselle di selezione mostrano il focus da tastiera.
