@@ -784,17 +784,29 @@ test('a VS Code request writes from the verified open root independently of its 
 
 test('a chat-only model writes through the coordinator without switching models and honors approvals', async t => {
   let destination = 'test';
+  let writeDocument = false;
   let forbiddenProposal = false;
   const f = await fixture(t, { completion: async request => {
     assert.equal(request.connection.id, 'fixture-provider');
     assert.equal(request.model.id, 'chat-only');
     assert.deepEqual(request.tools, []);
-    assert.match(request.messages.at(-1)!.content, /create_directory/);
-    if (request.messages.some(message => message.content.includes('"workspaceResult"')))
-      return result(JSON.stringify({answer:'Cartella creata.'}));
+    const protocol = request.messages.at(-1)!.content;
+    const observed = request.messages.some(message => message.content.includes('"workspaceResult"'));
+    if (writeDocument && request.messages.some(message => message.content.includes('Your role: reviewer.'))) {
+      assert.match(protocol, /review JSON object directly/);
+      assert.doesNotMatch(protocol, /write_file/);
+      return result(JSON.stringify(observed
+        ? {approved:true, issues:[], summary:'Contenuto verificato.', methodCandidate:null}
+        : {tool:'read_file', arguments:{path:destination}}));
+    }
+    assert.match(protocol, /create_directory/);
+    if (observed)
+      return result(JSON.stringify({answer:writeDocument ? 'File creato.' : 'Cartella creata.'}));
+    if (writeDocument) return result(JSON.stringify({tool:'write_file',arguments:{path:destination,content:'Contenuto esatto.\n'}}));
     return result(JSON.stringify({tool:forbiddenProposal ? 'unlisted_tool' : 'create_directory',arguments:{path:destination}}));
   } });
   const chatOnly = f.app.store.put<ModelRoute>('model', {...f.routes.planner, id:'chat-only', model:'chat-only', capabilities:['chat']});
+  f.project.routes.reviewer = chatOnly.id;
   f.project.verifyRecipeIds = [];
   delete f.project.deploymentRecipeId;
   f.app.store.put('project', f.project);
@@ -823,18 +835,21 @@ test('a chat-only model writes through the coordinator without switching models 
   assert.equal(run.operations?.find(operation => operation.evidenceId === evidence?.id)?.state, 'succeeded');
   assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).routeId, chatOnly.id);
 
-  destination = 'automatic';
+  destination = 'automatic.txt';
+  writeDocument = true;
   const automatic = await f.api(`/api/conversations/${conversation.id}/messages`, {body:{
-    text:'Crea una cartella chiamata automatic.',mode:'auto',routeId:chatOnly.id,maxIterations:1,permissions:{write:true,commands:true}
+    text:'Crea il file automatic.txt con il testo «Contenuto esatto.»',mode:'auto',routeId:chatOnly.id,maxIterations:1,permissions:{write:true,commands:true}
   }});
   assert.equal(automatic.status, 202, JSON.stringify(automatic.data));
   await f.app.orchestrator.idle(automatic.data.id);
   const completed = f.app.store.require<Run>('run', automatic.data.id);
   assert.equal(completed.status, 'succeeded', completed.error);
-  assert.ok((await stat(path.join(f.workspace, destination))).isDirectory());
+  assert.equal(await readFile(path.join(f.workspace, destination),'utf8'),'Contenuto esatto.\n');
+  assert.equal(completed.tasks.find(task => task.role === 'reviewer')?.routeId, chatOnly.id);
   assert.ok(!f.app.store.all<Approval>('approval').some(approval => approval.runId === completed.id && approval.kind === 'write'));
 
   destination = 'invalid';
+  writeDocument = false;
   forbiddenProposal = true;
   const invalid = await f.api(`/api/conversations/${conversation.id}/messages`, {body:{
     text:'Crea una cartella chiamata invalid.',mode:'auto',routeId:chatOnly.id,maxIterations:1,permissions:{write:true,commands:true}
