@@ -9911,15 +9911,9 @@
       const provider = this.provider(route.providerId), account = this.account(route.accountId);
       return this.includedCodex(provider) || provider?.claudeSubscription === true || provider?.kind === "antigravity" && account?.nativeProfile === "isolated" && account.accessPolicy?.permissions.orchestrate === false;
     }
-    requiresWorkspaceModel(route) {
-      return this.fixedPersonalChat(route) || this.account(route.accountId)?.accessPolicy?.permissions.orchestrate === false;
-    }
-    workspaceFallback(requested) {
-      return [this.data?.defaultMissionPlannerRouteId, this.project?.routes.coder, this.project?.routes.primary, this.data?.conversationDefaults?.preferredRouteId].map((id) => this.route(id)).find((route) => {
-        if (!route || route.id === requested.id || this.requiresWorkspaceModel(route)) return false;
-        const provider = this.provider(route.providerId), status = this.availability(route.id)?.status;
-        return !!provider?.enabled && localInferenceSource(provider) && this.usableRoute(route, true, false) && status !== "disabled" && status !== "unavailable" && status !== "cooldown";
-      });
+    workspaceTextTools(route) {
+      const provider = this.provider(route.providerId), modes = route.effectiveCapabilities ?? route.capabilities;
+      return this.q("#mode-select").value !== "mission" && (this.fixedPersonalChat(route) || !!provider && localInferenceSource(provider) && modes.includes("chat") && !modes.includes("tools") && this.account(route.accountId)?.accessPolicy?.permissions.orchestrate !== false);
     }
     get connectedClaudeSubscription() {
       return !!this.data?.accounts.some((account) => this.canUseSubscription(account) && !account.removedAt && this.provider(account.providerId)?.claudeSubscription === true);
@@ -12162,7 +12156,7 @@
       approvalMode.title = this.t("Approvazioni per la prossima missione");
       this.q("#approval-label").textContent = this.t("Approvazioni");
       this.q("#approval-mode-hint").textContent = approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.t("Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.") : this.t("La prossima missione usa le autorizzazioni scelte nelle impostazioni.");
-      mode.title = personalChat ? account?.teamSubscription ? this.english ? "Team subscription \xB7 direct chat" : "Abbonamento del team \xB7 chat diretta" : this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
+      mode.title = personalChat ? account?.teamSubscription ? this.english ? "Team subscription" : "Abbonamento del team" : this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
       const showAccount = this.routing.strategy === "pinned" && !account?.teamSubscription && provider?.kind !== "antigravity" && !provider?.claudeSubscription;
       const selectedModel = route && (showAccount ? [route.label, account?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label);
@@ -12198,8 +12192,7 @@
         this.q("#composer-status").textContent = this.quotaFallbackLabel(this.routing.fallbackRouteIds);
       if (!this.sending && !blocker && !guide && intent.mode === "mission") {
         const approval = permissions.write ? this.t("Scrittura approvata in automatico.") : this.t("Ti chieder\xF2 conferma prima di scrivere.");
-        const fallback = route && !automatic && this.requiresWorkspaceModel(route) ? this.workspaceFallback(route) : void 0;
-        this.q("#composer-status").textContent = fallback ? `${this.t`Modifiche con ${fallback.label}`} \xB7 ${approval}` : approval;
+        this.q("#composer-status").textContent = route && !automatic && mode.value !== "mission" ? `${this.t`Modifiche con ${route.label}`} \xB7 ${approval}` : approval;
       }
       if (!this.sending && !blocker && !guide && automatic && !service && intent.mode === "chat" && !this.activeMission) {
         const base = this.route(this.data?.conversationDefaults?.preferredRouteId);
@@ -12287,15 +12280,6 @@
         if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
         return;
       }
-      if (route && intent.mode === "mission" && this.q("#mode-select").value !== "mission" && this.requiresWorkspaceModel(route)) {
-        if (!this.workspaceFallback(route)) return {
-          text: this.t("Scegli un modello con strumenti per modificare i file del progetto."),
-          label: this.t("Scegli modello"),
-          action: () => this.modelDialog()
-        };
-        if (this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
-        return;
-      }
       const selectedProvider = this.provider(route?.providerId);
       const quotaSelection = route && intent.mode === "chat" && this.quotaLimitedChat(route);
       if (route && !quotaSelection && (this.includedCodex(selectedProvider) || selectedProvider?.claudeSubscription)) {
@@ -12304,14 +12288,15 @@
       }
       if (this.routeId && (!route || !quotaSelection && !this.usableRoute(route))) return { text: this.t("Il modello selezionato non \xE8 disponibile in questa conversazione."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
       if (!route || !quotaSelection && !this.usableRoute(route)) return { text: this.t("Collega un modello per la prima chat. Saluti, aiuto e stato sono gi\xE0 disponibili."), label: this.t("Collega modello"), action: this.canWrite ? () => this.connectionDialog() : void 0 };
-      if (intent.mode === "mission" && this.account(route.accountId)?.accessPolicy?.permissions.orchestrate === false) return { text: this.account(route.accountId).accessPolicy.reason, label: this.english ? "Choose an orchestration provider" : "Scegli un provider per la squadra", action: () => this.modelDialog() };
+      const workspaceTextTools = intent.mode === "mission" && this.workspaceTextTools(route);
+      if (intent.mode === "mission" && !workspaceTextTools && this.account(route.accountId)?.accessPolicy?.permissions.orchestrate === false) return { text: this.account(route.accountId).accessPolicy.reason, label: this.english ? "Choose an orchestration provider" : "Scegli un provider per la squadra", action: () => this.modelDialog() };
       if (this.account(route.accountId)?.accessPolicy?.permissions.rotate === false && this.routing.strategy !== "pinned") return { text: this.english ? "This personal provider requires a fixed account. Your existing automatic routing preference has been kept." : "Questo provider personale richiede un account fisso. La tua preferenza di routing automatico \xE8 stata conservata.", label: this.english ? "Use fixed account" : "Usa account fisso", action: () => {
         this.routingOverrides.set(this.routingKey, { strategy: "pinned", fallbackRouteIds: [] });
         this.saveDraft();
         this.updateComposer();
       } };
       if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
-      if (intent.mode === "mission" && this.needsControlledReviewer(route)) {
+      if (intent.mode === "mission" && this.needsControlledReviewer(route) && !(workspaceTextTools && (this.project.routes.reviewer || route.id) === route.id)) {
         return { text: this.t("La missione richiede un revisore che possa leggere il workspace. Antigravity \xE8 configurato per la chat o lo sviluppo."), label: this.t("Imposta il revisore in Agenti"), action: () => {
           this.setView("agents");
           this.root.querySelector("#agent-pick-reviewer")?.focus();
@@ -16038,7 +16023,7 @@
             if (profile) facts.unshift(this.teamModelDetail(profile));
             const installation = directory.connectionDetail(model);
             if (installation) facts.unshift(installation);
-            if (account?.teamSubscription) facts.push(this.english ? "Team subscription \xB7 direct chat" : "Abbonamento del team \xB7 chat diretta");
+            if (account?.teamSubscription) facts.push(this.english ? "Team subscription" : "Abbonamento del team");
             else if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso");
             const availability = this.availability(model.id, !task);
             if (!task && this.quotaLimitedChat(model)) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
@@ -16192,7 +16177,7 @@
               if (current2) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current2.model.accountId)?.label);
               if (choice.busy) facts.push(this.t("Occupato"));
             } else if (claude || direct) {
-              if (directTeam) facts.push(this.english ? "Team subscription \xB7 direct chat" : "Abbonamento del team \xB7 chat diretta");
+              if (directTeam) facts.push(this.english ? "Team subscription" : "Abbonamento del team");
               else facts.push(claude ? this.english ? "Personal subscription \xB7 direct chat" : "Abbonamento personale \xB7 chat diretta" : this.english ? "Direct chat" : "Chat diretta");
               const availability = direct ?? choice;
               if (availability.busy) facts.push(this.t("Occupato"));
@@ -16808,6 +16793,7 @@
       const reasoningEffort = route && this.reasoningPreference(route);
       return {
         routeId: auto ? "" : this.routeId,
+        ...mission && route && this.q("#mode-select").value !== "mission" ? { useSelectedWorkspaceModel: true } : {},
         ...reasoningEffort ? { reasoningEffort } : {},
         routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
         permissions: mission ? this.approvalPermissions : { write: false, commands: false, deploy: false },

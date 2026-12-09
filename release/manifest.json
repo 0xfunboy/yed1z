@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-09T15:42:37.791901+01:00",
-  "revision": "56c664adfd7733b35d3cc482db10e4b58c805489",
-  "qualificationRevision": "56c664adfd7733b35d3cc482db10e4b58c805489",
-  "sourceRevision": "56c664adfd7733b35d3cc482db10e4b58c805489",
-  "sourceTree": "0fb34a081daed45c5ede685b30422fdfa812eb42",
+  "generatedAt": "2026-12-09T16:18:16.343329+01:00",
+  "revision": "36facfaf4d2d5a9baa50b146fba1f4a0f28042e9",
+  "qualificationRevision": "36facfaf4d2d5a9baa50b146fba1f4a0f28042e9",
+  "sourceRevision": "36facfaf4d2d5a9baa50b146fba1f4a0f28042e9",
+  "sourceTree": "d95595ba4ceca502b8d059c87b15bd20a85f7be1",
   "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "ce51407f561528bb235ca6101d5c795a70ffa22dcfb3b539647bf8c86b04dfe3",
+  "runtimeArtifactDigest": "5847551139caf24ad39c2b43d4b57e0b10ac16e14ce5946217e2e0d973278c0a",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "2e978529c7a423c303306bfe5934b971f4d6b9c5c1d2e66a2dd962f7890b58c5",
-  "vsixBytes": 2163918,
+  "vsixSha256": "fab278fdeb0a0c6f04f73b2170066876e6ffe558a6ab34a1aa11a26c25c8572d",
+  "vsixBytes": 2163797,
   "validation": {
     "tests": {
       "tests": 929,
@@ -41,17 +41,17 @@
     "chromium": 61,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-composer-approvals-2026-12-09/validation.json"
+    "detail": "release/evidence/yed1z-selected-workspace-final-2026-12-09/validation.json"
   },
   "deployment": {
-    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-composer-approvals/runtime/9d0cab51c74418468ed2ac69750ea70408c03ec62353284d1df3ef3170327137",
-    "previousDigest": "9d0cab51c74418468ed2ac69750ea70408c03ec62353284d1df3ef3170327137",
-    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-composer-approvals2/runtime/ce51407f561528bb235ca6101d5c795a70ffa22dcfb3b539647bf8c86b04dfe3",
-    "artifactDigest": "ce51407f561528bb235ca6101d5c795a70ffa22dcfb3b539647bf8c86b04dfe3",
-    "previousVsixSha256": "77226763766822162c068bf76888d81f62a679f1664e9de8d55c5dc61a21b9fe",
-    "oldDropSha256": "c28a035f917f7c575cbca6c2941e0835ef2b8d7c7a184a5c5c0e760bf5da6458",
-    "newDropSha256": "b629486c3c43a2c1c7f5ef6d57eec2b2a15fb785f555db1a5ccbef02ac609402",
-    "vsixSha256": "2e978529c7a423c303306bfe5934b971f4d6b9c5c1d2e66a2dd962f7890b58c5",
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-09-selected-workspace-review/runtime/466a4992895864c2cf70d258de6ef6ef11fadfe6b99443de0af113a6e6bae826",
+    "previousDigest": "466a4992895864c2cf70d258de6ef6ef11fadfe6b99443de0af113a6e6bae826",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-09-selected-workspace-final/runtime/5847551139caf24ad39c2b43d4b57e0b10ac16e14ce5946217e2e0d973278c0a",
+    "artifactDigest": "5847551139caf24ad39c2b43d4b57e0b10ac16e14ce5946217e2e0d973278c0a",
+    "previousVsixSha256": "8bef94e9475fc56e69a0b34ead3fe690f4a5a2060ab21f1f05681b8ad5f14034",
+    "oldDropSha256": "b180765ec850970e35e9601bfd5eabed2cffe6106f007f9f8fdb18f69f2855fc",
+    "newDropSha256": "2074bf16203453b490cace6a30752bc9ae50fdd780510f65e6da022ab3abfdfa",
+    "vsixSha256": "fab278fdeb0a0c6f04f73b2170066876e6ffe558a6ab34a1aa11a26c25c8572d",
     "oldConfigSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
     "newConfigSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
     "workspaceTeamMembers": [
@@ -66,7 +66,7 @@
       "strix02",
       "strix02-home"
     ],
-    "deployedAt": "2026-12-09T15:42:37.791901+01:00",
+    "deployedAt": "2026-12-09T16:18:16.343329+01:00",
     "keysPreserved": true,
     "cooperLegacyBindings": 3,
     "inferencePolicyVerified": true,
@@ -86,36 +86,37 @@
     "publicAndLoopbackHtmlCssJsByteVerified": true,
     "masterKeyUnchanged": true,
     "rollbackExecuted": false,
-    "backupId": "composer-approvals2-20261209T154232-5mda46h_"
+    "backupId": "selected-workspace-final-20261209T161810-47x56ifr"
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "56c664adfd7733b35d3cc482db10e4b58c805489",
+    "head": "36facfaf4d2d5a9baa50b146fba1f4a0f28042e9",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-composer-approvals-2026-12-09/validation.json"
+    "release/evidence/yed1z-selected-workspace-final-2026-12-09/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-composer-approvals-2026-12-09",
+  "evidenceDirectory": "release/evidence/yed1z-selected-workspace-final-2026-12-09",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-composer-approvals-2026-12-09/validation.json",
+  "verification": "release/evidence/yed1z-selected-workspace-final-2026-12-09/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "01c545fedeb0a7e02b85ae5e632dc7f54140d5fb",
-    "runtimeArtifactDigest": "7b6c7a195810d97adb89fc8deaf2de1d24f66f6a759310c13ec736b688444967",
-    "evidenceDirectory": "release/evidence/yed1z-quota-fallback-2026-12-09",
-    "vsixSha256": "367be16d399324444390f6c0f32740a74bdb188de6e13112dca68dcd73f548c9"
+    "revision": "56c664adfd7733b35d3cc482db10e4b58c805489",
+    "runtimeArtifactDigest": "ce51407f561528bb235ca6101d5c795a70ffa22dcfb3b539647bf8c86b04dfe3",
+    "evidenceDirectory": "release/evidence/yed1z-composer-approvals-2026-12-09",
+    "vsixSha256": "2e978529c7a423c303306bfe5934b971f4d6b9c5c1d2e66a2dd962f7890b58c5"
   },
   "ci": {
     "status": "local-qualification"
   },
   "limits": [
+    "YED1Z conclude le richieste di creazione di una singola cartella dopo la ricevuta del runner e verifica l’effetto prima della consegna. Per un errore di formato del modello testuale riusa le ricevute già raccolte. Una ripetizione identica di un’operazione confermata durante la correzione del formato non viene eseguita due volte.",
     "La scrittura richiede un workspace autorizzato. In assenza di ricette, il controllo dei percorsi osservati attesta le modifiche locali al workspace.",
-    "L’approvazione automatica è stata provata in un workspace di test. Il collaudo pubblico ha verificato l’approvazione manuale su una cartella temporanea."
+    "Scrittura in produzione codex: unavailable."
   ],
   "priorArchive": {
     "historical": true,

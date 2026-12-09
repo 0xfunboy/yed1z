@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 16:18 Europe/Rome.**
+
+Una richiesta di modifica usa il modello scelto nella chat. Per i profili testuali il coordinator traduce le proposte in operazioni sul workspace e applica il criterio **Manuale** o **Automatica** impostato nella chat.
+
+Il sito serve il runtime `5847551139ca`. Il VSIX corrispondente è installato su 01-EVO-X3. Sul sito pubblico Cooper ha approvato modifiche in un workspace temporaneo con Qwen4 35B A3B Uncensored, Claude Haiku, Gemini 4 Hydrogen. Il runner ha verificato la creazione delle cartelle. Prove con approvazione automatica e verifica del contenuto del file superate con Claude Haiku, Gemini 4 Hydrogen. L’API Qwen per Copilot ha risposto in JSON e SSE. Superati 929 test, 61 scenari Chromium e la prova in VS Code 1.146.0. [Evidenze](release/evidence/yed1z-selected-workspace-final-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 15:42 Europe/Rome.**
 
 Il composer mostra **Approvazioni** con **Manuale** e **Automatica**. Una richiesta di modifica avvia il lavoro nel workspace e usa, quando necessario, il modello locale configurato. La selezione del modello per le risposte resta salvata.
