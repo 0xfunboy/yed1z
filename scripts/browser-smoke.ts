@@ -562,6 +562,27 @@ try {
         assert.ok(await page.locator('#composer').evaluate((form:HTMLElement)=>!form.nextElementSibling));
         return { intent: run.intent, status: run.status, modelCalls, completionInTranscript:true, historicalBanner:false, composerCaptionRemoved:true };
     });
+    await check('context-compaction-action-fills-its-row', async () => {
+        const viewport = page.viewportSize()!;
+        const sizes = [320, 1440];
+        try {
+            for (const width of sizes) {
+                await page.setViewportSize({width,height:700});
+                await page.locator('#composer-context').click();
+                const action = page.getByRole('button',{name:'Compatta contesto',exact:true});
+                const geometry = await action.evaluate((button:HTMLElement) => {
+                    const row = button.parentElement!.getBoundingClientRect();
+                    const description = button.previousElementSibling!.getBoundingClientRect();
+                    const control = button.getBoundingClientRect();
+                    return {start:control.left - row.left, end:row.right - control.right, gap:control.top - description.bottom};
+                });
+                assert.ok(Math.abs(geometry.start) <= 1 && Math.abs(geometry.end) <= 1 && geometry.gap >= 7, JSON.stringify(geometry));
+                await page.keyboard.press('Escape');
+                await action.waitFor({state:'detached'});
+            }
+            return {sizes, fullWidth:true};
+        } finally { await page.setViewportSize(viewport); }
+    });
     await check('long-chat-opens-on-the-latest-reply', async () => {
         const chat = application!.store.put<Conversation>('conversation', {
             id: 'qa-long-transcript', ownerId: user.id, projectId: project.id, title: 'Conversazione lunga di prova',
@@ -659,6 +680,18 @@ try {
         await navigate(page, 'control');
         for (const theme of ['dark', 'light'] as const) await check(`chat-${width}-${theme}`, async () => {
             await appearance(page, theme);
+            const field = page.locator('#message-input');
+            const before = await field.evaluate((input:HTMLTextAreaElement) => {
+                input.blur();
+                const style = getComputedStyle(input.form!);
+                return {border:style.borderColor, shadow:style.boxShadow};
+            });
+            await field.click();
+            const focused = await field.evaluate((input:HTMLTextAreaElement) => {
+                const style = getComputedStyle(input.form!);
+                return {border:style.borderColor, shadow:style.boxShadow, outline:getComputedStyle(input).outlineStyle, focused:document.activeElement===input};
+            });
+            assert.deepEqual(focused,{...before,outline:'none',focused:true});
             const result = await layout(page, `chat-${width}-${theme}`);
             const bubbles = await page.evaluate(() => {
                 const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON();
@@ -708,6 +741,12 @@ try {
         await check(`picker-routing-${width}`,async()=>{
             await page.locator('#model-picker').click();
             const dialog=page.locator('.model-choice-dialog');
+            const search = dialog.locator('input[type=search]');
+            await search.click();
+            assert.equal(await search.evaluate((input:HTMLElement)=>getComputedStyle(input).outlineStyle),'none');
+            await search.press('Tab');
+            assert.ok(await dialog.locator('.model-origin-filter [data-origin-filter="all"]').evaluate((button:HTMLElement)=>
+                document.activeElement===button && getComputedStyle(button).outlineStyle==='solid'));
             const readOriginFilter = (row: HTMLElement) => {
                 const {left, right} = row.getBoundingClientRect();
                 const search = row.parentElement!.querySelector('input[type="search"]')!.getBoundingClientRect();

@@ -439,6 +439,7 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .model-choice-dialog :is(.model-search, .model-options, .model-choice-footer) { padding-inline: var(--dialog-gutter); }
 .wb-binding-footer { flex: none; padding-inline: var(--dialog-gutter); }
 .wb-binding-footer > .wb-button { min-width: 0; white-space: normal; }
+.context-compaction { display: grid; gap: 8px; }
 :root[data-theme] .toast-stack { inset-block: 92px auto; inset-inline-end: 12px; max-inline-size: min(360px, calc(100vw - 24px)); pointer-events: none; }
 :root[data-theme] .dialog-actions, .model-choice-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .model-choice-footer > :not(.button) { min-width: 0; flex: 1 0 100%; }
