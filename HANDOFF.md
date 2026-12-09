@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 09/12/2026 alle 22:09 Europe/Rome.**
+
+La freccia **Indietro** è nella testata, accanto a **Home**. Chiude l’anteprima di un file, risale dal dettaglio di una missione al percorso del progetto e permette di tornare dalla chat alle conversazioni e ai progetti. La scritta di stato sotto il composer è stata rimossa. Avvisi e approvazioni che richiedono un’azione compaiono sopra il campo.
+
+Il sito serve il runtime `88ec26eedd2a`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 944 test, 61 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Il sito pubblico è stato controllato a 320 e 1440 px. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-navigation-2026-12-09/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 20:31 Europe/Rome.**
 
 Nei pannelli stretti, **File** raccoglie il collegamento dei modelli e le impostazioni del progetto. **Visualizza** contiene lingua e tema. L’intestazione della chat lascia spazio al titolo e alle azioni della conversazione. La schermata della chat vuota e il composer hanno gli stessi margini. Cambiare larghezza mantiene visibile l’ultima risposta durante la lettura in fondo, e conserva la posizione durante la lettura dei turni precedenti.
