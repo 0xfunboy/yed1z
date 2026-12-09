@@ -134,7 +134,7 @@ export function assertWorkspaceRebindable(store: Store, projectId: string): void
     assert(!pending,409,'WORKSPACE_BUSY','Concludi o riconcilia le operazioni aperte sul workspace del progetto.');
 }
 
-export async function assertDisjointWorkspace(store: Store, config: Config, project: Project): Promise<void> {
+export async function assertDisjointWorkspace(store: Store, config: Config, project: Pick<Project, 'id' | 'targetId' | 'workspace'>, actor?: User): Promise<void> {
     const target = config.targets.find(target=>target.id === project.targetId);
     assert(target,400,'TARGET','Target di esecuzione sconosciuto.');
     const family = physicalTargets(target,config);
@@ -150,6 +150,8 @@ export async function assertDisjointWorkspace(store: Store, config: Config, proj
         if (!bound || !family.has(bound)) continue;
         const existing = await resource(bound,other.workspace);
         assert(!workspaceResourcesOverlap(requested,{...existing,machineId:requested.machineId}),409,'WORKSPACE_OVERLAP',
-            'Questa directory coincide con il workspace di un progetto o ne contiene una parte. Scegli una cartella disgiunta sul server.');
+            actor && canSeeProject(actor,other)
+                ? `La cartella si sovrappone al progetto «${other.name}», che usa ${existing.path}. Scegli un’altra cartella oppure assegna a quel progetto una sottocartella dedicata.`
+                : 'La cartella si sovrappone a un altro progetto. Scegli una cartella distinta sullo stesso server.');
     }
 }

@@ -3,9 +3,10 @@ import type { ClientApi } from './api.ts';
 import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
+import { validFolderName } from '../src/shared/folder-name.ts';
 
 export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
-export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void; }
+export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; createForProjectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void; }
 export interface WorkbenchOptions {
   navigate(view: string): void;
   configureProject(): void;
@@ -644,7 +645,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const captured = epoch;
     const destination = data?.projects.find(entry => entry.id === picker.projectId);
     const title = picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection')
-      : destination && !destination.targetId ? t('Imposta cartella predefinita', 'Set default folder') : t('Apri cartella sul server', 'Open server folder');
+      : destination ? destination.targetId ? t('Cambia cartella del progetto', 'Change project folder') : t('Imposta cartella predefinita', 'Set default folder')
+      : t('Apri cartella sul server', 'Open server folder');
     const { dialog: modal, body } = dialog(title, destination?.name);
     info(body, t('Lettura server…', 'Loading servers…'));
     try {
@@ -662,15 +664,49 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         if (previous) { event.preventDefault(); previous.click(); }
       });
       const choose = button(picker.projectId ? t('Usa questa cartella per il progetto', 'Use this folder for project') : t('Seleziona cartella', 'Select folder'), () => { void selectFolder(); }); choose.classList.add('primary'); choose.disabled = true;
-      const controls = el('div', undefined, 'wb-picker-path'); controls.append(path, iconButton(t('Vai alla cartella', 'Go to folder'), () => { void load(path.value); }, 'folder'), iconButton(t('Copia percorso', 'Copy path'), () => { if (listing) void copy(listing.path); }, 'copy'));
+      const createFolder = iconButton(t('Nuova cartella', 'New folder'), showFolderForm, 'folderPlus');
+      createFolder.disabled = true; createFolder.hidden = picker.repository === true;
+      const controls = el('div', undefined, 'wb-picker-path'); controls.append(path, iconButton(t('Vai alla cartella', 'Go to folder'), () => { void load(path.value); }, 'folder'), createFolder, iconButton(t('Copia percorso', 'Copy path'), () => { if (listing) void copy(listing.path); }, 'copy'));
       const footer = el('div', undefined, 'wb-binding-footer');
       body.append(select, controls, explorer, feedback); modal.append(footer);
       footer.append(choose);
       path.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void load(path.value); } }); select.addEventListener('change', () => { void load(selectedServer().rootPath); });
+      function showFolderForm(): void {
+        const parent = listing, server = selectedServer(), sequence = request;
+        if (!parent || !server.canBind) return;
+        const current = () => valid(captured) && modal.isConnected && modal.open && sequence===request;
+        const form = el('form', undefined, 'wb-folder-create'), name = el('input');
+        const label = el('label',t('Nome della nuova cartella','New folder name'),'wb-field');
+        name.required = true; name.maxLength = 120; label.append(name);
+        const submit = el('button',t('Crea cartella','Create folder'),'wb-button primary'); submit.type = 'submit';
+        const actions = el('div',undefined,'wb-actions');
+        const cancel = button(t('Annulla','Cancel'),() => { feedback.replaceChildren(); createFolder.focus(); });
+        const problems = el('div'); problems.setAttribute('role','alert');
+        actions.append(cancel,submit);
+        form.append(label,actions,problems); feedback.replaceChildren(form); name.focus();
+        form.addEventListener('submit', event => {event.preventDefault(); void (async () => {
+          if (!current() || submit.disabled) return;
+          problems.replaceChildren();
+          if (!validFolderName(name.value)) { error(problems,new Error(t('Inserisci un nome, senza percorso.','Enter a folder name without a path.'))); return; }
+          submit.disabled = cancel.disabled = true;
+          choose.disabled = createFolder.disabled = true;
+          try {
+            const projectId = picker.projectId ?? picker.createForProjectId;
+            const created = await api.request<ServerAttestation>('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/folders`,
+              {parent:parent.path,name:name.value,...(projectId ? {projectId} : {})});
+            if (current()) await load(created.path);
+          } catch (reason) { if (current()) error(problems,reason); }
+          finally {
+            submit.disabled = cancel.disabled = false;
+            if (current()) choose.disabled = createFolder.disabled = !selectedServer().canBind;
+          }
+        })();});
+      }
       async function load(absolutePath?: string, append = false) {
         const sequence = ++request, server = selectedServer(), base = `/api/workbench/servers/${encodeURIComponent(server.id)}`;
         const connecting = picker.connect && server.kind === 'ssh' && connected !== server.id;
-        choose.disabled = true; feedback.replaceChildren();
+        choose.disabled = createFolder.disabled = true; feedback.replaceChildren();
+        if (!append) listing = undefined;
         if (!append) explorer.replaceChildren(el('p', connecting ? t('Connessione SSH in corso…','Connecting over SSH…') : t('Lettura cartella…', 'Reading folder…'), 'wb-help'));
         try {
           if (connecting) {
@@ -685,7 +721,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           if (listing.parent !== undefined) explorer.append(button(t('Cartella superiore', 'Parent folder'), () => { void load(listing!.parent); }, 'folder'));
           const current = listing;
           renderTree(tree, current, entry => { if (entry.kind === 'directory') void load(entry.path); else if (picker.connect && entry.kind === 'file') void previewFile(base,entry,current); else { feedback.replaceChildren(); info(feedback, t('Seleziona una cartella, non un file.', 'Choose a folder, not a file.')); } }, entry => [{ label: t('Copia percorso', 'Copy path'), action: () => { void copy(entry.path); } }, { label: t('Copia percorso relativo', 'Copy relative path'), action: () => { void copy(entry.path.slice(current.rootPath.length).replace(/^\//, '')); } }, ...(entry.kind === 'directory' ? [{ label: t('Apri cartella', 'Open folder'), action: () => { void load(entry.path); } }] : [])]); explorer.append(tree);
-          if (listing.nextCursor) explorer.append(button(t('Carica altri file', 'Load more files'), () => { void load(listing!.path, true); })); choose.disabled = !selectedServer().canBind;
+          if (listing.nextCursor) explorer.append(button(t('Carica altri file', 'Load more files'), () => { void load(listing!.path, true); }));
+          choose.disabled = createFolder.disabled = !selectedServer().canBind;
           if (choose.disabled) info(feedback, t('Accesso in lettura: il titolare deve autorizzare l’associazione del progetto.', 'Read-only access: a server owner must authorize project binding.'));
         } catch (reason) { if (valid(captured) && modal.isConnected && sequence === request) {
           connected = ''; explorer.replaceChildren(); error(explorer, reason);
@@ -693,7 +730,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         } }
       }
       async function previewFile(base: string, entry: WorkbenchDirectoryEntry, current: DirectoryListing) {
-        const sequence = ++request; choose.disabled = true;
+        const sequence = ++request; choose.disabled = createFolder.disabled = true;
         try {
           const file = await api.request<WorkspaceFile>('GET',base + '/file?path=' + encodeURIComponent(entry.path));
           if (!valid(captured) || !modal.isConnected || sequence !== request) return;
@@ -752,7 +789,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         } catch (reason) {
           if (valid(captured) && modal.isConnected && sequence===request) { feedback.replaceChildren(); error(feedback, reason); }
         } finally {
-          if (!confirmation && sequence===request && modal.isConnected) choose.disabled=!selectedServer().canBind;
+          if (!confirmation && sequence===request && modal.isConnected) choose.disabled=createFolder.disabled=!selectedServer().canBind;
         }
       }
       await load(picker.initialPath ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));

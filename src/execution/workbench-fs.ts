@@ -1,6 +1,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import { lstat, mkdir, opendir, readFile, realpath, rename, rmdir } from 'node:fs/promises';
+import type { Stats } from 'node:fs';
 import type { ExecutionRequest, ExecutionResult } from './types.ts';
 import { WORKBENCH_TRASH, Workspace, protectedPath, sha256, workspaceRoot } from './workspace.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchEntryIdentity, WorkbenchScan, WorkspaceFile } from '../workbench-types.ts';
@@ -21,6 +22,9 @@ export function workbenchProtectedPath(value: string): boolean {
         /^(?:\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.bash_history|\.zsh_history|\.python_history|master\.key|control\.sqlite(?:-wal|-shm)?)$/iu.test(part));
 }
 export function isWorkbenchRead(kind: string): boolean { return ['browse-directory', 'attest-workspace', 'inspect-file', 'scan-workbench', 'inspect-workbench-entry'].includes(kind); }
+export function directoryIdentity(entry: Stats): string {
+    return sha256(JSON.stringify([entry.dev, entry.ino, entry.birthtimeMs]));
+}
 
 async function entryIdentity(workspace: Workspace, relative: string): Promise<WorkbenchEntryIdentity> {
     const absolute = await workspace.resolve(relative);
@@ -141,7 +145,7 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
             data = {schema: 'yed1z.workspace.v1', targetId: request.target.id, machineIdentity: await machineFingerprint(),
                 hostname: os.hostname(), rootPath: await realpath(request.target.workspaceRoot), path: await realpath(resolved),
                 relativePath: path.relative(await realpath(request.target.workspaceRoot), resolved) || '.',
-                checkedAt: new Date().toISOString(), directoryIdentity: sha256(JSON.stringify([before.dev, before.ino, before.birthtimeMs])),
+                checkedAt: new Date().toISOString(), directoryIdentity: directoryIdentity(before),
                 runnerStateDirectory:journal,runnerGeneration:request.target.runnerGeneration||1,resourceMachineId:request.target.resourceMachineId||'local:'+os.hostname()};
         } else {
             const entries: DirectoryListing['entries'] = []; let omitted = 0, count = 0;

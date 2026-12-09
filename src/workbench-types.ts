@@ -36,6 +36,7 @@ export interface EditorWorkspaceProof extends WorkspaceEditorProposal {
 }
 export interface EditorExecutionScope { targetId?: string; workspace?: string; proof?: EditorWorkspaceProof; }
 export type EditorFolderHandoff = 'cancelled' | 'unchanged' | 'requested';
+export type LocalProjectFolderAction = 'get' | 'choose' | 'create' | 'open';
 export interface EditorWorkspaceContext {
     editor?: WorkspaceEditorProposal;
     projectId?: string;

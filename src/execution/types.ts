@@ -63,7 +63,7 @@ export type Operation =
   | { kind: 'inspect-workbench-entry'; path: string }
   | { kind: 'scan-workbench'; repositories: true } | { kind: 'scan-workbench'; query: string }
   | { kind: 'trash-workbench-entry'; path: string; identity: string }
-  | { kind: 'prepare' }
+  | { kind: 'prepare'; parentIdentity?: string }
   | { kind: 'snapshot' }
   | { kind: 'read-output'; path: string; raw?: boolean }
   | { kind: 'list'; directory?: string }

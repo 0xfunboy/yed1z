@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
-import { mkdir, mkdtemp, rm, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
@@ -20,7 +20,7 @@ async function host(t:test.TestContext){
   let receive:(value:unknown)=>void=()=>{},disposeView:()=>void=()=>{};
   const folderListeners=new Set<()=>void>();
   const uri=(value:string)=>({path:value,fsPath:value,scheme:'file',toString:()=>value});
-  const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},
+  const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},UIKind:{Desktop:1,Web:2},
     workspace:{isTrusted:true,workspaceFolders:[] as Array<{name:string;uri:ReturnType<typeof uri>}>,onDidChangeWorkspaceFolders:(callback:()=>void)=>{folderListeners.add(callback);return{dispose:()=>{folderListeners.delete(callback);}};},asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/assets/logo.png?v=123456789abcdef0"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writtenBytes.push(Buffer.from(bytes));writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
     window:{showInputBox:async()=>inputs.shift(),showSaveDialog:async(_options:unknown)=>uri('/chosen/export.md'),showErrorMessage:(message:string)=>{errors.push(message);},showInformationMessage:()=>{},activeTextEditor:undefined as unknown},
     commands:{getCommands:async()=>[...availableCommands],executeCommand:async(command:string,...args:unknown[])=>{commands.push(command);commandCalls.push({command,args});}},env:{remoteName:undefined as string|undefined,openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
@@ -260,6 +260,39 @@ test('the native folder picker reports cancellation and the already-open folder'
   picked = h.uri('/current/');
   assert.equal((await h.send({type:'chooseEditorFolder',id:'same'})).data, 'unchanged');
   assert.equal(h.commandCalls.length, 0);
+});
+test('local project folders use the native selection and stay scoped to the gateway user and project', async t => {
+  const h = await host(t);
+  const parent = await realpath(await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-local-')));
+  t.after(()=>rm(parent,{recursive:true,force:true}));
+  const endpoint = await server(t,(req,res)=>{
+    assert.equal(req.method,'GET');
+    assert.match(req.url ?? '',/^\/api\/projects\/(?:a|b)\/local-editor$/);
+    res.end(JSON.stringify({userId:req.headers.authorization==='Bearer second-key'?'second':'first',canChoose:true}));
+  });
+  Object.assign(h.vscode.env,{uiKind:1});
+  Object.assign(h.vscode.window,{showOpenDialog:async()=>[h.uri(parent)]});
+  h.vscode.workspace.workspaceFolders = [{name:'Current',uri:h.uri(parent)}];
+  const additions: unknown[]=[];
+  Object.assign(h.vscode.workspace,{updateWorkspaceFolders:(...args:unknown[])=>{additions.push(args);return true;}});
+  h.connect(endpoint);
+  h.inputs.push('Mio progetto');
+  const local=(action:string,id:string,projectId='a')=>h.send({type:'localProjectFolder',action,id,projectId,path:'/tmp/not-selected',name:'not-selected'});
+  const created=await local('create','create');
+  const folder=path.join(parent,'Mio progetto');
+  assert.equal(created.data,folder);
+  assert.ok((await stat(folder)).isDirectory());
+  assert.equal((await local('get','read')).data,folder);
+  assert.equal((await local('get','other-project','b')).data,undefined);
+  await local('open','open');
+  assert.equal(additions.length,1);
+  assert.equal(h.commandCalls.at(-1)?.command,'workbench.view.explorer');
+  h.connect(endpoint,'second-key');
+  assert.equal((await local('get','other-user')).data,undefined);
+  h.inputs.push('../escape');
+  assert.equal((await local('create','bad-folder')).ok,false);
+  h.vscode.env.remoteName='ssh-remote';
+  assert.equal((await local('choose','remote')).ok,false);
 });
 test('native IDE handoffs open only installed fixed views in the current editor with no project paths or command arguments',async t=>{
   const h=await host(t);let gatewayCalls=0;

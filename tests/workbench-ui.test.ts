@@ -142,6 +142,22 @@ test('workbench folder binding requires server preview and separate confirmation
   servers.servers[0].canBind=false;
   await f.view.openFolderPicker({serverId:'srv',projectId:'p1'});assert.equal(f.button('Usa questa cartella per il progetto').disabled,true);servers.servers[0].canBind=true;
 });
+test('the folder-plus control creates a child on the selected server and opens it for binding',async t=>{
+  const child='/home/dev/app/Nuova cartella';
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/folders')?{path:child}:
+    new URL(path,'http://fixture').searchParams.get('path')===child?{...listing,path:child,parent:listing.path,entries:[]}:listing);
+  await f.view.openFolderPicker({serverId:'srv',projectId:'p1'});
+  const plus=f.button('Nuova cartella') as HTMLButtonElement;
+  assert.ok(plus.querySelector('[data-icon="folderPlus"]'));
+  plus.click();
+  const input=f.root.querySelector<HTMLInputElement>('.wb-folder-create input')!;
+  input.value='Nuova cartella';
+  f.button('Crea cartella').click();await tick();
+  assert.deepEqual(f.calls.find(call=>call.path.endsWith('/folders'))?.body,{parent:'/home/dev/app',name:'Nuova cartella',projectId:'p1'});
+  assert.equal(f.root.querySelector<HTMLInputElement>('.wb-dialog input[aria-label="Percorso assoluto"]')?.value,child);
+  assert.equal((f.button('Usa questa cartella per il progetto') as HTMLButtonElement).disabled,false);
+  assert.equal(f.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
+});
 test('workbench resize is keyboard operable; bootstrap refresh preserves focused menu and does not list unconfigured projects',async t=>{
   const f=setup(t,()=>listing);await tick();const sash=f.root.querySelector('#wb-sidebar-sash')!;sash.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.equal(sash.getAttribute('aria-valuenow'),'276');
   const summary=f.root.querySelector<HTMLDetailsElement>('.wb-menu summary')!; summary.focus();f.view.update(f.state,f.state.projects[0],'control');assert.equal(f.dom.window.document.activeElement,summary);

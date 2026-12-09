@@ -1,8 +1,11 @@
 import * as vscode from 'vscode';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
+import path from 'node:path';
 import type { EditorFolderHandoff, WorkspaceEditorProposal } from '../../src/workbench-types.ts';
 import { previewSshImport } from '../../src/workbench-server-import.ts';
+import { validFolderName } from '../../src/shared/folder-name.ts';
 
 /** Observes the extension host, never a path or identity supplied by the webview. */
 export async function editorFolder(interactive = true): Promise<WorkspaceEditorProposal | undefined> {
@@ -54,6 +57,48 @@ export async function chooseEditorFolder(): Promise<EditorFolderHandoff> {
   if (!chosen) return 'cancelled';
   if (!['file', 'vscode-remote'].includes(chosen.scheme)) throw new Error('Scegli una cartella del filesystem locale o remoto di VS Code.');
   return openFolder(chosen);
+}
+
+export function supportsLocalProjectFolders(): boolean {
+  return !vscode.env.remoteName && !!vscode.UIKind && vscode.env.uiKind === vscode.UIKind.Desktop;
+}
+
+export async function chooseLocalProjectFolder(create: boolean): Promise<string | undefined> {
+  const [picked] = await vscode.window.showOpenDialog({
+    title: create ? 'YED1Z · Dove creare la cartella?' : 'YED1Z · Cartella del progetto sul PC',
+    openLabel: create ? 'Scegli cartella superiore' : 'Usa questa cartella',
+    canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+    defaultUri: vscode.workspace.workspaceFolders?.find(folder=>folder.uri.scheme==='file')?.uri ?? vscode.Uri.file(homedir()),
+  }) ?? [];
+  if (!picked) return;
+  if (picked.scheme !== 'file') throw new Error('Scegli una cartella di questo computer.');
+  const parent = await realpath(picked.fsPath);
+  const before = await stat(parent);
+  if (!before.isDirectory()) throw new Error('Scegli una cartella di questo computer.');
+  if (!create) return parent;
+  const name = await vscode.window.showInputBox({
+    title: 'YED1Z · Nuova cartella', prompt: parent, ignoreFocusOut: true,
+    validateInput: value => validFolderName(value) ? undefined : 'Inserisci un nome, senza percorso.',
+  });
+  if (name === undefined) return;
+  if (!validFolderName(name)) throw new Error('Nome cartella non valido.');
+  const current = await stat(parent);
+  if (await realpath(parent) !== parent || before.dev !== current.dev || before.ino !== current.ino)
+    throw new Error('La cartella superiore è cambiata. Sceglila di nuovo.');
+  const directory = path.join(parent,name);
+  await mkdir(directory,{mode:0o700});
+  return await realpath(directory);
+}
+
+export async function openLocalProjectFolder(directory: string): Promise<void> {
+  const canonical = await realpath(directory);
+  if (canonical !== directory || !(await stat(canonical)).isDirectory()) throw new Error('La cartella salvata è cambiata. Sceglila di nuovo.');
+  const uri = vscode.Uri.file(canonical), folders = vscode.workspace.workspaceFolders ?? [];
+  if (!folders.length) { await openFolder(uri); return; }
+  if (!folders.some(folder => folder.uri.toString() === uri.toString()) &&
+      !vscode.workspace.updateWorkspaceFolders(folders.length,0,{uri}))
+    throw new Error('Non è stato possibile aggiungere la cartella all’Explorer.');
+  await vscode.commands.executeCommand('workbench.view.explorer');
 }
 
 /** Explicit file chooser; never scans keys, follows Include, or runs ProxyCommand. */

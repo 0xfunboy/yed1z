@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { HostContext } from '../../web/api.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/download.ts';
 import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from './client.ts';
-import { chooseEditorFolder, editorFolder, editorMachineIdentity, importSshConfig, openVerifiedProjectFolder } from './workbench-host.ts';
+import { chooseEditorFolder, chooseLocalProjectFolder, editorFolder, editorMachineIdentity, importSshConfig, openLocalProjectFolder, openVerifiedProjectFolder, supportsLocalProjectFolders } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-cli.ts';
 
@@ -44,6 +44,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     const uri = vscode.window.activeTextEditor?.document.uri;
     const activeFolder = uri && vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath;
     const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,trusted:vscode.workspace.isTrusted,
+      ...(supportsLocalProjectFolders() ? {localFolderPicker:true} : {}),
       ...(activeFolder ? { activeFolder } : {}),
       ...(machine ? { machine } : {}), ...(vscode.env.remoteName ? { remoteName:vscode.env.remoteName } : {}) };
     return this.post({type:'host-context',...context});
@@ -70,6 +71,34 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if (!response.ok || typeof directory?.path !== 'string')
       throw new Error(directory?.error || 'La cartella del progetto non è disponibile da questa finestra. Controlla la connessione Remote SSH.');
     return openVerifiedProjectFolder(directory.path);
+  }
+  private async localProjectFolder(projectId: unknown, action: unknown): Promise<string | undefined> {
+    if (!supportsLocalProjectFolders()) throw new Error('Apri YED1Z in una finestra VS Code locale per scegliere una cartella del PC.');
+    if (typeof projectId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId) ||
+        typeof action !== 'string' || !['get','choose','create','open'].includes(action)) throw new Error('Progetto o azione non valida.');
+    const endpoint = this.endpoint(), authKey = keyName(endpoint), token = await this.context.secrets.get(authKey);
+    if (!token) throw new GatewayNotConfigured('Collega il gateway con URL e chiave.');
+    const response = await new GatewayClient(endpoint,token).request('GET', `/api/projects/${projectId}/local-editor`,
+      undefined,AbortSignal.timeout(15000));
+    const access = await boundedJson(response) as { userId?:string; canChoose?:boolean; error?:string } | null;
+    if (!response.ok || !access?.userId) throw new Error(access?.error || 'Progetto non disponibile.');
+    const pref = 'yed1z.localProjectFolder.' + createHash('sha256').update(JSON.stringify([endpoint,access.userId,projectId])).digest('hex');
+    const checkSession = async () => {
+      if (this.endpoint() !== endpoint || await this.context.secrets.get(authKey) !== token) throw new Error('L’accesso a YED1Z è cambiato. Ripeti la scelta.');
+    };
+    await checkSession();
+    const saved = this.context.globalState.get<string | undefined>(pref,undefined);
+    if (action === 'get') return saved;
+    if (action === 'open') {
+      if (saved) await openLocalProjectFolder(saved);
+      return saved;
+    }
+    if (access.canChoose !== true) throw new Error('Serve un account abilitato alla chat per associare una cartella locale.');
+    const selected = await chooseLocalProjectFolder(action === 'create');
+    if (selected === undefined) return saved;
+    await checkSession();
+    await this.context.globalState.update(pref,selected);
+    return selected;
   }
   private async message(raw:unknown):Promise<void>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return;const message=raw as Record<string,unknown>;
@@ -119,8 +148,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
-    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='openProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
-      try { const data = message.type === 'openProjectFolder' ? await this.openProjectFolder(message.projectId)
+    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
+      try { const data = message.type === 'localProjectFolder' ? await this.localProjectFolder(message.projectId,message.action)
+        : message.type === 'openProjectFolder' ? await this.openProjectFolder(message.projectId)
         : message.type === 'chooseEditorFolder' ? await chooseEditorFolder()
         : message.type === 'editorFolder' ? await editorFolder(message.interactive !== false) : await importSshConfig();
         await this.post({type:'api.result',id:message.id,ok:true,status:200,data}); }

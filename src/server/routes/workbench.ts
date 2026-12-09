@@ -1,11 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { User } from '../../contracts.ts';
+import type { Project, User } from '../../contracts.ts';
 import type { WorkbenchServers } from '../../workbench-servers.ts';
 import { editorProposal } from '../../workbench-servers.ts';
 import { previewSshImport } from '../../workbench-server-import.ts';
 import { assert, str } from '../../util.ts';
 import { body, json } from '../http.ts';
 import { WorkbenchFileOperations } from '../../workbench-file-operations.ts';
+import { canSeeProject } from '../../project-access.ts';
 
 interface WorkbenchRoutes {
     workbench: WorkbenchServers;
@@ -18,6 +19,12 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
     if(parts[0]!=='api') return false;
     if(parts[1]==='projects' && parts.length>=4) {
         const projectId=parts[2];
+        if(method==='GET' && parts.length===4 && parts[3]==='local-editor') {
+            const actor = context.workbench.store.require<User>('user',user.id);
+            const project = context.workbench.store.get<Project>('project',projectId);
+            assert(project && canSeeProject(actor,project),404,'NOT_FOUND','Progetto non trovato.');
+            json(res,200,{userId:actor.id,canChoose:actor.role!=='viewer'});return true;
+        }
         if(parts[3]==='files' && parts[4]==='trash') {
             const files=new WorkbenchFileOperations(context.workbench.store,context.workbench.config);
             if(method==='GET' && parts.length===5) {json(res,200,await files.inspect(user,projectId,str(url.searchParams.get('path'),'Percorso',4096),signal));return true;}
@@ -72,6 +79,7 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
     if(parts.length===5) {
         if(parts[4]==='provision' && method==='POST') {const input=await body(req);assert(Object.keys(input).every(k=>k==='previewId'),400,'PROVISION_INPUT','Conferma soltanto l’anteprima verificata.');const result=await context.serializeWorkspaceEdit(()=>context.workbench.provision(user,serverId,str(input.previewId,'Anteprima'),AbortSignal.timeout(90000)));context.changed(user);json(res,200,result);return true;}
         if(parts[4]==='tree' && method==='GET') {json(res,200,await context.workbench.tree(user,serverId,url.searchParams.get('path')||undefined,url.searchParams.get('cursor')||undefined,signal));return true;}
+        if(parts[4]==='folders' && method==='POST') {const input=await body(req);json(res,201,await context.serializeWorkspaceEdit(()=>context.workbench.createFolder(user,serverId,input,signal)));return true;}
         if(parts[4]==='repositories' && method==='GET') {json(res,200,await context.workbench.repositories(user,serverId,signal));return true;}
         if(parts[4]==='file' && method==='GET') {json(res,200,await context.workbench.file(user,serverId,str(url.searchParams.get('path'),'File',4096),signal));return true;}
         if(parts[4]==='verify' && method==='POST') {const input=await body(req);json(res,200,await context.workbench.verify(user,serverId,input.path===undefined?undefined:str(input.path,'Cartella',4096),signal));return true;}

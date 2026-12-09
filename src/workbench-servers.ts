@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Config } from './config.ts';
 import type { Project, Run, User } from './contracts.ts';
-import { execute, type ExecutionTarget, type Operation } from './execution/index.ts';
+import { acquireWorkspace, execute, RemoteExecutionUncertainError, type ExecutionTarget, type Operation } from './execution/index.ts';
 import type { Store } from './store.ts';
 import { AppError, assert, hash, id, now, object, str, textList } from './util.ts';
 import { assertDisjointWorkspace, assertWorkspaceRebindable, canonicalProjectPath, describeWorkspace, privateProjectFolders } from './project-workspaces.ts';
@@ -12,6 +12,7 @@ import { previewSshImport } from './workbench-server-import.ts';
 import { WorkbenchProvisioner } from './workbench-provision.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
 import { canSeeProject } from './project-access.ts';
+import { validFolderName } from './shared/folder-name.ts';
 import type { DirectoryListing, EditorExecutionScope, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
 
 type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind'>;
@@ -233,6 +234,51 @@ export class WorkbenchServers {
         },signal);
         return {...this.filterPrivateEntries(user,target,data),serverId};
     }
+    async createFolder(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal): Promise<ServerAttestation> {
+        assert(Object.keys(input).every(key => ['parent','name','projectId'].includes(key)),400,'FOLDER_INPUT','Indica la cartella superiore e il nome della nuova cartella.');
+        assert(validFolderName(input.name) && !workbenchProtectedPath(input.name),400,'FOLDER_NAME','Inserisci un nome di cartella valido, senza percorso.');
+        const projectId = input.projectId === undefined ? undefined : str(input.projectId,'Progetto');
+        const actor = this.actor(user), record = this.record(actor,serverId), target = this.target(record);
+        const scope = this.root(record,target), parentPath = path.posix.resolve(scope.absolute,relative(scope.absolute,str(input.parent,'Cartella superiore',4096)));
+        const destination = path.posix.join(parentPath,input.name), workspace = relative(record.observation?.rootPath || target.workspaceRoot,destination);
+        const check = () => {
+            const actorNow = this.actor(user), current = this.record(actorNow,serverId);
+            operator(actorNow);
+            assert(current.version===record.version && this.target(current)===target,409,'SERVER_CHANGED','Accesso al server cambiato.');
+            assert(this.usable(actorNow,current),403,'SERVER_USE','Serve l’accesso developer per creare una cartella.');
+            if (projectId) this.projectOwner(actorNow,projectId);
+            this.assertVisibleFolder(actorNow,target,destination,true);
+            assert(!workbenchProtectedPath(destination),403,'PROTECTED_PATH','Scegli una cartella di progetto.');
+        };
+        check();
+        const assertWritable = async () => {
+            signal.throwIfAborted(); check();
+            await assertDisjointWorkspace(this.store,this.config,{id:projectId ?? '',targetId:target.id,workspace},this.actor(user));
+            await assertWorkspaceNotQuarantined(target,workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),workspaceEffects(this.store));
+            check(); signal.throwIfAborted();
+        };
+        const unlock = await acquireWorkspace(target,workspace,signal);
+        try {
+            await assertNarrowWorkspace(target,workspace);
+            await assertWritable();
+            const parent = await this.verify(actor,serverId,parentPath,signal);
+            assert(parent.path===parentPath,409,'WORKSPACE_CHANGED','La cartella superiore è cambiata. Aggiorna il selettore.');
+            try {
+                const result = await execute({target,workspace,operation:{kind:'prepare',parentIdentity:parent.directoryIdentity},
+                    signal,assertWritable,approve:async approval=>approval.kind==='write'});
+                assert(result.ok,409,'FOLDER_CREATE','Impossibile creare la cartella. Controlla il percorso e aggiorna l’elenco.');
+            } catch (error) {
+                if (error instanceof RemoteExecutionUncertainError) {
+                    throw new AppError(409,'FOLDER_CREATE_UNCERTAIN','Il server non ha confermato la creazione. Aggiorna l’elenco prima di riprovare.');
+                }
+                if (error instanceof Error && error.message.includes('Runner capabilities'))
+                    throw new AppError(409,'RUNNER_FOLDER_REQUIRED','Aggiorna il runner per creare cartelle su questo server.');
+                throw error;
+            }
+            await assertWritable();
+            return await this.verify(actor,serverId,destination,signal);
+        } finally { unlock(); }
+    }
     async file(user:User,serverId:string,proposed:string,signal?:AbortSignal):Promise<WorkspaceFile> {
         const record=this.record(user,serverId),target=this.target(record),scope=this.root(record,target);
         const requested=relative(scope.absolute,proposed);
@@ -396,13 +442,14 @@ export class WorkbenchServers {
             assert(this.usable(this.actor(user),server),403,'SERVER_USE','Delega developer sul server ritirata.');
             assert(hash(JSON.stringify(current))===preview.projectDigest && server.version===preview.serverVersion && hash(JSON.stringify(this.target(server)))===preview.targetDigest,409,'BINDING_CHANGED','Progetto o server modificato dopo l’anteprima. Ripeti la selezione.');
             assertWorkspaceRebindable(this.store,projectId);
-            assert(!this.store.all<Run>('run').some(r=>r.projectId===projectId&&!terminal.has(r.status)),409,'ACTIVE_RUN','Concludi i task aperti prima di cambiare workspace.');
+            assert(!this.store.all<Run>('run').some(r=>r.projectId===projectId&&!terminal.has(r.status) &&
+                (r.mode === 'mission' || !!r.spec?.editorWorkspace)),409,'ACTIVE_RUN','La missione in corso continua nella cartella attuale. Potrai cambiare la cartella del progetto quando termina.');
         };
         check(); const attestation=await this.verify(user,record.id,preview.absolutePath,signal);check();
         assert(attestation.machineIdentity===preview.machineIdentity && attestation.path===preview.absolutePath && attestation.directoryIdentity===preview.directoryIdentity,409,'BINDING_CHANGED','Macchina o directory cambiata dopo l’anteprima.');
         const candidate={...project,targetId:target.id,workspace:attestation.relativePath};
         await assertNarrowWorkspace(target,candidate.workspace);
-        await assertDisjointWorkspace(this.store,this.config,candidate);
+        await assertDisjointWorkspace(this.store,this.config,candidate,this.actor(user));
         await assertWorkspaceNotQuarantined(target,candidate.workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),workspaceEffects(this.store));
         check();
         if(project.targetId!==target.id) { candidate.verifyRecipeIds=[];delete candidate.deploymentRecipeId;candidate.workspaceIsolation='shared'; }

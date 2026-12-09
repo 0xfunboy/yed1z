@@ -727,7 +727,7 @@ export class Application {
                 authorize();
                 assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length < 100,413,'LIMIT','Limite progetti raggiunto.');
                 if (project.targetId) {
-                    await assertDisjointWorkspace(this.store,this.config,project);
+                    await assertDisjointWorkspace(this.store,this.config,project,this.store.require<User>('user',user.id));
                     await this.prepareProject(project,authorize);
                 }
                 authorize();this.store.put('project', project);
@@ -789,7 +789,7 @@ export class Application {
                 authorize();
                 assertWorkspaceRebindable(this.store,key);
                 if (p.targetId) {
-                    await assertDisjointWorkspace(this.store,this.config,p);
+                    await assertDisjointWorkspace(this.store,this.config,p,this.store.require<User>('user',user.id));
                     await this.prepareProject(p,authorize);
                 }
                 persist();

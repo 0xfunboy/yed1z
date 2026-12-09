@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, rename } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.ts';
@@ -90,6 +90,44 @@ test('workspace team inherits coordinator servers and can bind a project without
     assert.equal(f.workbench.canUseTarget(f.owner.user,'new-target'),false);
     assert.equal((await f.api(f.admin.token,server,'DELETE',{expectedVersion:1})).status,200);
     assert.equal(f.workbench.canUseTarget(f.owner.user,'local'),false);
+});
+
+test('operators create and bind a sibling folder on the same host without disturbing an active mission',async t=>{
+    const f=await fixture(t);
+    f.config.targets[0].workspaceSubdirectoriesOnly=true;
+    await f.grant({memberIds:[f.viewer.user.id]});
+    const existing=f.project(); existing.targetId='local'; existing.workspace='repo'; f.store.put('project',existing);
+    const run={id:id('run'),projectId:existing.id,ownerId:f.owner.user.id,mode:'mission',status:'executing',spec:{targetId:'local',workspace:'repo'}};
+    f.store.put('run',run);
+    const base='/api/workbench/servers/configured%3Alocal/folders';
+    const request={parent:f.root,name:'Nuova cartella'};
+    assert.equal((await f.api(f.viewer.token,base,'POST',request)).status,403);
+    assert.equal((await f.api(f.owner.token,base,'POST',{...request,name:'../escape'})).status,400);
+    assert.equal((await f.api(f.owner.token,base,'POST',{...request,parent:path.dirname(f.root)})).status,403);
+    assert.equal((await f.api(f.owner.token,base,'POST',{...request,parent:path.join(f.root,'repo')})).status,409);
+    assert.equal((await f.api(f.owner.token,base,'POST',{...request,parent:path.join(f.root,'innocent')})).status,403);
+    const created=await f.api<ServerAttestation>(f.owner.token,base,'POST',request);
+    assert.equal(created.status,201);
+    assert.equal(created.data.path,path.join(f.root,request.name));
+    assert.ok((await stat(created.data.path)).isDirectory());
+    const preview=(project:Project)=>f.api<WorkspaceBindingPreview>(f.owner.token,`/api/projects/${project.id}/workspace/preview`,'POST',{serverId:'configured:local',path:created.data.path});
+    const bind=(project:Project,previewId:string)=>f.api<Project>(f.owner.token,`/api/projects/${project.id}/workspace/bind`,'POST',{previewId});
+    const busy=await preview(existing);
+    assert.equal((await bind(existing,busy.data.id)).status,409);
+    const second=f.project(), independent=await preview(second);
+    assert.equal((await bind(second,independent.data.id)).data.workspace,request.name);
+    assert.deepEqual(f.store.require('run',run.id),run);
+    assert.equal(f.store.require<Project>('project',existing.id).workspace,'repo');
+
+    f.store.put('run',{...run,mode:'chat',spec:undefined});
+    const next=await f.api<ServerAttestation>(f.owner.token,base,'POST',{...request,name:'Terza cartella'});
+    const after=await f.api<WorkspaceBindingPreview>(f.owner.token,`/api/projects/${existing.id}/workspace/preview`,'POST',{serverId:'configured:local',path:next.data.path});
+    assert.equal((await bind(existing,after.data.id)).data.workspace,'Terza cartella');
+    assert.equal(f.store.require<Run>('run',run.id).status,'executing');
+    const localEditor=`/api/projects/${existing.id}/local-editor`;
+    assert.deepEqual((await f.api(f.owner.token,localEditor)).data,{userId:f.owner.user.id,canChoose:true});
+    assert.deepEqual((await f.api(f.viewer.token,localEditor)).data,{userId:f.viewer.user.id,canChoose:false});
+    assert.equal((await f.api(f.other.token,localEditor)).status,404);
 });
 
 test('HTTP explorer exposes real directories, protects secrets and symlinks, separates server and project grants',async t=>{

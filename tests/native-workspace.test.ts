@@ -1,6 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FixtureApi, setup } from './fixtures/control-room.ts';
+import type { HostContext } from '../web/api.ts';
+import type { LocalProjectFolderAction } from '../src/workbench-types.ts';
+
+test('a project can create a folder on the local PC and open the native Explorer',async t=>{
+  const api = new FixtureApi(); api.native = true;
+  const project = api.state.projects[0]!;
+  delete project.targetId; delete project.workspace;
+  let path: string|undefined;
+  const operations: LocalProjectFolderAction[] = [];
+  Object.assign(api,{
+    onHost(listener:(host:HostContext)=>void) {
+      listener({endpoint:'https://yed1z.ai',host:'PC',trusted:true,localFolderPicker:true}); return ()=>{};
+    },
+    async localProjectFolder(id:string,action:LocalProjectFolderAction) {
+      assert.equal(id,project.id);
+      operations.push(action);
+      if(action==='create') path='C:\\Users\\Cooper\\Progetto';
+      return path;
+    },
+  });
+  const f=await setup(t,api,undefined,'');
+  f.click(`[data-start-project="${project.id}"]`);
+  f.click('#default-folder-project-'+project.id);await f.flush();
+  const dialog=f.root.querySelector<HTMLDialogElement>('.local-project-folder-dialog[open]')!;
+  f.buttonText('Nuova cartella sul PC',dialog).click();await f.flush();
+  assert.equal(dialog.querySelector('code')?.textContent,path);
+  f.buttonText('Apri in Explorer di VS Code',dialog).click();await f.flush();
+  assert.deepEqual(operations,['get','create','open']);
+  assert.equal(api.calls.some(call=>call.path.endsWith('/folders') || call.path.endsWith('/workspace/bind')),false);
+});
 
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project picker and Home distinguish an unbound folder from an unavailable server`, async t => {
   const api = new FixtureApi();
@@ -75,7 +105,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   assert.equal(requests.some(call => call.path === base+'/bind'),false);
   f.buttonText('Conferma associazione',dialog).click(); await f.flush();
   assert.deepEqual(requests.find(call => call.path === base+'/bind')?.body,{previewId:'preview-1'});
-  assert.equal(f.root.querySelector(selector),null);
+  assert.equal(f.root.querySelector(selector)?.textContent,'Cambia cartella del progetto');
   f.click('.control-home-back');
   assert.match(f.root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent ?? '', /\/workspaces\/project/);
   assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);

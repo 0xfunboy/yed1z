@@ -4,7 +4,7 @@ import { terminalReceipt } from '../shared/turn-trace.ts';
 import { isWorkspaceMutation } from './types.ts';
 import { executeRemoteGit } from './remote-git.ts';
 import { isRemoteGit } from './remote-git-types.ts';
-import { executeWorkbenchRead, executeWorkbenchTrash, isWorkbenchRead } from './workbench-fs.ts';
+import { directoryIdentity, executeWorkbenchRead, executeWorkbenchTrash, isWorkbenchRead } from './workbench-fs.ts';
 import { assertNarrowWorkspace } from './workspace-scope.ts';
 import { Workspace, workspaceRoot, workspaceDigest, sha256, MAX_FILE_BYTES } from './workspace.ts';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
@@ -80,13 +80,24 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     const base=await realpath(request.target.workspaceRoot);
     if (!(await lstat(base)).isDirectory()) throw new Error('Configured workspace root must already be a directory.');
     const relative=request.workspace??'.',guard=new Workspace(base,request.signal),destination=await guard.resolve(relative,true);
+    const sameParent = async () => {
+      if (op.parentIdentity === undefined) return true;
+      if (relative === '.' || !/^[a-f0-9]{64}$/u.test(op.parentIdentity)) return false;
+      const parent = await guard.resolve(path.dirname(relative)).then(folder => lstat(folder)).catch(() => undefined);
+      return !!parent?.isDirectory() && directoryIdentity(parent) === op.parentIdentity;
+    };
+    const changed = () => ({ok:false,output:'The parent folder changed. Reload the folder picker.',evidence:[]});
+    if (!await sameParent()) return changed();
     let exists=false;
     try { const entry=await lstat(destination);if(!entry.isDirectory())throw new Error('Project workspace is not a directory.');exists=true; }
     catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
     if(exists)return result(request,startedAt,'Workspace already available.',{targetId:request.target.id,workspace:relative,created:false});
     const detail=`Target: ${request.target.id}\nCreate project workspace: ${relative}\nThe operator-configured parent must already exist.`;
     if(!await approval(request,'write',`Prepare workspace ${relative}`,detail))return denied();
-    await guard.resolve(relative,true);await mkdir(destination,{recursive:true,mode:0o700});await guard.resolve(relative);
+    if (!await sameParent()) return changed();
+    await guard.resolve(relative,true);
+    await mkdir(destination,{recursive:op.parentIdentity === undefined,mode:0o700});
+    await guard.resolve(relative);
     return result(request,startedAt,'Project workspace prepared.',{targetId:request.target.id,workspace:relative,created:true});
   }
   const root = await workspaceRoot(request.target.workspaceRoot, request.workspace), workspace = new Workspace(root, request.signal);

@@ -205,7 +205,7 @@ test('same, parent and child paths collide across local aliases and simultaneous
     assert.equal((await f.create(f.admin.token,{workspace:'existing/repository'})).status,201);
     const loopback:ExecutionTarget={kind:'ssh',id:'loop',nodeId:'different',sshHost:'fixture@127.0.0.1',workspaceRoot:f.workspaceRoot,commands:[]};
     f.app.config.targets.push(loopback);
-    await assert.rejects(()=>assertDisjointWorkspace(f.app.store,f.app.config,{...project,id:'other',targetId:loopback.id}),/directory/i);
+    await assert.rejects(()=>assertDisjointWorkspace(f.app.store,f.app.config,{...project,id:'other',targetId:loopback.id}),{code:'WORKSPACE_OVERLAP'});
     const p='/api/projects/'+project.id;
     f.app.store.put('git-operation',{id:'pending',projectId:project.id,ownerId:f.admin.user.id,status:'uncertain'});
     assert.equal((await f.api(f.admin.token,p,'PATCH',{workspace:'moved'})).status,409);
@@ -227,7 +227,7 @@ test('remote paths are scoped by configured physical machine, including differen
     const base=(await f.create(f.owner.token,{targetId:''})).data;
     f.app.store.put('project',{...base,targetId:first.id,workspace:'repo'});
     const candidate={...base,id:'another-project',workspace:'repo/sub'};
-    await assert.rejects(()=>assertDisjointWorkspace(f.app.store,f.app.config,{...candidate,targetId:alias.id}),/directory/i);
+    await assert.rejects(()=>assertDisjointWorkspace(f.app.store,f.app.config,{...candidate,targetId:alias.id}),{code:'WORKSPACE_OVERLAP'});
     await assertDisjointWorkspace(f.app.store,f.app.config,{...candidate,targetId:cuda.id});
 });
 

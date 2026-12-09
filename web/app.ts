@@ -18,6 +18,7 @@ import { DraftSync, type DraftContent } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
 import type { ContextCheckpoint, ContextManifest, ConversationScope, HistoryPage } from '../src/contracts.ts';
 import type { ConversationDraft, WorkspacePosition } from '../src/session-types.ts';
+import type { EditorWorkspaceContext, LocalProjectFolderAction, WorkspaceBindingPreview } from '../src/workbench-types.ts';
 import type { RouteReadiness } from '../src/connection-types.ts';
 import type { LifecycleOperation } from '../src/lifecycle-journal.ts';
 import type { RequestedMode, RoutingPreferences, RoutingPreferencesInput } from '../src/contracts.ts';
@@ -45,7 +46,6 @@ import { createIcon, type IconName } from './ui/icons.ts';
 import { controlRoomShell } from './ui/shell.ts';
 import { mountWorkbench, type Workbench, type WorkspaceSelection } from './workbench.ts';
 import { nativeWorkspacePanel } from './native-workspace.ts';
-import type { EditorWorkspaceContext, WorkspaceBindingPreview } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
 import { renderMessage } from './chat/message-view.ts';
 import { MessageHistory } from './chat/history-window.ts';
@@ -447,7 +447,7 @@ export class ControlRoom {
     this.q('#project-settings').addEventListener('click', () => this.projectDialog(this.project));
     this.q('#manage-workspace').addEventListener('click', () => {
       const project = this.project;
-      if (project && !project.targetId) this.setDefaultFolder(project.id);
+      if (project && (!project.targetId || this.localFolderPicker)) this.setDefaultFolder(project.id);
       else if (project) this.projectDialog(project, 'execution');
     });
     this.q('#new-conversation').addEventListener('click', () => { void this.newConversation(); });
@@ -1537,7 +1537,7 @@ export class ControlRoom {
     projectSelect.value = this.projectId;
     const manageWorkspace = this.q<HTMLButtonElement>('#manage-workspace');
     const needsFolder = !!this.project && !this.project.targetId;
-    manageWorkspace.hidden = !this.project || needsFolder && !this.canBindDefaultFolder(this.project);
+    manageWorkspace.hidden = !this.project || needsFolder && !this.canBindDefaultFolder(this.project) && !(this.localFolderPicker && this.canWrite);
     manageWorkspace.textContent = this.t(needsFolder ? 'Imposta cartella predefinita' : 'Gestisci server e cartella');
     this.renderExecutionLocation();
     this.q('#user-name').textContent = isGuest ? this.t('Ospite (Cluster)') : this.data.user.name;
@@ -2953,7 +2953,7 @@ export class ControlRoom {
     }
     const { projects, user } = this.data!;
     const projectKey = (entry: Project) => [entry.id, entry.name, entry.visibility, entry.membershipRevision, this.canManageProject(entry), this.canBindDefaultFolder(entry), this.workspaceLabel(entry, true)];
-    const key = JSON.stringify([this.document.documentElement.lang, user.id, user.name, this.canWrite, project
+    const key = JSON.stringify([this.document.documentElement.lang, user.id, user.name, this.canWrite, this.localFolderPicker, project
       ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
     if (key === this.homeKey) return;
     const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
@@ -2975,12 +2975,12 @@ export class ControlRoom {
     if (project) {
       const heading = this.el('div', 'control-home-project-heading');
       heading.append(this.el('p', 'control-home-project-name', project.name));
-      if (this.canManageProject(project)) {
+      if (this.canManageProject(project) || this.localFolderPicker && this.canWrite) {
         const controls = this.el('div', 'control-home-project-controls');
-        if (this.canBindDefaultFolder(project)) controls.append(this.defaultFolderButton(project));
+        if (this.operator && this.canManageProject(project) || this.localFolderPicker && this.canWrite) controls.append(this.defaultFolderButton(project));
         if (this.data?.projectVisibility && this.data.user.id === project.ownerId)
           controls.append(this.button(this.t('Visibilità progetto'), () => this.projectVisibilityDialog(project), { icon: 'people', className: 'button subtle' }));
-        controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
+        if (this.canManageProject(project)) controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
         heading.append(controls);
       }
       inner.append(heading);
@@ -3071,19 +3071,68 @@ export class ControlRoom {
     return this.operator && this.canManageProject(project) && !project?.targetId;
   }
 
+  private get localFolderPicker(): boolean {
+    return this.api.native && this.host?.localFolderPicker === true && !!this.api.localProjectFolder;
+  }
+
   private setDefaultFolder(projectId: string): void {
     const project = this.data?.projects.find(entry => entry.id === projectId);
-    if (!this.canBindDefaultFolder(project)) return;
-    void this.workbench.openFolderPicker({ projectId });
+    if (!project || !this.canWrite) return;
+    if (this.localFolderPicker) this.localFolderDialog(project);
+    else if (this.operator && this.canManageProject(project)) void this.workbench.openFolderPicker({ projectId });
   }
 
   private defaultFolderButton(project: Project): HTMLButtonElement {
-    const button = this.button(this.t('Imposta cartella predefinita'), () => this.setDefaultFolder(project.id), {
+    const label = this.t(project.targetId ? 'Cambia cartella del progetto' : 'Imposta cartella predefinita');
+    const button = this.button(label, () => this.setDefaultFolder(project.id), {
       className: 'button subtle project-default-folder', icon: 'folder',
-      title: this.t`Imposta la cartella predefinita per “${project.name}”`,
+      title: `${label} · ${project.name}`,
     });
     button.id = 'default-folder-project-' + project.id;
     return button;
+  }
+
+  private localFolderDialog(project: Project): void {
+    const transfer = this.api.localProjectFolder;
+    if (!transfer || !this.localFolderPicker) return;
+    const epoch = this.identityEpoch;
+    const {dialog,body} = this.modal(this.english ? 'Project folder' : 'Cartella del progetto',project.name,'local-project-folder-dialog');
+    const status = this.el('code','native-binding-path',this.english ? 'Reading folder…' : 'Lettura cartella…');
+    const error = this.el('p','form-error'); error.hidden = true; error.setAttribute('role','alert');
+    const current = () => !this.disposed && dialog.open && this.identityEpoch === epoch;
+    let folder: string | undefined, busy = false;
+    const operation = async (action: LocalProjectFolderAction) => {
+      if (!current() || busy) return;
+      busy = true;
+      choose.disabled = create.disabled = open.disabled = true;
+      try {
+        error.hidden = true;
+        const selected = await transfer(project.id,action);
+        if (!current()) return;
+        folder = selected;
+        status.textContent = folder ?? (this.english ? 'Select a folder on this PC.' : 'Scegli una cartella su questo PC.');
+        if (folder && action === 'open') dialog.close();
+      } catch (reason) { if (current()) { error.textContent = this.errorMessage(reason); error.hidden = false; } }
+      finally {
+        busy = false;
+        if (current()) { choose.disabled = create.disabled = false; open.disabled = !folder; }
+      }
+    };
+    const action = (label: string, operationName: LocalProjectFolderAction, icon: IconName) =>
+      this.button(label, () => operation(operationName), {icon, className:'button'});
+    const actions = this.el('div','row actions');
+    const choose = action(this.english ? 'Browse this PC' : 'Sfoglia questo PC','choose','folder');
+    const create = action(this.english ? 'New folder on this PC' : 'Nuova cartella sul PC','create','folderPlus');
+    const open = action(this.english ? 'Open in VS Code Explorer' : 'Apri in Explorer di VS Code','open','explorer');
+    open.disabled = true;
+    actions.append(choose,create,open);
+    body.append(this.el('strong','',this.english ? 'This PC' : 'Questo PC'),status,actions,error,
+      this.info(this.english ? 'The folder is saved in this installation of VS Code. File tools require an authorized runner on this machine.'
+        : 'La cartella è salvata in questa installazione di VS Code. Gli strumenti sui file richiedono un runner autorizzato su questa macchina.'));
+    if (this.operator && this.canManageProject(project)) body.append(this.button(this.english ? 'Choose a server folder' : 'Scegli una cartella sul server', () => {
+      dialog.close(); void this.workbench.openFolderPicker({projectId:project.id});
+    }, {icon:'remote',className:'button subtle'}));
+    void operation('get');
   }
 
   private projectVisibilityField(value: Project['visibility'] = 'private'): HTMLSelectElement {
@@ -3410,6 +3459,7 @@ export class ControlRoom {
         bindEditor: () => this.workbench.bindEditor(),
         current: () => !this.disposed && epoch === this.identityEpoch && this.view === 'workspace' && this.editorPanel?.key === key,
       }));
+      if (project && this.canWrite && this.localFolderPicker) element.append(this.defaultFolderButton(project));
       if (previous?.isConnected) previous.replaceWith(element);
       this.editorPanel = { key, element };
     }
@@ -5242,11 +5292,10 @@ export class ControlRoom {
     advanced.open = focus === 'execution';
     advanced.append(this.field(this.t('Obiettivo e convenzioni'), description));
     const newPersonal=!project && !!this.data.workspaces && this.operator;
-    const currentArea=this.data.workspaces?.find(area=>area.id===this.project?.workspaceId && area.ownerId===this.data!.user.id && area.kind==='personal');
-    const target = this.select([{ value: '', label:newPersonal ? (this.english?'Personal chat workspace':'Workspace personale per la chat') : this.t('Nessuna esecuzione su filesystem') }, ...this.data.targets.map(item => ({ value: item.id, label: (this.data!.nodes.find(node => node.id === item.nodeId)?.label ?? item.label) + (item.kind === 'ssh' ? ' · SSH' : ' · coordinator') }))], suggestedTarget ?? project?.targetId ?? (newPersonal ? currentArea?.targetId : '') ?? '');
+    const target = this.select([{ value: '', label:newPersonal ? (this.english?'Personal chat workspace':'Workspace personale per la chat') : this.t('Nessuna esecuzione su filesystem') }, ...this.data.targets.map(item => ({ value: item.id, label: (this.data!.nodes.find(node => node.id === item.nodeId)?.label ?? item.label) + (item.kind === 'ssh' ? ' · SSH' : ' · coordinator') }))], suggestedTarget ?? project?.targetId ?? '');
     if(newPersonal){
       const choice=this.field(this.english?'Workspace for this project':'Workspace di questo progetto',target,this.english?'Select a server to create an isolated project directory in your personal workspace.':'Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.');
-      form.insertBefore(choice,form.firstElementChild);
+      advanced.append(choice);
     }
     const workspace = this.input('text', suggestedTarget && suggestedTarget !== project?.targetId ? '' : project?.workspace ?? '', this.t('Percorso relativo alla radice autorizzata'));
     let pickedWorkspace: WorkspaceSelection | undefined;
@@ -5255,6 +5304,9 @@ export class ControlRoom {
     if (this.operator && this.data.workbenchFeatures?.serverExplorer) {
       const picker = () => ({
         serverId: target.value ? 'configured:' + target.value : undefined,
+        createForProjectId: project?.id,
+        initialPath: pickedWorkspace?.targetId === target.value ? pickedWorkspace?.path :
+          project?.targetId === target.value ? this.data?.executionContexts?.find(context=>context.projectId===project?.id)?.directory : undefined,
         onSelect: (selection: WorkspaceSelection) => {
           pickedWorkspace = selection;
           if (selection.targetId) target.value = selection.targetId;

@@ -1,6 +1,6 @@
 import { gatewayTimeoutMs } from './transport-limits.ts';
 import type { ControlRoomLink, IdeSurface, IdeSurfaceAvailability, RunEvent } from '../src/contracts.ts';
-import type { EditorFolderHandoff, WorkspaceEditorProposal } from '../src/workbench-types.ts';
+import type { EditorFolderHandoff, LocalProjectFolderAction, WorkspaceEditorProposal } from '../src/workbench-types.ts';
 import { translator, type Language } from './language.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
 import type { ClaudeSubscriptionModel } from '../src/shared/team-models.ts';
@@ -39,6 +39,7 @@ export interface ClientApi {
   editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
+  localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
   importSshConfig?(): Promise<string | undefined>;
   saveFile?(name: string, content: string, mime?: string): Promise<void>;
   onSelection?(handler: (selection: { name: string; content: string }) => void): () => void;
@@ -57,6 +58,7 @@ export interface HostContext {
   remoteName?: string;
   activeFolder?: string;
   trusted?: boolean;
+  localFolderPicker?: boolean;
   folders?: Array<{ name: string; path: string; scheme: string }>;
 }
 
@@ -69,6 +71,7 @@ function editorHostContext(value: Record<string, unknown>): HostContext | undefi
   if (text(value.remoteName, 128)) result.remoteName = value.remoteName;
   if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
   if (typeof value.trusted === 'boolean') result.trusted = value.trusted;
+  if (value.localFolderPicker === true) result.localFolderPicker = true;
   if (Array.isArray(value.folders) && value.folders.length <= 256) {
     result.folders = value.folders.flatMap(folder => {
       if (!folder || typeof folder !== 'object' || Array.isArray(folder)) return [];
@@ -227,6 +230,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     editorFolder: (interactive = true) => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder', interactive }),
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
+    localProjectFolder: (projectId, action) => hostRequest<string | undefined>({ type: 'localProjectFolder', projectId, action }),
     importSshConfig: () => hostRequest<string | undefined>({ type: 'importSshConfig' }),
     saveFile(name, content, mime) {
       if (saving) return Promise.reject(new Error(t('Completa prima l’esportazione in corso.')));
