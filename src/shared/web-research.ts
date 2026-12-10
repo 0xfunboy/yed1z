@@ -1,3 +1,5 @@
+import type { ChatMessage } from '../contracts.ts';
+
 export interface WebSource {
     title: string;
     url: string;
@@ -13,9 +15,10 @@ export interface WebResearch {
 }
 
 export const webSearchQueryLimit = 240;
+export type WebSearchHistory = readonly Pick<ChatMessage, 'role' | 'status' | 'webResearch'>[];
 
 const leadIn = /^(?:(?:ciao|salve|hello|hi)[,!:.]\s*)?(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:mi\s+)?(?:potresti|puoi|riesci a|can you|could you|would you)\s+)?(?:(?:per favore|per piacere|please)[, ]+)?(?:mi\s+)?/iu;
-const lookupPrefix = /^(?:cerc(?:a|ami|are|hi)|trov(?:a|ami|are|i)|verific(?:a|ami|are|hi)|controll(?:a|ami|are|i)|consult(?:a|are|i)|(?:fai|fare|fammi|esegui|eseguire)\s+(?:(?:una|qualche)\s+)?(?:ricerca|ricerche)|search(?: for)?|find|look up|check|verify)\s+/iu;
+const lookupPrefix = /^(?:cerc(?:a|ami|are|hi)|trov(?:a|ami|are|i)|recuper(?:a|ami|are|i)|raccogli(?:mi|ere)?|verific(?:a|ami|are|hi)|controll(?:a|ami|are|i)|consult(?:a|are|i)|(?:fai|fare|fammi|esegui|eseguire)\s+(?:(?:una|qualche)\s+)?(?:ricerca|ricerche)|search(?: for)?|find|look up|check|verify|retrieve|gather|collect)\s+/iu;
 const online = '(?:online|sul web|nel web|su web|via web|su interne[tr]|in interne[tr]|in rete|sulla rete|on the web|on the internet|the web|the internet|(?:su|on) (?:google|bing|duckduckgo))';
 const onlinePrefix = new RegExp(`^${online}\\b[\\s:–—,-]*(?:(?:su|sul|sulla|sui|sulle|per|di|riguardo(?:\\s+(?:a|al|alla))?|about|for|on)\\s+)?`, 'iu');
 const onlineSuffix = new RegExp(`\\s+${online}$`, 'iu');
@@ -31,6 +34,12 @@ const publicQuestion = /^(?:dove (?:si trova(?:no)?|si può comprare)|quando (?:
 const localScope = /\b(?:(?:nel|nello|nella|nei|nelle)\s+(?:(?:mio|nostro|questa|questo)\s+)?(?:repo(?:sitory)?|workspace|progetto|cartell[ae]|file|codice)|(?:in|from|inside)\s+(?:(?:the|my|our|this)\s+)?(?:repo(?:sitory)?|workspace|project|folder|files|codebase)|(?:in questa|in this)\s+chat|localmente|locally)\b/iu;
 const privateScope = /\b(?:mio|mia|nostr[oaie]|my|our)\s+(?:repo(?:sitory)?|workspace|progetto|project|cartell[ae]|folders?|director(?:y|ies)|file(?:s)?|codice|codebase|server|computer)\b/iu;
 const nextInstruction = /(?:[.!?;]\s+|\s+(?:e(?:\s+poi)?|poi|quindi|and(?:\s+then)?|then)\s+)(?:dimmi|spiegami|riassumi|confronta|scrivi|salva|crea|aggiorna|modifica|esegui|lancia|avvia|testa|tell me|explain|summarize|compare|write|save|create|update|edit|run|execute|test)\b/iu;
+const continuation = /^(?:(?:e|and)(?:\s+(?:poi|then))?|ora|adesso|now)\s+/iu;
+const purpose = /\s+(?:perch[eé]|since i|because|so (?:that )?i can)\s+/iu;
+const noWeb = /\b(?:senza (?:il web|internet|cercare online|ricerca web)|non (?:usare (?:il web|internet)|cercare (?:online|sul web))|without (?:the web|internet|searching online))\b/iu;
+const information = /^(?:(?:tutt[ei] |all )?(?:le|i|la|the) |all )?(?:info(?:rmazioni|rmation)?|dettagli(?: tecnici)?|(?:technical )?details|parametri(?: tecnici)?|(?:specifiche|specifications)|docs?|documentazione|documentation)\s+/iu;
+const relatedSubject = /^(?:(?:del|della|delle|dei|sul|sulla|sulle|sui|su (?:quest[oaie]|quell[oaie]))|(?:about|for|of|on) (?:this|that|the))\s+([\p{L}\p{N}.-]+(?:\s+[\p{L}\p{N}.-]+)?)$/iu;
+const pronoun = /^(?:su (?:quest[oa]|quell[oa])|(?:about|for|of|on) (?:this|that|it))$/iu;
 
 function namesLocalScope(text: string): boolean {
     return localScope.test(text) || privateScope.test(text);
@@ -52,11 +61,36 @@ export function documentationTopic(query: string): string | undefined {
     return topic && topic !== text ? topic.trim() : undefined;
 }
 
-/** A search engine receives only the current, explicitly selected query. */
-export function webSearchQuery(text: string, selected?: boolean): string | undefined {
-    if (selected === false) return;
+function referencedWebQuery(query: string, history: WebSearchHistory): string | undefined {
+    const request = query.split(purpose, 1)[0]!.replace(/[?!.]+$/u, '').trim();
+    const reference = request.replace(information, '');
+    if (reference === request || namesLocalScope(request)) return;
+    const named = relatedSubject.exec(reference)?.[1];
+    if (!named && !pronoun.test(reference)) return;
+    // Reuse a query already sent for a nearby turn. Conversation prose, model
+    // output and source snippets never become part of the outgoing query.
+    let turns = 0;
+    for (const message of history.slice(-12).reverse()) {
+        if (message.role === 'user' && ++turns >= (named ? 3 : 1)) return;
+        const research = message.webResearch;
+        if (message.role !== 'assistant' || message.status && message.status !== 'complete' || !research?.query || !research.sources.length) continue;
+        const prior = research.query.trim().replace(leadIn, '').replace(continuation, '').replace(lookupPrefix, '').trim();
+        if (!prior || namesLocalScope(prior)) return;
+        if (named) {
+            const vocabulary = new Set([prior, ...research.sources.map(source => source.title)]
+                .join(' ').toLowerCase().match(/[\p{L}\p{N}]+/gu));
+            const words = named.toLowerCase().match(/[\p{L}\p{N}]+/gu);
+            if (!words?.every(word => vocabulary.has(word))) return;
+        }
+        return documentationTopic(prior) || !documentationTopic(request) ? prior : `documentation for ${prior}`;
+    }
+}
+
+/** Search sends the current lookup or a resolved reference to an earlier public query. */
+export function webSearchQuery(text: string, selected?: boolean, history: WebSearchHistory = []): string | undefined {
+    if (selected === false || selected === undefined && noWeb.test(text)) return;
     const request = text.normalize('NFKC').trim().replace(/\s+/gu, ' ');
-    const userText = request.replace(leadIn, '');
+    const userText = request.replace(leadIn, '').replace(continuation, '');
     const body = userText.replace(browserLead, '');
     const direct = body.replace(explicitWebSearch, '');
     const question = body.replace(trailingLookup, '');
@@ -74,6 +108,7 @@ export function webSearchQuery(text: string, selected?: boolean): string | undef
     const query = subject.replace(onlinePrefix, '').replace(onlineSuffix, '').trim();
     const refersToWeb = query !== subject || body !== userText || direct !== body || question !== body;
     const publicLookup = !namesLocalScope(query) && (!!documentationTopic(query) || publicSources.test(query) || publicQuestion.test(query));
-    if (!selected && (!isLookup || !refersToWeb && !publicLookup)) return;
-    return [...query].slice(0, webSearchQueryLimit).join('').trim() || undefined;
+    const related = isLookup ? referencedWebQuery(query, history) : undefined;
+    if (!related && !selected && (!isLookup || !refersToWeb && !publicLookup)) return;
+    return [...(related ?? query)].slice(0, webSearchQueryLimit).join('').trim() || undefined;
 }

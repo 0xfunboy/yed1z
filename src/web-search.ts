@@ -134,8 +134,8 @@ async function responseText(response: Response, subtype: RegExp): Promise<string
 function documentationExcerpt(html: string, head: string): string {
     const descriptionTag = [...head.matchAll(/<meta\b[^>]*>/giu)].find(([tag]) =>
         /\b(?:name|property)\s*=\s*["']?(?:description|og:description)\b/iu.test(tag))?.[0];
-    const description = descriptionTag && /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/iu.exec(descriptionTag);
-    if (description) return description[1] ?? description[2] ?? description[3] ?? '';
+    const meta = descriptionTag && /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/iu.exec(descriptionTag);
+    const description = meta ? plainText(meta[1] ?? meta[2] ?? meta[3] ?? '') : '';
 
     // Node's generated reference uses role=main and omits many optional </p> tags.
     const article = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1\s*>/iu.exec(html)?.[2];
@@ -143,6 +143,15 @@ function documentationExcerpt(html: string, head: string): string {
     const content = (article ?? (main ? html.slice(main.index + main[0].length) : '')).slice(0, 24_000);
     const paragraphs = [...content.matchAll(/<p\b[^>]*>([\s\S]*?)(?=<\/?(?:p|h[1-6]|ul|ol|div|table|blockquote|section|nav|hr)\b|$)/giu)]
         .map(([, text]) => plainText(text!)).filter(text => text.length >= 30);
+    const firstTable = /<table\b[^>]*>([\s\S]*?)<\/table\s*>/iu.exec(content)?.[1];
+    if (firstTable) {
+        const rows = [...firstTable.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/giu)].slice(0, 4)
+            .map(([, row]) => [...row!.matchAll(/<(td|th)\b[^>]*>([\s\S]*?)<\/\1\s*>/giu)]
+                .map(([, , cell]) => plainText(cell!).slice(0, 100)).join(' | '))
+            .filter(Boolean);
+        if (rows.length >= 2) return [...rows, description || paragraphs[0]].filter(Boolean).join(' · ');
+    }
+    if (description) return description;
     if (paragraphs.length) return paragraphs.slice(0, 3).join(' ');
     return [...content.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/giu)]
         .slice(0, 12).map(([, text]) => plainText(text!)).filter(Boolean).join(' · ');

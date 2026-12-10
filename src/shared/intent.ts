@@ -1,5 +1,5 @@
 import type { Project, RequestedMode } from '../contracts.ts';
-import { webSearchQuery } from './web-research.ts';
+import { webSearchQuery, type WebSearchHistory } from './web-research.ts';
 import { terminalFollowup, workspaceTerminalRequest, type WorkspaceTerminalRequest } from './terminal-request.ts';
 
 export type ServiceIntent = 'greeting' | 'thanks' | 'presence' | 'help' | 'status' | 'models' | 'delivery' | 'delivery-guidance';
@@ -79,7 +79,7 @@ function asksForDeliveryReceipt(value: string): boolean {
 
 /** Conservative, deterministic dispatch. This module is shared with the UI.
  * It selects a workflow, never grants tool or deployment permissions. */
-export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean } = {}): RequestIntent {
+export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean; webHistory?: WebSearchHistory } = {}): RequestIntent {
   if (options.mode === 'mission') return { mode: 'mission', kind: 'work', reason: 'Squadra selezionata esplicitamente.' };
   const value = normalized(text);
   if (!options.attachmentCount && value.length < 160) {
@@ -99,10 +99,10 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
       return { mode: 'chat', kind: 'service', service, reason: 'Risposta diretta del servizio: nessuna inferenza o esecuzione.' };
     }
   }
-  const search = webSearchQuery(value);
+  const search = webSearchQuery(value, undefined, options.webHistory);
   if (search || options.webSearch === true) {
     const followup = terminalFollowup(text);
-    if (followup && (webSearchQuery(followup.prefix) || options.webSearch === true)) return {
+    if (followup && (webSearchQuery(followup.prefix, undefined, options.webHistory) || options.webSearch === true)) return {
       mode: 'chat', kind: 'work', terminal: followup.terminal, reason: 'Ricerca sul web e lavoro nel terminale della cartella associata.'
     };
     const parts = value.split(/(?:[.!?;]\s+|\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+)/u);

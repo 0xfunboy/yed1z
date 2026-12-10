@@ -503,7 +503,7 @@ export class ControlRoom {
     this.q('#attach-file').addEventListener('click', () => this.attachmentDialog());
     this.q('#web-search').addEventListener('click', () => {
       const text = this.q<HTMLTextAreaElement>('#message-input').value;
-      this.nextWebSearch = { key:this.routingKey, enabled:!(this.webSearchSelection ?? !!webSearchQuery(text)) };
+      this.nextWebSearch = { key:this.routingKey, enabled:!(this.webSearchSelection ?? !!webSearchQuery(text, undefined, this.conversation?.messages)) };
       this.updateComposer();
     });
     this.q<HTMLInputElement>('#file-input').addEventListener('change', event => { const input = event.target as HTMLInputElement; const files = Array.from(input.files ?? []); input.value = ''; void this.uploadFiles(files); });
@@ -2535,7 +2535,7 @@ export class ControlRoom {
       if (!validText() || this.sending || !stillViewing()) return;
       void this.formAction(save, error, async () => {
         const attachmentCount = message.attachmentIds?.filter(id => this.data?.artifacts.some(artifact => artifact.id === id)).length;
-        const { intent, mode } = this.classifyComposerText(text.value, attachmentCount ?? 0);
+        const { intent, mode } = this.classifyComposerText(text.value, attachmentCount ?? 0, chat.messages.slice(0, chat.messages.indexOf(message)));
         if (this.activeChat || this.activeMission) throw new Error(this.english
           ? 'Finish the open activity before replacing this part of the chat.' : 'Concludi le attività aperte prima di sostituire questa parte della chat.');
         const blocker = this.composerBlocker(intent, false, text.value);
@@ -2720,7 +2720,7 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
     const web = this.q<HTMLButtonElement>('#web-search');
-    const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value));
+    const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value, undefined, this.conversation?.messages));
     web.disabled = !this.project || !this.canWrite || this.sending || guide || service;
     web.setAttribute('aria-pressed', String(searching));
     web.setAttribute('aria-label', this.t('Cerca sul web con YED1Z'));
@@ -2741,12 +2741,12 @@ export class ControlRoom {
     this.resizeComposer?.();
   }
 
-  private classifyComposerText(text: string, attachmentCount: number) {
+  private classifyComposerText(text: string, attachmentCount: number, webHistory = this.conversation?.messages) {
     const selected = this.q<HTMLSelectElement>('#mode-select').value;
     if (selected !== 'steer' && this.nextBackground?.key === this.routingKey && this.operator)
       return { mode:'mission' as const, intent:classifyRequest(text,{mode:'mission',attachmentCount}) };
     let mode: RequestedMode = selected === 'steer' ? 'auto' : selected as RequestedMode;
-    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webSearch: this.webSearchSelection };
+    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webSearch: this.webSearchSelection, webHistory };
     if (mode === 'chat' && this.operator && classifyRequest(text, {...options, mode: 'auto'}).mode === 'mission') mode = 'auto';
     return { mode, intent: classifyRequest(text, {...options, mode}) };
   }

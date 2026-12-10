@@ -219,7 +219,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!workspaceTextTools && localToolProtocol(provider)) instructions.push('Send tool calls through the structured interface when tools are offered. Keep serialized calls out of prose and reasoning. Put any requested examples of tool markup in Markdown code fences.');
             if (run.webResearch)
                 instructions.push('YED1Z already performed the requested web lookup. Use the WEB SEARCH EXCERPTS below to answer and cite the relevant source URLs. Do not claim to have opened full pages or say that the requested search still needs to be performed.');
-            if (isolatedText && !workspaceTextTools) instructions.push('Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.');
+            if (isolatedText && !workspaceTextTools) instructions.push('Use the supplied conversation, documents, reports and any web sources verified by YED1Z. This response has no workspace tools. Answer using text only.');
             if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
             if (editorRoot && (!isolatedText || workspaceTextTools)) instructions.push(`The open VS Code workspace root is ${JSON.stringify(run.spec?.editorWorkspace?.path)}. Use paths relative to it. Inspect the requested file or folder directly, and use create_directory to create a folder. Shell commands and deployment recipes are unavailable for this workspace.`);

@@ -9,7 +9,7 @@ import { defaultConfig, type SeedProvider } from '../src/config.ts';
 import { RouteRouter } from '../src/routing.ts';
 import { ConnectionHealth } from '../src/connection-health.ts';
 import { effectiveAccessPolicy } from '../src/provider-access.ts';
-import type { Account, ModelRoute, Provider } from '../src/contracts.ts';
+import type { Account, ChatMessage, ModelRoute, Provider } from '../src/contracts.ts';
 import { VERSION } from '../src/version.ts';
 import { claudeSubscriptionIdentity } from '../src/adapters/claude-cli.ts';
 import { antigravityUsageResult } from '../src/adapters/antigravity-usage.ts';
@@ -101,10 +101,15 @@ test('owner changes Claude model in the same chat and can keep it selected acros
         });
     });
     const searches: string[] = [];
+    const chainFollowup = 'recupera tutte le info della chain perche voglio fare un defi bot per essa.';
+    const chainOverview = {title:'Robinhood Chain', url:'https://docs.robinhood.com/chain/', excerpt:'Initial overview fixture.'};
+    const chainConnection = {title:'Robinhood Chain: Connect', url:'https://docs.robinhood.com/chain/connecting/', excerpt:'New connection details from this lookup.'};
+    let chainSearches = 0;
     const f = await fixture(t, [{ ...seed(endpoint), tag: 'local', models: [{model:'m',label:'M'}, {model:'backup',label:'Explicit backup'}] }], async query => {
         searches.push(query);
-        return {provider:'Documentation', observedAt:new Date().toISOString(), query,
-            sources:[{title:'Node.js documentation',url:'https://nodejs.org/api/',excerpt:'Native web context fixture'}]};
+        const source = /robinhood\s+chain/iu.test(query) ? (++chainSearches === 1 ? chainOverview : chainConnection)
+            : {title:'Node.js documentation',url:'https://nodejs.org/api/',excerpt:'Native web context fixture'};
+        return {provider:'Documentation', observedAt:new Date().toISOString(), query, sources:[source]};
     });
     const profile = path.join(f.directory, 'claude-profile');
     const binary = path.join(f.directory, 'fixture-claude');
@@ -129,6 +134,15 @@ if (process.argv[2] === 'auth') {
         status: 'allowed', rateLimitType: 'five_hour', utilization: 0.25, resetsAt: Math.floor(Date.now() / 1000) + 3600,
     } }));
     let response = 'marker-claude';
+    if (context.at(-1).content === ${JSON.stringify(chainFollowup)}) {
+        const fresh = context.find(turn => turn.content.startsWith('WEB SEARCH EXCERPTS'));
+        if (fresh) {
+            if (!fresh.content.includes(${JSON.stringify(chainConnection.excerpt)}) ||
+                fresh.content.includes(${JSON.stringify(chainOverview.excerpt)}) ||
+                !context[0].content.includes('YED1Z already performed the requested web lookup')) process.exit(5);
+            response = ${JSON.stringify("Consulta " + chainConnection.url)};
+        }
+    }
     if (context.at(-1).content.includes('Use the YED1Z workspace through proposals')) {
         if (process.argv[process.argv.indexOf('--tools') + 1] !== '') process.exit(3);
         response = JSON.stringify(context.some(turn => turn.content.includes('"workspaceResult"')) ? {answer:'Cartella creata.'}
@@ -182,6 +196,35 @@ if (process.argv[2] === 'auth') {
     }
     assert.equal(turns, 2);
     assert.deepEqual(searches, ['la documentazione di Node.js']);
+
+    await t.test('Claude Opus researches a natural follow-up using fresh sources, unless explicitly disabled', async () => {
+        const opus = discovered.models.find(model => model.model === 'opus')!;
+        const send = async (text: string, webSearch?: boolean): Promise<ChatMessage> => {
+            const accepted = await f.request(thread + '/messages', {
+                mode:'chat', routeId:opus.id, text, webSearch, routing:{strategy:'pinned', fallbackRouteIds:[]}
+            });
+            assert.equal(accepted.status, 202, JSON.stringify(accepted.data));
+            await f.app.orchestrator.idle(accepted.data.id);
+            const run = (await f.request('/api/runs/' + accepted.data.id)).data;
+            assert.equal(run.status, 'succeeded', run.error);
+            const reply = (await f.request(thread)).data.messages.find((item: ChatMessage) =>
+                item.role === 'assistant' && item.runId === accepted.data.id) as ChatMessage | undefined;
+            assert.ok(reply);
+            assert.equal(reply.routeId, opus.id);
+            return reply;
+        };
+        const initial = await send('e recupera la docs di robinhood chain', true);
+        assert.deepEqual(initial.webResearch?.sources, [chainOverview]);
+        const researched = await send(chainFollowup);
+        assert.equal(chainSearches, 2);
+        assert.equal(searches.at(-1), 'la docs di robinhood chain');
+        assert.deepEqual(researched.webResearch?.sources, [chainConnection]);
+        assert.equal(researched.webResearch?.query, searches.at(-1));
+        assert.match(researched.text, /https:\/\/docs\.robinhood\.com\/chain\/connecting\//u);
+        const withoutSearch = await send(chainFollowup, false);
+        assert.equal(withoutSearch.webResearch, undefined);
+        assert.equal(chainSearches, 2);
+    });
     const workspace = path.join(f.directory, 'workspace');
     await mkdir(workspace);
     f.app.config.targets.push({id:'fixture',kind:'local',nodeId:'fixture',workspaceRoot:workspace,commands:[]});

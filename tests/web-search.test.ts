@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { searchWeb } from '../src/web-search.ts';
-import { webSearchQuery } from '../src/shared/web-research.ts';
+import { webSearchQuery, type WebSearchHistory } from '../src/shared/web-research.ts';
 
 const result = (title: string, href: string, excerpt: string) =>
     `<a rel="nofollow" class="result__a" href="${href}">${title}</a><a href="${href}" class="result__snippet">${excerpt}</a>`;
@@ -123,14 +123,37 @@ test('natural requests for documentation online authorize just the query in the 
     assert.equal(webSearchQuery('Non cercare sul web la documentazione.'), undefined);
 });
 
+test('natural follow-ups reuse a recent public lookup without sending the conversation or its purpose', () => {
+    const source = {url:'https://docs.robinhood.com/chain/', title:'Robinhood Chain Documentation', excerpt:'Source content stays out of the query.'};
+    const research = {provider:'Documentation' as const, observedAt:'2026-12-10T13:31:04Z',
+        query:'e recupera la docs di robinhood chain', sources:[source]};
+    const history: WebSearchHistory = [{role:'user'}, {role:'assistant', status:'complete', webResearch:research}];
+    const prompt = 'recupera tutte le info della chain perche voglio fare un defi bot per essa.';
+    assert.equal(webSearchQuery(prompt, undefined, history), 'la docs di robinhood chain');
+    assert.equal(webSearchQuery('Now gather the technical details about that chain', undefined, history), 'la docs di robinhood chain');
+    assert.equal(webSearchQuery('Recupera le informazioni su quella chain', true, history), 'la docs di robinhood chain');
+    assert.equal(webSearchQuery(prompt, false, history), undefined);
+    assert.equal(webSearchQuery(prompt), undefined);
+    assert.equal(webSearchQuery('Recupera le informazioni della cartella', undefined, history), undefined);
+    assert.equal(webSearchQuery('Recupera le informazioni della chain senza internet', undefined, history), undefined);
+    assert.equal(webSearchQuery('Recupera la documentazione di Node.js senza internet', undefined, history), undefined);
+    assert.equal(webSearchQuery('Riassumi le informazioni della chain', undefined, history), undefined);
+    assert.equal(webSearchQuery('Gather information about that', undefined, [...history, {role:'user'}, {role:'assistant'}]), undefined);
+    assert.equal(webSearchQuery(prompt, undefined, [{role:'assistant', status:'streaming', webResearch:research}]), undefined);
+    assert.equal(webSearchQuery(prompt, undefined, [{role:'assistant', status:'complete', webResearch:{
+        ...research, query:'la documentazione della chain nel nostro progetto'
+    }}]), undefined);
+});
+
 test('identified documentation returns observed metadata from fixed official URLs', async t => {
     const fetched: string[] = [];
     t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
         fetched.push(input);
         assert.equal(init.redirect, 'error');
+        const parameters = input.endsWith('/connecting/') ? '<table><tr><th>Property</th><th>Example network</th></tr><tr><td>Chain ID</td><td>123</td></tr></table>' : '';
         return new Response(`<html><head><title>Robinhood Chain Documentation</title></head>
             <body><a href="https://unrelated.example/path">Unrelated</a>
-            <article><p>Official documentation for Robinhood Chain</p></article></body></html>`, { headers:{'Content-Type':'text/html'} });
+            <article><p>Official documentation for Robinhood Chain</p>${parameters}</article></body></html>`, { headers:{'Content-Type':'text/html'} });
     });
     const query = webSearchQuery('cera su internet la docs di robinhood - hain')!;
     const research = await searchWeb(query, new AbortController().signal);
@@ -139,6 +162,7 @@ test('identified documentation returns observed metadata from fixed official URL
     assert.deepEqual(fetched, ['https://docs.robinhood.com/chain/', 'https://docs.robinhood.com/chain/connecting/']);
     assert.deepEqual(research.sources.map(item => item.url), fetched);
     assert.ok(research.sources.every(item => /Official documentation for Robinhood Chain/u.test(item.excerpt)));
+    assert.match(research.sources[1]!.excerpt, /Property \| Example network · Chain ID \| 123/u);
 });
 
 test('known documentation parses generated reference layouts without fabricating excerpts', async t => {

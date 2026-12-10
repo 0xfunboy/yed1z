@@ -223,7 +223,8 @@ export class Orchestrator {
             (input.routing?.intentRouting ?? conversationIntentRouting(conversation,
                 projectConversationIntentRouting(resolvedRouting, Boolean(this.config.defaultConversationModel))) ?? false);
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
-        const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId, webSearch: input.webSearch });
+        const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId,
+            webSearch: input.webSearch, webHistory: conversation.messages });
         if (intent.terminal?.kind === 'recipe')
             currentActor(this.store, user.id, {projectId:project.id,trustedExecution:true});
         if (intent.terminal) assert(project.targetId, 409, 'TERMINAL_WORKSPACE', 'Collega la cartella di lavoro prima di usare il terminale.');
@@ -318,7 +319,7 @@ export class Orchestrator {
         assert(Number.isSafeInteger(parallel) && parallel >= 1 && parallel <= team.limits.maxParallel, 400, 'TEAM_LIMIT', 'Il parallelismo supera il limite del profilo squadra.');
         assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
         const sourceMessageId = id('msg');
-        const webQuery = !intent.service ? webSearchQuery(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch) : undefined;
+        const webQuery = !intent.service ? webSearchQuery(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
         const chatReselections = routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS,
             routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0;
         const run: Run = {
