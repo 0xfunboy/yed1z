@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange } from '../src/intent.ts';
+import { canVerifyWorkspacePaths, classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange } from '../src/intent.ts';
+import { webSearchQuery } from '../src/shared/web-research.ts';
 
 test('colloquial requests to create a folder go to the team; questions stay in chat', () => {
   for (const request of [
@@ -88,4 +89,24 @@ test('a search for documentation stays in chat while an explicit workspace objec
   assert.equal(classifyRequest(mixed, { mode: 'auto' }).mode, 'mission');
   assert.equal(classifyRequest(mixed, { mode: 'mission' }).mode, 'mission');
   assert.equal(requestsSoftwareDelivery(mixed), true);
+});
+
+test('research and delivery share the turn but give the public search only its subject', () => {
+  for (const [request, query] of [
+    ['Cerca sul web la documentazione OpenTelemetry, confronta le fonti e crea un report Markdown nel workspace.', 'la documentazione OpenTelemetry'],
+    ['Cerca sul web React e Vue. Poi salva un report in report.md nella cartella di lavoro.', 'React e Vue'],
+    ['Search the web for SQLite, compare the sources and write a Markdown report in the workspace.', 'SQLite'],
+  ]) {
+    assert.equal(webSearchQuery(request), query);
+    assert.equal(classifyRequest(request).mode, 'mission');
+    assert.equal(classifyRequest(request, { mode: 'chat' }).service, 'delivery-guidance');
+    assert.equal(classifyRequest(request, { webSearch: false }).mode, 'mission');
+    assert.equal(requestsSoftwareDelivery(request), true);
+    assert.equal(canVerifyWorkspacePaths(request, {}), true);
+    assert.equal(canVerifyWorkspacePaths(request, { workspaceIsolation: 'git-worktree' }), false);
+  }
+  const inline = 'Cerca sul web React e Vue, confronta le fonti e scrivi un esempio solo in chat.';
+  assert.equal(webSearchQuery(inline), 'React e Vue');
+  assert.equal(classifyRequest(inline).mode, 'chat');
+  assert.equal(requestsSoftwareDelivery(inline), false);
 });

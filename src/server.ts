@@ -1132,8 +1132,11 @@ export class Application {
                 assert(typeof b.text === 'string', 400, 'INVALID', 'Messaggio non valido.');
                 const conversation = this.store.own<Conversation>(user, 'conversation', key);
                 const project = this.store.projectFor(user, conversation.projectId);
-                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId, webSearch: b.webSearch });
-                const needsExecution = intent.mode === 'mission' || !!intent.terminal;
+                const webHistory = rewrite
+                    ? conversation.messages.slice(0, Math.max(0, conversation.messages.findIndex(message => message.id === rewrite.messageId)))
+                    : conversation.messages;
+                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId, webSearch: b.webSearch, webHistory });
+                const needsExecution = intent.mode === 'mission' || !!intent.terminal || !!intent.workspaceInspection;
                 if (project.editorFolder && !project.targetId) {
                     if (needsExecution) {
                         const proof = b.editorScope ? object(b.editorScope) : undefined;

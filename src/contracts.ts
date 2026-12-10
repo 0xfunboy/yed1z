@@ -456,6 +456,8 @@ export interface RunSpec {
         | {kind:'recipe';recipeId:string;timeoutMs:number};
     /** Explicit foreground request that uses the selected model through the coordinator's tools. */
     workspaceWriter?: 'text' | 'tools';
+    /** A direct chat can inspect the authorized workspace through read-only tools. */
+    workspaceInspection?: true;
     teamProfile?: import('./team-contracts.ts').TeamProfile;
     releaseProfile?: Project['releaseProfile'];
     teamModelGuidance?: boolean;

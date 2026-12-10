@@ -7,6 +7,7 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC6
 
+- [Analisi architetturale Codex, Copilot e YED1Z](report_analisi_agent_harness.md) · [Traccia originale](analisi_agent_harness_codex_copilot.md)
 - [Continuità dell’API Qwen per Copilot e inferenza condivisa](CONTINUITA-QWEN-2026-12-04.md)
 - [Profili del team, modello automatico e coda locale](PROFILI-TEAM.md)
 - [Ripristino Qwen e switch in caso di disconnessione](RIPRISTINO-QWEN-2026-12-01.md)

@@ -17,6 +17,8 @@ I campi di testo mantengono lo stesso contorno quando ricevono il cursore. Pulsa
 
 Il composer usa il testo per distinguere una risposta da un lavoro nel workspace. In una richiesta di modifica con modello scelto esplicitamente, quello stesso modello esegue il lavoro tramite gli strumenti del coordinator. I runtime testuali propongono operazioni strutturate, che il coordinator valida ed esegue con i permessi e le approvazioni del progetto. Anche la sessione CLI resta isolata. La scelta automatica e l’avvio esplicito della squadra seguono le assegnazioni del progetto.
 
+Una richiesta esplicita di leggere o ispezionare i file apre gli strumenti di sola lettura nella chat diretta per la cartella autorizzata. La ricerca web si può combinare con una consegna nel workspace nello stesso turno. Al motore di ricerca arriva la query pubblica. Il modello scelto riceve le fonti e propone le modifiche, che conservano approvazioni e verifiche del progetto. Il coordinator valida l’identità delle chiamate del modello prima di eseguire un gruppo di strumenti e conserva le ricevute delle operazioni già concluse.
+
 Nel workspace associato, una modifica può essere verificata controllando direttamente i file e le cartelle osservati dalle operazioni autorizzate. I checkout Git isolati e i flussi di rilascio richiedono le ricette di verifica del progetto.
 
 Dal composer, un operatore sceglie le approvazioni per la prossima missione. La modalità manuale è predefinita e presenta le decisioni in chat. La modalità automatica copre le modifiche e le ricette di comando autorizzate. Il rilascio ha una decisione separata e può essere configurato in modo esplicito nelle impostazioni della missione. La scelta vale per la conversazione e si consuma con l’avvio della missione.

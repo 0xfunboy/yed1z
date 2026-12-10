@@ -3,6 +3,7 @@ import { execute } from './execution/index.ts';
 import type { ExecutionTarget } from './execution/types.ts';
 import { relativePath, sha256 } from './execution/workspace.ts';
 import { asksForAllDeliveries, requestsSoftwareDelivery } from './intent.ts';
+import { splitRequestSteps } from './shared/request-steps.ts';
 import type { Knowledge } from './knowledge.ts';
 import type { Store } from './store.ts';
 import { conversationDeliveries } from './thread-deliveries.ts';
@@ -42,12 +43,14 @@ function hasRequestedOutput(goal: string, files: OutputFile[]): boolean {
     const named = requestedNames(goal);
     const missing = named.filter(name => !files.some(file => file.path === name || !name.includes('/') && file.path.endsWith('/' + name)));
     if (missing.length) throw new AppError(409, 'DELIVERY_MISSING', 'File richiesti assenti dalla consegna: ' + missing.join(', ') + '. Generali in una cartella del progetto accessibile al runner; i percorsi protetti e le cache di build sono esclusi.');
+    const deliverySteps = splitRequestSteps(goal).filter(requestsSoftwareDelivery);
+    const requirements = deliverySteps.length ? deliverySteps.join('\n') : goal;
     const counts: Record<string,number> = {due:2, two:2, tre:3, three:3, quattro:4, four:4};
-    const count = /(?<![\p{L}\p{N}_.-])(\d{1,3}|due|two|tre|three|quattro|four)\s+(?:documenti|documents|file|files|reports|relazioni)\b/iu.exec(goal)?.[1].toLowerCase();
+    const count = /(?<![\p{L}\p{N}_.-])(\d{1,3}|due|two|tre|three|quattro|four)\s+(?:documenti|documents|file|files|reports|relazioni)\b/iu.exec(requirements)?.[1].toLowerCase();
     if (count && files.length < (counts[count] ?? Number(count))) return false;
-    const language = /\b(?:in|using|con)\s+(?:linguaggio\s+)?(c\+\+|c#|typescript|javascript|python|rust|golang|java|c)(?=\s|[.,;:!?)]|$)/iu.exec(goal)?.[1]?.toLowerCase();
+    const language = /\b(?:in|using|con)\s+(?:linguaggio\s+)?(c\+\+|c#|typescript|javascript|python|rust|golang|java|c)(?=\s|[.,;:!?)]|$)/iu.exec(requirements)?.[1]?.toLowerCase();
     const extensions: Record<string, RegExp> = { c: /\.[ch]$/iu, 'c++': /\.(?:cpp|cc|cxx|hpp|hh|hxx|h)$/iu, 'c#': /\.cs$/iu, typescript: /\.[mc]?tsx?$/iu, javascript: /\.[mc]?jsx?$/iu, python: /\.py$/iu, rust: /\.rs$/iu, golang: /\.go$/iu, java: /\.java$/iu };
-    const software = /\b(?:uno?|una|an?|the|il|lo|la|my|il mio)\s+(?:sof(?:t)?ware|applicazione|application|videogioco|gioco|game|program(?:ma)?|engine)\b/iu.test(goal);
+    const software = /\b(?:uno?|una|an?|the|il|lo|la|my|il mio)\s+(?:sof(?:t)?ware|applicazione|application|videogioco|gioco|game|program(?:ma)?|engine)\b/iu.test(requirements);
     if (software || language) {
         // For an unspecified language, a README or changelog alone cannot implement a program.
         const documentation = /(?:^|\/)(?:readme|changelog|license|todo)(?:\.|$)|\.(?:md|rst|adoc|txt)$/iu;
@@ -55,7 +58,9 @@ function hasRequestedOutput(goal: string, files: OutputFile[]): boolean {
     }
     // Derive format requirements from the requested product, before references
     // to the inputs. A .md note cannot satisfy a request for a Word document.
-    const subject = goal.split(/[.!?](?:\s|$)|\b(?:basat[oaie] su|a partire da|usando|utilizzando|using|from the|based on|senza modificare|without editing)\b/iu)[0]!;
+    const subject = (deliverySteps.length ? deliverySteps : [goal]).map(step =>
+        step.split(/[.!?](?:\s|$)|\b(?:basat[oaie] su|a partire da|usando|utilizzando|using|from the|based on|senza modificare|without editing)\b/iu, 1)[0]
+    ).join('\n');
     const documents = /\b(?:document[oi]|documents?|report[s]?|relazion[ei]|guid[ae]|guides?|manual[ei]|manuals?|presentazion[ei]|presentations?|archivi[oi]|archives?|tabell[ae]|spreadsheet[s]?)\b/iu.test(subject);
     const formatRequest = /\b(?:in (?:formato )?|(?:un[oa]?|an?|the) )(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/iu.test(subject);
     if (documents || formatRequest || /^\s*(?:esporta|export|consegna|deliver|salva|save)\b/iu.test(subject)) {

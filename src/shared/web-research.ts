@@ -1,4 +1,5 @@
 import type { ChatMessage } from '../contracts.ts';
+import { splitRequestSteps } from './request-steps.ts';
 
 export interface WebSource {
     title: string;
@@ -33,7 +34,6 @@ const documentationQuestionLead = /^(?:qual\s+[èe]\s+(?:(?:il\s+)?(?:sito|link|
 const publicQuestion = /^(?:dove (?:si trova(?:no)?|si può comprare)|quando (?:esce|è uscito|si tiene)|where (?:is|are)|when (?:is|was|will))\s+/iu;
 const localScope = /\b(?:(?:nel|nello|nella|nei|nelle)\s+(?:(?:mio|nostro|questa|questo)\s+)?(?:repo(?:sitory)?|workspace|progetto|cartell[ae]|file|codice)|(?:in|from|inside)\s+(?:(?:the|my|our|this)\s+)?(?:repo(?:sitory)?|workspace|project|folder|files|codebase)|(?:in questa|in this)\s+chat|localmente|locally)\b/iu;
 const privateScope = /\b(?:mio|mia|nostr[oaie]|my|our)\s+(?:repo(?:sitory)?|workspace|progetto|project|cartell[ae]|folders?|director(?:y|ies)|file(?:s)?|codice|codebase|server|computer)\b/iu;
-const nextInstruction = /(?:[.!?;]\s+|\s+(?:e(?:\s+poi)?|poi|quindi|and(?:\s+then)?|then)\s+)(?:dimmi|spiegami|riassumi|confronta|scrivi|salva|crea|aggiorna|modifica|esegui|lancia|avvia|testa|tell me|explain|summarize|compare|write|save|create|update|edit|run|execute|test)\b/iu;
 const continuation = /^(?:(?:e|and)(?:\s+(?:poi|then))?|ora|adesso|now)\s+/iu;
 const purpose = /\s+(?:perch[eé]|since i|because|so (?:that )?i can)\s+/iu;
 const noWeb = /\b(?:senza (?:il web|internet|cercare online|ricerca web)|non (?:usare (?:il web|internet)|cercare (?:online|sul web))|without (?:the web|internet|searching online))\b/iu;
@@ -104,7 +104,7 @@ export function webSearchQuery(text: string, selected?: boolean, history: WebSea
         if (onlinePrefix.test(tail) && ['cerca', 'cercami', 'cercare', 'trova', 'search'].some(verb => oneTypo(word.toLowerCase(), verb))) lookup = tail;
     }
     const isLookup = lookup !== body || body !== userText;
-    const subject = (isLookup ? lookup : request).split(nextInstruction, 1)[0]!.replace(/[?!.]+$/u, '').trim();
+    const subject = splitRequestSteps(isLookup ? lookup : request)[0]!.replace(/[?!.]+$/u, '').trim();
     const query = subject.replace(onlinePrefix, '').replace(onlineSuffix, '').trim();
     const refersToWeb = query !== subject || body !== userText || direct !== body || question !== body;
     const publicLookup = !namesLocalScope(query) && (!!documentationTopic(query) || publicSources.test(query) || publicQuestion.test(query));

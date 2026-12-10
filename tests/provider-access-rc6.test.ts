@@ -113,6 +113,8 @@ test('owner changes Claude model in the same chat and can keep it selected acros
     });
     const profile = path.join(f.directory, 'claude-profile');
     const binary = path.join(f.directory, 'fixture-claude');
+    const inspectionPrompt = 'Leggi README.md e dimmi il codice della verifica.';
+    const readMarker = 'fixture-claude-workspace-readable';
     await mkdir(profile, { mode: 0o700 });
     const loginExpiresAt = new Date(Date.now() + 10 * 86_400_000).toISOString();
     const identity = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro', email: 'owner@example.test', orgId: 'native-org', loginExpiresAt };
@@ -145,8 +147,17 @@ if (process.argv[2] === 'auth') {
     }
     if (context.at(-1).content.includes('Use the YED1Z workspace through proposals')) {
         if (process.argv[process.argv.indexOf('--tools') + 1] !== '') process.exit(3);
-        response = JSON.stringify(context.some(turn => turn.content.includes('"workspaceResult"')) ? {answer:'Cartella creata.'}
-            : {tool:'create_directory',arguments:{path:'claude-test'}});
+        const observed = context.findLast(turn => turn.role === 'user' && turn.content.startsWith('{"workspaceResult":'));
+        const goal = context.findLast(turn => turn.role === 'user' && !turn.content.startsWith('{"workspaceResult":'));
+        if (goal?.content === ${JSON.stringify(inspectionPrompt)}) {
+            const allowed = JSON.parse(context.at(-1).content.split('Allowed tools and schemas: ')[1]).map(item => item.name);
+            if (!allowed.includes('read_file') || allowed.some(name => !['read_file','list_files','search_files','query_typescript'].includes(name))) process.exit(6);
+            const read = observed && JSON.parse(JSON.parse(observed.content).workspaceResult);
+            if (read && (!read.ok || !read.output.includes(${JSON.stringify(readMarker)}))) process.exit(7);
+            response = JSON.stringify(read ? {answer:${JSON.stringify(readMarker)}} : {tool:'read_file',arguments:{path:'README.md'}});
+        } else {
+            response = JSON.stringify(observed ? {answer:'Cartella creata.'} : {tool:'create_directory',arguments:{path:'claude-test'}});
+        }
     }
     console.log(JSON.stringify({ type: 'result', is_error: false, result: response }));
 }
@@ -229,6 +240,26 @@ if (process.argv[2] === 'auth') {
     await mkdir(workspace);
     f.app.config.targets.push({id:'fixture',kind:'local',nodeId:'fixture',workspaceRoot:workspace,commands:[]});
     assert.equal((await f.request(`/api/projects/${project.id}`, {targetId:'fixture',workspace:'.'}, 'PATCH')).status, 200);
+    await t.test('Claude in direct chat reads files through the coordinator without obtaining write or command tools', async () => {
+        await writeFile(path.join(workspace,'README.md'), readMarker + '\n');
+        const accepted = await f.request(thread + '/messages', {
+            mode:'chat', routeId:route.id, text:inspectionPrompt, permissions:{write:true,commands:true},
+            routing:{strategy:'pinned',fallbackRouteIds:[]}
+        });
+        assert.equal(accepted.status,202,JSON.stringify(accepted.data));
+        await f.app.orchestrator.idle(accepted.data.id);
+        const run = (await f.request('/api/runs/' + accepted.data.id)).data;
+        assert.equal(run.status,'succeeded',run.error);
+        assert.equal(run.mode,'chat');
+        assert.equal(run.spec.workspaceInspection,true);
+        assert.equal(run.budget.callsUsed,2);
+        assert.equal(run.operations?.length ?? 0,0);
+        const reply:ChatMessage|undefined = (await f.request(thread)).data.messages.find((message:ChatMessage) =>
+            message.role === 'assistant' && message.runId === accepted.data.id);
+        assert.equal(reply?.routeId,route.id);
+        assert.equal(reply?.text,readMarker);
+        assert.equal(await readFile(path.join(workspace,'README.md'),'utf8'),readMarker + '\n');
+    });
     const write = await f.request(thread + '/messages', {mode:'auto',routeId:route.id,text:'Crea una cartella vuota chiamata claude-test.',permissions:{write:true}});
     assert.equal(write.status, 202, JSON.stringify(write.data));
     await f.app.orchestrator.idle(write.data.id);

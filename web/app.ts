@@ -2792,14 +2792,15 @@ export class ControlRoom {
       text: this.english ? 'VS Code is in Restricted Mode. Open Manage Workspace Trust to send messages.' : 'VS Code è in modalità con restrizioni. Apri Gestisci attendibilità area di lavoro per inviare messaggi.',
       label: ''
     };
-    if (intent.terminal) {
+    if (intent.terminal || intent.workspaceInspection) {
       if (!this.project.targetId && this.project.editorFolder && !this.editorWorkspaceEnabled)
         return {text:this.t('Apri il progetto in YED1Z su VS Code per lavorare sui file di questo computer.'), label:''};
       if (!this.project.targetId && !this.project.editorFolder && !this.editorWorkspaceEnabled)
-        return {text:this.english ? 'Connect a working folder to use its terminal.' : 'Collega una cartella di lavoro per usare il terminale.',
+        return {text:intent.workspaceInspection ? this.t('Collega la cartella di lavoro per consultare i suoi file.')
+          : this.english ? 'Connect a working folder to use its terminal.' : 'Collega una cartella di lavoro per usare il terminale.',
           label:this.t('Collega una cartella'), action:() => this.setDefaultFolder(this.projectId)};
     }
-    if (this.editorWorkspaceEnabled && intent.mode === 'mission' && !this.project.editorFolder && this.host?.folders?.length === 0)
+    if (this.editorWorkspaceEnabled && (intent.mode === 'mission' || intent.workspaceInspection) && !this.project.editorFolder && this.host?.folders?.length === 0)
       return {text:this.english ? 'Open a workspace in this VS Code window to use filesystem tools.' : 'Apri un workspace in questa finestra di VS Code per usare gli strumenti sui file.',label:''};
     if (intent.mode === 'mission' && !this.editorWorkspaceEnabled && this.project.editorFolder && !this.project.targetId)
       return {text:this.t('Apri il progetto in YED1Z su VS Code per lavorare sui file di questo computer.'),label:''};
@@ -6525,7 +6526,7 @@ export class ControlRoom {
       ...(this.webSearchSelection === undefined ? {} : { webSearch:this.webSearchSelection }),
       ...(!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}),
       ...(background ? {background:{durationMinutes:background.durationMinutes,acceptanceCriteria:background.acceptanceCriteria}} : {}),
-      ...(this.editorWorkspaceEnabled && !background ? { editorScope: null, ...((mission || intent.terminal) && this.project?.editorFolder && !this.project.targetId ? { editorProjectId:this.project.id } : {}) } : {})
+      ...(this.editorWorkspaceEnabled && !background ? { editorScope: null, ...((mission || intent.terminal || intent.workspaceInspection) && this.project?.editorFolder && !this.project.targetId ? { editorProjectId:this.project.id } : {}) } : {})
     };
   }
 

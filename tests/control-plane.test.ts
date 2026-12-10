@@ -230,6 +230,108 @@ test('direct chat searches with the current query, attributes observed excerpts,
   assert.equal(research?.query,'OpenTelemetry JavaScript');
 });
 
+test('direct workspace inspection feeds verified file output to the chosen local model and cannot write', async t => {
+  const prompts: InferenceRequest[] = [];
+  const marker = 'observed fixture version 42';
+  const f = await fixture(t, { completion: async request => {
+    prompts.push(request);
+    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','search_files','query_typescript']);
+    const observed = request.messages.find(message => message.role === 'tool');
+    if (observed) {
+      assert.equal(observed.toolCallId, 'open-readme');
+      assert.match(observed.content, /observed fixture version 42/u);
+      return result('README.md:1 — ' + marker);
+    }
+    const write = request.messages.at(-1)?.content.includes('controllo negativo');
+    return {...result(''), finishReason:'tool_calls', toolCalls:[write
+      ? {id:'refused-write',name:'write_file',arguments:JSON.stringify({path:'README.md',content:'unauthorized content'})}
+      : {id:'open-readme',name:'read_file',arguments:JSON.stringify({path:'README.md'})}]};
+  }});
+  f.project.verifyRecipeIds = [];
+  f.app.store.put('project', f.project);
+  const file = path.join(f.workspace, 'README.md');
+  await writeFile(file, marker + '\n');
+  const conversation = f.conversation();
+  const send = async (text: string) => {
+    const accepted=await f.api('/api/conversations/' + conversation.id + '/messages', {body:{
+      text,routeId:f.routes.coder.id,permissions:{write:true,commands:true,deploy:true}
+    }});
+    assert.equal(accepted.status,202,JSON.stringify(accepted.data));
+    await f.app.orchestrator.idle(accepted.data.id);
+    return f.app.store.require<Run>('run', accepted.data.id);
+  };
+  const run = await send('Leggi README.md e dimmi la versione.');
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(run.mode,'chat');
+  assert.equal(run.spec?.workspaceInspection,true);
+  assert.equal(run.budget.callsUsed,2);
+  assert.equal(prompts[1]?.model.id,'coder');
+  assert.deepEqual(run.permissions,{write:false,commands:false,deploy:false});
+  assert.ok(f.app.store.all<Evidence>('evidence').some(item => item.runId === run.id && item.title === 'read_file' && item.ok));
+  assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.text, 'README.md:1 — ' + marker);
+  const denied = await send('Leggi README.md per il controllo negativo.');
+  assert.equal(denied.errorCode,'TEAM_TOOL_REVOKED');
+  assert.equal(await readFile(file,'utf8'),marker + '\n');
+  assert.equal(denied.operations?.length ?? 0,0);
+});
+
+test('direct workspace inspection stops if its folder is reassigned while the model is proposing a read', async t => {
+  let start!: () => void, release!: () => void;
+  const started = new Promise<void>(resolve => { start = resolve; });
+  const released = new Promise<void>(resolve => { release = resolve; });
+  let calls = 0;
+  const f = await fixture(t, {completion:async () => {
+    calls++;
+    start();
+    await released;
+    return {...result(''),finishReason:'tool_calls',toolCalls:[
+      {id:'stale-read',name:'read_file',arguments:JSON.stringify({path:'README.md'})}
+    ]};
+  }});
+  await writeFile(path.join(f.workspace,'README.md'),'Contents of old folder.\n');
+  await mkdir(path.join(f.workspace,'new-folder'));
+  const thread = f.conversation();
+  try {
+    const response = await f.api('/api/conversations/'+thread.id+'/messages', {body:{
+      text:'Leggi README.md nella cartella di lavoro.',routeId:f.routes.coder.id
+    }});
+    assert.equal(response.status,202,JSON.stringify(response.data));
+    await started;
+    f.app.store.put('project', {...f.project,workspace:'new-folder'});
+    release();
+    await f.app.orchestrator.idle(response.data.id);
+    const run = f.app.store.require<Run>('run', response.data.id);
+    assert.equal(run.errorCode,'WORKSPACE_CHANGED');
+    assert.equal(calls,1);
+    assert.ok(!f.app.store.all<Evidence>('evidence').some(item=>item.runId===run.id && item.title==='read_file'));
+  } finally { release(); }
+});
+
+test('a repeated call ID stops the whole new tool batch before any additional write', async t => {
+  const proposal = (id: string, file: string) => ({id, name:'write_file', arguments:JSON.stringify({path:file,content:file+'\n'})});
+  const original = proposal('shared-call-id', 'first.txt');
+  const f = await fixture(t, {completion:async request => {
+    assert.ok(request.tools?.some(tool => tool.name === 'write_file'));
+    return {...result(''),finishReason:'tool_calls',toolCalls:request.messages.some(message => message.role === 'tool')
+      ? [proposal('new-call-id', 'second.txt'), original] : [original]};
+  }});
+  f.project.verifyRecipeIds = [];
+  f.app.store.put('project', f.project);
+  const thread = f.conversation();
+  const response = await f.api('/api/conversations/'+thread.id+'/messages', {body:{
+    text:'Crea i file first.txt e second.txt.',routeId:f.routes.coder.id,useSelectedWorkspaceModel:true,permissions:{write:true},
+    maxIterations:1
+  }});
+  assert.equal(response.status,202,JSON.stringify(response.data));
+  await f.app.orchestrator.idle(response.data.id);
+  const run = f.app.store.require<Run>('run', response.data.id);
+  assert.equal(run.status,'interrupted');
+  assert.equal(run.operations?.filter(operation=>operation.kind==='write').length,1);
+  assert.match(run.tasks[0]?.error ?? '', /ha ripetuto l’identificativo/u);
+  assert.equal(await readFile(path.join(f.workspace,'first.txt'),'utf8'),'first.txt\n');
+  await assert.rejects(readFile(path.join(f.workspace,'second.txt')), {code:'ENOENT'});
+});
+
 test('a local tool-capable model receives automatically retrieved sources on its first and only request', async t => {
   const sources = [{ title: 'OpenTelemetry JavaScript', url: 'https://opentelemetry.io/docs/languages/js/', excerpt: 'OpenTelemetry JavaScript SDK documentation' }];
   const searches: string[] = [], requests: InferenceRequest[] = [];
@@ -1821,10 +1923,96 @@ test('a specifically requested UTF-8 file is one deliverable and documentation c
   const run=f.app.store.require<Run>('run',f.runId),worktree=run.worktree!;
   const dir=path.join(f.workspace,worktree.workspace);
   await writeFile(path.join(dir,'module.txt'),'TEAM-READY\n');
+  await writeFile(path.join(dir,'README.md'),'# Tracing\n');
   const goal='Implement the integration contract. Create a new UTF-8 file module.txt containing exactly TEAM-READY followed by LF.';
   const deliver=(text:string,files:string[])=>candidateOutput(f.config.targets[0],worktree.workspace,{...run,goal:text,tasks:[],worktree:{...worktree,changedFiles:files}},f.app.store,signal());
   assert.deepEqual((await deliver(goal,['module.txt'])).map(f=>f.path),['module.txt']);
   await assert.rejects(deliver(goal,['README.md']),/module.txt/);
   await assert.rejects(deliver('Create two files for the project.',['module.txt']),errorCode('DELIVERY_MISSING'));
   await assert.rejects(deliver('Create a game in C. Provide README.md as well.',['README.md']),errorCode('DELIVERY_MISSING'));
+  const researchGoal='Cerca sul web esempi di tracing in Python. Poi crea un report Markdown nella cartella di lavoro.';
+  await assert.rejects(deliver(researchGoal,['module.txt']),/Formati richiesti assenti.*markdown/iu);
+  assert.deepEqual((await deliver(researchGoal,['README.md'])).map(f=>f.path),['README.md']);
+});
+
+test('one thread researches, delivers a Markdown report and patches it with the selected model', async t => {
+  const report = '# OpenTelemetry\n\nDocumentazione: https://opentelemetry.io/docs/\n';
+  const section = '\n## Passo successivo\nConfigurare il tracciamento.\n';
+  const sources = [{title:'OpenTelemetry',url:'https://opentelemetry.io/docs/',excerpt:'Public tracing documentation.'}];
+  const searches:string[] = [];
+  const calls:string[] = [];
+  const f = await fixture(t, {
+    webSearch: async query => {
+      searches.push(query);
+      return {provider:'Documentation', observedAt:now(), query, sources};
+    },
+    completion: async request => {
+      if (request.model.id === 'reviewer') return result('{"approved":true,"issues":[],"summary":"Report verificato."}');
+      assert.equal(request.model.id, 'coder');
+      const current = request.messages.findLast(message => message.role === 'user')?.content ?? '';
+      const responses = request.messages.filter(message => message.role === 'tool');
+      const call = (name:string, args:object) => {
+        assert.ok(request.tools?.some(tool => tool.name === name));
+        calls.push(name);
+        return {...result(''),finishReason:'tool_calls',toolCalls:[{id:name,name,arguments:JSON.stringify(args)}]};
+      };
+      if (/^(?:USER OBJECTIVE:\n)?Cerca sul web/u.test(current)) {
+        assert.match(current, /crea un report Markdown nella cartella di lavoro/u);
+        assert.ok(request.messages.some(message => message.content.includes('WEB SEARCH EXCERPTS') && message.content.includes(sources[0]!.url)));
+        return responses.length ? result('Report scritto e corredato di fonte.') : call('write_file',{path:'report.md',content:report});
+      }
+      assert.match(current,/Modifica report\.md/u);
+      assert.ok(request.messages.some(message => message.role === 'user' && message.content.includes('crea un report Markdown')));
+      if (!responses.length) return call('read_file',{path:'report.md'});
+      if (responses.length === 1) {
+        const observed=JSON.parse(responses[0]!.content);
+        assert.equal(observed.ok,true);
+        assert.match(observed.output,/# OpenTelemetry/u);
+        const hash=/SHA256 ([0-9a-f]{64})/u.exec(observed.output)?.[1];
+        assert.ok(hash);
+        return call('apply_patch',{path:'report.md',expectedSha256:hash,edits:[{before:report,after:report+section}]});
+      }
+      return result('Sezione aggiunta.');
+    },
+  });
+  f.project.verifyRecipeIds = [];
+  f.app.store.put('project', f.project);
+  const thread = '/api/conversations/' + f.conversation().id;
+  const reportPath = path.join(f.workspace, 'report.md');
+  const send = async (text:string) => {
+    const response = await f.api(thread + '/messages', {body:{text,mode:'auto',routeId:f.routes.coder.id,useSelectedWorkspaceModel:true,maxIterations:1}});
+    assert.equal(response.status,202,JSON.stringify(response.data));
+    assert.equal(response.data.mode,'mission');
+    const runId = response.data.id;
+    const pending = () => f.app.store.all<Approval>('approval').find(approval => approval.runId === runId && approval.status === 'pending');
+    await eventually(() => Boolean(pending()) || f.app.store.require<Run>('run',runId).status === 'failed');
+    assert.ok(pending(), f.app.store.require<Run>('run',runId).error);
+    return {runId, approval:pending()!};
+  };
+  const approve = async ({runId,approval}:Awaited<ReturnType<typeof send>>, expected:string) => {
+    assert.equal((await f.api('/api/approvals/'+approval.id,{body:{approved:true}})).status,200);
+    await f.app.orchestrator.idle(runId);
+    const run=f.app.store.require<Run>('run',runId);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.spec?.workspaceWriter,'tools');
+    assert.equal(run.tasks.find(task => task.role==='coder')?.routeId,f.routes.coder.id);
+    assert.equal(run.verificationPassed,true);
+    assert.deepEqual(run.verification?.outputFiles?.map(file=>[file.path,file.sha256]),[
+      ['report.md',createHash('sha256').update(expected).digest('hex')]
+    ]);
+    assert.equal(await readFile(reportPath,'utf8'),expected);
+    return run;
+  };
+  const first=await send('Cerca sul web la documentazione OpenTelemetry, confronta le fonti e crea un report Markdown nella cartella di lavoro.');
+  await assert.rejects(readFile(reportPath),{code:'ENOENT'});
+  const researched=await approve(first,report);
+  assert.deepEqual(researched.webResearch?.sources,sources);
+  const second=await send('Modifica report.md aggiungendo una sezione sul follow-up.');
+  assert.equal(await readFile(reportPath,'utf8'),report);
+  const updated=await approve(second,report+section);
+  assert.equal(updated.webResearch,undefined);
+  assert.deepEqual(searches,['la documentazione OpenTelemetry']);
+  assert.deepEqual(calls,['write_file','read_file','apply_patch']);
+  const history=await f.api(thread);
+  assert.deepEqual(history.data.messages.filter((message:Conversation['messages'][number])=>message.webResearch).map((message:Conversation['messages'][number])=>message.runId),[first.runId]);
 });

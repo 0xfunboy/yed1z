@@ -1,6 +1,7 @@
 import type { Project, RequestedMode } from '../contracts.ts';
 import { webSearchQuery, type WebSearchHistory } from './web-research.ts';
 import { terminalFollowup, workspaceTerminalRequest, type WorkspaceTerminalRequest } from './terminal-request.ts';
+import { splitRequestSteps } from './request-steps.ts';
 
 export type ServiceIntent = 'greeting' | 'thanks' | 'presence' | 'help' | 'status' | 'models' | 'delivery' | 'delivery-guidance';
 export interface RequestIntent {
@@ -9,6 +10,7 @@ export interface RequestIntent {
   reason: string;
   service?: ServiceIntent;
   terminal?: WorkspaceTerminalRequest;
+  workspaceInspection?: true;
 }
 
 function normalized(text: string): string {
@@ -43,13 +45,21 @@ function requestedOutput(value: string): 'inline' | 'workspace' | 'directory' | 
   if (artifact.test(object) || destination.test(object) || filename.test(object)) return 'workspace';
 }
 
+function requestedTurnOutput(value: string): ReturnType<typeof requestedOutput> {
+  if (asksForChatOnly(value)) return 'inline';
+  const outputs = splitRequestSteps(value).map(requestedOutput);
+  if (outputs.includes('workspace')) return 'workspace';
+  if (outputs.includes('directory')) return 'directory';
+  return outputs[0];
+}
+
 /** A successful run for a workspace deliverable must include evidence. */
 export function requestsSoftwareDelivery(text: string): boolean {
-  return requestedOutput(normalized(text)) === 'workspace';
+  return requestedTurnOutput(normalized(text)) === 'workspace';
 }
 
 export function requestsWorkspaceChange(text: string): boolean {
-  const output = requestedOutput(normalized(text));
+  const output = requestedTurnOutput(normalized(text));
   return output === 'workspace' || output === 'directory';
 }
 
@@ -75,6 +85,16 @@ function asksForDeliveryReceipt(value: string): boolean {
   if (!location.test(value)) return false;
   return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value)
     || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|documenti|documento|document|documents|guida|relazione|report|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value.replace(location, ''));
+}
+
+function asksToInspectWorkspace(value: string): boolean {
+  const request = value.replace(greetingPrefix, '').replace(requestPrefix, '');
+  const inspect = /^(?:(?:mi )?(?:leggi|leggimi|apri|aprimi|analizza|ispeziona|esamina|elenca|mostra(?:mi)?|cerc(?:a|ami|hi)|controlla|review|read|open|inspect|analyze|list|show|find)\s+|(?:cosa (?:c['’]è|vedi|contiene)|qual[ei] file (?:ci sono|vedi|trovi)|what(?:'s| is) (?:in|inside)|what files (?:are|do you see))\s+)/u;
+  if (!inspect.test(request)) return false;
+  const object = request.replace(inspect, '');
+  const scope = /\b(?:workspace|worktree|cartella di lavoro|(?:del|nel|dentro il|in questo|nel nostro) (?:progetto|repo(?:sitory)?)|(?:this|the|our) (?:repo(?:sitory)?|codebase|project)|(?:questa|this) (?:cartella|directory|folder))\b/u;
+  const filename = /(?:^|[\s\x60"'\/])[-\w.]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h)\b/u;
+  return scope.test(object) || filename.test(object) || /^(?:(?:il|the) )?(?:dockerfile|makefile|readme)\b/u.test(object);
 }
 
 /** Conservative, deterministic dispatch. This module is shared with the UI.
@@ -105,16 +125,24 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
     if (followup && (webSearchQuery(followup.prefix, undefined, options.webHistory) || options.webSearch === true)) return {
       mode: 'chat', kind: 'work', terminal: followup.terminal, reason: 'Ricerca sul web e lavoro nel terminale della cartella associata.'
     };
-    const parts = value.split(/(?:[.!?;]\s+|\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+)/u);
-    const asksForWorkspace = (search ? parts.slice(1) : parts).some(part => requestsWorkspaceChange(part) || workspaceTerminalRequest(part)?.kind === 'recipe');
+    const steps = splitRequestSteps(value);
+    const asksForWorkspace = (search ? steps.slice(1) : steps).some(step => {
+      const output = requestedOutput(step);
+      return output === 'workspace' || output === 'directory' || workspaceTerminalRequest(step)?.kind === 'recipe';
+    });
     if (asksForWorkspace && options.mode !== 'chat') return { mode: 'mission', kind: 'work', reason: options.webSearch === false
       ? 'Richiesta di lavorare nella cartella associata.' : 'Ricerca sul web e lavoro nella cartella associata.' };
     if (asksForWorkspace) return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
+    if (steps.slice(1).some(asksToInspectWorkspace)) return {
+      mode:'chat', kind:'work', workspaceInspection:true, reason:'Ricerca e consultazione dei file della cartella associata.'
+    };
     if (options.webSearch !== false) return { mode: 'chat', kind: 'conversation', reason: 'Ricerca sul web e risposta in chat.' };
   }
   const terminal = workspaceTerminalRequest(text);
   if (terminal) return { mode: 'chat', kind: 'work', terminal, reason: 'Richiesta di lavorare nel terminale della cartella associata.' };
-  const output = requestedOutput(value);
+  const output = requestedTurnOutput(value);
+  if (output !== 'workspace' && output !== 'directory' && asksToInspectWorkspace(splitRequestSteps(value)[0]!))
+    return { mode:'chat', kind:'work', workspaceInspection:true, reason:'Consultazione dei file della cartella associata.' };
   if (options.mode === 'chat') {
     if (output === 'workspace' || output === 'directory') return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
     return { mode: 'chat', kind: 'conversation', reason: 'Conversazione selezionata esplicitamente.' };

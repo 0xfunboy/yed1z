@@ -269,8 +269,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         if (endpointPath === '/api/workbench/editor') body = { ...input, editor: await editorFolder(false).catch(() => undefined) ?? null };
         if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(endpointPath) && 'editorScope' in input) {
           const {editorProjectId,...message} = input;
-          const needsExecution = message.mode === 'mission' || (typeof message.text === 'string' &&
-            !!classifyRequest(message.text, {webSearch: typeof message.webSearch === 'boolean' ? message.webSearch : undefined}).terminal);
+          const intent = typeof message.text === 'string' ? classifyRequest(message.text, {
+            webSearch: typeof message.webSearch === 'boolean' ? message.webSearch : undefined
+          }) : undefined;
+          const needsExecution = typeof editorProjectId === 'string' || message.mode === 'mission' || !!intent?.terminal || !!intent?.workspaceInspection;
           const execution = typeof editorProjectId === 'string'
             ? await this.editorSessions.connect(client,editorProjectId).catch(error=>{
                 if (needsExecution) throw error;
