@@ -31,6 +31,7 @@ export interface Workbench {
   openEditorFolderPicker(options?: FolderPickerOptions): Promise<void>;
   openRepositories(): void;
   closeFilePreview(): boolean;
+  syncSidebarToggle(open: boolean): void;
 }
 type Activity = 'explorer' | 'git' | 'remote' | 'conversations';
 type Layout = { sidebar: number; inspector: number; activity: Activity };
@@ -190,7 +191,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         summary.replaceChildren(svg(compactIcon), el('span', label));
       }
     }
-    const sidebar = iconButton(t('Pannello laterale', 'Sidebar'), toggleSidebar, 'left');
+    const sidebar = iconButton(t('Mostra barra laterale', 'Show sidebar'), toggleSidebar, 'expandSidebar');
     sidebar.id = 'wb-toggle-sidebar'; sidebar.setAttribute('aria-controls', 'navigation-sidebar');
     const inspector = iconButton(t('Missione', 'Mission'), toggleInspector, 'people');
     inspector.id = 'wb-toggle-team'; inspector.setAttribute('aria-controls','agent-drawer');
@@ -237,8 +238,18 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (focusedMenu >= 0) menu.querySelectorAll<HTMLElement>('.wb-menu > summary')[focusedMenu]?.focus({preventScroll:true});
     lastChromeKey = chromeKey(); renderStatus();
   }
+  function syncSidebarToggle(open: boolean) {
+    const sidebar = q<HTMLButtonElement>('#wb-toggle-sidebar');
+    const expanded = String(open);
+    if (!sidebar || sidebar.getAttribute('aria-expanded') === expanded) return;
+    const label = open ? t('Nascondi barra laterale', 'Hide sidebar') : t('Mostra barra laterale', 'Show sidebar');
+    sidebar.setAttribute('aria-expanded', expanded);
+    sidebar.setAttribute('aria-label', label);
+    sidebar.title = label;
+    sidebar.replaceChildren(svg(open ? 'collapseSidebar' : 'expandSidebar'));
+  }
   function updatePanelToggles() {
-    q('#wb-toggle-sidebar')?.setAttribute('aria-expanded', String(shell.classList.contains('sidebar-open')));
+    syncSidebarToggle(shell.classList.contains('sidebar-open'));
     const settings = q('#app-settings');
     if (currentView === 'settings') settings?.setAttribute('aria-current', 'page');
     else settings?.removeAttribute('aria-current');
@@ -959,7 +970,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     },
     clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; q('#wb-profile-menu')?.remove(); panel.replaceChildren(); showFile(undefined); renderStatus(); },
     dispose() { this.clear(); disposed = true; for (const cleanup of cleanups) cleanup(); sidebarObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
-    openFolderPicker, openEditorFolderPicker, bindEditor,
+    openFolderPicker, openEditorFolderPicker, bindEditor, syncSidebarToggle,
     openRepositories: () => activate('git'),
     closeFilePreview() {
       if (!currentFile) return false;

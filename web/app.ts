@@ -579,7 +579,7 @@ export class ControlRoom {
       if (open) { panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true'); }
       else { panel.removeAttribute('role'); panel.removeAttribute('aria-modal'); }
     }
-    this.root.querySelector('#wb-toggle-sidebar')?.setAttribute('aria-expanded', String(navOpen));
+    this.workbench.syncSidebarToggle(navOpen);
     for (const toggle of this.root.querySelectorAll<HTMLButtonElement>('#wb-toggle-team')) {
       toggle.setAttribute('aria-expanded', String(teamOpen));
       toggle.hidden = !showTeam;
