@@ -94,6 +94,159 @@
     "serverChatEntryPoints": 0
   },
   "production": {
-    "status": "pending"
+    "status": "running",
+    "web": {
+      "deployedAt": "2026-12-11T00:21:35.354325+01:00",
+      "artifactDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf",
+      "previousDigest": "c1b73ef77ae38cbe9d69625e29c5710650effa8141a74f36324c13ed8b2909ce",
+      "publicAndLoopbackAssetsVerified": true,
+      "persistedKeysUnchanged": true,
+      "configurationUnchanged": true,
+      "backupDbQuickCheck": true,
+      "bootstrapMatchesRegistry": true,
+      "registeredServers": 5,
+      "modelsListed": 37,
+      "serverConversationsEnabled": true
+    },
+    "extension": {
+      "artifactDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf",
+      "sourceRevision": "9895097997e481ca8fb6b716d223f19f7cbd7881",
+      "host": "01-evo-x3",
+      "extension": "funboy.haloforge",
+      "vsCodeServer": "1.150.0",
+      "vsixSha256": "4ffcc7b0f234b6ddbceb0e984ad3b99e207a5e5833f8df196a5d108dcd3b5bfc",
+      "installedVerified": {
+        "web/index.html": "db97bfe3e4f23c602beb694d364e3397edece4cada19a64f15ce51d623218baf",
+        "web/style.css": "de2b1db218fd832505c2c53fdf7c359f282327bc695b37dc8b87b5d8b3fb3e2b",
+        "dist/extension.cjs": "f14f72d1872430b35d081a9494b4096b64e8436ab82c1af16577ed9e8fe6f834",
+        "web/app.js": "b33d04093968eb1aeb6a646764a58797be6328fb9cbdc40623b6415ee4ae465b"
+      },
+      "previousExecutionHostPid": 435831,
+      "executionHostPid": 532058,
+      "executionHostStarted": "2026-12-11T00:21:49.323+01:00",
+      "activationEvent": "onView:haloforge.chat",
+      "activated": "2026-12-11T00:21:49.439+01:00",
+      "serverParentPreserved": true,
+      "otherWindowHostPreserved": 104126
+    },
+    "ingressHealth": [
+      {
+        "url": "https://yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf"
+      },
+      {
+        "url": "https://inference.yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf"
+      },
+      {
+        "url": "http://127.0.0.1:8081/health",
+        "status": 200,
+        "artifactDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf"
+      }
+    ],
+    "serverConversationCheck": {
+      "artifactDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf",
+      "featureEnabled": true,
+      "catalogRegistrations": 5,
+      "servers": [
+        {
+          "serverId": "configured:coordinator",
+          "treeHttpStatus": 404,
+          "treeHiddenByExistingPrivateHome": true,
+          "inaccessibleLegacyBindingsAtHome": 1,
+          "historyQueryAccepted": true
+        },
+        {
+          "serverId": "configured:strix02-home",
+          "treeHttpStatus": 200,
+          "catalogAndTreeAgree": true,
+          "treeEntriesInFirstPage": 11,
+          "historyQueryAccepted": true
+        },
+        {
+          "serverId": "configured:cuda-node-home",
+          "treeHttpStatus": 200,
+          "catalogAndTreeAgree": true,
+          "treeEntriesInFirstPage": 12,
+          "historyQueryAccepted": true
+        }
+      ],
+      "privateConversationListedOnlyOnSelectedServer": true,
+      "temporaryPrivateConversationRemoved": true,
+      "selectedServer": "configured:strix02-home",
+      "modelInvocations": 0
+    }
+  },
+  "githubActions": {
+    "status": "completed",
+    "conclusion": "failure",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48671489473",
+    "job": "https://github.com/0xfunboy/yed1z/actions/runs/48671489473/job/149598405528",
+    "packageRevision": "4a098370cfdbbc270362a87bf7ba09f8245dcfaf",
+    "counts": {
+      "tests": 1040,
+      "pass": 1034,
+      "fail": 4,
+      "cancelled": 0,
+      "skipped": 2
+    },
+    "tests": 1040,
+    "passed": 1034,
+    "failed": 4,
+    "skipped": 2,
+    "cancelled": 0,
+    "failedTests": [
+      "tests/attachment-documents.test.ts:128:1",
+      "tests/attachment-documents.test.ts:63:1",
+      "tests/attachment-documents.test.ts:68:1",
+      "tests/attachment-documents.test.ts:74:1"
+    ],
+    "failedTestNames": [
+      "PDF text comes from the actual page and pages without selectable text return nothing",
+      "compressed DOCX uses Word namespace semantics, preserving Unicode text and paragraph breaks",
+      "document extraction rejects corrupt containers and DOCX entities without leaking converter output",
+      "document uploads preserve original bytes and put extracted PDF and DOCX text into the selected chat"
+    ],
+    "sameFailuresAsPreviousQualification": true,
+    "previousWorkflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48667104229",
+    "previousPackageRevision": "a2953bd249377167501b45b002a4efdc264b4a33",
+    "testComparison": [
+      {
+        "name": "PDF text comes from the actual page and pages without selectable text return nothing",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:63:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:63:1"
+      },
+      {
+        "name": "compressed DOCX uses Word namespace semantics, preserving Unicode text and paragraph breaks",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:68:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:68:1"
+      },
+      {
+        "name": "document extraction rejects corrupt containers and DOCX entities without leaking converter output",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:74:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:74:1"
+      },
+      {
+        "name": "document uploads preserve original bytes and put extracted PDF and DOCX text into the selected chat",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:128:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:128:1"
+      }
+    ],
+    "diagnostic": "ATTACHMENT_DOCUMENT_UNAVAILABLE",
+    "steps": {
+      "Run npm run check": "failure",
+      "Run npm run smoke": "skipped",
+      "Run npm run package:vsix": "skipped"
+    }
   }
 }
