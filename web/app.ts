@@ -5433,9 +5433,9 @@ export class ControlRoom {
       project?.name ?? '', project ? '' : 'project-create-dialog');
     const dialogEpoch=this.identityEpoch, dialogProjectId=this.projectId;
     const form = this.el('form', project ? '' : 'project-create-form');
+    const fields = project ? form : this.el('div', 'project-create-fields');
     const basics = project ? form : this.el('div', 'project-create-basics');
-    const settings = project ? form : this.el('details', 'advanced project-create-settings');
-    if (!project) settings.append(this.el('summary', '', this.t('Impostazioni avanzate')));
+    const settings = project ? form : this.el('div', 'project-create-section');
     const name = this.input('text', project?.name ?? '', this.t('Per esempio: AIR3, Portale clienti, Nuova API')); name.required = true; name.maxLength = 100;
     const description = this.el('textarea'); description.value = project?.description ?? ''; description.rows = 3; description.placeholder = this.t('Scopo, convenzioni e criteri di riuscita del progetto');
     const primaryModels = this.data.models.filter(item => this.usableRoute(item) && !this.provider(item.providerId)?.claudeSubscription);
@@ -5444,7 +5444,7 @@ export class ControlRoom {
     basics.append(this.field(this.t('Nome in YED1Z'), name));
     const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField('team') : undefined;
     if (visibility) basics.append(this.field(this.t('Visibilità'), visibility));
-    if (!project) form.append(basics);
+    if (!project) fields.append(basics);
     settings.append(this.field(this.t('Orchestratore primario (chat & pianificazione)'), primary));
     let editorChoice: { id: string; path: string } | undefined;
     const editorPath = this.el('p','fine-print');
@@ -5466,7 +5466,7 @@ export class ControlRoom {
       const folderError = this.el('p','form-error'); folderError.hidden = true; folderError.setAttribute('role','alert');
       const field = this.el('section','editor-project-folder');
       field.append(this.el('p','field-label',this.t('Cartella da collegare')),choose,editorPath,folderError);
-      form.append(field);
+      fields.append(field);
     } else if (project?.editorFolder && !project.targetId) {
       form.append(this.info(project.editorFolder.host + ' · ' + project.editorFolder.path));
     }
@@ -5478,12 +5478,16 @@ export class ControlRoom {
       const input = this.select([{value:'',label:role === 'embedding' ? this.t('Solo ricerca lessicale') : this.t('Come l’orchestratore')},...choices],project?.routes[role] ?? '');
       roleInputs[role] = input; roles.append(this.field(label,input));
     }
-    settings.append(this.el('div', 'field-label', this.t('Squadra e modelli specializzati')), roles);
+    const teamModels = this.el('div', 'project-create-team-models');
+    teamModels.append(this.el('div', 'field-label', this.t('Squadra e modelli specializzati')), roles);
+    if (project) settings.append(...teamModels.childNodes);
+    else settings.append(teamModels);
     let routing: RoutingDraft = { ...(project?.routing ?? { strategy: 'auto', accountSelection:'same-model', fallbackRouteIds: [] }), fallbackRouteIds: [...(project?.routing?.fallbackRouteIds ?? [])] };
     settings.append(this.routingEditor(routing, value => { routing = value; }));
-    const advanced = this.el('details', 'advanced');
-    advanced.append(this.el('summary', '', this.t('Server e cartella')));
-    advanced.open = focus === 'execution';
+    const server = this.el('details', 'advanced');
+    server.append(this.el('summary', '', this.t('Server e cartella')));
+    server.open = focus === 'execution';
+    const advanced = project ? server : this.el('div', 'project-create-section');
     (project ? advanced : settings).append(this.field(this.t('Obiettivo e convenzioni'), description));
     const executionOptions = project ? advanced : this.el('details', 'advanced project-create-execution');
     if (!project) executionOptions.append(this.el('summary', '', this.t('Verifiche e rilascio')));
@@ -5554,16 +5558,21 @@ export class ControlRoom {
     }
     if (!project) {
       if (executionOptions.childElementCount > 1) advanced.append(executionOptions);
-      if (advanced.childElementCount > 1) form.append(advanced);
-      form.append(settings);
-    } else if (focus === 'execution') form.prepend(advanced);
-    else form.append(advanced);
+      if (advanced.childElementCount) {
+        server.append(advanced);
+        fields.append(server);
+      }
+      const settingsSection = this.el('details', 'advanced project-create-settings');
+      settingsSection.append(this.el('summary', '', this.t('Impostazioni avanzate')), settings);
+      fields.append(settingsSection);
+    } else if (focus === 'execution') form.prepend(server);
+    else form.append(server);
     const submit = this.el('button', 'button primary full', project ? this.t('Salva impostazioni') : this.t('Crea cartella di lavoro'));
     submit.type = 'submit';
     const error = this.el('p', 'form-error'); error.hidden = true;
     const actions = project ? form : this.el('div', 'project-create-actions');
     actions.append(error, submit);
-    if (!project) form.append(actions);
+    if (!project) form.append(fields, actions);
     body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
       if (choosingFolder) return;

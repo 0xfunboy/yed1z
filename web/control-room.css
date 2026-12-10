@@ -30,6 +30,7 @@ body:has(.control-room-interface) { padding: 0; }
   --room-gap: 8px;
   --room-composer-inset: 10px;
   --room-divider: color-mix(in srgb, var(--line) 75%, var(--panel));
+  --room-meta-divider: color-mix(in srgb, var(--text) 60%, var(--bg));
   --room-selection: color-mix(in srgb, var(--accent) 10%, var(--panel));
   --room-reading-inset: max(var(--room-gutter), calc((100% - var(--room-width)) / 2));
 }
@@ -103,7 +104,10 @@ body:has(.control-room-interface) { padding: 0; }
   border-color: var(--accent);
   background: var(--room-selection);
 }
-:root[data-theme] .control-room-shell .history-row:has(.history-item:hover) { background: var(--hover); }
+:root[data-theme] .control-room-shell .history-row:hover { background: var(--hover); }
+:root[data-theme] .control-room-shell .history-row:hover:not(:has(.history-item.active)) {
+  border-color: var(--room-meta-divider);
+}
 :root[data-theme] .control-room-shell .history-row .history-item {
   display: flex;
   align-items: center;
@@ -118,7 +122,7 @@ body:has(.control-room-interface) { padding: 0; }
   min-inline-size: 0;
   margin: 0;
   padding-inline-start: 7px;
-  border-inline-start: 1px solid var(--room-divider);
+  border-inline-start: 1px solid var(--room-meta-divider);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

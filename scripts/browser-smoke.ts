@@ -59,6 +59,33 @@ async function checkInlineFields(row: any, names: [string, string]) {
     }, names);
     assert.deepEqual(result, { aligned: true, fits: true, separated: true });
 }
+async function checkHoverDivider(row: any, detail: string) {
+    await row.hover();
+    const contrasts = await row.evaluate((element: HTMLElement, selector: string) => {
+        const root = document.documentElement;
+        const initialTheme = root.dataset.theme!;
+        const canvas = document.createElement('canvas').getContext('2d')!;
+        const luminance = (color: string) => {
+            canvas.fillStyle = color;
+            canvas.fillRect(0, 0, 1, 1);
+            const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data, value => {
+                const channel = value / 255;
+                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        };
+        try {
+            return ['light', 'dark'].map(theme => {
+                root.dataset.theme = theme;
+                const divider = getComputedStyle(element.querySelector(selector)!).borderInlineStartColor;
+                const fill = getComputedStyle(element).backgroundColor;
+                const colors = [luminance(divider), luminance(fill)];
+                return (Math.max(...colors) + 0.05) / (Math.min(...colors) + 0.05);
+            });
+        } finally { root.dataset.theme = initialTheme; }
+    }, detail);
+    assert.ok(contrasts.every((contrast: number) => contrast >= 3), `hover divider contrast (light, dark): ${contrasts}`);
+}
 function observe(page: any, label: string) {
     page.on('pageerror', (error: Error) => clientErrors.push({ page: label, kind: 'pageerror', message: error.message }));
     page.on('console', (message: any) => {
@@ -1324,7 +1351,7 @@ try {
                     return style.borderStyle === 'solid' && style.borderWidth === '1px' && style.borderRadius === '0px';
                 }), true);
                 await checkInlineFields(row, ['strong', 'small']);
-                await open.hover();
+                await checkHoverDivider(row, 'small');
                 await open.focus();
                 assert.equal(await ui.locator('[role="tooltip"]:visible').count(), 0);
                 assert.equal(await row.locator('[title]').count(), 0);
@@ -1374,6 +1401,7 @@ try {
                 const remote = choice('.working-folder-picker', sshProject.id);
                 assert.equal(await remote.locator('.working-folder-choice-copy').textContent(), homeSshCopy);
                 await checkInlineFields(remote, ['strong', '.working-folder-location']);
+                await checkHoverDivider(remote, '.working-folder-location');
                 await layout(ui, `working-folder-picker-${width}`);
                 await ui.keyboard.press('End');
                 assert.equal(await picker.locator('button').last().evaluate((button: HTMLElement) => button === document.activeElement), true);
@@ -1547,11 +1575,34 @@ try {
                 assert.equal(await settings.getAttribute('open'), null);
                 assert.equal(await creation.getByLabel('Orchestratore primario (chat & pianificazione)', { exact: true }).isVisible(), false);
                 assert.equal(await save.isVisible(), true);
+                const formGeometry = await creation.locator('.project-create-form').evaluate((form: HTMLFormElement) => {
+                    const [name, visibility] = Array.from(form.querySelectorAll('.project-create-basics :is(input, select)'), field => field.getBoundingClientRect());
+                    const action = form.querySelector('button[type="submit"]')!.getBoundingClientRect();
+                    const ends = form.querySelector('.project-create-basics')!.getBoundingClientRect();
+                    const closeEnough = (a: number, b: number) => Math.abs(a - b) <= 1;
+                    return {
+                        aligned: !!name && (!visibility || closeEnough(name.top, visibility.top) &&
+                            closeEnough(name.width, visibility.width) && closeEnough(name.height, visibility.height)),
+                        fullWidth: !!name && closeEnough(name.left, action.left) &&
+                            closeEnough((visibility ?? name).right, action.right) && closeEnough(ends.right, action.right),
+                    };
+                });
+                assert.deepEqual(formGeometry, {aligned: true, fullWidth: true},
+                    `${label} creation fields share a baseline and match the footer edges`);
                 await layout(surface, `project-create-${label}`);
+                await surface.setViewportSize({ width: sizes.width, height: 410 });
                 await settings.locator('summary').first().click();
                 assert.equal(await creation.getByLabel('Orchestratore primario (chat & pianificazione)', { exact: true }).isVisible(), true);
+                const sticky = await save.evaluate((button: HTMLElement) => {
+                    const bounds = button.getBoundingClientRect();
+                    const body = button.closest('.dialog-body')!;
+                    return body.scrollHeight > body.clientHeight && bounds.bottom <= innerHeight &&
+                        button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+                });
+                assert.ok(sticky, 'the create button remains reachable while advanced settings scroll');
                 await surface.keyboard.press('Escape');
                 await creation.waitFor({ state: 'hidden' });
+                await surface.setViewportSize(sizes);
                 await layout(surface, `parity-home-${label}`);
             }
             const home = '#native-start button';

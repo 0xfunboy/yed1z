@@ -28,6 +28,7 @@
   color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.4; text-align: start;
 }
 #app .working-folder-choice:hover:not(:disabled) { background: var(--hover); }
+#app .working-folder-choice:hover:not(:disabled, [aria-current="true"]) { border-color: var(--room-meta-divider); }
 #app .working-folder-choice[aria-current="true"] {
   background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-color: var(--accent);
 }
@@ -51,28 +52,77 @@
 .working-folder-picker .working-folder-server + span { padding-inline-start: 0; border-inline-start: 0; }
 .working-folder-picker .working-folder-location:not(:has(> :not(.working-folder-server))) { padding-inline-start: 0; border-inline-start: 0; }
 
-.project-create-dialog { width: min(570px, calc(100vw - 24px)); }
-.project-create-form, .project-create-basics { display: grid; gap: 10px; min-inline-size: 0; }
-.project-create-basics { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: end; }
-.project-create-basics:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
-#app .project-create-form > :is(details, .editor-project-folder),
-#app .project-create-form .form-field { margin: 0; }
-.project-create-form .form-field { min-inline-size: 0; gap: 5px; }
-.project-create-form .form-field > :is(input, select) { min-block-size: 36px; }
-.project-create-form > details { border: 1px solid var(--line); background: var(--panel); min-inline-size: 0; }
-.project-create-form > details > summary {
-  min-block-size: 36px; margin: 0; padding: 8px 10px; color: var(--text); font-weight: 600;
+.project-create-dialog {
+  --dialog-gutter: clamp(12px, 3vw, 20px);
+  --project-create-control: 40px;
+  inline-size: min(550px, calc(100vw - 24px));
+  max-block-size: calc(100dvh - 24px);
+  container: project-create / inline-size;
 }
-.project-create-form > details[open] { display: grid; gap: 10px; padding-block-end: 10px; }
-.project-create-form > details[open] > summary { border-block-end: 1px solid var(--line); }
-.project-create-form > details > :not(summary) { margin-inline: 10px; min-inline-size: 0; }
+:root[data-theme] .project-create-dialog > .dialog-header {
+  padding-block: 12px;
+  border-color: var(--line);
+  border-block-start: 0;
+}
+:root[data-theme] .project-create-dialog > .dialog-body { padding: 0; }
+.project-create-fields, .project-create-section {
+  display: grid; gap: 10px; min-inline-size: 0;
+}
+.project-create-fields { padding: 14px var(--dialog-gutter); }
+.project-create-basics, .project-create-section .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+}
+.project-create-basics:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+@container project-create (max-width: 366px) {
+  .project-create-basics, .project-create-section .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+#app .project-create-form :is(.advanced, .editor-project-folder, .form-field, .field-label) { margin: 0; }
+.project-create-form .form-field { min-inline-size: 0; gap: 5px; }
+.project-create-form .form-field > :is(input:not([type=checkbox], [type=radio]), select),
+.project-create-form :is(.editor-project-folder, .project-create-section, .project-create-actions) > .button {
+  min-block-size: var(--project-create-control);
+  margin: 0;
+}
+.project-create-form .form-field > input:not([type=checkbox], [type=radio]) { padding-block: 6px; }
+.project-create-fields > details {
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.project-create-form .advanced > summary {
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.project-create-fields > details > summary {
+  min-block-size: calc(var(--project-create-control) - 2px);
+  padding: 6px 10px;
+}
+.project-create-form .advanced > summary:hover { background: var(--hover); }
+.project-create-section { border-block-start: 1px solid var(--line); padding: 10px; }
+.project-create-team-models { display: grid; gap: 6px; }
 .project-create-form .project-create-execution { border-block-start: 1px solid var(--line); }
 .project-create-execution[open] { display: grid; gap: 8px; }
-.project-create-actions { display: grid; gap: 6px; }
-.project-create-actions > .button { margin: 0; min-block-size: 36px; justify-content: center; }
-@media (max-width: 430px) {
-  .project-create-basics { grid-template-columns: minmax(0, 1fr); }
+.project-create-form .editor-project-folder > .button,
+.project-create-section > .button { justify-content: start; white-space: normal; text-align: start; }
+.project-create-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: grid;
+  gap: 6px;
+  padding: 12px var(--dialog-gutter);
+  border-block-start: 1px solid var(--line);
+  background: var(--bg);
 }
+.project-create-actions > .button { justify-content: center; }
+.project-create-actions > .form-error { margin: 0; }
 .control-home-project-name, .working-folder-choice-copy > strong {
   flex: 0 0 auto; min-inline-size: 0; max-inline-size: 55%;
 }
@@ -81,7 +131,7 @@
 .control-home-project-name > .icon { flex: 0 0 15px; inline-size: 15px; block-size: 15px; color: var(--accent); }
 .working-folder-location {
   display: flex; align-items: center; gap: 6px; min-inline-size: 0;
-  padding-inline-start: 7px; border-inline-start: 1px solid var(--room-divider, var(--line));
+  padding-inline-start: 7px; border-inline-start: 1px solid var(--room-meta-divider, var(--line));
   color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.45; white-space: nowrap;
 }
 .working-folder-location > :is(.working-folder-server, .working-folder-path) {
@@ -89,7 +139,7 @@
 }
 .working-folder-location > .working-folder-server:not(:only-child) { flex-shrink: 0; max-inline-size: 52%; }
 .working-folder-location > * + * {
-  min-inline-size: 0; padding-inline-start: 6px; border-inline-start: 1px solid var(--room-divider, var(--line));
+  min-inline-size: 0; padding-inline-start: 6px; border-inline-start: 1px solid var(--room-meta-divider, var(--line));
 }
 .working-folder-location .icon { flex: 0 0 12px; inline-size: 12px; block-size: 12px; }
 .working-folder-path > code { min-inline-size: 0; padding: 0; background: transparent; color: inherit; font: 11px/1.45 var(--mono); }
@@ -111,7 +161,7 @@
 :root[data-theme] .workbench-shell .topbar:has(#chat-options:not([hidden])) h1 {
   display: block; flex-shrink: 0; min-inline-size: 0; max-inline-size: 79%;
   white-space: nowrap; text-overflow: ellipsis;
-  padding-inline-start: 7px; border-inline-start: 1px solid var(--room-divider);
+  padding-inline-start: 7px; border-inline-start: 1px solid var(--room-meta-divider);
 }
 #app-settings[aria-current="page"], .folder-options[open] > summary { background: var(--hover); color: var(--text); }
 .folder-options > summary { display: grid; place-items: center; }
