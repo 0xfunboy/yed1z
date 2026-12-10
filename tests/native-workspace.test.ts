@@ -90,7 +90,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   const project = api.state.projects[0]!;
   delete project.targetId; delete project.workspace;
   api.state.executionContexts = [{ projectId: project.id, configured: false, commands: [], deployments: [] }];
-  const server = {id:'local-server', label:'Server di sviluppo', rootPath:'/workspaces', targetId:'local', kind:'local', canBrowse:true, canBind:true};
+  const server = {id:'local-server', label:'Server di sviluppo', rootPath:'/workspaces', targetId:api.state.targets[0]!.id, kind:'local', canBrowse:true, canBind:true};
   const directory = '/workspaces/project';
   const base = `/api/projects/${project.id}/workspace`;
   const requests: {method:string;path:string;body?:unknown}[] = [];
@@ -107,7 +107,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
     if (path === base+'/bind') {
       Object.assign(project, {targetId:server.targetId,workspace:'project'});
       api.state.executionContexts![0] = {
-        projectId:project.id, configured:true, target:{id:'local',label:server.label,kind:'local'}, directory, commands:[],deployments:[],
+        projectId:project.id, configured:true, target:{id:server.targetId,label:server.label,kind:'local'}, directory, commands:[],deployments:[],
       };
       return project as T;
     }
@@ -133,8 +133,18 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   assert.equal(requests.some(call => call.path === base+'/bind'),false);
   f.buttonText('Conferma associazione',dialog).click(); await f.flush();
   assert.deepEqual(requests.find(call => call.path === base+'/bind')?.body,{previewId:'preview-1'});
-  assert.equal(f.root.querySelector<HTMLElement>('#manage-workspace')!.hidden,true);
-  assert.equal(recordDetails(f.root, f.root.querySelector('.control-home-location')!).Percorso, directory);
+  const configure=f.root.querySelector<HTMLButtonElement>('#manage-workspace')!;
+  assert.equal(configure.hidden,false);
+  assert.equal(configure.textContent,'Configura workspace e verifiche');
+  configure.click(); await f.flush();
+  const settings=f.root.querySelector<HTMLDialogElement>('dialog[open]')!;
+  const execution=Array.from(settings.querySelectorAll<HTMLDetailsElement>('details[open]')).find(detail=>detail.querySelector('summary')?.textContent==='Server e cartella');
+  assert.equal(execution?.querySelector('select')?.value,server.targetId);
+  assert.equal(execution?.querySelector<HTMLInputElement>('input[placeholder="Percorso relativo alla radice autorizzata"]')?.value,'project');
+  settings.close();
+  const location=recordDetails(f.root,f.root.querySelector('.control-home-location')!);
+  assert.equal(location.Macchina,server.label);
+  assert.equal(location.Percorso,directory);
   f.click('#view-back');
   assert.equal(recordDetails(f.root, f.root.querySelector(`#native-start [data-start-project="${project.id}"]`)!).Percorso, directory);
   assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);
