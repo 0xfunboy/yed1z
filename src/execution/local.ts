@@ -4,10 +4,10 @@ import { terminalReceipt } from '../shared/turn-trace.ts';
 import { isWorkspaceMutation } from './types.ts';
 import { executeRemoteGit } from './remote-git.ts';
 import { isRemoteGit } from './remote-git-types.ts';
-import { directoryIdentity, executeWorkbenchRead, executeWorkbenchTrash, isWorkbenchRead } from './workbench-fs.ts';
+import { directoryIdentity, executeWorkbenchRead, executeWorkbenchTrash, isWorkbenchRead, workbenchProtectedPath } from './workbench-fs.ts';
 import { assertNarrowWorkspace } from './workspace-scope.ts';
 import { Workspace, workspaceRoot, workspaceDigest, sha256, MAX_FILE_BYTES } from './workspace.ts';
-import { lstat, mkdir, realpath } from 'node:fs/promises';
+import { lstat, mkdir, realpath, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import { runProcess } from './process.ts';
 import { artifactManifest, stageArtifact } from './artifacts.ts';
@@ -101,6 +101,38 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     return result(request,startedAt,'Project workspace prepared.',{targetId:request.target.id,workspace:relative,created:true});
   }
   const root = await workspaceRoot(request.target.workspaceRoot, request.workspace), workspace = new Workspace(root, request.signal);
+  if (op.kind === 'inspect-terminal') {
+    await request.assertReadable?.();
+    request.signal.throwIfAborted();
+    if (workbenchProtectedPath(root)) throw new Error('The workspace contains protected data.');
+    if (op.inspection !== 'directory' && op.inspection !== 'disk-space') throw new Error('Workspace inspection is not supported.');
+    const disk = op.inspection === 'disk-space';
+    if (process.platform !== 'win32') {
+      for (const bin of ['/usr/bin', '/bin']) {
+        const argv = disk ? [`${bin}/df`, '-h', '.'] : [`${bin}/pwd`];
+        const observed = await runProcess(argv, {cwd:root, signal:request.signal, timeoutMs:5000}).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        if (observed) {
+          return {ok:observed.ok, output:observed.output, exitCode:observed.exitCode, evidence:[{
+            ...observed, output:undefined, kind:op.kind, targetId:request.target.id, workspace:request.workspace ?? '.',
+            terminal:terminalReceipt(argv,root,observed.output,observed.truncated,observed.exitCode)
+          } as ExecutionEvidence]};
+        }
+      }
+    }
+    const filesystem = disk ? await statfs(root, { bigint: true }) : undefined;
+    request.signal.throwIfAborted();
+    const availableBytes = filesystem && filesystem.bavail * filesystem.bsize;
+    const totalBytes = filesystem && filesystem.blocks * filesystem.bsize;
+    const format = (bytes: bigint) => (Number(bytes) / 1024 ** 3).toFixed(2);
+    const output = availableBytes === undefined || totalBytes === undefined ? root
+      : `${root}\n${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availableBytes} bytes available).`;
+    const observed = result(request, startedAt, output);
+    const label = op.inspection === 'directory' ? 'Cartella di lavoro (sonda sistema)' : 'Spazio disponibile (sonda sistema)';
+    observed.evidence[0]!.terminal = terminalReceipt(label, root, output, false);
+    return observed;
+  }
   if ((op.kind === 'verify' || op.kind === 'deploy') && op.expectedRecipeDigest && recipeDigest(request.target, op.kind, op.recipeId) !== op.expectedRecipeDigest) {
     return { ok: false, output: 'The recipe installed on the runner differs from the verified definition.', evidence: [] };
   }

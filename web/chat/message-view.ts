@@ -92,7 +92,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const actions = (message.actions ?? chatTask?.actions)?.filter(action => !action.terminal);
   const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
   const searching = ui.run?.phase === 'Ricerca sul web' || actions?.some(action => action.title === 'web_search' && action.status === 'running');
-  const pendingText = searching ? ui.t('Ricerca sul web…') : ui.t('Preparazione della risposta…');
+  const commandRunning = ui.run?.phase === 'Lettura del terminale' || ui.run?.phase === 'Esecuzione comando';
+  const pendingText = searching ? ui.t('Ricerca sul web…')
+    : commandRunning ? (english ? 'Running in the terminal…' : 'Esecuzione nel terminale…') : ui.t('Preparazione della risposta…');
   const body = ui.el('div', 'message-body');
   if (message.routingNotice === 'cloud-quota-local' || message.routingNotice === 'cloud-quota-alternative') {
     const notice = ui.el('p', 'fine-print', english ? 'Cloud quota limit reached. This turn was routed to the model shown above.' : 'Limite di quota cloud raggiunto. Per questo turno è stato scelto il modello indicato sopra.');
@@ -115,14 +117,14 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
   }
   if (actions?.length) article.append(toolActivity(actions, ui));
-  if (assistant && !service) {
+  if (assistant) {
     const observed = message.webResearch;
     const requestedQuery = ui.run?.webQuery;
     const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : undefined;
     const research = observed && (!requestedQuery || observed.query === requestedQuery) ? observed : currentResearch;
     const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? undefined : research, ui);
     if (sources) article.append(sources);
-    if (message.status !== 'streaming') {
+    if (!service && message.status !== 'streaming') {
       const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui);
       if (summary) article.append(summary);
       else if (ui.run?.mode === 'mission') for (const task of ui.run.tasks) {
@@ -138,8 +140,12 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   if (failed) {
     const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
     const queueTimeout = ui.run?.errorCode === 'QUEUE_TIMEOUT';
+    const searchFailed = ui.run?.errorCode?.startsWith('WEB_SEARCH_');
+    const terminalFailed = ui.run?.errorCode?.startsWith('TERMINAL_');
     const notice = ui.el('div', 'chat-failure');
     const title = antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
+      : searchFailed ? (english ? 'Web search failed' : 'Ricerca web non riuscita')
+      : terminalFailed ? (english ? 'Terminal command failed' : 'Comando da terminale non riuscito')
       : queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
     const description = antigravityVerification
       ? ui.verifyAccount
@@ -157,9 +163,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       next.append(link);
     }
     if (ui.recover) {
-      const searchFailed = ui.run?.errorCode?.startsWith('WEB_SEARCH_');
-      next.append(ui.button(ui.t(searchFailed ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
-        ui.recover, {className:'button small',icon:searchFailed ? 'search' : 'chip'}));
+      next.append(ui.button(ui.t(searchFailed || terminalFailed ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
+        ui.recover, {className:'button small',icon:searchFailed ? 'search' : terminalFailed ? 'terminal' : 'chip'}));
     }
     if (next.childElementCount) notice.append(next);
     article.append(notice);

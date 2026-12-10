@@ -10,6 +10,7 @@ import { chooseEditorFolder, chooseLocalProjectFolder, editorFolder, editorMachi
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-cli.ts';
 import { EditorSessions } from './editor-session.ts';
+import { classifyRequest } from '../../src/shared/intent.ts';
 import type { Project } from '../../src/contracts.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
@@ -268,9 +269,11 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         if (endpointPath === '/api/workbench/editor') body = { ...input, editor: await editorFolder(false).catch(() => undefined) ?? null };
         if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(endpointPath) && 'editorScope' in input) {
           const {editorProjectId,...message} = input;
+          const needsExecution = message.mode === 'mission' || (typeof message.text === 'string' &&
+            !!classifyRequest(message.text, {webSearch: typeof message.webSearch === 'boolean' ? message.webSearch : undefined}).terminal);
           const execution = typeof editorProjectId === 'string'
             ? await this.editorSessions.connect(client,editorProjectId).catch(error=>{
-                if (message.mode === 'mission') throw error;
+                if (needsExecution) throw error;
                 return null;
               })
             : await editorFolder(false).catch(() => undefined) ?? null;

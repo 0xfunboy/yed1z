@@ -1,5 +1,6 @@
 import type { RemoteGitOperation } from './remote-git-types.ts';
 import type { WorktreeOperation } from './worktree-operation.ts';
+import type { TerminalInspection } from '../shared/terminal-request.ts';
 export interface CommandRecipe {
   id: string;
   label: string;
@@ -72,6 +73,7 @@ export type Operation =
   | { kind: 'list'; directory?: string }
   | { kind: 'read'; path: string; startLine?: number; endLine?: number }
   | { kind: 'search'; query: string; directory?: string }
+  | { kind: 'inspect-terminal'; inspection: TerminalInspection }
   | { kind: 'create-directory'; path: string }
   | { kind: 'write'; path: string; content: string; expectedSha256?: string }
   | { kind: 'command'; recipeId: string; captureOutputs?: boolean }

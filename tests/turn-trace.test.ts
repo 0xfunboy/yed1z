@@ -59,5 +59,12 @@ test('terminal details request exact evidence only on expansion, show actual com
         assert.equal(calls,1); assert.match(trace.textContent!,/exit 2/);assert.match(trace.textContent!,/output/);
         assert.equal(summaryDetails(undefined,ui), undefined);
         assert.match(summaryDetails(providerSummary('codex','Public summary'),ui)?.textContent ?? '', /Public summary/);
+
+        const inspection = { ...run, spec:{ terminal:{ kind:'inspect', inspection:'directory' } }, operations:[],
+            tasks:[{ id:'t', label:'Orchestratore', actions:[{ terminal:terminalReceipt(['pwd'],'/workspace','/workspace\n',false,0) }] }] } as Run;
+        const panel = executionDetails(inspection, {openArtifact:async()=>{},readEvidence:async()=>{ throw new Error('Already recorded'); }}, ui)!;
+        assert.equal(panel.querySelector('summary')?.textContent,'Terminale');
+        assert.equal(panel.querySelector('.trace-output')?.textContent,'/workspace\n');
+        assert.doesNotMatch(panel.textContent!,/Codex CLI/);
     } finally { dom.window.close(); }
 });

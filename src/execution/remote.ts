@@ -32,6 +32,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
   const gitOperation = isRemoteGit(request.operation.kind);
   const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
   if (request.operation.kind === 'create-directory') requiredCapabilities.push('create-directory');
+  if (request.operation.kind === 'inspect-terminal') requiredCapabilities.push('terminal-inspection-v1');
   if (request.operation.kind === 'prepare' && request.operation.parentIdentity !== undefined) requiredCapabilities.push('workbench-folder-create');
   if (request.operation.kind.startsWith('worktree-')) requiredCapabilities.push('managed-worktrees-v1');
   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
@@ -56,6 +57,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
         if(negotiated||value.protocol!==2||value.generation!==generation||!Array.isArray(value.capabilities)||!requiredCapabilities.every(capability=>(value.capabilities as unknown[]).includes(capability)))throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
         clearTimeout(helloTimer);negotiated=true;request.signal.throwIfAborted();
         if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
+        if(request.operation.kind==='inspect-terminal')await request.assertReadable?.();
         if(settled)return;
         dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:request.operation})+'\n');
       }else if(value.type==='approval'){

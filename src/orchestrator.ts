@@ -25,6 +25,7 @@ import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
 import { canVerifyWorkspacePaths, classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange, simpleDirectoryRequest, type ServiceIntent } from './intent.ts';
+import { terminalFollowup } from './shared/terminal-request.ts';
 import { webSearchQuery, type WebResearch } from './shared/web-research.ts';
 import { searchWeb } from './web-search.ts';
 import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
@@ -44,6 +45,7 @@ import { candidateOutput, deliveryAnswer, type DeliveredFiles, type OutputFile }
 import { createCandidate, ensureWorktree, identifyWorktree, inspectReleaseTree, inspectWorktreeEffect, promoteCandidate, promotedSource, removeWorktree } from './orchestration/worktree-runtime.ts';
 import { AppError, assert, id, now, safeError, str } from './util.ts';
 import { WorkbenchServers } from './workbench-servers.ts';
+import { executeWorkspaceTerminal, resolveTerminalRequest } from './orchestration/workspace-terminal.ts';
 import type { EditorExecutionScope, WorkbenchEntryIdentity } from './workbench-types.ts';
 const terminal = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
 const requestTitle = (text: string) => text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
@@ -222,6 +224,10 @@ export class Orchestrator {
                 projectConversationIntentRouting(resolvedRouting, Boolean(this.config.defaultConversationModel))) ?? false);
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
         const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId, webSearch: input.webSearch });
+        if (intent.terminal?.kind === 'recipe')
+            currentActor(this.store, user.id, {projectId:project.id,trustedExecution:true});
+        if (intent.terminal) assert(project.targetId, 409, 'TERMINAL_WORKSPACE', 'Collega la cartella di lavoro prima di usare il terminale.');
+        const terminalRequest = intent.terminal && resolveTerminalRequest(intent.terminal, this.target(project), project, editorRoot);
         const parentRun = input.parentRunId ? this.store.own<Run>(user, 'run', input.parentRunId) : undefined;
         assert(!parentRun || parentRun.projectId === project.id, 400, 'PROJECT', 'La missione di origine appartiene a un altro progetto.');
         for (const key of input.attachmentIds ?? []) {
@@ -312,20 +318,22 @@ export class Orchestrator {
         assert(Number.isSafeInteger(parallel) && parallel >= 1 && parallel <= team.limits.maxParallel, 400, 'TEAM_LIMIT', 'Il parallelismo supera il limite del profilo squadra.');
         assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
         const sourceMessageId = id('msg');
-        const webQuery = !intent.service ? webSearchQuery(text, input.webSearch) : undefined;
+        const webQuery = !intent.service ? webSearchQuery(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch) : undefined;
         const chatReselections = routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS,
             routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0;
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project), workspaceIsolation: editorRoot ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
                 ...(editor?.proof ? { editorWorkspace: editor.proof } : {}), ...(workspaceWriter ? {workspaceWriter} : {}),
+                ...(terminalRequest ? {terminal:terminalRequest} : {}),
                 ...(background ? {acceptanceCriteria:background.acceptanceCriteria} : {}) },
             ...(background ? {background:{deadlineAt:new Date(Date.now()+background.durationMinutes*60000).toISOString()}} : {}),
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
             budget: { maxModelCalls: intent.mode === 'chat' ? 1 + Math.max(0, chatReselections) : team.limits.maxModelCalls, maxOutputTokens: intent.mode === 'chat' ? 4096 : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
-            permissions: { write: input.permissions?.write === true, commands: !editorRoot && input.permissions?.commands === true, deploy: !editorRoot && input.permissions?.deploy === true },
+            permissions: { write: !terminalRequest && input.permissions?.write === true, commands: !editorRoot && input.permissions?.commands === true,
+                deploy: !terminalRequest && !editorRoot && input.permissions?.deploy === true },
             webQuery,
             createdAt: now(), updatedAt: now()
         };
@@ -522,15 +530,17 @@ export class Orchestrator {
         const teamDefault = this.config.defaultConversationModel;
         const usesTeamChatBudget = run.mode === 'chat' && teamDefault && (run.routing?.intentRouting === true ||
             matchesConfiguredModel(this.store.get<ModelRoute>('model',run.routeId),teamDefault));
-        const chatBudget = usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS)
-            : 120_000 + (run.webQuery ? 15_000 : 0);
+        const terminal = run.spec?.terminal;
+        const terminalBudget = terminal?.kind === 'recipe' ? 600_000 + Math.min(1_800_000, terminal.timeoutMs) : 0;
+        const chatBudget = terminalBudget + (usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS)
+            : 120_000 + (run.webQuery ? 15_000 : 0));
         const remaining = run.background ? Date.parse(run.background.deadlineAt)-started : runTeamProfile(this.store, run).limits.maxDurationMs;
         assert(!run.background || remaining > 0, 409, 'MISSION_DEADLINE', 'Durata della missione terminata.');
         let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : remaining).unref();
         if (active && run.mode === 'chat' && !usesTeamChatBudget) {
             active.extendChatDeadline = () => {
                 // Keep one absolute deadline for routing, inference and quota retries.
-                const budget = LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? 0);
+                const budget = terminalBudget + LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? 0);
                 clearTimeout(deadline);
                 deadline = setTimeout(abort, Math.max(1, started + budget - Date.now())).unref();
                 active.extendChatDeadline = undefined;
@@ -602,6 +612,15 @@ export class Orchestrator {
         conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();
         this.store.put('conversation', conversation);
         if (run.webQuery) await this.researchWeb(run, signal);
+        const terminal = run.spec?.terminal ? await executeWorkspaceTerminal.call(this, user, project, run, task, signal) : undefined;
+        if (terminal) {
+            run.phase = 'Risposta del modello sul risultato del terminale';
+            message.actions = task.actions;
+            const thread = this.store.require<Conversation>('conversation', run.conversationId);
+            Object.assign(thread.messages.find(item => item.id === message.id)!, message);
+            this.store.put('conversation', thread);
+            this.save(run);
+        }
         let lastSave = 0;
         const respond = () => this.agent(user, project, run, task, true, signal, delta => {
             const first = !message.text;
@@ -620,7 +639,7 @@ export class Orchestrator {
             }
         });
         const result = await respond().catch(async (error: unknown) => {
-            if (signal.aborted || message.text || task.actions?.length || run.operations?.length) throw error;
+            if (signal.aborted || message.text || !terminal && (task.actions?.length || run.operations?.length)) throw error;
             const attempted = this.store.get<ModelRoute>('model', task.routeId);
             const provider = attempted && this.store.get<Provider>('provider', attempted.providerId);
             if (!attempted || !provider || !usesSubscriptionQuota(provider)) throw error;
@@ -664,10 +683,20 @@ export class Orchestrator {
                 requestedRouteId: task.quotaFallbackFrom, chosenRouteId: next.id, code: failure?.code ?? 'QUOTA'
             }, task.id);
             return respond();
+        }).catch((error: unknown) => {
+            if (!terminal || signal.aborted) throw error;
+            message.source = 'service';
+            message.routeId = undefined;
+            message.inference = undefined;
+            message.reasoningEffort = undefined;
+            this.emit(run, 'terminal.summary_unavailable', 'Risultato del terminale conservato. Il modello non ha completato la risposta.', {error:safeError(error)}, task.id);
+            return {text:terminal.output, metrics:undefined};
         });
         message.text = result.text;
-        message.routeId = task.routeId;
-        message.inference ??= task.inference;
+        if (message.source === 'model') {
+            message.routeId = task.routeId;
+            message.inference ??= task.inference;
+        }
         message.metrics = result.metrics;
         message.reasoningSummary = task.reasoningSummary;
         message.thinkingMs = task.thinkingMs;
@@ -678,8 +707,9 @@ export class Orchestrator {
         Object.assign(final.messages.find(m => m.id === message.id)!, message);
         final.updatedAt = new Date(Math.max(Date.now(), Date.parse(final.updatedAt) + 1)).toISOString();
         this.store.put('conversation', final);
-        run.status = 'succeeded';
-        run.phase = 'Risposta completata';
+        run.status = terminal && !terminal.ok ? 'failed' : 'succeeded';
+        run.phase = !terminal || terminal.ok ? 'Risposta completata' : terminal.denied ? 'Comando non approvato' : 'Comando non riuscito';
+        if (terminal && !terminal.ok) run.errorCode = terminal.denied ? 'TERMINAL_COMMAND_DENIED' : 'TERMINAL_COMMAND_FAILED';
         run.summary = result.text;
         this.save(run);
     }
@@ -1477,6 +1507,8 @@ export class Orchestrator {
         if (action === 'resume') {
             assert(!active && ['paused', 'interrupted'].includes(run.status), 409, 'STATE', 'Il task non è riprendibile.');
             assert(!run.operations?.some(op => op.state === 'uncertain'), 409, 'RECONCILIATION_REQUIRED', 'Riconcilia le operazioni incerte prima di riprendere.');
+            assert(run.spec?.terminal?.kind !== 'recipe' || !run.operations?.length, 409, 'TERMINAL_ALREADY_DISPATCHED',
+                'Il comando precedente è già registrato. Consulta il suo esito prima di richiederlo di nuovo.');
             if (run.mode === 'mission') assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'La ripresa richiede un operatore.');
             assert(run.iteration < run.maxIterations, 409, 'BUDGET', 'Budget di iterazioni esaurito.');
             run.status = 'queued';

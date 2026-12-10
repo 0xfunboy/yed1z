@@ -452,6 +452,8 @@ export interface RunOperation {
 }
 export interface RunSpec {
     acceptanceCriteria?: string;
+    terminal?: {kind:'inspect';inspection:import('./shared/terminal-request.ts').TerminalInspection}
+        | {kind:'recipe';recipeId:string;timeoutMs:number};
     /** Explicit foreground request that uses the selected model through the coordinator's tools. */
     workspaceWriter?: 'text' | 'tools';
     teamProfile?: import('./team-contracts.ts').TeamProfile;

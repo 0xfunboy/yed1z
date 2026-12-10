@@ -61,6 +61,79 @@ test('the removed external web search route is unavailable to authenticated clie
   assert.equal(response.status, 404);
 });
 
+test('direct terminal commands run the exact configured recipe through approval and the selected model sees the receipt', async t => {
+  const prompts: InferenceRequest[] = [], searched: string[] = [];
+  const f = await fixture(t, {
+    completion: async request => { prompts.push(request); return result('Risultato osservato.'); },
+    webSearch: async query => {
+      searched.push(query);
+      return { provider:'Bing', observedAt:now(), sources:[{title:'Node.js',url:'https://nodejs.org/docs/latest/api/',excerpt:'Observed docs.'}] };
+    }
+  });
+  f.project.verifyRecipeIds = [];
+  f.app.store.put('project', f.project);
+  f.config.targets[0]!.commands.push({id:'npm-test',label:'Test del progetto',verification:true,argv:[process.execPath,'-e',
+    'require("node:fs").appendFileSync("test-proof.txt","run"+String.fromCharCode(10)); console.log("observed-test-output")','test']},
+    {id:'protected-controller',label:'Reserved',controllerOnly:true,argv:[process.execPath,'-e','throw Error("must not run")']});
+  const endpoint = '/api/conversations/' + f.conversation().id + '/messages';
+  const send = (text: string, commands = false) => f.api(endpoint, {body:{text,routeId:f.routes.coder.id,permissions:{commands}}});
+  const marker = path.join(f.workspace, 'test-proof.txt');
+  for (const command of ['esegui protected-controller','esegui npm-test && echo unexpected']) {
+    const outcome = await send(command, true);
+    assert.equal(outcome.data.code, 'TERMINAL_COMMAND_UNAVAILABLE');
+  }
+  const member = await f.api('/api/conversations/' + f.conversation(f.bob.user).id + '/messages',
+    {token:f.bob.token,body:{text:'esegui npm-test',permissions:{commands:true}}});
+  assert.equal(member.data.code, 'TRUSTED_EXECUTION');
+  const requested = await send('Esegui npm-test nel workspace');
+  assert.equal(requested.status, 202, JSON.stringify(requested.data));
+  assert.equal(requested.data.mode,'chat');
+  const approval = () => f.app.store.all<Approval>('approval').find(item => item.runId === requested.data.id && item.status === 'pending');
+  await eventually(() => Boolean(approval()));
+  await assert.rejects(readFile(marker), {code:'ENOENT'});
+  assert.equal(prompts.length, 0);
+  assert.match(approval()!.detail,/Recipe: npm-test/u);
+  f.app.orchestrator.decide(f.alice.user, approval()!.id, true);
+  await f.app.orchestrator.idle(requested.data.id);
+  const run = f.app.store.require<Run>('run', requested.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(run.operations?.[0]?.state,'succeeded');
+  assert.equal(run.verification,undefined);
+  assert.equal(run.tasks[0]?.routeId,f.routes.coder.id);
+  assert.equal(run.tasks[0]?.actions?.[0]?.terminal?.exitCode,0);
+  assert.match(run.tasks[0]?.actions?.[0]?.terminal?.output ?? '', /observed-test-output/u);
+  assert.match(prompts[0]!.messages.map(message => message.content).join('\n'), /observed-test-output/u);
+  assert.equal(await readFile(marker,'utf8'),'run\n');
+
+  const combined = await send('Cerca sul web: documentazione Node.js e poi esegui i test nel progetto', true);
+  assert.equal(combined.status,202,JSON.stringify(combined.data));
+  await f.app.orchestrator.idle(combined.data.id);
+  assert.equal(f.app.store.require<Run>('run',combined.data.id).status,'succeeded');
+  assert.deepEqual(searched,['documentazione Node.js']);
+  assert.match(prompts[1]!.messages.map(message => message.content).join('\n'), /Observed docs./u);
+  assert.equal(await readFile(marker,'utf8'),'run\nrun\n');
+});
+
+test('terminal inspection is bound to the workspace and its receipt survives a model failure', async t => {
+  const f = await fixture(t,{completion:async () => { throw new Error('Model fixture unavailable'); }});
+  await mkdir(path.join(f.workspace,'bound-project'));
+  f.project.workspace = 'bound-project';
+  f.app.store.put('project', f.project);
+  const conversation = f.conversation();
+  const response = await f.api(`/api/conversations/${conversation.id}/messages`,{body:{text:'Quanto spazio disco libero ha la macchina?'}});
+  assert.equal(response.status,202,JSON.stringify(response.data));
+  await f.app.orchestrator.idle(response.data.id);
+  assert.equal(f.app.store.all<Approval>('approval').length,0);
+  const history = f.app.store.require<Conversation>('conversation',conversation.id);
+  const message = history.messages.at(-1)!;
+  assert.equal(message.status,'complete');
+  assert.equal(message.source,'service');
+  assert.equal(message.routeId,undefined);
+  assert.equal(message.actions?.[0]?.terminal?.cwd,path.join(f.workspace,'bound-project'));
+  assert.match(message.actions?.[0]?.terminal?.command ?? '', /^(?:\/(?:usr\/)?bin\/df -h \.$|Spazio disponibile \(sonda sistema\)$)/u);
+  assert.match(message.text,/\b\d+(?:\.\d+)?\s*(?:G(?:iB)?|M|T|[kmgt])\b/iu);
+});
+
 test('three operators manage the shared catalogue while personal credentials and the public alias stay protected', async t => {
   const { app, api, alice, bob, carol, viewer, routes } = await fixture(t);
   const { store, config } = app;
@@ -773,6 +846,12 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.equal(written.tasks.find(task => task.role === 'coder')?.routeId, route.id);
   assert.ok((await stat(path.join(f.workspace, 'codex-test'))).isDirectory());
   assert.equal(localRequests.length, 2, 'The same Codex model selected in chat writes through YED1Z.');
+  const command = await send('Esegui pwd', route.id, 'xhigh');
+  const observed = command.tasks[0]?.actions?.find(action => action.terminal)?.terminal;
+  assert.equal(observed?.output?.trim(), f.workspace);
+  const last = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
+  assert.equal(last?.routeId, route.id);
+  assert.equal(last?.actions?.[0]?.terminal?.output?.trim(), f.workspace);
   const other = f.conversation(f.bob.user);
   assert.equal((await f.api(`/api/conversations/${other.id}/messages`, { token:f.bob.token, body:prompt })).status, 404);
 });
@@ -993,6 +1072,7 @@ test('a VS Code request writes from the verified open root independently of its 
 
 test('an operator uses the linked editor project over HTTP with a private runner key and a fresh write approval', {timeout:15_000}, async t => {
   const f = await fixture(t,{completion:async request=>{
+    if (request.messages.some(message=>message.content?.includes('YED1Z handled the requested workspace terminal step'))) return result('Cartella confermata.');
     const role=request.messages.find(message=>message.role==='system')?.content?.match(/Your role: ([a-z]+)/)?.[1];
     if(role==='primary') return result(JSON.stringify({tasks:[{id:'directory',title:'Create test',role:'coder',instruction:'Create the requested test directory.',dependsOn:[]}]}));
     if(role==='coder' && !request.messages.some(message=>message.role==='tool')) {
@@ -1081,6 +1161,19 @@ test('an operator uses the linked editor project over HTTP with a private runner
   assert.equal(run.status,'succeeded',run.error);
   assert.equal((await stat(path.join(pc,'test'))).isDirectory(),true);
   await assert.rejects(stat(path.join(f.workspace,'test')),{code:'ENOENT'});
+  const command = {text:'Esegui pwd', mode:'auto', routeId:model.id};
+  assert.equal((await api(messages,command)).data.code,'EDITOR_OFFLINE');
+  const inspected = await api(messages,{...command,editorScope:{sessionId:session,key}});
+  assert.equal(inspected.status,202,JSON.stringify(inspected.data));
+  const job = await take();
+  assert.deepEqual(job.operation,{kind:'inspect-terminal',inspection:'directory'});
+  assert.equal(job.approvalDigest,undefined);
+  await apply(job);
+  await f.app.orchestrator.idle(inspected.data.id);
+  const inspectionRun = f.app.store.require<Run>('run',inspected.data.id);
+  assert.equal(inspectionRun.status,'succeeded',inspectionRun.error);
+  assert.equal(inspectionRun.tasks[0]?.actions?.[0]?.terminal?.cwd,pc);
+  assert.equal((await api(messages,{...command,text:'Esegui npm test',editorScope:{sessionId:session,key}})).data.code,'TERMINAL_COMMAND_UNAVAILABLE');
   assert.equal((await api(base+'/disconnect',auth)).status,200);
   assert.equal((await api(messages,{...body,editorScope:{sessionId:session,key}})).data.code,'EDITOR_OFFLINE');
 });

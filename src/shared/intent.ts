@@ -1,5 +1,6 @@
 import type { Project, RequestedMode } from '../contracts.ts';
 import { webSearchQuery } from './web-research.ts';
+import { terminalFollowup, workspaceTerminalRequest, type WorkspaceTerminalRequest } from './terminal-request.ts';
 
 export type ServiceIntent = 'greeting' | 'thanks' | 'presence' | 'help' | 'status' | 'models' | 'delivery' | 'delivery-guidance';
 export interface RequestIntent {
@@ -7,6 +8,7 @@ export interface RequestIntent {
   kind: 'conversation' | 'work' | 'service';
   reason: string;
   service?: ServiceIntent;
+  terminal?: WorkspaceTerminalRequest;
 }
 
 function normalized(text: string): string {
@@ -99,13 +101,19 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
   }
   const search = webSearchQuery(value);
   if (search || options.webSearch === true) {
+    const followup = terminalFollowup(text);
+    if (followup && (webSearchQuery(followup.prefix) || options.webSearch === true)) return {
+      mode: 'chat', kind: 'work', terminal: followup.terminal, reason: 'Ricerca sul web e lavoro nel terminale della cartella associata.'
+    };
     const parts = value.split(/(?:[.!?;]\s+|\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+)/u);
-    const asksForWorkspace = (search ? parts.slice(1) : parts).some(requestsWorkspaceChange);
+    const asksForWorkspace = (search ? parts.slice(1) : parts).some(part => requestsWorkspaceChange(part) || workspaceTerminalRequest(part)?.kind === 'recipe');
     if (asksForWorkspace && options.mode !== 'chat') return { mode: 'mission', kind: 'work', reason: options.webSearch === false
       ? 'Richiesta di lavorare nella cartella associata.' : 'Ricerca sul web e lavoro nella cartella associata.' };
     if (asksForWorkspace) return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
     if (options.webSearch !== false) return { mode: 'chat', kind: 'conversation', reason: 'Ricerca sul web e risposta in chat.' };
   }
+  const terminal = workspaceTerminalRequest(text);
+  if (terminal) return { mode: 'chat', kind: 'work', terminal, reason: 'Richiesta di lavorare nel terminale della cartella associata.' };
   const output = requestedOutput(value);
   if (options.mode === 'chat') {
     if (output === 'workspace' || output === 'directory') return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };

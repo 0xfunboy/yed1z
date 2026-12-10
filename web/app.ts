@@ -9,7 +9,7 @@ import { canEditInferenceAccount, connectionInventory, connectionLabel, mountCon
 import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
-import { canVerifyWorkspacePaths, classifyRequest } from '../src/intent.ts';
+import { canVerifyWorkspacePaths, classifyRequest, type RequestIntent } from '../src/intent.ts';
 import { localInferenceSource } from '../src/shared/inference-sources.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../src/shared/provider-status.ts';
@@ -2241,7 +2241,7 @@ export class ControlRoom {
           run?.operations?.map(op => [op.id, op.state, op.evidenceId]), run?.worktree?.reviewArtifactId,
           run?.tasks.map(task => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions, !!task.context]), run?.webQuery, run?.webResearch,
           this.data?.workbenchFeatures?.runGrants,
-          run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase === 'Ricerca sul web', run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
+          run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
           const element = this.messageElement(message, turnMetrics, reauthAccountId);
@@ -2451,10 +2451,10 @@ export class ControlRoom {
         try {
           const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
           const run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
-            ...this.turnSettings(intent.mode === 'mission'), text: text.value, mode, ...(workspaceIsolation ? { workspaceIsolation } : {}),
+            ...this.turnSettings(intent), text: text.value, mode, ...(workspaceIsolation ? { workspaceIsolation } : {}),
             messageId, expectedHistoryRevision: chat.historyRevision ?? 0, expectedLastMessageId: last.id
           });
-          if (run.mode === 'mission' && this.nextApproval === approval) this.nextApproval = undefined;
+          if ((run.mode === 'mission' || intent.terminal?.kind === 'recipe') && this.nextApproval === approval) this.nextApproval = undefined;
           if (webSearch?.key === `${chat.projectId}/${chat.id}` && this.nextWebSearch === webSearch) this.nextWebSearch = undefined;
           if (!stillViewing()) return;
           if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined;
@@ -2481,7 +2481,7 @@ export class ControlRoom {
       if (run?.webQuery) this.nextWebSearch = { key:this.routingKey, enabled:true };
       input.dispatchEvent(new this.document.defaultView!.Event('input', { bubbles: true }));
       this.renderAttachments();
-      if (run?.errorCode?.startsWith('WEB_SEARCH_')) input.focus();
+      if (run?.errorCode?.startsWith('WEB_SEARCH_') || run?.errorCode?.startsWith('TERMINAL_')) input.focus();
       else this.modelDialog();
     };
     if (input.value.trim() || this.selectedAttachments.length) {
@@ -2589,9 +2589,15 @@ export class ControlRoom {
     approvalMode.options[2]!.textContent = this.t('Personalizzata');
     approvalMode.options[2]!.hidden = approveManually || approveAutomatically;
     approvalMode.value = approveManually ? 'manual' : approveAutomatically ? 'automatic' : 'custom';
-    approvalMode.title = this.t('Approvazioni per la prossima missione');
+    approvalMode.title = intent.terminal?.kind === 'recipe'
+      ? (this.english ? 'Approval for this command' : 'Approvazione per questo comando')
+      : this.t('Approvazioni per la prossima missione');
     this.q('#approval-label').textContent = this.t('Approvazioni');
-    this.q('#approval-mode-hint').textContent = approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.') : approveAutomatically ? this.t('Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.') : this.t('La prossima missione usa le autorizzazioni scelte nelle impostazioni.');
+    this.q('#approval-mode-hint').textContent = intent.terminal?.kind === 'recipe'
+      ? (permissions.commands
+        ? this.english ? 'The authorized command runs automatically.' : 'Il comando autorizzato parte automaticamente.'
+        : this.english ? 'You can approve the exact command before it runs.' : 'Puoi approvare il comando prima che parta.')
+      : approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.') : approveAutomatically ? this.t('Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.') : this.t('La prossima missione usa le autorizzazioni scelte nelle impostazioni.');
     mode.title = personalChat
       ? account?.teamSubscription ? (this.english ? 'Team subscription' : 'Abbonamento del team')
         : (this.english ? 'Personal profile · direct chat' : 'Profilo personale · chat diretta')
@@ -2692,6 +2698,13 @@ export class ControlRoom {
       text: this.english ? 'VS Code is in Restricted Mode. Open Manage Workspace Trust to send messages.' : 'VS Code è in modalità con restrizioni. Apri Gestisci attendibilità area di lavoro per inviare messaggi.',
       label: ''
     };
+    if (intent.terminal) {
+      if (!this.project.targetId && this.project.editorFolder && !this.editorWorkspaceEnabled)
+        return {text:this.t('Apri il progetto in YED1Z su VS Code per lavorare sui file di questo computer.'), label:''};
+      if (!this.project.targetId && !this.project.editorFolder && !this.editorWorkspaceEnabled)
+        return {text:this.english ? 'Connect a working folder to use its terminal.' : 'Collega una cartella di lavoro per usare il terminale.',
+          label:this.t('Collega una cartella'), action:() => this.setDefaultFolder(this.projectId)};
+    }
     if (this.editorWorkspaceEnabled && intent.mode === 'mission' && !this.project.editorFolder && this.host?.folders?.length === 0)
       return {text:this.english ? 'Open a workspace in this VS Code window to use filesystem tools.' : 'Apri un workspace in questa finestra di VS Code per usare gli strumenti sui file.',label:''};
     if (intent.mode === 'mission' && !this.editorWorkspaceEnabled && this.project.editorFolder && !this.project.targetId)
@@ -6424,7 +6437,8 @@ export class ControlRoom {
     if (!runs.length) body.append(this.el('p', 'empty', this.t('Nessuna missione avviata. Descrivi un obiettivo al tuo orchestratore per cominciare.')));
   }
 
-  private turnSettings(mission: boolean) {
+  private turnSettings(intent: RequestIntent) {
+    const mission = intent.mode === 'mission';
     const background = mission && this.nextBackground?.key === this.routingKey ? this.nextBackground : undefined;
     const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
     const route = auto ? undefined : this.route(this.routeId);
@@ -6434,12 +6448,12 @@ export class ControlRoom {
       ...(mission && route && (this.q<HTMLSelectElement>('#mode-select').value !== 'mission' || background && this.workspaceTextTools(route)) ? {useSelectedWorkspaceModel:true} : {}),
       ...(reasoningEffort ? {reasoningEffort} : {}),
       routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
-      permissions: mission ? this.approvalPermissions : { write:false, commands:false, deploy:false },
+      permissions: mission ? this.approvalPermissions : { write:false, commands:intent.terminal?.kind === 'recipe' && this.approvalPermissions.commands, deploy:false },
       maxIterations: autonomy.maxIterations,
       ...(this.webSearchSelection === undefined ? {} : { webSearch:this.webSearchSelection }),
       ...(!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}),
       ...(background ? {background:{durationMinutes:background.durationMinutes,acceptanceCriteria:background.acceptanceCriteria}} : {}),
-      ...(this.editorWorkspaceEnabled && !background ? { editorScope: null, ...(mission && this.project?.editorFolder && !this.project.targetId ? { editorProjectId:this.project.id } : {}) } : {})
+      ...(this.editorWorkspaceEnabled && !background ? { editorScope: null, ...((mission || intent.terminal) && this.project?.editorFolder && !this.project.targetId ? { editorProjectId:this.project.id } : {}) } : {})
     };
   }
 
@@ -6457,7 +6471,7 @@ export class ControlRoom {
     if (blocker) { blocker.action?.(); return; }
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const auto = this.automaticModel;
-    const settings = this.turnSettings(intent.mode === 'mission');
+    const settings = this.turnSettings(intent);
     const approval = this.nextApproval, webSearch = this.nextWebSearch, background = this.nextBackground;
     const { routeId, routing } = settings;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
@@ -6490,7 +6504,7 @@ export class ControlRoom {
         run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: requestMode, attachmentIds, ...(workspaceIsolation ? { workspaceIsolation } : {}), ...(parentRunId ? { parentRunId } : {}) });
       }
       if (epoch !== this.identityEpoch) return;
-      if (run?.mode === 'mission' && this.nextApproval === approval) this.nextApproval = undefined;
+      if (run && (run.mode === 'mission' || intent.terminal?.kind === 'recipe') && this.nextApproval === approval) this.nextApproval = undefined;
       if (run?.background && this.nextBackground === background) this.nextBackground = undefined;
       if (mode === 'mission' && viewing() && this.q<HTMLSelectElement>('#mode-select').value === 'mission') this.q<HTMLSelectElement>('#mode-select').value = 'auto';
       if (run && webSearch?.key === `${projectId}/${thread}` && this.nextWebSearch === webSearch) this.nextWebSearch = undefined;

@@ -81,7 +81,8 @@ export function executionDetails(run: Run, access: TraceAccess, ui: Controls, on
     const en = ui.document.documentElement.lang === 'en';
     const tasks = onlyTask ? [onlyTask] : run.tasks;
     const operations = (run.operations ?? []).filter(op => (!onlyTask || onlyTask.id === op.taskId) && ['command','verify','deploy','write'].includes(op.kind));
-    const native = tasks.flatMap(task => (task.actions ?? []).filter(action => action.terminal).map(action => ({task, action})));
+    const recordedCommand = run.spec?.terminal?.kind === 'recipe' && operations.some(operation => operation.kind === 'command');
+    const native = recordedCommand ? [] : tasks.flatMap(task => (task.actions ?? []).filter(action => action.terminal).map(action => ({task, action})));
     const patches = new Map<string,string>();
     // A task without an isolated patch can still reference the common candidate.
     for (const worktree of [...tasks.map(task => task.worktree), run.worktree]) {
@@ -89,10 +90,11 @@ export function executionDetails(run: Run, access: TraceAccess, ui: Controls, on
     }
     if (!operations.length && !native.length && !patches.size) return;
     const panel = ui.el('details', 'turn-trace'); panel.dataset.traceKey = 'execution';
-    panel.append(ui.el('summary', '', en ? 'Terminal and code changes' : 'Terminale e modifiche al codice'));
+    panel.append(ui.el('summary', '', run.spec?.terminal ? (en ? 'Terminal' : 'Terminale') : (en ? 'Terminal and code changes' : 'Terminale e modifiche al codice')));
     for (const [id, commit] of patches) panel.append(ui.button([en ? 'Open candidate diff' : 'Apri diff del candidato', commit].filter(Boolean).join(' · '),
         () => access.openArtifact(id, true), {className:'button small subtle',icon:'code'}));
     for (const operation of operations) panel.append(operationRow(run, operation, access, ui));
-    for (const {action, task} of native) panel.append(terminalRow(action.terminal!, ui, ['Codex CLI', task.label, action.status].filter(Boolean).join(' · ')));
+    for (const {action, task} of native) panel.append(terminalRow(action.terminal!, ui,
+        run.spec?.terminal ? '' : ['Codex CLI', task.label, action.status].filter(Boolean).join(' · ')));
     return panel;
 }

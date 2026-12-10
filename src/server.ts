@@ -1132,9 +1132,10 @@ export class Application {
                 assert(typeof b.text === 'string', 400, 'INVALID', 'Messaggio non valido.');
                 const conversation = this.store.own<Conversation>(user, 'conversation', key);
                 const project = this.store.projectFor(user, conversation.projectId);
-                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId });
+                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId, webSearch: b.webSearch });
+                const needsExecution = intent.mode === 'mission' || !!intent.terminal;
                 if (project.editorFolder && !project.targetId) {
-                    if (intent.mode === 'mission') {
+                    if (needsExecution) {
                         const proof = b.editorScope ? object(b.editorScope) : undefined;
                         assert(!session && !isGuest,403,'EDITOR_ACCESS','Invia il lavoro dalla finestra di VS Code collegata.');
                         editorScope = this.editorWorkspaces.launch(user,project,proof);
@@ -1143,11 +1144,11 @@ export class Application {
                     const editor = b.editorScope === null ? undefined : editorProposal(b.editorScope);
                     editorScope = {};
                     if (editor) {
-                        const destination = await this.workbench.editorExecution(user, project, editor, AbortSignal.timeout(12000), intent.mode === 'mission')
-                            .catch(error => { if (intent.mode === 'mission') throw error; });
+                        const destination = await this.workbench.editorExecution(user, project, editor, AbortSignal.timeout(12000), needsExecution)
+                            .catch(error => { if (needsExecution) throw error; });
                         if (destination) editorScope = destination;
                     }
-                    assert(intent.mode !== 'mission' || editorScope.proof, 409, 'EDITOR_WORKSPACE_REQUIRED',
+                    assert(!needsExecution || editorScope.proof, 409, 'EDITOR_WORKSPACE_REQUIRED',
                         'VS Code deve avere un workspace attendibile aperto su una macchina con runner autorizzato.');
                 }
             }

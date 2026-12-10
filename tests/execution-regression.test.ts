@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { execute, artifactManifest, stageArtifact } from '../src/execution/index.ts';
+import { execute, artifactManifest, stageArtifact, quoteRemote } from '../src/execution/index.ts';
 import { canonicalWorkspaceResource, assertWorkspaceNotQuarantined } from '../src/resource-quarantine.ts';
 import { RunnerJournal } from '../src/execution/runner-journal.ts';
 import type { ExecutionTarget, Operation, ExecutionResult, WorkspaceRevision } from '../src/execution/types.ts';
@@ -58,6 +58,28 @@ function runner(f: Awaited<ReturnType<typeof fixture>>, operation: Operation, op
   if (options.legacy) start(); else child.stdin.write(JSON.stringify({ type: 'hello', protocol: 2, generation: options.generation ?? 1 }) + '\n');
   return { child, completed };
 }
+
+test('SSH transport negotiates and executes terminal inspection in the node workspace', {skip:process.platform === 'win32'}, async t => {
+  const f = await fixture(t);
+  await mkdir(path.join(f.workspace,'child'));
+  const bin = path.join(f.root,'bin');
+  await mkdir(bin);
+  const entry = path.resolve(import.meta.dirname,'../src/execution/runner-entry.ts');
+  const peer = [process.execPath,entry,'--config',f.config,'--target',f.target.id].map(quoteRemote).join(' ');
+  await writeFile(path.join(bin,'ssh'),`#!/bin/sh\nexec ${peer}\n`,{mode:0o700});
+  const oldPath = process.env.PATH;
+  process.env.PATH = [bin,oldPath].filter(Boolean).join(path.delimiter);
+  t.after(() => { if (oldPath === undefined) delete process.env.PATH; else process.env.PATH = oldPath; });
+  let authorized = false;
+  const observed = await execute({target:{...f.target,kind:'ssh',sshHost:'terminal-fixture'},workspace:'child',
+    operation:{kind:'inspect-terminal',inspection:'directory'}, signal:AbortSignal.timeout(5000),
+    assertReadable:() => { authorized = true; }, approve:async()=>assert.fail('read-only terminal operation asked for approval')});
+  assert.equal(authorized,true);
+  assert.equal(observed.ok,true);
+  assert.match(observed.evidence[0]?.terminal?.command ?? '',/\/(?:usr\/)?bin\/pwd$/u);
+  assert.equal(observed.evidence[0]?.terminal?.cwd,path.join(f.workspace,'child'));
+  assert.equal(observed.output.trim(),path.join(f.workspace,'child'));
+});
 
 test('artifact identity covers dist, build and .next while the source identity stays distinct', async t => {
   const f = await fixture(t); await writeFile(path.join(f.workspace, 'source.ts'), 'source');

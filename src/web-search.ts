@@ -5,8 +5,8 @@ const maximumResponseBytes = 256 * 1024;
 const maximumSources = 5;
 const duckDuckGoEndpoint = 'https://html.duckduckgo.com/html/';
 const commonWords = new Set(`about also and any are but can could does for from get how into its look most new now only our please search should some tell than that the their them then these this through use using was web were what when where which who why will with would you your
-agli anche cerca cercami che come con dai dal dalla dalle dei del della delle degli dici fammi fare gli hai loro nel nella nelle non per puoi qua quale quali quanto qui ricerca riesci senza sono stata stato sul sulla sulle sugli suoi tra una uno voglio
-doc docs documentazione documentation manual manuale official ufficiale ufficiali reference online link links fonti sources pubbliche public`.split(/\s+/u));
+agli anche cerca cercami che come con dai dal dalla dalle dei del della delle degli dici fammi fare gli hai loro nel nella nelle non per puoi qua quale quali quando quanto qui ricerca riesci senza sono stata stato sul sulla sulle sugli suoi tra una uno voglio
+doc docs documentazione documentation manual manuale official ufficiale ufficiali reference online link links fonti sources pubbliche public modo informazioni maggiori ulteriori sapere details information whether include`.split(/\s+/u));
 
 // Only these verified publisher URLs can be fetched directly. A query or a
 // result link cannot add a host, path, query parameter or redirect target.
@@ -37,10 +37,14 @@ function terms(value: string): string[] {
     return value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
+function searchKeywords(query: string): string[] {
+    return [...new Set(terms(query).filter(term => (term.length >= 3 || /^\p{N}+$/u.test(term)) && !commonWords.has(term)))];
+}
+
 // A broad keyword can match an unrelated homepage. Require a second query
 // term where available and rank stronger matches before the provider's ties.
 function relevantSources(query: string, candidates: WebSource[]): WebSource[] {
-    const keywords = [...new Set(terms(query).filter(term => (term.length >= 3 || /^\p{N}+$/u.test(term)) && !commonWords.has(term)))];
+    const keywords = searchKeywords(query);
     if (!keywords.length) return candidates;
     const minimum = Math.min(2, keywords.length);
     return candidates.map(item => {
@@ -127,6 +131,23 @@ async function responseText(response: Response, subtype: RegExp): Promise<string
     } finally { await reader.cancel().catch(() => {}); }
 }
 
+function documentationExcerpt(html: string, head: string): string {
+    const descriptionTag = [...head.matchAll(/<meta\b[^>]*>/giu)].find(([tag]) =>
+        /\b(?:name|property)\s*=\s*["']?(?:description|og:description)\b/iu.test(tag))?.[0];
+    const description = descriptionTag && /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/iu.exec(descriptionTag);
+    if (description) return description[1] ?? description[2] ?? description[3] ?? '';
+
+    // Node's generated reference uses role=main and omits many optional </p> tags.
+    const article = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1\s*>/iu.exec(html)?.[2];
+    const main = /<div\b[^>]*\brole\s*=\s*["']?main\b[^>]*>/iu.exec(html);
+    const content = (article ?? (main ? html.slice(main.index + main[0].length) : '')).slice(0, 24_000);
+    const paragraphs = [...content.matchAll(/<p\b[^>]*>([\s\S]*?)(?=<\/?(?:p|h[1-6]|ul|ol|div|table|blockquote|section|nav|hr)\b|$)/giu)]
+        .map(([, text]) => plainText(text!)).filter(text => text.length >= 30);
+    if (paragraphs.length) return paragraphs.slice(0, 3).join(' ');
+    return [...content.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/giu)]
+        .slice(0, 12).map(([, text]) => plainText(text!)).filter(Boolean).join(' · ');
+}
+
 async function officialDocumentation(topic: string, signal: AbortSignal): Promise<WebSource[]> {
     const matches = documentationSites.filter(site => site.topic.test(topic));
     if (matches.length !== 1) return [];
@@ -135,55 +156,64 @@ async function officialDocumentation(topic: string, signal: AbortSignal): Promis
         const response = await fetch(url, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
             headers: { Accept: 'text/html' } });
         const html = await responseText(response, /^text\/html\b/iu);
-        const head = html.split(/<\/head\s*>/iu, 1)[0] ?? '';
+        const head = html.split(/<\/head\s*>|<body\b/iu, 1)[0] ?? '';
         const title = /<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/iu.exec(head)?.[1];
         if (!title || !site.title.test(plainText(title))) return;
-        const descriptionTag = [...head.matchAll(/<meta\b[^>]*>/giu)].find(([tag]) =>
-            /\b(?:name|property)\s*=\s*["'](?:description|og:description)["']/iu.test(tag))?.[0];
-        const description = descriptionTag && /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/iu.exec(descriptionTag);
-        const article = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1\s*>/iu.exec(html)?.[2];
-        const intro = article && /<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/iu.exec(article)?.[1];
-        return source(title, url, description?.[1] ?? description?.[2] ?? intro ?? '');
+        return source(title, url, documentationExcerpt(html, head));
     }));
     signal.throwIfAborted();
     return observed.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+}
+
+async function providerSources(query: string, lookup: string, token: string | undefined, signal: AbortSignal): Promise<WebSource[]> {
+    const endpoint = new URL(token ? 'https://api.search.brave.com/res/v1/web/search' : duckDuckGoEndpoint);
+    endpoint.searchParams.set('q', lookup);
+    if (token) endpoint.searchParams.set('count', String(maximumSources));
+    const response = await fetch(endpoint, { redirect:'error', signal:AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+        headers: token ? { Accept:'application/json', 'X-Subscription-Token':token } : { Accept:'text/html' } });
+    if (!token && response.status === 202) {
+        await response.body?.cancel().catch(() => {});
+        throw new AppError(502, 'WEB_SEARCH_UNAVAILABLE', 'DuckDuckGo richiede una verifica per questa ricerca. Riprova più tardi.');
+    }
+    const raw = await responseText(response, token ? /^application\/json\b/iu : /^text\/html\b/iu);
+    const candidates = token ? ((JSON.parse(raw).web?.results ?? []) as Array<{ title?: unknown; url?: unknown; description?: unknown }>).flatMap(item => {
+        if (typeof item.title !== 'string' || typeof item.url !== 'string') return [];
+        const result = source(item.title, item.url, typeof item.description === 'string' ? item.description : '');
+        return result ? [result] : [];
+    }) : duckDuckGoSources(raw);
+    const seen = new Set<string>();
+    return relevantSources(query, candidates).filter(item => {
+        if (seen.has(item.url)) return false;
+        seen.add(item.url);
+        return true;
+    }).slice(0, maximumSources);
 }
 
 /** Search result URLs are never fetched. Known documentation is checked at fixed publishers. */
 export async function searchWeb(query: string, signal: AbortSignal): Promise<WebResearch> {
     signal.throwIfAborted();
     const topic = documentationTopic(query);
-    if (topic) {
-        const sources = await officialDocumentation(topic, signal);
-        if (sources.length) return { provider: 'Documentation', observedAt: now(), query, sources };
-    }
+    const documentation = topic ? await officialDocumentation(topic, signal) : [];
+    const documentationResult = () => ({provider:'Documentation' as const, observedAt:now(), query, sources:documentation});
+    if (documentation.some(item => item.excerpt)) return documentationResult();
+
     const { token, provider } = searchConfiguration();
-    const endpoint = new URL(token ? 'https://api.search.brave.com/res/v1/web/search' : duckDuckGoEndpoint);
-    endpoint.searchParams.set('q', topic ? `${topic} documentation` : query);
-    if (token) endpoint.searchParams.set('count', String(maximumSources));
     try {
-        const response = await fetch(endpoint, { redirect:'error', signal:AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-            headers: token ? { Accept:'application/json', 'X-Subscription-Token':token } : { Accept:'text/html' } });
-        if (!token && response.status === 202) {
-            await response.body?.cancel().catch(() => {});
-            throw new AppError(502, 'WEB_SEARCH_UNAVAILABLE', 'DuckDuckGo richiede una verifica per questa ricerca. Riprova più tardi.');
+        const lookup = topic ? `${topic} documentation` : query;
+        let sources = await providerSources(query, lookup, token, signal);
+        // A valid but empty results page often comes from a long question.
+        // Retry once with keywords from the same authorized turn.
+        if (!sources.length) {
+            const keywords = searchKeywords(topic ?? query).slice(0, 5);
+            const shorter = keywords.concat(topic ? ['documentation'] : []).join(' ');
+            if (keywords.length && terms(shorter).length < terms(lookup).length)
+                sources = await providerSources(query, shorter, token, signal);
         }
-        const raw = await responseText(response, token ? /^application\/json\b/iu : /^text\/html\b/iu);
-        const candidates = token ? ((JSON.parse(raw).web?.results ?? []) as Array<{ title?: unknown; url?: unknown; description?: unknown }>).flatMap(item => {
-            if (typeof item.title !== 'string' || typeof item.url !== 'string') return [];
-            const result = source(item.title, item.url, typeof item.description === 'string' ? item.description : '');
-            return result ? [result] : [];
-        }) : duckDuckGoSources(raw);
-        const seen = new Set<string>();
-        const sources = relevantSources(query, candidates).filter(item => {
-            if (seen.has(item.url)) return false;
-            seen.add(item.url);
-            return true;
-        }).slice(0, maximumSources);
         if (!sources.length) throw new AppError(404, 'WEB_SEARCH_EMPTY', 'La ricerca web non ha restituito fonti pertinenti. Prova con una domanda più specifica.');
         return { provider, observedAt: now(), query, sources };
     } catch (error) {
         signal.throwIfAborted();
+        if (documentation.length) return documentationResult();
         if (error instanceof AppError) throw error;
         throw new AppError(502, 'WEB_SEARCH_UNAVAILABLE', 'Il servizio di ricerca web non ha risposto. Riprova tra poco.');
     }

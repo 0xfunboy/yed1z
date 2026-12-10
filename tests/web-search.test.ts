@@ -96,10 +96,29 @@ test('natural requests for documentation online authorize just the query in the 
     assert.equal(webSearchQuery('Mi cerchi le docs ufficiali di OpenTelemetry?'), 'le docs ufficiali di OpenTelemetry');
     assert.equal(webSearchQuery('Can you find the official documentation for Node.js?'), 'the official documentation for Node.js');
     assert.equal(webSearchQuery('Trovami il link ufficiale di Astro'), 'il link ufficiale di Astro');
+    assert.equal(webSearchQuery('Qual è il sito della documentazione ufficiale di TypeScript?'), 'documentazione ufficiale di TypeScript');
+    assert.equal(webSearchQuery('Where can I find the official documentation for Rust?'), 'the official documentation for Rust');
+    assert.equal(webSearchQuery('Fai una ricerca web su Kubernetes StorageClass'), 'Kubernetes StorageClass');
+    assert.equal(webSearchQuery('Fammi una ricerca web: archivio pubblico del Museo Egizio'), 'archivio pubblico del Museo Egizio');
+    assert.equal(webSearchQuery('Vai sul web e cerca la documentazione ufficiale di Docker'), 'la documentazione ufficiale di Docker');
+    assert.equal(webSearchQuery('Usa il web per trovare la documentazione PostgreSQL'), 'la documentazione PostgreSQL');
+    assert.equal(webSearchQuery('Cerca su Google la documentazione di Rust'), 'la documentazione di Rust');
+    assert.equal(webSearchQuery('Cerca dove si trova il museo Egizio a Torino'), 'dove si trova il museo Egizio a Torino');
+    assert.equal(webSearchQuery('Mi puoi per favore cercare in rete la guida per Go modules?'), 'la guida per Go modules');
+    assert.equal(webSearchQuery('Do a web search for SQLite WAL'), 'SQLite WAL');
+    assert.equal(webSearchQuery('Qual è l’anno di apertura del Museo Egizio? Verifica online.'), 'Qual è l’anno di apertura del Museo Egizio');
+    assert.equal(webSearchQuery('Cerca online SQLite WAL e poi esegui npm test nel workspace'), 'SQLite WAL');
+    assert.equal(webSearchQuery('Fai una ricerca web su Kubernetes e poi lancia il test'), 'Kubernetes');
     assert.equal(webSearchQuery('Verifica sul web l’ultima release di TypeScript e poi spiegami come aggiornare.'), 'l’ultima release di TypeScript');
     assert.equal(webSearchQuery('Cerca online React e Vue e poi confronta i risultati'), 'React e Vue');
     assert.equal(webSearchQuery('Mi cerchi il manuale nei file del progetto?'), undefined);
     assert.equal(webSearchQuery('Cerca la documentazione nel nostro repo e poi spiegami le API'), undefined);
+    assert.equal(webSearchQuery('Dove trovo la documentazione nel nostro repo?'), undefined);
+    assert.equal(webSearchQuery('Dove trovo la documentazione ufficiale del nostro progetto?'), undefined);
+    assert.equal(webSearchQuery('Cerca dove si trova la documentazione nel workspace'), undefined);
+    assert.equal(webSearchQuery('Cerca dove si trova la mia cartella'), undefined);
+    assert.equal(webSearchQuery('Search the web for our repository'), 'our repository');
+    assert.equal(webSearchQuery('Spiegami il significato della stringa “fai una ricerca web su SQLite”'), undefined);
     assert.equal(webSearchQuery('Perché non riesci a cercare sul web?'), undefined);
     assert.equal(webSearchQuery('Non cercare sul web la documentazione.'), undefined);
 });
@@ -120,6 +139,42 @@ test('identified documentation returns observed metadata from fixed official URL
     assert.deepEqual(fetched, ['https://docs.robinhood.com/chain/', 'https://docs.robinhood.com/chain/connecting/']);
     assert.deepEqual(research.sources.map(item => item.url), fetched);
     assert.ok(research.sources.every(item => /Official documentation for Robinhood Chain/u.test(item.excerpt)));
+});
+
+test('known documentation parses generated reference layouts without fabricating excerpts', async t => {
+    const fetches = t.mock.method(globalThis, 'fetch', async (url: string) => {
+        assert.match(url, /^https:\/\/nodejs\.org\/api\/(?:index|globals)\.html$/);
+        const index = url.endsWith('/index.html');
+        return new Response(`<html><title>${index ? 'Index' : 'Globals'} | Node.js Documentation</title><body>
+            <nav><p>Unrelated navigation inserted before main</p></nav><div role=main id=apicontent>
+            ${index ? '<ul><li>Buffer</li><li>Console</li></ul>' :
+                '<section><p>These objects are available in all modules.<p>Some variables only exist inside CommonJS modules.</section>'}
+            </div></body></html>`, { headers:{'Content-Type':'text/html'} });
+    });
+    const research = await searchWeb('the documentation for Node.js', new AbortController().signal);
+    assert.equal(research.provider, 'Documentation');
+    assert.equal(fetches.mock.callCount(), 2);
+    assert.deepEqual(research.sources.map(item => item.excerpt), [
+        'Buffer · Console', 'These objects are available in all modules. Some variables only exist inside CommonJS modules.',
+    ]);
+});
+
+test('valid empty or irrelevant results get one smaller query without changing the research evidence', async t => {
+    const token = process.env.BRAVE_SEARCH_API_KEY;
+    delete process.env.BRAVE_SEARCH_API_KEY;
+    t.after(() => { if (token !== undefined) process.env.BRAVE_SEARCH_API_KEY = token; });
+    const input = 'maggiori informazioni su SQLite WAL';
+    const queries: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: URL) => {
+        assert.equal(url.origin, 'https://html.duckduckgo.com');
+        queries.push(url.searchParams.get('q')!);
+        return queries.length === 1 ? htmlResults(unrelated) : htmlResults(
+            result('SQLite WAL', 'https://sqlite.org/wal.html', 'Write-Ahead Logging'));
+    });
+    const research = await searchWeb(input, new AbortController().signal);
+    assert.deepEqual(queries, [input, 'sqlite wal']);
+    assert.equal(research.query, input);
+    assert.deepEqual(research.sources.map(item => item.url), ['https://sqlite.org/wal.html']);
 });
 
 test('unknown documentation searches lead with the product and discard unrelated docs', async t => {

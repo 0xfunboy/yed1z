@@ -1,9 +1,9 @@
 import type { ExecutionApproval, ExecutionResult, Operation } from './execution/types.ts';
 
 export type EditorOperation = Extract<Operation, { kind: 'browse-directory' | 'read' | 'read-output' |
-    'inspect-workbench-entry' | 'create-directory' | 'write' }>;
+    'inspect-workbench-entry' | 'inspect-terminal' | 'create-directory' | 'write' }>;
 
-const operations = new Set(['browse-directory', 'read', 'read-output', 'inspect-workbench-entry', 'create-directory', 'write']);
+const operations = new Set(['browse-directory', 'read', 'read-output', 'inspect-workbench-entry', 'inspect-terminal', 'create-directory', 'write']);
 export function editorOperation(operation: Operation): operation is EditorOperation {
     return operations.has(operation.kind);
 }
