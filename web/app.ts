@@ -1544,16 +1544,15 @@ export class ControlRoom {
     }
     const groups = new Map<string, HTMLOptGroupElement>();
     const scope = this.q('#project-workspace');
-    scope.textContent = ''; scope.removeAttribute('title'); scope.hidden = !this.project;
+    scope.replaceChildren(); scope.removeAttribute('title'); scope.hidden = !this.project;
     for (const project of this.visibleProjectChoices()) {
-      const location=this.workspaceLabel(project);
-      const key=this.data.executionContexts ? JSON.stringify([project.ownerId,project.targetId]) : project.workspaceId ?? JSON.stringify([project.ownerId,project.targetId,project.workspace]);
+      const location = this.workspaceLocation(project);
+      const key = JSON.stringify([project.targetId, location.server]);
       let group = groups.get(key);
-      if (!group) { group = this.el('optgroup'); group.label = location; groups.set(key, group); projectSelect.append(group); }
+      if (!group) { group = this.el('optgroup'); group.label = location.server; groups.set(key, group); projectSelect.append(group); }
       const option = this.el('option', '', project.name); option.value = project.id; group.append(option);
-      const projectLocation = this.workspaceLabel(project,true);
-      option.title = projectLocation;
-      if (project.id === this.projectId) { scope.textContent = projectLocation; scope.title = projectLocation; }
+      option.title = [location.server, location.path].filter(Boolean).join(' · ');
+      if (project.id === this.projectId) { this.renderWorkspaceLocation(scope, location); scope.title = option.title; }
     }
     projectSelect.value = this.projectId;
     const manageWorkspace = this.q<HTMLButtonElement>('#manage-workspace');
@@ -2923,10 +2922,13 @@ export class ControlRoom {
     const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
     const home = this.choosingHome && this.view === 'control';
     const folder = projectViews.has(this.view) ? this.project : undefined;
-    this.q('#folder-options').hidden = !folder;
-    this.q('#chat-options').hidden = this.view !== 'control' || home || !this.conversation;
+    const chat = this.view === 'control' && !home && !!this.conversation;
+    const folderMenu = this.q<HTMLDetailsElement>('#folder-options');
+    folderMenu.hidden = !folder || chat;
+    if (folderMenu.hidden) folderMenu.open = false;
+    this.q('#chat-options').hidden = !chat;
     const breadcrumb = this.q('#breadcrumb');
-    breadcrumb.hidden = !folder;
+    breadcrumb.hidden = !folder || home;
     breadcrumb.textContent = folder?.name ?? '';
     this.q('#shell').toggleAttribute('data-awaiting-chat', this.choosingHome);
     this.q('#page-title').textContent = home ? this.t('Home') :
@@ -3002,7 +3004,7 @@ export class ControlRoom {
     }
     const { user } = this.data!;
     const projects = this.visibleProjectChoices();
-    const projectKey = (entry: Project) => [entry.id, entry.name, entry.visibility, this.workspaceLabel(entry, true)];
+    const projectKey = (entry: Project) => [entry.id, entry.name, entry.visibility, this.workspaceLocation(entry)];
     const key = JSON.stringify([this.document.documentElement.lang, user.id, this.canWrite, project
       ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId, this.personalView?.name]]);
     if (key === this.homeKey) return;
@@ -3015,12 +3017,12 @@ export class ControlRoom {
     const inner = this.el('div', 'control-home-inner');
     inner.append(title);
     if (project) {
-      const heading = this.el('div', 'control-home-project-heading');
-      const location = this.el('div', 'control-home-location');
-      location.append(this.el('p', 'control-home-project-name', project.name),
-        this.el('small', 'fine-print', this.workspaceLabel(project, true)));
-      heading.append(location);
-      inner.append(heading);
+      const summary = this.el('div', 'working-folder-card control-home-location');
+      const name = this.el('h3', 'control-home-project-name');
+      name.append(this.icon('folder'), this.el('span', '', project.name));
+      const location = this.el('div', 'working-folder-location');
+      this.renderWorkspaceLocation(location, this.workspaceLocation(project));
+      summary.append(name, location); inner.append(summary);
     } else if (this.personalView) {
       const header = this.el('div', 'control-home-project-heading');
       header.append(this.el('strong', '', this.personalView.name), this.button(this.t('Tutte le cartelle'), () => {
@@ -3060,11 +3062,12 @@ export class ControlRoom {
           open.dataset.startProject = entry.id;
           const copy = this.el('span');
           open.setAttribute('aria-label', entry.name);
-          copy.append(this.el('span', '', entry.name));
+          copy.append(this.el('strong', '', entry.name));
           const visibility = entry.visibility && this.t(entry.visibility === 'team' ? 'Del team' : 'Privato');
-          const location = this.workspaceLabel(entry, true);
-          const detail = this.el('small', '', [visibility, entry.id === this.editorLookup?.projectId
-            ? this.t('Cartella aperta nell’editor') + ' · ' + location : location].filter(Boolean).join(' · '));
+          const detail = this.el('small', 'working-folder-location');
+          this.renderWorkspaceLocation(detail, this.workspaceLocation(entry));
+          const badges = [visibility, entry.id === this.editorLookup?.projectId ? this.t('Cartella aperta nell’editor') : undefined].filter(Boolean);
+          if (badges.length) detail.append(this.el('span', 'working-folder-tags', badges.join(' · ')));
           detail.id = 'home-location-' + entry.id;
           open.setAttribute('aria-describedby', detail.id);
           copy.append(detail);
@@ -3089,19 +3092,28 @@ export class ControlRoom {
 
   private get english(): boolean { return this.document.documentElement.lang === 'en'; }
 
-  private workspaceLabel(project: Project, includeProject = false): string {
+  private workspaceLocation(project: Project): { server: string; path?: string; icon: IconName } {
     const workspace = this.data?.workspaces?.find(item => item.id === project.workspaceId);
     const execution = this.data?.executionContexts?.find(item => item.projectId === project.id);
     const target = execution ? execution.target : this.data?.targets.find(item => item.id === project.targetId);
     if (!target) {
       if (!project.targetId && project.editorFolder)
-        return [project.editorFolder.host, includeProject ? project.editorFolder.path : undefined].filter(Boolean).join(' · ');
-      const state = project.targetId ? this.t('Server predefinito non disponibile') : this.t('Nessuna cartella collegata');
-      return [workspace?.ownerName, state].filter(Boolean).join(' · ');
+        return { server: project.editorFolder.host, path: project.editorFolder.path, icon: 'code' };
+      return { server: this.t(project.targetId ? 'Server predefinito non disponibile' : 'Nessuna cartella collegata'), icon: 'info' };
     }
-    if (execution) return [workspace?.ownerName, target.label, includeProject ? execution.directory : undefined].filter(Boolean).join(' · ');
-    if (workspace) return [workspace.ownerName, target.label, (includeProject ? project.workspace : undefined) || workspace.path].filter(Boolean).join(' · ');
-    return [target.label, project.workspace || '.'].join(' / ');
+    const path = execution ? execution.directory ?? execution.relativeDirectory : project.workspace || workspace?.path;
+    return { server: target.label, path, icon: target.kind === 'editor' ? 'code' : 'server' };
+  }
+
+  private renderWorkspaceLocation(element: HTMLElement, location: ReturnType<ControlRoom['workspaceLocation']>): void {
+    const server = this.el('span', 'working-folder-server');
+    server.append(this.icon(location.icon), this.el('span', '', location.server));
+    element.append(server);
+    if (location.path) {
+      const path = this.el('span', 'working-folder-path');
+      path.append(this.icon('folder'), this.el('code', '', location.path));
+      element.append(path);
+    }
   }
 
   private canManageProject(project?: Project): boolean {
@@ -3315,10 +3327,7 @@ export class ControlRoom {
     const title = this.managesProject ? (this.english?'Add developer':'Aggiungi developer') : (this.english?'Project team':'Team del progetto');
     const {dialog,body}=this.modal(title,project.name);
     dialog.dataset.teamProject=project.id;
-    const chat=this.conversation;
-    const share=chat && chat.ownerId===this.data.user.id && this.canWrite && this.data.workbenchFeatures.projectJourney ?
-      ()=>{dialog.close();void this.editHandoff(project,chat);} : undefined;
-    editProjectDevelopers(body,this.api,project.id,this.english,()=>this.refresh(),share);
+    editProjectDevelopers(body,this.api,project.id,this.english,()=>this.refresh());
   }
 
   private async editHandoff(project:Project, chat:Conversation): Promise<void> {

@@ -40,7 +40,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   api.state.executionContexts = [{ projectId: project.id, configured: false, commands: [], deployments: [] }];
   const { root, app, click, setLanguage } = await setup(t, api, undefined, '');
   const labels = () => [
-    root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent,
+    Array.from(root.querySelectorAll(`[data-start-project="${project.id}"] :is(.working-folder-server > span, .working-folder-path > code)`), node => node.textContent).join(' · '),
     root.querySelector<HTMLOptionElement>(`#project-select option[value="${project.id}"]`)!.title
   ];
   assert.deepEqual(labels(), ['Nessuna cartella collegata', 'Nessuna cartella collegata']);
@@ -54,7 +54,8 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   await app.refresh();
   assert.deepEqual(labels(), ['Laptop · /home/dev/work', 'Laptop · /home/dev/work']);
   click(`[data-start-project="${project.id}"]`);
-  assert.equal(root.querySelector('.control-home-location small')?.textContent,'Laptop · /home/dev/work');
+  assert.equal(root.querySelector('.control-home-location .working-folder-server > span')?.textContent,'Laptop');
+  assert.equal(root.querySelector('.control-home-location .working-folder-path > code')?.textContent,'/home/dev/work');
   assert.equal(api.calls.some(call => call.method !== 'GET' && /\/workspace\/bind$/.test(call.path)), false);
 });
 
@@ -108,7 +109,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   f.buttonText('Conferma associazione',dialog).click(); await f.flush();
   assert.deepEqual(requests.find(call => call.path === base+'/bind')?.body,{previewId:'preview-1'});
   assert.equal(f.root.querySelector<HTMLElement>('#manage-workspace')!.hidden,true);
-  assert.match(f.root.querySelector('.control-home-location small')?.textContent ?? '', /\/workspaces\/project/);
+  assert.equal(f.root.querySelector('.control-home-location .working-folder-path > code')?.textContent, directory);
   f.click('#view-back');
   assert.match(f.root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent ?? '', /\/workspaces\/project/);
   assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);

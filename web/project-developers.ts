@@ -59,7 +59,7 @@ export function creationDevelopers(doc:Document,api:ClientApi,english:boolean) {
   return {root, ids:()=>ids};
 }
 
-export function editProjectDevelopers(container:HTMLElement,api:ClientApi,id:string,english:boolean,onChange:()=>Promise<void>,share?:()=>void) {
+export function editProjectDevelopers(container:HTMLElement,api:ClientApi,id:string,english:boolean,onChange:()=>Promise<void>) {
   const doc=container.ownerDocument,{el,say,button}=peopleControls(doc,english);
   const url='/api/projects/'+encodeURIComponent(id)+'/developers';
   const error=el('p','form-error');error.setAttribute('role','alert');error.hidden=true;
@@ -104,7 +104,6 @@ export function editProjectDevelopers(container:HTMLElement,api:ClientApi,id:str
       const add=button(say('Aggiungi al progetto','Add to project'),()=>change({add:selected},say('Accesso al progetto aggiornato.','Project access updated.')),'button primary');
       state.append(peoplePicker(doc,english,team.candidates,ids=>{selected=ids;add.disabled=!ids.length;}),add);
     }
-    if(share)state.append(button(say('Condividi il contesto della chat corrente','Share the current chat context'),share,'text-button'));
   }
   state.textContent=say('Caricamento del team…','Loading team…');void get();
 }

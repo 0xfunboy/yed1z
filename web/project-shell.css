@@ -6,11 +6,25 @@
   padding-block: 4px 10px;
   border-block-end: 1px solid var(--room-divider);
 }
-:root[data-theme] .control-room-shell .sidebar-project-context .project-workspace {
-  margin: 0;
-  padding-block: 0;
+.working-folder-card {
+  display: grid; gap: 8px; min-inline-size: 0; padding: 10px 12px;
+  border: 1px solid var(--room-divider); background: var(--panel);
 }
-.sidebar-project-context .project-workspace { line-height: 1.45; }
+.sidebar-project-context .working-folder-card { padding: 6px 8px 8px; }
+:root[data-theme] .control-room-shell .working-folder-card .project-switch { margin: 0; min-inline-size: 0; }
+.control-home-project-name { display: flex; align-items: flex-start; gap: 8px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.control-home-project-name > .icon { flex: 0 0 17px; inline-size: 17px; block-size: 17px; margin-block-start: 2px; color: var(--accent); }
+.working-folder-location, .control-home-project .working-folder-location {
+  display: grid; gap: 3px; min-inline-size: 0; color: var(--muted); font-size: 11px; line-height: 1.45;
+}
+.working-folder-location > :is(.working-folder-server, .working-folder-path) {
+  display: flex; align-items: flex-start; gap: 6px; min-inline-size: 0; overflow-wrap: anywhere;
+}
+.working-folder-location .icon { flex: 0 0 13px; inline-size: 13px; block-size: 13px; margin-block-start: 1px; }
+.working-folder-server > span { color: var(--text); font-weight: 550; }
+.working-folder-path > code { min-inline-size: 0; padding: 0; background: transparent; color: inherit; font: 11px/1.45 var(--mono); white-space: normal; }
+.control-home-project .working-folder-location { margin-block-start: 4px; }
+.working-folder-tags { overflow-wrap: anywhere; }
 .sidebar-heading-actions { display: flex; align-items: center; gap: 4px; }
 .wb-conversations { padding-block-start: 10px; }
 :root[data-theme] .workbench-shell .wb-conversations .history-heading { padding-block-start: 0; }

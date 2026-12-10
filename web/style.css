@@ -4473,8 +4473,6 @@ textarea,
 .connection-card .provider-kind { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .routing-estimate p { overflow-wrap:anywhere; }
 
-.project-workspace { display: block; margin: 4px 0 8px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
-.project-workspace[hidden] { display: none; }
 .manage-workspace { text-align: start; min-height: 32px; margin-block: 0 8px; }
 .delivery-notice { display: grid; gap: 4px; }
 .delivery-notice > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4552,7 +4550,6 @@ textarea,
 :root[data-theme] .section-heading, :root[data-theme] .team-header h2, :root[data-theme] .task-role,
 :root[data-theme] .history-heading, :root[data-theme] .connection-state { font-family: var(--sans); letter-spacing: .025em; }
 :root[data-theme] .project-switch { min-height: 40px; font-size: 13px; border-radius: 8px; background: var(--raised); border-color: transparent; }
-:root[data-theme] .project-workspace { font-size: 11px; padding-inline: 2px; }
 :root[data-theme] .nav { margin-block: 10px; gap: 2px; }
 :root[data-theme] .nav-group { margin: 9px 9px 4px; font-size: 10px; font-weight: 600; }
 :root[data-theme] .nav-item { border: 0; border-radius: 7px; min-height: 32px; padding-block: 7px; color: var(--muted); font-size: 12px; }
@@ -4812,7 +4809,6 @@ button.activity-compact-model:hover { color:var(--text); }
 
 :root[data-theme] .workbench-shell .project-label { padding-top: 4px; }
 :root[data-theme] .workbench-shell .project-switch { min-height: 32px; font-size: 12px; border-radius: 3px; padding: 5px 8px; }
-:root[data-theme] .workbench-shell .project-workspace { font-size: 10px; }
 :root[data-theme] .workbench-shell .manage-workspace { font-size: 10px; margin-bottom: 6px; }
 :root[data-theme] .workbench-shell .nav { gap: 1px; margin-top: 8px; }
 :root[data-theme] .workbench-shell .nav-item { font-size: 12px; min-height: 30px; padding: 5px 7px; border-radius: 3px; }
@@ -4997,9 +4993,6 @@ button.activity-compact-model:hover { color:var(--text); }
 .control-home-folder-hint { margin: 0; color: var(--muted); line-height: 1.5; }
 .control-home-project-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .control-home-project-heading { flex-wrap: wrap; }
-.control-home-location { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
-.control-home-location > small { margin: 0; }
-.control-home-project-name { margin: 0; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .control-home-inner > .button.primary { min-height: var(--room-control); justify-content: center; }
 .control-home-projects { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .control-home-project-row { display: flex; align-items: stretch; min-width: 0; }

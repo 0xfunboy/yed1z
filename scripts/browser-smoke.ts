@@ -121,7 +121,11 @@ async function navigate(page: any, view: string) {
         if (await page.locator('#navigation-sidebar[aria-modal=true]').isVisible()) await page.locator('#close-navigation').click();
         if (await page.locator('#agent-drawer[aria-modal=true]').isVisible()) await page.locator('#close-team').click();
         const folder = page.locator('#folder-options-trigger');
-        for (let step = 0; step < 5 && !await folder.isVisible(); step++) await page.locator('#view-back').click();
+        if (!await folder.isVisible()) {
+            const project = await page.locator('#project-select').inputValue();
+            await page.locator('#open-home').click();
+            await page.locator(`[data-start-project="${project}"]`).click();
+        }
         await folder.click();
         await page.locator(`#folder-options [data-view="${view}"]`).click();
     }
@@ -367,6 +371,16 @@ try {
                 assert.equal(await ui.locator('.topbar #quick-connect, .sidebar [data-view], .composer #mission-settings').count(), 0);
                 for (const [locator, icon] of [[settings, 'settings'], [folder, 'folder'], [chat, 'more']] as const)
                     assert.equal(await locator.locator('svg').getAttribute('data-icon'), icon);
+                assert.ok(await chat.isVisible());
+                assert.ok(await folder.isHidden());
+                await ui.locator('#view-back').click();
+                const summary = ui.locator('.control-home-location');
+                assert.equal(await summary.locator('.control-home-project-name').innerText(), project.name);
+                assert.equal(await summary.locator('.working-folder-server > span').innerText(), 'Nessuna cartella collegata');
+                assert.equal(await summary.locator('.working-folder-path').count(), 0);
+                const [card, create] = await Promise.all([summary.boundingBox(), ui.locator('#home-new-conversation').boundingBox()]);
+                assert.ok(card && create && Math.abs(card.x-create.x)<=1 && Math.abs(card.width-create.width)<=1);
+                assert.ok(await chat.isHidden());
                 await folder.press('Enter');
                 const panel = ui.locator('#folder-options-panel');
                 await panel.getByRole('button', { name: 'Agenti' }).waitFor();
@@ -378,6 +392,8 @@ try {
                 await ui.keyboard.press('Escape');
                 assert.equal(await panel.isVisible(), false);
                 assert.equal(await folder.evaluate((item: HTMLElement) => item === document.activeElement), true);
+                await ui.locator(`#home-history [data-conversation-id="${conversation.id}"]`).click();
+                assert.ok(await folder.isHidden());
                 await chat.click();
                 const conversationSettings = ui.getByRole('dialog', { name: 'Impostazioni della conversazione' });
                 await conversationSettings.locator('#conversation-visibility').waitFor();
@@ -634,6 +650,11 @@ try {
             assert.ok((await page.locator('#wb-statusbar .wb-remote-status').innerText()).includes(serverName));
             assert.ok(await page.locator('#agent-drawer').isHidden());
             await layout(page,`server-workspace-chat-${language}-${width}`);
+            await page.locator('#view-back').click();
+            const location = page.locator('.control-home-location');
+            assert.equal(await location.locator('.working-folder-server > span').innerText(), serverName);
+            assert.equal(await location.locator('.working-folder-path code').innerText(), '/projects/team/Eliza/nested-checkout');
+            await layout(page,`server-workspace-home-${language}-${width}`);
             await page.locator('#folder-options-trigger').press('Enter');
             await page.locator('#folder-options-panel [data-view="workspace"]').press('Enter');
             const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
@@ -1264,7 +1285,7 @@ try {
             for (const width of [320, 1440]) {
                 await ui.setViewportSize({width,height:900});
                 assert.equal(await chat.locator('#export-conversation, #context-info, #open-cluster').count(),0);
-                assert.equal(await ui.locator('#folder-options-trigger').isVisible(),true);
+                assert.equal(await ui.locator('#folder-options-trigger').isVisible(),false);
                 assert.equal(await ui.locator('#project-settings').isVisible(),false);
                 await ui.locator('#chat-options').press('Enter');
                 const options = ui.getByRole('dialog',{name:'Impostazioni della conversazione', exact:true});
@@ -1497,6 +1518,8 @@ try {
             assert.ok(await compact.locator('#agent-drawer').isHidden());
             const path = compact.locator('#wb-statusbar .wb-path-status');
             assert.equal(await path.getAttribute('title'),'/projects/team/Eliza/nested-checkout');
+            assert.ok(await compact.locator('#folder-options-trigger').isHidden());
+            await compact.locator('#view-back').click();
             await compact.locator('#folder-options-trigger').click();
             await compact.locator('#folder-options-panel [data-view="workspace"]').click();
             const editor = compact.locator('.editor-workspace-section');
@@ -1504,6 +1527,7 @@ try {
             assert.ok((await editor.innerText()).includes(editorPath));
             assert.ok((await compact.locator('.workspace-execution').innerText()).includes('/projects/team/Eliza/nested-checkout'));
             await compact.locator('#view-back').click();
+            await compact.locator(`#home-history [data-conversation-id="${nativeConversation.id}"]`).click();
             await compact.locator('#composer-next').waitFor();
             for (const [width,height] of [[280,600],[300,900],[300,600],[300,500],[300,450],[480,600],[480,450],[1440,900]]) {
                 await compact.setViewportSize({width,height}); await settled(compact);
@@ -1531,6 +1555,7 @@ try {
             const path = ui.locator('#wb-statusbar .wb-path-status');
             assert.equal(await path.getAttribute('title'),'/projects/team/Eliza/nested-checkout');
             assert.ok((await ui.locator('#project-workspace').getAttribute('title'))?.includes('team/Eliza/nested-checkout'));
+            if (await ui.locator('#folder-options-trigger').isHidden()) await ui.locator('#view-back').click();
             await ui.locator('#folder-options-trigger').click();
             await ui.locator('#folder-options-panel [data-view="workspace"]').click();
             await ui.locator('.workspace-execution').waitFor();

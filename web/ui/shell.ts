@@ -32,7 +32,7 @@ export function controlRoomShell(messageLimit: number): string {
       <nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attività"></nav>
       <div class="sidebar-content">
         <div class="sidebar-project-context">
-          ${projectPicker}<small id="project-workspace" class="project-workspace"></small>
+          <div class="working-folder-card">${projectPicker}<div id="project-workspace" class="working-folder-location" hidden></div></div>
         </div>
         <section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attività" hidden></section>
       <div id="wb-conversations" class="wb-conversations"><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>

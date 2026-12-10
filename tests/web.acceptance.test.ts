@@ -1707,16 +1707,24 @@ class ProjectTeamFixture extends FixtureApi {
 
 test('il team si gestisce per nome o per tutti, anche da un progetto già avviato',async t=>{
   const api=new ProjectTeamFixture(),{root,click,buttonText,flush}=await setup(t,api);
-  const scope=root.querySelector('#project-workspace')!.textContent;assert.match(scope!,/Funboy.*Coordinator.*personal\/test/);
+  assert.equal(root.querySelector('#project-workspace .working-folder-server > span')?.textContent, 'Coordinator · workspace');
+  assert.match(root.querySelector('#project-workspace .working-folder-path > code')?.textContent ?? '',/personal\/test/);
+  assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, true);
+  click('#view-back');
+  assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, false);
   click('#add-developer');await flush();
-  const dialog=root.querySelector('dialog[open]')!;
+  const dialog=root.querySelector<HTMLDialogElement>('dialog[open]')!;
   assert.match(dialog.textContent!,/Cooper/);
   buttonText('Seleziona tutti',dialog).click();buttonText('Aggiungi al progetto',dialog).click();await flush();
   assert.deepEqual(api.grants,['u2','u3']);
   dialog.querySelector<HTMLButtonElement>('button[aria-label="Rimuovi Cooper"]')!.click();
   assert.deepEqual(api.grants,['u2','u3']);
   buttonText('Conferma rimozione',dialog).click();await flush();assert.deepEqual(api.grants,['u3']);
-  buttonText('Condividi il contesto della chat corrente',dialog).click();await flush();
+  dialog.close();
+  click('#home-history [data-conversation-id="c1"]');
+  assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, true);
+  click('#chat-options');
+  buttonText('Condividi un passaggio', root.querySelector('dialog[open]')!).click();await flush();
   const handoff=root.querySelector('dialog[open]')!;
   assert.ok(handoff.querySelector('textarea'));assert.equal(handoff.querySelector('textarea')!.value,'');
   assert.ok(!api.snapshots.some(([m,path])=>m==='PUT' && path.endsWith('/share')));
