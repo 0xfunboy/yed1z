@@ -21775,18 +21775,44 @@ function canonicalProjectPath(directory) {
     return directory;
   }
 }
-function privateProjectFolders(store, config2, user, target) {
-  const privateProjects = store.all("project").filter((project) => project.targetId && !project.serverId && !canSeeProject(user, project));
-  if (!privateProjects.length) return [];
+function privateFolderIndex(store, config2, user) {
+  const projects = store.all("project").filter((project) => project.targetId && !project.serverId && !canSeeProject(user, project));
+  if (!projects.length) {
+    const empty = /* @__PURE__ */ new Set();
+    return () => empty;
+  }
   const observations = store.all("workbench-server");
-  const family = physicalTargets(target, config2, observations);
-  return privateProjects.flatMap((project) => {
-    const bound = [...family].find((item) => item.id === project.targetId);
-    if (!bound) return [];
-    const canonical = observations.find((record3) => record3.targetId === bound.id && record3.observation?.targetId === bound.id)?.observation?.rootPath;
-    const directory = path25.posix.resolve(canonical ?? bound.workspaceRoot, project.workspace ?? ".");
-    return bound.kind === "local" ? [canonicalProjectPath(directory)] : [directory];
-  });
+  const roots = /* @__PURE__ */ new Map();
+  for (const record3 of observations)
+    if (record3.targetId && record3.observation?.targetId === record3.targetId && !roots.has(record3.targetId))
+      roots.set(record3.targetId, record3.observation.rootPath);
+  const targets = new Map(config2.targets.map((target) => [target.id, target]));
+  const paths = /* @__PURE__ */ new Map();
+  for (const project of projects) {
+    const bound = targets.get(project.targetId);
+    if (!bound) continue;
+    const directory = path25.posix.resolve(roots.get(bound.id) ?? bound.workspaceRoot, project.workspace ?? ".");
+    let folders = paths.get(bound.id);
+    if (!folders) {
+      folders = /* @__PURE__ */ new Set();
+      paths.set(bound.id, folders);
+    }
+    folders.add(directory);
+  }
+  const cache = /* @__PURE__ */ new Map();
+  return (target) => {
+    const cached = cache.get(target);
+    if (cached) return cached;
+    const family = physicalTargets(target, config2, observations);
+    const folders = /* @__PURE__ */ new Set();
+    for (const alias of family) for (const directory of paths.get(alias.id) ?? [])
+      folders.add(alias.kind === "local" ? canonicalProjectPath(directory) : directory);
+    for (const alias of family) cache.set(alias, folders);
+    return folders;
+  };
+}
+function privateProjectFolders(store, config2, user, target) {
+  return privateFolderIndex(store, config2, user)(target);
 }
 function assertWorkspaceRebindable(store, projectId) {
   const pending = store.db.prepare(`SELECT 1 FROM entities WHERE project=? AND (
@@ -23717,6 +23743,20 @@ function includesFolder(root, directory) {
   const suffix = path29.posix.relative(root, directory);
   return suffix !== ".." && !suffix.startsWith("../") && !path29.posix.isAbsolute(suffix);
 }
+function defaultDirectory(record3, target) {
+  const root = record3.rootPath ?? target?.workspaceRoot, home = record3.observation?.homePath;
+  return root && home && includesFolder(root, home) ? home : root;
+}
+function folderHidden(hidden, directory) {
+  if (!hidden.size) return false;
+  let current = path29.posix.resolve(directory);
+  while (!hidden.has(current)) {
+    const parent = path29.posix.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+  return true;
+}
 function editorProposal(input) {
   const value2 = object(input), machineIdentity = str(value2.machineIdentity, "Identit\xE0 editor", 100);
   assert(/^machine-sha256:[a-f0-9]{64}$/u.test(machineIdentity), 400, "EDITOR_IDENTITY", "Identit\xE0 editor non valida.");
@@ -23777,7 +23817,7 @@ var WorkbenchServers = class {
     if (manage) assert(this.manageable(actor, record3), 403, "SERVER_OWNER", "Modifica riservata al proprietario del server.");
     return record3;
   }
-  view(user, record3, verified) {
+  view(user, record3, verified, folders) {
     const target = this.config.targets.find((t) => t.id === record3.targetId);
     const configured = configuredMachineKey(target, record3);
     const inherited = verified?.get(configured);
@@ -23798,20 +23838,29 @@ var WorkbenchServers = class {
         canManage: false
       };
     }
-    const root = record3.rootPath ?? target?.workspaceRoot;
-    const home = record3.observation?.homePath;
+    const defaultPath = defaultDirectory(record3, target);
+    let restricted = false;
+    if (folders && target && defaultPath && record3.state !== "archived") {
+      try {
+        const hidden = folders(target);
+        restricted = folderHidden(hidden, hidden.size && target.kind === "local" ? canonicalProjectPath(defaultPath) : defaultPath);
+      } catch (error) {
+        if (!(error instanceof AppError) || error.code !== "TOPOLOGY_UNVERIFIED") throw error;
+      }
+    }
     return {
       ...record3,
       machineKey,
       ...target?.kind === "ssh" && { sshAlias: target.sshHost },
-      defaultPath: root && home && includesFolder(root, home) ? home : root,
+      defaultPath,
+      ...restricted && { rootAccess: "restricted" },
       canManage: this.manageable(user, record3),
       canBrowse: !!target && record3.state !== "archived",
       canBind: !!target && record3.state !== "archived" && this.usable(user, record3),
       diagnostics: target || !record3.targetId ? record3.diagnostics : [...record3.diagnostics, "Target non pi\xF9 configurato nel coordinator."]
     };
   }
-  list(user) {
+  list(user, includeRootAccess = true) {
     const actor = this.actor(user);
     const records2 = this.records().filter((s) => s.state !== "archived" || this.manageable(actor, s));
     const verified = /* @__PURE__ */ new Map();
@@ -23821,10 +23870,11 @@ var WorkbenchServers = class {
       const configured = configuredMachineKey(this.config.targets.find((t) => t.id === record3.targetId), record3);
       verified.set(configured, verified.has(configured) && verified.get(configured) !== observed ? null : observed);
     }
-    return { servers: records2.map((s) => this.view(actor, s, verified)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
+    const folders = includeRootAccess ? privateFolderIndex(this.store, this.config, actor) : void 0;
+    return { servers: records2.map((s) => this.view(actor, s, verified, folders)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
   }
   conversationProjects(user, serverId, device) {
-    const actor = this.actor(user), servers = this.list(actor).servers.filter((server) => server.canBrowse);
+    const actor = this.actor(user), servers = this.list(actor, false).servers.filter((server) => server.canBrowse);
     const desktop = serverId === "desktop", archive = serverId === "archive";
     const selected = servers.find((server) => server.id === serverId);
     if (!desktop && !archive) assert(selected, 404, "SERVER_NOT_FOUND", "Server non disponibile.");
@@ -23873,12 +23923,17 @@ var WorkbenchServers = class {
     const base = record3.observation?.rootPath || target.workspaceRoot, absolute = record3.rootPath || base;
     return { absolute, workspace: relative(base, absolute) };
   }
-  assertVisibleFolder(user, target, directory, includeChildren = false) {
+  assertVisibleFolder(user, target, directory, includeChildren = false, registration) {
     const hidden = privateProjectFolders(this.store, this.config, this.actor(user), target);
-    const requested = hidden.length && target.kind === "local" ? canonicalProjectPath(directory) : directory;
-    assert(!hidden.some((root) => includesFolder(root, requested)), 404, "PATH_NOT_FOUND", "La cartella o il file non esiste su questo server.");
+    const requested = hidden.size && target.kind === "local" ? canonicalProjectPath(directory) : directory;
+    if (folderHidden(hidden, requested)) {
+      const advertised = registration && [this.root(registration, target).absolute, defaultDirectory(registration, target)];
+      if (advertised?.includes(directory))
+        throw new AppError(403, "SERVER_ROOT_ACCESS", "Non hai accesso ai file di questa radice. Puoi consultare le conversazioni disponibili o scegliere un\u2019altra radice autorizzata.");
+      throw new AppError(404, "PATH_NOT_FOUND", "La cartella o il file non esiste su questo server.");
+    }
     if (includeChildren) assert(
-      !hidden.some((root) => includesFolder(requested, root)),
+      ![...hidden].some((root) => includesFolder(requested, root)),
       409,
       "WORKSPACE_OVERLAP",
       "La cartella comprende aree private con accessi diversi. Scegli una sottocartella disgiunta del server."
@@ -23886,7 +23941,7 @@ var WorkbenchServers = class {
   }
   filterPrivateEntries(user, target, result2) {
     const hidden = privateProjectFolders(this.store, this.config, this.actor(user), target);
-    return { ...result2, entries: result2.entries.filter((entry) => !hidden.some((root) => includesFolder(root, entry.path))) };
+    return { ...result2, entries: result2.entries.filter((entry) => !folderHidden(hidden, entry.path)) };
   }
   inspectConversationTool(user, project, name, args2, result2) {
     if (!project.serverConversationHome || !project.serverId) return;
@@ -24059,8 +24114,8 @@ var WorkbenchServers = class {
     relative(scope2.absolute, selected);
     const workspace = relative(record3.observation?.rootPath || target.workspaceRoot, selected);
     const attestation = await this.run(target, workspace, { kind: "attest-workspace" }, () => {
-      this.record(user, serverId);
-      this.assertVisibleFolder(user, target, selected);
+      const current2 = this.record(user, serverId);
+      this.assertVisibleFolder(user, target, selected, false, current2);
     }, signal);
     const current = this.record(user, serverId);
     assert(current.version === record3.version && this.target(current) === target, 409, "SERVER_CHANGED", "Configurazione server cambiata durante la verifica.");
@@ -24081,7 +24136,7 @@ var WorkbenchServers = class {
     if (directory) {
       relative(this.root(record3, target).absolute, directory);
       assert(!workbenchProtectedPath(directory), 403, "PROTECTED_PATH", "Seleziona una cartella di progetto.");
-      this.assertVisibleFolder(actor, target, directory, includeChildren);
+      this.assertVisibleFolder(actor, target, directory, includeChildren, record3);
     }
   }
   assertProjectFiles(user, project, write = false) {
@@ -24096,7 +24151,7 @@ var WorkbenchServers = class {
   }
   async projectDestination(user, serverId, proposed, signal, includeChildren = true) {
     const record3 = this.record(user, serverId), target = this.target(record3);
-    this.assertDestination(user, serverId, target.id);
+    this.assertDestination(user, serverId, target.id, defaultDirectory(record3, target), false);
     const root = await this.verify(user, serverId, void 0, signal);
     const base = root.homePath && includesFolder(root.path, root.homePath) ? root.homePath : root.path;
     const directory = proposed ?? base;
@@ -24178,7 +24233,7 @@ var WorkbenchServers = class {
     const data = await this.run(target, scope2.workspace, { kind: "browse-directory", path: requested, cursor }, () => {
       const current = this.record(user, serverId);
       assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
-      this.assertVisibleFolder(user, target, path29.posix.resolve(scope2.absolute, requested));
+      this.assertVisibleFolder(user, target, path29.posix.resolve(scope2.absolute, requested), false, current);
     }, signal);
     return { ...this.filterPrivateEntries(user, target, data), serverId };
   }
@@ -24277,7 +24332,7 @@ var WorkbenchServers = class {
     return this.run(target, scope2.workspace, { kind: "inspect-file", path: requested }, () => {
       const current = this.record(user, serverId);
       assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
-      this.assertVisibleFolder(user, target, path29.posix.resolve(scope2.absolute, requested));
+      this.assertVisibleFolder(user, target, path29.posix.resolve(scope2.absolute, requested), false, current);
     }, signal);
   }
   async repositories(user, serverId, signal) {
@@ -24285,7 +24340,7 @@ var WorkbenchServers = class {
     const data = await this.run(target, scope2.workspace, { kind: "scan-workbench", repositories: true }, () => {
       const current = this.record(user, serverId);
       assert(current.version === record3.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
-      this.assertVisibleFolder(user, target, scope2.absolute);
+      this.assertVisibleFolder(user, target, scope2.absolute, false, current);
     }, signal);
     return this.filterPrivateEntries(user, target, data);
   }
@@ -24297,7 +24352,7 @@ var WorkbenchServers = class {
     const result2 = await this.run(target, workspace, { kind: "scan-workbench", query }, () => {
       const current = this.record(user, serverId);
       assert(current.version === record3.version && this.target(current) === target, 409, "SERVER_CHANGED", "Accesso al server cambiato.");
-      this.assertVisibleFolder(user, target, directory);
+      this.assertVisibleFolder(user, target, directory, false, current);
     }, signal);
     return this.filterPrivateEntries(user, target, result2);
   }
@@ -26798,7 +26853,7 @@ var Application = class {
     this.knowledge = new Knowledge(this.store);
     this.connections = new Connections(this.catalog);
     this.workbench = new WorkbenchServers(this.store, this.config);
-    this.store.conversationServerIds = (actor) => this.workbench.list(actor).servers.filter((server) => server.canBrowse).map((server) => server.id);
+    this.store.conversationServerIds = (actor) => this.workbench.list(actor, false).servers.filter((server) => server.canBrowse).map((server) => server.id);
     this.orchestrator = new Orchestrator({
       workbench: this.workbench,
       store: this.store,

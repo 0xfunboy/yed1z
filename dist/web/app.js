@@ -210,6 +210,7 @@
 
   // web/en.json
   var en_default = {
+    "Scegli un server e una conversazione.": "Choose a server and a conversation.",
     "File del progetto": "Project files",
     "Agenti del progetto": "Project agents",
     "Accedi per ritrovare i tuoi progetti e le conversazioni.": "Sign in to find your projects and conversations.",
@@ -228,6 +229,9 @@
     "Tutti i server": "All servers",
     "Cambia server": "Switch server",
     "Conversazioni archiviate": "Archived conversations",
+    "Cartella iniziale": "Starting folder",
+    "Cartella iniziale riservata": "Starting folder restricted",
+    "L\u2019accesso alla cartella iniziale \xE8 limitato. Puoi consultare le conversazioni a cui hai accesso.": "Access to the starting folder is restricted. You can read conversations you have access to.",
     "Membro del team": "Team member",
     "Istruzioni e memoria": "Instructions and memory",
     "Modelli e squadra": "Models and team",
@@ -1576,7 +1580,15 @@
     "Il team pu\xF2 aprire la cartella di lavoro e usare i file collegati. Le chat private restano visibili all\u2019autore.": "The team can open the working folder and use the linked files. Private chats remain visible to their authors.",
     "Accedi per ritrovare le tue cartelle di lavoro e le conversazioni.": "Sign in to open your working folders and conversations.",
     "Apri prima una cartella di lavoro": "Open a working folder first",
-    "Cambia cartella collegata": "Change linked folder"
+    "Cambia cartella collegata": "Change linked folder",
+    "Eliminerai definitivamente i messaggi e la bozza di questo thread. Potrai ancora consultare missioni, file, prove e rami gi\xE0 creati.": "This permanently deletes the messages and draft in this conversation. You can still access existing missions, files, evidence and branches.",
+    Sistema: "System",
+    "Condividi nella discussione": "Share in discussion",
+    "Analizziamo il codice": "Explore the code",
+    "Voglio realizzare una nuova funzionalit\xE0. Aiutami a definire il risultato, poi organizza sviluppo e verifica.": "Help me define the outcome of a new feature, then plan its development and verification.",
+    "Analizza il codice nella cartella della chat. Individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.": "Analyze the code in the conversation folder. Identify the architecture, issues and priorities, then give me a verifiable plan.",
+    "Controlla cosa manca per la consegna. Verifica il lavoro ed evidenzia ci\xF2 che blocca il rilascio.": "Check what remains for delivery. Verify the work and identify release blockers.",
+    "Apri prima una conversazione": "Open a conversation first"
   };
 
   // web/language.ts
@@ -4604,7 +4616,7 @@
     const intro = el("div", "page-intro");
     intro.append(
       el("h2", "", t("Server SSH", "SSH servers")),
-      el("p", "muted", t("Verifica il collegamento del coordinator e scegli dove eseguire i task del progetto.", "Check the coordinator connection and choose where to run project tasks.")),
+      el("p", "muted", t("Verifica quali server pu\xF2 raggiungere il coordinator.", "Check which servers the coordinator can reach.")),
       button(t("Guida ai server", "Server guide"), options.guide)
     );
     section.append(intro);
@@ -4645,7 +4657,7 @@
         const directory = data.executionContexts?.find((context) => context.projectId === project.id)?.directory ?? project.workspace ?? ".";
         const value = el("dd", "");
         value.append(el("code", "ssh-workspace-path", directory));
-        workspace.append(el("dt", "fine-print", t("Workspace del progetto", "Project workspace")), value);
+        workspace.append(el("dt", "fine-print", t("Cartella di lavoro", "Working directory")), value);
         card.append(workspace);
       }
       const actions = el("div", "row ssh-actions");
@@ -6166,14 +6178,14 @@
       for (const row of visible) {
         const choose = button("", () => this.actions.thread(row.id), "project-thread-choice");
         choose.dataset.projectThread = row.id;
-        const name = row.personal ? row.title : row.sharedTitle || say("Conversazione del progetto", "Project conversation");
+        const name = row.personal ? row.title : row.sharedTitle || say("Conversazione condivisa", "Shared conversation");
         if (this.selected?.id === row.id) choose.setAttribute("aria-current", "true");
         const facts = [row.ownerName, this.actions.date(row.updatedAt)];
         if (row.runCount) facts.push(String(row.runCount) + " " + say("attivit\xE0", "runs"));
         choose.append(el("strong", "", name), el("small", "", facts.join(" \xB7 ")));
         this.threads.append(choose);
       }
-      this.status.textContent = visible.length ? "" : q ? say("Nessun risultato tra i thread caricati.", "No results among loaded threads.") : say("Nessun thread in questo progetto.", "This project has no threads yet.");
+      this.status.textContent = visible.length ? "" : q ? say("Nessun risultato tra i thread caricati.", "No results among loaded threads.") : say("Non ci sono ancora conversazioni.", "No conversations yet.");
     }
     select(id) {
       if (this.selected?.id === id) return;
@@ -6236,7 +6248,7 @@
       const data = selected.detail, notes = selected.notes;
       if (!data || !notes) return;
       const thread = data.thread, mine = thread.ownerId === this.actions.ownerId;
-      const threadTitle = mine ? thread.title : thread.sharedTitle || say("Conversazione del progetto", "Project conversation");
+      const threadTitle = mine ? thread.title : thread.sharedTitle || say("Conversazione condivisa", "Shared conversation");
       const head = el("header", "project-thread-head"), title = el("h3", "", threadTitle);
       title.tabIndex = -1;
       head.append(title, el("span", "fine-print", thread.ownerName + " \xB7 " + this.actions.date(thread.createdAt)));
@@ -6275,7 +6287,7 @@
       const handoff = el("section", "project-handoff");
       if (thread.handoff) handoff.append(el("h4", "", say("Passaggio condiviso", "Shared handoff")), el("p", "shared-text", thread.handoff));
       const discussion = el("section", "project-discussion");
-      discussion.append(el("h4", "", say("Discussione di progetto", "Project discussion")));
+      discussion.append(el("h4", "", say("Discussione del team", "Team discussion")));
       if (notes.nextCursor) discussion.append(button(say("Carica note precedenti", "Load earlier notes"), () => this.loadDetail("notes")));
       const list = el("ol", "project-notes");
       for (const note of [...notes.items].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))) {
@@ -6451,6 +6463,12 @@
   }
 
   // web/workbench.ts
+  function restrictedServerPath(server, path) {
+    if (server?.rootAccess !== "restricted") return false;
+    const root = (server.defaultPath ?? server.rootPath)?.replace(/\/+$/u, "");
+    return !path || root === void 0 || path === root || path.startsWith(root + "/");
+  }
+  var restrictedRootMessage = "L\u2019accesso alla cartella iniziale \xE8 limitato. Puoi consultare le conversazioni a cui hai accesso.";
   var layoutKey = "yed1z.workbench.layout.v1";
   function mountWorkbench(root, api, options) {
     const doc = root.ownerDocument, win = doc.defaultView;
@@ -6484,6 +6502,11 @@
     let fileServer, serverRoot;
     let selectedDesktopRoot;
     const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
+    function restrictedRootNotice() {
+      const note = el("p", t(restrictedRootMessage, "Access to the starting folder is restricted. You can read conversations you have access to."), "wb-help");
+      note.dataset.serverRootAccess = "restricted";
+      return note;
+    }
     const serverMode = () => data?.workbenchFeatures?.serverConversations === true;
     const selectServerLabel = () => serverMode() ? t("Scegli prima un server", "Choose a server first") : t("Apri prima un progetto", "Open a project first");
     let resumeExplorerSearch;
@@ -6787,7 +6810,7 @@
       remote.title = server;
       statusBar.append(remote);
       if (project || serverRoot || selectedDesktopRoot) {
-        const location = serverRoot || selectedDesktopRoot || projectPath() || editorFolder?.path || t("Nessuna cartella associata", "No folder bound");
+        const location = restrictedServerPath(fileServer, serverRoot) ? t("Cartella iniziale riservata", "Starting folder restricted") : serverRoot || selectedDesktopRoot || projectPath() || editorFolder?.path || t("Nessuna cartella associata", "No folder bound");
         const path = el("span", void 0, "wb-path-status");
         path.append(svg("folder"), el("span", api.native ? `${t("Cartella salvata", "Saved folder")} \xB7 ${location}` : location));
         path.title = location;
@@ -6813,6 +6836,10 @@
       if (isNavigation || !shell.classList.contains("sidebar-open")) return;
       if (!data) {
         info(panel, t("Accedi per continuare.", "Sign in to continue."));
+        return;
+      }
+      if ((layout.activity === "explorer" || layout.activity === "git") && restrictedServerPath(fileServer, serverRoot)) {
+        panel.append(restrictedRootNotice());
         return;
       }
       if (layout.activity === "explorer" && fileServer?.canBrowse) {
@@ -7157,7 +7184,7 @@
       try {
         list = await getServers();
         if (!current()) return;
-        const servers = list.servers.filter((server) => server.canBrowse && (!serverMode() || server.id === fileServer?.id));
+        const servers = list.servers.filter((server) => server.canBrowse && !restrictedServerPath(server, server.id === fileServer?.id ? serverRoot : void 0) && (!serverMode() || server.id === fileServer?.id));
         for (const host of servers) {
           const option = el("option", host.label + (host.rootPath ? " \xB7 " + host.rootPath : ""));
           option.value = host.id;
@@ -7379,13 +7406,14 @@
         for (const server of result.servers) {
           const card = el("section", void 0, "wb-server-card");
           card.append(el("strong", server.label), el("small", server.kind === "ssh" ? `SSH \xB7 ${server.sshAlias ?? server.hostname ?? ""}` : t("Locale", "Local")));
-          if (server.rootPath && (activeLabels.get(server.label) ?? 0) > 1) card.append(el("code", server.rootPath));
+          if (server.rootAccess === "restricted") card.append(restrictedRootNotice());
+          else if (server.rootPath && (activeLabels.get(server.label) ?? 0) > 1) card.append(el("code", server.rootPath));
           const state = el("span", { pending: t("Configurazione da completare", "Setup needed"), configured: t("Pronto da collegare", "Ready to connect"), verified: t("Raggiunto", "Reachable"), unavailable: t("Non raggiungibile", "Unreachable"), archived: t("Archiviato", "Archived") }[server.state], "wb-server-state");
           state.dataset.state = server.state;
           card.append(state);
           const actions = el("div", void 0, "wb-panel-toolbar");
           if (data?.user.role === "admin" && server.sshAlias && !server.targetId && server.state !== "archived") actions.append(button(t("Prepara server", "Prepare server"), () => provisionServer(server)));
-          if (server.canBrowse && server.state !== "archived") actions.append(button(
+          if (server.canBrowse && server.state !== "archived" && !restrictedServerPath(server)) actions.append(button(
             server.kind === "ssh" ? t("Connetti", "Connect") : t("Apri cartella", "Open folder"),
             () => {
               void openFolderPicker({ serverId: server.id, projectId: project?.id, connect: server.kind === "ssh" });
@@ -7798,16 +7826,21 @@
         const select = el("select"), path = el("input"), explorer = el("div", void 0, "wb-folder-browser"), feedback = el("div");
         select.setAttribute("aria-label", t("Server", "Server"));
         path.setAttribute("aria-label", t("Percorso assoluto", "Absolute path"));
-        for (const server of available.servers.filter((item) => item.canBrowse && (!picker.chatRoot || item.id === picker.serverId))) {
+        const requestedId = picker.serverId ?? destination?.serverId;
+        const requested = available.servers.find((item) => item.id === requestedId && item.canBrowse);
+        if (requested && restrictedServerPath(requested, picker.initialPath ?? picker.chatRoot)) {
+          body.append(restrictedRootNotice());
+          return;
+        }
+        const usable = available.servers.filter((item) => item.canBrowse && (item.id === requestedId || !restrictedServerPath(item)));
+        for (const server of usable.filter((item) => !picker.chatRoot || item.id === picker.serverId)) {
           const kind = server.kind === "ssh" ? "SSH" : t("Locale sul coordinator", "Local on coordinator");
           const option = el("option", [server.label, kind, server.rootPath].filter(Boolean).join(" \xB7 "));
           option.value = server.id;
           select.append(option);
         }
-        const requestedId = picker.serverId ?? destination?.serverId;
-        const requested = available.servers.find((item) => item.id === requestedId && item.canBrowse);
         const targetId = destination?.targetId ?? project?.targetId;
-        const initial = requestedId || picker.chatRoot || picker.connect || picker.repository ? requested : targetId ? available.servers.find((item) => item.targetId === targetId && item.canBrowse) : available.servers.find((item) => item.canBrowse);
+        const initial = requestedId || picker.chatRoot || picker.connect || picker.repository ? requested : targetId ? usable.find((item) => item.targetId === targetId) : usable[0];
         if (!initial) {
           info(body, requestedId || targetId ? t("Il server selezionato non \xE8 disponibile.", "The selected server is unavailable.") : t("Non ci sono server esplorabili. Aggiungi una connessione in Server SSH.", "No browsable servers. Add a connection in SSH servers."));
           body.append(button(t("Apri Server SSH", "Open SSH servers"), () => {
@@ -8047,7 +8080,7 @@
         const path = el("code", editor.path, "native-binding-path");
         const select = el("select");
         select.setAttribute("aria-label", t("Server autorizzato", "Authorized server"));
-        const eligible = available.servers.filter((server) => server.canBind && server.canBrowse && server.targetId);
+        const eligible = available.servers.filter((server) => server.canBind && server.canBrowse && !restrictedServerPath(server) && server.targetId);
         for (const server of eligible) {
           const item = el("option", `${server.label} \xB7 ${server.rootPath ?? ""}`);
           item.value = server.id;
@@ -8232,14 +8265,14 @@
         const execution = next.executionContexts?.find((item) => item.projectId === selected?.id);
         const target = execution?.target ?? next.targets.find((item) => item.id === selected?.targetId);
         const scope = conversationId ? next.conversations.find((chat) => chat.id === conversationId)?.serverScope : void 0;
-        let rootPath = selectedServer?.rootPath;
+        let rootPath = selectedServer?.defaultPath ?? selectedServer?.rootPath;
         if (selectedServer) {
           if (scope?.serverId === selectedServer.id) rootPath = scope.path;
           else if (selected?.serverId === selectedServer.id && selected.serverDirectory) rootPath = selected.serverDirectory.path;
           else if (selected?.targetId === selectedServer.targetId && execution?.directory) rootPath = execution.directory;
         }
         const grants = selectedServer && next.projects.filter((item) => item.targetId).map((item) => [item.id, item.targetId, item.workspace, item.membershipRevision]);
-        const nextIdentity = JSON.stringify([grants, desktopRoot, selectedServer?.id, selectedServer?.version, selectedServer?.canBrowse, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
+        const nextIdentity = JSON.stringify([grants, desktopRoot, selectedServer?.id, selectedServer?.version, selectedServer?.canBrowse, selectedServer?.rootAccess, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
         if (identity && identity !== nextIdentity) {
           this.clear();
         }
@@ -8771,7 +8804,7 @@
     const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== "streaming" && message.text.includes("<tool_call>") ? localToolAnswer(message.text) : void 0;
     const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated && legacyToolAnswer.blocks.every((block) => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
     const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : message.text;
-    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Progetto") : service ? ui.t("Servizio YED1Z") : "YED1Z";
+    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Sistema") : service ? ui.t("Servizio YED1Z") : "YED1Z";
     const article = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article.dataset.messageId = message.id;
     article.setAttribute("aria-label", label);
@@ -8932,7 +8965,7 @@
     footer.append(actions);
     if (ui.share) actions.append(ui.button(ui.t("Condividi"), ui.share, {
       className: "message-footer-action message-share",
-      title: ui.t("Condividi nel progetto"),
+      title: ui.t("Condividi nella discussione"),
       icon: "share"
     }));
     if (mission) {
@@ -12647,10 +12680,6 @@
         this.openHome();
         return;
       }
-      if (this.serverConversationMode()) {
-        this.openHome();
-        return;
-      }
       const { dialog, body } = this.modal(this.t("Viste personali"));
       const status = this.el("p", "fine-print", this.t("Caricamento\u2026"));
       status.setAttribute("role", "status");
@@ -13036,7 +13065,7 @@
         actions2.append(back, confirm);
         body.replaceChildren(
           this.el("h3", "", this.t("Eliminare questa conversazione?")),
-          this.el("p", "fine-print", this.t("Eliminerai definitivamente i messaggi e la bozza di questo thread. Le missioni, i file, le prove e i rami gi\xE0 creati restano nel progetto.")),
+          this.el("p", "fine-print", this.t("Eliminerai definitivamente i messaggi e la bozza di questo thread. Potrai ancora consultare missioni, file, prove e rami gi\xE0 creati.")),
           error,
           actions2
         );
@@ -13203,7 +13232,7 @@
       }
       this.q(".composer-wrap").hidden = reader;
       if (conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney) next.push(
-        this.button(this.english ? "Open shared project discussion" : "Apri discussione condivisa del progetto", () => this.openProjectJourney(conversation.journeySourceThreadId), { className: "text-button branch-origin", icon: "people" })
+        this.button(this.english ? "Open shared discussion" : "Apri discussione condivisa", () => this.openProjectJourney(conversation.journeySourceThreadId), { className: "text-button branch-origin", icon: "people" })
       );
       this.renderBranchOrigin(conversation);
       if (conversation?.messageWindow?.before && !conversation.messages.length) {
@@ -13217,9 +13246,9 @@
       } else if (!conversation?.messages.length) {
         const welcome = this.el("div", "welcome");
         if (!this.project && !this.serverConversationMode()) welcome.append(this.el("h2", "", this.t("Il tuo primo progetto")));
-        welcome.append(this.el("p", "", this.project ? this.t("Scrivi una domanda o descrivi il lavoro da fare.") : this.t("Riunisci conversazioni, fonti e missioni in un progetto.")));
+        welcome.append(this.el("p", "", this.project ? this.t("Scrivi una domanda o descrivi il lavoro da fare.") : this.t("Scegli un server e una conversazione.")));
         const starters = this.el("div", "welcome-grid");
-        for (const entry of [{ title: this.t("Costruiamo una funzionalit\xE0"), text: this.t("Definisci il risultato e i criteri di verifica."), icon: "code", prompt: this.t("Voglio realizzare una nuova funzionalit\xE0 in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica.") }, { title: this.t("Analizziamo il progetto"), text: this.t("Comprendi il codice, trova ci\xF2 che manca."), icon: "layers", prompt: this.t("Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.") }, { title: this.t("Risolviamo un problema"), text: this.t("Diagnosi, correzione e test di regressione."), icon: "activity", prompt: this.t("Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.") }, { title: this.t("Prepariamo una consegna"), text: this.t("Revisione, evidenze e rilascio controllato."), icon: "rocket", prompt: this.t("Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ci\xF2 che blocca il rilascio.") }]) {
+        for (const entry of [{ title: this.t("Costruiamo una funzionalit\xE0"), text: this.t("Definisci il risultato e i criteri di verifica."), icon: "code", prompt: this.t("Voglio realizzare una nuova funzionalit\xE0. Aiutami a definire il risultato, poi organizza sviluppo e verifica.") }, { title: this.t("Analizziamo il codice"), text: this.t("Comprendi il codice, trova ci\xF2 che manca."), icon: "layers", prompt: this.t("Analizza il codice nella cartella della chat. Individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.") }, { title: this.t("Risolviamo un problema"), text: this.t("Diagnosi, correzione e test di regressione."), icon: "activity", prompt: this.t("Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.") }, { title: this.t("Prepariamo una consegna"), text: this.t("Revisione, evidenze e rilascio controllato."), icon: "rocket", prompt: this.t("Controlla cosa manca per la consegna. Verifica il lavoro ed evidenzia ci\xF2 che blocca il rilascio.") }]) {
           if (!this.project || !this.routeId || !this.operator || !this.project.targetId || !this.project.verifyRecipeIds.length) break;
           const button = this.el("button", "starter");
           button.type = "button";
@@ -13521,7 +13550,7 @@
       const last = chat?.messages.at(-1);
       if (!chat || !message || !last || chat.ownerId !== this.data?.user.id || !this.canWrite) return;
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(this.english ? "Edit message" : "Modifica messaggio", this.english ? "The conversation continues from this message. Later messages leave the chat. Any work already done stays in the project." : "La conversazione riparte da qui. I messaggi successivi escono dalla chat. Il lavoro gi\xE0 eseguito resta nel progetto.", "message-rewrite-dialog");
+      const { dialog, body } = this.modal(this.english ? "Edit message" : "Modifica messaggio", this.english ? "The conversation continues from this message. Later messages leave the chat. Files and completed tasks remain available." : "La conversazione riparte da qui. I messaggi successivi escono dalla chat. I file e le attivit\xE0 gi\xE0 eseguite rimangono disponibili.", "message-rewrite-dialog");
       const form = this.el("form");
       const text = this.el("textarea");
       text.rows = 7;
@@ -14243,7 +14272,7 @@
       back.setAttribute("aria-label", back.title);
       for (const item of this.q("#folder-options").querySelectorAll("[data-view]")) {
         item.disabled = projectViews.has(item.dataset.view) && !this.project;
-        if (item.disabled) item.title = this.t("Apri prima un progetto");
+        if (item.disabled) item.title = this.t(this.serverConversationMode() ? "Apri prima una conversazione" : "Apri prima un progetto");
         else item.removeAttribute("title");
         const selected = !home && item.dataset.view === this.view;
         item.classList.toggle("active", selected);
@@ -14388,7 +14417,8 @@
     }
     renderServerHome(pane) {
       const entries = this.serverEntries(), active = this.homePhase === "conversation" ? this.activeServerEntry(entries) : void 0;
-      const key = JSON.stringify(["servers", this.english, this.homeServerId, entries, this.operator]);
+      const roots = active ? active.ids.map((id) => this.serverEntry(id, entries)).filter((root) => !!root?.canOpen) : [];
+      const key = JSON.stringify(["servers", this.english, this.homeServerId, entries, roots, this.operator]);
       if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
       const query = this.historySearch.value;
@@ -14415,6 +14445,18 @@
       if (active) {
         const back = this.button(this.t("Tutti i server"), () => this.openHome(), { className: "text-button server-home-back", icon: "back" });
         inner.append(back, head);
+        if (roots.length > 1) {
+          const choices = roots.map((root, i) => ({ value: root.id, label: root.rootRestricted ? this.t("Cartella iniziale riservata") : root.path ?? this.t("Cartella iniziale") + " " + (i + 1) }));
+          const select = this.select(choices, active.id);
+          select.id = "home-server-root";
+          select.addEventListener("change", () => this.selectHomeServer(select.value));
+          inner.append(this.field(this.t("Cartella iniziale"), select));
+        }
+        if (active.rootRestricted) {
+          const note = this.el("p", "fine-print", this.t(restrictedRootMessage));
+          note.dataset.serverRootAccess = "restricted";
+          inner.append(note);
+        }
         this.mountHomeHistory(pane, inner, query);
       } else {
         inner.append(head);
@@ -14521,7 +14563,9 @@
       context.hidden = !project && !(this.serverConversationMode() && this.readingSharedChat);
       context.dataset.kind = destination ? destination.kind : "unbound";
       const name = this.q("#workspace-context-name");
-      const nameText = this.serverConversationMode() ? this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path ?? "" : project?.name ?? "";
+      const workspacePath = this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path;
+      const restricted = restrictedServerPath(this.linkedServer(project), workspacePath);
+      const nameText = this.serverConversationMode() ? restricted ? this.t("Cartella iniziale riservata") : workspacePath ?? "" : project?.name ?? "";
       if (name.textContent !== nameText) name.textContent = nameText;
       const machine = this.q("#workspace-context-machine");
       const machineText = this.serverConversationMode() ? this.activeServerEntry()?.label ?? destination?.machine ?? "" : destination?.machine ?? "";
@@ -14532,11 +14576,11 @@
       details.hidden = !text;
       if (details.textContent !== text) details.textContent = text;
       const path = this.q("#workspace-context-path");
-      const pathText = this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path ?? "";
+      const pathText = restricted ? "" : workspacePath ?? "";
       path.hidden = !pathText;
       if (path.textContent !== pathText) path.textContent = pathText;
       const folderButton = this.q("#chat-folder-scope");
-      folderButton.hidden = !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== "control";
+      folderButton.hidden = restricted || !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== "control";
       const folderLabel = this.t("Cartella della chat");
       folderButton.setAttribute("aria-label", folderLabel + (pathText ? " \xB7 " + pathText : ""));
       if (!folderButton.firstChild) folderButton.append(this.icon("folder"));
@@ -14549,6 +14593,10 @@
       if (!chat || !project || !(project.serverId || linked?.canBind || project.editorFolder?.deviceRoot)) return;
       const base = this.workspaceLocation(project).path;
       const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
+      if (restrictedServerPath(linked, scoped ?? base)) {
+        this.toast(this.t(restrictedRootMessage));
+        return;
+      }
       const { dialog, body } = this.modal(this.t("Cartella della chat"), this.serverConversationMode() ? this.activeServerEntry()?.label : project.name);
       const machine = this.workspaceLocation(project).server;
       body.append(this.el("strong", "chat-folder-server", machine));
@@ -14877,8 +14925,8 @@
           serverLabel: this.serverConversationMode() ? this.activeServerEntry()?.label : void 0,
           copyLink: (id) => this.shareJourneyLink(
             new URLSearchParams({ project: project.id, view: "journey", thread: id }),
-            this.english ? "Project thread link" : "Collegamento al thread",
-            this.english ? "This link opens the discussion for people with project access." : "Questo link apre la discussione per chi ha accesso al progetto."
+            this.english ? "Discussion link" : "Collegamento alla discussione",
+            this.english ? "People with access can open this discussion." : "Chi ha accesso pu\xF2 aprire questa discussione."
           ),
           publish: (thread) => this.shareHandoffDialog(project, thread),
           myChat: (id) => {
@@ -14966,7 +15014,7 @@
       handoff.addEventListener("input", check);
       check();
       actions.append(submit);
-      form.append(el("p", "fine-print", say("Questo titolo e questo testo saranno leggibili da chi ha accesso al progetto. Puoi aggiornare o ritirare il passaggio. Per condividere la cronologia, usa Visibilit\xE0 nella chat.", "Everyone with access to the project can read this title and text. You can edit or withdraw the handoff. To share the conversation history, use Visibility in the chat.")), this.field(say("Titolo condiviso", "Shared title"), title), this.field(say("Passaggio per il team", "Handoff for the team"), handoff), error, actions);
+      form.append(el("p", "fine-print", say("Chi ha accesso alla discussione potr\xE0 leggere questo titolo e questo testo. Puoi aggiornare o ritirare il passaggio. Per condividere la cronologia, usa Visibilit\xE0 nella chat.", "Everyone with access to the discussion can read this title and text. You can edit or withdraw the handoff. To share the conversation history, use Visibility in the chat.")), this.field(say("Titolo condiviso", "Shared title"), title), this.field(say("Passaggio per il team", "Handoff for the team"), handoff), error, actions);
       form.addEventListener("submit", (e) => {
         e.preventDefault();
         if (!submit.disabled) void this.formAction(submit, error, () => update(false));
@@ -14976,7 +15024,7 @@
     }
     shareMessage(project, conversation, message) {
       const { say, el } = peopleControls(this.document, this.english);
-      const { dialog, body } = this.modal(say("Condividi nel progetto", "Share with project"), project.name);
+      const { dialog, body } = this.modal(say("Condividi nella discussione", "Share in discussion"), conversation.title);
       dialog.dataset.teamProject = project.id;
       const form = el("form"), text = el("textarea");
       text.rows = 6;
@@ -17449,10 +17497,11 @@
         label: server.label,
         machineKey: server.machineKey ?? "registration:" + server.id,
         endpoint: server.sshAlias ?? server.hostname,
-        path: server.defaultPath ?? server.rootPath,
+        path: server.rootAccess === "restricted" ? void 0 : server.defaultPath ?? server.rootPath,
         home: !!server.observation?.homePath && server.observation.homePath === (server.defaultPath ?? server.rootPath),
         canBind: server.canBind,
-        status: this.t(server.canBrowse ? "Sola lettura" : server.state === "pending" ? "In attesa di configurazione" : "Accesso ai file riservato")
+        rootRestricted: server.rootAccess === "restricted",
+        status: this.t(server.rootAccess === "restricted" ? "Cartella iniziale riservata" : server.canBrowse ? "Sola lettura" : server.state === "pending" ? "In attesa di configurazione" : "Accesso ai file riservato")
       }));
       if (this.api.native && this.host?.localServerRoot && !this.host.remoteName && this.host.trusted)
         servers.unshift({
@@ -17486,7 +17535,7 @@
       const registrations = this.data?.registeredServers ?? [];
       const entries = this.serverGroups().map((group) => {
         const browsable = (root) => root.id === "desktop" || registrations.some((record) => record.id === root.id && record.canBrowse);
-        const first = group.roots.find((root) => root.canBind) ?? group.roots.find(browsable) ?? group.roots[0];
+        const first = group.roots.find((root) => root.canBind && !root.rootRestricted) ?? group.roots.find((root) => browsable(root) && !root.rootRestricted) ?? group.roots.find(browsable) ?? group.roots[0];
         return {
           id: first.id,
           key: group.key,
@@ -17494,8 +17543,9 @@
           path: first.path,
           ids: group.roots.map((root) => root.id),
           canOpen: browsable(first),
-          canCreate: this.canWrite && first.canBind,
-          status: first.canBind ? void 0 : first.status
+          canCreate: this.canWrite && first.canBind && !first.rootRestricted,
+          rootRestricted: first.rootRestricted,
+          status: first.canBind && !first.rootRestricted ? void 0 : first.status
         };
       });
       const archive = this.data?.projects.some((project) => this.serverIdForProject(project) === "archive" && ((this.data?.chatArchive?.totals[project.id] ?? 0) > 0 || this.data?.conversations.some((chat) => chat.projectId === project.id)));
@@ -17518,12 +17568,15 @@
       if (!entry || entry.id === id) return entry;
       const registration = this.data?.registeredServers?.find((server) => server.id === id);
       if (!registration || registration.state === "archived") return;
+      const restricted = registration.rootAccess === "restricted";
       return {
         ...entry,
         id,
-        path: registration.defaultPath ?? registration.rootPath,
+        path: restricted ? void 0 : registration.defaultPath ?? registration.rootPath,
+        rootRestricted: restricted,
+        status: restricted ? this.t("Cartella iniziale riservata") : void 0,
         canOpen: registration.canBrowse,
-        canCreate: this.canWrite && registration.canBind
+        canCreate: this.canWrite && registration.canBind && !restricted
       };
     }
     selectHomeServer(serverId, writeHash = true) {
@@ -19245,7 +19298,12 @@
         }
         return conversation;
       } catch (error) {
-        if (epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);
+        if (epoch === this.identityEpoch && !this.disposed) {
+          if (error instanceof ApiError && error.code === "SERVER_ROOT_ACCESS") {
+            this.showBanner(this.t(restrictedRootMessage), true);
+            await this.refresh();
+          } else this.showBanner(this.errorMessage(error), true);
+        }
         return;
       } finally {
         if (epoch === this.identityEpoch) this.creatingConversation = false;

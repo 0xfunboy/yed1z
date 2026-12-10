@@ -1,5 +1,9 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**11 dicembre 2026 · Accesso alla cartella iniziale del server.**
+
+Il catalogo, lo storico e l’Explorer segnalano quando l’utente può consultare le conversazioni ma una cartella privata preesistente protegge la radice iniziale del server. La creazione di chat su quella radice è disabilitata. Dal commit `70a623c7ad7d` si ricostruisce il runtime `b3ea3a5096a9`. Superati 1042 test. In Chromium sono passati due scenari del nuovo flusso a 1.366 e 360 px e 69 verifiche con il bootstrap del coordinator precedente. Il VSIX è stato verificato in VS Code Server e Desktop Linux 1.146.0. La consegna è qualificata per il rollout. [Prove](release/evidence/yed1z-server-root-access-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **11 dicembre 2026 · Conversazioni e file per server.**
 
 Dalla Home si sceglie una macchina e si accede alle sue conversazioni. L’albero si apre dalla radice del server. Le chat già presenti nelle diverse registrazioni della stessa macchina sono consultabili nello storico. Dal commit `9895097997e4` si ricostruisce il runtime `e8814370fa13`. Superati 1040 test. In Chromium sono passati due scenari del nuovo flusso a 1.366 e 360 px e 69 verifiche con il bootstrap del coordinator precedente. Il VSIX è stato verificato in VS Code Server e Desktop Linux 1.146.0. Il sito serve questa build. Su 01-evo-x3, VS Code 1.150.0 ha attivato il pacchetto alle 00:21:49 (ora italiana). Il coordinator ha restituito lo storico per 3 macchine e l’albero per 2. Una conversazione privata di prova risultava solo su 02-EVO-X3 ed è stata eliminata. Su 01-EVO-X3 un vincolo privato preesistente copre la home e impedisce l’accesso ad altri utenti. Il CI del pacchetto riporta 4 test PDF/DOCX già falliti nella revisione precedente e 2 test saltati. [Prove](release/evidence/yed1z-server-conversations-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
