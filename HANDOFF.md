@@ -2,7 +2,7 @@
 
 **10 dicembre 2026 · Consultazione della documentazione in chat.**
 
-La richiesta «sfoglia la docs» riprende la ricerca pubblica della conversazione. Nella verifica del lettore, la frase dello screenshot ha aperto 5 pagine ufficiali di Robinhood Chain. Il riquadro delle fonti indica quali pagine sono state lette. Dal commit `3e35c53e360e` si ricostruisce il runtime `8fd3ab6e94d1`. Superati 1025 test e 69 controlli Chromium. Il VSIX è stato verificato in VS Code Server 1.146.0. La consegna è qualificata per il rollout. [Prove](release/evidence/yed1z-docs-followup-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+La richiesta «sfoglia la docs» riprende la ricerca pubblica della conversazione. Nella verifica del lettore, la frase dello screenshot ha aperto 5 pagine ufficiali di Robinhood Chain. Il riquadro delle fonti indica quali pagine sono state lette. Dal commit `3e35c53e360e` si ricostruisce il runtime `8fd3ab6e94d1`. Superati 1025 test e 69 controlli Chromium. Il VSIX è stato verificato in VS Code Server 1.146.0. Il sito serve questa build. Su 01-evo-x3, VS Code 1.150.0 ha attivato il pacchetto alle 23:32:41 (ora italiana). In chat diretta su Codex GPT-6.2-Astra, la ricevuta del secondo turno registra l’apertura di una pagina. Nella risposta di 5312 caratteri compaiono 7 collegamenti alla documentazione e 5 temi tecnici. Il controllo successivo ha verificato titolo e risposta HTTP 200 di tutti i collegamenti. Il CI GitHub del pacchetto registra quattro errori PDF/DOCX già presenti nella qualifica precedente e due test saltati. [Prove](release/evidence/yed1z-docs-followup-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 **Rilascio del 10/12/2026 Europe/Rome · Server e progetti.**
 

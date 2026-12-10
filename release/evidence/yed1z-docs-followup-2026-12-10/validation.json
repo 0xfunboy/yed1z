@@ -131,6 +131,170 @@
     ]
   },
   "production": {
-    "status": "pending"
+    "status": "running",
+    "web": {
+      "deployedAt": "2026-12-10T23:32:28.981618+01:00",
+      "artifactDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6",
+      "previousDigest": "7d9c0b73c880285d2d66f66e08b1dfdc7a81d8bdd35fa7dfbf784db97d63a506",
+      "publicAndLoopbackAssetsVerified": true,
+      "persistedKeysUnchanged": true,
+      "configurationUnchanged": true,
+      "backupDbQuickCheck": true,
+      "bootstrapMatchesRegistry": true,
+      "registeredServers": 5,
+      "modelsListed": 37
+    },
+    "ingressHealth": [
+      {
+        "url": "https://yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6"
+      },
+      {
+        "url": "https://inference.yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6"
+      },
+      {
+        "url": "http://127.0.0.1:8081/health",
+        "status": 200,
+        "artifactDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6"
+      }
+    ],
+    "apiQwenGenerationTested": false,
+    "extension": {
+      "artifactDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6",
+      "sourceRevision": "3e35c53e360e320286f97e8421e65db9adbdaa18",
+      "host": "01-evo-x3",
+      "extension": "funboy.haloforge",
+      "vsCodeServer": "1.150.0",
+      "vsixSha256": "6690c8260006e13b7d61a0f9201b896d765e1c5197a9f611e0514d8d3413014f",
+      "installedVerified": {
+        "web/style.css": "13f9077098bc701137d65339c56d380457dbd285cbd0d0d61a2dcfa573f92ed4",
+        "web/index.html": "915fa7f602f1f3e70f6f4bb35f895a19ff6e2fcbcfd3c1a2fc72d4f8fb3c70b8",
+        "dist/extension.cjs": "c08c23ac85974fc70257bc11a547565b33049228f303b508d7ec7d50ff9f5bbb",
+        "web/app.js": "18d5a7eb9f61907601f1e0ffe376791b182644801765d0189c3f43b376953232"
+      },
+      "previousExecutionHostPid": 318695,
+      "executionHostPid": 369945,
+      "executionHostStarted": "2026-12-10T23:32:41.782+01:00",
+      "activationEvent": "onView:haloforge.chat",
+      "activated": "2026-12-10T23:32:41.900+01:00",
+      "serverParentPreserved": true,
+      "otherWindowHostPreserved": 104126
+    },
+    "codexChat": {
+      "expected": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6",
+      "realModel": "gpt-6.2-astra",
+      "turns": [
+        {
+          "turn": 1,
+          "status": "complete",
+          "runStatus": "succeeded",
+          "modelConfirmed": true,
+          "expand": false,
+          "provider": "Codex",
+          "distinctEvidence": true,
+          "answerCharacters": 557,
+          "sources": [],
+          "technicalSubjects": [],
+          "officialLinksInAnswer": [
+            "https://docs.robinhood.com/chain/",
+            "https://docs.robinhood.com/chain/connecting/",
+            "https://docs.robinhood.com/chain/add-network-to-wallet/",
+            "https://docs.robinhood.com/chain/run-a-full-node/"
+          ],
+          "repeatsRefusal": false
+        },
+        {
+          "turn": 2,
+          "status": "complete",
+          "runStatus": "succeeded",
+          "modelConfirmed": true,
+          "expand": true,
+          "provider": "Codex",
+          "distinctEvidence": true,
+          "answerCharacters": 5312,
+          "sources": [
+            {
+              "url": "https://docs.robinhood.com/chain/",
+              "retrieval": "page",
+              "excerptCharacters": 0
+            }
+          ],
+          "technicalSubjects": [
+            "sequencer",
+            "finalit",
+            "chain id",
+            "gas",
+            "ethereum"
+          ],
+          "officialLinksInAnswer": [
+            "https://docs.robinhood.com/chain/",
+            "https://docs.robinhood.com/chain/connecting/",
+            "https://docs.robinhood.com/chain/transaction-finality/",
+            "https://docs.robinhood.com/chain/gas-and-fees/",
+            "https://docs.robinhood.com/chain/differences-from-ethereum/",
+            "https://docs.robinhood.com/chain/bridging/",
+            "https://docs.robinhood.com/chain/stock-token-apis/"
+          ],
+          "repeatsRefusal": false
+        }
+      ],
+      "temporaryProjectRemoved": true
+    },
+    "answerLinksCheckedAfterReply": [
+      {
+        "url": "https://docs.robinhood.com/chain/",
+        "status": 200,
+        "title": "About Robinhood Chain – Robinhood Chain Documentation"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/connecting/",
+        "status": 200,
+        "title": "Connecting to Robinhood Chain – Robinhood Chain Documentation"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/transaction-finality/",
+        "status": 200,
+        "title": "Transaction Finality – Robinhood Chain Documentation"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/gas-and-fees/",
+        "status": 200,
+        "title": "Gas &amp; Fees – Robinhood Chain Documentation"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/differences-from-ethereum/",
+        "status": 200,
+        "title": "Differences from Ethereum – Robinhood Chain Documentation"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/bridging/",
+        "status": 200,
+        "title": "Bridging – Robinhood Chain Documentation"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/stock-token-apis/",
+        "status": 200,
+        "title": "Stock Token APIs – Robinhood Chain Documentation"
+      }
+    ]
+  },
+  "githubActions": {
+    "status": "completed",
+    "conclusion": "failure",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48663373001",
+    "job": "https://github.com/0xfunboy/yed1z/actions/runs/48663373001/job/149569911475",
+    "packageRevision": "14ef7db3baf60c7cfa45fd8e4a8cccc33150468e",
+    "tests": 1025,
+    "passed": 1019,
+    "failed": 4,
+    "skipped": 2,
+    "cancelled": 0,
+    "affectedSuite": "tests/attachment-documents.test.ts",
+    "diagnostic": "ATTACHMENT_DOCUMENT_UNAVAILABLE",
+    "sameFailuresAsPreviousQualification": true,
+    "previousEvidence": "release/evidence/yed1z-server-chat-2026-12-10/validation.json"
   }
 }
