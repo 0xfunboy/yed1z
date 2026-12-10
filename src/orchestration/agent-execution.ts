@@ -29,7 +29,8 @@ import { effectiveTaskRole, NATIVE_WRITE_TOOLS, projectTeamProfile, READ_TOOLS, 
 import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
 import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
-import { matchesConfiguredModel, teamReasoningEffort } from '../shared/team-models.ts';
+import { matchesConfiguredModel } from '../shared/team-models.ts';
+import { defaultReasoningEffort } from '../shared/reasoning.ts';
 import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts';
 import { reasoningDispatch, validateReasoningSelection } from '../model-reasoning.ts';
 import { inferenceProvenance } from '../model-identity.ts';
@@ -97,17 +98,12 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const requestedModel = explicitEffort ? this.store.require<ModelRoute>('model', run.routeId) : undefined;
         const reasoningSelection = requestedModel && explicitEffort
             ? { providerId: requestedModel.providerId, model: requestedModel.model, effort: explicitEffort } : undefined;
-        const generationEffort = (chosen: ModelRoute, chosenProvider: Provider) => {
+        const generationEffort = (chosen: ModelRoute) => {
             if (explicitEffort) {
                 const current = this.catalog.withObservedCapabilities(this.store.require<ModelRoute>('model', chosen.id));
                 return reasoningDispatch(current, validateReasoningSelection(current, explicitEffort));
             }
-            // Anthropic's catalogue does not report effort options. Preserve
-            // the existing curated defaults for its known team model IDs.
-            const curatedClaude = chosenProvider.kind === 'anthropic' || chosenProvider.kind === 'claude-cli';
-            const suggested = run.mode === 'mission' || curatedClaude ? teamReasoningEffort(chosenProvider, chosen) : undefined;
-            const supported = suggested && (chosen.supportedReasoningEfforts?.includes(suggested) ?? curatedClaude);
-            return reasoningDispatch(chosen, supported ? suggested : undefined);
+            return reasoningDispatch(chosen, defaultReasoningEffort(chosen));
         };
         const exhaustedAccounts = new Set<string>();
         const checkAssignment = (concreteRouteId?: string) => {
@@ -317,7 +313,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             } : undefined;
             try {
                 nativeMaximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, compiled.report.reservedOutputTokens), task);
-                const result = await reservation.invoke(compiled.report.estimatedTokens+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route, provider) }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: async a => {
+                const result = await reservation.invoke(compiled.report.estimatedTokens+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: async a => {
                     const granted = (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
                     const allowed = await authorizeNativeAction({ readOnly, signal, granted,
                         assertAuthorized: async () => {
@@ -462,7 +458,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const deliver = (delta: string) => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                     const display = visibleAnswerStream(wire?.write ?? deliver);
-                    const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route, provider), toolChoice: searchChoice, ...(gufoSearch ? { reasoningBudgetTokens: 0 } : {}) },
+                    const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route), toolChoice: searchChoice, ...(gufoSearch ? { reasoningBudgetTokens: 0 } : {}) },
                         secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
                         onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
                         onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };

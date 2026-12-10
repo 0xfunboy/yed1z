@@ -769,7 +769,7 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.equal((await f.api(`/api/conversations/${other.id}/messages`, { token:f.bob.token, body:prompt })).status, 404);
 });
 
-test('a configured local effort reaches chat and planning in its own wire dialect and stays out of worker requests', async t => {
+test('a configured local effort reaches chat and planning in its own wire dialect while workers use low', async t => {
   const requests: InferenceRequest[] = [];
   const f = await fixture(t, { completion: async request => {
     requests.push(request);
@@ -786,6 +786,8 @@ test('a configured local effort reaches chat and planning in its own wire dialec
   const options = await edit({ supportedReasoningEfforts: ['none', 'low'], reasoningEffortFormat: 'template' });
   assert.equal(options.status, 200);
   assert.deepEqual(options.data.supportedReasoningEfforts, ['none', 'low']);
+  assert.equal((await f.api(`/api/models/${f.routes.reviewer.id}`, { method: 'PATCH',
+    body: { supportedReasoningEfforts: ['low','high'], reasoningEffortFormat: 'chat-completions' } })).status, 200);
   const conversation = f.conversation();
   const endpoint = `/api/conversations/${conversation.id}/messages`;
   const send = async (text: string, reasoningEffort: string, mode: 'chat' | 'mission') => {
@@ -801,11 +803,15 @@ test('a configured local effort reaches chat and planning in its own wire dialec
   assert.equal(requests[0].model.enableThinking, false);
   assert.equal(requests[0].model.reasoningEffort, undefined);
   assert.equal(requests[0].model.templateReasoningEffort, undefined);
-  await send('Analyze the current project artifact and document the verification findings.', 'low', 'mission');
-  assert.equal(requests[1].model.templateReasoningEffort, 'low');
-  assert.equal(requests[1].model.enableThinking, true);
+  await send('Analyze the current project artifact and document the verification findings.', 'none', 'mission');
+  assert.equal(requests[1].model.templateReasoningEffort, undefined);
+  assert.equal(requests[1].model.enableThinking, false);
   assert.ok(requests.length >= 4);
-  assert.ok(requests.slice(2).every(request => request.model.templateReasoningEffort === undefined && request.model.reasoningEffort === undefined));
+  assert.equal(requests.find(request => request.model.id === 'reviewer')?.model.reasoningEffort, 'low');
+  for (const {model} of requests.slice(2)) {
+    assert.equal(model.templateReasoningEffort, model.id === 'planner' ? 'low' : undefined);
+    assert.equal(model.reasoningEffort, model.id === 'reviewer' ? 'low' : undefined);
+  }
   assert.equal((await edit({ supportedReasoningEfforts: null })).status, 200);
   assert.equal((await f.api(endpoint, { body: { text: 'Explain the change in approach.', routeId, reasoningEffort: 'low', mode: 'chat' } })).data.code, 'REASONING');
 });

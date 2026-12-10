@@ -932,7 +932,8 @@ test('one Claude connection serves three named yed1z users with separate convers
         assert.equal(req.headers['anthropic-version'], '2026-10-21');
         res.setHeader('content-type', 'application/json');
         if (req.url === '/v1/models') {
-            res.end(JSON.stringify({ data: [{ id: model, max_input_tokens: 200000 }], has_more: false }));
+            res.end(JSON.stringify({ data: [{ id: model, max_input_tokens: 200000,
+                capabilities: { effort: { supported:true, low:{supported:true}, high:{supported:true} } } }], has_more: false }));
             return;
         }
         assert.equal(req.url, '/v1/messages');
@@ -940,7 +941,7 @@ test('one Claude connection serves three named yed1z users with separate convers
         for await (const chunk of req) chunks.push(Buffer.from(chunk));
         const sent = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         assert.equal(sent.model, model);
-        assert.deepEqual(sent.output_config, { effort: 'medium' });
+        assert.deepEqual(sent.output_config, { effort: requests.length === 2 ? 'high' : 'low' });
         const request = sent.messages.at(-1).content.map((part: { text: string }) => part.text).join('');
         requests.push(request);
         res.setHeader('anthropic-ratelimit-requests-remaining', String(20 - requests.length));
@@ -964,7 +965,8 @@ test('one Claude connection serves three named yed1z users with separate convers
         const opened = await f.api('/api/conversations', { projectId: f.project.id, intentRouting: true }, actor.token);
         assert.equal(opened.status, 201);
         const message = 'Spiega il contratto per ' + actor.user.name;
-        const started = await f.api('/api/conversations/' + opened.data.id + '/messages', { text: message, mode: 'chat' }, actor.token);
+        const started = await f.api('/api/conversations/' + opened.data.id + '/messages', { text: message, mode: 'chat',
+            ...(actor === math && { routeId: route.id, reasoningEffort: 'high' }) }, actor.token);
         assert.equal(started.status, 202);
         const run = await f.done(started.data);
         assert.equal(run.status, 'succeeded', run.error);

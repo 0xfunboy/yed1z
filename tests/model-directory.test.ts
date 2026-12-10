@@ -96,8 +96,8 @@ for (const native of [false, true]) test(`Claude, installed hosts and cloud shar
   assert.match(automatic.textContent!,/Chat e pianificazione/);
   assert.equal(automatic.textContent!.split(route.label).length-1,1);
 
-  assert.match(dialog.querySelector('[data-route-id="claude-route"]')!.closest('section')!.textContent!,/GemRouter/);
-  assert.match(dialog.querySelector('[data-route-id="cpu-route"]')!.closest('section')!.textContent!,/CPU/);
+  assert.match(dialog.querySelector('[data-route-id="claude-route"]')!.closest('[data-model-section]')!.textContent!,/GemRouter/);
+  assert.match(dialog.querySelector('[data-route-id="cpu-route"]')!.closest('[data-model-section]')!.textContent!,/CPU/);
   const search=dialog.querySelector<HTMLInputElement>('input[type=search]')!;
   search.value='02-EVO-X3'; search.dispatchEvent(new ui.dom.window.Event('input'));
   assert.deepEqual(groups(dialog),['machine:strix01+strix02']);
@@ -142,8 +142,8 @@ for (const native of [false, true]) test(`one header per exact inference host se
 
   click('[data-view="control"]'); click('#model-picker');
   const dialog=root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
-  assert.equal(dialog.querySelector('[data-route-id="solo"]')?.closest<HTMLElement>('section')?.dataset.modelSection,'machine:strix01');
-  assert.equal(dialog.querySelector('[data-route-id="qwen"]')?.closest<HTMLElement>('section')?.dataset.modelSection,'machine:strix01+strix02');
+  assert.equal(dialog.querySelector('[data-route-id="solo"]')?.closest<HTMLElement>('[data-model-section]')?.dataset.modelSection,'machine:strix01');
+  assert.equal(dialog.querySelector('[data-route-id="qwen"]')?.closest<HTMLElement>('[data-model-section]')?.dataset.modelSection,'machine:strix01+strix02');
   const installed = dialog.querySelector('[data-model-section="machine:cuda"]')!;
   assert.equal(installed.querySelectorAll('.model-option').length,2);
   assert.match(installed.querySelector('[data-route-id="cpu-model"]')!.textContent!,/Host CPU/);

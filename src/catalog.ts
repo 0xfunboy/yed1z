@@ -14,7 +14,7 @@ import type { AdapterConnection,InferenceResult,QuotaObservation } from './adapt
 import { type Config } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import type { Account,Bootstrap,Metrics,ModelRoute,NetworkLink,Project,Provider,Quota,Telemetry,User } from './contracts.ts';
-import { claudeModelVersion,teamModelProfiles,type TeamProvider } from './shared/team-models.ts';
+import { claudeModelVersion,teamModelProfiles,teamProvider,type TeamProvider } from './shared/team-models.ts';
 import { acquireGitLifecycleFence } from './execution/git-lifecycle.ts';
 import { assertWorkspaceNotQuarantined,execute } from './execution/index.ts';
 import { combineObservation } from './hardware-observations.ts';
@@ -124,15 +124,15 @@ export class Catalog {
         if (!members?.includes(user.id)) return;
         const providers = this.store.all<Provider>('provider').filter(provider => members.includes(provider.ownerId) &&
             ['codex', 'claude-cli', 'antigravity'].includes(provider.kind) && this.sourceAllowed(provider));
-        const providerIds = new Set(providers.map(provider => provider.id));
+        const byId = new Map(providers.map(provider => [provider.id, provider]));
         const connections = new Set(this.store.all<Account>('account').filter(account =>
-            !account.removedAt && providerIds.has(account.providerId) && members.includes(account.ownerId)).map(account => account.id));
+            !account.removedAt && byId.has(account.providerId) && members.includes(account.ownerId)).map(account => account.id));
         const models = this.store.all<ModelRoute>('model').filter(model => connections.has(model.accountId));
         const profiles = teamModelProfiles(models, providers);
         return (['codex', 'claude', 'antigravity'] as TeamProvider[]).map(provider => ({ provider, models: [...new Set(models
-            .filter(model => profiles[model.id]?.provider === provider)
-            .sort((a,b) => ['strong', 'balanced', 'light'].indexOf(profiles[a.id].tier) - ['strong', 'balanced', 'light'].indexOf(profiles[b.id].tier))
-            .map(model => model.label))].slice(0,3) }));
+            .filter(model => !model.archived && model.discoveryStatus !== 'missing' && teamProvider(byId.get(model.providerId), model.model) === provider)
+            .sort((a,b) => Number(!!profiles[b.id]) - Number(!!profiles[a.id]) || a.label.localeCompare(b.label))
+            .map(model => model.label))] }));
     }
     private sharesCloudWith(user: User, ownerId: string): boolean {
         const members = this.config.inferenceTeamUserIds;
@@ -495,7 +495,7 @@ export class Catalog {
         current.status = current.accessIssue ? 'error' : activeCooldown > at ? 'cooldown' : 'ready';
         this.store.put('account', current);
     }
-    async discover(user: User, accountId: string, signal: AbortSignal): Promise<{
+    async discover(user: User, accountId: string, signal: AbortSignal, passive = false): Promise<{
         models: ModelRoute[];
         account: Account;
         warnings: string[];
@@ -519,7 +519,7 @@ export class Catalog {
         this.inspectingAccounts.add(accountId);
         try {
             this.store.put<Account>('account', { ...account, catalogAttemptedAt: now() });
-            const result = await this.discoverAccount(account, provider, connection, signal);
+            const result = await this.discoverAccount(account, provider, connection, signal, passive);
             if (account.ownerId === user.id) return result;
             const published = this.accounts(user).find(item => item.id === accountId);
             assert(published, 404, 'NOT_FOUND', 'Account non disponibile.');
@@ -551,7 +551,7 @@ export class Catalog {
         return check;
     }
 
-    /** Inspect at most one connected cloud account per tick. Local standby engines and signed-out profiles are never woken. */
+    /** Inspect at most one account per tick without activating engines or signing in. */
     async refreshDueAccount(signal: AbortSignal): Promise<Account | undefined> {
         const at = Date.now();
         const dueSince = (value: string | undefined, interval: number) => !value || !Number.isFinite(Date.parse(value)) || at - Date.parse(value) >= interval;
@@ -562,7 +562,7 @@ export class Catalog {
             if (!connected || account.removedAt || account.accessIssue || this.inspectingAccounts.has(account.id)) return [];
             const quotaAt = this.antigravityUsageAttempts.get(account.id)?.at ?? 0;
             const usageDue = kind === 'antigravity' && this.config.isolatedAntigravityText === true && account.nativeProfile === 'isolated' && at - quotaAt >= 4 * 60_000;
-            const catalogAt = dueSince(account.catalogAttemptedAt, (kind === 'codex' ? 4 : 15) * 60_000)
+            const catalogAt = dueSince(account.catalogAttemptedAt, (kind === 'codex' || kind === 'claude-cli' ? 4 : 15) * 60_000)
                 ? Date.parse(account.catalogAttemptedAt ?? '') || 0 : Infinity;
             const oldest = usageDue ? Math.min(quotaAt, catalogAt) : catalogAt;
             return Number.isFinite(oldest) ? [{ account, oldest, readUsage: usageDue && quotaAt <= catalogAt }] : [];
@@ -571,10 +571,9 @@ export class Catalog {
         for (const { account, readUsage } of eligible) {
             signal.throwIfAborted();
             const provider = this.store.get<Provider>('provider', account.providerId);
-            if (!provider?.enabled || !this.sourceAllowed(provider) || this.config.providers.some(p => p.id === provider.id && p.activation)) continue;
+            if (!provider?.enabled || !this.sourceAllowed(provider)) continue;
             const native = provider.kind === 'codex' || provider.kind === 'antigravity';
             if (provider.kind === 'antigravity' && !effectiveAccessPolicy(provider,account).permissions.interactive) continue;
-            if (!native && (provider.tag === 'local' || provider.tag === 'cluster' || provider.kind === 'ollama')) continue;
             const owner = this.store.get<User>('user', account.ownerId);
             if (!owner || owner.role === 'viewer' || (native && !['admin', 'operator'].includes(owner.role))) continue;
             const quota = this.effectiveQuota(account);
@@ -585,7 +584,8 @@ export class Catalog {
                     const check = await this.observeAntigravityUsage(provider, account, signal);
                     return check.state === 'quota-observed' ? this.store.get<Account>('account', account.id) : undefined;
                 }
-                return (await this.discover(owner, account.id, signal)).account;
+                const result = await this.discover(owner, account.id, signal, true);
+                return result.standby ? undefined : result.account;
             } catch (error) {
                 signal.throwIfAborted();
                 if (error instanceof AppError && error.code === 'CATALOG_BUSY') return;
@@ -597,14 +597,15 @@ export class Catalog {
         }
     }
 
-    private async discoverAccount(account: Account, provider: Provider, connection: AdapterConnection, signal: AbortSignal) {
+    private async discoverAccount(account: Account, provider: Provider, connection: AdapterConnection, signal: AbortSignal, passive: boolean) {
         const accountId = account.id;
         const sampleOrder=this.credits.sampling();
         const seed = this.config.providers.find(p => p.id === provider.id);
         let discovered: (Awaited<ReturnType<typeof discoverModels>> & { authenticated?: boolean; catalogComplete?: boolean; accountChecked?: boolean;
             includedUsageCheck?: { eligible: boolean; reason?: string } }) | undefined;
         try {
-            discovered = ['codex', 'antigravity'].includes(provider.kind) ? await inspectNative({ connection, cwd: this.store.directory, signal }) : await discoverModels(connection, this.store.secret(account.id), signal);
+            discovered = ['codex', 'antigravity'].includes(provider.kind) ? await inspectNative({ connection, cwd: this.store.directory, signal })
+                : await discoverModels(connection, this.store.secret(account.id), signal);
         }
         catch (error) {
             const accessError = this.accessFailure(accountId, error);
@@ -636,6 +637,8 @@ export class Catalog {
         for (const own of [...expectedIds, ...(seed?.models ?? []).map(m => m.model)])
             if (own) siblingIds.delete(own);
         const otherEngine = peers.length > 0 && !discovered?.models.some(m => expectedIds.includes(m.id));
+        if (passive && seed?.activation && !discovered?.models.some(m => expectedIds.includes(m.id)))
+            return { models: known, account: this.store.require<Account>('account', accountId), standby: true, warnings: [] };
         if (!discovered || otherEngine) {
             return this.store.transaction(() => {
                 for (const old of known.filter(m => siblingIds.has(m.model) || !this.matchesMayaConfig(m)))
@@ -679,9 +682,11 @@ export class Catalog {
             current.codexIncludedUsage = { ...result.includedUsageCheck, observedAt: now() };
             this.store.put('account', current);
         }
-        if (provider.kind === 'codex' && (result.accountChecked === false || result.authenticated && result.catalogComplete === false)) {
+        const incomplete = result.accountChecked === false || result.authenticated && result.catalogComplete === false;
+        if (incomplete && (provider.kind === 'codex' || known.some(model => model.discoveryStatus === 'present'))) {
             const current = this.store.require<Account>('account', accountId);
             current.catalogProblem = 'incomplete';
+            if (provider.claudeSubscription && result.authenticated === true) current.sessionExpiresAt = result.sessionExpiresAt;
             this.store.put('account', current);
             return { models: known, account: current, warnings: result.warnings };
         }
@@ -694,21 +699,29 @@ export class Catalog {
             ...profiles.filter(p => p.mayaAbliteration?.baseModel === base.id).map(p => ({ ...base, id: p.model, label: p.label }))
         ]);
         const reported = new Set(result.models.map(m => m.id));
+        const legacyClaude = new Map<string, ModelRoute>();
+        if (provider.claudeSubscription && result.catalogComplete) for (const old of known) {
+            const exact = claudeModelVersion(old.model)?.upstreamId;
+            if (exact && reported.has(exact) && !known.some(model => model.model === exact)) legacyClaude.set(exact, old);
+        }
+        const migrated = new Set([...legacyClaude.values()].map(model => model.id));
         // Keep route identities for history, but an authoritative successful
         // catalog must not leave removed models available to the scheduler.
         const isAuthenticated = !('authenticated' in result) || result.authenticated === true;
         const models = this.store.transaction(() => {
             if (isAuthenticated) {
-                for (const old of known) if (!reported.has(old.model) || !this.matchesMayaConfig(old)) this.store.put<ModelRoute>('model', { ...old, ...(!old.reasoningEffortsOverridden ? {supportedReasoningEfforts: undefined, defaultReasoningEffort: undefined} : {}), discoveryStatus: 'missing', enabled: false });
+                if (!incomplete) for (const old of known) if ((!reported.has(old.model) && !migrated.has(old.id)) || !this.matchesMayaConfig(old)) this.store.put<ModelRoute>('model', { ...old, ...(!old.reasoningEffortsOverridden ? {supportedReasoningEfforts: undefined, defaultReasoningEffort: undefined} : {}), discoveryStatus: 'missing', enabled: false });
             } else {
                 for (const old of known) this.store.put<ModelRoute>('model', { ...old, ...(!old.reasoningEffortsOverridden ? {supportedReasoningEfforts: undefined, defaultReasoningEffort: undefined} : {}), discoveryStatus: 'unverified', enabled: false });
             }
             if (result.models.length) {
                 return result.models.map(m => {
-                    const old = known.find(k => k.model === m.id && this.matchesMayaConfig(k)), keepDeclaration = old?.capabilitiesOverridden || (old?.capabilitySource === 'operator' && !m.capabilities.length);
+                    const old = known.find(k => k.model === m.id && this.matchesMayaConfig(k)) ?? legacyClaude.get(m.id);
+                    const keepDeclaration = old?.capabilitiesOverridden || (old?.capabilitySource === 'operator' && !m.capabilities.length);
                     const configured = seed?.models?.find(model => model.model === m.id);
                     const label = m.label === m.id && configured ? configured.label : m.label;
-                    const declared = keepDeclaration ? old!.capabilities : !m.capabilities.length ? configured?.capabilities : undefined;
+                    const declared = keepDeclaration ? old!.capabilities : m.capabilitySource === 'unknown' && !m.capabilities.length
+                        ? configured?.capabilities ?? old?.capabilities : undefined;
                     return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, ...(!old?.reasoningEffortsOverridden ? {supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort} : {}), mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
                 });
             }
@@ -716,8 +729,9 @@ export class Catalog {
         });
         const suggestion = isAuthenticated && provider.kind === 'antigravity' ? await antigravitySuggestedLabel(connection) : undefined;
         const current = this.store.require<Account>('account', accountId);
-        delete current.catalogProblem;
-        if (isAuthenticated && !result.declaredOnly) current.catalogObservedAt = now();
+        if (incomplete) current.catalogProblem = 'incomplete';
+        else delete current.catalogProblem;
+        if (isAuthenticated && !result.declaredOnly && !incomplete) current.catalogObservedAt = now();
         if (provider.claudeSubscription && result.authenticated === true) current.sessionExpiresAt = result.sessionExpiresAt;
         if (suggestion) {
             current.suggestedLabel = suggestion;

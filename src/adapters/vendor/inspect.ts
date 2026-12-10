@@ -86,7 +86,8 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
           if (!Array.isArray(rows) || rows.length > 100) throw new Error('Invalid model list page.');
           for (const raw of rows.slice(0, 100)) {
             const row = record(raw), id = string(row.model) || string(row.id);
-            if (!id || id.length > 300 || ids.has(id)) continue;
+            if (!id || id.length > 300) throw new Error('Invalid model identifier.');
+            if (ids.has(id)) continue;
             ids.add(id);
             const context = row.contextWindow ?? row.context_window ?? row.maxContextTokens;
             const efforts = Array.isArray(row.supportedReasoningEfforts)

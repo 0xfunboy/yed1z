@@ -746,6 +746,14 @@ try {
             const rulesTab = dialog.getByRole('tab',{name:'Se il modello è occupato',exact:true});
             assert.equal(await modelsTab.getAttribute('aria-selected'),'true');
             assert.equal(await dialog.locator('.routing-editor').isVisible(),false);
+            const groups = dialog.locator('details[data-model-section]');
+            assert.ok(await groups.count() > 0);
+            assert.equal(await dialog.locator('details[data-model-section][open]').count(),0);
+            const firstGroup = groups.first();
+            await firstGroup.locator('summary').press('Enter');
+            assert.equal(await firstGroup.getAttribute('open'),'');
+            await firstGroup.locator('summary').press('Enter');
+            assert.equal(await firstGroup.getAttribute('open'),null);
             assert.ok(await dialog.locator('.team-auto-option').evaluate((card:HTMLElement)=>{
                 const box=card.getBoundingClientRect();
                 const text=card.querySelector('.model-choice-text')!.getBoundingClientRect();
@@ -773,7 +781,8 @@ try {
             assert.ok(Math.abs(originFilter.left - originFilter.searchLeft) <= 1 && Math.abs(originFilter.right - originFilter.searchRight) <= 1);
             assert.ok(Math.abs(all.left - originFilter.left) <= 1 && Math.abs(local.right - originFilter.right) <= 1 &&
                 Math.abs((cloud.left - all.right) - (local.left - cloud.right)) <= 1);
-            await search.fill('qwen');
+            await search.fill('fixture-only');
+            assert.ok(await dialog.locator('details[data-model-section][open]').count() > 0);
             await modelsTab.focus();
             await modelsTab.press('ArrowRight');
             assert.equal(await rulesTab.getAttribute('aria-selected'),'true');
@@ -789,9 +798,10 @@ try {
             assert.ok(await routing.locator('.routing-optimization input[value="least-cost"]').isChecked());
             await layout(page,`picker-routing-${width}`);
             await dialog.getByRole('button',{name:'Scegli un modello',exact:true}).click();
-            assert.equal(await search.inputValue(),'qwen');
+            assert.equal(await search.inputValue(),'fixture-only');
             assert.equal(await dialog.getByRole('tabpanel',{name:'Modelli'}).isVisible(),true);
             await search.clear();
+            assert.equal(await dialog.locator('details[data-model-section][open]').count(),0);
             const defaultRow = dialog.locator('.default-checkbox-label');
             assert.ok(await defaultRow.evaluate((label:HTMLElement)=>{
                 const row = label.getBoundingClientRect(), checkbox = label.querySelector('input')!.getBoundingClientRect();
@@ -807,7 +817,7 @@ try {
             assert.ok(await routing.getByRole('radio',{name:'Costo stimato minore',exact:true}).isChecked());
             await dialog.getByRole('button',{name:'Applica alla chat',exact:true}).click();
             await dialog.waitFor({state:'detached'});
-            return {dedicatedRoutingSection:true,automaticOptionFits:true,keyboardTabs:true,draftAcrossTabs:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
+            return {dedicatedRoutingSection:true,automaticOptionFits:true,collapsedProviderGroups:true,searchExpandsMatches:true,keyboardTabs:true,draftAcrossTabs:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
         });
         await check(`wizard-${width}-keyboard-and-presets`, async () => {
             const quickConnect = page.locator('#quick-connect');

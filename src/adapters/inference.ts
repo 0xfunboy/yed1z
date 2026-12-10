@@ -7,6 +7,7 @@ import { completeClaudeCli, completeClaudeSubscription, inspectClaudeCli, inspec
 import type { AdapterConnection,DiscoveredModel,DiscoveryResult,EmbeddingResult,EmbedRequest,InferenceRequest,InferenceResult,ModelSelection } from './types.ts';
 import type { Profile } from './vendor/core/types.ts';
 import { createHttpCompleter,HttpProviderError } from './vendor/providers/http.ts';
+import { validReasoningEffort } from '../model-reasoning.ts';
 
 export { AdapterError } from './http-utils.ts';
 export { addUsageMetrics,baseMetrics } from './metrics.ts';
@@ -88,6 +89,9 @@ export async function discoverModels(connection: AdapterConnection, secret?: str
       const advertised = Array.isArray(row.capabilities) ? row.capabilities : [];
       const methods = Array.isArray(row.supportedGenerationMethods) ? row.supportedGenerationMethods : [];
       const capabilities: DiscoveredModel['capabilities'] = [];
+      const offeredEfforts = row.supported_reasoning_efforts ?? row.supportedReasoningEfforts;
+      const standardEffort = ['openai-compatible','openai-responses','cluster','gemrouter'].includes(connection.kind);
+      let efforts = standardEffort && Array.isArray(offeredEfforts) ? [...new Set(offeredEfforts.filter(validReasoningEffort))] : [];
       if (advertised.includes('completion') || advertised.includes('chat') || methods.includes('generateContent')) capabilities.push('chat');
       if (advertised.includes('tools')) capabilities.push('tools');
       if (advertised.includes('embedding') || methods.includes('embedContent') || methods.includes('batchEmbedContents')) capabilities.push('embedding');
@@ -95,10 +99,12 @@ export async function discoverModels(connection: AdapterConnection, secret?: str
       if (connection.kind === 'anthropic') {
         capabilities.push('chat', 'tools');
         if (record(record(row.capabilities).image_input).supported === true) capabilities.push('vision');
+        const effort = record(record(row.capabilities).effort);
+        efforts = Object.keys(effort).filter(level => validReasoningEffort(level) && record(effort[level]).supported === true);
       }
       const contextWindow = integer(row.context_window ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length ?? row.max_input_tokens);
       const maxOutputTokens = connection.kind === 'anthropic' ? integer(row.max_tokens) : undefined;
-      models.set(id, { id, label: cleanLabel(row.displayName ?? row.display_name ?? row.name ?? row.id, id), ...(contextWindow ? { contextWindow } : {}), ...(maxOutputTokens ? {maxOutputTokens} : {}), capabilities, capabilitySource: advertised.length || methods.length || connection.kind === 'anthropic' ? 'provider' : 'unknown' });
+      models.set(id, { id, label: cleanLabel(row.displayName ?? row.display_name ?? row.name ?? row.id, id), ...(contextWindow ? { contextWindow } : {}), ...(maxOutputTokens ? {maxOutputTokens} : {}), ...(efforts.length && { supportedReasoningEfforts: efforts }), capabilities, capabilitySource: advertised.length || methods.length || connection.kind === 'anthropic' ? 'provider' : 'unknown' });
     }
     pageToken = connection.kind === 'gemini' && typeof data.nextPageToken === 'string' ? data.nextPageToken : undefined;
     if (connection.kind === 'anthropic' && data.has_more === true) {

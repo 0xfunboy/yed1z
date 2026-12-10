@@ -27,7 +27,7 @@ if (process.argv.includes('--login')) {
     else if (mode === 'team-catalog') {
       const current = existsSync(path.join(geminiDirectory, 'fixture-carbon')) ? 'gemini-4-carbon' : 'gemini-4-hydrogen';
       const models = ['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-neon'].map(value => ({ value, name: value }));
-      const levels = ['low', 'medium', 'high', 'xhigh', 'unsupported-private-field'].map(value => ({ value, name: value }));
+      const levels = (current.endsWith('carbon') ? ['low','high'] : ['low','medium','high','xhigh','unsupported-private-field']).map(value => ({ value, name: value }));
       send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'inspection-session', configOptions: [
         { id: 'model', type: 'select', currentValue: current, options: [{name:'Gemini', options:models}] },
         { id: 'effort', category: 'thought_level', type: 'select', currentValue: 'high', options: levels },
@@ -35,6 +35,13 @@ if (process.argv.includes('--login')) {
       ] } });
     }
     else send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'inspection-session', ...(mode === 'no-models' ? {} : mode === 'legacy-models' ? { models: { availableModels: [{ modelId: 'observed-legacy-model', name: 'Observed legacy' }] } } : { configOptions: [{ id: 'model', category: 'model', type: 'select', options: [{ name: 'Fixture group', options: [{ value: 'observed-fixture-model', name: 'Observed ACP model', accessToken: 'PRIVATE_MODEL_TOKEN' }] }] }] }), accessToken: 'PRIVATE_SESSION_TOKEN' } });
+  } else if (message.method === 'session/set_config_option' && mode === 'team-catalog') {
+    const current = message.params.value as string;
+    const levels = (current.endsWith('carbon') ? ['low','high'] : current.endsWith('neon') ? ['medium','max'] : ['low','medium','high','xhigh']).map(value => ({ value, name: value }));
+    send({ jsonrpc: '2.0', id: message.id, result: { configOptions: [
+      { id: 'model', category: 'model', type: 'select', currentValue: current, options: [{value:current,name:current}] },
+      { id: 'effort', category: 'thought_level', type: 'select', options: levels },
+    ] } });
   } else if (message.method === 'session/prompt' || message.method === 'authenticate') process.exit(23);
   else send({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Unsupported' } });
 });

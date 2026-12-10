@@ -122,7 +122,8 @@ for (const native of [false, true]) test(`reasoning choices follow the model and
   };
   await selectModel('qwen');
   assert.equal(control.hidden, false);
-  assert.deepEqual(available(), [['', 'Predefinito'], ['none', 'Nessuno'], ['low', 'Basso'], ['medium', 'Medio'], ['xhigh', 'Extra alto']]);
+  assert.deepEqual(available(), [['none', 'Nessuno'], ['low', 'Basso'], ['medium', 'Medio'], ['xhigh', 'Extra alto']]);
+  assert.equal(effort.value, 'low');
   effort.value = 'xhigh';
   effort.dispatchEvent(new ui.dom.window.Event('change'));
   await selectModel('other-effort');
@@ -143,7 +144,7 @@ for (const native of [false, true]) test(`reasoning choices follow the model and
   assert.equal(sent?.body.reasoningEffort, 'medium');
 });
 
-for (const native of [false,true]) test(`team picker curates the same cloud slots and keeps local models in ${native ? 'VS Code' : 'Web'}`, async t => {
+for (const native of [false,true]) test(`the complete catalogue opens by provider in ${native ? 'VS Code' : 'Web'}`, async t => {
   const api = new FixtureApi();
   api.native = native;
   api.state.workbenchFeatures = {workspaceGit:false,catalogRefresh:true,isolatedAntigravityText:true};
@@ -168,10 +169,17 @@ for (const native of [false,true]) test(`team picker curates the same cloud slot
   const dialog = ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
   assert.ok(dialog.querySelector('[data-model-key="team-auto"]'));
   for (const family of ['codex','claude','agy']) {
-    for (const index of [0,1,2]) assert.ok(dialog.querySelector(`[data-route-id="${family}-${index}"]`), family + '-' + index);
-    assert.equal(dialog.querySelector(`[data-route-id="${family}-3"]`),null);
+    for (const index of [0,1,2,3]) assert.ok(dialog.querySelector(`[data-route-id="${family}-${index}"]`), family + '-' + index);
   }
-  assert.match(dialog.textContent!,/Leggero · Ragionamento low/);
+  assert.match(dialog.textContent!,/Leggero/);
+  assert.equal(dialog.querySelectorAll('details[data-model-section][open]').length,0);
+  const search = dialog.querySelector<HTMLInputElement>('input[type=search]')!;
+  search.value = 'fable';
+  search.dispatchEvent(new ui.dom.window.Event('input'));
+  assert.ok(dialog.querySelector('details[open] [data-route-id="claude-3"]'));
+  search.value = '';
+  search.dispatchEvent(new ui.dom.window.Event('input'));
+  assert.equal(dialog.querySelectorAll('details[data-model-section][open]').length,0);
   assert.equal(dialog.querySelector('[data-route-id="qwen"]')?.closest('[data-model-section]')?.querySelector('[data-inference-origin="local"]')?.textContent,'Locale');
   assert.equal(dialog.querySelector('[data-route-id="codex-0"]')?.closest('[data-model-section]')?.querySelector('[data-inference-origin="cloud"]')?.textContent,'Cloud');
   ui.click('[data-origin-filter="local"]');
@@ -399,7 +407,7 @@ test('the chat picker exposes Hydrogen via API and archived personal access with
   assert.match(personal.textContent!,/1 profilo personale.*da attivare/);
   const apiRow = ui.root.querySelector('[data-route-id="remote"]')!;
   assert.match(apiRow.textContent!,/1 account abilitato/);
-  assert.notEqual(personal.closest('section'), apiRow.closest('section'));
+  assert.notEqual(personal.closest('[data-model-section]'), apiRow.closest('[data-model-section]'));
   personal.click();
   ui.click('[data-access-route-id="agy-0"]');
   await ui.flush();

@@ -1591,7 +1591,7 @@ export class Application {
             this.catalogRefresh = this.catalog.refreshDueAccount(AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(45_000)]))
                 .then(account => { if (account && !this.shutdown.signal.aborted) this.catalogChanged(account); })
                 .catch(() => {}).finally(() => { this.catalogRefresh = undefined; });
-        }, 60_000);
+        }, 15_000);
         this.catalogTimer.unref();
 
 

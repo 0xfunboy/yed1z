@@ -13,7 +13,8 @@ import { canVerifyWorkspacePaths, classifyRequest } from '../src/intent.ts';
 import { localInferenceSource } from '../src/shared/inference-sources.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../src/shared/provider-status.ts';
-import { claudeModelVersion, claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
+import { claudeModelVersion, claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, type TeamModelProfile } from '../src/shared/team-models.ts';
+import { defaultReasoningEffort } from '../src/shared/reasoning.ts';
 import { DraftSync, type DraftContent } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
 import type { ContextCheckpoint, ContextManifest, ConversationScope, HistoryPage } from '../src/contracts.ts';
@@ -758,12 +759,9 @@ export class ControlRoom {
     return conversationIntentRouting(this.conversation, projectConversationIntentRouting(
       this.project?.routing, Boolean(this.data.conversationDefaults))) ?? !this.project?.routes.primary;
   }
-  private modelOnTeamPicker(route: ModelRoute): boolean {
-    return !this.data?.teamModels || !teamProvider(this.provider(route.providerId), route.model) || !!this.data.teamModels[route.id];
-  }
   private teamModelDetail(profile: TeamModelProfile): string {
     const tier = this.english ? {light:'Light',balanced:'Balanced',strong:'Strong'} : {light:'Leggero',balanced:'Bilanciato',strong:'Forte'};
-    return `${tier[profile.tier]} · ${this.english ? 'Effort' : 'Ragionamento'} ${profile.effort}`;
+    return tier[profile.tier];
   }
   private groupedOptions(routes: ModelRoute[], preferred?: string): Array<{value:string;label:string;section?:ModelSection}> {
     if (!this.data) return [];
@@ -2566,7 +2564,8 @@ export class ControlRoom {
     wrapper.hidden = !this.project || !levels.length;
     select.disabled = wrapper.hidden || !this.canWrite || this.readingSharedChat || this.sending || guide;
     if (wrapper.hidden || !route) return;
-    const signature = JSON.stringify([levels, this.english]);
+    const defaultEffort = defaultReasoningEffort(route);
+    const signature = JSON.stringify([levels, defaultEffort, this.english]);
     if (select.dataset.options !== signature) {
       wrapper.querySelector('label')!.textContent = this.english ? 'Reasoning' : 'Ragionamento';
       const option = (level: string, label: string) => {
@@ -2574,11 +2573,11 @@ export class ControlRoom {
         element.value = level;
         return element;
       };
-      select.replaceChildren(option('', this.english ? 'Default' : 'Predefinito'),
+      select.replaceChildren(...(defaultEffort ? [] : [option('', this.english ? 'Default' : 'Predefinito')]),
         ...levels.map(level => option(level, this.reasoningLabel(level))));
       select.dataset.options = signature;
     }
-    select.value = this.reasoningPreference(route) ?? '';
+    select.value = this.reasoningPreference(route) ?? defaultEffort ?? '';
   }
 
   private updateComposer(): void {
@@ -2731,7 +2730,7 @@ export class ControlRoom {
       const active = this.activeChat;
       return {text: active.phase, label: this.t('Annulla attesa e scegli modello'), action: () => { void this.changeQueuedChatModel(active); }};
     }
-    if (this.automaticModel && this.data?.models.some(model => !this.provider(model.providerId)?.claudeSubscription && this.modelOnTeamPicker(model) && this.usableRoute(model))) {
+    if (this.automaticModel && this.data?.models.some(model => !this.provider(model.providerId)?.claudeSubscription && this.usableRoute(model))) {
       if (intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(this.activeChat!, 'control') };
       if (intent.mode === 'mission' && this.activeMission) return { text: this.t('In questa conversazione c’è già una missione aperta.'), label: this.t('Apri missione'), action: () => this.openRun(this.activeMission!, 'control') };
       return;
@@ -4471,7 +4470,12 @@ export class ControlRoom {
   }
 
   private modelSectionHeading(section: ModelSection, catalog = false): HTMLElement {
-    const header = catalog ? this.el('summary', 'catalog-heading') : this.el('header', 'model-choice-group-heading');
+    const header = this.el('summary', catalog ? 'catalog-heading' : 'model-choice-group-heading');
+    if (!catalog) {
+      const arrow = this.el('span', 'model-group-chevron');
+      arrow.append(this.icon('chevron'));
+      header.append(arrow);
+    }
     header.append(this.el(catalog ? 'h2' : 'h3','',section.title));
     if (section.detail) header.append(this.el('span','model-group-nodes',section.detail));
     return header;
@@ -4494,7 +4498,7 @@ export class ControlRoom {
     return (this.data?.teamCloudCatalogue ?? []).flatMap(entry => {
       const personal = new Set(this.data!.providers.filter(provider => provider.kind === kinds[entry.provider] &&
         this.data!.accounts.some(account => account.providerId === provider.id)).map(provider=>provider.id));
-      const known = new Set(this.data!.models.filter(model => personal.has(model.providerId) && !model.archived && this.modelOnTeamPicker(model)).map(model=>model.label));
+      const known = new Set(this.data!.models.filter(model => personal.has(model.providerId) && !model.archived).map(model=>model.label));
       const label = names[entry.provider];
       const models = entry.models.filter(model => !known.has(model) && words.every(word => (label + ' ' + model).toLocaleLowerCase().includes(word)));
       if (!models.length && (personal.size || words.length && !words.every(word => label.toLocaleLowerCase().includes(word)))) return [];
@@ -4511,7 +4515,7 @@ export class ControlRoom {
     const providers = new Map(data.providers.map(p => [p.id, p]));
     const directory = modelDirectory(data, this.english);
     const sourceOf = (m: ModelRoute) => catalogSource(providers.get(m.providerId), data.nodes);
-    const routes = data.models.filter(m => !m.archived && this.modelOnTeamPicker(m) && providers.has(m.providerId) && (guest || this.account(m.accountId)));
+    const routes = data.models.filter(m => !m.archived && m.discoveryStatus !== 'missing' && providers.has(m.providerId) && (guest || this.account(m.accountId)));
     const heading = this.pageIntro(this.t('Catalogo modelli'), guest ? this.t('Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.') : this.english ? 'Choose a model for your project.' : 'Scegli un modello per il progetto.', this.t('INFERENZA'),
       this.button(guest ? this.t('Accedi') : this.t('Gestisci account'), () => guest ? this.showLogin() : this.setView('connections'), { icon: guest ? 'shield' : 'plug' }));
     page.append(heading);
@@ -4687,7 +4691,7 @@ export class ControlRoom {
     if (!this.data) return [];
     const local = this.data.targets.some(target => target.id === targetId && target.kind === 'local');
     const routes = this.data.models.filter(route => {
-      if (!this.modelOnTeamPicker(route) || !this.usableRoute(route,role === 'coder',false) || this.account(route.accountId)?.status === 'error') return false;
+      if (!this.usableRoute(route,role === 'coder',false) || this.account(route.accountId)?.status === 'error') return false;
       const kind = this.provider(route.providerId)?.kind;
       const native = kind === 'codex' || kind === 'antigravity';
       if (native) return local && !['','current','default'].includes(route.model.toLowerCase());
@@ -5762,13 +5766,33 @@ export class ControlRoom {
       opened.body.append(options,feedback,this.button(this.english?'Back to models':'Torna ai modelli',()=>opened.dialog.close(),{className:'button subtle'}));
       opened.dialog.addEventListener('close',()=>{if(dialog.open && ownerButton.isConnected && [this.document.body,this.document.documentElement].includes(this.document.activeElement as HTMLElement))ownerButton.focus();},{once:true});
     };
+    const openGroups = new Set<string>();
+    let lastQuery = '';
     const render = () => {
       if (!this.data || !current()) return;
       const focusedKey = list.contains(this.document.activeElement) ? (this.document.activeElement?.closest('[data-model-key]') as HTMLElement)?.dataset.modelKey : undefined;
       const scroll = catalogue.hidden ? catalogueScroll : list.scrollTop;
-      const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+      const query = search.value.toLocaleLowerCase().trim();
+      const words = query.split(/\s+/).filter(Boolean);
+      const groupState = new Map(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[data-model-section]'),
+        group => [group.dataset.modelSection!, group.open]));
+      if (!lastQuery) for (const [id, open] of groupState) {
+        if (open) openGroups.add(id);
+        else openGroups.delete(id);
+      }
+      const sameQuery = query === lastQuery;
+      lastQuery = query;
+      const pickerGroup = (section: ModelSection) => {
+        const group = this.el('details', 'model-choice-group');
+        group.dataset.modelSection = section.id;
+        group.open = query ? (sameQuery ? groupState.get(section.id) ?? true : true) : openGroups.has(section.id);
+        const heading = this.modelSectionHeading(section);
+        heading.dataset.modelKey = 'group:' + section.id;
+        group.append(heading);
+        return { group, heading };
+      };
       const directory = modelDirectory(this.data, this.english);
-      const source = (providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models).filter(route => this.modelOnTeamPicker(route));
+      const source = providerFilter ? this.shortcutRoutes(providerFilter) : this.data.models;
       const taskWrites = task?.roleDefinition ? task.roleDefinition.authority === 'write' : task?.role === 'coder';
       if (accountId) {
         const account = this.account(accountId), provider = this.provider(account?.providerId);
@@ -5818,9 +5842,8 @@ export class ControlRoom {
           return option;
         };
         for (const {section,items} of directory.group(registered,item => item.model)) {
-          const group = this.el('section','model-choice-group'); group.dataset.modelSection = section.id;
-          const heading = this.modelSectionHeading(section);
-          heading.append(this.inferenceBadge(inferenceOrigin(provider))); group.append(heading);
+          const {group, heading} = pickerGroup(section);
+          heading.append(this.inferenceBadge(inferenceOrigin(provider)));
           for (const item of items) group.append(row(item));
           list.append(group);
         }
@@ -5893,11 +5916,10 @@ export class ControlRoom {
         list.append(option);
       }
       for (const {section,items} of directory.group(choices,choice => choice.model)) {
-        const group = this.el('section','model-choice-group'); group.dataset.modelSection = section.id;
-        const heading = this.modelSectionHeading(section);
+        const {group, heading} = pickerGroup(section);
         const sectionOrigins = new Set(items.flatMap(item => [...item.origins]));
         if (sectionOrigins.size === 1) heading.append(this.inferenceBadge(sectionOrigins.values().next().value!));
-        group.append(heading); list.append(group);
+        list.append(group);
         for (const choice of items) {
           const personalChoices=choice.accessChoices.filter(item=>this.account(item.model.accountId)?.accessPolicy?.permissions.rotate===false);
           let directAntigravity: ModelChoice | undefined;
@@ -5987,9 +6009,8 @@ export class ControlRoom {
         }
       }
       for (const group of teamCloud) {
-        const section = this.el('section','model-choice-group'); section.dataset.modelSection = group.id;
-        const heading = this.modelSectionHeading({id:group.id,title:group.label,order:0});
-        heading.append(this.inferenceBadge('cloud')); section.append(heading);
+        const {group: section, heading} = pickerGroup({id:group.id,title:group.label,order:0});
+        heading.append(this.inferenceBadge('cloud'));
         for (const model of group.models) {
           const item = this.el('button','model-option'); item.type = 'button'; item.disabled = true;
           const text = this.el('span','model-choice-text');
@@ -6002,10 +6023,9 @@ export class ControlRoom {
       const claudeHandoff = !teamCloud.some(group=>group.provider==='claude') && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !task && !accountId && !providerFilter && this.canWrite &&
         (!originFilter || originFilter === 'cloud') && this.matchesClaudeHandoff(words);
       if (claudeHandoff) {
-        const section = this.el('section', 'model-choice-group');
-        section.dataset.modelSection = 'claude:subscription';
-        section.append(this.modelSectionHeading({ id:'claude:subscription', title:'Claude Code', order:0 }),
-          this.claudeHandoffAction(() => dialog.close()));
+        const {group: section, heading} = pickerGroup({ id:'claude:subscription', title:'Claude Code', order:0 });
+        heading.append(this.inferenceBadge('cloud'));
+        section.append(this.claudeHandoffAction(() => dialog.close()));
         list.append(section);
       }
       if (!choices.length && !claudeHandoff && !teamCloud.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));

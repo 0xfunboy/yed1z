@@ -22,6 +22,10 @@ export function claudeModelVersion(model: string) {
     return claudeSubscriptionModels.find(item => item.id === model);
 }
 
+export function isClaudeModelId(model: string): boolean {
+    return /^claude-(?:\d+(?:-\d+)*-)?[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+(?:-\d+)*(?:\[1m\])?$/u.test(model);
+}
+
 const slots: Record<TeamProvider, Record<TeamTier, string[]>> = {
     codex: {
         light: ['gpt-6-luna', 'gpt-5.6-luna'],
@@ -51,17 +55,7 @@ function modelKey(model: string, provider: TeamProvider): string {
     return provider === 'claude' ? key.replace(/-\d{8}$/u, '') :
         provider === 'antigravity' ? key.replace(/-(?:low|medium|high|xhigh|max)$/u, '') : key;
 }
-export function teamReasoningEffort(provider: Provider, route: ModelRoute): TeamModelProfile['effort'] | undefined {
-    const family = teamProvider(provider, route.model);
-    if (!family || family === 'claude' && provider.kind !== 'anthropic' && provider.kind !== 'claude-cli') return;
-    const key = modelKey(route.model, family);
-    const tier = (Object.keys(slots[family]) as TeamTier[]).find(level => slots[family][level].includes(key));
-    if (provider.kind === 'anthropic' && /^(?:claude-haiku-4|claude-3)/u.test(key)) return;
-    return tier && efforts[tier];
-}
-
-/** Project pickers use the same three slots per provider. Discovery, API
- * catalogues and saved route IDs keep their original identities. */
+/** Preferred models for automatic intent routing and tier labels. */
 export function teamModelProfiles(models: ModelRoute[], providers: Provider[]): Record<string, TeamModelProfile> {
     const providerById = new Map(providers.filter(provider => provider.enabled).map(provider => [provider.id, provider]));
     const profiles: Record<string, TeamModelProfile> = {};

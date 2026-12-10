@@ -47,7 +47,7 @@ export interface QuotaObservation {
   codexIncludedPlanWindows?: true;
   buckets?: Array<{ id: string; label: string; windows: Array<{ name: string; usedPercent: number; remainingPercent: number; windowMinutes?: number; resetsAt?: number }> }>;
 }
-export interface DiscoveryResult { models: DiscoveredModel[]; quota: QuotaObservation; warnings: string[]; declaredOnly?: boolean; sessionExpiresAt?: string; }
+export interface DiscoveryResult { models: DiscoveredModel[]; quota: QuotaObservation; warnings: string[]; declaredOnly?: boolean; catalogComplete?: boolean; sessionExpiresAt?: string; }
 export interface InferenceMetrics {
   totalMs: number;
   ttftMs?: number;

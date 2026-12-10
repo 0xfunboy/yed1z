@@ -23,6 +23,13 @@ const profile = process.env.CLAUDE_CONFIG_DIR;
 const status = JSON.parse(readFileSync(join(profile, 'status.json'), 'utf8'));
 if (args[0] === 'auth') {
     console.log(JSON.stringify(status));
+} else if (args.includes('--input-format')) {
+    const request = JSON.parse(readFileSync(0, 'utf8'));
+    if (request.type !== 'control_request' || request.request.subtype !== 'initialize') process.exit(2);
+    console.log(JSON.stringify({ type: 'control_response', response: {
+        request_id: request.request_id, subtype: 'success',
+        response: { models: JSON.parse(readFileSync(join(profile, 'catalog.json'), 'utf8')) }
+    } }));
 } else {
     appendFileSync(join(profile, 'calls.jsonl'), JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME,
         paidAuth: Object.keys(process.env).some(key => key.startsWith('ANTHROPIC_') || key.startsWith('CLAUDE_CODE_USE_')),
@@ -32,24 +39,33 @@ if (args[0] === 'auth') {
     { mode: 0o700 });
     const statusPath = join(isolatedProfilePath, 'status.json');
     const turnPath = join(isolatedProfilePath, 'turn.json');
+    const catalogPath = join(isolatedProfilePath, 'catalog.json');
     const logPath = join(isolatedProfilePath, 'calls.jsonl');
     await writeFile(statusPath, JSON.stringify(signedIn));
     await writeFile(turnPath, JSON.stringify([reply]));
+    await writeFile(catalogPath, JSON.stringify([
+        { value: 'default', description: 'Opus 5.5 · Recommended' },
+        { value: 'haiku', displayName: 'Haiku', description: 'Haiku 5.5 · Fast', supportedEffortLevels: ['low','medium','high','xhigh','max'] },
+        { value: 'sonnet', displayName: 'Sonnet', description: 'Sonnet 5.5 · Routine', supportedEffortLevels: ['low','medium','high','xhigh','max'] },
+        { value: 'opus', displayName: 'Opus', description: 'Opus 5.5 · Complex', supportedEffortLevels: ['low','medium','high','xhigh','max'] },
+        { value: 'claude-fable-5-2[1m]', displayName: 'Fable', description: 'Fable 5.2 · Extended', supportedEffortLevels: ['low','medium','max','unsupported'] },
+    ]));
     const connection: AdapterConnection = { id: 'claude', label: 'Claude', kind: 'claude-cli', command, isolatedProfilePath,
         claudeSubscription: { identityHash: claudeSubscriptionIdentity(signedIn)! },
         env: { ANTHROPIC_API_KEY: 'must-not-be-passed', CLAUDE_CODE_USE_BEDROCK: '1' } };
     const output: string[] = [];
     const request: InferenceRequest = { connection, model: { id: 'sonnet', reasoningEffort: 'high' }, signal: new AbortController().signal,
         messages: [{ role: 'assistant', content: 'Qwen marker' }, { role: 'user', content: 'Use the previous marker.' }], onText: text => output.push(text) };
-    return { connection, request, statusPath, turnPath, logPath, output };
+    return { connection, request, statusPath, turnPath, catalogPath, logPath, output };
 }
 
 test('a pinned Claude subscription uses only the native profile and receives the ordered conversation', async t => {
     const f = await fixture(t);
     const catalog = await inspectClaudeSubscription(f.connection, f.request.signal);
-    assert.deepEqual(catalog.models.map(model => model.id), ['haiku', 'sonnet', 'opus']);
-    assert.deepEqual(catalog.models.map(model => model.label), ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'Claude Opus 5.5']);
-    assert.equal(catalog.declaredOnly, true);
+    assert.deepEqual(catalog.models.map(model => model.id), ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2[1m]']);
+    assert.deepEqual(catalog.models.map(model => model.label), ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'Claude Opus 5.5', 'Claude Fable 5.2 · 1M']);
+    assert.deepEqual(catalog.models.at(-1)?.supportedReasoningEfforts, ['low','medium','max']);
+    assert.equal(catalog.catalogComplete, true);
     assert.equal(catalog.authenticated, true);
     assert.equal(catalog.quota.state, 'unknown');
     assert.equal((await completeClaudeSubscription(f.request)).usage?.outputTokens, 2);
@@ -66,6 +82,24 @@ test('a pinned Claude subscription uses only the native profile and receives the
     assert.equal(call.args[call.args.indexOf('--tools') + 1], '');
     assert.equal(call.args[call.args.indexOf('--setting-sources') + 1], '');
     assert.equal(call.args[call.args.indexOf('--effort') + 1], 'high');
+});
+
+test('Claude refresh can introduce a versioned route and dispatch it with a supported low effort', async t => {
+    const f = await fixture(t);
+    await writeFile(f.catalogPath, JSON.stringify([
+        { value: 'haiku', displayName: 'Haiku', description: 'Haiku 5.6 · Fast', supportedEffortLevels: ['low', 'high'] }
+    ]));
+    const [model] = (await inspectClaudeSubscription(f.connection, f.request.signal)).models;
+    assert.equal(model.id, 'claude-haiku-5-6');
+    assert.equal(model.label, 'Claude Haiku 5.6');
+    await completeClaudeSubscription({ ...f.request, model: { id: model.id, reasoningEffort: 'low' } });
+    const { args } = JSON.parse(await readFile(f.logPath, 'utf8'));
+    assert.equal(args[args.indexOf('--model') + 1], model.id);
+    assert.equal(args[args.indexOf('--effort') + 1], 'low');
+    await writeFile(f.catalogPath, JSON.stringify([{ value: 'haiku', description: 'No version provided' }]));
+    const incomplete = await inspectClaudeSubscription(f.connection, f.request.signal);
+    assert.equal(incomplete.catalogComplete, false);
+    assert.equal(incomplete.declaredOnly, true);
 });
 
 test('Claude expiry is read passively from the native login without generating a response', async t => {

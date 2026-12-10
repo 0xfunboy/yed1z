@@ -605,14 +605,15 @@ test('enrollment rejects arbitrary runtime fields, URL credentials, unknown reso
   await assert.rejects(f.connections.connect(f.member, { preset: 'custom', baseUrl: 'http://127.0.0.1:1/v1' }, signal()), isError('FORBIDDEN'));
 });
 
-test('Antigravity exposes three distinct team models when ACP offers them and scopes effort metadata to the inspected model', async t => {
+test('Antigravity exposes each ACP model with its own supported effort options', async t => {
   const f = await fixture(t, [{ id: 'agy-profile', label: 'Antigravity', kind: 'antigravity', command: process.execPath, args: [cliFixture, 'team-catalog'], nodeIds: [], resourceGroupIds: [], enabled: true }]);
   const first = await f.connections.connect(f.owner, { preset: 'antigravity', providerId: 'agy-profile' }, signal());
   const orderedModels = (routes: ModelRoute[]) => routes.toSorted((a, b) => a.model.localeCompare(b.model));
   const models = orderedModels(first.models);
   assert.deepEqual(models.map(model => model.model), ['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
   const efforts = ['low', 'medium', 'high', 'xhigh'];
-  assert.deepEqual(models.map(model => model.supportedReasoningEfforts), [undefined, efforts, undefined]);
+  const effortByModel = [['low','high'], efforts, ['medium','max']];
+  assert.deepEqual(models.map(model => model.supportedReasoningEfforts), effortByModel);
   const provider = f.store.require<Provider>('provider', first.provider.id);
   const profiles = teamModelProfiles(models, [provider]);
   assert.deepEqual(models.map(model => profiles[model.id]?.tier), ['balanced', 'light', 'strong']);
@@ -620,7 +621,7 @@ test('Antigravity exposes three distinct team models when ACP offers them and sc
   await writeFile(path.join(connection.isolatedProfilePath!, 'gemini', 'fixture-carbon'), '');
   const refreshed = orderedModels((await f.connections.connect(f.owner, {accountId:first.account.id}, signal())).models);
   assert.deepEqual(refreshed.map(model => model.id), models.map(model => model.id));
-  assert.deepEqual(refreshed.map(model => model.supportedReasoningEfforts), [efforts, undefined, undefined]);
+  assert.deepEqual(refreshed.map(model => model.supportedReasoningEfforts), effortByModel);
 });
 
 test('Antigravity discovery uses an actual ACP handshake and only advertised model choices', async t => {
@@ -870,7 +871,7 @@ test('Google guided login uses one private process and rediscovers only that acc
   assert.ok(!JSON.stringify(events).includes('valid-fixture-code'));
 });
 
-test('metadata refresh picks a connected stale cloud account, retains the last complete catalog and excludes local engines', async t => {
+test('metadata refresh preserves the last complete cloud catalogue and updates local models without switching engines', async t => {
   let payload: unknown = models;
   let reads = 0;
   const url = await endpoint(t, (req, res) => {
@@ -888,8 +889,6 @@ test('metadata refresh picks a connected stale cloud account, retains the last c
     const a = f.store.require<Account>('account', linked.account.id);
     f.store.put<Account>('account', { ...a, catalogObservedAt: age, catalogAttemptedAt: age });
   };
-  const local = f.store.put<Provider>('provider', { ...linked.provider, id: 'sleeping', ownerId: f.owner.id, baseUrl: url, tag: 'local', createdAt: now() });
-  f.store.put<Account>('account', { ...linked.account, id: 'sleeping-account', providerId: local.id, catalogObservedAt: undefined, catalogAttemptedAt: undefined });
   stale();
   payload = { message: 'Temporary upstream status page' };
   await f.catalog.refreshDueAccount(signal());
@@ -905,6 +904,24 @@ test('metadata refresh picks a connected stale cloud account, retains the last c
   assert.notEqual(checked?.catalogObservedAt, age);
   assert(f.catalog.models(f.owner).some(route => route.accountId === linked.account.id && route.model === 'newly-reported-model'));
   assert.equal(reads, 3);
+
+  f.config.providers.push({ id:'sleeping', label:'Switchable local', kind:'openai-compatible', tag:'local', baseUrl:url,
+    enabled:true, nodeIds:[], resourceGroupIds:[], activation:{ modelsUrl:url+'/models', expectedModel:'fixture-chat', switchUrl:url+'/switch' },
+    models:[{model:'fixture-chat',label:'Fixture chat',capabilities:['chat']}] });
+  f.catalog.seed(f.owner);
+  const local = f.store.all<Account>('account').find(account => account.providerId === 'sleeping')!;
+  const seed = f.store.all<ModelRoute>('model').find(route => route.accountId === local.id)!;
+  assert.equal((await f.catalog.refreshDueAccount(signal()))?.id, local.id);
+  assert(f.catalog.models(f.owner).some(route => route.accountId === local.id && route.model === 'newly-reported-model'));
+  f.store.put('account', {...f.store.require<Account>('account',local.id),catalogAttemptedAt:age});
+  payload = { data: [{ id:'another-engine' }] };
+  assert.equal(await f.catalog.refreshDueAccount(signal()), undefined);
+  assert.equal(f.store.require<ModelRoute>('model',seed.id).enabled, true);
+  assert.equal(f.store.require<ModelRoute>('model',seed.id).discoveryStatus, 'present');
+  f.store.put('account', {...f.store.require<Account>('account',local.id),catalogAttemptedAt:age});
+  payload = { data: [{ id:'fixture-chat' }] };
+  assert.equal((await f.catalog.refreshDueAccount(signal()))?.id, local.id);
+  assert.equal(f.store.all<ModelRoute>('model').find(route => route.accountId === local.id && route.model === 'newly-reported-model')?.discoveryStatus, 'missing');
 });
 
 test('adding a native account creates an isolated enrollment; retry and duplicate labels cannot reuse the legacy profile', async t => {

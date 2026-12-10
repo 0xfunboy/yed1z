@@ -5,6 +5,7 @@ import type { AdapterConnection, DiscoveryResult, DiscoveredModel } from './type
 import { cleanLabel, unknownQuota } from './http-utils.ts';
 import { NATIVE_CLIENT_INFO } from './client-info.ts';
 import { providerAccessFailure } from '../provider-access.ts';
+import { validReasoningEffort } from '../model-reasoning.ts';
 import { acpChoices, acpSelector } from './vendor/backends/acp-options.ts';
 import { JsonRpcProcess, RpcMethodError, RpcRemoteError, bounded, record } from './vendor/backends/rpc.ts';
 
@@ -48,17 +49,31 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
     const configs = (Array.isArray(session.configOptions) ? session.configOptions : []).map(record);
     const modelSelector = acpSelector(configs, 'model');
     for (const option of acpChoices(modelSelector?.options)) add(option.value, option.name);
-    const currentModel = models.get(cleanLabel(modelSelector?.currentValue));
-    if (currentModel) {
-      // ACP's effort menu describes the current model. Other models can change the menu when selected.
-      const offered = new Set(acpChoices(acpSelector(configs, 'thought_level')?.options).map(option => option.value));
-      const efforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].filter(level => offered.has(level));
-      if (efforts.length) currentModel.supportedReasoningEfforts = efforts;
+    const current = cleanLabel(modelSelector?.currentValue);
+    const optionsSignal = AbortSignal.any([options.signal, AbortSignal.timeout(Math.min(timeoutMs, 6_000))]);
+    for (const model of models.values()) {
+      if (optionsSignal.aborted) break;
+      let options = configs;
+      if (model.id !== current) {
+        if (!modelSelector?.id || !current) continue;
+        // Change only this temporary ACP session. Each model can offer different levels.
+        const signal = AbortSignal.any([optionsSignal, AbortSignal.timeout(1_500)]);
+        const configured = await rpc.request('session/set_config_option', {
+          sessionId: session.sessionId, configId: modelSelector.id, value: model.id
+        }, { signal }).then(record, () => undefined);
+        if (!Array.isArray(configured?.configOptions)) continue;
+        options = configured.configOptions.map(record);
+        if (acpSelector(options, 'model')?.currentValue !== model.id) continue;
+      }
+      const offered = acpChoices(acpSelector(options, 'thought_level')?.options).map(option => option.value);
+      const efforts = [...new Set(offered.filter(validReasoningEffort))];
+      if (efforts.length) model.supportedReasoningEfforts = efforts;
     }
     const legacy = record(session.models);
     if (!modelSelector) for (const raw of (Array.isArray(legacy.availableModels) ? legacy.availableModels : []).slice(0, 500)) {
       const row = record(raw); add(row.modelId, row.name);
     }
+    const catalogComplete = models.size > 0;
     const warnings: string[] = [];
     if (!models.size) {
       // "current" is a supported adapter selection, not an invented provider model ID.
@@ -66,7 +81,7 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
       warnings.push('La CLI è autenticata ma non espone un selettore modelli: viene mantenuto il modello corrente della CLI.');
     }
     if (!options.connection.isolatedProfilePath) warnings.push('Profilo Antigravity del servizio preesistente. I nuovi account usano profili dedicati.');
-    return { models: [...models.values()], authenticated: true, quota: unknownQuota(), capabilities, warnings };
+    return { models: [...models.values()], authenticated: true, quota: unknownQuota(), capabilities, warnings, catalogComplete };
   };
   try { return await bounded(run(), options.signal, timeoutMs * 2, 'Antigravity inspection', rpc.failure); }
   finally { rpc.dispose(); await rm(directory, { recursive: true, force: true }); }
