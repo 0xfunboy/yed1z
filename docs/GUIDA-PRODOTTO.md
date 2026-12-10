@@ -64,7 +64,7 @@ In **Account e connessioni → Gestisci utenti**, l’amministratore consulta no
 <a id="progetto"></a>
 ## Creare e configurare un progetto
 
-Apri **Home → Server e progetti**, scegli il server e premi **Nuovo progetto**. Il nome identifica il progetto in YED1Z. Per iniziare basta la radice proposta. Tutti vedono il catalogo dei server registrati. Per aprire file o creare un progetto su un server occorre il relativo accesso.
+Apri **Home → Server e progetti** e premi **Nuovo progetto** accanto alla macchina desiderata. Se la macchina offre più radici, nel modulo puoi scegliere il percorso prima di confermare. Il nome identifica il progetto in YED1Z. Tutti vedono il catalogo dei server registrati. Per aprire file o creare un progetto su un server occorre il relativo accesso.
 
 La finestra desktop locale e attendibile di VS Code mostra anche **Questo PC**, con la home Linux o `C:\Users` su Windows. Una finestra remota mostra i server registrati. In una conversazione, **Cartella della chat** apre la scelta della destinazione. Puoi creare una sottocartella per quel lavoro e lasciare le altre chat nella radice. Per ripristinarla scegli **Usa la radice del progetto**.
 

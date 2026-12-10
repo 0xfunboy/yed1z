@@ -707,7 +707,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   async function openFolderPicker(picker: FolderPickerOptions = {}) {
     const captured = epoch;
-    const destination = data?.projects.find(entry => entry.id === picker.projectId);
+    const projectId = picker.projectId ?? picker.createForProjectId;
+    const destination = data?.projects.find(entry => entry.id === projectId);
     const title = picker.chatRoot ? t('Cartella della chat','Chat folder') : picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection')
       : destination ? destination.targetId ? t('Cambia cartella collegata', 'Change linked folder') : t('Collega una cartella', 'Link a folder')
       : t('Apri cartella sul server', 'Open server folder');
@@ -723,9 +724,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         option.value = server.id;
         select.append(option);
       }
-      const requested = available.servers.find(item => item.id === picker.serverId && item.canBrowse);
-      const initial = picker.chatRoot || picker.connect || picker.repository ? requested : requested ?? available.servers.find(item => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find(item => item.canBrowse);
-      if (!initial) { info(body, t('Non ci sono server esplorabili. Aggiungi una connessione in Server SSH.', 'No browsable servers. Add a connection in SSH servers.')); body.append(button(t('Apri Server SSH', 'Open SSH servers'), () => { modal.close(); openServerRegistry(); })); return; }
+      const requestedId = picker.serverId ?? destination?.serverId;
+      const requested = available.servers.find(item => item.id === requestedId && item.canBrowse);
+      const targetId = destination?.targetId ?? project?.targetId;
+      const initial = requestedId || picker.chatRoot || picker.connect || picker.repository ? requested
+        : targetId ? available.servers.find(item => item.targetId === targetId && item.canBrowse) : available.servers.find(item => item.canBrowse);
+      if (!initial) { info(body, requestedId || targetId ? t('Il server selezionato non è disponibile.', 'The selected server is unavailable.')
+        : t('Non ci sono server esplorabili. Aggiungi una connessione in Server SSH.', 'No browsable servers. Add a connection in SSH servers.')); body.append(button(t('Apri Server SSH', 'Open SSH servers'), () => { modal.close(); openServerRegistry(); })); return; }
       select.value = initial.id; select.disabled = !!picker.chatRoot;
       let listing: DirectoryListing | undefined, request = 0, connected = '';
       const selectedServer = () => available.servers.find(item => item.id === select.value)!;
@@ -744,7 +749,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       path.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void load(path.value); } }); select.addEventListener('change', () => { void load(selectedServer().rootPath); });
       function showFolderForm(): void {
         const parent = listing, server = selectedServer(), sequence = request;
-        if (!parent || !server.canBind) return;
+        if (!parent || parent.serverId !== server.id || !server.canBind) return;
         if (path.value.trim() !== parent.path) { void load(path.value.trim()); return; }
         const current = () => valid(captured) && modal.isConnected && modal.open && sequence===request;
         const form = el('form', undefined, 'wb-folder-create'), name = el('input');
@@ -763,9 +768,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           submit.disabled = cancel.disabled = true;
           choose.disabled = createFolder.disabled = true;
           try {
-            const projectId = picker.projectId ?? picker.createForProjectId;
+            const base = destination?.serverDirectory?.path ?? data?.executionContexts?.find(context => context.projectId === projectId)?.directory;
+            const rebind = destination && !picker.chatRoot && (destination.targetId !== server.targetId ||
+              destination.serverId && destination.serverId !== server.id || base && parent.path !== base && !parent.path.startsWith(base.replace(/\/$/,'')+'/'));
             const created = await api.request<ServerAttestation>('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/folders`,
-              {parent:parent.path,name:name.value,...(projectId ? {projectId} : {})});
+              {parent:parent.path,name:name.value,...(projectId ? {projectId} : {}),...(rebind ? {rebind:true} : {})});
+            if (created.targetId && created.targetId !== server.targetId) throw new Error(t('Il server della cartella non corrisponde alla selezione.', 'The folder server does not match your selection.'));
             if (current()) await load(created.path);
           } catch (reason) { if (current()) error(problems,reason); }
           finally {
@@ -791,7 +799,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           const result = await api.request<DirectoryListing>('GET', `${base}/tree?${new URLSearchParams({ ...(absolutePath ? { path: absolutePath } : {}), ...(append && listing?.nextCursor ? { cursor: listing.nextCursor } : {}) })}`);
           if (!valid(captured) || !modal.isConnected || sequence !== request) return;
           if (picker.connect && server.kind === 'ssh') { connected = server.id; info(feedback,t(`Connesso via SSH · ${server.label}`,`Connected via SSH · ${server.label}`)); }
-          listing = append && listing ? { ...result, entries: [...listing.entries, ...result.entries] } : result; path.value = listing.path; explorer.replaceChildren(); const tree = el('div', undefined, 'wb-file-tree'); tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', t('Cartelle del server', 'Server folders'));
+          if (result.serverId && result.serverId !== server.id) throw new Error(t('Il server della cartella non corrisponde alla selezione.', 'The folder server does not match your selection.'));
+          listing = {...result, serverId:server.id, entries:append && listing ? [...listing.entries, ...result.entries] : result.entries}; path.value = listing.path; explorer.replaceChildren(); const tree = el('div', undefined, 'wb-file-tree'); tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', t('Cartelle del server', 'Server folders'));
           if (listing.parent !== undefined && listing.path!==picker.chatRoot) explorer.append(button(t('Cartella superiore', 'Parent folder'), () => { void load(listing!.parent); }, 'folder'));
           const current = listing;
           renderTree(tree, current, entry => { if (entry.kind === 'directory') void load(entry.path); else if (picker.connect && entry.kind === 'file') void previewFile(base,entry,current); else { feedback.replaceChildren(); info(feedback, t('Seleziona una cartella, non un file.', 'Choose a folder, not a file.')); } }, entry => [{ label: t('Copia percorso', 'Copy path'), action: () => { void copy(entry.path); } }, { label: t('Copia percorso relativo', 'Copy relative path'), action: () => { void copy(entry.path.slice(current.rootPath.length).replace(/^\//, '')); } }, ...(entry.kind === 'directory' ? [{ label: t('Apri cartella', 'Open folder'), action: () => { void load(entry.path); } }] : [])]); explorer.append(tree);
@@ -816,7 +825,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         } catch (reason) { if (valid(captured) && modal.isConnected && sequence === request) error(feedback,reason); }
       }
       async function selectFolder() {
-        if (!listing) return;
+        if (!listing || listing.serverId !== selectedServer().id) return;
         if (path.value.trim() !== listing.path) { await load(path.value.trim()); return; }
         const sequence = ++request;
         choose.disabled = true; feedback.replaceChildren();
@@ -892,7 +901,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const select = el('select'); select.setAttribute('aria-label', t('Server autorizzato', 'Authorized server'));
       const eligible = available.servers.filter(server => server.canBind && server.canBrowse && server.targetId);
       for (const server of eligible) { const item = el('option', `${server.label} · ${server.rootPath ?? ''}`); item.value = server.id; select.append(item); }
-      const initial = eligible.find(server => server.id === picker.serverId) ?? eligible.find(server => server.targetId === project?.targetId) ?? eligible[0];
+      const requestedId = picker.serverId ?? data?.projects.find(entry => entry.id === picker.projectId)?.serverId;
+      const initial = requestedId ? eligible.find(server => server.id === requestedId)
+        : project?.targetId ? eligible.find(server => server.targetId === project?.targetId) : eligible[0];
       body.append(el('strong', t('Cartella aperta in VS Code', 'Folder open in VS Code')), path);
       if (!initial) {
         body.append(el('p', t('Nessun server è autorizzato ad associare progetti per questo account. Chiedi al titolare del server l’accesso developer.', 'No server authorizes project binding for this account. Ask the server owner for developer access.'), 'fine-print'));

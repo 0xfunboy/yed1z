@@ -1,6 +1,8 @@
 /** Shared, secret-free workbench contracts. Registered targets remain coordinator authority. */
 export interface WorkbenchServer {
     id: string; label: string; ownerId?: string; memberIds: string[]; developerIds?: string[];
+    /** Display grouping only. Every operation still requires the selected registration's id. */
+    machineKey?: string;
     targetId?: string; kind: 'local' | 'ssh'; source: 'configured' | 'manual' | 'ssh-import';
     sshAlias?: string; hostname?: string; username?: string; port?: number;
     defaultPath?: string; rootPath?: string; state: 'pending' | 'configured' | 'verified' | 'unavailable' | 'archived';

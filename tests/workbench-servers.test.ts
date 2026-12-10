@@ -45,6 +45,33 @@ test('SSH import is metadata only, preserves first-match rules and never execute
     assert.throws(()=>previewSshImport('-----BEGIN OPENSSH PRIVATE KEY-----'));
 });
 
+test('catalogue groups registered roots by physical machine without merging permissions or destinations',async t=>{
+    const f=await fixture(t);
+    for (const [id, resource, root] of [['a','machine-a','/home/user'],['b','machine-a','/srv/projects'],['c','machine-b','/home/user']] as const)
+        f.config.targets.push({id,nodeId:'same-label',kind:'ssh',sshHost:id,resourceMachineId:resource,workspaceRoot:root,commands:[]});
+    const ids=(user:User)=>new Map(f.workbench.list(user).servers.map(s=>[s.targetId ?? s.id,s.machineKey]));
+    const admin=ids(f.admin.user);
+    assert.ok(admin.get('a'));
+    assert.equal(admin.get('a'),admin.get('b'));
+    assert.notEqual(admin.get('a'),admin.get('c'));
+    const limited=f.workbench.list(f.viewer.user).servers.find(s=>s.id==='configured:b')!;
+    assert.equal(limited.machineKey,admin.get('b'));
+    assert.equal(limited.canBrowse,false);
+    assert.equal(limited.rootPath,undefined);
+    const observe=(id:string,machineIdentity:string)=>f.store.put('workbench-server',{
+        id:'configured:'+id,targetId:id,kind:'ssh',source:'configured',label:'Server',memberIds:[],state:'verified',version:1,diagnostics:[],
+        observation:{targetId:id,machineIdentity},
+    });
+    observe('a','machine-sha256:first');
+    let attested=ids(f.admin.user);
+    assert.equal(attested.get('b'),attested.get('a'),'an unverified root on the same configured resource inherits the observed group');
+    observe('b','machine-sha256:second');
+    observe('c','machine-sha256:first');
+    attested=ids(f.admin.user);
+    assert.notEqual(attested.get('b'),attested.get('a'),'conflicting runner observations must stay separate');
+    assert.equal(attested.get('c'),attested.get('a'),'attested aliases on one machine share their display group');
+});
+
 test('configured target grants preserve existing project access and fence new bindings',async t=>{
     const f=await fixture(t);
     const workbench=new WorkbenchServers(f.store,{...f.config,requireConfiguredTargetGrants:true});
@@ -125,9 +152,51 @@ test('operators create and bind a sibling folder on the same host without distur
     assert.equal((await bind(existing,after.data.id)).data.workspace,'Terza cartella');
     assert.equal(f.store.require<Run>('run',run.id).status,'executing');
     const localEditor=`/api/projects/${existing.id}/local-editor`;
-    assert.deepEqual((await f.api(f.owner.token,localEditor)).data,{userId:f.owner.user.id,canChoose:true});
+    assert.deepEqual((await f.api(f.owner.token,localEditor)).data,{userId:f.owner.user.id,canChoose:false});
+    assert.deepEqual((await f.api(f.owner.token,`/api/projects/${f.project().id}/local-editor`)).data,{userId:f.owner.user.id,canChoose:true});
     assert.deepEqual((await f.api(f.viewer.token,localEditor)).data,{userId:f.viewer.user.id,canChoose:false});
     assert.equal((await f.api(f.other.token,localEditor)).status,404);
+});
+
+test('a project folder stays on its selected target, including legacy projects and identical root paths',async t=>{
+    const f=await fixture(t);
+    const project=f.project(f.admin.user);
+    project.targetId='local';project.workspace='repo';f.store.put('project',project);
+    const local='/api/workbench/servers/configured%3Alocal';
+    const other='/api/workbench/servers/configured%3Aother';
+    const otherTarget={...f.config.targets[0]!,id:'other',nodeId:'other'};
+    f.config.targets.push(otherTarget);
+    const request={projectId:project.id,parent:path.join(f.root,'repo'),name:'child'};
+    const cross=await f.api(f.admin.token,other+'/folders','POST',request);
+    assert.equal(cross.status,409);
+    assert.equal(cross.data.code,'WORKSPACE_CHANGED');
+    await assert.rejects(stat(path.join(request.parent,request.name)),{code:'ENOENT'});
+
+    const separate=path.join(f.directory,'other-home');
+    await mkdir(path.join(separate,'repo'),{recursive:true});otherTarget.workspaceRoot=separate;
+    const created=await f.api<ServerAttestation>(f.admin.token,local+'/folders','POST',request);
+    assert.equal(created.status,201,JSON.stringify(created.data));
+    assert.equal(created.data.targetId,project.targetId);
+    assert.ok((await stat(path.join(f.root,'repo','child'))).isDirectory());
+    await assert.rejects(stat(path.join(separate,'repo','child')),{code:'ENOENT'});
+    const newDestination=await f.api<ServerAttestation>(f.admin.token,other+'/folders','POST',
+        {...request,rebind:true,parent:path.join(separate,'repo'),name:'prepared'});
+    assert.equal(newDestination.status,201,JSON.stringify(newDestination.data));
+    assert.equal(newDestination.data.targetId,'other');
+    assert.equal(f.store.require<Project>('project',project.id).targetId,'local');
+});
+
+test('a changed runner identity cannot replace the registered machine or create a directory',async t=>{
+    const f=await fixture(t), server='/api/workbench/servers/configured%3Alocal';
+    const verified=await f.api<ServerAttestation>(f.admin.token,server+'/verify','POST',{});
+    assert.equal(verified.status,200);
+    const record=f.store.require<{id:string;observation:ServerAttestation}>('workbench-server','configured:local');
+    const pinned='machine-sha256:'+'1'.repeat(64);
+    record.observation.machineIdentity=pinned;f.store.put('workbench-server',record);
+    assert.equal((await f.api(f.admin.token,server+'/verify','POST',{})).data.code,'SERVER_CHANGED');
+    assert.equal((await f.api(f.admin.token,server+'/folders','POST',{parent:f.root,name:'wrong-machine'})).data.code,'SERVER_CHANGED');
+    await assert.rejects(stat(path.join(f.root,'wrong-machine')),{code:'ENOENT'});
+    assert.equal(f.store.require<typeof record>('workbench-server',record.id).observation.machineIdentity,pinned);
 });
 
 test('HTTP explorer exposes real directories, protects secrets and symlinks, separates server and project grants',async t=>{

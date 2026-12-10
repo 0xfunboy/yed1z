@@ -197,6 +197,8 @@ export class Orchestrator {
         }
         const editor = storedProject.serverId || conversation.serverScope ? undefined : input.editorScope;
         const editorRoot = editor?.proof?.windowRoot === true;
+        if (editorRoot && storedProject.targetId) assert(editor.targetId===storedProject.targetId,
+            409,'WORKSPACE_CHANGED','La finestra di VS Code è collegata a un altro server.');
         const restrictedCommands = editorRoot || !!conversation.serverScope;
         const boundedWorkspace = restrictedCommands || !!storedProject.serverId;
         const models = this.catalog.models(user).filter(model => {

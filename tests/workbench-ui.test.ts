@@ -154,6 +154,20 @@ test('workbench folder binding requires server preview and separate confirmation
   servers.servers[0].canBind=false;
   await f.view.openFolderPicker({serverId:'srv',projectId:'p1'});assert.equal(f.button('Usa questa cartella per il progetto').disabled,true);servers.servers[0].canBind=true;
 });
+test('a requested server that became inaccessible cannot browse or create on another machine',async t=>{
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:listing);
+  await f.view.openFolderPicker({serverId:'missing',projectId:'p1'});
+  assert.match(f.root.querySelector('.wb-dialog')!.textContent!,/Il server selezionato non è disponibile/);
+  assert.equal(f.calls.some(call=>call.path.includes('/tree')||call.path.endsWith('/folders')),false);
+  assert.equal(f.root.querySelector('.wb-dialog .wb-folder-create'),null);
+});
+test('a listing for another server cannot enable folder creation even when the paths match',async t=>{
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:{...listing,serverId:'other-host'});
+  await f.view.openFolderPicker({serverId:'srv',projectId:'p1'});
+  assert.match(f.root.querySelector('.wb-dialog')!.textContent!,/server della cartella non corrisponde/);
+  assert.equal(f.button('Nuova cartella').disabled,true);
+});
+
 test('the folder-plus control creates a child on the selected server and opens it for binding',async t=>{
   const child='/home/dev/app/Nuova cartella';
   const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/folders')?{path:child}:

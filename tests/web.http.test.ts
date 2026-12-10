@@ -248,7 +248,7 @@ test('Home confirms project deletion by name and keeps an active project availab
   assert.ok(f.app.store.get('project',project.id));
   f.app.store.put('file-operation',{...receipt,status:'reconciled'});
   f.button('Remove from YED1Z',dialog()).click();
-  await eventually(()=>!dialog() && !!f.root.querySelector('#home-new-project') && !select(),'Home did not reflect removal');
+  await eventually(()=>!dialog() && !!f.root.querySelector('#native-start [data-create-on-server], #home-new-project') && !select(),'Home did not reflect removal');
   assert.deepEqual(f.requests.filter(item=>item.method==='DELETE').map(item=>item.status),[409,200]);
   await f.client.refresh(); assert.equal(select(),null);
 });

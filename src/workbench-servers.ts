@@ -15,13 +15,24 @@ import { canSeeProject } from './project-access.ts';
 import { validFolderName } from './shared/folder-name.ts';
 import type { ConversationServerScope, DirectoryListing, EditorExecutionScope, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
 
-type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind'>;
+type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind' | 'machineKey'>;
 interface BindingRecord extends WorkspaceBindingPreview {
     ownerId: string; projectDigest: string; serverVersion: number; targetDigest: string;
     directoryIdentity: string; editor?: WorkspaceEditorProposal;
 }
 const terminal = new Set(['succeeded','failed','cancelled']);
 const serverKind = 'workbench-server', previewKind = 'workbench-binding';
+function configuredMachineKey(target: ExecutionTarget | undefined, record: ServerRecord): string {
+    if (target?.resourceMachineId) return hash('resource:'+target.resourceMachineId);
+    if (target?.kind === 'local') return hash('coordinator');
+    return hash(target ? 'target:'+target.id : 'registration:'+record.id);
+}
+
+function observedMachineKey(record: ServerRecord): string | undefined {
+    const observed = record.observation;
+    if (observed?.machineIdentity && observed.targetId === record.targetId) return hash('attested:'+observed.machineIdentity);
+}
+
 function operator(user: User): void { assert(['admin','operator'].includes(user.role),403,'OPERATOR_REQUIRED','Operazione riservata a un operatore.'); }
 function relative(root: string, proposed: string): string {
     assert(path.posix.isAbsolute(proposed) && proposed.length <= 4096 && !proposed.includes('\\') && !proposed.includes('\0') && !proposed.split('/').includes('..'),400,'WORKSPACE_PATH','Seleziona un percorso assoluto senza attraversamenti.');
@@ -76,20 +87,32 @@ export class WorkbenchServers {
         if(manage) assert(this.manageable(actor,record),403,'SERVER_OWNER','Modifica riservata al proprietario del server.');
         return record;
     }
-    private view(user: User, record: ServerRecord): WorkbenchServer {
+    private view(user: User, record: ServerRecord, verified?: ReadonlyMap<string,string | null>): WorkbenchServer {
         const target=this.config.targets.find(t=>t.id===record.targetId);
+        const configured = configuredMachineKey(target,record);
+        const inherited = verified?.get(configured);
+        const machineKey = observedMachineKey(record) ?? (inherited === null ? hash('registration:'+record.id) : inherited ?? configured);
         if (!this.visible(user,record)) {
-            return {id:record.id,label:record.label,kind:record.kind,source:record.source,state:record.state,version:record.version,
+            return {id:record.id,machineKey,label:record.label,kind:record.kind,source:record.source,state:record.state,version:record.version,
                 memberIds:[],diagnostics:[],canBrowse:false,canBind:false,canManage:false};
         }
         const root = record.rootPath ?? target?.workspaceRoot;
         const home = record.observation?.homePath;
-        return {...record,defaultPath:root && home && includesFolder(root,home) ? home : root,canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
+        return {...record,machineKey,...(target?.kind==='ssh' && {sshAlias:target.sshHost}),defaultPath:root && home && includesFolder(root,home) ? home : root,canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
             diagnostics:target || !record.targetId ? record.diagnostics : [...record.diagnostics,'Target non più configurato nel coordinator.']};
     }
     list(user: User): WorkbenchServersView {
         const actor=this.actor(user);
-        return {servers:this.records().filter(s=>s.state!=='archived' || this.manageable(actor,s)).map(s=>this.view(actor,s)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};
+        const records=this.records().filter(s=>s.state!=='archived' || this.manageable(actor,s));
+        const verified=new Map<string,string | null>();
+        for (const record of records) {
+            const observed=observedMachineKey(record);
+            if (!observed || record.state==='archived') continue;
+            const configured=configuredMachineKey(this.config.targets.find(t=>t.id===record.targetId),record);
+            // A conflicting attestation keeps unverified registrations separate.
+            verified.set(configured,verified.has(configured) && verified.get(configured)!==observed ? null : observed);
+        }
+        return {servers:records.map(s=>this.view(actor,s,verified)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};
     }
     /** Configured server sharing is a coordinator policy. A project grant
      * authorizes its own folder without authorizing new server bindings. */
@@ -161,7 +184,13 @@ export class WorkbenchServers {
         if(input.ownerId!==undefined) { assert(user.role==='admin',403,'ADMIN_REQUIRED','Solo un amministratore assegna il proprietario.'); record.ownerId=this.store.require<User>('user',str(input.ownerId,'Utente')).id; }
         if(input.memberIds!==undefined) { record.memberIds=textList(input.memberIds); for(const member of record.memberIds) this.store.require<User>('user',member); }
         if(input.developerIds!==undefined) { record.developerIds=textList(input.developerIds); for(const member of record.developerIds) this.store.require<User>('user',member); }
-        if(input.sshAlias!==undefined) { const alias=str(input.sshAlias,'Alias SSH',250); assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/u.test(alias),400,'SSH_ALIAS','Alias SSH non valido.'); record.sshAlias=alias; }
+        if(input.sshAlias!==undefined) {
+            const alias=str(input.sshAlias,'Alias SSH',250);
+            assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/u.test(alias),400,'SSH_ALIAS','Alias SSH non valido.');
+            const destination = this.config.targets.find(target=>target.id===(input.targetId ?? record.targetId));
+            assert(!destination || destination.kind==='ssh' && destination.sshHost===alias,409,'SSH_ALIAS','L’alias deve corrispondere al target SSH selezionato.');
+            record.sshAlias=alias;
+        }
         const changingTarget=input.targetId!==undefined && input.targetId!==record.targetId || input.rootPath!==undefined && input.rootPath!==record.rootPath;
         if(changingTarget) {
             assert(user.role==='admin',403,'ADMIN_REQUIRED','Un amministratore deve concedere target e root del server.');
@@ -227,11 +256,20 @@ export class WorkbenchServers {
     async verify(user:User,serverId:string,proposed?:string,signal?:AbortSignal):Promise<ServerAttestation> {
         const record=this.record(user,serverId),target=this.target(record),scope=this.root(record,target);
         const selected=proposed||scope.absolute; relative(scope.absolute,selected);
-        const attestation=await this.run<ServerAttestation>(target,relative(record.observation?.rootPath||target.workspaceRoot,selected),{kind:'attest-workspace'},()=>{
+        const workspace=relative(record.observation?.rootPath||target.workspaceRoot,selected);
+        const attestation=await this.run<ServerAttestation>(target,workspace,{kind:'attest-workspace'},()=>{
             this.record(user,serverId); this.assertVisibleFolder(user,target,selected);
         },signal);
         const current=this.record(user,serverId);
-        assert(current.version===record.version,409,'SERVER_CHANGED','Configurazione server cambiata durante la verifica.');
+        assert(current.version===record.version && this.target(current)===target,409,'SERVER_CHANGED','Configurazione server cambiata durante la verifica.');
+        assert(attestation?.schema==='yed1z.workspace.v1' && attestation.targetId===target.id &&
+            /^machine-sha256:[a-f0-9]{64}$/u.test(attestation.machineIdentity) &&
+            attestation.relativePath===workspace && path.posix.isAbsolute(attestation.rootPath) &&
+            attestation.path===path.posix.resolve(attestation.rootPath,workspace) &&
+            (!target.resourceMachineId || !attestation.resourceMachineId || target.resourceMachineId===attestation.resourceMachineId),
+            409,'WORKSPACE_CHANGED','Il runner ha risposto per una destinazione diversa da quella selezionata.');
+        assert(!current.observation || current.observation.machineIdentity===attestation.machineIdentity &&
+            current.observation.rootPath===attestation.rootPath,409,'SERVER_CHANGED','La macchina o la radice registrata è cambiata. Verifica il target in Gestisci server.');
         if(!proposed || selected===scope.absolute) this.store.put(serverKind,{...current,rootPath:attestation.path,observation:attestation,state:'verified'});
         return attestation;
     }
@@ -253,7 +291,8 @@ export class WorkbenchServers {
         assert(target.id === project.targetId,409,'WORKSPACE_CHANGED','Il server del progetto è cambiato.');
         const directory = path.posix.resolve(record.observation?.rootPath ?? target.workspaceRoot,project.workspace ?? '.');
         relative(this.root(record,target).absolute,directory);
-        assert(!project.serverDirectory || project.serverDirectory.path === directory,409,'WORKSPACE_CHANGED','La root del progetto è cambiata.');
+        assert(!project.serverDirectory || project.serverDirectory.path === directory &&
+            (!record.observation || project.serverDirectory.machineIdentity===record.observation.machineIdentity),409,'WORKSPACE_CHANGED','La macchina o la radice del progetto è cambiata.');
         this.assertVisibleFolder(actor,target,directory,true);
     }
 
@@ -275,6 +314,7 @@ export class WorkbenchServers {
     conversationProject(user: User, project: Project, scope?: ConversationServerScope): Project {
         if (!scope) return project;
         assert((!project.serverId || scope.serverId === project.serverId) && scope.targetId === project.targetId &&
+            (!project.serverDirectory || scope.machineIdentity===project.serverDirectory.machineIdentity) &&
             scope.projectWorkspace === (project.workspace ?? '.'),409,'WORKSPACE_CHANGED','Il progetto ha cambiato destinazione. Riseleziona la cartella della chat.');
         const record = this.record(user,scope.serverId), target = this.target(record);
         const root = record.observation?.rootPath ?? target.workspaceRoot;
@@ -331,7 +371,8 @@ export class WorkbenchServers {
         return {...this.filterPrivateEntries(user,target,data),serverId};
     }
     async createFolder(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal): Promise<ServerAttestation> {
-        assert(Object.keys(input).every(key => ['parent','name','projectId'].includes(key)),400,'FOLDER_INPUT','Indica la cartella superiore e il nome della nuova cartella.');
+        assert(Object.keys(input).every(key => ['parent','name','projectId','rebind'].includes(key)) &&
+            (input.rebind===undefined || input.rebind===true && input.projectId!==undefined),400,'FOLDER_INPUT','Indica la cartella superiore e il nome della nuova cartella.');
         assert(validFolderName(input.name) && !workbenchProtectedPath(input.name),400,'FOLDER_NAME','Inserisci un nome di cartella valido, senza percorso.');
         const projectId = input.projectId === undefined ? undefined : str(input.projectId,'Progetto');
         const actor = this.actor(user), record = this.record(actor,serverId), target = this.target(record);
@@ -344,10 +385,24 @@ export class WorkbenchServers {
             assert(this.usable(actorNow,current),403,'SERVER_USE','Serve l’accesso developer per creare una cartella.');
             if (projectId) {
                 const project = this.store.projectFor(actorNow,projectId);
-                if (project.serverId) {
-                    assert(project.serverId === serverId && project.targetId === target.id,409,'WORKSPACE_CHANGED','Il server del progetto è cambiato.');
-                    relative(path.posix.resolve(record.observation?.rootPath ?? target.workspaceRoot,project.workspace ?? '.'),destination);
-                } else this.projectOwner(actorNow,projectId);
+                if (input.rebind || !project.targetId) this.projectOwner(actorNow,projectId);
+                else {
+                    if (!project.serverId) this.projectOwner(actorNow,projectId);
+                    assert(!project.serverId || project.serverId===serverId && project.targetId===target.id,409,'WORKSPACE_CHANGED','Il server del progetto è cambiato.');
+                    let projectRoot=current.observation?.rootPath ?? target.workspaceRoot;
+                    if (project.targetId!==target.id) {
+                        // Older projects persisted a target only. Two aliases can
+                        // address its folder when their runners prove the same
+                        // machine identity and the same writer lease domain.
+                        const observed=current.observation;
+                        const bound=observed?.resourceMachineId && this.records().find(item=>item.targetId===project.targetId &&
+                            item.observation && item.observation.targetId===project.targetId && item.observation.machineIdentity===observed.machineIdentity &&
+                            item.observation.resourceMachineId===observed.resourceMachineId);
+                        assert(bound && bound.observation,409,'WORKSPACE_CHANGED','Il server scelto è diverso dal server del progetto.');
+                        projectRoot=bound.observation.rootPath;
+                    }
+                    relative(path.posix.resolve(projectRoot,project.workspace ?? '.'),destination);
+                }
             }
             this.assertVisibleFolder(actorNow,target,destination,true);
             assert(!workbenchProtectedPath(destination),403,'PROTECTED_PATH','Scegli una cartella di progetto.');
@@ -361,7 +416,8 @@ export class WorkbenchServers {
                 id: '', ownerId: currentActor.id, memberIds: team.filter(id => id !== currentActor.id && this.store.get<User>('user', id)),
                 visibility: team.includes(currentActor.id) ? 'team' as const : undefined,
             };
-            await assertWorkspaceCompatibility(this.store,this.config,{...project,targetId:target.id,workspace},currentActor);
+            await assertWorkspaceCompatibility(this.store,this.config,{...project,targetId:target.id,workspace,
+                ...(input.rebind && 'serverId' in project && project.serverId ? {serverId} : {})},currentActor);
             await assertWorkspaceNotQuarantined(target,workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),workspaceEffects(this.store));
             check(); signal.throwIfAborted();
         };
@@ -371,6 +427,10 @@ export class WorkbenchServers {
             await assertWritable();
             const parent = await this.verify(actor,serverId,parentPath,signal);
             assert(parent.path===parentPath,409,'WORKSPACE_CHANGED','La cartella superiore è cambiata. Aggiorna il selettore.');
+            if (projectId && !input.rebind) {
+                const expected = this.store.projectFor(this.actor(user),projectId).serverDirectory;
+                assert(!expected || expected.machineIdentity===parent.machineIdentity,409,'WORKSPACE_CHANGED','Il runner raggiunge una macchina diversa dal server del progetto.');
+            }
             try {
                 const result = await execute({target,workspace,operation:{kind:'prepare',parentIdentity:parent.directoryIdentity},
                     signal,assertWritable,approve:async approval=>approval.kind==='write'});
@@ -446,7 +506,8 @@ export class WorkbenchServers {
         const check = () => {
             const actor = this.actor(user);
             operator(actor);
-            this.store.projectFor(actor, projectId);
+            const project = this.store.projectFor(actor, projectId);
+            assert(!project.targetId || project.targetId===targetId,409,'WORKSPACE_CHANGED','La finestra di VS Code è collegata a un altro server.');
             this.assertCanUseTarget(actor, targetId);
             this.assertVisibleFolder(actor,target,editor.path,true);
             assert(this.config.targets.includes(target), 409, 'WORKSPACE_CHANGED', 'Il target dell’editor è cambiato.');
@@ -468,6 +529,7 @@ export class WorkbenchServers {
         }
         // A project grant covers its saved destination. A different root requires an independent grant on that server.
         const candidates = this.config.targets.flatMap(target => {
+            if (project.targetId && target.id !== project.targetId) return [];
             const root = path.posix.resolve(target.workspaceRoot);
             if ((editor.path !== root && !editor.path.startsWith(root === '/' ? '/' : root + '/')) || !this.canUseTarget(user, target.id)) return [];
             const workspace = relative(root, editor.path);

@@ -32,6 +32,27 @@ test('a project can create a folder on the local PC and open the native Explorer
   assert.equal(api.calls.some(call=>call.path.endsWith('/folders') || call.path.endsWith('/workspace/bind')),false);
 });
 
+test('opening a server project from desktop VS Code asks for its verified folder',async t=>{
+  const api = new FixtureApi(); api.native=true;
+  const project=api.state.projects[0]!;
+  project.targetId='remote-b';
+  project.workspace='.';
+  const opened:string[]=[];
+  Object.assign(api,{
+    onHost(listener:(host:HostContext)=>void) {
+      listener({endpoint:'https://yed1z.ai',host:'Desktop A',trusted:true,localFolderPicker:true}); return ()=>{};
+    },
+    async openProjectFolder(id:string) { opened.push(id); throw new Error('Il progetto è su un altro server.'); },
+    async localProjectFolder() { assert.fail('A registered project must not open the local PC folder picker'); },
+  });
+  const f=await setup(t,api,undefined,'');
+  f.click(`#native-start [data-start-project="${project.id}"]`);
+  assert.match(f.root.querySelector('#manage-workspace')!.textContent!,/Apri cartella in VS Code/);
+  f.click('#manage-workspace'); await f.flush();
+  assert.deepEqual(opened,[project.id]);
+  assert.equal(f.root.querySelector('.local-project-folder-dialog[open]'),null);
+});
+
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project picker and Home distinguish an unbound folder from an unavailable server`, async t => {
   const api = new FixtureApi();
   api.native = native;
@@ -170,7 +191,7 @@ test('native harness can send a mission from the open root without reopening the
   const f = await setup(t,api,undefined,'');
   const picker = f.root.querySelector<HTMLButtonElement>('#project-select')!;
   await f.flush();
-  assert.match(f.root.querySelector('#native-start')!.textContent!, /Scegli un server/);
+  assert.match(f.root.querySelector('#native-start')!.textContent!, /Server e progetti/);
   assert.equal(picker.dataset.projectId, '');
   api.selection!({ name: 'selection.txt', content: 'Non ancora associata' }); await f.flush();
   assert.equal(api.calls.some(call => call.path === '/api/artifacts' && call.method === 'POST'), false);

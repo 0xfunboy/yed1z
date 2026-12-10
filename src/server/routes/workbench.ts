@@ -30,7 +30,7 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
             const actor = context.workbench.store.require<User>('user',user.id);
             const project = context.workbench.store.get<Project>('project',projectId);
             assert(project && canSeeProject(actor,project),404,'NOT_FOUND','Progetto non trovato.');
-            json(res,200,{userId:actor.id,canChoose:actor.role!=='viewer'});return true;
+            json(res,200,{userId:actor.id,canChoose:actor.role!=='viewer' && !project.targetId && !project.serverId && !project.editorFolder});return true;
         }
         if(parts[3]==='files' && parts[4]==='trash') {
             const files=new WorkbenchFileOperations(context.workbench);

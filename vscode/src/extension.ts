@@ -105,7 +105,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       if (saved) await openLocalProjectFolder(saved);
       return saved;
     }
-    if (access.canChoose !== true) throw new Error('Serve un account abilitato alla chat per associare una cartella locale.');
+    if (access.canChoose !== true) throw new Error('La scelta di una cartella su questo PC richiede un progetto senza destinazione e il permesso di scrittura.');
     const selected = await chooseLocalProjectFolder(action === 'create');
     if (selected === undefined) return saved;
     await checkSession();

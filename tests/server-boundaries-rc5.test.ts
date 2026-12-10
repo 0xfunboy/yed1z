@@ -99,6 +99,12 @@ test('editor turns cannot start work on another host, and text chat retains the 
     const reject = await post(messages,{text:'Puoi cambiare il file di configurazione?',editorScope:wrong});
     assert.equal(reject.status,409);
     assert.equal((await reject.json()).code,'EDITOR_WORKSPACE_REQUIRED');
+    const siblingRoot=path.join(path.dirname(root),'other-machine');
+    await mkdir(siblingRoot);
+    f.app.config.targets.push({...f.app.config.targets[0]!,id:'another-target',nodeId:'other',workspaceRoot:siblingRoot});
+    const crossTarget=await post(messages,{text:'Crea una cartella qui.',mode:'mission',editorScope:{...editor,path:siblingRoot}});
+    assert.equal(crossTarget.status,409);
+    assert.equal((await crossTarget.json()).code,'EDITOR_WORKSPACE_REQUIRED');
     assert.equal(f.app.store.all('run').length,0);
     const chat = await post(messages,{text:'Che cosa ne pensi dello stile del codice?',mode:'chat',editorScope:wrong});
     assert.equal(chat.status,202);

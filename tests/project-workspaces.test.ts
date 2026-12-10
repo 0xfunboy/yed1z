@@ -287,6 +287,14 @@ test('remote paths are scoped by configured physical machine, including differen
     const candidate={...base,id:'another-project',workspace:'repo/sub'};
     await assert.rejects(()=>assertWorkspaceCompatibility(f.app.store,f.app.config,{...candidate,targetId:alias.id}),{code:'WORKSPACE_OVERLAP'});
     await assertWorkspaceCompatibility(f.app.store,f.app.config,{...candidate,targetId:cuda.id});
+    f.app.store.put('project',{...base,serverId:'configured:'+first.id,targetId:first.id,workspace:'repo'});
+    const aliasProject={...candidate,serverId:'configured:'+alias.id,targetId:alias.id};
+    await assertWorkspaceCompatibility(f.app.store,f.app.config,aliasProject);
+    await assert.rejects(()=>assertWorkspaceCompatibility(f.app.store,f.app.config,{...aliasProject,ownerId:f.stranger.user.id}),
+        {code:'WORKSPACE_OVERLAP'});
+    alias.resourceMachineId='separate-writer';
+    alias.nodeId=first.nodeId;
+    await assert.rejects(()=>assertWorkspaceCompatibility(f.app.store,f.app.config,aliasProject),{code:'WORKSPACE_OVERLAP'});
 });
 
 test('project creation and rebinding recheck current actor after the serialized workspace queue',async t=>{

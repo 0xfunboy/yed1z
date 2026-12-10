@@ -362,7 +362,7 @@ async function switchLanguage(page: any, desired: string | null) {
 try {
     await stat(path.join(buildRoot, 'dist/web/app.js'));
     application = new Application({ directory: path.join(directory, 'state'), staticDir: path.join(buildRoot, 'dist/web'), config: {
-        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, targets: [{id:'qa-ssh',nodeId:'strix02',kind:'ssh',sshHost:'unused-fixture',workspaceRoot:'/projects',commands:[]}], defaultEmbeddingProviderId: undefined,
+        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, targets: [{id:'qa-ssh',nodeId:'strix02',kind:'ssh',resourceMachineId:'qa-physical-ssh',sshHost:'unused-fixture',workspaceRoot:'/projects',commands:[]}], defaultEmbeddingProviderId: undefined,
         providers: [{ id: 'browser-fixture-provider', label: 'Fixture · Strix, CUDA e cloud', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', enabled: true,
             nodeIds: ['strix01', 'strix02'], resourceGroupIds: [], models: [{ model: 'fixture-only', label: 'Fixture · modello dichiarato, nessuna inferenza reale', contextWindow: 65536, capabilities: ['chat', 'tools'] }] }]
     }, complete: async () => { modelCalls++; throw new Error('Browser smoke must never call inference.'); } });
@@ -1820,7 +1820,8 @@ try {
             const homeFolderNames = await ui.locator('#native-start .working-folder-choice-group h3').allTextContents();
             const sshGroup = choice('#native-start', sshProject.id).locator('xpath=ancestor::section[1]');
             assert.equal(await sshGroup.getAttribute('data-server-id'),'configured:qa-ssh');
-            assert.equal(await choice('#native-start',aliasFolder.id).locator('xpath=ancestor::section[1]').getAttribute('data-server-id'),'configured:qa-same-node-alias');
+            assert.equal(await choice('#native-start',aliasFolder.id).locator('xpath=ancestor::section[1]').getAttribute('data-machine-key'),await sshGroup.getAttribute('data-machine-key'));
+            assert.equal(await sshGroup.locator('[data-start-project="'+aliasFolder.id+'"]').count(),1);
             const homeSshTitle = await choice('#native-start', sshProject.id).innerText();
             const sharedDetails = async (container: string) => {
                 const folder = choice(container, sharedFolder.id);
@@ -1932,9 +1933,9 @@ try {
                 assert.equal(await pickerTrigger.getAttribute('data-project-id'), project.id);
                 await layout(ui, `working-folder-picker-${width}`);
                 await ui.keyboard.press('End');
-                assert.equal(await picker.locator('.working-folder-choice').last().evaluate((button: HTMLElement) => button === document.activeElement), true);
+                assert.equal(await picker.locator('[data-start-project],[data-create-on-server]').last().evaluate((button: HTMLElement) => button === document.activeElement), true);
                 await ui.keyboard.press('Home');
-                assert.equal(await picker.locator('.working-folder-choice').first().evaluate((button: HTMLElement) => button === document.activeElement), true);
+                assert.equal(await picker.locator('[data-start-project],[data-create-on-server]').first().evaluate((button: HTMLElement) => button === document.activeElement), true);
                 await ui.keyboard.press('Escape');
                 await picker.waitFor({state:'hidden'});
                 assert.equal(await ui.locator(':focus').getAttribute('id'), 'project-select');
@@ -2071,9 +2072,9 @@ try {
                 await back.press('Enter');
                 assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli una conversazione');
                 await back.press('Enter');
-                assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli un server');
-                assert.match(await surface.locator('.control-home-folder-hint').innerText(),/Ogni chat parte dalla radice del progetto/);
-                assert.equal(await surface.locator('#home-new-project').innerText(),'Nuovo progetto');
+                assert.equal(await surface.locator('#native-start-title').innerText(),'Server e progetti');
+                assert.equal(await surface.locator('#home-new-project').count(),0);
+                assert.equal(await surface.locator('#native-start .server-group-create').first().innerText(),'Nuovo progetto');
                 assert.ok(await back.isDisabled());
                 assert.equal(await surface.locator('[data-boot]').isVisible(), false);
                 assert.equal(await surface.title(), 'YED1Z · Control Room');
@@ -2098,16 +2099,14 @@ try {
                 assert.equal(await surface.locator('#wb-activitybar [data-activity="remote"], #wb-mobile-activities [data-activity="remote"]').count(), 0);
                 assert.equal(await surface.locator('#native-start .control-home-identity, #home-settings').count(), 0);
                 assert.equal(await surface.locator('#app-settings').count(), 1);
-                const aligned = await surface.locator('#home-new-project').evaluate((button: HTMLElement) => {
-                    const action = button.getBoundingClientRect(), list = document.querySelector('.working-folder-choices')!.getBoundingClientRect();
-                    return Math.abs(action.left - list.left) <= 1 && Math.abs(action.right - list.right) <= 1;
-                });
-                assert.ok(aligned, 'the create button and working folder list share an edge');
-                await surface.locator('#home-new-project').click();
+                const serverAction = surface.locator('#native-start .server-group-create').first();
+                const chosenMachine = await serverAction.locator('xpath=ancestor::section[1]').getAttribute('data-machine-key');
+                await serverAction.click();
                 const creation = surface.locator('.project-create-dialog');
                 const save = creation.getByRole('button', { name: 'Crea progetto', exact: true });
                 const serverSelect=creation.getByLabel('Server',{exact:true});
-                assert.ok(await serverSelect.locator('option').count() > 0);
+                assert.equal(await serverSelect.inputValue(),chosenMachine);
+                assert.ok(await serverSelect.isDisabled());
                 assert.ok((await creation.locator('.server-root-path').textContent())?.startsWith('/'));
                 assert.equal(await creation.getByLabel('Nome del progetto',{exact:true}).isVisible(),true);
                 assert.equal(await creation.getByLabel('Visibilità',{exact:true}).inputValue(),'private');

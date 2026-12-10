@@ -36,6 +36,8 @@
   "Crea un progetto": "Create a project",
   "Crea progetto": "Create project",
   "Scegli un server e crea un progetto per iniziare.": "Choose a server and create a project to get started.",
+  "Nessun server registrato corrisponde alla cartella aperta.": "No registered server matches the open folder.",
+  "Il server selezionato non è disponibile.": "The selected server is unavailable.",
   "Scegli un server": "Choose a server",
   "Nuovo progetto": "New project",
   "Progetto attivo": "Active project",

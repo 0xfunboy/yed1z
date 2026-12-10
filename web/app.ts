@@ -69,6 +69,10 @@ const projectViews = new Set<View>(['control','agents','journey','knowledge','re
 const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'infrastructure', 'servers', 'manual', 'settings'];
 type TeamRole = 'primary' | 'researcher' | 'coder' | 'reviewer';
 type ElementTag = keyof HTMLElementTagNameMap;
+interface ServerChoice {
+  id: string; label: string; machineKey: string; endpoint?: string; path?: string; home: boolean; canBind: boolean; status: string;
+}
+interface ServerChoiceGroup { key: string; label: string; roots: ServerChoice[]; }
 interface DeliveryState { key: string; conversationId: string; manifest?: ConversationDeliveries; error?: string; }
 interface Delegates { eligible: Array<{ id: string; name: string; role: string }>; userIds: string[]; shared: boolean; }
 interface UsageRow { account?: string | null; route?: string | null; requests: number; measuredRequests: number; inputTokens?: number | null; outputTokens?: number | null; }
@@ -475,8 +479,7 @@ export class ControlRoom {
     this.q('#folder-delete').addEventListener('click', () => this.confirmProjectDeletion(this.projectId));
     this.q('#manage-workspace').addEventListener('click', () => {
       const project = this.project;
-      if (project && (!project.targetId || this.localFolderPicker)) this.setDefaultFolder(project.id);
-      else if (project) this.projectDialog(project, 'execution');
+      if (project) this.setDefaultFolder(project.id);
     });
     this.q('#new-conversation').addEventListener('click', () => { void this.newConversation(); });
     this.q('#model-picker').addEventListener('click', () => {
@@ -1572,11 +1575,11 @@ export class ControlRoom {
     this.workingFolderPickerRender?.();
     const manageWorkspace = this.q<HTMLButtonElement>('#manage-workspace');
     const needsFolder = !!this.project && !this.project.targetId;
-    const editorFolder = needsFolder && this.project?.editorFolder;
+    const linkedFolder = !!(this.project?.targetId || this.project?.serverId || this.project?.editorFolder);
     const registeredPicker = this.canBindDefaultFolder(this.project) && this.data.workbenchFeatures?.serverExplorer;
-    manageWorkspace.hidden = !this.project || (editorFolder ? !this.api.openProjectFolder || !this.canWrite
+    manageWorkspace.hidden = !this.project || (linkedFolder ? !this.api.native || !this.api.openProjectFolder || !this.canWrite
       : !(this.localFolderPicker && this.canWrite) && !(needsFolder && this.canBindDefaultFolder(this.project)));
-    manageWorkspace.querySelector('span')!.textContent = this.t(editorFolder ? 'Apri cartella in VS Code'
+    manageWorkspace.querySelector('span')!.textContent = this.t(linkedFolder ? 'Apri cartella in VS Code'
       : needsFolder && (registeredPicker || !this.localFolderPicker) ? 'Collega una cartella' : 'Cartella in Explorer');
     this.q<HTMLButtonElement>('#new-project').disabled = !this.canWrite;
     this.q('#project-settings').hidden = !this.managesProject;
@@ -1750,40 +1753,48 @@ export class ControlRoom {
 
   private workingFolderSnapshot(project: Project): unknown[] {
     const location = this.workspaceLocation(project);
-    return [project.id, project.name, project.serverId, location.machine, location.server];
+    return [project.id, project.name, project.serverId, location.machine, location.server, location.path];
   }
 
   private workingFolderChoices(projects: readonly Project[], select: (id: string) => void, surface: 'home' | 'picker'): HTMLElement {
     const choices = this.el('div', 'working-folder-choices');
     const groups = new Map<string, HTMLUListElement>();
-    for (const server of this.serverChoices()) {
-      const group = this.el('section','working-folder-choice-group');
-      group.dataset.serverId = server.id;
-      const heading = this.el('h3');
+    for (const machine of this.serverGroups()) {
+      const group = this.el('section','working-folder-choice-group server-group');
+      const preferred = machine.roots.find(root => root.canBind) ?? machine.roots[0]!;
+      group.dataset.machineKey = machine.key;
+      group.dataset.serverId = preferred.id;
+      const header = this.el('div','server-group-header'), identity = this.el('div','server-group-identity');
+      const heading = this.el('h3', '', machine.label);
       heading.id = surface+'-server-'+groups.size;
-      heading.append(this.icon(server.id === 'desktop' ? 'remote' : 'server'),this.el('span','',server.label));
-      group.setAttribute('aria-labelledby',heading.id);
-      group.append(heading);
-      if (server.path) group.append(this.el('code','server-root-path',server.path));
-      if (server.canBind && this.canWrite) {
+      identity.append(heading);
+      if (preferred.path) {
+        const path = this.el('code','server-root-path',preferred.path); path.title = preferred.path; identity.append(path);
+      }
+      if (!preferred.canBind) identity.append(this.el('span','fine-print',preferred.status));
+      header.append(this.icon(preferred.id === 'desktop' ? 'remote' : 'server'),identity);
+      if (preferred.canBind && this.canWrite) {
+        const label = this.t('Nuovo progetto') + ' · ' + machine.label;
         const add = this.button(this.t('Nuovo progetto'), () => {
           if (surface === 'picker') this.closeWorkingFolderPicker();
-          this.createServerProject(server.id);
-        },{className:'text-button',icon:'plus'});
-        add.dataset.createOnServer = server.id;
-        add.setAttribute('aria-label',this.t('Nuovo progetto')+' · '+server.label);
-        group.append(add);
-      } else {
-        group.append(this.el('span','fine-print',server.status));
+          this.createServerProject(preferred.id);
+        },{className:'button subtle server-group-create',icon:'plus',title:label});
+        add.dataset.createOnServer = preferred.id;
+        add.setAttribute('aria-label',label);
+        header.append(add);
       }
+      group.setAttribute('aria-labelledby',heading.id);
       const list = this.el('ul','working-folder-choice-list');
-      group.append(list); groups.set(server.id,list); choices.append(group);
+      group.append(header,list);
+      for (const root of machine.roots) groups.set(root.id,list);
+      choices.append(group);
     }
     for (const project of projects) {
       const location = this.workspaceLocation(project);
       const selectedServer = project.serverId ?? (project.editorFolder?.device && project.editorFolder.device === this.host?.localDevice ? 'desktop' :
         this.linkedServer(project)?.id);
-      let list = groups.get(selectedServer ?? location.machine);
+      const legacyGroup = 'project-location:'+(selectedServer ?? location.machine);
+      let list = selectedServer && groups.get(selectedServer) || groups.get(legacyGroup);
       if (!list) {
         const group = this.el('section', 'working-folder-choice-group');
         const heading = this.el('h3');
@@ -1793,7 +1804,7 @@ export class ControlRoom {
         group.setAttribute('aria-labelledby', heading.id);
         list = this.el('ul', 'working-folder-choice-list');
         group.append(heading, list);
-        groups.set(location.machine, list);
+        groups.set(legacyGroup, list);
         choices.append(group);
       }
       const row = this.el('li', 'record-row');
@@ -1801,6 +1812,10 @@ export class ControlRoom {
       open.dataset.startProject = project.id;
       if (project.id === this.projectId) open.setAttribute('aria-current', 'true');
       open.append(this.el('span', 'truncate', project.name));
+      if (selectedServer && location.path) {
+        row.dataset.serverId = selectedServer;
+        open.append(this.el('code','project-location-path',location.path));
+      }
       row.append(open, this.workingFolderInfo(project));
       list.append(row);
     }
@@ -1855,7 +1870,13 @@ export class ControlRoom {
       if (!current()) return;
       if (found.projectId) { dialog.close(); this.selectProject(found.projectId, true); return; }
       if (this.data?.registeredServers) {
-        dialog.close(); this.createServerProject(this.host?.localServerRoot ? 'desktop' : found.binding?.serverId); return;
+        const requested = this.serverChoices().some(root=>root.id==='desktop') ? 'desktop' : found.binding?.serverId;
+        if (requested) { dialog.close(); this.createServerProject(requested); }
+        else {
+          body.replaceChildren(this.el('p','fine-print',this.t('Nessun server registrato corrisponde alla cartella aperta.')),
+            this.button(this.t('Scegli un server'),()=>{ dialog.close(); this.openHome(); },{className:'button'}));
+        }
+        return;
       }
       body.replaceChildren();
       const location = found.editor?.path ?? this.host?.activeFolder ?? this.host?.folders?.[0]?.path;
@@ -3379,10 +3400,18 @@ export class ControlRoom {
     const query = this.root.querySelector<HTMLInputElement>('#home-history-search')?.value ?? '';
     this.homeHistory?.clear(); this.homeHistory = undefined;
     this.homeKey = key;
-    const title = this.el('h2', '', this.t(project ? 'Scegli una conversazione' : 'Scegli un server'));
+    const title = this.el('h2', '', this.t(project ? 'Scegli una conversazione' : 'Server e progetti'));
     title.id = 'native-start-title'; title.tabIndex = -1;
     const inner = this.el('div', 'control-home-inner');
-    inner.append(title);
+    if (project) inner.append(title);
+    else {
+      const toolbar = this.el('div','server-directory-heading');
+      toolbar.append(title);
+      if (this.operator && this.data?.registeredServers) toolbar.append(this.button(this.t('Gestisci server'),()=>{
+        this.setView('servers'); this.workbench.serverRegistry.open=true;
+      },{className:'button subtle',icon:'settings'}));
+      inner.append(toolbar);
+    }
     if (project) {
       const summary = this.el('div', 'record-row control-home-location');
       summary.append(this.el('h3', 'control-home-project-name truncate', project.name), this.workingFolderInfo(project));
@@ -3395,18 +3424,12 @@ export class ControlRoom {
         this.q('#native-start-title').focus({ preventScroll: true });
       }, { className: 'button subtle', icon: 'back' }));
       inner.append(header);
-    } else {
-      inner.append(this.el('p', 'control-home-folder-hint',
-        this.t('Scegli un progetto sul server dove vuoi lavorare. Ogni chat parte dalla radice del progetto.')));
     }
-    if (this.canWrite) {
+    if (this.canWrite && (project || !this.serverChoices().some(server => server.canBind))) {
       const create = project ? this.button(this.t('Nuova conversazione'), async () => { await this.newConversation(); }, { className: 'button primary', icon: 'plus' })
         : this.button(this.t('Nuovo progetto'), () => { this.q('#new-project').click(); }, { className: 'button primary', icon: 'plus' });
       create.id = project ? 'home-new-conversation' : 'home-new-project';
       inner.append(create);
-      if (!project && this.operator && this.data?.registeredServers) inner.append(this.button(this.t('Gestisci server'),()=>{
-        this.setView('servers'); this.workbench.serverRegistry.open=true;
-      },{className:'text-button'}));
     }
     if (project) {
       const search = this.input('search', query, this.english ? 'Search conversations…' : 'Cerca conversazioni…');
@@ -3458,7 +3481,7 @@ export class ControlRoom {
     if (!target) {
       if (!project.targetId && project.editorFolder)
         return { machine: 'editor:' + project.editorFolder.host, server: project.editorFolder.host, path: project.editorFolder.path, kind: 'editor' };
-      return { machine: project.targetId ? 'unavailable' : 'unbound',
+      return { machine: project.targetId ? 'unavailable:'+project.targetId : 'unbound',
         server: this.t(project.targetId ? 'Server predefinito non disponibile' : 'Nessuna cartella collegata'),
         path: project.targetId ? project.workspace : undefined };
     }
@@ -3528,6 +3551,8 @@ export class ControlRoom {
     const base = this.workspaceLocation(project).path;
     const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
     const {dialog,body} = this.modal(this.t('Cartella della chat'),project.name);
+    const machine = this.workspaceLocation(project).server;
+    body.append(this.el('strong','chat-folder-server',machine));
     const description = this.el('p','fine-print',this.t(scoped ? 'Questa chat lavora nella cartella selezionata.' : 'Questa chat lavora nella radice del progetto.'));
     body.append(description,this.el('code','server-root-path',scoped ?? base));
     if (!this.canWrite || chat.ownerId!==this.data?.user.id) return;
@@ -3551,7 +3576,10 @@ export class ControlRoom {
     const choose=this.button(this.t(local ? 'Scegli una cartella' : 'Scegli o crea una cartella'),()=>{
       if (local) return this.formAction(choose,error,()=>save('choose'));
       if (serverId && base) return this.workbench.openFolderPicker({serverId,initialPath:scoped ?? base,chatRoot:base,createForProjectId:project.id,
-        onSelect:async selected=>{await save('choose',selected.path);}});
+        onSelect:async selected=>{
+          if (selected.serverId !== serverId) throw new Error(this.t('Il server selezionato non è disponibile.'));
+          await save('choose',selected.path);
+        }});
     },{className:'button primary',icon:'folder'});
     body.append(choose);
     if (local) {
@@ -3621,7 +3649,7 @@ export class ControlRoom {
   private setDefaultFolder(projectId: string): void {
     const project = this.data?.projects.find(entry => entry.id === projectId);
     if (!project || !this.canWrite) return;
-    if (project.editorFolder && !project.targetId) {
+    if (project.editorFolder || project.serverId || project.targetId) {
       void this.api.openProjectFolder?.(projectId).catch(error=>this.toast(this.errorMessage(error),true));
       return;
     }
@@ -5800,65 +5828,113 @@ export class ControlRoom {
     catch (error) { this.showBanner(this.errorMessage(error), true); }
   }
 
-  private serverChoices() {
-    const servers = (this.data?.registeredServers ?? []).filter(server=>server.state !== 'archived').map(server=>({
-      id:server.id,label:server.label,path:server.defaultPath ?? server.rootPath,canBind:server.canBind,
+  private serverChoices(): ServerChoice[] {
+    const servers: ServerChoice[] = (this.data?.registeredServers ?? []).filter(server => server.state !== 'archived').map(server => ({
+      id:server.id, label:server.label, machineKey:server.machineKey ?? 'registration:'+server.id,
+      endpoint:server.sshAlias ?? server.hostname, path:server.defaultPath ?? server.rootPath,
+      home:!!server.observation?.homePath && server.observation.homePath === (server.defaultPath ?? server.rootPath), canBind:server.canBind,
       status:this.t(server.canBrowse ? 'Sola lettura' : server.state === 'pending' ? 'In attesa di configurazione' : 'Accesso ai file riservato')
     }));
     if (this.api.native && this.host?.localServerRoot && !this.host.remoteName && this.host.trusted)
-      servers.unshift({id:'desktop',label:[this.t('Questo PC'),this.host.machine].filter(Boolean).join(' · '),path:this.host.localServerRoot,canBind:this.operator,status:this.t('Sola lettura')});
+      servers.unshift({id:'desktop',machineKey:'device:desktop',label:[this.t('Questo PC'),this.host.machine].filter(Boolean).join(' · '),
+        path:this.host.localServerRoot,home:true,canBind:this.operator,status:this.t('Sola lettura')});
     return servers;
+  }
+
+  private serverGroups(): ServerChoiceGroup[] {
+    const grouped = new Map<string,ServerChoiceGroup>();
+    for (const root of this.serverChoices()) {
+      const machine = grouped.get(root.machineKey) ?? {key:root.machineKey,label:root.label,roots:[]};
+      machine.roots.push(root);
+      grouped.set(root.machineKey,machine);
+    }
+    const machines = [...grouped.values()];
+    for (const machine of machines) {
+      machine.roots.sort((a,b) => Number(b.home)-Number(a.home) || (a.path?.length ?? Infinity)-(b.path?.length ?? Infinity));
+    }
+    const labels = machines.map(machine => machine.label);
+    return machines.map(machine => {
+      if (labels.indexOf(machine.label) === labels.lastIndexOf(machine.label)) return machine;
+      const root = machine.roots[0]!;
+      const distinctEndpoint = root.endpoint && !machines.some(other => other !== machine && other.label === machine.label && other.roots[0]?.endpoint === root.endpoint);
+      return {...machine,label:machine.label+' · '+(distinctEndpoint ? root.endpoint : root.id)};
+    });
   }
 
   private createServerProject(serverId?: string): void {
     if (!this.data || !this.canWrite) return;
-    const servers = this.serverChoices().filter(server=>server.canBind);
+    const machines = this.serverGroups().map(machine => ({...machine,roots:machine.roots.filter(root => root.canBind)})).filter(machine => machine.roots.length);
+    const fixed = serverId ? machines.find(machine => machine.roots.some(root => root.id === serverId)) : undefined;
     const {dialog,body} = this.modal(this.t('Nuovo progetto'),undefined,'project-create-dialog');
-    if (!servers.length) {
+    if (serverId && !fixed) { body.append(this.el('p','form-error',this.t('Il server selezionato non è disponibile.'))); return; }
+    if (!machines.length) {
       body.append(this.el('p','fine-print',this.t('Nessun server con accesso allo sviluppo. Puoi creare un progetto solo chat.')));
       if (this.operator) body.append(this.button(this.t('Gestisci server'),()=>{ dialog.close(); this.setView('servers'); this.workbench.serverRegistry.open=true; },{className:'button'}));
     }
-    const server = this.select(servers.map(item=>({value:item.id,label:item.label})),servers.find(item=>item.id===serverId)?.id ?? servers[0]?.id ?? '');
+    const server = this.select([{value:'',label:this.t('Scegli un server')},...machines.map(machine=>({value:machine.key,label:machine.label}))],
+      fixed?.key ?? (machines.length === 1 ? machines[0]!.key : ''));
+    server.required = true; server.disabled = !!fixed;
+    const roots = this.select([]), rootField = this.field(this.t('Radice di partenza'),roots);
     const form = this.el('form','project-create-form'), name = this.input('text','');
     name.required=true; name.maxLength=120; name.name='name';
     const visibility = this.projectVisibilityField(), location = this.el('code','server-root-path');
+    const error=this.el('p','form-error'); error.hidden=true;
     let alternatePath: string | undefined;
+    const destination = () => machines.find(machine => machine.key === server.value)?.roots.find(root => root.id === roots.value);
+    const submit=this.el('button','button primary full',this.t(machines.length ? 'Crea progetto' : 'Crea progetto solo chat')); submit.type='submit';
     const alternate=this.button(this.t('Scegli una sottocartella'),()=>{
-      const item=servers.find(item=>item.id===server.value);
+      const item=destination();
       if (!item?.path) return;
       return this.workbench.openFolderPicker({serverId:item.id,chatRoot:item.path,initialPath:alternatePath ?? item.path,
-        onSelect:selected=>{ if (server.value===item.id) { alternatePath=selected.path; location.textContent=selected.path; } }});
+        onSelect:selected=>{ if (destination()?.id===item.id && selected.serverId===item.id) { alternatePath=selected.path; location.textContent=selected.path; location.hidden=false; } }});
     },{className:'button subtle',icon:'folder'});
-    const sync = () => {
-      const item=servers.find(item=>item.id===server.value);
+    const syncRoot = () => {
+      const item=destination();
       alternatePath=undefined; alternate.hidden=true; location.textContent=item?.path ?? '';
-      if (server.value==='desktop') visibility.value='private';
-      visibility.disabled=server.value==='desktop';
+      location.hidden=!item?.path || !rootField.hidden; error.hidden=true;
+      if (item?.id==='desktop') visibility.value='private';
+      visibility.disabled=item?.id==='desktop'; submit.disabled=!!machines.length && !item;
     };
-    server.addEventListener('change',sync); sync();
-    const submit=this.el('button','button primary full',this.t(servers.length ? 'Crea progetto' : 'Crea progetto solo chat')); submit.type='submit';
-    const error=this.el('p','form-error'); error.hidden=true;
+    const syncMachine = (initial?:string) => {
+      const options = machines.find(machine=>machine.key===server.value)?.roots ?? [];
+      roots.replaceChildren(...options.map(item => {
+        const text = item.path ?? item.label;
+        const duplicate = options.some(other => other.id !== item.id && (other.path ?? other.label) === text);
+        const option=this.el('option','',duplicate ? text+' · '+item.id : text); option.value=item.id; return option;
+      }));
+      roots.value = options.find(item => item.id === initial)?.id ?? options[0]?.id ?? '';
+      rootField.hidden=options.length<2; syncRoot();
+    };
+    server.addEventListener('change',()=>syncMachine()); roots.addEventListener('change',syncRoot); syncMachine(serverId);
     const fields=this.el('div','project-create-fields'), basics=this.el('div','project-create-basics'), actions=this.el('div','project-create-actions');
-    if (servers.length) fields.append(this.field(this.t('Server'),server),this.el('span','fine-print',this.t('Radice di partenza')),location);
+    if (machines.length) fields.append(this.field(this.t('Server'),server),rootField,location);
     basics.append(this.field(this.t('Nome del progetto'),name),this.field(this.t('Visibilità'),visibility));
     fields.append(basics,error,alternate); actions.append(submit); form.append(fields,actions); body.append(form);
     const epoch=this.identityEpoch;
     form.addEventListener('submit',event=>{event.preventDefault(); if (!name.value.trim()) { name.focus(); return; }
       void this.formAction(submit,error,async()=>{
+        const item=destination();
+        if (machines.length && (!item || !this.serverChoices().some(root=>root.canBind && root.id===item.id && root.machineKey===server.value)))
+          throw new Error(this.t('Il server selezionato non è disponibile.'));
         const saved=await this.api.request<Project>('POST','/api/projects',{name:name.value.trim(),visibility:visibility.value,
-          ...(server.value==='desktop' ? {editorDeviceRoot:true} : server.value ? {serverId:server.value,...(alternatePath ? {serverPath:alternatePath} : {})} : {})}).catch(reason=>{
-            if (reason instanceof ApiError && reason.code==='WORKSPACE_OVERLAP' && server.value!=='desktop') alternate.hidden=false;
+          ...(item?.id==='desktop' ? {editorDeviceRoot:true} : item ? {serverId:item.id,...(alternatePath ? {serverPath:alternatePath} : {})} : {})}).catch(reason=>{
+            if (reason instanceof ApiError && reason.code==='WORKSPACE_OVERLAP' && destination()?.id===item?.id && item?.id!=='desktop') alternate.hidden=false;
             throw reason;
           });
         await this.loading; await this.refresh();
         if (epoch===this.identityEpoch && dialog.open) { dialog.close(); this.selectProject(saved.id,true); }
       });
     });
-    name.focus();
+    if (machines.length && !server.value) server.focus(); else name.focus();
   }
 
   private projectDialog(project?: Project, focus?: 'execution', suggestedTarget?: string): void {
-    if (!project && this.data?.registeredServers) { this.createServerProject(); return; }
+    if (!project && this.data?.registeredServers) {
+      const requested = suggestedTarget && (this.data.registeredServers.find(server=>server.id==='configured:'+suggestedTarget) ??
+        this.data.registeredServers.find(server=>server.targetId===suggestedTarget))?.id;
+      if (suggestedTarget && !requested) { this.toast(this.t('Il server selezionato non è disponibile.'),true); return; }
+      this.createServerProject(requested); return;
+    }
     if (!this.data || !this.canWrite) return;
     const { dialog, body } = this.modal(project ? this.t('Impostazioni del progetto') : this.t('Nuovo progetto'),
       project?.name ?? '', project ? '' : 'project-create-dialog');

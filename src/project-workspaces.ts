@@ -155,10 +155,11 @@ export async function assertWorkspaceCompatibility(store: Store, config: Config,
         const existing = await resource(bound,other.workspace);
         if (!workspaceResourcesOverlap(requested,{...existing,machineId:requested.machineId})) continue;
         const otherAudience = new Set([other.ownerId, ...other.memberIds]);
-        const sameTeam = project.visibility === 'team' && other.visibility === 'team' && audience.size === otherAudience.size &&
-            [...audience].every(id => otherAudience.has(id));
+        const sameAudience = audience.size === otherAudience.size && [...audience].every(id => otherAudience.has(id));
+        const sameTeam = project.visibility === 'team' && other.visibility === 'team' && sameAudience;
+        const sharedServerAccess = project.serverId && other.serverId && (project.serverId === other.serverId || sameAudience);
         const coveredLegacyFolder = project.serverId && !other.serverId && [...audience].every(id => otherAudience.has(id));
-        if ((project.serverId && project.serverId === other.serverId) || coveredLegacyFolder || sameTeam) {
+        if (sharedServerAccess || coveredLegacyFolder || sameTeam) {
             // The same physical folder also has to resolve to one writer lease.
             const [writer, otherWriter] = await Promise.all([
                 canonicalWorkspaceResource(target, project.workspace), canonicalWorkspaceResource(bound, other.workspace),

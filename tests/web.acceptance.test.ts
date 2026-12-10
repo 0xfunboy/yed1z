@@ -970,10 +970,46 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra u
   assert.equal(loader.hidden, true);
   assert.equal(shell.hidden, false);
   assert.equal(shell.inert, false);
-  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli un server');
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Server e progetti');
   click('#app-settings');
   assert.equal(root.querySelector('#page-title')?.textContent, 'Impostazioni app');
   assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
+});
+
+test('Home and sidebar group verified machines while project creation pins the selected registration and root', async t => {
+  const api = new FixtureApi();
+  const root = (id: string, machineKey: string, rootPath: string) => ({
+    id,machineKey,rootPath,label:'Build server',targetId:id,kind:'ssh' as const,source:'configured' as const,state:'configured' as const,
+    memberIds:[],version:1,canBrowse:true,canBind:true,canManage:false,diagnostics:[],
+  });
+  const a = root('server-a','machine-a','/home/dev'), b = root('server-b','machine-b','/home/dev');
+  const nested = root('server-b-narrow','machine-b','/home/dev/workspaces');
+  api.state.registeredServers = [a,nested,b];
+  Object.assign(api.state.projects[0],{serverId:nested.id,serverDirectory:{path:nested.rootPath}});
+  const f = await setup(t,api,undefined,'');
+  const machine = '#native-start [data-machine-key="machine-b"]';
+  assert.equal(f.root.querySelectorAll('#native-start .server-group').length,2);
+  assert.equal(f.root.querySelectorAll('#native-start [data-create-on-server]').length,2);
+  assert.equal(f.root.querySelector('#home-new-project'),null);
+  assert.equal(f.root.querySelector(machine+' [data-start-project] .project-location-path')?.textContent,nested.rootPath);
+  f.click('#project-select');
+  assert.equal(f.root.querySelectorAll('#working-folder-picker .server-group').length,2);
+  f.click('#project-select');
+  f.click('#new-project');
+  let dialog = f.root.querySelector<HTMLDialogElement>('.project-create-dialog[open]')!;
+  assert.equal(dialog.querySelector<HTMLSelectElement>('select')?.value,'');
+  assert.equal(dialog.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled,true);
+  dialog.close();
+  f.click(machine+' [data-create-on-server]');
+  dialog = f.root.querySelector<HTMLDialogElement>('.project-create-dialog[open]')!;
+  const [server, paths] = dialog.querySelectorAll<HTMLSelectElement>('select');
+  assert.equal(server!.disabled,true); assert.equal(server!.value,b.machineKey); assert.equal(paths!.value,b.id);
+  paths!.value=nested.id; paths!.dispatchEvent(new f.dom.window.Event('change'));
+  dialog.querySelector<HTMLInputElement>('input[name=name]')!.value='New on B';
+  dialog.querySelector('form')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
+  await f.flush();
+  assert.deepEqual(api.calls.find(call => call.method === 'POST' && call.path === '/api/projects')?.body,
+    {name:'New on B',visibility:'private',serverId:nested.id});
 });
 
 test('la Home lascia il progetto da scegliere e il catalogo apre la chat del progetto selezionato', async t => {
@@ -1022,7 +1058,7 @@ test('la freccia accanto a Home risale da impostazioni e chat alle conversazioni
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
   assert.equal(root.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId, 'p1');
   back.click();
-  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli un server');
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Server e progetti');
   assert.equal(back.disabled, true);
   dom.window.location.hash = '#view=home&project=p1'; await flush();
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
