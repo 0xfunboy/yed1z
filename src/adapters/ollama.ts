@@ -23,6 +23,13 @@ function history(messages: Message[]): Record<string, unknown>[] {
   for (const message of prepared) for (const call of message.toolCalls ?? []) names.set(call.id, call.name);
   return prepared.map(message => {
     const result: Record<string, unknown> = { role: message.role, content: message.content };
+    const images = message.contentParts?.flatMap(part => {
+      if (part.type !== 'image_url') return [];
+      const image = /^data:image\/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/=]+)$/u.exec(part.image_url.url);
+      if (!image) throw new AdapterError('Ollama expects an embedded base64 image.');
+      return [image[1]];
+    });
+    if (images?.length) result.images = images;
     if (message.role === 'tool') result.tool_name = names.get(message.toolCallId ?? '') ?? 'tool';
     if (message.toolCalls?.length) result.tool_calls = message.toolCalls.map(call => {
       let args: unknown; try { args = JSON.parse(call.arguments); } catch { throw new AdapterError('Invalid canonical tool arguments.'); }

@@ -351,7 +351,9 @@ export class Catalog {
             : localReasoning;
         const declared = reasoning ? {...stored, ...reasoning} : stored;
         const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
-        const effective = this.config.includedUsageOnly && provider?.kind === 'codex' ? observed.filter(capability => capability === 'chat') : observed;
+        const claudeVision = !!claude || provider?.claudeSubscription && /^claude-/u.test(stored.model);
+        const effective = this.config.includedUsageOnly && provider?.kind === 'codex' ? observed.filter(capability => capability === 'chat')
+            : claudeVision && !observed.includes('vision') ? [...observed, 'vision'] : observed;
         return effective.length===declared.capabilities.length && effective.every(cap=>declared.capabilities.includes(cap)) ? declared : {...declared,effectiveCapabilities:effective};
     }
     models(user: User): ModelRoute[] {

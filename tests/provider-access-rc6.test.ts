@@ -101,6 +101,7 @@ test('owner changes Claude model in the same chat and can keep it selected acros
         });
     });
     const searches: string[] = [];
+    const chainInitial = 'Test\n\nCerca online la docs ufficiale di robinhood chain';
     const chainFollowup = 'recupera tutte le info della chain perche voglio fare un defi bot per essa.';
     const chainOverview = {title:'Robinhood Chain', url:'https://docs.robinhood.com/chain/', excerpt:'Initial overview fixture.'};
     const chainConnection = {title:'Robinhood Chain: Connect', url:'https://docs.robinhood.com/chain/connecting/', excerpt:'New connection details from this lookup.'};
@@ -136,6 +137,13 @@ if (process.argv[2] === 'auth') {
         status: 'allowed', rateLimitType: 'five_hour', utilization: 0.25, resetsAt: Math.floor(Date.now() / 1000) + 3600,
     } }));
     let response = 'marker-claude';
+    if (context.at(-1).content === ${JSON.stringify(chainInitial)}) {
+        const fresh = context.find(turn => turn.content.startsWith('WEB SEARCH EXCERPTS'));
+        if (process.argv[process.argv.indexOf('--model') + 1] !== 'claude-opus-5-5' ||
+            !fresh?.content.includes(${JSON.stringify(chainOverview.excerpt)}) ||
+            !context[0].content.includes('YED1Z already performed the requested web lookup')) process.exit(8);
+        response = ${JSON.stringify('Consulta ' + chainOverview.url)};
+    }
     if (context.at(-1).content === ${JSON.stringify(chainFollowup)}) {
         const fresh = context.find(turn => turn.content.startsWith('WEB SEARCH EXCERPTS'));
         if (fresh) {
@@ -208,27 +216,31 @@ if (process.argv[2] === 'auth') {
     assert.equal(turns, 2);
     assert.deepEqual(searches, ['la documentazione di Node.js']);
 
-    await t.test('Claude Opus researches a natural follow-up using fresh sources, unless explicitly disabled', async () => {
+    await t.test('Claude Opus receives public sources for a multiline request and refreshes them on a natural follow-up', async () => {
         const opus = discovered.models.find(model => model.model === 'opus')!;
         const send = async (text: string, webSearch?: boolean): Promise<ChatMessage> => {
             const accepted = await f.request(thread + '/messages', {
-                mode:'chat', routeId:opus.id, text, webSearch, routing:{strategy:'pinned', fallbackRouteIds:[]}
+                mode:'auto', routeId:opus.id, text, webSearch, routing:{strategy:'pinned', fallbackRouteIds:[]}
             });
             assert.equal(accepted.status, 202, JSON.stringify(accepted.data));
             await f.app.orchestrator.idle(accepted.data.id);
             const run = (await f.request('/api/runs/' + accepted.data.id)).data;
             assert.equal(run.status, 'succeeded', run.error);
+            assert.equal(run.mode, 'chat');
             const reply = (await f.request(thread)).data.messages.find((item: ChatMessage) =>
                 item.role === 'assistant' && item.runId === accepted.data.id) as ChatMessage | undefined;
             assert.ok(reply);
             assert.equal(reply.routeId, opus.id);
             return reply;
         };
-        const initial = await send('e recupera la docs di robinhood chain', true);
+        const initial = await send(chainInitial);
         assert.deepEqual(initial.webResearch?.sources, [chainOverview]);
+        assert.equal(initial.webResearch?.query, 'la docs ufficiale di robinhood chain');
+        assert.equal(searches.at(-1), initial.webResearch.query);
+        assert.equal(initial.text, 'Consulta ' + chainOverview.url);
         const researched = await send(chainFollowup);
         assert.equal(chainSearches, 2);
-        assert.equal(searches.at(-1), 'la docs di robinhood chain');
+        assert.equal(searches.at(-1), initial.webResearch.query);
         assert.deepEqual(researched.webResearch?.sources, [chainConnection]);
         assert.equal(researched.webResearch?.query, searches.at(-1));
         assert.match(researched.text, /https:\/\/docs\.robinhood\.com\/chain\/connecting\//u);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { apiPath, gatewayUrl, GatewayClient, consumeEvents, boundedJson } from '../vscode/src/client.ts';
+import { MAX_BINARY_ATTACHMENT_BYTES } from '../src/shared/attachment-formats.ts';
 
 test('native workbench paths accept registered server IDs and bounded folder queries without broad URL escapes',()=>{
   for(const value of ['/api/workbench/servers/configured%3Alocal-fixture/tree?path=%2Fhome%2Fteam%2FProgetto%20%C3%A8',
@@ -64,7 +65,7 @@ test('RC6 editor sends scoped team and grant PUTs and provider recheck POSTs wit
   await assert.rejects(client.request('PUT','/api/accounts/a1/access-review',{},AbortSignal.timeout(2000)),/Metodo/);
 });
 
-test('native draft and message transfers round-trip legal escaped large-context text', async t => {
+test('native large draft, message and attachment bodies use scoped transport limits', async t => {
   const server = createServer(async (req, res) => {
     const buffers: Buffer[] = [];
     for await (const chunk of req) buffers.push(chunk);
@@ -80,5 +81,9 @@ test('native draft and message transfers round-trip legal escaped large-context 
     const response = await client.request(method, path, { text }, AbortSignal.timeout(10_000));
     assert.deepEqual(await boundedJson(response), { text });
   }
+  const attachment = { projectId: 'p1', name: 'document.pdf', encoding: 'base64', content: Buffer.alloc(MAX_BINARY_ATTACHMENT_BYTES).toString('base64') };
+  const response = await client.request('POST', '/api/artifacts', attachment, AbortSignal.timeout(10_000));
+  assert.deepEqual(await boundedJson(response), attachment);
+  await assert.rejects(client.request('POST', '/api/projects', attachment, AbortSignal.timeout(10_000)), /troppo grande/);
   await assert.rejects(client.request('PATCH', '/api/me/appearance', { text }, AbortSignal.timeout(10_000)), /troppo grande/);
 });

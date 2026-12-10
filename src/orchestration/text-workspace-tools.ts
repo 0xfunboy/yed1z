@@ -23,7 +23,7 @@ export async function completeWorkspaceText(
     const history: Message[] = request.messages.map(message => {
         if (message.role === 'tool') return {role:'user', content:JSON.stringify({workspaceResult:message.content, id:message.toolCallId})};
         if (message.toolCalls?.length) return {role:'assistant', content:JSON.stringify({workspaceProposals:message.toolCalls, text:message.content})};
-        return {role:message.role, content:message.content};
+        return {role:message.role, content:message.content, ...(message.contentParts && { contentParts: message.contentParts })};
     });
     const messages = [...history, instruction];
     if (connection.kind !== 'codex' && connection.kind !== 'antigravity')

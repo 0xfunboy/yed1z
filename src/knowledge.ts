@@ -7,14 +7,17 @@ import { decodeOutput,MAX_DELIVERY_BYTES,MAX_DELIVERY_FILES,outputMime,type Outp
 import { Store } from './store.ts';
 import { canRunAccess } from './run-access.ts';
 import { assert,hash,id,now,str } from './util.ts';
+import { MAX_TEXT_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
 export type Retrieved = Omit<KnowledgePassage, 'citation' | 'signals'> & Partial<Pick<KnowledgePassage, 'citation' | 'signals'>>;
 export interface EmbeddingFunction {
     (texts: string[], signal: AbortSignal): Promise<number[][]>;
 }
-export function chunks(text: string, size = 1800, overlap = 180): string[] { const out: string[] = []; for (let start = 0; start < text.length; start += size - overlap)
+const CHUNK_OVERLAP = 180;
+const CHUNK_SIZE = 1800;
+const CHUNK_STEP = CHUNK_SIZE - CHUNK_OVERLAP;
+export function chunks(text: string, size = CHUNK_SIZE, overlap = CHUNK_OVERLAP): string[] { const out: string[] = []; for (let start = 0; start < text.length; start += size - overlap)
     out.push(text.slice(start, start + size)); return out; }
 const MAX_SCANNED_PASSAGES = 8192;
-const CHUNK_STEP = 1620;
 interface SearchOptions {
     embed?: EmbeddingFunction;
     modelKey?: string;
@@ -106,6 +109,11 @@ export class Knowledge {
     }
     artifact(user: User, key: string): { artifact: Artifact; content: string } {
         const { artifact, bytes } = this.artifactBytes(user, key);
+        if (artifact.textAvailability === 'extracted') {
+            const rows = this.store.db.prepare('SELECT content FROM chunks WHERE document=? ORDER BY length(id),id').all(key);
+            assert(rows.length, 500, 'INTEGRITY', 'Testo dell’allegato non disponibile.');
+            return { artifact, content: rows.map((row, index) => String(row.content).slice(index ? CHUNK_OVERLAP : 0)).join('') };
+        }
         assert(!artifact.encoding, 415, 'BINARY', 'Documento binario disponibile come download.');
         return { artifact, content: bytes.toString('utf8') };
     }
@@ -116,11 +124,17 @@ export class Knowledge {
     addArtifact(user: User, projectId: string, name: string, content: string, kind: Artifact['kind'] = 'attachment', runId?: string): Artifact {
         this.store.projectFor(user, projectId);
         str(name, 'Nome', 200);
-        str(content, 'Contenuto', 1048576, true);
+        str(content, 'Contenuto', MAX_TEXT_ATTACHMENT_BYTES, true);
         assert(!/[\x00-\x08\x0e-\x1f]/.test(content), 400, 'BINARY', 'Sono supportati allegati testuali UTF-8.');
         const bytes = Buffer.from(content);
-        assert(bytes.length <= 1048576, 413, 'SIZE', 'Allegato oltre 1 MiB.');
+        assert(bytes.length <= MAX_TEXT_ATTACHMENT_BYTES, 413, 'SIZE', 'Allegato oltre 1 MiB.');
         return this.persistFiles(created => this.saveArtifact(user, projectId, name.replace(/[\\/\r\n]/g, '_'), bytes, kind, runId, created));
+    }
+    addBinaryArtifact(user: User, projectId: string, name: string, upload: { bytes: Buffer; mime: string; text?: string }): Artifact {
+        this.store.projectFor(user, projectId);
+        const textAvailability = upload.text === undefined ? undefined : upload.text ? 'extracted' : 'unavailable';
+        return this.persistFiles(created => this.saveArtifact(user, projectId, name.replace(/[\\/\r\n]/g, '_'),
+            upload.bytes, 'attachment', undefined, created, { encoding: 'base64', mime: upload.mime, textAvailability }, upload.text));
     }
     addOutputFiles(user: User, projectId: string, runId: string, files: OutputFile[]) {
         this.store.projectFor(user, projectId);
@@ -136,7 +150,9 @@ export class Knowledge {
             assert(hash(bytes) === file.sha256, 409, 'DELIVERY_INTEGRITY', 'Contenuto della consegna cambiato.');
             const existing = previous.find(a => a.path === file.path && a.sha256 === file.sha256);
             if (existing) this.artifactBytes(user, existing.id);
-            const artifact = existing ?? this.saveArtifact(user, projectId, path.basename(file.path), bytes, 'deliverable', runId, created, file);
+            const name = path.basename(file.path);
+            const artifact = existing ?? this.saveArtifact(user, projectId, name, bytes, 'deliverable', runId, created,
+                { path: file.path, encoding: file.encoding, mime: outputMime(name, !!file.encoding) });
             return { path: file.path, artifactId: artifact.id, sha256: artifact.sha256 };
         }));
     }
@@ -149,12 +165,14 @@ export class Knowledge {
             throw error;
         }
     }
-    private saveArtifact(user: User, projectId: string, name: string, bytes: Buffer, kind: Artifact['kind'], runId: string | undefined, created: Set<string>, file?: OutputFile): Artifact {
+    private saveArtifact(user: User, projectId: string, name: string, bytes: Buffer, kind: Artifact['kind'], runId: string | undefined, created: Set<string>,
+        metadata?: Pick<Artifact, 'mime' | 'encoding' | 'path' | 'textAvailability'>, extractedText?: string): Artifact {
         const owned = this.store.all<Artifact>('artifact').filter(a => a.ownerId === user.id);
-        assert(owned.length < 1000 && owned.reduce((n, a) => n + a.bytes, 0) + bytes.length <= 64 * 1024 * 1024, 413, 'STORAGE', 'Limite allegati utente raggiunto (64 MiB).');
+        const extractedBytes = extractedText ? Buffer.byteLength(extractedText) : 0;
+        const storedBytes = owned.reduce((n, a) => n + a.bytes + (a.extractedBytes ?? 0), 0);
+        assert(owned.length < 1000 && storedBytes + bytes.length + extractedBytes <= 64 * 1024 * 1024, 413, 'STORAGE', 'Limite allegati utente raggiunto (64 MiB).');
         const artifact: Artifact = { id: id('art'), projectId, ownerId: user.id, name, bytes: bytes.length, sha256: hash(bytes),
-            mime: file ? outputMime(name, !!file.encoding) : 'text/plain; charset=utf-8', createdAt: now(), kind,
-            ...(runId ? { runId } : {}), ...(file ? {path:file.path} : {}), ...(file?.encoding ? {encoding:file.encoding} : {}) };
+            mime: 'text/plain; charset=utf-8', createdAt: now(), kind, ...metadata, ...(runId ? { runId } : {}), ...(extractedBytes && {extractedBytes}) };
         const destination = path.join(this.blobDir, artifact.sha256);
         let fd: number | undefined;
         try { fd = openSync(destination, 'wx', 0o600); }
@@ -167,7 +185,8 @@ export class Knowledge {
             try { writeFileSync(fd, bytes); } finally { closeSync(fd); }
         }
         this.store.put('artifact', artifact);
-        if (!artifact.encoding) this.index(artifact.id, bytes.toString('utf8'));
+        const text = artifact.encoding ? extractedText : bytes.toString('utf8');
+        if (text !== undefined) this.index(artifact.id, text);
         return artifact;
     }
     removeArtifact(user: User, key: string): void { const a = this.ownSource<Artifact>(user, 'artifact', key); this.store.transaction(() => { this.store.remove('artifact', key); this.unindex(key); this.store.invalidateSourceCheckpoints(key); }); if (!this.store.all<Artifact>('artifact').some(other => other.sha256 === a.sha256))
@@ -252,7 +271,7 @@ export class Knowledge {
             id: memory.id, title: memory.title, kind: 'memory', scope: memory.scope, revision: memory.revision,
             sourceHash: hash(memory.content), ownerId: memory.ownerId, relatedSources: new Set(memory.sourceIds),
         });
-        for (const artifact of this.artifacts(user, projectId)) if (!artifact.encoding) documents.set(artifact.id, {
+        for (const artifact of this.artifacts(user, projectId)) if (!artifact.encoding || artifact.textAvailability === 'extracted') documents.set(artifact.id, {
             id: artifact.id, title: artifact.name, kind: 'attachment', scope: 'private', sourceHash: artifact.sha256,
             ownerId: artifact.ownerId, relatedSources: new Set(),
         });

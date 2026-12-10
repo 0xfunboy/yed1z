@@ -461,6 +461,17 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .share-note-actions { justify-content: space-between; gap: 8px 12px; margin-block-start: 12px; }
 :root[data-theme] .share-note-actions > .button { min-height: 36px; margin-inline-start: auto; padding: 7px 14px; }
 .share-note-actions > .fine-print { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.attachment-dialog .dialog-body { display: grid; gap: 8px; }
+.attachment-actions, .attachment-library-list { display: grid; gap: 6px; min-inline-size: 0; }
+.attachment-dialog .dialog-body > p, #app .attachment-dialog .button { margin: 0; }
+.attachment-dialog .button { min-block-size: 38px; white-space: normal; overflow-wrap: anywhere; }
+.attachment-actions .button { justify-content: center; text-align: center; }
+.attachment-library { min-inline-size: 0; border: 1px solid var(--line); background: var(--panel); }
+.attachment-library > summary { padding: 8px 10px; font-size: 12px; }
+.attachment-library > summary:hover { background: var(--hover); }
+.attachment-library-list { padding: 8px; border-block-start: 1px solid var(--line); }
+.attachment-library-list .button { justify-content: start; text-align: start; }
+.attachment-library-list .button > .icon { flex: 0 0 16px; }
 
 @media (max-width: 720px) {
   :root[data-theme] .control-room-shell .page-intro .button { padding-inline: 6px; gap: 5px; }

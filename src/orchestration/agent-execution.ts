@@ -3,11 +3,12 @@ import { localToolReply } from './local-tool-reply.ts';
 import { completeWorkspaceText, workspaceTextReply } from './text-workspace-tools.ts';
 import { localToolAnswerStream } from '../shared/local-tool-answer.ts';
 import type { Orchestrator } from '../orchestrator.ts';
-import type { Account, AgentTask, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
+import type { Account, AgentTask, Artifact, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
 import { availableTaskModels, offeredTaskModels, plannedTaskRequirements, resolveTaskModel } from '../task-model-pool.ts';
 import { accountsForModel } from '../model-accounts.ts';
 import { compatibleModelProfile, RouteRouter, type RouteReservation } from '../routing.ts';
-import { compileContext, estimateTokens } from '../context.ts';
+import { ATTACHMENT_IMAGE_TOKENS, compileContext, estimateTokens, type ContextMessage } from '../context.ts';
+import { MAX_BINARY_ATTACHMENT_BYTES } from '../shared/attachment-formats.ts';
 import { packToolContext, toolSchemaTokens } from '../tool-context.ts';
 import { journeyContext } from '../project-journey.ts';
 import { LARGE_WINDOW_TOKENS } from '../message-limits.ts';
@@ -72,6 +73,20 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         this.emit(run, 'context.started', 'Ricerca del contesto pertinente', undefined, task.id);
         const conversation = this.store.require<Conversation>('conversation', run.conversationId);
         const attachmentIds = [...new Set(conversation.messages.filter(m => m.runId === run.id && m.role === 'user').flatMap(m => m.attachmentIds ?? []))];
+        const images = new Map(attachmentIds.flatMap(key => {
+            const artifact = this.store.require<Artifact>('artifact', key);
+            if (artifact.kind === 'attachment' && artifact.encoding && artifact.mime.startsWith('image/')) return [[key, artifact] as const];
+            return [];
+        }));
+        const imageTokens = images.size * ATTACHMENT_IMAGE_TOKENS;
+        assert([...images.values()].reduce((total, file) => total + file.bytes, 0) <= MAX_BINARY_ATTACHMENT_BYTES,
+            413, 'ATTACHMENT_IMAGE_SIZE', 'Le immagini del turno superano complessivamente 5 MiB. Riduci il numero o la dimensione delle immagini.');
+        const wireMessages = (messages: Array<Message & Pick<ContextMessage, 'imageAttachmentId'>>): Message[] => messages.map(({imageAttachmentId, ...message}) => {
+            if (!imageAttachmentId) return message;
+            const { artifact, bytes } = this.knowledge.artifactBytes(user, imageAttachmentId);
+            return { ...message, contentParts: [{ type: 'text', text: message.content },
+                { type: 'image_url', image_url: { url: `data:${artifact.mime};base64,${bytes.toString('base64')}` } }] };
+        });
         let retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { limit: 8 });
         if (project.routes.embedding) {
             try {
@@ -143,8 +158,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 nativeAllowed: !editorRoot && !httpAlternatives && localTarget?.kind === 'local' && ['admin', 'operator'].includes(user.role),
                 isolatedChat: interactive && !httpAlternatives,
                 reasoningSelection,
+                imageAttachments: images.size > 0,
                 creditTokens: Math.max(1, estimateTokens(task.instruction)),
-                minimumContextTokens: estimateTokens(task.instruction) + 1500,
+                minimumContextTokens: estimateTokens(task.instruction) + 1500 + imageTokens,
                 priority: run.mode === 'chat' ? 'interactive' : 'normal',
                 maxWaitMs: run.routing?.maxWaitMs ?? (localQueue ? LOCAL_QUEUE_MS : run.mode === 'chat' ? 8000 : 30000), signal: admissionSignal,
                 onQueued: wait => {
@@ -257,8 +273,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 reservedToolTokens: executionTarget && (run.mode === 'mission' || workspaceInspection) &&
                     (workspaceTextTools || (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools')) ? toolSchemaTokens(toolDefinitions(executionTarget, readOnly, editorRoot)) : 0,
                 attachmentText: [...attachmentIds.map(key => {
-                    const { artifact, content } = this.knowledge.artifact(user, key);
-                    return { id: key, name: artifact.name, content, sha256: artifact.sha256 };
+                    const image = images.get(key);
+                    if (image) return { id: key, name: image.name, content: 'Image supplied with this attachment.', sha256: image.sha256, image: true };
+                    const source = this.store.require<Artifact>('artifact', key);
+                    const content = source.textAvailability === 'unavailable'
+                        ? 'No selectable text was extracted from this document. The original is available for download. Do not claim to have read it.'
+                        : this.knowledge.artifact(user, key).content;
+                    return { id: key, name: source.name, content, sha256: source.sha256 };
                 }), ...journeyContext(this.store,user,conversation)]
             });
             if (run.mode === 'chat') {
@@ -462,7 +483,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const maximum = approved ? 0 : this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, isChat ? 4096 : Number.MAX_SAFE_INTEGER), task);
             try {
                 if (!approved) {
-                    const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum);
+                    const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum + imageTokens);
                     if (packed.reductions.length) this.emit(run, 'context.tools_compacted', 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto', { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
                     const activationStarted = Date.now();
                     await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
@@ -478,10 +499,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                     const display = visibleAnswerStream(wire?.write ?? deliver);
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
-                        secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
+                        secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
                         onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
                         onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
-                    result = await reservation.invoke(packed.inputTokens+maximum, onQuota => {
+                    result = await reservation.invoke(packed.inputTokens + imageTokens + maximum, onQuota => {
                         assertRoundAuthorized(round);
                         return workspaceTextTools ? completeWorkspaceText(request, this.completion, observedQuotaReservePercent(route, provider), onQuota, workspaceTextReview)
                             : this.completion(request);

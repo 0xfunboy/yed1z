@@ -93,7 +93,7 @@ function claudeSubscriptionTurn(stdout: string): { response: Record<string, unkn
 
 function discoveredModels(subscription = false) {
     const models: DiscoveredModel[] = [...claudeSubscriptionModels].reverse().map(({id, familyLabel, label}) => ({
-        id, label: subscription ? label : familyLabel, capabilities: ['chat'], capabilitySource: 'unknown',
+        id, label: subscription ? label : familyLabel, capabilities: subscription ? ['chat', 'vision'] : ['chat'], capabilitySource: 'unknown',
         ...(subscription ? { supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] }
             : id !== 'haiku' ? { supportedReasoningEfforts: ['low', 'medium', 'high'] } : {})
     }));
@@ -164,7 +164,7 @@ async function subscriptionCatalogue(connection: AdapterConnection, authenticati
                 : title !== value ? title : id;
             const levels = Array.isArray(row.supportedEffortLevels) && row.supportsEffort !== false
                 ? [...new Set(row.supportedEffortLevels.filter(validReasoningEffort))] : [];
-            models.set(id, { id, label, capabilities: ['chat'], capabilitySource: 'provider',
+            models.set(id, { id, label, capabilities: ['chat', 'vision'], capabilitySource: 'provider',
                 ...(levels.length && { supportedReasoningEfforts: levels }) });
         }
         return models.size || rows.length === 0 ? [...models.values()] : undefined;
@@ -194,8 +194,9 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
     const { model, connection, messages } = request;
     const legacy = claudeModelVersion(model.id);
     const upstreamId = subscription ? legacy?.upstreamId ?? (isClaudeModelId(model.id) ? model.id : undefined) : legacy?.id;
-    if (!upstreamId || request.tools?.length || messages.some(message => message.contentParts?.some(part => part.type !== 'text')))
-        throw new AdapterError('Claude Code in YED1Z supporta chat testuale senza strumenti.');
+    const images = messages.flatMap(message => message.contentParts?.flatMap(part => part.type === 'image_url' ? [part.image_url.url] : []) ?? []);
+    if (!upstreamId || request.tools?.length || (!subscription && images.length))
+        throw new AdapterError('La connessione Claude Code non supporta la combinazione di immagini e strumenti richiesta.');
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 120000)]);
     const started = performance.now();
     const args = ['--print', '--output-format', subscription ? 'stream-json' : 'json', '--no-session-persistence', '--no-chrome',
@@ -208,8 +209,17 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
     } else args.unshift('--bare');
     if (model.reasoningEffort && (subscription || model.id !== 'haiku')) args.push('--effort', model.reasoningEffort);
     const authentication = subscription ? (await subscriptionProfile(connection, signal)).authentication : { secret: consoleKey(request.secret) };
-    const prompt = subscription ? JSON.stringify(messages.map(({ role, content }) => ({ role, content })))
+    let prompt = subscription ? JSON.stringify(messages.map(({ role, content }) => ({ role, content })))
         : messages.map(message => `[${message.role.toUpperCase()}]\n${message.content}`).join('\n\n');
+    if (images.length) {
+        args.push('--input-format', 'stream-json');
+        const parts = images.map(url => {
+            const image = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/u.exec(url);
+            if (!image) throw new AdapterError('Claude Code richiede immagini PNG, JPEG, WebP o GIF incorporate.');
+            return { type: 'image', source: { type: 'base64', media_type: image[1], data: image[2] } };
+        });
+        prompt = JSON.stringify({ type: 'user', message: { role: 'user', content: [...parts, { type: 'text', text: prompt }] }, parent_tool_use_id: null }) + '\n';
+    }
     const stdout = await call(connection, authentication, args, signal, prompt, model.maxOutputTokens);
     const { response, quota } = subscription ? claudeSubscriptionTurn(stdout) : { response: jsonResponse(stdout), quota: unknownQuota() };
     if (response.type !== 'result' || response.is_error !== false || typeof response.result !== 'string' || !response.result.trim()) {

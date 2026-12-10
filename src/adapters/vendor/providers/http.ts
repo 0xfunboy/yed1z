@@ -301,7 +301,12 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
       if (message.role === 'assistant' && sameMetadata(message.providerMetadata, request, url)) input.push(...message.providerMetadata.items);
       else if (message.role === 'tool') input.push({ type: 'function_call_output', call_id: message.toolCallId, output: message.content });
       else {
-        if (message.content || !message.toolCalls?.length) input.push({ role: message.role, content: message.content });
+        if (message.content || message.contentParts || !message.toolCalls?.length) {
+          const content = message.contentParts?.map(part => part.type === 'text'
+            ? { type: 'input_text', text: part.text }
+            : { type: 'input_image', image_url: part.image_url.url, detail: part.image_url.detail ?? 'auto' }) ?? message.content;
+          input.push({ role: message.role, content });
+        }
         for (const call of message.toolCalls ?? []) input.push({ type: 'function_call', call_id: call.id, name: call.name, arguments: call.arguments });
       }
     }
@@ -333,7 +338,16 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
       const nativeCalls = parts.map(part => object(part.functionCall)).filter(call => typeof call.name === 'string');
       for (const [index, call] of (message.toolCalls ?? []).entries()) calls.set(call.id, { name: call.name, id: string(nativeCalls[index]?.id) || undefined });
     } else {
-      if (message.content) parts.push({ text: message.content });
+      if (message.contentParts) {
+        for (const part of message.contentParts) {
+          if (part.type === 'text') parts.push({ text: part.text });
+          else {
+            const image = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/u.exec(part.image_url.url);
+            if (!image) throw new HttpProviderError('Gemini expects an embedded base64 image.');
+            parts.push({ inlineData: { mimeType: image[1], data: image[2] } });
+          }
+        }
+      } else if (message.content) parts.push({ text: message.content });
       for (const call of message.toolCalls ?? []) {
         parts.push({ functionCall: { name: call.name, args: parseJson(call.arguments) } });
         calls.set(call.id, { name: call.name });

@@ -255,7 +255,7 @@ else {
   assert.equal(router.availability(f.owner, { purpose:'coder', accessUse:'orchestration' }).find(item => item.routeId === route.id)?.status, 'unavailable');
   const request = { connection, secret, model: { id: 'sonnet' }, messages: [{ role: 'user' as const, content: 'Fixture request' }], signal: signal(), onText: () => {} };
   assert.equal((await complete(request)).text, 'Fixture reply');
-  await assert.rejects(complete({ ...request, model: {id:'arbitrary'} }), /chat testuale/);
+  await assert.rejects(complete({ ...request, model: {id:'arbitrary'} }), /La connessione Claude Code/);
 });
 
 test('one connect discovers all HTTP models; concurrent and repeated enrollment reuses provider/account without exposing secrets', async t => {

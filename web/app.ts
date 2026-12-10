@@ -11,6 +11,7 @@ import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { canVerifyWorkspacePaths, classifyRequest, type RequestIntent } from '../src/intent.ts';
 import { localInferenceSource } from '../src/shared/inference-sources.ts';
+import { binaryAttachmentMime, MAX_BINARY_ATTACHMENT_BYTES, MAX_TEXT_ATTACHMENT_BYTES } from '../src/shared/attachment-formats.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../src/shared/provider-status.ts';
 import { claudeModelVersion, claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, type TeamModelProfile } from '../src/shared/team-models.ts';
@@ -299,7 +300,7 @@ export class ControlRoom {
     this.disposers.push(() => this.appearance.dispose());
     if (api.onSelection) this.disposers.push(api.onSelection(selection => {
       if (this.choosingHome) { this.toast(this.t('Scegli una cartella di lavoro e una conversazione.'), true); return; }
-      void this.uploadText(selection.name, selection.content, true);
+      void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
     }));
     if (api.onHost) this.disposers.push(api.onHost(host => { this.host = host; this.syncEditorWorkspace(); if (this.view === 'workspace') this.renderPage(); }));
     if (api.onConfigured) this.disposers.push(api.onConfigured(() => { this.beginStartup(); this.clearPrivateView(); void this.refresh(true); }));
@@ -1753,7 +1754,7 @@ export class ControlRoom {
     const details = this.el('span', 'working-folder-location');
     this.renderWorkspaceLocation(details, this.workspaceLocation(project));
     if (showBadges) {
-      const visibility = project.visibility && this.t(project.visibility === 'team' ? 'Del team' : 'Privato');
+      const visibility = project.visibility && this.t(project.visibility === 'team' ? 'Team' : 'Privato');
       const editor = project.id === this.editorLookup?.projectId ? this.t('Cartella aperta nell’editor') : undefined;
       const badges = [visibility, editor].filter(Boolean).join(' · ');
       if (badges) {
@@ -3326,7 +3327,7 @@ export class ControlRoom {
   }
 
   private projectVisibilityField(value: Project['visibility'] = 'private'): HTMLSelectElement {
-    return this.select([{value:'team',label:this.t('Del team')},{value:'private',label:this.t('Privato')}],value);
+    return this.select([{value:'team',label:this.t('Team')},{value:'private',label:this.t('Privato')}],value);
   }
 
   private projectVisibilityDialog(project: Project): void {
@@ -4415,16 +4416,20 @@ export class ControlRoom {
       if (!memories.length) panel.append(this.info(this.t('Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.')));
       for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) panel.append(this.memoryCard(memory));
     } else if (this.knowledgeTab === 'files') {
-      const toolbar = this.el('div', 'project-section-toolbar'); toolbar.append(this.el('span', 'fine-print', this.t('Testo e Markdown · massimo 1 MiB per documento')), this.button(this.t('Carica documenti'), () => this.q<HTMLInputElement>('#file-input').click(), { className: 'button primary', icon: 'upload', disabled: !this.canWrite })); panel.append(toolbar);
+      const toolbar = this.el('div', 'project-section-toolbar');
+      toolbar.append(this.el('span', 'fine-print', this.t('Testo e Markdown fino a 1 MiB · PDF, DOCX e immagini fino a 5 MiB')),
+        this.button(this.t('Carica file'), () => this.q<HTMLInputElement>('#file-input').click(), { className: 'button primary', icon: 'upload', disabled: !this.canWrite }));
+      panel.append(toolbar);
       const artifacts = this.data!.artifacts.filter(item => item.projectId === this.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       for (const artifact of artifacts) {
         const card = this.el('article', 'file-card'); const info = this.el('div', 'grow'); info.append(this.el('h3', '', artifact.name), this.el('p', '', `${this.bytes(artifact.bytes)} · ${this.relativeTime(artifact.createdAt)} · ${artifact.kind === 'attachment' ? this.t('Documento') : artifact.kind === 'evidence' ? this.t('Evidenza') : this.t('Consegna')}`)); const actions = this.el('div', 'file-actions');
+        if (artifact.textAvailability === 'unavailable') info.append(this.el('p', 'fine-print', this.t('Testo non disponibile. Puoi scaricare l’originale.')));
         if (artifact.encoding !== 'base64') actions.append(this.button('', () => this.openArtifact(artifact.id), { className: 'icon-button', icon: 'file', title: this.t('Apri documento') }));
         actions.append(this.button('', () => this.downloadArtifact(artifact), { className: 'icon-button', icon: 'download', title: this.t('Scarica documento') }));
         if (artifact.kind === 'attachment') actions.append(this.button('', () => this.confirm(this.t('Dimentica questo allegato?'), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => { await this.api.request('DELETE', `/api/artifacts/${encodeURIComponent(artifact.id)}`); this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id); await this.refresh(); }), { className: 'icon-button', icon: 'trash', title: this.t('Elimina documento'), disabled: !this.canWrite }));
         card.append(this.el('div', 'file-icon', artifact.name.split('.').pop()?.slice(0, 4).toUpperCase() ?? 'TXT'), info, actions); panel.append(card);
       }
-      if (!artifacts.length) panel.append(this.el('p', 'empty', this.t('Nessun documento. Carica un Markdown, un brief o un file di testo.')));
+      if (!artifacts.length) panel.append(this.el('p', 'empty', this.t('Nessun file caricato.')));
     } else {
       this.renderKnowledgeSearch(panel, this.project);
     }
@@ -6767,48 +6772,85 @@ export class ControlRoom {
   }
 
   private attachmentDialog(): void {
-    if (!this.project) return;
-    const { dialog, body } = this.modal(this.t('Aggiungi contesto al messaggio'), this.t('Carica un documento o riutilizza un allegato del progetto.'));
-    body.append(this.button(this.t('Carica file di testo o Markdown'), () => { dialog.close(); this.q<HTMLInputElement>('#file-input').click(); }, { className: 'button primary full', icon: 'upload' }));
-    if (this.api.native && this.api.attachSelection) body.append(this.button(this.t('Allega la selezione di VS Code'), () => { dialog.close(); this.api.attachSelection?.(); }, { className: 'button full', icon: 'code' }));
+    if (!this.project || !this.canWrite) return;
+    const { dialog, body } = this.modal(this.t('Allega file'), '', 'attachment-dialog');
+    const actions = this.el('div', 'attachment-actions');
+    const full = this.selectedAttachments.length >= 12;
+    actions.append(this.button(this.t('Scegli file…'), () => { dialog.close(); this.q<HTMLInputElement>('#file-input').click(); }, { className: 'button primary full', icon: 'upload', disabled: full }));
+    if (this.api.native && this.api.attachSelection) actions.append(this.button(this.t('Allega la selezione di VS Code'), () => { dialog.close(); this.api.attachSelection?.(); }, { className: 'button full', icon: 'code', disabled: full }));
+    body.append(actions, this.el('p', 'fine-print', this.t('Testo e Markdown fino a 1 MiB · PDF, DOCX e immagini fino a 5 MiB')),
+      this.el('p', 'fine-print', this.t('Immagini supportate: PNG, JPEG, WebP e GIF.')));
+    if (full) body.append(this.el('p', 'fine-print', this.t('Puoi allegare fino a 12 file a un messaggio.')));
     const files = this.data!.artifacts.filter(item => item.projectId === this.projectId && item.kind === 'attachment');
-    for (const file of files) body.append(this.button(file.name, () => { if (!this.selectedAttachments.some(item => item.id === file.id)) this.selectedAttachments.push(file); this.saveDraft(); this.renderAttachments(); dialog.close(); }, { className: 'model-option', icon: 'file' }));
-    body.append(this.el('p', 'fine-print', this.t('Massimo 1 MiB per documento. I documenti restano associati al progetto e sono accessibili solo agli utenti autorizzati.')));
+    if (!files.length) return;
+    const existing = this.el('details', 'attachment-library');
+    existing.append(this.el('summary', '', this.t('File della cartella di lavoro')));
+    const list = this.el('div', 'attachment-library-list');
+    for (const file of files) {
+      list.append(this.button(file.name, () => {
+        if (this.selectedAttachments.length >= 12 || this.selectedAttachments.some(item => item.id === file.id)) return;
+        this.selectedAttachments.push(file);
+        this.saveDraft();
+        this.renderAttachments();
+        dialog.close();
+      }, { className: 'button full', icon: 'file', disabled: full || this.selectedAttachments.some(item => item.id === file.id) }));
+    }
+    existing.append(list);
+    body.append(existing);
   }
 
   private uploadScope() {
     return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: this.view === 'control' };
   }
   private async uploadFiles(files: File[]): Promise<void> {
-    const scope = this.uploadScope(); this.saveDraft();
+    if (!files.length || !this.canWrite) return;
+    const scope = this.uploadScope();
+    if (scope.attach) this.saveDraft();
     for (const file of files) {
       try {
         if (scope.epoch !== this.identityEpoch || this.disposed) return;
-        if (file.size > 1024 * 1024) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
-        const content = await file.text();
-        if (content.includes('\0') || content.includes('\ufffd')) throw new Error(this.t`${file.name}: usa un file di testo UTF-8.`);
-        await this.uploadText(file.name, content, scope.attach, scope);
+        if (binaryAttachmentMime(file.name)) {
+          if (file.size > MAX_BINARY_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 5 MiB.`);
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          let raw = '';
+          for (let offset = 0; offset < bytes.length; offset += 32768) {
+            raw += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+          }
+          await this.uploadAttachment(file.name, this.win.btoa(raw), scope, 'base64');
+        } else {
+          if (file.size > MAX_TEXT_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
+          const bytes = await file.arrayBuffer();
+          let content: string;
+          try { content = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+          catch { throw new Error(this.t`${file.name}: formato non supportato. Usa testo UTF-8, PDF, DOCX, PNG, JPEG, WebP o GIF.`); }
+          if (content.includes('\0')) throw new Error(this.t`${file.name}: formato non supportato. Usa testo UTF-8, PDF, DOCX, PNG, JPEG, WebP o GIF.`);
+          await this.uploadAttachment(file.name, content, scope);
+        }
       } catch (error) { if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true); }
     }
   }
 
-  private async uploadText(name: string, content: string, attach: boolean, scope = this.uploadScope()): Promise<void> {
+  private async uploadAttachment(name: string, content: string, scope: ReturnType<ControlRoom['uploadScope']>, encoding?: 'base64'): Promise<void> {
     if (!scope.projectId) { this.toast(this.t('Scegli prima un progetto.'), true); return; }
-    if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
+    if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
     const selected = () => this.projectId === scope.projectId && this.conversationId === scope.conversationId;
-    if (selected()) this.saveDraft();
+    const key = `${scope.projectId}/${scope.conversationId || 'new'}`;
+    const count = () => selected() ? this.selectedAttachments.length : this.drafts.get(key)?.attachmentIds.length ?? 0;
+    if (scope.attach && selected()) this.saveDraft();
     try {
-      const artifact = await this.api.request<Artifact>('POST', '/api/artifacts', { projectId: scope.projectId, name, content, kind: 'attachment' });
+      if (scope.attach && count() >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
+      const artifact = await this.api.request<Artifact>('POST', '/api/artifacts', { projectId: scope.projectId, name, content, kind: 'attachment', ...(encoding && { encoding }) });
       if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
       if (artifact.projectId !== scope.projectId) throw new Error(this.t('Conversazione non disponibile.'));
       if (!this.data.artifacts.some(item => item.id === artifact.id)) this.data.artifacts.push(artifact);
       const exists = !scope.conversationId || (this.data.chatArchive?.ids.includes(scope.conversationId) ?? this.data.conversations.some(chat => chat.id === scope.conversationId));
-      if (attach && exists) {
+      if (scope.attach && exists) {
+        if (count() >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
         if (selected()) {
           if (!this.selectedAttachments.some(item => item.id === artifact.id)) this.selectedAttachments.push(artifact);
           this.saveDraft(); this.renderAttachments();
         } else {
-          const key = `${scope.projectId}/${scope.conversationId || 'new'}`, previous = this.drafts.get(key);
+          const previous = this.drafts.get(key);
           if (previous && !previous.attachmentIds.includes(artifact.id)) {
             const draft = { ...previous, attachmentIds: [...previous.attachmentIds, artifact.id] };
             this.drafts.set(key, draft); this.draftSync?.change(key, draft); await this.draftSync?.save(key);
@@ -6816,7 +6858,10 @@ export class ControlRoom {
         }
       }
       await this.refresh();
-      if (scope.epoch === this.identityEpoch && !this.disposed) this.toast(this.t`Documento aggiunto: ${artifact.name}`);
+      if (scope.epoch === this.identityEpoch && !this.disposed) {
+        const added = this.t`File aggiunto: ${artifact.name}`;
+        this.toast(artifact.textAvailability === 'unavailable' ? `${added}. ${this.t('Testo non disponibile. Puoi scaricare l’originale.')}` : added);
+      }
     } catch (error) { if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true); }
   }
 

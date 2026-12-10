@@ -26,5 +26,8 @@
     "esbuild": "^0.28.2",
     "jsdom": "31.0.0",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "saxes": "6.0.0"
   }
 }

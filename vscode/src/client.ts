@@ -1,5 +1,6 @@
 import { isConversationTransfer } from '../../web/transport-limits.ts';
 import { isDeliveryDownload } from '../../web/download.ts';
+import { MAX_ATTACHMENT_REQUEST_BYTES } from '../../src/shared/attachment-formats.ts';
 
 export interface StreamEvent { id?: number; type: string; [key: string]: unknown; }
 export function gatewayUrl(raw:string):string{
@@ -110,7 +111,9 @@ export class GatewayClient{
       /^\/api\/runs\/[a-zA-Z0-9_-]+\/grants$/,
     ].some(pattern => pattern.test(target));
     if(!scopedPut&&!['GET','POST','PATCH','DELETE'].includes(method))throw new Error('Metodo API non consentito.');
-    const text=method==='GET'?undefined:JSON.stringify(body??{});const limit=isConversationTransfer(method,target)?7*1024*1024:3_000_000;
+    const text = method === 'GET' ? undefined : JSON.stringify(body ?? {});
+    const limit = method === 'POST' && target === '/api/artifacts' ? MAX_ATTACHMENT_REQUEST_BYTES
+      : isConversationTransfer(method, target) ? 7 * 1024 * 1024 : 3_000_000;
     if(text&&Buffer.byteLength(text)>limit)throw new Error('Richiesta troppo grande.');
     return await fetch(this.endpoint+target,{method,signal,redirect:'error',headers:{Authorization:'Bearer '+this.token,'Content-Type':'application/json','X-Client-App':'yed1z-vscode'},...(text===undefined?{}:{body:text})});
   }

@@ -23,18 +23,20 @@ const profile = process.env.CLAUDE_CONFIG_DIR;
 const status = JSON.parse(readFileSync(join(profile, 'status.json'), 'utf8'));
 if (args[0] === 'auth') {
     console.log(JSON.stringify(status));
-} else if (args.includes('--input-format')) {
-    const request = JSON.parse(readFileSync(0, 'utf8'));
-    if (request.type !== 'control_request' || request.request.subtype !== 'initialize') process.exit(2);
-    console.log(JSON.stringify({ type: 'control_response', response: {
-        request_id: request.request_id, subtype: 'success',
-        response: { models: JSON.parse(readFileSync(join(profile, 'catalog.json'), 'utf8')) }
-    } }));
 } else {
-    appendFileSync(join(profile, 'calls.jsonl'), JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME,
-        paidAuth: Object.keys(process.env).some(key => key.startsWith('ANTHROPIC_') || key.startsWith('CLAUDE_CODE_USE_')),
-        prompt: JSON.parse(readFileSync(0, 'utf8')) }) + '\\n');
-    for (const event of JSON.parse(readFileSync(join(profile, 'turn.json'), 'utf8'))) console.log(JSON.stringify(event));
+    const prompt = JSON.parse(readFileSync(0, 'utf8'));
+    if (prompt.type === 'control_request') {
+        if (!args.includes('--input-format') || prompt.request.subtype !== 'initialize') process.exit(2);
+        console.log(JSON.stringify({ type: 'control_response', response: {
+            request_id: prompt.request_id, subtype: 'success',
+            response: { models: JSON.parse(readFileSync(join(profile, 'catalog.json'), 'utf8')) }
+        } }));
+    } else {
+        appendFileSync(join(profile, 'calls.jsonl'), JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME,
+            paidAuth: Object.keys(process.env).some(key => key.startsWith('ANTHROPIC_') || key.startsWith('CLAUDE_CODE_USE_')),
+            prompt }) + '\\n');
+        for (const event of JSON.parse(readFileSync(join(profile, 'turn.json'), 'utf8'))) console.log(JSON.stringify(event));
+    }
 }`,
     { mode: 0o700 });
     const statusPath = join(isolatedProfilePath, 'status.json');
@@ -82,6 +84,26 @@ test('a pinned Claude subscription uses only the native profile and receives the
     assert.equal(call.args[call.args.indexOf('--tools') + 1], '');
     assert.equal(call.args[call.args.indexOf('--setting-sources') + 1], '');
     assert.equal(call.args[call.args.indexOf('--effort') + 1], 'high');
+});
+
+test('a pinned Claude subscription receives image bytes through the isolated stream-json user turn', async t => {
+    const f = await fixture(t);
+    const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Uyy0oUAAAAASUVORK5CYII=';
+    const marker = 'Questa è l’immagine allegata.';
+    f.request.messages.push({ role: 'user', content: marker, contentParts: [
+        { type: 'text', text: marker }, { type: 'image_url', image_url: { url: 'data:image/png;base64,' + data } },
+    ] });
+    const result = await completeClaudeSubscription(f.request);
+    assert.equal(result.text, 'native reply');
+    const { args, prompt, paidAuth } = JSON.parse(await readFile(f.logPath, 'utf8'));
+    assert.equal(args[args.indexOf('--input-format') + 1], 'stream-json');
+    assert.equal(args[args.indexOf('--output-format') + 1], 'stream-json');
+    assert.equal(args[args.indexOf('--tools') + 1], '');
+    assert.equal(paidAuth, false);
+    assert.deepEqual(prompt, { type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data } },
+        { type: 'text', text: JSON.stringify(f.request.messages.map(({ role, content }) => ({ role, content }))) },
+    ] } });
 });
 
 test('Claude refresh can introduce a versioned route and dispatch it with a supported low effort', async t => {

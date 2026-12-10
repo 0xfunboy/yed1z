@@ -638,8 +638,11 @@ export interface Approval {
 export interface Artifact {
     /** Original workspace path, recorded for files collected from verified runs. */
     path?: string;
-    /** Binary files have no text preview. The JSON representation uses base64. */
+    /** Original binary files are returned as base64 in JSON. */
     encoding?: 'base64';
+    /** Whether a binary document also has an indexed text representation. */
+    textAvailability?: 'extracted' | 'unavailable';
+    extractedBytes?: number;
     id: string;
     projectId: string;
     ownerId: string;

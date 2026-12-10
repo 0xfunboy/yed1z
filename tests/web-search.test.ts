@@ -123,6 +123,20 @@ test('natural requests for documentation online authorize just the query in the 
     assert.equal(webSearchQuery('Non cercare sul web la documentazione.'), undefined);
 });
 
+test('multiline lookups send the public request paragraph without surrounding prose or code', () => {
+    const request = 'Cerca online la docs ufficiale di robinhood chain';
+    const query = 'la docs ufficiale di robinhood chain';
+    assert.equal(webSearchQuery(`Test\n\n${request}`), query);
+    assert.equal(webSearchQuery(`Test\r\n\r\n${request}\r\n\r\nAnalizza anche il nostro server.`), query);
+    assert.equal(webSearchQuery(`Test\n\n${request}`, true), query);
+    assert.equal(webSearchQuery(`Test\n\n${request}`, false), undefined);
+    assert.equal(webSearchQuery(`Senza internet.\n\n${request}`), undefined);
+    assert.equal(webSearchQuery(`Analizza questo esempio:\n\n> ${request}`), undefined);
+    assert.equal(webSearchQuery(`Analizza questo esempio:\n\n    ${request}`), undefined);
+    assert.equal(webSearchQuery(`Analizza questo esempio:\n\n\`\`\`text\n\n${request}\n\n\`\`\``), undefined);
+    assert.equal(webSearchQuery(`Analizza questo esempio:\n\n~~~text\n${request}\n~~~\n\nCerca online la guida per Go modules`), 'la guida per Go modules');
+});
+
 test('natural follow-ups reuse a recent public lookup without sending the conversation or its purpose', () => {
     const source = {url:'https://docs.robinhood.com/chain/', title:'Robinhood Chain Documentation', excerpt:'Source content stays out of the query.'};
     const research = {provider:'Documentation' as const, observedAt:'2026-12-10T13:31:04Z',

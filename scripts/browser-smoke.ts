@@ -1302,8 +1302,8 @@ try {
         const uploader = await context.newPage(); observe(uploader, 'upload-navigation');
         let release!: () => void;
         const gate = new Promise<void>(resolve => { release = resolve; });
-        let received!: (value: { id: string }) => void;
-        const accepted = new Promise<{ id: string }>(resolve => { received = resolve; });
+        let received!: (value: { id: string; encoding?: string; mime?: string }) => void;
+        const accepted = new Promise<{ id: string; encoding?: string; mime?: string }>(resolve => { received = resolve; });
         await uploader.route('**/api/artifacts', async (route: any) => {
             const response = await route.fetch(); received(await response.json());
             await gate; await route.fulfill({ response });
@@ -1311,9 +1311,23 @@ try {
         try {
             await uploader.goto(controlUrl, { waitUntil: 'domcontentloaded' });
             await uploader.waitForFunction((id: string) => document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId === id, project.id);
-            await uploader.locator('#file-input').setInputFiles({ name: 'original-rc.md', mimeType: 'text/markdown', buffer: Buffer.from('Constraints for the original RC only.') });
+            await uploader.locator('#attach-file').click();
+            const attach = uploader.getByRole('dialog', { name: 'Allega file', exact: true });
+            assert.match(await attach.innerText(), /PDF, DOCX e immagini/);
+            assert.match(await uploader.locator('#file-input').getAttribute('accept'), /\.pdf,\.docx,\.png/);
+            const [chooser] = await Promise.all([
+                uploader.waitForEvent('filechooser'),
+                attach.getByRole('button', { name: 'Scegli file…', exact: true }).click(),
+            ]);
+            const screenshot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMwTvsPAAJoAZl4K0msAAAAAElFTkSuQmCC', 'base64');
+            await chooser.setFiles({ name: 'original-rc.png', mimeType: 'image/png', buffer: screenshot });
             let timer: ReturnType<typeof setTimeout> | undefined;
             const artifact = await Promise.race([accepted, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Upload was not accepted')), 12000); })]).finally(() => clearTimeout(timer));
+            assert.equal(artifact.encoding, 'base64');
+            assert.equal(artifact.mime, 'image/png');
+            const original = await uploader.request.get(origin + `/api/artifacts/${artifact.id}/download`);
+            assert.equal(original.status(), 200);
+            assert.deepEqual(await original.body(), screenshot);
             await uploader.locator('#wb-toggle-sidebar').click();
             await uploader.locator('#project-select').click();
             await uploader.locator(`.working-folder-picker [data-start-project="${nextProject.id}"]`).click();
@@ -1324,7 +1338,7 @@ try {
             }, { path: `/api/projects/${project.id}/drafts/${conversation.id}`, id: artifact.id });
             assert.equal(await uploader.locator('#project-select').getAttribute('data-project-id'), nextProject.id);
             assert.equal(await uploader.locator('#attachments-preview .attachment-chip').count(), 0);
-            return { originalDraftRetainedAttachment: true, nextRcAttachmentCount: 0, transport: 'HTTP + SQLite with delayed upload response' };
+            return { originalDraftRetainedAttachment: true, nextRcAttachmentCount: 0, originalPngPreserved: true, transport: 'HTTP + SQLite with delayed upload response' };
         } finally { release(); await uploader.unrouteAll({ behavior: 'wait' }); await uploader.close(); }
     });
     await check('rc6-history-preview-menu-and-account-actions', async () => {

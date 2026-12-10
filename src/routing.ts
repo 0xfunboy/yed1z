@@ -32,6 +32,7 @@ export interface RouteRequirements {
     familyScope?: 'provider' | 'api-model';
     purpose?: RoutePurpose;
     requiredCapabilities?: string[];
+    imageAttachments?: boolean;
     minimumContextTokens?: number;
     /** Granted only after the caller has checked trusted role and local target. */
     nativeAllowed?: boolean;
@@ -161,6 +162,9 @@ export class RouteRouter {
         if (options.minimumQualityTier !== undefined && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
             return deny('QUALITY_TIER', 'Livello richiesto non attestato dalla configurazione corrente del modello.');
         const required = new Set(options.requiredCapabilities ?? []);
+        if (options.imageAttachments && (native || provider.kind === 'claude-cli' && !provider.claudeSubscription ||
+            !(route.effectiveCapabilities ?? route.capabilities).includes('vision')))
+            return deny('ATTACHMENT_VISION', 'Scegli un modello che supporta le immagini allegate in YED1Z.');
         if (options.purpose === 'embedding') required.add('embedding');
         else if (options.purpose && !((route.effectiveCapabilities ?? route.capabilities).length === 0 && (!route.capabilitySource || route.capabilitySource === 'unknown'))) required.add('chat');
         if (options.purpose === 'coder' && !native) required.add('tools');

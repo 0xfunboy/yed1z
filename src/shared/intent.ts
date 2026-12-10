@@ -119,7 +119,7 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
       return { mode: 'chat', kind: 'service', service, reason: 'Risposta diretta del servizio: nessuna inferenza o esecuzione.' };
     }
   }
-  const search = webSearchQuery(value, undefined, options.webHistory);
+  const search = webSearchQuery(text, undefined, options.webHistory);
   if (search || options.webSearch === true) {
     const followup = terminalFollowup(text);
     if (followup && (webSearchQuery(followup.prefix, undefined, options.webHistory) || options.webSearch === true)) return {

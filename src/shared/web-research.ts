@@ -86,10 +86,40 @@ function referencedWebQuery(query: string, history: WebSearchHistory): string | 
     }
 }
 
+function searchParagraphs(text: string): string[][] {
+    const paragraphs: string[][] = [];
+    let paragraph: string[] | undefined;
+    let fence: string | undefined;
+    for (const line of text.split(/\r\n?|\n/u)) {
+        const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+        if (fence) {
+            if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = undefined;
+            continue;
+        }
+        if (marker || !line.trim() || /^(?:\s*>| {4}|\t)/u.test(line)) {
+            fence = marker?.[1];
+            paragraph = undefined;
+            continue;
+        }
+        if (!paragraph) paragraphs.push(paragraph = []);
+        paragraph.push(line.trim().replace(/\s+/gu, ' '));
+    }
+    return paragraphs;
+}
+
 /** Search sends the current lookup or a resolved reference to an earlier public query. */
 export function webSearchQuery(text: string, selected?: boolean, history: WebSearchHistory = []): string | undefined {
-    if (selected === false || selected === undefined && noWeb.test(text)) return;
-    const request = text.normalize('NFKC').trim().replace(/\s+/gu, ' ');
+    const normalized = text.normalize('NFKC');
+    if (selected === false || selected === undefined && noWeb.test(normalized.replace(/\s+/gu, ' '))) return;
+    const paragraphs = searchParagraphs(normalized).map(lines => lines.join(' '));
+    for (const paragraph of paragraphs) {
+        const query = requestQuery(paragraph, history);
+        if (query) return query;
+    }
+    if (selected) return requestQuery(paragraphs.join(' '), history, true);
+}
+
+function requestQuery(request: string, history: WebSearchHistory, selected = false): string | undefined {
     const userText = request.replace(leadIn, '').replace(continuation, '');
     const body = userText.replace(browserLead, '');
     const direct = body.replace(explicitWebSearch, '');

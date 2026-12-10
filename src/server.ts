@@ -14,6 +14,8 @@ import { DashboardUsage } from './dashboard-usage.ts';
 import { acknowledgeDelivery,pendingDeliveries } from './delivery-notices.ts';
 import { acquireWorkspace,execute } from './execution/index.ts';
 import { Knowledge } from './knowledge.ts';
+import { binaryAttachment } from './attachment-upload.ts';
+import { binaryAttachmentMime, MAX_TEXT_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
 import { lifecycleJournal,lifecycleResources,reconcileLifecycleOperation,stopLifecycleOperation } from './lifecycle-journal.ts';
 import { personalConversationModel,personalProjectModels,validateModelSelection } from './model-accounts.ts';
 import { Orchestrator,type Completion } from './orchestrator.ts';
@@ -1084,7 +1086,7 @@ export class Application {
             const ids = textList(input.attachmentIds, 12);
             assert(ids.length > 0, 400, 'DELIVERY', 'Allega almeno un file alla consegna.');
             for (const artifactId of ids) {
-                const { artifact } = this.knowledge.artifact(user, artifactId);
+                const { artifact } = this.knowledge.artifactBytes(user, artifactId);
                 assert(artifact.projectId === conversation.projectId, 400, 'PROJECT', 'Allegato di un altro progetto.');
                 assert(artifact.kind === 'attachment', 400, 'DELIVERY', 'Scegli un file caricato per questa consegna.');
             }
@@ -1282,9 +1284,21 @@ export class Application {
 
         if (pathname === '/api/artifacts' && method === 'POST') {
             const b = await body(req);
-            const a = this.knowledge.addArtifact(user, str(b.projectId, 'Progetto'), str(b.name, 'Nome', 200), str(b.content, 'Contenuto', 1048576, true));
+            const projectId = str(b.projectId, 'Progetto'), name = str(b.name, 'Nome', 200);
+            assert(b.encoding === undefined || b.encoding === 'base64', 400, 'ATTACHMENT_ENCODING', 'Codifica dell’allegato non supportata.');
+            let a: Artifact;
+            if (b.encoding === 'base64') {
+                this.store.projectFor(user, projectId);
+                const upload = await binaryAttachment(name, b.content);
+                const current = this.guestOrUser(req);
+                assert(current.user.id === user.id && current.user.role === user.role && current.isGuest === isGuest, 401, 'UNAUTHORIZED', 'Sessione cambiata durante il caricamento.');
+                a = this.knowledge.addBinaryArtifact(current.user, projectId, name, upload);
+            } else {
+                assert(!binaryAttachmentMime(name), 415, 'ATTACHMENT_ENCODING', 'Carica il file originale per questo formato.');
+                a = this.knowledge.addArtifact(user, projectId, name, str(b.content, 'Contenuto', MAX_TEXT_ATTACHMENT_BYTES, true));
+            }
             this.changed(user, a.projectId);
-            this.indexLocalSources(user,a.projectId);
+            if (!a.encoding || a.textAvailability === 'extracted') this.indexLocalSources(user, a.projectId);
             json(res, 201, a);
             return;
         }
