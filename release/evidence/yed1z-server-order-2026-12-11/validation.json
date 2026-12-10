@@ -201,5 +201,75 @@
         }
       ]
     }
+  },
+  "githubActions": {
+    "status": "completed",
+    "conclusion": "failure",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48674722319",
+    "job": "https://github.com/0xfunboy/yed1z/actions/runs/48674722319/job/149609627372",
+    "packageRevision": "29a27e7a1a80dc814cc4af344f9962e128552c57",
+    "counts": {
+      "tests": 1046,
+      "pass": 1040,
+      "fail": 4,
+      "cancelled": 0,
+      "skipped": 2
+    },
+    "tests": 1046,
+    "passed": 1040,
+    "failed": 4,
+    "skipped": 2,
+    "cancelled": 0,
+    "failedTests": [
+      "tests/attachment-documents.test.ts:128:1",
+      "tests/attachment-documents.test.ts:63:1",
+      "tests/attachment-documents.test.ts:68:1",
+      "tests/attachment-documents.test.ts:74:1"
+    ],
+    "failedTestNames": [
+      "PDF text comes from the actual page and pages without selectable text return nothing",
+      "compressed DOCX uses Word namespace semantics, preserving Unicode text and paragraph breaks",
+      "document extraction rejects corrupt containers and DOCX entities without leaking converter output",
+      "document uploads preserve original bytes and put extracted PDF and DOCX text into the selected chat"
+    ],
+    "sameFailuresAsPreviousQualification": true,
+    "previousWorkflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48673040653",
+    "previousPackageRevision": "177599c116acf7e90895cda98b63969859e3b11c",
+    "testComparison": [
+      {
+        "name": "PDF text comes from the actual page and pages without selectable text return nothing",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:63:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:63:1"
+      },
+      {
+        "name": "compressed DOCX uses Word namespace semantics, preserving Unicode text and paragraph breaks",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:68:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:68:1"
+      },
+      {
+        "name": "document extraction rejects corrupt containers and DOCX entities without leaking converter output",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:74:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:74:1"
+      },
+      {
+        "name": "document uploads preserve original bytes and put extracted PDF and DOCX text into the selected chat",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:128:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:128:1"
+      }
+    ],
+    "diagnostic": "ATTACHMENT_DOCUMENT_UNAVAILABLE",
+    "steps": {
+      "Run npm run check": "failure",
+      "Run npm run smoke": "skipped",
+      "Run npm run package:vsix": "skipped"
+    }
   }
 }

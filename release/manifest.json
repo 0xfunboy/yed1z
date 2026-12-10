@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T00:42:58+01:00",
+  "generatedAt": "2026-12-11T00:43:35+01:00",
   "revision": "a2da119405b41b6a7e48e4956803f06f80334af7",
   "qualificationRevision": "a2da119405b41b6a7e48e4956803f06f80334af7",
   "sourceRevision": "a2da119405b41b6a7e48e4956803f06f80334af7",
@@ -140,5 +140,11 @@
     "includedUsageOnly": true,
     "backupId": "team-cloud-settings-w5jk8np1",
     "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json"
+  },
+  "ci": {
+    "status": "completed",
+    "conclusion": "failure",
+    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48674722319",
+    "details": "release/evidence/yed1z-server-order-2026-12-11/validation.json"
   }
 }
