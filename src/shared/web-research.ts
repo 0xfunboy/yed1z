@@ -17,6 +17,10 @@ export interface WebResearch {
 
 export const webSearchQueryLimit = 240;
 export type WebSearchHistory = readonly Pick<ChatMessage, 'role' | 'status' | 'webResearch'>[];
+export interface WebSearchRequest {
+    query: string;
+    expandDocumentation?: true;
+}
 
 const leadIn = /^(?:(?:ciao|salve|hello|hi)[,!:.]\s*)?(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:mi\s+)?(?:potresti|puoi|riesci a|can you|could you|would you)\s+)?(?:(?:per favore|per piacere|please)[, ]+)?(?:mi\s+)?/iu;
 const lookupPrefix = /^(?:cerc(?:a|ami|are|hi)|trov(?:a|ami|are|i)|recuper(?:a|ami|are|i)|raccogli(?:mi|ere)?|verific(?:a|ami|are|hi)|controll(?:a|ami|are|i)|consult(?:a|are|i)|(?:fai|fare|fammi|esegui|eseguire)\s+(?:(?:una|qualche)\s+)?(?:ricerca|ricerche)|search(?: for)?|find|look up|check|verify|retrieve|gather|collect)\s+/iu;
@@ -40,6 +44,13 @@ const noWeb = /\b(?:senza (?:il web|internet|cercare online|ricerca web)|non (?:
 const information = /^(?:(?:tutt[ei] |all )?(?:le|i|la|the) |all )?(?:info(?:rmazioni|rmation)?|dettagli(?: tecnici)?|(?:technical )?details|parametri(?: tecnici)?|(?:specifiche|specifications)|docs?|documentazione|documentation)\s+/iu;
 const relatedSubject = /^(?:(?:del|della|delle|dei|sul|sulla|sulle|sui|su (?:quest[oaie]|quell[oaie]))|(?:about|for|of|on) (?:this|that|the))\s+([\p{L}\p{N}.-]+(?:\s+[\p{L}\p{N}.-]+)?)$/iu;
 const pronoun = /^(?:su (?:quest[oa]|quell[oa])|(?:about|for|of|on) (?:this|that|it))$/iu;
+const documentationBasis = new RegExp(
+    `\\s+(?:usando|utilizzando|consultando|in base|basandoti|secondo|con|dalla|using|based on|according to|from)\\s+(?:(?:la|le|il|sua|sue|a|alla|alle|su|sulla|sulle|the|its|their)\\s+)*(?:(?:ufficiale|ufficiali|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|ufficiali|official|online))?[.!?]*$`,
+    'iu',
+);
+const documentationExplanation = /^(?:approfondisci|spieg(?:a|ami|hi)|descriv(?:i|imi)|illustr(?:a|ami)|analizz(?:a|ami)|dig into|go deeper into|explain|describe|tell me more about)\s+(?:(?:come funziona(?:no)?|how)\s+)?/iu;
+const subjectWords = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const referenceWords = new Set(['il', 'lo', 'la', 'i', 'gli', 'le', 'questo', 'questa', 'quello', 'quella', 'the', 'this', 'that', 'it', 'works', 'operates']);
 
 function namesLocalScope(text: string): boolean {
     return localScope.test(text) || privateScope.test(text);
@@ -61,29 +72,44 @@ export function documentationTopic(query: string): string | undefined {
     return topic && topic !== text ? topic.trim() : undefined;
 }
 
+function previousPublicQuery(words: string[], history: WebSearchHistory): string | undefined {
+    // Reuse a query already sent for a nearby turn. Conversation prose, model
+    // output and source snippets never become part of the outgoing query.
+    let turns = 0;
+    for (const message of history.slice(-12).reverse()) {
+        if (message.role === 'user' && ++turns >= (words.length ? 3 : 1)) return;
+        const research = message.webResearch;
+        if (message.role !== 'assistant' || message.status && message.status !== 'complete' || !research?.query || !research.sources.length) continue;
+        const prior = research.query.trim().replace(leadIn, '').replace(continuation, '').replace(lookupPrefix, '').trim();
+        if (!prior || namesLocalScope(prior)) return;
+        if (words.length) {
+            const vocabulary = new Set(subjectWords([prior, ...research.sources.map(source => source.title)].join(' ')));
+            if (!words.every(word => vocabulary.has(word))) return;
+        }
+        return prior;
+    }
+}
+
 function referencedWebQuery(query: string, history: WebSearchHistory): string | undefined {
     const request = query.split(purpose, 1)[0]!.replace(/[?!.]+$/u, '').trim();
     const reference = request.replace(information, '');
     if (reference === request || namesLocalScope(request)) return;
     const named = relatedSubject.exec(reference)?.[1];
     if (!named && !pronoun.test(reference)) return;
-    // Reuse a query already sent for a nearby turn. Conversation prose, model
-    // output and source snippets never become part of the outgoing query.
-    let turns = 0;
-    for (const message of history.slice(-12).reverse()) {
-        if (message.role === 'user' && ++turns >= (named ? 3 : 1)) return;
-        const research = message.webResearch;
-        if (message.role !== 'assistant' || message.status && message.status !== 'complete' || !research?.query || !research.sources.length) continue;
-        const prior = research.query.trim().replace(leadIn, '').replace(continuation, '').replace(lookupPrefix, '').trim();
-        if (!prior || namesLocalScope(prior)) return;
-        if (named) {
-            const vocabulary = new Set([prior, ...research.sources.map(source => source.title)]
-                .join(' ').toLowerCase().match(/[\p{L}\p{N}]+/gu));
-            const words = named.toLowerCase().match(/[\p{L}\p{N}]+/gu);
-            if (!words?.every(word => vocabulary.has(word))) return;
-        }
-        return documentationTopic(prior) || !documentationTopic(request) ? prior : `documentation for ${prior}`;
-    }
+    const prior = previousPublicQuery(named ? subjectWords(named) : [], history);
+    return prior && (documentationTopic(prior) || !documentationTopic(request) ? prior : `documentation for ${prior}`);
+}
+
+function documentationFollowup(request: string, history: WebSearchHistory): string | undefined {
+    if (namesLocalScope(request)) return;
+    const basis = documentationBasis.exec(request);
+    if (!basis) return;
+    const explanation = request.slice(0, basis.index);
+    const subject = explanation.replace(documentationExplanation, '').trim();
+    if (subject === explanation || !subject) return;
+    const words = subjectWords(subject).filter(word => !referenceWords.has(word));
+    const prior = previousPublicQuery(words, history);
+    return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
 }
 
 function searchParagraphs(text: string): string[][] {
@@ -116,15 +142,22 @@ function searchParagraphs(text: string): string[][] {
 }
 
 /** Search sends the current lookup or a resolved reference to an earlier public query. */
-export function webSearchQuery(text: string, selected?: boolean, history: WebSearchHistory = []): string | undefined {
+export function webSearchRequest(text: string, selected?: boolean, history: WebSearchHistory = []): WebSearchRequest | undefined {
     const normalized = text.normalize('NFKC');
     if (selected === false || selected === undefined && noWeb.test(normalized.replace(/\s+/gu, ' '))) return;
     const paragraphs = searchParagraphs(normalized).map(lines => lines.join(' '));
     for (const paragraph of paragraphs) {
+        const followup = documentationFollowup(paragraph.replace(leadIn, '').replace(continuation, ''), history);
+        if (followup) return { query: [...followup].slice(0, webSearchQueryLimit).join('').trim(), expandDocumentation: true };
         const query = requestQuery(paragraph, history);
-        if (query) return query;
+        if (query) return { query };
     }
-    if (selected) return requestQuery(paragraphs.join(' '), history, true);
+    const query = selected ? requestQuery(paragraphs.join(' '), history, true) : undefined;
+    if (query) return { query };
+}
+
+export function webSearchQuery(text: string, selected?: boolean, history: WebSearchHistory = []): string | undefined {
+    return webSearchRequest(text, selected, history)?.query;
 }
 
 function requestQuery(request: string, history: WebSearchHistory, selected = false): string | undefined {

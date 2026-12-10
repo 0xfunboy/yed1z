@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { searchWeb } from '../src/web-search.ts';
-import { webSearchQuery, type WebSearchHistory } from '../src/shared/web-research.ts';
+import { webSearchQuery, webSearchRequest, type WebSearchHistory } from '../src/shared/web-research.ts';
 
 const result = (title: string, href: string, excerpt: string) =>
     `<a rel="nofollow" class="result__a" href="${href}">${title}</a><a href="${href}" class="result__snippet">${excerpt}</a>`;
@@ -158,6 +158,24 @@ test('natural follow-ups reuse a recent public lookup without sending the conver
     assert.equal(webSearchQuery(prompt, undefined, [{role:'assistant', status:'complete', webResearch:{
         ...research, query:'la documentazione della chain nel nostro progetto'
     }}]), undefined);
+});
+
+test('a follow-up asking to use the official documentation reuses only the prior public lookup', () => {
+    const query = 'la docs ufficiale di robinhood chain';
+    const history: WebSearchHistory = [{role:'user'}, {role:'assistant', status:'complete', webResearch:{
+        provider:'Documentation', observedAt:'2026-12-10T15:40:00Z', query, sources:[
+            {url:'https://docs.robinhood.com/chain/', title:'Robinhood Chain Documentation', excerpt:'Source text stays private to this conversation.'},
+        ],
+    }}];
+    const followup = 'approfondisci come funziona la chain usando la sua docs ufficiale';
+    assert.deepEqual(webSearchRequest(followup, undefined, history), {query, expandDocumentation: true});
+    const afterMissedLookup: WebSearchHistory = [...history, {role:'user'}, {role:'assistant', status:'complete'}];
+    assert.deepEqual(webSearchRequest(followup, undefined, afterMissedLookup), {query, expandDocumentation: true});
+    assert.equal(webSearchQuery(followup, false, history), undefined);
+    assert.equal(webSearchQuery(followup), undefined);
+    assert.equal(webSearchQuery('approfondisci come funziona la chain usando i file del nostro progetto', undefined, history), undefined);
+    assert.equal(webSearchQuery(`Senza internet.\n\n${followup}`, undefined, history), undefined);
+    assert.equal(webSearchQuery(`> ${followup}`, undefined, history), undefined);
 });
 
 test('identified documentation returns observed metadata from fixed official URLs', async t => {

@@ -101,13 +101,15 @@ test('owner changes Claude model in the same chat and can keep it selected acros
         });
     });
     const searches: string[] = [];
+    const expandedSearches: Array<true | undefined> = [];
     const chainInitial = 'Test\n\nCerca online la docs ufficiale di robinhood chain';
-    const chainFollowup = 'recupera tutte le info della chain perche voglio fare un defi bot per essa.';
+    const chainFollowup = 'approfondisci come funziona la chain usando la sua docs ufficiale';
     const chainOverview = {title:'Robinhood Chain', url:'https://docs.robinhood.com/chain/', excerpt:'Initial overview fixture.'};
     const chainConnection = {title:'Robinhood Chain: Connect', url:'https://docs.robinhood.com/chain/connecting/', excerpt:'New connection details from this lookup.'};
     let chainSearches = 0;
-    const f = await fixture(t, [{ ...seed(endpoint), tag: 'local', models: [{model:'m',label:'M'}, {model:'backup',label:'Explicit backup'}] }], async query => {
+    const f = await fixture(t, [{ ...seed(endpoint), tag: 'local', models: [{model:'m',label:'M'}, {model:'backup',label:'Explicit backup'}] }], async (query, _signal, expandDocumentation) => {
         searches.push(query);
+        expandedSearches.push(expandDocumentation);
         const source = /robinhood\s+chain/iu.test(query) ? (++chainSearches === 1 ? chainOverview : chainConnection)
             : {title:'Node.js documentation',url:'https://nodejs.org/api/',excerpt:'Native web context fixture'};
         return {provider:'Documentation', observedAt:new Date().toISOString(), query, sources:[source]};
@@ -237,10 +239,12 @@ if (process.argv[2] === 'auth') {
         assert.deepEqual(initial.webResearch?.sources, [chainOverview]);
         assert.equal(initial.webResearch?.query, 'la docs ufficiale di robinhood chain');
         assert.equal(searches.at(-1), initial.webResearch.query);
+        assert.equal(expandedSearches.at(-1), undefined);
         assert.equal(initial.text, 'Consulta ' + chainOverview.url);
         const researched = await send(chainFollowup);
         assert.equal(chainSearches, 2);
         assert.equal(searches.at(-1), initial.webResearch.query);
+        assert.equal(expandedSearches.at(-1), true);
         assert.deepEqual(researched.webResearch?.sources, [chainConnection]);
         assert.equal(researched.webResearch?.query, searches.at(-1));
         assert.match(researched.text, /https:\/\/docs\.robinhood\.com\/chain\/connecting\//u);

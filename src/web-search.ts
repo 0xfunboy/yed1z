@@ -3,6 +3,7 @@ import { AppError, now } from './util.ts';
 
 const maximumResponseBytes = 256 * 1024;
 const maximumSources = 5;
+const maximumDetailedExcerpt = 1400;
 const duckDuckGoEndpoint = 'https://html.duckduckgo.com/html/';
 const commonWords = new Set(`about also and any are but can could does for from get how into its look most new now only our please search should some tell than that the their them then these this through use using was web were what when where which who why will with would you your
 agli anche cerca cercami che come con dai dal dalla dalle dei del della delle degli dici fammi fare gli hai loro nel nella nelle non per puoi qua quale quali quando quanto qui ricerca riesci senza sono stata stato sul sulla sulle sugli suoi tra una uno voglio
@@ -14,6 +15,10 @@ const documentationSites = [
     { topic: /\b(?:robinhood|ribunhood)[\s\p{Pd}]+c?hain\b/iu, title: /\brobinhood\s+chain\b/iu, urls: [
         'https://docs.robinhood.com/chain/',
         'https://docs.robinhood.com/chain/connecting/',
+    ], detailedUrls: [
+        'https://docs.robinhood.com/chain/differences-from-ethereum/',
+        'https://docs.robinhood.com/chain/gas-and-fees/',
+        'https://docs.robinhood.com/chain/transaction-finality/',
     ] },
     { topic: /\bnode\.?js\b/iu, title: /\bnode\.js\b/iu, urls: [
         'https://nodejs.org/api/index.html',
@@ -66,13 +71,13 @@ function plainText(value: string): string {
         .replace(/<[^>]*>/gu, '').replace(/[\x00-\x1f\x7f]+|\s+/gu, ' ').trim();
 }
 
-function source(title: string, link: string, excerpt: string): WebSource | undefined {
+function source(title: string, link: string, excerpt: string, excerptLimit = 450): WebSource | undefined {
     try {
         const url = new URL(plainText(link));
         if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.port || url.href.length > 2000) return;
         if (!url.hostname.includes('.') || /^\d[\d.]*$/u.test(url.hostname) || /\.(?:local|localhost|internal|lan)$/iu.test(url.hostname)) return;
         title = plainText(title).slice(0, 200);
-        if (title) return { title, url:url.href, excerpt:plainText(excerpt).slice(0, 450) };
+        if (title) return { title, url:url.href, excerpt:plainText(excerpt).slice(0, excerptLimit) };
     } catch { /* Skip malformed public result links. */ }
 }
 
@@ -131,7 +136,31 @@ async function responseText(response: Response, subtype: RegExp): Promise<string
     } finally { await reader.cancel().catch(() => {}); }
 }
 
-function documentationExcerpt(html: string, head: string): string {
+function expandedDocumentationExcerpt(content: string): string {
+    const body = content.replace(/<(nav|script|style|pre)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, '');
+    const technical = /\b(?:architectur\w*|sequenc\w*|finality|transactions?|gas|fees?|validat\w*|data availability|fraud proofs?|consensus|account abstraction|L[12])\b/iu;
+    const passages: Array<{ heading: string; text: string; priority: number }> = [];
+    let heading = '';
+    for (const [, headingText, paragraph] of body.matchAll(/<h[2-6]\b[^>]*>([\s\S]*?)<\/h[2-6]\s*>|<(?:p|li)\b[^>]*>([\s\S]*?)(?=<\/?(?:p|li|h[1-6]|ul|ol|div|table|blockquote|section|nav|hr)\b|$)/giu)) {
+        if (headingText !== undefined) {
+            heading = plainText(headingText);
+            continue;
+        }
+        const text = plainText(paragraph!);
+        if (text.length < 35) continue;
+        passages.push({ heading, text, priority: Number(technical.test(text)) + Number(technical.test(heading)) });
+    }
+    // Keep source order with the technical paragraphs chosen first for the budget.
+    const selected = new Set(passages.toSorted((a, b) => b.priority - a.priority).slice(0, 6));
+    let lastHeading = '';
+    return passages.filter(passage => selected.has(passage)).map(({ heading, text }) => {
+        const label = heading && heading !== lastHeading ? heading + ' — ' : '';
+        lastHeading = heading;
+        return label + text.slice(0, 280);
+    }).join(' · ');
+}
+
+function documentationExcerpt(html: string, head: string, expanded?: true): string {
     const descriptionTag = [...head.matchAll(/<meta\b[^>]*>/giu)].find(([tag]) =>
         /\b(?:name|property)\s*=\s*["']?(?:description|og:description)\b/iu.test(tag))?.[0];
     const meta = descriptionTag && /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/iu.exec(descriptionTag);
@@ -141,34 +170,39 @@ function documentationExcerpt(html: string, head: string): string {
     const article = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1\s*>/iu.exec(html)?.[2];
     const main = /<div\b[^>]*\brole\s*=\s*["']?main\b[^>]*>/iu.exec(html);
     const content = (article ?? (main ? html.slice(main.index + main[0].length) : '')).slice(0, 24_000);
+    const firstTable = /<table\b[^>]*>([\s\S]*?)<\/table\s*>/iu.exec(content)?.[1] ?? '';
+    const rows = [...firstTable.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/giu)].slice(0, expanded ? 6 : 4)
+        .map(([, row]) => [...row!.matchAll(/<(td|th)\b[^>]*>([\s\S]*?)<\/\1\s*>/giu)]
+            .map(([, , cell]) => plainText(cell!).slice(0, 100)).join(' | '))
+        .filter(Boolean);
+    if (expanded) {
+        const excerpt = expandedDocumentationExcerpt(content);
+        const technicalTable = rows.length >= 2 && /\b(?:stage|property|status|gas|fees?|finality|proof|chain id)\b/iu.test(rows[0]!);
+        if (excerpt) return technicalTable ? rows.join(' · ').slice(0, 650) + ' · ' + excerpt : excerpt;
+    }
     const paragraphs = [...content.matchAll(/<p\b[^>]*>([\s\S]*?)(?=<\/?(?:p|h[1-6]|ul|ol|div|table|blockquote|section|nav|hr)\b|$)/giu)]
         .map(([, text]) => plainText(text!)).filter(text => text.length >= 30);
-    const firstTable = /<table\b[^>]*>([\s\S]*?)<\/table\s*>/iu.exec(content)?.[1];
-    if (firstTable) {
-        const rows = [...firstTable.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/giu)].slice(0, 4)
-            .map(([, row]) => [...row!.matchAll(/<(td|th)\b[^>]*>([\s\S]*?)<\/\1\s*>/giu)]
-                .map(([, , cell]) => plainText(cell!).slice(0, 100)).join(' | '))
-            .filter(Boolean);
-        if (rows.length >= 2) return [...rows, description || paragraphs[0]].filter(Boolean).join(' · ');
-    }
+    if (rows.length >= 2) return [...rows, description || paragraphs[0]].filter(Boolean).join(' · ');
     if (description) return description;
     if (paragraphs.length) return paragraphs.slice(0, 3).join(' ');
     return [...content.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/giu)]
         .slice(0, 12).map(([, text]) => plainText(text!)).filter(Boolean).join(' · ');
 }
 
-async function officialDocumentation(topic: string, signal: AbortSignal): Promise<WebSource[]> {
+async function officialDocumentation(topic: string, signal: AbortSignal, expanded?: true): Promise<WebSource[]> {
     const matches = documentationSites.filter(site => site.topic.test(topic));
     if (matches.length !== 1) return [];
     const site = matches[0]!;
-    const observed = await Promise.allSettled(site.urls.map(async url => {
+    const extra = expanded && 'detailedUrls' in site ? site.detailedUrls : [];
+    const urls = [...site.urls, ...extra].slice(0, maximumSources);
+    const observed = await Promise.allSettled(urls.map(async url => {
         const response = await fetch(url, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
             headers: { Accept: 'text/html' } });
         const html = await responseText(response, /^text\/html\b/iu);
         const head = html.split(/<\/head\s*>|<body\b/iu, 1)[0] ?? '';
         const title = /<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/iu.exec(head)?.[1];
         if (!title || !site.title.test(plainText(title))) return;
-        return source(title, url, documentationExcerpt(html, head));
+        return source(title, url, documentationExcerpt(html, head, expanded), expanded ? maximumDetailedExcerpt : undefined);
     }));
     signal.throwIfAborted();
     return observed.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
@@ -199,16 +233,16 @@ async function providerSources(query: string, lookup: string, token: string | un
 }
 
 /** Search result URLs are never fetched. Known documentation is checked at fixed publishers. */
-export async function searchWeb(query: string, signal: AbortSignal): Promise<WebResearch> {
+export async function searchWeb(query: string, signal: AbortSignal, expandDocumentation?: true): Promise<WebResearch> {
     signal.throwIfAborted();
     const topic = documentationTopic(query);
-    const documentation = topic ? await officialDocumentation(topic, signal) : [];
+    const documentation = topic ? await officialDocumentation(topic, signal, expandDocumentation) : [];
     const documentationResult = () => ({provider:'Documentation' as const, observedAt:now(), query, sources:documentation});
     if (documentation.some(item => item.excerpt)) return documentationResult();
 
     const { token, provider } = searchConfiguration();
     try {
-        const lookup = topic ? `${topic} documentation` : query;
+        const lookup = topic ? `${topic} documentation${expandDocumentation ? ' technical guide' : ''}` : query;
         let sources = await providerSources(query, lookup, token, signal);
         // A valid but empty results page often comes from a long question.
         // Retry once with keywords from the same authorized turn.

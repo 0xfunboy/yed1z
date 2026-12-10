@@ -252,7 +252,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     : 'Answer as a direct conversation without planning a team or claiming execution. Be brief for simple questions and expand when requested.');
             if (!workspaceTextTools && localToolProtocol(provider)) instructions.push('Send tool calls through the structured interface when tools are offered. Keep serialized calls out of prose and reasoning. Put any requested examples of tool markup in Markdown code fences.');
             if (run.webResearch)
-                instructions.push('YED1Z already performed the requested web lookup. Use the WEB SEARCH EXCERPTS below to answer and cite the relevant source URLs. Do not claim to have opened full pages or say that the requested search still needs to be performed.');
+                instructions.push('YED1Z already performed the requested web lookup for this turn. Ground the answer in the WEB SEARCH EXCERPTS below and cite the relevant URLs. Earlier statements about missing web access refer to past turns. Describe any gaps in the retrieved evidence without claiming to have read the full pages.');
             if (isolatedText && !workspaceTextTools) instructions.push('Use the supplied conversation, documents, reports and any web sources verified by YED1Z. This response has no workspace tools. Answer using text only.');
             if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');

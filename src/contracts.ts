@@ -566,6 +566,7 @@ export interface Run {
     goal: string;
     sourceMessageId?: string;
     webQuery?: string;
+    webExpandDocumentation?: true;
     webResearch?: WebResearch;
     parentRunId?: string;
     spec?: RunSpec;

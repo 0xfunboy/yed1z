@@ -26,7 +26,7 @@ import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
 import { canVerifyWorkspacePaths, classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange, simpleDirectoryRequest, type ServiceIntent } from './intent.ts';
 import { terminalFollowup } from './shared/terminal-request.ts';
-import { webSearchQuery, type WebResearch } from './shared/web-research.ts';
+import { webSearchRequest, type WebResearch } from './shared/web-research.ts';
 import { searchWeb } from './web-search.ts';
 import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
 import { localInferenceSource } from './inference-sources.ts';
@@ -324,7 +324,7 @@ export class Orchestrator {
         assert(Number.isSafeInteger(parallel) && parallel >= 1 && parallel <= team.limits.maxParallel, 400, 'TEAM_LIMIT', 'Il parallelismo supera il limite del profilo squadra.');
         assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
         const sourceMessageId = id('msg');
-        const webQuery = !intent.service ? webSearchQuery(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
+        const research = !intent.service ? webSearchRequest(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
         const chatReselections = routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS,
             routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0;
         const run: Run = {
@@ -342,7 +342,8 @@ export class Orchestrator {
             permissions: { write: !workspaceInspection && !terminalRequest && input.permissions?.write === true,
                 commands: !workspaceInspection && !editorRoot && input.permissions?.commands === true,
                 deploy: !workspaceInspection && !terminalRequest && !editorRoot && input.permissions?.deploy === true },
-            webQuery,
+            webQuery: research?.query,
+            ...(research?.expandDocumentation && { webExpandDocumentation: true }),
             createdAt: now(), updatedAt: now()
         };
         if (routeId && intent.kind !== 'service') {
@@ -592,7 +593,7 @@ export class Orchestrator {
         const previousPhase = run.phase;
         run.phase = 'Ricerca sul web'; this.save(run);
         this.emit(run, 'web.search_started', run.phase);
-        const response = await this.webSearch(query, signal);
+        const response = await this.webSearch(query, signal, run.webExpandDocumentation);
         signal.throwIfAborted();
         assertRunAuthority(this.store, run);
         assert(run.webQuery === query && (response.query === undefined || response.query === query), 409, 'WEB_SEARCH_CHANGED', 'La ricerca restituita non corrisponde alla domanda corrente.');
