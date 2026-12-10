@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { searchWeb } from '../src/web-search.ts';
+import { openWebSource, searchWeb } from '../src/web-search.ts';
 
 const publisher = 'https://docs.robinhood.com/chain/';
 const publisherPages = new Map([
@@ -42,10 +42,16 @@ test('a documentation follow-up retrieves allowlisted technical pages and sectio
     assert.match(followup.sources[0]!.excerpt, /Predictable Transaction Ordering.*orders them in arrival order/u);
     assert.match(followup.sources[4]!.excerpt, /Finality.*different stages/u);
     assert.match(followup.sources[4]!.excerpt, /Stage \| Meaning · Soft confirmation \| Recorded by the sequencer/u);
-    assert.ok(followup.sources.every(item => item.excerpt.length <= 1400 && !/Unrelated navigation|code example/u.test(item.excerpt)));
+    assert.ok(followup.sources.every(item => item.retrieval === 'page' && item.excerpt.length <= 1400 && !/Unrelated navigation|code example/u.test(item.excerpt)));
+    fetched.length = 0;
+    const byReference = await searchWeb('the platform architecture', new AbortController().signal, true, [
+        { title:'Developer reference', url:publisher + 'connecting/#networks', excerpt:'Old search snippet' },
+    ]);
+    assert.deepEqual(fetched, [...publisherPages.keys()].map(path => publisher + path));
+    assert.match(byReference.sources[1]!.excerpt, /WebSockets/u);
 });
 
-test('a documentation follow-up on an unlisted publisher searches for technical sources', async t => {
+test('a documentation follow-up cannot report the index entry as a page read', async t => {
     const previousKey = process.env.BRAVE_SEARCH_API_KEY;
     delete process.env.BRAVE_SEARCH_API_KEY;
     t.after(() => { if (previousKey !== undefined) process.env.BRAVE_SEARCH_API_KEY = previousKey; });
@@ -56,7 +62,12 @@ test('a documentation follow-up on an unlisted publisher searches for technical 
             { headers:{'Content-Type':'text/html'} });
     });
     const query = 'documentation for OpenTelemetry JavaScript';
-    const research = await searchWeb(query, new AbortController().signal, true);
-    assert.equal(research.query, query);
-    assert.equal(research.sources[0]?.url, 'https://opentelemetry.io/docs/languages/js/');
+    await assert.rejects(searchWeb(query, new AbortController().signal, true), {code:'WEB_PAGE_UNAVAILABLE'});
+});
+
+test('opening a documentation page requires readable body content', async t => {
+    t.mock.method(globalThis, 'fetch', async () => new Response(
+        '<head><title>Robinhood Chain Documentation</title><meta name="description" content="Overview from metadata"></head><article></article>',
+        {headers:{'Content-Type':'text/html'}}));
+    await assert.rejects(openWebSource(publisher, new AbortController().signal), {code:'WEB_SOURCE_EMPTY'});
 });

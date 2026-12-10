@@ -49,7 +49,7 @@ export class CodexBackend implements ExternalBackend {
       const action = record(item.action);
       if (webSources.size >= 8 || (action.type !== 'openPage' && action.type !== 'findInPage')) return;
       const source = providerWebSource(action.url);
-      if (source) webSources.set(source.url,source);
+      if (source) webSources.set(source.url,{...source, retrieval:'page'});
     };
     if (includedUsage && (!request.readOnly || request.resumeId || request.workspaceTools))
       throw Object.assign(new Error('Il piano Codex è disponibile per chat testuale senza strumenti del progetto.'), { code: 'INCLUDED_USAGE_ONLY' });

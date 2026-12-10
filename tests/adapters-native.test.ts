@@ -88,7 +88,7 @@ test('isolated Codex research observes completed official web items and still fo
     const result = await runNativeAgent(request);
     if (mode === 'subscription') { assert.equal(result.webResearch,undefined); continue; }
     assert.equal(result.webResearch?.provider,'Codex');
-    assert.deepEqual(result.webResearch.sources,[{url:'https://docs.example.org/page',title:'docs.example.org',excerpt:''}]);
+    assert.deepEqual(result.webResearch.sources,[{url:'https://docs.example.org/page',title:'docs.example.org',excerpt:'',retrieval:'page'}]);
     assert.equal(result.webResearch.summary,'Research response.');
     assert.ok(events.some(event=>event.name==='webSearch'));
     assert.deepEqual((await runNativeAgent({...request,prompt:'search'})).webResearch?.sources,[]);

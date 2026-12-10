@@ -905,8 +905,20 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const codexAnswer = 'Included plan confirmed with xhigh.';
   const url = 'https://docs.robinhood.com/chain/';
   const coordinatorQueries: string[] = [];
-  const f = await fixture(t, { webSearch: async query => {
+  const technicalUrl = 'https://docs.robinhood.com/chain/connecting/';
+  const technicalFact = 'Fresh testnet connection parameters from the technical guide.';
+  const f = await fixture(t, { webSearch: async (query, _signal, expanded, references) => {
     coordinatorQueries.push(query);
+    if (expanded && query.includes('OpenTelemetry')) {
+      assert.deepEqual(references,[]);
+      return {provider:'Documentation', observedAt:now(),query,
+        sources:[{title:'OpenTelemetry', url:'https://opentelemetry.io/docs/',excerpt:'Fresh OpenTelemetry technical documentation.'}]};
+    }
+    if (expanded) {
+      assert.ok(references?.some(source => source.url === url));
+      return {provider:'Documentation', observedAt:now(), query,
+        sources:[{title:'Connection parameters', url:technicalUrl, excerpt:technicalFact, retrieval:'page'}]};
+    }
     return {provider:'Documentation', observedAt:now(), query, sources:[{title:'Public reference', url:'https://docs.example.org/', excerpt:'Host lookup result.'}]};
   }, completion: async request => {
     assert.equal(request.connection.id, 'fixture-provider');
@@ -988,10 +1000,36 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.equal(nativeTurns.at(-1)?.webSearch,false);
   assert.ok(nativeTurns.at(-1)?.input.includes(url) && nativeTurns.at(-1)?.input.includes('Chain docs observed by Codex.'));
   assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.routeId, route.id);
+  const deep = await send('sfoglia la docs per approfondire al massimo gli aspetti tecnici e riportali qui.', route.id);
+  assert.equal(deep.webExpandDocumentation,true);
+  assert.equal(deep.webResearch?.provider,'Documentation');
+  assert.equal(deep.webResearch?.sources[0]?.excerpt,technicalFact);
+  assert.equal(deep.webResearch?.sources[0]?.url,technicalUrl);
+  const deepTurns = (await observedTurns()).slice(nativeTurns.length);
+  assert.deepEqual(deepTurns.map(turn=>turn.webSearch),[true,false]);
+  assert.match(deepTurns[0].input,/Open the relevant technical pages/);
+  assert.deepEqual(deepTurns[0].input.split('\n').slice(1),[researched.webQuery]);
+  assert(!deepTurns[0].input.includes(original) && !deepTurns[0].input.includes(f.workspace));
+  assert.ok(deepTurns[1].input.includes(technicalFact) && deepTurns[1].input.includes(technicalUrl));
+  await send('Cerca la documentazione di Node.js', route.id);
+  const nativeDeep = await send('Sfoglia la docs per approfondire gli aspetti tecnici.', route.id);
+  assert.equal(nativeDeep.webExpandDocumentation,true);
+  assert.equal(nativeDeep.webResearch?.provider,'Codex');
+  assert.equal(nativeDeep.webResearch?.sources[0]?.url,'https://nodejs.org/api/stream.html');
+  assert.equal(nativeDeep.webResearch?.sources[0]?.retrieval,'page');
+  assert.match(nativeDeep.webResearch?.summary ?? '',/buffering threshold/);
+  const searchOnly = await send('Cerca la documentazione di OpenTelemetry', route.id);
+  assert.equal(searchOnly.webResearch?.provider,'Codex');
+  assert.deepEqual(searchOnly.webResearch?.sources,[]);
+  const readAfterSearch = await send('Sfoglia la docs per approfondire gli aspetti tecnici.', route.id);
+  assert.equal(readAfterSearch.webResearch?.provider,'Documentation');
+  assert.match(readAfterSearch.webResearch?.sources[0]?.excerpt ?? '',/Fresh OpenTelemetry technical documentation/);
+  assert.equal(readAfterSearch.webResearch?.summary,undefined);
   const fallback = await send('Cerca sul web: public fallback lookup',route.id);
   assert.equal(fallback.webResearch?.provider,'Documentation');
-  assert.deepEqual(coordinatorQueries,['public fallback lookup']);
-  assert.deepEqual((await observedTurns()).slice(nativeTurns.length).map(turn=>turn.webSearch),[true,false]);
+  assert.deepEqual(coordinatorQueries,[researched.webQuery,searchOnly.webQuery,'public fallback lookup']);
+  const fallbackTurns = (await observedTurns()).slice(-2);
+  assert.deepEqual(fallbackTurns.map(turn=>turn.webSearch),[true,false]);
   const mission = await f.api(endpoint, { body: { ...prompt, mode: 'mission', text: 'Implement a file and run the test.' } });
   assert.equal(mission.data.code, 'PROVIDER_ACCESS_POLICY');
   f.app.store.put('project', { ...f.project, verifyRecipeIds:[], deploymentRecipeId:undefined });

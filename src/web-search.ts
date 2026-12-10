@@ -151,7 +151,7 @@ async function repositoryReadme(repository: string, signal: AbortSignal): Promis
         .replace(/\[([^\]\n]+)\]\([^\s)]+\)/gu, '$1');
     const item = source(`${repository} · README`, `https://github.com/${repository}#readme`, prose, maximumDetailedExcerpt);
     if (!item?.excerpt) throw new AppError(404, 'WEB_SEARCH_EMPTY', 'Il README pubblico non contiene testo leggibile.');
-    return item;
+    return { ...item, retrieval:'page' };
 }
 
 async function searchRepositories(topic: string, signal: AbortSignal): Promise<WebSource[]> {
@@ -216,8 +216,8 @@ function documentationExcerpt(html: string, head: string, expanded?: true): stri
     }
     const paragraphs = [...content.matchAll(/<p\b[^>]*>([\s\S]*?)(?=<\/?(?:p|h[1-6]|ul|ol|div|table|blockquote|section|nav|hr)\b|$)/giu)]
         .map(([, text]) => plainText(text!)).filter(text => text.length >= 30);
-    if (rows.length >= 2) return [...rows, description || paragraphs[0]].filter(Boolean).join(' · ');
-    if (description) return description;
+    if (rows.length >= 2) return [...rows, expanded ? paragraphs[0] : description || paragraphs[0]].filter(Boolean).join(' · ');
+    if (!expanded && description) return description;
     if (paragraphs.length) return paragraphs.slice(0, 3).join(' ');
     return [...content.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/giu)]
         .slice(0, 12).map(([, text]) => plainText(text!)).filter(Boolean).join(' · ');
@@ -238,7 +238,15 @@ async function publisherPage(url: string, signal: AbortSignal, expanded?: true):
     const head = html.split(/<\/head\s*>|<body\b/iu, 1)[0] ?? '';
     const title = /<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/iu.exec(head)?.[1];
     if (!title || !publisher.test(plainText(title))) return;
-    return source(title, url, documentationExcerpt(html, head, expanded), expanded ? maximumDetailedExcerpt : undefined);
+    const item = source(title, url, documentationExcerpt(html, head, expanded), expanded ? maximumDetailedExcerpt : undefined);
+    return item?.excerpt ? { ...item, retrieval:'page' } : undefined;
+}
+
+// A section reference identifies the same document. Only the exact registered
+// URL goes on the wire, never the received link or its fragment.
+function publisherUrl(reference: string): string | undefined {
+    const url = reference.split('#', 1)[0]!;
+    return publisherTitles.has(url) ? url : undefined;
 }
 
 /** GitHub's README citation is also an exact reference to the repository root. */
@@ -247,16 +255,17 @@ function repositorySource(url: string): string | undefined {
 }
 
 export function canOpenWebSource(url: string): boolean {
-    return publisherTitles.has(url) || repositorySource(url) !== undefined;
+    return publisherUrl(url) !== undefined || repositorySource(url) !== undefined;
 }
 
 export async function openWebSource(url: string, signal: AbortSignal): Promise<WebSource> {
     signal.throwIfAborted();
     const repository = repositorySource(url);
-    if (!repository && !publisherTitles.has(url))
+    const publisher = publisherUrl(url);
+    if (!repository && !publisher)
         throw new AppError(403, 'WEB_SOURCE_UNSUPPORTED', 'Questo indirizzo non è abilitato alla lettura diretta.');
     try {
-        const page = repository ? await repositoryReadme(repository, signal) : await publisherPage(url, signal, true);
+        const page = repository ? await repositoryReadme(repository, signal) : await publisherPage(publisher!, signal, true);
         signal.throwIfAborted();
         if (!page?.excerpt) throw new AppError(404, 'WEB_SOURCE_EMPTY', 'La fonte non ha restituito un estratto leggibile.');
         return page;
@@ -267,8 +276,11 @@ export async function openWebSource(url: string, signal: AbortSignal): Promise<W
     }
 }
 
-async function officialDocumentation(topic: string, signal: AbortSignal, expanded?: true): Promise<WebSource[]> {
-    const matches = documentationSites.filter(site => site.topic.test(topic));
+async function officialDocumentation(topic: string, signal: AbortSignal, expanded?: true, references: readonly WebSource[] = []): Promise<WebSource[]> {
+    const knownUrls = new Set(references.map(item => publisherUrl(item.url)).filter(Boolean));
+    let matches = documentationSites.filter(site => site.topic.test(topic));
+    if (!matches.length && expanded && knownUrls.size)
+        matches = documentationSites.filter(site => [...site.urls, ...('detailedUrls' in site ? site.detailedUrls : [])].some(url => knownUrls.has(url)));
     if (matches.length !== 1) return [];
     const site = matches[0]!;
     const extra = expanded && 'detailedUrls' in site ? site.detailedUrls : [];
@@ -276,6 +288,13 @@ async function officialDocumentation(topic: string, signal: AbortSignal, expande
     const observed = await Promise.allSettled(urls.map(url => publisherPage(url, signal, expanded)));
     signal.throwIfAborted();
     return observed.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+}
+
+async function readSearchSources(sources: readonly WebSource[], signal: AbortSignal): Promise<WebSource[]> {
+    const urls = [...new Set(sources.map(item => publisherUrl(item.url) ?? item.url).filter(canOpenWebSource))].slice(0, maximumSources);
+    const pages = await Promise.allSettled(urls.map(url => openWebSource(url, signal)));
+    signal.throwIfAborted();
+    return pages.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
 }
 
 async function providerSources(query: string, lookup: string, token: string | undefined, signal: AbortSignal): Promise<WebSource[]> {
@@ -303,13 +322,14 @@ async function providerSources(query: string, lookup: string, token: string | un
 }
 
 /** Search result URLs are never fetched. Known documentation is checked at fixed publishers. */
-export async function searchWeb(query: string, signal: AbortSignal, expandDocumentation?: true): Promise<WebResearch> {
+export async function searchWeb(query: string, signal: AbortSignal, expandDocumentation?: true, references: readonly WebSource[] = []): Promise<WebResearch> {
     signal.throwIfAborted();
     const repository = githubRepository(query);
     const githubTopic = githubSearchTopic(query);
     if (repository || githubTopic) {
         try {
-            const sources = repository ? [await repositoryReadme(repository, signal)] : await searchRepositories(githubTopic!, signal);
+            let sources = repository ? [await repositoryReadme(repository, signal)] : await searchRepositories(githubTopic!, signal);
+            if (expandDocumentation && !repository) sources = await readSearchSources(sources, signal);
             signal.throwIfAborted();
             if (sources.length) return {provider: 'GitHub', query, observedAt: now(), sources};
         } catch (error) {
@@ -322,9 +342,13 @@ export async function searchWeb(query: string, signal: AbortSignal, expandDocume
         }
     }
     const topic = documentationTopic(query);
-    const documentation = topic ? await officialDocumentation(topic, signal, expandDocumentation) : [];
+    const documentation = topic || expandDocumentation ? await officialDocumentation(topic ?? query, signal, expandDocumentation, references) : [];
     const documentationResult = () => ({provider:'Documentation' as const, observedAt:now(), query, sources:documentation});
     if (documentation.some(item => item.excerpt)) return documentationResult();
+    if (expandDocumentation) {
+        const readmes = await readSearchSources(references.filter(item => repositorySource(item.url)), signal);
+        if (readmes.length) return {provider:'GitHub', query, observedAt:now(), sources:readmes};
+    }
 
     const { token, provider } = searchConfiguration();
     try {
@@ -343,6 +367,11 @@ export async function searchWeb(query: string, signal: AbortSignal, expandDocume
                 sources = await searchIndex(shorter);
         }
         if (!sources.length) throw new AppError(404, 'WEB_SEARCH_EMPTY', 'La ricerca web non ha restituito fonti pertinenti. Prova con una domanda più specifica.');
+        if (expandDocumentation) {
+            const pages = await readSearchSources(sources, signal);
+            if (!pages.length) throw new AppError(502, 'WEB_PAGE_UNAVAILABLE', 'Ho trovato risultati di ricerca, ma non sono riuscito ad aprire le pagine della documentazione.');
+            return { provider, observedAt:now(), query, sources:pages };
+        }
         return { provider, observedAt: now(), query, sources };
     } catch (error) {
         signal.throwIfAborted();

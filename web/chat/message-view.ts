@@ -326,7 +326,8 @@ function webSourceDetails(research: WebResearch | undefined, ui: Pick<MessageVie
     if (!url) continue;
     const item = ui.el('li'), link = ui.el('a', '', source.title || url.hostname);
     link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    item.append(link, ui.el('small', '', url.hostname));
+    const origin = source.retrieval === 'page' ? url.hostname + ' · ' + ui.t('Pagina consultata') : url.hostname;
+    item.append(link, ui.el('small', '', origin));
     if (source.excerpt) item.append(ui.el('p','web-source-excerpt',source.excerpt));
     list.append(item);
   }

@@ -1,10 +1,13 @@
 import type { ChatMessage } from '../contracts.ts';
 import { splitRequestSteps } from './request-steps.ts';
+import { publicWebUrl } from './web-source.ts';
 
 export interface WebSource {
     title: string;
     url: string;
     excerpt: string;
+    /** A page read was observed. Search listings and model-supplied links omit this field. */
+    retrieval?: 'page';
 }
 
 export interface WebResearch {
@@ -22,7 +25,7 @@ export function isNativeWebProvider(provider: WebResearch['provider']): boolean 
 }
 
 export const webSearchQueryLimit = 240;
-export type WebSearchHistory = readonly Pick<ChatMessage, 'role' | 'status' | 'webResearch'>[];
+export type WebSearchHistory = readonly (Pick<ChatMessage, 'role' | 'status' | 'webResearch'> & Partial<Pick<ChatMessage, 'text'>>)[];
 export interface WebSearchRequest {
     query: string;
     expandDocumentation?: true;
@@ -37,6 +40,13 @@ const browserLead = new RegExp(`^(?:(?:vai|naviga|go)\\s+${online}\\s+(?:e(?: po
 const explicitWebSearch = /^(?:(?:fai|fare|fammi|esegui|eseguire)\s+(?:(?:una|qualche)\s+)?(?:ricerca|ricerche)\s+web|(?:do\s+(?:a\s+)?)?web search)\b[\s:–—,-]*(?:(?:su|sul|sulla|sui|sulle|per|di|riguardo(?:\s+(?:a|al|alla))?|about|for|on)\s+)?/iu;
 const trailingLookup = new RegExp(`[.!?;,:]\\s*(?:(?:e|poi|and|then)\\s+)?(?:cerc(?:a|alo|ala)|verific(?:a|alo|ala)|controll(?:a|alo|ala)|look (?:it )?up|check|verify)\\s+${online}[.!?]*$`, 'iu');
 const documentation = '(?:docs?|documentazione|documentation|manuale|manual|reference)';
+const browseDocs = new RegExp(
+    `^(?:sfoglia(?:re)?|apri(?:re)?|leggi|leggere|consulta(?:re)?|esplora(?:re)?|approfondisci|approfondire|browse(?: through)?|open|read|explore|go through|dig into)\\s+(?:(?:la|le|il|sua|sue|loro|questa|queste|quella|quelle|the|its|their|these|those|official|technical)\\s+)*${documentation}\\b(?:\\s+(?:ufficial[ei]|tecni(?:c[oa]|che|ci)|online|in dettaglio|in detail)\\b)*`,
+    'iu',
+);
+const browsePurpose = /(?:[,.!?;:]\s+|\s+(?:e(?:\s+poi)?|and(?:\s+then)?|to|in order to|so (?:that )?(?:I|we|you) can|per(?=\s+\p{L}+(?:are|ere|ire)\b))\s+)/iu;
+const namedDocumentation = /^(?:di|del|della|per|for|of|on)\s+([\p{L}\p{N}][\p{L}\p{N}.+_-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.+_-]*){0,5})$/iu;
+const privateDocumentation = /\b(?:privat[aeio]?|intern[aeio]|internal|local[ei]?|nostr[oaie]|mi[oaie]|my|our|allegat[oaie]|incollat[oaie]|attached|pasted|password|token|secret|api[_ -]?key)\b/iu;
 const documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official|online))*\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, 'iu');
 const documentationSuffix = new RegExp(`\\s+(?:(?:ufficiale|official)\\s+)?${documentation}$`, 'iu');
 const publicSources = /^(?:(?:il|i|la|le|the|an?|un(?:a)?)\s+)?(?:link ufficial[ei]|official links?|fonti pubbliche|public sources|fonti ufficiali|official sources)\b/iu;
@@ -71,7 +81,7 @@ const documentationBasis = new RegExp(
     'iu',
 );
 const documentationExplanation = /^(?:approfondisci|spieg(?:a|ami|hi)|descriv(?:i|imi)|illustr(?:a|ami)|analizz(?:a|ami)|dig into|go deeper into|explain|describe|tell me more about)\s+(?:(?:come funziona(?:no)?|how)\s+)?/iu;
-const subjectWords = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const subjectWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const referenceWords = new Set(['il', 'lo', 'la', 'i', 'gli', 'le', 'questo', 'questa', 'quello', 'quella', 'the', 'this', 'that', 'it', 'works', 'operates']);
 
 function namesLocalScope(text: string): boolean {
@@ -94,22 +104,66 @@ export function documentationTopic(query: string): string | undefined {
     return topic && topic !== text ? topic.trim() : undefined;
 }
 
-function previousPublicQuery(words: string[], history: WebSearchHistory): string | undefined {
+export function publicResearchQuery(research: WebResearch): string | undefined {
+    const prior = research.query?.trim().replace(leadIn, '').replace(continuation, '').replace(lookupPrefix, '').trim();
+    return prior && !namesLocalScope(prior) ? prior : undefined;
+}
+
+function previousPublicQuery(words: string[], history: WebSearchHistory, browse = false): string | undefined {
     // Reuse a query already sent for a nearby turn. Conversation prose, model
     // output and source snippets never become part of the outgoing query.
-    let turns = 0;
+    const intervening: string[] = [];
     for (const message of history.slice(-12).reverse()) {
-        if (message.role === 'user' && ++turns >= (words.length ? 3 : 1)) return;
+        if (message.role === 'user') {
+            intervening.push(message.text ?? '');
+            if (intervening.length >= (words.length || browse ? 3 : 1)) return;
+        }
         const research = message.webResearch;
         if (message.role !== 'assistant' || message.status && message.status !== 'complete' || !research?.query || !research.sources.length && !isNativeWebProvider(research.provider)) continue;
-        const prior = research.query.trim().replace(leadIn, '').replace(continuation, '').replace(lookupPrefix, '').trim();
-        if (!prior || namesLocalScope(prior)) return;
+        const prior = publicResearchQuery(research);
+        if (!prior) return;
+        if (browse) {
+            if (privateRepositoryTopic.test(prior)) return;
+            const topic = documentationTopic(prior);
+            if (!topic && research.provider !== 'Documentation' && !research.sources.some(source => {
+                const url = publicWebUrl(source.url);
+                return url && (/\b(?:docs?|documentation|documentazione|reference|manual)\b/iu.test(source.title) ||
+                    /^(?:docs?|developer[s]?)\./iu.test(url.hostname) || /\/(?:docs?|documentation|reference|manual)(?:\/|\.|$)/iu.test(url.pathname));
+            })) return;
+            const identifiers = subjectWords(topic ?? prior).filter(word => word.length > 2 && !referenceWords.has(word));
+            if (!intervening.every(text => continuesDocumentation(text, identifiers))) return;
+        }
         if (words.length) {
             const vocabulary = new Set(subjectWords([prior, ...research.sources.map(source => source.title)].join(' ')));
             if (!words.every(word => vocabulary.has(word))) return;
         }
         return prior;
     }
+}
+
+// Intervening chat text can disambiguate a reference locally. Only the
+// already-public query from the receipt is ever sent to the search provider.
+function continuesDocumentation(text: string, identifiers: string[]): boolean {
+    const request = text.trim().replace(leadIn, '').replace(continuation, '').replace(/[?!.]+$/u, '').trim();
+    if (!request || namesLocalScope(request) || noWeb.test(request) ||
+        /\b(?:cambi(?:a|amo) (?:tema|argomento)|passiamo a|invece|switch to|change (?:topic|subject)|instead)\b/iu.test(request)) return false;
+    const browse = browseDocs.exec(request);
+    if (browse && !request.slice(browse[0].length).split(browsePurpose, 1)[0]!.trim()) return true;
+    if (/^(?:ok|continua|prosegui|approfondisci|puoi approfondire|più dettagli|continue|go on|tell me more)$/iu.test(request)) return true;
+    const words = subjectWords(request);
+    return identifiers.some(word => words.includes(word));
+}
+
+function browseDocumentation(request: string, action: string, history: WebSearchHistory): string | undefined {
+    if (namesLocalScope(request)) return;
+    const tail = request.slice(action.length).split(browsePurpose, 1)[0]!.trim().replace(/[.!?]+$/u, '');
+    if (tail) {
+        const topic = namedDocumentation.exec(tail)?.[1];
+        if (!topic || privateDocumentation.test(topic) || /\b(?:this|that|quest[oaie]|quell[oaie])\b/iu.test(topic)) return;
+        return `documentation for ${topic}`;
+    }
+    const prior = previousPublicQuery([], history, true);
+    return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
 }
 
 function referencedWebQuery(query: string, history: WebSearchHistory): string | undefined {
@@ -184,18 +238,16 @@ export function webSearchRequest(text: string, selected?: boolean, history: WebS
     if (selected === false || selected === undefined && noWeb.test(normalized.replace(/\s+/gu, ' '))) return;
     const paragraphs = searchParagraphs(normalized).map(lines => lines.join('\n'));
     for (const paragraph of paragraphs) {
-        const followup = documentationFollowup(paragraph.replace(/\s+/gu, ' ').replace(leadIn, '').replace(continuation, ''), history);
-        if (followup) return { query: [...followup].slice(0, webSearchQueryLimit).join('').trim(), expandDocumentation: true };
-        const query = requestQuery(paragraph, history);
-        if (query) return { query };
+        const request = lookupRequest(paragraph, history);
+        if (request) return request;
         // A public lookup may follow another instruction in the same paragraph.
         // Avoid interpreting quoted examples or inline code as instructions.
         if (!/[`"“”«»]|(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])/u.test(paragraph)) {
             const secondary = [...splitRequestSteps(paragraph).slice(1),
                 ...paragraph.split('\n').slice(1).filter(line => repositoryReference.test(line))];
             for (const step of secondary) {
-                const lookup = requestQuery(step, history);
-                if (lookup) return { query: lookup };
+                const lookup = lookupRequest(step, history);
+                if (lookup) return lookup;
             }
         }
     }
@@ -203,7 +255,17 @@ export function webSearchRequest(text: string, selected?: boolean, history: WebS
     // An unrecognized multiline repository instruction must never fall back to
     // sending the surrounding workspace prose as public search keywords.
     if (selectedText.includes('\n') && repositoryReference.test(selectedText)) return;
-    const query = selected ? requestQuery(selectedText, history, true) : undefined;
+    if (selected) return lookupRequest(selectedText, history, true);
+}
+
+function lookupRequest(text: string, history: WebSearchHistory, selected = false): WebSearchRequest | undefined {
+    const request = text.replace(/\s+/gu, ' ').replace(leadIn, '').replace(continuation, '');
+    const browsing = browseDocs.exec(request);
+    const docs = browsing ? browseDocumentation(request, browsing[0], history) : documentationFollowup(request, history);
+    if (docs) return { query: [...docs].slice(0, webSearchQueryLimit).join('').trim(), expandDocumentation: true };
+    // With no public referent, do not send the instructions following “the docs” as keywords.
+    if (browsing) return;
+    const query = requestQuery(text, history, selected);
     if (query) return { query };
 }
 

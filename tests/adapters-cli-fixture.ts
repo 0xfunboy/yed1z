@@ -100,7 +100,22 @@ async function handle(message: Data): Promise<void> {
         appendFileSync(join(process.env.CODEX_HOME!,'chat-turns.jsonl'),JSON.stringify({input,webSearch,model:p.model})+'\n');
         if (webSearch && input.endsWith('la docs di robinhood - hain')) {
           notify('item/completed',{item:{id:'opened',type:'webSearch',query:'Robinhood Chain',action:{type:'openPage',url:'https://docs.robinhood.com/chain/'}}});
-          notify('turn/completed',{turn:{id:turnId,status:'completed',items:[{type:'agentMessage',id:'answer',text:'Chain docs observed by Codex.'}]}});
+          const text = input.startsWith('Use native web search to locate')
+            ? 'Claim copied from a page that was not opened. <https://docs.robinhood.com/chain/unobserved/>'
+            : 'Chain docs observed by Codex.';
+          notify('turn/completed',{turn:{id:turnId,status:'completed',items:[{type:'agentMessage',id:'answer',text}]}});
+          return;
+        }
+        if (webSearch && input.endsWith('la documentazione di Node.js')) {
+          const url = 'https://nodejs.org/api/stream.html';
+          notify('item/completed',{item:{id:'opened',type:'webSearch',query:'Node.js streams',action:{type:'findInPage',url,pattern:'highWaterMark'}}});
+          notify('turn/completed',{turn:{id:turnId,status:'completed',items:[{type:'agentMessage',id:'answer',
+            text:'The highWaterMark controls the buffering threshold. <' + url + '>'}]}});
+          return;
+        }
+        if (webSearch && input.endsWith('la documentazione di OpenTelemetry')) {
+          notify('item/completed',{item:{id:'searched',type:'webSearch',query:'OpenTelemetry',action:{type:'search',query:'OpenTelemetry'}}});
+          notify('turn/completed',{turn:{id:turnId,status:'completed',items:[{type:'agentMessage',id:'answer',text:'Unattributed native claim.'}]}});
           return;
         }
       }

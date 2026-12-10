@@ -28,7 +28,7 @@ test('opening an observed publisher page or public repository reads only that fi
         return Response.json({encoding:'base64', content:Buffer.from('Public README '.repeat(500)).toString('base64')});
     });
     const signal = new AbortController().signal;
-    for (const url of [docs + '?secret=one', docs + '#extra', 'https://docs.robinhood.com/other/',
+    for (const url of [docs + '?secret=one#extra', docs + '?secret=one', 'https://docs.robinhood.com/other/',
         'http://127.0.0.1/', github + '/blob/main/secret', github + '?token=private', github + '#other',
         'https://github.com.evil.example/openai/codex', 'https://github.com/owner/..']) {
         assert.equal(canOpenWebSource(url), false, url);
@@ -36,7 +36,7 @@ test('opening an observed publisher page or public repository reads only that fi
     }
     assert.deepEqual(requests, []);
     assert.equal(canOpenWebSource(docs), true);
-    const page = await openWebSource(docs, signal);
+    const page = await openWebSource(docs + '#extra', signal);
     assert.equal(page.url, docs);
     assert.match(page.excerpt, /Finality — Settlement/);
     for (const url of [github, github + '#readme']) {
@@ -114,7 +114,7 @@ test('repository search and README reading use public GitHub metadata without cr
     assert.deepEqual(discovery.sources, [{title:'anomalyco/opencode', url:'https://github.com/anomalyco/opencode', excerpt:'Public coding agent'}]);
     const read = await searchWeb(webSearchQuery('Read the README of https://github.com/anomalyco/opencode')!, signal);
     assert.equal(read.provider, 'GitHub');
-    assert.deepEqual(read.sources, [{title:'anomalyco/opencode · README', url:'https://github.com/anomalyco/opencode#readme', excerpt:'# OpenCode A coding agent'}]);
+    assert.deepEqual(read.sources, [{title:'anomalyco/opencode · README', url:'https://github.com/anomalyco/opencode#readme', excerpt:'# OpenCode A coding agent', retrieval:'page'}]);
     assert.equal(calls.length, 2);
 });
 
@@ -290,6 +290,44 @@ test('a follow-up asking to use the official documentation reuses only the prior
     assert.equal(webSearchQuery('approfondisci come funziona la chain usando i file del nostro progetto', undefined, history), undefined);
     assert.equal(webSearchQuery(`Senza internet.\n\n${followup}`, undefined, history), undefined);
     assert.equal(webSearchQuery(`> ${followup}`, undefined, history), undefined);
+});
+
+test('browsing the docs reopens the referenced public topic even after related turns without web receipts', () => {
+    const query = 'la documentazione di SQLite';
+    const receipt = {provider:'DuckDuckGo' as const, observedAt:'2026-12-10T20:00:00Z', query:`cerca ${query}`, sources:[
+        {url:'https://sqlite.org/docs.html', title:'SQLite Documentation', excerpt:'An excerpt already seen.'},
+    ]};
+    const history: WebSearchHistory = [{role:'user', text:'Cerca la documentazione di SQLite'}, {role:'assistant', status:'complete', webResearch:receipt}];
+    const request = 'sfoglia la docs per approfondire al massimo gli aspetti tecnici e riportali qui.';
+    const expected = {query, expandDocumentation:true};
+    assert.deepEqual(webSearchRequest(request, undefined, history), expected);
+    assert.deepEqual(webSearchRequest('Puoi aprire la documentazione ufficiale e spiegarmela?', undefined, history), expected);
+    assert.deepEqual(webSearchRequest('Read the technical documentation in detail to explain the API.', undefined, history), expected);
+    const after = (userText: string): WebSearchHistory => [...history,
+        {role:'user', text:userText}, {role:'assistant', status:'complete', text:'Private-user-example: never search for this.'},
+        {role:'user', text:'Approfondisci.'}, {role:'assistant', status:'complete'},
+    ];
+    assert.deepEqual(webSearchRequest(request, undefined, after('Come funziona SQLite?')), expected);
+    assert.deepEqual(webSearchRequest(request, undefined, [...history,
+        {role:'user',text:request}, {role:'assistant',status:'complete',text:'Posso leggere solo gli estratti già riportati in chat.'},
+    ]), expected);
+    assert.deepEqual(webSearchRequest(request, undefined, [{role:'assistant',webResearch:{...receipt,query:'SQLite',
+        sources:[{title:'Getting started',url:'https://sqlite.org/docs.html',excerpt:''}]}}]),
+        {query:'documentation for SQLite',expandDocumentation:true});
+    assert.deepEqual(webSearchRequest('Open the docs for PostgreSQL to compare transaction isolation.'), {query:'documentation for PostgreSQL', expandDocumentation:true});
+    assert.equal(webSearchRequest(request, undefined, after('Come funziona DuckDB?')), undefined);
+    assert.equal(webSearchRequest(request, undefined, after('Cambiamo argomento, da SQLite passiamo a DuckDB.')), undefined);
+    assert.equal(webSearchRequest(request, undefined, after('Apri la cartella nel nostro progetto SQLite')), undefined);
+    assert.equal(webSearchRequest(request, false, history), undefined);
+    assert.equal(webSearchRequest('Senza internet.\n\n' + request, undefined, history), undefined);
+    assert.equal(webSearchRequest('> ' + request, undefined, history), undefined);
+    assert.equal(webSearchRequest('Consulta la docs per spiegare PRIVATE', true), undefined);
+    assert.equal(webSearchRequest('Sfoglia la documentazione del nostro server', undefined, history), undefined);
+    assert.equal(webSearchRequest('Leggi la documentazione di API_KEY RISERVATA', undefined, history), undefined);
+    assert.equal(webSearchRequest(request, undefined, [{role:'assistant', webResearch:{...receipt, query:'meteo a Torino', sources:[]}}]), undefined);
+    assert.equal(webSearchRequest(request, undefined, [{role:'assistant', webResearch:{...receipt, query:'meteo a Torino', sources:[
+        {url:'https://weather.example/', title:'Previsioni meteo', excerpt:'Meteo in Piemonte.'},
+    ]}}]), undefined);
 });
 
 test('identified documentation returns observed metadata from fixed official URLs', async t => {

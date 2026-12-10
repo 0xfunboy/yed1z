@@ -7,6 +7,7 @@ import { effectiveTaskRole, projectTeamProfile, runTeamProfile } from './team-pr
 import { assertRunAccess } from './run-access.ts';
 import { presentRun } from './run-presentation.ts';
 import { executeAgent, WORKSPACE_INSPECTION_ROUNDS } from './orchestration/agent-execution.ts';
+import { citesOpenedDocumentation } from './orchestration/route-web-research.ts';
 import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
 import { uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIONS } from './orchestration/policy.ts';
@@ -28,7 +29,7 @@ import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
 import { canVerifyWorkspacePaths, classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange, simpleDirectoryRequest, type ServiceIntent } from './intent.ts';
 import { terminalFollowup } from './shared/terminal-request.ts';
-import { isNativeWebProvider, webSearchRequest, type WebResearch } from './shared/web-research.ts';
+import { isNativeWebProvider, publicResearchQuery, webSearchRequest, type WebResearch } from './shared/web-research.ts';
 import { searchWeb } from './web-search.ts';
 import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamWorkload, type TeamWorkload } from './shared/team-models.ts';
 import { localInferenceSource } from './inference-sources.ts';
@@ -645,17 +646,36 @@ export class Orchestrator {
         const native = await lookup?.();
         signal.throwIfAborted();
         assertRunAuthority(this.store, run);
-        if (lookup && !native) this.emit(run, 'web.native_unavailable', 'Ricerca nativa senza risultati verificabili. Ricerca dal coordinatore.');
-        const response = native ?? await this.webSearch(query, signal, run.webExpandDocumentation);
+        assert(!native?.query || native.query === query, 409, 'WEB_SEARCH_CHANGED', 'La ricerca restituita non corrisponde alla domanda corrente.');
+        let response = native?.sources.length || native?.summary?.trim() ? native : undefined;
+        if (lookup && (!response || run.webExpandDocumentation && !response.sources.length))
+            this.emit(run, 'web.native_unavailable', 'Il provider non ha restituito fonti citabili. Ricerca dal coordinatore.');
+        if (run.webExpandDocumentation && !citesOpenedDocumentation(response)) {
+            this.emit(run, 'web.reading_pages', 'Lettura della documentazione pubblica');
+            const conversation = this.store.require<Conversation>('conversation', run.conversationId);
+            const currentTurn = conversation.messages.findIndex(message => message.id === run.sourceMessageId);
+            const prior = conversation.messages.slice(Math.max(0, currentTurn - 12), Math.max(0, currentTurn)).reverse().find(message =>
+                message.role === 'assistant' && (!message.status || message.status === 'complete') && message.webResearch?.query)?.webResearch;
+            const priorQuery = prior && publicResearchQuery(prior);
+            const previousSources = prior && priorQuery && (query === priorQuery || query === 'documentation for ' + priorQuery) ? prior.sources : [];
+            const references = [...(response?.sources ?? []), ...previousSources];
+            response = await this.webSearch(query, signal, true, references);
+        } else {
+            response ??= await this.webSearch(query, signal);
+        }
         signal.throwIfAborted();
         assertRunAuthority(this.store, run);
         assert(run.webQuery === query && (response.query === undefined || response.query === query), 409, 'WEB_SEARCH_CHANGED', 'La ricerca restituita non corrisponde alla domanda corrente.');
-        assert(response.sources.length || native && isNativeWebProvider(response.provider), 404, 'WEB_SEARCH_EMPTY', 'La ricerca web non ha restituito fonti pertinenti.');
+        assert(response.sources.length || !run.webExpandDocumentation && response === native && isNativeWebProvider(response.provider) && response.summary?.trim(),
+            404, 'WEB_SEARCH_EMPTY', 'La ricerca web non ha restituito fonti pertinenti.');
         const research: WebResearch = { ...response, query };
         run.webResearch = research;
         run.phase = previousPhase;
         const proof = this.evidence(run, undefined, 'tool', 'Ricerca sul web', true,
-            [...research.sources.map(item => `${item.title}\n${item.url}\n${item.excerpt}`), ...(research.summary ? ['Sintesi del provider\n' + research.summary] : [])].join('\n\n'), { query, provider:research.provider, observedAt:research.observedAt });
+            [...research.sources.map(item => `${item.title}\n${item.url}\n${item.excerpt}`), ...(research.summary ? ['Sintesi del provider\n' + research.summary] : [])].join('\n\n'), {
+                query, provider:research.provider, observedAt:research.observedAt,
+                ...(native && native !== response && {nativeProvider:native.provider,nativeSourceUrls:native.sources.map(item => item.url)})
+            });
         research.evidenceId = proof.id;
         this.save(run);
         this.emit(run, 'web.search_completed', 'Fonti web ricevute', { count:research.sources.length, provider:research.provider, evidenceId:proof.id });
