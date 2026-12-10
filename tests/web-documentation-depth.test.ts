@@ -62,7 +62,7 @@ test('a documentation follow-up cannot report the index entry as a page read', a
             { headers:{'Content-Type':'text/html'} });
     });
     const query = 'documentation for OpenTelemetry JavaScript';
-    await assert.rejects(searchWeb(query, new AbortController().signal, true), {code:'WEB_PAGE_UNAVAILABLE'});
+    await assert.rejects(searchWeb(query, new AbortController().signal, true), {code:'WEB_SEARCH_PAGE_UNAVAILABLE'});
 });
 
 test('opening a documentation page requires readable body content', async t => {

@@ -369,7 +369,7 @@ export async function searchWeb(query: string, signal: AbortSignal, expandDocume
         if (!sources.length) throw new AppError(404, 'WEB_SEARCH_EMPTY', 'La ricerca web non ha restituito fonti pertinenti. Prova con una domanda più specifica.');
         if (expandDocumentation) {
             const pages = await readSearchSources(sources, signal);
-            if (!pages.length) throw new AppError(502, 'WEB_PAGE_UNAVAILABLE', 'Ho trovato risultati di ricerca, ma non sono riuscito ad aprire le pagine della documentazione.');
+            if (!pages.length) throw new AppError(502, 'WEB_SEARCH_PAGE_UNAVAILABLE', 'Ho trovato risultati di ricerca, ma non sono riuscito ad aprire le pagine della documentazione.');
             return { provider, observedAt:now(), query, sources:pages };
         }
         return { provider, observedAt: now(), query, sources };
