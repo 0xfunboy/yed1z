@@ -362,7 +362,7 @@ async function switchLanguage(page: any, desired: string | null) {
 try {
     await stat(path.join(buildRoot, 'dist/web/app.js'));
     application = new Application({ directory: path.join(directory, 'state'), staticDir: path.join(buildRoot, 'dist/web'), config: {
-        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, targets: [{id:'qa-ssh',nodeId:'strix02',kind:'ssh',resourceMachineId:'qa-physical-ssh',sshHost:'unused-fixture',workspaceRoot:'/projects',commands:[]}], defaultEmbeddingProviderId: undefined,
+        ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, targets: [{id:'qa-ssh',nodeId:'strix02',kind:'ssh',sshHost:'unused-fixture',workspaceRoot:'/projects',commands:[]}], defaultEmbeddingProviderId: undefined,
         providers: [{ id: 'browser-fixture-provider', label: 'Fixture · Strix, CUDA e cloud', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', enabled: true,
             nodeIds: ['strix01', 'strix02'], resourceGroupIds: [], models: [{ model: 'fixture-only', label: 'Fixture · modello dichiarato, nessuna inferenza reale', contextWindow: 65536, capabilities: ['chat', 'tools'] }] }]
     }, complete: async () => { modelCalls++; throw new Error('Browser smoke must never call inference.'); } });
@@ -1807,7 +1807,10 @@ try {
         const sharedFolder = application!.store.put<Project>('project', { ...project, id: 'qa-long-folder-metadata',
             ownerId: colleague.user.id, memberIds: [user.id], name: 'Cartella condivisa per le prove d’impaginazione',
             visibility: 'team', editorFolder: { host: longMachine, path: longPath } });
-        const aliasTarget = { ...application!.config.targets.find(target => target.id === 'qa-ssh')!, id: 'qa-same-node-alias' };
+        const originalTarget = application!.config.targets.find(target => target.id === 'qa-ssh')!;
+        const originalMachine = originalTarget.resourceMachineId;
+        originalTarget.resourceMachineId = 'qa-physical-ssh';
+        const aliasTarget = { ...originalTarget, id: 'qa-same-node-alias' };
         application!.config.targets.push(aliasTarget);
         const aliasFolder = application!.store.put<Project>('project', { ...sshProject, id: 'qa-same-machine-folder',
             name: 'Seconda cartella sulla stessa macchina', targetId: aliasTarget.id, workspace: 'team/checkout' });
@@ -1957,6 +1960,7 @@ try {
             application!.store.remove('project', sharedFolder.id);
             application!.store.remove('project', aliasFolder.id);
             application!.config.targets.splice(application!.config.targets.indexOf(aliasTarget), 1);
+            originalTarget.resourceMachineId = originalMachine;
         }
     });
     await check('rc6-large-team-inspector-and-zoom', async () => {

@@ -1576,10 +1576,11 @@ export class ControlRoom {
     const manageWorkspace = this.q<HTMLButtonElement>('#manage-workspace');
     const needsFolder = !!this.project && !this.project.targetId;
     const linkedFolder = !!(this.project?.targetId || this.project?.serverId || this.project?.editorFolder);
+    const openInEditor = linkedFolder && this.api.native && !!this.api.openProjectFolder && this.canWrite;
     const registeredPicker = this.canBindDefaultFolder(this.project) && this.data.workbenchFeatures?.serverExplorer;
-    manageWorkspace.hidden = !this.project || (linkedFolder ? !this.api.native || !this.api.openProjectFolder || !this.canWrite
+    manageWorkspace.hidden = !this.project || (linkedFolder ? !openInEditor && !(this.project.targetId && this.operator && this.managesProject)
       : !(this.localFolderPicker && this.canWrite) && !(needsFolder && this.canBindDefaultFolder(this.project)));
-    manageWorkspace.querySelector('span')!.textContent = this.t(linkedFolder ? 'Apri cartella in VS Code'
+    manageWorkspace.querySelector('span')!.textContent = this.t(openInEditor ? 'Apri cartella in VS Code' : linkedFolder ? 'Configura workspace e verifiche'
       : needsFolder && (registeredPicker || !this.localFolderPicker) ? 'Collega una cartella' : 'Cartella in Explorer');
     this.q<HTMLButtonElement>('#new-project').disabled = !this.canWrite;
     this.q('#project-settings').hidden = !this.managesProject;
@@ -3650,7 +3651,10 @@ export class ControlRoom {
     const project = this.data?.projects.find(entry => entry.id === projectId);
     if (!project || !this.canWrite) return;
     if (project.editorFolder || project.serverId || project.targetId) {
-      void this.api.openProjectFolder?.(projectId).catch(error=>this.toast(this.errorMessage(error),true));
+      if (this.api.native && this.api.openProjectFolder)
+        void this.api.openProjectFolder(projectId).catch(error=>this.toast(this.errorMessage(error),true));
+      else if (project.targetId && this.operator && this.canManageProject(project))
+        this.projectDialog(project,'execution');
       return;
     }
     if (this.data?.workbenchFeatures?.serverExplorer && this.canBindDefaultFolder(project))
