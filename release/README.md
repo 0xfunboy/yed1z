@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Approfondimento della documentazione in chat](evidence/yed1z-docs-followup-2026-12-10/validation.json) | Riconoscimento della richiesta, consultazione di pagine tecniche e identità del runtime e del VSIX. |
 | [Server, progetti e cartelle della chat](evidence/yed1z-server-chat-2026-12-10/validation.json) | Registro condiviso, cartelle per conversazione, ricevute tra modelli, domande sul diff e coda dei messaggi. |
 | [Ricerca sul web in chat](evidence/yed1z-web-search-chat-2026-12-10/validation.json) | Rilevamento automatico e ricerca prima dell’inferenza. Verifica del riquadro Fonti web. |
 | [Cartelle di lavoro](evidence/yed1z-working-folder-labels-2026-12-10/validation.json) | Terminologia Web e VS Code e percorso dei file in Home. |

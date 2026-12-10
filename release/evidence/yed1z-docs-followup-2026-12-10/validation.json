@@ -1,0 +1,136 @@
+{
+  "sourceRevision": "3e35c53e360e320286f97e8421e65db9adbdaa18",
+  "sourceTree": "99b12d0a8e13ab7755c35bfe935f1c6a9b831732",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6",
+  "runtimeFileCount": 41,
+  "sourceBuildReproduced": true,
+  "comparedBuildFiles": {
+    "dist": 42,
+    "vscode/dist": 1,
+    "vscode/web": 23
+  },
+  "vsixSha256": "6690c8260006e13b7d61a0f9201b896d765e1c5197a9f611e0514d8d3413014f",
+  "vsixBytes": 2242973,
+  "vsixContentEntriesCompared": 28,
+  "tests": {
+    "tests": 1025,
+    "pass": 1025,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "architecture": {
+    "modules": 260,
+    "dependencies": 985,
+    "cycles": 0,
+    "violations": 0
+  },
+  "typecheck": true,
+  "smoke": true,
+  "chromium": {
+    "version": "159.0.8154.6",
+    "checks": 69,
+    "passed": 69,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "webAssets": {
+      "app.js": "18d5a7eb9f61907601f1e0ffe376791b182644801765d0189c3f43b376953232",
+      "style.css": "13f9077098bc701137d65339c56d380457dbd285cbd0d0d61a2dcfa573f92ed4",
+      "index.html": "915fa7f602f1f3e70f6f4bb35f895a19ff6e2fcbcfd3c1a2fc72d4f8fb3c70b8"
+    },
+    "modelCalls": 0
+  },
+  "editor": {
+    "version": "1.146.0",
+    "hostSha256": "c08c23ac85974fc70257bc11a547565b33049228f303b508d7ec7d50ff9f5bbb",
+    "installedBundleByteForByte": true,
+    "coordinator": "candidate bundle on isolated loopback",
+    "inference": "isolated deterministic fixture using only the current web excerpts",
+    "modelCalls": 2,
+    "sidebarWidth": 297,
+    "displayedPageBadges": 5,
+    "distinctEvidenceIds": true,
+    "turns": [
+      {
+        "provider": "Documentation",
+        "query": "la documentazione di Robinhood Chain",
+        "sourceCount": 2,
+        "pages": [
+          {
+            "url": "https://docs.robinhood.com/chain/",
+            "excerptChars": 450
+          },
+          {
+            "url": "https://docs.robinhood.com/chain/connecting/",
+            "excerptChars": 424
+          }
+        ]
+      },
+      {
+        "provider": "Documentation",
+        "query": "la documentazione di Robinhood Chain",
+        "sourceCount": 5,
+        "pages": [
+          {
+            "url": "https://docs.robinhood.com/chain/",
+            "excerptChars": 1400
+          },
+          {
+            "url": "https://docs.robinhood.com/chain/connecting/",
+            "excerptChars": 1062
+          },
+          {
+            "url": "https://docs.robinhood.com/chain/differences-from-ethereum/",
+            "excerptChars": 1400
+          },
+          {
+            "url": "https://docs.robinhood.com/chain/gas-and-fees/",
+            "excerptChars": 904
+          },
+          {
+            "url": "https://docs.robinhood.com/chain/transaction-finality/",
+            "excerptChars": 1400
+          }
+        ]
+      }
+    ]
+  },
+  "publisherRead": {
+    "question": "sfoglia la docs per approfondire al massimo gli aspetti tecnici e riportali qui.",
+    "query": "la docs ufficiale di robinhood chain",
+    "expand": true,
+    "provider": "Documentation",
+    "at": "2026-12-10T22:30:38.837Z",
+    "sourceInfo": [
+      {
+        "url": "https://docs.robinhood.com/chain/",
+        "characters": 1400,
+        "retrieval": "page"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/connecting/",
+        "characters": 1062,
+        "retrieval": "page"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/differences-from-ethereum/",
+        "characters": 1400,
+        "retrieval": "page"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/gas-and-fees/",
+        "characters": 904,
+        "retrieval": "page"
+      },
+      {
+        "url": "https://docs.robinhood.com/chain/transaction-finality/",
+        "characters": 1400,
+        "retrieval": "page"
+      }
+    ]
+  },
+  "production": {
+    "status": "pending"
+  }
+}

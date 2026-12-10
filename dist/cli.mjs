@@ -3082,6 +3082,11 @@ var onlineSuffix = new RegExp(`\\s+${online}$`, "iu");
 var browserLead = new RegExp(`^(?:(?:vai|naviga|go)\\s+${online}\\s+(?:e(?: poi)?|and(?: then)?)|(?:usa|utilizza|use)\\s+(?:il web|internet|the web|the internet)\\s+(?:per|to))\\s+`, "iu");
 var trailingLookup = new RegExp(`[.!?;,:]\\s*(?:(?:e|poi|and|then)\\s+)?(?:cerc(?:a|alo|ala)|verific(?:a|alo|ala)|controll(?:a|alo|ala)|look (?:it )?up|check|verify)\\s+${online}[.!?]*$`, "iu");
 var documentation = "(?:docs?|documentazione|documentation|manuale|manual|reference)";
+var browseDocs = new RegExp(
+  `^(?:sfoglia(?:re)?|apri(?:re)?|leggi|leggere|consulta(?:re)?|esplora(?:re)?|approfondisci|approfondire|browse(?: through)?|open|read|explore|go through|dig into)\\s+(?:(?:la|le|il|sua|sue|loro|questa|queste|quella|quelle|the|its|their|these|those|official|technical)\\s+)*${documentation}\\b(?:\\s+(?:ufficial[ei]|tecni(?:c[oa]|che|ci)|online|in dettaglio|in detail)\\b)*`,
+  "iu"
+);
+var browsePurpose = new RegExp("(?:[,.!?;:]\\s+|\\s+(?:e(?:\\s+poi)?|and(?:\\s+then)?|to|in order to|so (?:that )?(?:I|we|you) can|per(?=\\s+\\p{L}+(?:are|ere|ire)\\b))\\s+)", "iu");
 var documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official|online))*\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, "iu");
 var documentationSuffix = new RegExp(`\\s+(?:(?:ufficiale|official)\\s+)?${documentation}$`, "iu");
 var documentationBasis = new RegExp(

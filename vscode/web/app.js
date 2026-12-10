@@ -1528,6 +1528,7 @@
     "Cluster \xB7 {0} online": "Cluster \xB7 {0} online",
     "Decisioni in attesa": "Pending decisions",
     "Fonti web": "Web sources",
+    "Pagina consultata": "Page read",
     "Documentazione ufficiale": "Official documentation",
     "Ricerca sul web\u2026": "Searching the web\u2026",
     "Ricerca sul web": "Web search",
@@ -2953,6 +2954,17 @@
     return text.split(nextInstruction);
   }
 
+  // src/shared/web-source.ts
+  function publicWebUrl(link) {
+    try {
+      const url = new URL(link);
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || url.href.length > 2e3) return;
+      if (!url.hostname.includes(".") || /^\d[\d.]*$/u.test(url.hostname) || /\.(?:local|localhost|internal|lan)$/iu.test(url.hostname)) return;
+      return url;
+    } catch {
+    }
+  }
+
   // src/shared/web-research.ts
   function isNativeWebProvider(provider) {
     return provider === "Codex" || provider === "Claude Code" || provider === "Antigravity";
@@ -2967,6 +2979,13 @@
   var explicitWebSearch = /^(?:(?:fai|fare|fammi|esegui|eseguire)\s+(?:(?:una|qualche)\s+)?(?:ricerca|ricerche)\s+web|(?:do\s+(?:a\s+)?)?web search)\b[\s:–—,-]*(?:(?:su|sul|sulla|sui|sulle|per|di|riguardo(?:\s+(?:a|al|alla))?|about|for|on)\s+)?/iu;
   var trailingLookup = new RegExp(`[.!?;,:]\\s*(?:(?:e|poi|and|then)\\s+)?(?:cerc(?:a|alo|ala)|verific(?:a|alo|ala)|controll(?:a|alo|ala)|look (?:it )?up|check|verify)\\s+${online}[.!?]*$`, "iu");
   var documentation = "(?:docs?|documentazione|documentation|manuale|manual|reference)";
+  var browseDocs = new RegExp(
+    `^(?:sfoglia(?:re)?|apri(?:re)?|leggi|leggere|consulta(?:re)?|esplora(?:re)?|approfondisci|approfondire|browse(?: through)?|open|read|explore|go through|dig into)\\s+(?:(?:la|le|il|sua|sue|loro|questa|queste|quella|quelle|the|its|their|these|those|official|technical)\\s+)*${documentation}\\b(?:\\s+(?:ufficial[ei]|tecni(?:c[oa]|che|ci)|online|in dettaglio|in detail)\\b)*`,
+    "iu"
+  );
+  var browsePurpose = /(?:[,.!?;:]\s+|\s+(?:e(?:\s+poi)?|and(?:\s+then)?|to|in order to|so (?:that )?(?:I|we|you) can|per(?=\s+\p{L}+(?:are|ere|ire)\b))\s+)/iu;
+  var namedDocumentation = /^(?:di|del|della|per|for|of|on)\s+([\p{L}\p{N}][\p{L}\p{N}.+_-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.+_-]*){0,5})$/iu;
+  var privateDocumentation = /\b(?:privat[aeio]?|intern[aeio]|internal|local[ei]?|nostr[oaie]|mi[oaie]|my|our|allegat[oaie]|incollat[oaie]|attached|pasted|password|token|secret|api[_ -]?key)\b/iu;
   var documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official|online))*\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, "iu");
   var documentationSuffix = new RegExp(`\\s+(?:(?:ufficiale|official)\\s+)?${documentation}$`, "iu");
   var publicSources = /^(?:(?:il|i|la|le|the|an?|un(?:a)?)\s+)?(?:link ufficial[ei]|official links?|fonti pubbliche|public sources|fonti ufficiali|official sources)\b/iu;
@@ -3016,20 +3035,57 @@
     const topic = text.replace(documentationPrefix, "").replace(documentationSuffix, "");
     return topic && topic !== text ? topic.trim() : void 0;
   }
-  function previousPublicQuery(words, history) {
-    let turns = 0;
+  function publicResearchQuery(research) {
+    const prior = research.query?.trim().replace(leadIn, "").replace(continuation, "").replace(lookupPrefix, "").trim();
+    return prior && !namesLocalScope(prior) ? prior : void 0;
+  }
+  function previousPublicQuery(words, history, browse = false) {
+    const intervening = [];
     for (const message of history.slice(-12).reverse()) {
-      if (message.role === "user" && ++turns >= (words.length ? 3 : 1)) return;
+      if (message.role === "user") {
+        intervening.push(message.text ?? "");
+        if (intervening.length >= (words.length || browse ? 3 : 1)) return;
+      }
       const research = message.webResearch;
       if (message.role !== "assistant" || message.status && message.status !== "complete" || !research?.query || !research.sources.length && !isNativeWebProvider(research.provider)) continue;
-      const prior = research.query.trim().replace(leadIn, "").replace(continuation, "").replace(lookupPrefix, "").trim();
-      if (!prior || namesLocalScope(prior)) return;
+      const prior = publicResearchQuery(research);
+      if (!prior) return;
+      if (browse) {
+        if (privateRepositoryTopic.test(prior)) return;
+        const topic = documentationTopic(prior);
+        if (!topic && research.provider !== "Documentation" && !research.sources.some((source) => {
+          const url = publicWebUrl(source.url);
+          return url && (/\b(?:docs?|documentation|documentazione|reference|manual)\b/iu.test(source.title) || /^(?:docs?|developer[s]?)\./iu.test(url.hostname) || /\/(?:docs?|documentation|reference|manual)(?:\/|\.|$)/iu.test(url.pathname));
+        })) return;
+        const identifiers = subjectWords(topic ?? prior).filter((word) => word.length > 2 && !referenceWords.has(word));
+        if (!intervening.every((text) => continuesDocumentation(text, identifiers))) return;
+      }
       if (words.length) {
         const vocabulary = new Set(subjectWords([prior, ...research.sources.map((source) => source.title)].join(" ")));
         if (!words.every((word) => vocabulary.has(word))) return;
       }
       return prior;
     }
+  }
+  function continuesDocumentation(text, identifiers) {
+    const request = text.trim().replace(leadIn, "").replace(continuation, "").replace(/[?!.]+$/u, "").trim();
+    if (!request || namesLocalScope(request) || noWeb.test(request) || /\b(?:cambi(?:a|amo) (?:tema|argomento)|passiamo a|invece|switch to|change (?:topic|subject)|instead)\b/iu.test(request)) return false;
+    const browse = browseDocs.exec(request);
+    if (browse && !request.slice(browse[0].length).split(browsePurpose, 1)[0].trim()) return true;
+    if (/^(?:ok|continua|prosegui|approfondisci|puoi approfondire|più dettagli|continue|go on|tell me more)$/iu.test(request)) return true;
+    const words = subjectWords(request);
+    return identifiers.some((word) => words.includes(word));
+  }
+  function browseDocumentation(request, action, history) {
+    if (namesLocalScope(request)) return;
+    const tail = request.slice(action.length).split(browsePurpose, 1)[0].trim().replace(/[.!?]+$/u, "");
+    if (tail) {
+      const topic = namedDocumentation.exec(tail)?.[1];
+      if (!topic || privateDocumentation.test(topic) || /\b(?:this|that|quest[oaie]|quell[oaie])\b/iu.test(topic)) return;
+      return `documentation for ${topic}`;
+    }
+    const prior = previousPublicQuery([], history, true);
+    return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
   }
   function referencedWebQuery(query, history) {
     const request = query.split(purpose, 1)[0].replace(/[?!.]+$/u, "").trim();
@@ -3099,24 +3155,30 @@
     if (selected === false || selected === void 0 && noWeb.test(normalized2.replace(/\s+/gu, " "))) return;
     const paragraphs = searchParagraphs(normalized2).map((lines) => lines.join("\n"));
     for (const paragraph of paragraphs) {
-      const followup = documentationFollowup(paragraph.replace(/\s+/gu, " ").replace(leadIn, "").replace(continuation, ""), history);
-      if (followup) return { query: [...followup].slice(0, webSearchQueryLimit).join("").trim(), expandDocumentation: true };
-      const query2 = requestQuery(paragraph, history);
-      if (query2) return { query: query2 };
+      const request = lookupRequest(paragraph, history);
+      if (request) return request;
       if (!/[`"“”«»]|(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])/u.test(paragraph)) {
         const secondary = [
           ...splitRequestSteps(paragraph).slice(1),
           ...paragraph.split("\n").slice(1).filter((line) => repositoryReference.test(line))
         ];
         for (const step of secondary) {
-          const lookup = requestQuery(step, history);
-          if (lookup) return { query: lookup };
+          const lookup = lookupRequest(step, history);
+          if (lookup) return lookup;
         }
       }
     }
     const selectedText = paragraphs.join("\n");
     if (selectedText.includes("\n") && repositoryReference.test(selectedText)) return;
-    const query = selected ? requestQuery(selectedText, history, true) : void 0;
+    if (selected) return lookupRequest(selectedText, history, true);
+  }
+  function lookupRequest(text, history, selected = false) {
+    const request = text.replace(/\s+/gu, " ").replace(leadIn, "").replace(continuation, "");
+    const browsing = browseDocs.exec(request);
+    const docs = browsing ? browseDocumentation(request, browsing[0], history) : documentationFollowup(request, history);
+    if (docs) return { query: [...docs].slice(0, webSearchQueryLimit).join("").trim(), expandDocumentation: true };
+    if (browsing) return;
+    const query = requestQuery(text, history, selected);
     if (query) return { query };
   }
   function webSearchQuery(text, selected, history = []) {
@@ -8599,17 +8661,6 @@
     return { text, ...protocol };
   }
 
-  // src/shared/web-source.ts
-  function publicWebUrl(link) {
-    try {
-      const url = new URL(link);
-      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || url.href.length > 2e3) return;
-      if (!url.hostname.includes(".") || /^\d[\d.]*$/u.test(url.hostname) || /\.(?:local|localhost|internal|lan)$/iu.test(url.hostname)) return;
-      return url;
-    } catch {
-    }
-  }
-
   // web/chat/message-view.ts
   function renderMessage(message, ui) {
     const request = message.role === "user";
@@ -8902,7 +8953,8 @@
       link.href = url.href;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      item.append(link, ui.el("small", "", url.hostname));
+      const origin = source.retrieval === "page" ? url.hostname + " \xB7 " + ui.t("Pagina consultata") : url.hostname;
+      item.append(link, ui.el("small", "", origin));
       if (source.excerpt) item.append(ui.el("p", "web-source-excerpt", source.excerpt));
       list.append(item);
     }
