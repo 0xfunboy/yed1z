@@ -28,6 +28,30 @@ class SshWorkspaceApi extends FixtureApi {
   }
 }
 
+test('active streams leave the toolbars quiet and only interruptions appear in the primary menu', async t => {
+  const api = new FixtureApi();
+  api.state.demo = false;
+  const { root, app } = await setup(t, api);
+  const indicator = root.querySelector<HTMLElement>('#wb-menubar #connection-state')!;
+  assert.ok(indicator.hidden);
+  assert.equal(root.querySelector('.topbar #connection-state'), null);
+  api.connectionListener?.(false);
+  assert.equal(indicator.hidden, false);
+  assert.equal(indicator.textContent, 'Riconnessione…');
+  await app.refresh();
+  assert.equal(root.querySelector('#wb-menubar #connection-state'), indicator);
+  assert.equal(indicator.hidden, false);
+  api.connectionListener?.(true);
+  assert.ok(indicator.hidden);
+  assert.equal(indicator.textContent, '');
+});
+
+test('conversation previews separate author, visibility and last update with vertical bars', async t => {
+  const { root } = await setup(t);
+  const preview = root.querySelector('#history .history-item[data-conversation-id="c1"] small');
+  assert.match(preview?.textContent ?? '', /^Funboy \| Privata \| .+/u);
+});
+
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SSH execution location and workspace configuration available without Git sync`, async t => {
   const api = new SshWorkspaceApi(native);
   const { root, click, flush, app } = await setup(t, api);

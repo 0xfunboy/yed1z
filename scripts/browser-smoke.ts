@@ -59,6 +59,21 @@ async function checkInlineFields(row: any, names: [string, string]) {
     }, names);
     assert.deepEqual(result, { aligned: true, fits: true, separated: true });
 }
+async function checkFolderMetadataLayout(row: any) {
+    const clipped = await row.evaluate((element: HTMLElement) => {
+        const bounds = element.getBoundingClientRect();
+        return [...element.querySelectorAll<HTMLElement>('.working-folder-location > *, .working-folder-choice-copy > strong')]
+            .filter(field => {
+                const range = document.createRange();
+                range.selectNodeContents(field);
+                const rects = [...range.getClientRects()];
+                return !rects.length || rects.some(rect => rect.left < bounds.left - 1 || rect.right > bounds.right + 1 ||
+                    rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1) ||
+                    getComputedStyle(field).whiteSpace === 'nowrap' || getComputedStyle(field).textOverflow === 'ellipsis';
+            }).map(field => field.textContent);
+    });
+    assert.deepEqual(clipped, [], 'all folder metadata remains visible when wrapped');
+}
 async function checkHoverDivider(row: any, detail: string) {
     await row.hover();
     const contrasts = await row.evaluate((element: HTMLElement, selector: string) => {
@@ -423,7 +438,7 @@ try {
                 assert.equal(await summary.locator('.control-home-project-name').innerText(), project.name);
                 assert.equal(await summary.locator('.working-folder-server > span').innerText(), 'Nessuna cartella collegata');
                 assert.equal(await summary.locator('.working-folder-path').count(), 0);
-                await checkInlineFields(summary, ['.control-home-project-name', '.working-folder-location']);
+                await checkFolderMetadataLayout(summary);
                 await checkInlineFields(ui.locator('#home-history .history-row').first(), ['strong', 'small']);
                 const [card, create] = await Promise.all([summary.boundingBox(), ui.locator('#home-new-conversation').boundingBox()]);
                 assert.ok(card && create && Math.abs(card.x-create.x)<=1 && Math.abs(card.width-create.width)<=1);
@@ -719,7 +734,7 @@ try {
             const location = page.locator('.control-home-location');
             assert.equal(await location.locator('.working-folder-server > span').innerText(), serverName);
             assert.equal(await location.locator('.working-folder-path code').innerText(), '/projects/team/Eliza/nested-checkout');
-            await checkInlineFields(location.locator('.working-folder-location'), ['.working-folder-server', '.working-folder-path']);
+            await checkFolderMetadataLayout(location);
             await layout(page,`server-workspace-home-${language}-${width}`);
             await page.locator('#folder-options-trigger').press('Enter');
             await page.locator('#folder-options-panel [data-view="workspace"]').press('Enter');
@@ -1015,6 +1030,14 @@ try {
             await routing.getByRole('radio',{name:'Costo stimato minore',exact:true}).check();
             await dialog.locator('.fallback-choices input').first().check();
             assert.ok(await routing.locator('.routing-optimization input[value="least-cost"]').isChecked());
+            assert.ok(await routing.evaluate((editor: HTMLElement) => {
+                const controls = [...editor.querySelectorAll<HTMLInputElement>('input:is([type=checkbox], [type=radio])')].filter(input => input.getClientRects().length);
+                const size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+                return controls.length > 1 && controls.every(input => {
+                    const box = input.getBoundingClientRect();
+                    return Math.abs(box.width - size) <= 1 && Math.abs(box.height - size) <= 1;
+                });
+            }), 'radio buttons and checkboxes have a common square hit area');
             await layout(page,`picker-routing-${width}`);
             await dialog.getByRole('button',{name:'Scegli un modello',exact:true}).click();
             assert.equal(await search.inputValue(),'fixture-only');
@@ -1118,7 +1141,16 @@ try {
             await page.locator('.guide-search input').fill('Hydrogen');
             await page.locator('.guide-search input').press('Enter');
             await layout(page, `guide-${width}`);
-            return { visibleRoles: 4, searchableCatalog: true, searchableManual: true };
+            const enlarge = page.getByRole('button', { name: 'Ingrandisci la schermata' });
+            await enlarge.click();
+            const screenshot = page.locator('.guide-image-dialog[open]');
+            await screenshot.locator('.dialog-header h2').waitFor();
+            await screenshot.locator('.dialog-body img').waitFor();
+            await layout(page, `guide-screenshot-${width}`);
+            await page.keyboard.press('Escape');
+            await screenshot.waitFor({ state: 'hidden' });
+            assert.equal(await enlarge.evaluate((button: Element) => button === document.activeElement), true);
+            return { visibleRoles: 4, searchableCatalog: true, searchableManual: true, guideDialog: true };
         });
         await check(`ssh-and-project-surfaces-${width}`, async () => {
             for (const view of ['servers','knowledge','releases','journey']) {
@@ -1343,6 +1375,11 @@ try {
     });
     await check('rc6-history-preview-menu-and-account-actions', async () => {
         const ui = await context.newPage(); observe(ui, 'rc6-ergonomics');
+        const longMachine = 'Macchina-del-team-per-la-qualifica-con-nome-esteso-del-laboratorio';
+        const longPath = '/home/qa/cartella-con-un-segmento-molto-lungo-che-deve-essere-visibile-anche-nel-pannello-stretto';
+        const sharedFolder = application!.store.put<Project>('project', { ...project, id: 'qa-long-folder-metadata',
+            ownerId: colleague.user.id, memberIds: [user.id], name: 'Cartella condivisa per le prove d’impaginazione',
+            visibility: 'team', editorFolder: { host: longMachine, path: longPath } });
         try {
             await ui.setViewportSize({width:1440,height:1000});
             await ui.goto(origin + '/control', {waitUntil:'domcontentloaded'});
@@ -1351,9 +1388,18 @@ try {
             await projectRow.waitFor({state:'visible'});
             const homeFolderNames = await ui.locator('#native-start .working-folder-choice-group h3').allTextContents();
             const homeSshCopy = await choice('#native-start', sshProject.id).locator('.working-folder-choice-copy').textContent();
+            const sharedMetadata = async (container: string) => {
+                const folder = choice(container, sharedFolder.id);
+                assert.equal(await folder.locator('.working-folder-server > span').innerText(), longMachine);
+                assert.equal(await folder.locator('.working-folder-path code').innerText(), longPath);
+                assert.equal(await folder.locator('.working-folder-creator').innerText(), 'Creata da ' + colleague.user.name);
+                assert.equal(await folder.locator('.working-folder-visibility').innerText(), 'Team');
+                await checkFolderMetadataLayout(folder);
+            };
             for (const width of [320, 1440]) {
                 await ui.setViewportSize({width,height:900});
-                await checkInlineFields(projectRow, ['strong', '.working-folder-location']);
+                await checkFolderMetadataLayout(projectRow);
+                await sharedMetadata('#native-start');
             }
             await projectRow.click();
             const checkPreview = async (list: string) => {
@@ -1398,7 +1444,7 @@ try {
             for (const width of [1440, 320]) {
                 await ui.setViewportSize({width,height:900});
                 if (!await pickerTrigger.isVisible()) await ui.locator('#wb-toggle-sidebar').click();
-                await checkInlineFields(pickerTrigger, ['strong', '#project-workspace']);
+                await checkFolderMetadataLayout(pickerTrigger);
                 await pickerTrigger.press('Enter');
                 const picker = ui.locator('.working-folder-picker');
                 await picker.waitFor({state:'visible'});
@@ -1411,10 +1457,11 @@ try {
                 assert.deepEqual(await picker.locator('.working-folder-choice-group h3').allTextContents(), homeFolderNames);
                 const current = choice('.working-folder-picker', project.id);
                 assert.equal(await current.getAttribute('aria-current'), 'true');
-                assert.equal(await current.locator('.working-folder-server').isVisible(), false);
+                assert.equal(await current.locator('.working-folder-server').isVisible(), true);
                 const remote = choice('.working-folder-picker', sshProject.id);
                 assert.equal(await remote.locator('.working-folder-choice-copy').textContent(), homeSshCopy);
-                await checkInlineFields(remote, ['strong', '.working-folder-location']);
+                await sharedMetadata('.working-folder-picker');
+                await checkFolderMetadataLayout(remote);
                 await checkHoverDivider(remote, '.working-folder-location');
                 await layout(ui, `working-folder-picker-${width}`);
                 await ui.keyboard.press('End');
@@ -1437,7 +1484,7 @@ try {
                 }));assert.deepEqual(broken,[]);await layout(ui,`rc6-account-actions-${width}`);
             }
             return {inlinePreviewOnly:true,borderedChatRows:true,compactRows:true,keyboardMenu:true,firstMessageCount:1,workingFolderPickerWidths:[320,1440],accountActionWidths:[320,480,1440]};
-        } finally {await ui.close();}
+        } finally {await ui.close(); application!.store.remove('project', sharedFolder.id);}
     });
     await check('rc6-large-team-inspector-and-zoom', async () => {
         const stamp=now();
@@ -1641,6 +1688,26 @@ try {
                     const textHeight = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
                     return textHeight >= 1.3 * parseFloat(style.fontSize);
                 }), 'native language select leaves room to render the full text');
+                await surface.locator('#appearance-settings').press('Enter');
+                const dialog = surface.locator('.appearance-dialog');
+                assert.ok(await dialog.evaluate((popup: HTMLElement) => {
+                    const header = popup.querySelector('.dialog-header')!;
+                    const body = popup.querySelector('.dialog-body')!;
+                    const controls = [...popup.querySelectorAll('select, button[type=submit]')];
+                    const closeEnough = (a: number, b: number) => Math.abs(a - b) <= 1;
+                    const headerStyle = getComputedStyle(header), bodyStyle = getComputedStyle(body);
+                    return closeEnough(parseFloat(headerStyle.paddingLeft), parseFloat(bodyStyle.paddingLeft)) &&
+                        closeEnough(parseFloat(headerStyle.paddingRight), parseFloat(bodyStyle.paddingRight)) &&
+                        controls.length === 3 && controls.every(element => closeEnough(
+                            element.getBoundingClientRect().height, controls[0].getBoundingClientRect().height));
+                }), 'appearance aligns the header, selectors and action');
+                const theme = dialog.locator('#appearance-theme');
+                assert.ok(await theme.evaluate((select: HTMLSelectElement) => {
+                    if (!CSS.supports('appearance', 'base-select') || !CSS.supports('selector(select::picker(select))')) return true;
+                    return getComputedStyle(select).appearance === 'base-select' && getComputedStyle(select).alignItems === 'center';
+                }), 'customizable popup uses the same centered select surface');
+                await surface.keyboard.press('Escape');
+                await dialog.waitFor({state: 'detached'});
                 await summary.press('Enter');
                 assert.equal(await surface.locator(`${settings}[open]`).count(), 0);
                 await layout(surface, `parity-settings-${label}`);

@@ -9,7 +9,7 @@ import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
 import { mountApp } from '../web/app.ts';
 import { createBrowserApi } from '../web/api.ts';
-import type { Project, Conversation, ModelRoute, Account, Provider } from '../src/contracts.ts';
+import type { Bootstrap, Project, Conversation, ModelRoute, Account, Provider } from '../src/contracts.ts';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 async function eventually(predicate: () => boolean, description: string): Promise<void> {
@@ -82,6 +82,40 @@ test('personal views belong to the authenticated actor and reflect folder access
   assert.equal(listed.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await listed.json(), [{ id: view.id, name: input.name, projectIds: [] }]);
   assert.equal((await request(f.identity.token, 'DELETE', endpoint + '/' + view.id)).status, 200);
+});
+
+test('unbound team and legacy folders attribute their creator to anyone granted access', async t => {
+  const f = await realUi(t);
+  const creator = f.app.store.createUser('Cooper', 'operator');
+  const viewer = f.app.store.createUser('Controllo', 'viewer');
+  const outsider = f.app.store.createUser('Altra squadra', 'member');
+  f.app.config.workspaceTeamUserIds = [creator.user.id, f.identity.user.id, viewer.user.id];
+  const headers = { Authorization: 'Bearer ' + creator.token, 'Content-Type': 'application/json' };
+  const response = await fetch(f.origin + '/api/projects', { method:'POST', headers,
+    body:JSON.stringify({name:'Cartella senza percorso', visibility:'team'}) });
+  assert.equal(response.status, 201);
+  const team = await response.json() as Project;
+  assert.equal(team.targetId, undefined);
+  const { visibility: _visibility, ...withoutVisibility } = team;
+  const legacy = f.app.store.put<Project>('project', { ...withoutVisibility, id:'legacy-shared-creator', name:'Cartella importata' });
+  for (const token of [f.identity.token, viewer.token, outsider.token]) {
+    const bootstrap = await fetch(f.origin + '/api/bootstrap?threads=index', { headers:{ Authorization:'Bearer ' + token } });
+    assert.equal(bootstrap.status, 200);
+    const state = await bootstrap.json() as Bootstrap;
+    const workspace = state.workspaces?.find(item => item.ownerId === creator.user.id);
+    if (token === outsider.token) assert.equal(workspace, undefined);
+    else {
+      assert.equal(workspace?.ownerName, creator.user.name);
+      assert.deepEqual(new Set(workspace?.projectIds), new Set([team.id, legacy.id]));
+    }
+  }
+  await f.client.refresh();
+  for (const id of [team.id, legacy.id])
+    assert.equal(f.root.querySelector(`#native-start [data-start-project="${id}"] .working-folder-creator`)?.textContent, 'Creata da Cooper');
+  f.root.querySelector<HTMLButtonElement>(`#native-start [data-start-project="${team.id}"]`)!.click();
+  assert.equal(f.root.querySelector('.control-home-location .working-folder-creator')?.textContent, 'Creata da Cooper');
+  assert.equal(f.root.querySelector('.control-home-location .working-folder-visibility')?.textContent, 'Team');
+  assert.equal(f.root.querySelector('#project-workspace .working-folder-creator')?.textContent, 'Creata da Cooper');
 });
 
 test('web reale: login cookie, progetto member, memoria e conversazione attraversano API/SSE/SQLite', async t => {

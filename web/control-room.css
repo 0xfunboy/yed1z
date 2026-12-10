@@ -2,9 +2,6 @@
    This shared shape rule also covers legacy component and inline styles. */
 #app, #app *, #app *::before, #app *::after { border-radius: 0 !important; }
 #app ::-webkit-scrollbar-thumb { border-radius: 0; }
-@supports selector(select::picker(select)) {
-  #app select::picker(select) { border-radius: 0; }
-}
 #app .graph-task rect { rx: 0; ry: 0; }
 body:has(.control-room-interface) { padding: 0; }
 
@@ -36,6 +33,13 @@ body:has(.control-room-interface) { padding: 0; }
 }
 /* Navigation and document context use the same insets and hit targets. */
 :root[data-theme] .workbench-shell .wb-menubar { gap: 3px; padding-inline: 0 8px; }
+.wb-menu-items, .wb-context-menu {
+  max-inline-size: calc(100vw - 8px); border-color: var(--line); background: var(--raised); box-shadow: var(--surface-shadow);
+}
+.wb-menu-items .wb-button, .wb-context-menu .wb-button {
+  min-block-size: 32px; padding-inline: 8px; white-space: normal; text-align: start; overflow-wrap: anywhere;
+}
+.wb-context-menu { max-block-size: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain; }
 .wb-menubar > .wb-brand { flex-shrink: 0; }
 .wb-menu-compact > summary > .icon { display: none; }
 #wb-profile-menu { flex: 0 1 auto; min-width: 0; max-width: min(174px, 36vw); }
@@ -438,33 +442,65 @@ body:has(.control-room-interface) { padding: 0; }
 @media (min-width: 1021px) {
   :root[data-theme] .workbench-shell .team-panel .approval-card[data-in-composer] { display: none; }
 }
-.dialog { --dialog-gutter: 16px; }
+.dialog {
+  --dialog-gutter: clamp(12px, 3vw, 20px);
+  --dialog-control-size: 38px;
+  --dialog-gap: 8px;
+  max-inline-size: calc(100vw - 24px);
+  max-block-size: calc(100dvh - 24px);
+}
 #app .dialog[open]:has(> .dialog-header) { display: flex; flex-direction: column; overflow: hidden; }
 #app .dialog[open]:has(> .dialog-header) > .dialog-body { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
-:root[data-theme] .dialog-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; flex: none; gap: 8px; align-items: center; padding: 14px var(--dialog-gutter); }
+:root[data-theme] .dialog-header {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; flex: none;
+  gap: var(--dialog-gap); align-items: center; padding: 12px var(--dialog-gutter);
+  border-block-start: 0; border-block-end: 1px solid var(--line);
+}
 :root[data-theme] .dialog-header:has(.dialog-back:not([hidden])) { grid-template-columns: auto minmax(0, 1fr) auto; }
 :root[data-theme] .dialog-header .icon-button { min-width: 30px; width: 30px; min-height: 30px; height: 30px; }
 :root[data-theme] .dialog-header h2 { font-size: clamp(16px, 4vw, 21px); line-height: 1.3; overflow-wrap: anywhere; }
 :root[data-theme] .dialog-header > p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
-:root[data-theme] .dialog-body { padding: 14px var(--dialog-gutter) 16px; }
-.wb-binding-footer { flex: none; padding-inline: var(--dialog-gutter); }
-.wb-binding-footer > .wb-button { min-width: 0; white-space: normal; }
+:root[data-theme] .dialog-body { padding: 14px var(--dialog-gutter); }
+.dialog :is(.dialog-footer, .wb-binding-footer) { flex: none; padding-inline: var(--dialog-gutter); }
+.dialog .wb-binding-footer > .wb-button { min-width: 0; min-height: var(--dialog-control-size); white-space: normal; }
+.dialog :is(.form-field, .wb-field) { min-inline-size: 0; gap: 6px; margin-block: 0 12px; }
+.dialog :is(.form-field, .wb-field) > :is(label, small) { overflow-wrap: anywhere; }
+:root[data-theme] .dialog :where(input:not([type=hidden], [type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select) {
+  min-block-size: var(--dialog-control-size);
+  min-inline-size: 0; max-inline-size: 100%; padding-block: 6px; line-height: 1.4;
+  border-color: var(--line); background-color: var(--bg);
+}
+:root[data-theme] .dialog textarea { max-inline-size: 100%; border-color: var(--line); background-color: var(--bg); }
+:root[data-theme] .dialog input:is([type=checkbox], [type=radio]) {
+  inline-size: 1rem; block-size: 1rem; min-block-size: 0; min-inline-size: 1rem;
+  flex: 0 0 1rem; margin: 0; padding: 0; cursor: pointer; accent-color: var(--accent);
+}
+:root[data-theme] .dialog input:is([type=checkbox], [type=radio]):disabled { cursor: not-allowed; }
+.dialog label:is(.check-row, .row, .wb-alias):has(> input:is([type=checkbox], [type=radio])) {
+  display: flex; align-items: center; gap: var(--dialog-gap); min-block-size: 30px; overflow-wrap: anywhere;
+}
+.dialog .advanced > summary {
+  display: flex; align-items: center; min-block-size: 32px; padding-block: 5px;
+  color: var(--text); overflow-wrap: anywhere;
+}
+.dialog .advanced > summary:hover { background-color: var(--hover); }
 .context-compaction { display: grid; gap: 8px; }
 .editor-project-folder { display: grid; gap: 6px; margin-block: 10px 12px; }
 .editor-project-folder > p { margin: 0; overflow-wrap: anywhere; }
 .editor-project-folder > p:empty { display: none; }
 :root[data-theme] .toast-stack { inset-block: 92px auto; inset-inline-end: 12px; max-inline-size: min(360px, calc(100vw - 24px)); pointer-events: none; }
-:root[data-theme] .dialog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-:root[data-theme] .dialog-actions > .button {
-  min-height: 32px; margin: 0; padding-block: 5px; line-height: 1.35;
+:root[data-theme] .dialog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--dialog-gap, 8px); margin-block-start: 12px; }
+:root[data-theme] .dialog :is(.dialog-actions, .dialog-body > form) > .button:not(.small) {
+  min-block-size: var(--dialog-control-size); max-inline-size: 100%; margin: 0;
+  padding-block: 6px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere;
 }
-:root[data-theme] .share-note-actions { justify-content: space-between; gap: 8px 12px; margin-block-start: 12px; }
-:root[data-theme] .share-note-actions > .button { min-height: 36px; margin-inline-start: auto; padding: 7px 14px; }
+:root[data-theme] .share-note-actions { justify-content: space-between; }
+:root[data-theme] .share-note-actions > .button { margin-inline-start: auto; }
 .share-note-actions > .fine-print { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .attachment-dialog .dialog-body { display: grid; gap: 8px; }
 .attachment-actions, .attachment-library-list { display: grid; gap: 6px; min-inline-size: 0; }
 .attachment-dialog .dialog-body > p, #app .attachment-dialog .button { margin: 0; }
-.attachment-dialog .button { min-block-size: 38px; white-space: normal; overflow-wrap: anywhere; }
+.attachment-dialog .button { min-block-size: var(--dialog-control-size); white-space: normal; overflow-wrap: anywhere; }
 .attachment-actions .button { justify-content: center; text-align: center; }
 .attachment-library { min-inline-size: 0; border: 1px solid var(--line); background: var(--panel); }
 .attachment-library > summary { padding: 8px 10px; font-size: 12px; }
@@ -494,7 +530,6 @@ body:has(.control-room-interface) { padding: 0; }
   :root[data-theme] .workbench-shell .wb-menu-compact > .wb-menu-items { inset-inline: 4px auto; }
   .wb-menu-items { max-block-size: calc(100dvh - 38px); overflow-y: auto; }
   .wb-menu-items .wb-button { white-space: normal; }
-  .dialog { --dialog-gutter: 12px; }
   :root[data-theme] .dialog-header { padding-block: 10px; }
   :root[data-theme] .dialog-body { padding-block: 10px 12px; }
   .wb-binding-footer { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
@@ -544,8 +579,25 @@ body:has(.control-room-interface) { padding: 0; }
   padding-block: 4px;
   line-height: 1.4;
 }
-:root[data-theme] #app .form-field select:not([multiple], [size]) { padding-block: 4px; line-height: 1.4; }
+:root[data-theme] #app .form-field select:not([multiple], [size]) { padding-block: 6px; line-height: 1.4; }
 :root[data-theme] #settings-general .button { justify-content: center; }
+:is(.dialog, .composer-tools) select { color-scheme: dark; }
+:root[data-theme=light] :is(.dialog, .composer-tools) select { color-scheme: light; }
+:is(.dialog, .composer-tools) select option { background-color: var(--raised); color: var(--text); }
+:is(.dialog, .composer-tools) select option:disabled { color: var(--muted); }
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  :is(.dialog, .composer-tools) select:not([multiple], [size]),
+  :is(.dialog, .composer-tools) select:not([multiple], [size])::picker(select) { appearance: base-select; }
+  :is(.dialog, .composer-tools) select:not([multiple], [size]) { align-items: center; justify-content: space-between; gap: 6px; }
+  :is(.dialog, .composer-tools) select:not([multiple], [size])::picker(select) {
+    max-inline-size: calc(100vw - 24px);
+    padding: 4px; border: 1px solid var(--line); border-radius: 0;
+    background: var(--raised); color: var(--text); box-shadow: var(--surface-shadow); font: inherit;
+  }
+  .composer-tools select:not([multiple], [size])::picker(select) { min-inline-size: max-content; }
+  :is(.dialog, .composer-tools) select:not([multiple], [size]) option { padding: 6px 9px; white-space: normal; overflow-wrap: anywhere; }
+  :is(.dialog, .composer-tools) select option:is(:hover, :focus-visible) { background-color: var(--hover); }
+}
 #app .model-choice-dialog[open] {
   --picker-divider: var(--room-divider, var(--line));
   inline-size: min(700px, calc(100vw - 16px));
@@ -642,9 +694,6 @@ body:has(.control-room-interface) { padding: 0; }
 .routing-choice-copy { display: grid; gap: 3px; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .routing-choice-copy strong { font-size: 12px; font-weight: 650; }
 .routing-choice-copy small { color: var(--muted); font-size: 11px; }
-.routing-choice input, .default-checkbox-label input {
-  width: 1rem; height: 1rem; min-width: 1rem; padding: 0; margin: 0; accent-color: var(--accent);
-}
 .routing-choice:hover, .default-checkbox-label:hover { background: var(--hover); }
 .routing-choice:has(> input:checked), .default-checkbox-label:has(> input:checked) {
   border-color: var(--accent); background: var(--room-selection, var(--raised));

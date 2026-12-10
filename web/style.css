@@ -503,15 +503,6 @@ summary:focus-visible {
   align-items: center;
   gap: 14px;
 }
-.connection-state {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: .03em;
-  color: var(--muted);
-}
 .topbar-actions .button {
   font-size: 11px;
   min-height: 31px;
@@ -1953,9 +1944,6 @@ summary:focus-visible {
   .mobile-team-button {
     display: inline-flex;
   }
-  .topbar-actions .connection-state {
-    display: none;
-  }
   .welcome {
     max-width: 650px;
   }
@@ -2316,7 +2304,6 @@ textarea,
 }
 .eyebrow,
 .breadcrumb,
-.connection-state,
 .section-heading,
 .team-header h2,
 .page-intro > div > .eyebrow,
@@ -2404,11 +2391,6 @@ textarea,
 }
 .topbar-actions {
   gap: 10px;
-}
-.connection-state {
-  font-size: 10px;
-  letter-spacing: .08em;
-  color: var(--muted);
 }
 .button {
   min-height: 36px;
@@ -4238,7 +4220,6 @@ textarea,
 }
 .topbar-actions .icon-button { width: 32px; }
 .topbar-actions .icon { width: 15px; height: 15px; }
-.topbar-actions .connection-state { font-size: 9px; }
 .language-switch {
   display: inline-flex;
   align-items: center;
@@ -4535,7 +4516,7 @@ textarea,
 :root[data-theme] .sidebar { background: var(--nav); padding: 0 14px 10px; border-color: var(--soft); }
 :root[data-theme] .eyebrow, :root[data-theme] .breadcrumb, :root[data-theme] .nav-group,
 :root[data-theme] .section-heading, :root[data-theme] .team-header h2, :root[data-theme] .task-role,
-:root[data-theme] .history-heading, :root[data-theme] .connection-state { font-family: var(--sans); letter-spacing: .025em; }
+:root[data-theme] .history-heading { font-family: var(--sans); letter-spacing: .025em; }
 :root[data-theme] .nav { margin-block: 10px; gap: 2px; }
 :root[data-theme] .nav-group { margin: 9px 9px 4px; font-size: 10px; font-weight: 600; }
 :root[data-theme] .nav-item { border: 0; border-radius: 7px; min-height: 32px; padding-block: 7px; color: var(--muted); font-size: 12px; }
@@ -4806,6 +4787,15 @@ button.activity-compact-model:hover { color:var(--text); }
 :root[data-theme] .workbench-shell .sidebar-footer small { font-size: 10px; }
 :root[data-theme] .workbench-shell .sidebar-footer .avatar { width: 26px; height: 26px; }
 .wb-menubar { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 1px; padding: 0 7px; border-bottom: 1px solid var(--line); background: var(--panel); min-width: 0; z-index: 35; }
+.wb-connection-warning {
+  min-inline-size: 0;
+  padding-inline: 4px;
+  color: var(--amber);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .wb-brand { display: flex; align-items: center; align-self: stretch; min-width: 0; }
 .wb-mark { display: grid; place-items: center; align-self: stretch; flex: 0 0 44px; }
 .wb-mark .product-logo { width: 22px; height: 22px; }
@@ -5100,25 +5090,6 @@ button.activity-compact-model:hover { color:var(--text); }
 .messages .message-body > :last-child { margin-bottom: 0; }
 .messages .message > .response-metrics { padding: 8px 0 0; gap: 5px 8px; }
 .messages .message > .chat-failure { margin-top: 6px; border-radius: 6px; }
-:is(#mode-select, #approval-mode, #reasoning-effort) { color-scheme: dark; }
-:root[data-theme=light] :is(#mode-select, #approval-mode, #reasoning-effort) { color-scheme: light; }
-:is(#mode-select, #approval-mode, #reasoning-effort) option { background-color: var(--raised); color: var(--text); }
-:is(#mode-select, #approval-mode, #reasoning-effort) option:disabled { color: var(--muted); }
-@supports (appearance: base-select) and selector(::picker(select)) {
-  :is(#mode-select, #approval-mode, #reasoning-effort), :is(#mode-select, #approval-mode, #reasoning-effort)::picker(select) { appearance: base-select; }
-  :is(#mode-select, #approval-mode, #reasoning-effort) { align-items: center; justify-content: space-between; line-height: 1.25; }
-  :is(#mode-select, #approval-mode, #reasoning-effort)::picker(select) {
-    min-width: max-content;
-    padding: 4px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--raised);
-    color: var(--text);
-    font: inherit;
-  }
-  :is(#mode-select, #approval-mode, #reasoning-effort) option { padding: 6px 9px; border-radius: 4px; white-space: nowrap; }
-  :is(#mode-select, #approval-mode, #reasoning-effort) option:is(:hover, :focus-visible) { background: var(--hover); }
-}
 @media (max-width: 480px) {
   :root[data-theme] .messages { --turn-block: 10px; --turn-inline: 10px; --turn-step: 9px; }
   :root[data-theme] .messages > .message.user { width: calc(100% - 12px); }

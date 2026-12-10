@@ -1,4 +1,5 @@
 import { groups, topics, type Copy, type GuideImage, type ManualDestination } from './manual-topics.ts';
+import { openDialog } from './ui/dialog.ts';
 declare const __YED1Z_MANUAL_API__: Record<string, { description: string; rc2: boolean }>;
 export type { ManualDestination } from './manual-topics.ts';
 
@@ -114,7 +115,8 @@ export function renderManual(container: HTMLElement, options: ManualOptions): vo
     article.replaceChildren();
     article.hidden = !matches.length;
     if (!matches.length) return;
-    const heading = el('h3', '', active.title[lang]); heading.tabIndex = -1;
+    const title = active.title[lang];
+    const heading = el('h3', '', title); heading.tabIndex = -1;
     const lead = el('div', 'guide-lead');
     lead.append(el('span', 'guide-section-name', groups[active.group][lang]), heading, el('p', '', active.summary[lang]));
     const action = button(active.action[lang] + ' →', 'button primary guide-action', () => options.onNavigate(active.destination));
@@ -135,23 +137,23 @@ export function renderManual(container: HTMLElement, options: ManualOptions): vo
     for (const step of active.steps) steps.append(el('li', '', step[lang]));
     article.append(steps);
     if (active.image && active.caption) {
+      const description = active.caption[lang];
       const figure = el('figure', 'guide-example');
       const img = el('img'); img.loading = 'lazy'; img.decoding = 'async';
       const filename = `guide-${active.image}.${active.image.endsWith('-rc6') ? 'png' : 'webp'}${assetVersion}`;
       img.src = mediaBase ? new URL(filename, mediaBase).href : `/assets/${filename}`;
-      img.alt = t('Schermata di esempio. ', 'Example screen. ') + active.caption[lang];
+      img.alt = t('Schermata di esempio. ', 'Example screen. ') + description;
       const enlarge = button(t('Ingrandisci la schermata', 'Enlarge screenshot'), 'guide-zoom', () => {
-        const dialog = el('dialog', 'guide-image-dialog');
-        dialog.setAttribute('aria-label', active.title[lang]);
-        const close = button(t('Chiudi', 'Close'), 'button subtle', () => dialog.close());
+        const { body } = openDialog(root.closest<HTMLElement>('#app') ?? root, {
+          title, description, className: 'guide-image-dialog',
+          closeLabel: t('Chiudi', 'Close'),
+        });
         const image = el('img'); image.src = img.src; image.alt = img.alt;
-        dialog.append(close, image, el('p', '', img.alt));
-        root.append(dialog); dialog.addEventListener('close', () => { dialog.remove(); if (enlarge.isConnected) enlarge.focus(); }, { once: true });
-        dialog.showModal(); close.focus();
+        body.append(image);
       });
       enlarge.setAttribute('aria-label', t('Ingrandisci la schermata', 'Enlarge screenshot')); enlarge.replaceChildren(img, el('span', '', t('Ingrandisci', 'Enlarge')));
       const caption = el('figcaption');
-      caption.append(el('strong', '', t('Progetto di esempio · interfaccia italiana', 'Sample project · Italian interface')), doc.createTextNode(active.caption[lang]));
+      caption.append(el('strong', '', t('Progetto di esempio · interfaccia italiana', 'Sample project · Italian interface')), doc.createTextNode(description));
       const frame = el('div','guide-frame');
       frame.append(enlarge);
       const guideMarks = el('div','guide-marks');

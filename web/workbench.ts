@@ -125,6 +125,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }
     }
     const menu = q('#wb-menubar');
+    const connection = q('#connection-state');
     const focusedMenu = Array.from(menu.querySelectorAll('.wb-menu > summary')).indexOf(doc.activeElement!);
     const brand = el('div', undefined, 'wb-brand');
     const mark = el('span', undefined, 'wb-mark');
@@ -210,7 +211,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     const settings = iconButton(t('Impostazioni app', 'App settings'), () => navigate('settings'), 'settings');
     settings.id = 'app-settings';
-    menu.append(sidebar, inspector, settings);
+    menu.append(sidebar, inspector, settings, connection);
     const profile = options.profile;
     if (user && user.id !== 'guest' && profile) {
       const { details, summary, list } = appendMenu(user.name, [

@@ -327,6 +327,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         if(!response.ok)throw new Error(`Streaming HTTP ${response.status}.`);
         await this.post({type:'connection',connected:true});
         await consumeEvents(response,event=>{if(Number.isSafeInteger(event.id)&&Number(event.id)>cursor)cursor=Number(event.id);void this.post({type:'event',event});},controller.signal);
+        if(!controller.signal.aborted)await this.post({type:'connection',connected:false});
       }catch(error){if(!controller.signal.aborted)await this.post({type:'connection',connected:false,message:error instanceof Error?error.message:'Connessione interrotta.'});}
       if(controller.signal.aborted)break;
       await new Promise<void>(resolve=>{const timer=setTimeout(done,2500);function done(){controller.signal.removeEventListener('abort',abort);resolve();}function abort(){clearTimeout(timer);done();}controller.signal.addEventListener('abort',abort,{once:true});});

@@ -8,7 +8,8 @@
   border-block-end: 1px solid var(--room-divider);
 }
 .working-folder-card, .working-folder-choice-copy {
-  display: flex; align-items: center; gap: 7px; min-inline-size: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px;
+  min-inline-size: 0; white-space: normal; overflow-wrap: anywhere;
 }
 .working-folder-card {
   min-block-size: var(--room-control); padding: 6px 10px;
@@ -35,7 +36,6 @@
 #app .working-folder-choice:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
 #app .working-folder-choice > .icon { width: 15px; height: 15px; color: var(--muted); }
 #app .working-folder-choice > :is(.icon[data-icon="folder"], .icon[data-icon="check"]) { color: var(--accent); }
-.working-folder-trigger .working-folder-choice-copy { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .working-folder-trigger[aria-expanded="true"] > .icon[data-icon="down"] { transform: rotate(180deg); }
 .working-folder-picker {
   position: absolute; inset: calc(100% - 6px) 0 auto; z-index: 3;
@@ -48,9 +48,6 @@
 .working-folder-picker .working-folder-choice-group > h3 { padding-inline: 5px; }
 .working-folder-picker .working-folder-choice-list { gap: 2px; }
 #app .working-folder-picker .working-folder-choice { padding-inline: 6px; min-block-size: 32px; }
-.working-folder-picker .working-folder-location > .working-folder-server { display: none; }
-.working-folder-picker .working-folder-server + span { padding-inline-start: 0; border-inline-start: 0; }
-.working-folder-picker .working-folder-location:not(:has(> :not(.working-folder-server))) { padding-inline-start: 0; border-inline-start: 0; }
 
 .project-create-dialog {
   --dialog-gutter: clamp(12px, 3vw, 20px);
@@ -124,25 +121,28 @@
 .project-create-actions > .button { justify-content: center; }
 .project-create-actions > .form-error { margin: 0; }
 .control-home-project-name, .working-folder-choice-copy > strong {
-  flex: 0 0 auto; min-inline-size: 0; max-inline-size: 55%;
+  flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%;
 }
-.working-folder-choice-copy > .working-folder-location { flex: 1 1 0; overflow: hidden; }
 .control-home-project-name { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.45; }
 .control-home-project-name > .icon { flex: 0 0 15px; inline-size: 15px; block-size: 15px; color: var(--accent); }
 .working-folder-location {
-  display: flex; align-items: center; gap: 6px; min-inline-size: 0;
+  display: flex; flex: 1 1 15rem; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+  min-inline-size: 0; max-inline-size: 100%;
   padding-inline-start: 7px; border-inline-start: 1px solid var(--room-meta-divider, var(--line));
-  color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.45; white-space: nowrap;
+  color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.45; white-space: normal;
+  overflow-wrap: anywhere;
 }
-.working-folder-location > :is(.working-folder-server, .working-folder-path) {
-  display: flex; align-items: center; gap: 4px; min-inline-size: 0;
+.working-folder-location > * {
+  display: flex; align-items: center; gap: 4px; min-inline-size: 0; max-inline-size: 100%;
 }
-.working-folder-location > .working-folder-server:not(:only-child) { flex-shrink: 0; max-inline-size: 52%; }
 .working-folder-location > * + * {
-  min-inline-size: 0; padding-inline-start: 6px; border-inline-start: 1px solid var(--room-meta-divider, var(--line));
+  padding-inline-start: 6px; border-inline-start: 1px solid var(--room-meta-divider, var(--line));
 }
 .working-folder-location .icon { flex: 0 0 12px; inline-size: 12px; block-size: 12px; }
-.working-folder-path > code { min-inline-size: 0; padding: 0; background: transparent; color: inherit; font: 11px/1.45 var(--mono); }
+.working-folder-path > code {
+  min-inline-size: 0; padding: 0; background: transparent; color: inherit;
+  font: 11px/1.45 var(--mono); white-space: normal;
+}
 .sidebar-heading-actions { display: flex; align-items: center; gap: 4px; }
 .wb-conversations { padding-block-start: 10px; }
 :root[data-theme] .workbench-shell .wb-conversations .history-heading { padding-block-start: 0; }
