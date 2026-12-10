@@ -203,6 +203,7 @@ export class ControlRoom {
   private threadOpening = false;
   private renderedMessages = new Map<string, { key: string; element: HTMLElement }>();
   private panelTriggers: Partial<Record<'sidebar' | 'team', HTMLElement>> = {};
+  private readonly resizeComposer?: () => void;
 
   constructor(root: HTMLElement, api: ClientApi) {
     this.root = root; this.api = api;
@@ -248,6 +249,25 @@ export class ControlRoom {
     this.disposers.push(() => this.workbench.dispose());
     const messages = this.q('#messages');
     const Resize = this.document.defaultView?.ResizeObserver;
+    if (!this.document.defaultView?.CSS?.supports('field-sizing', 'content')) {
+      const input = this.q<HTMLTextAreaElement>('#message-input');
+      let width = 0, text: string | undefined;
+      this.resizeComposer = () => {
+        const nextWidth = input.offsetWidth;
+        if (!nextWidth || (width === nextWidth && text === input.value)) return;
+        width = nextWidth;
+        text = input.value;
+        const scroll = input.scrollTop;
+        input.style.blockSize = '0px';
+        input.style.blockSize = `${input.scrollHeight}px`;
+        input.scrollTop = scroll;
+      };
+      if (Resize) {
+        const observer = new Resize(this.resizeComposer);
+        observer.observe(input);
+        this.disposers.push(() => observer.disconnect());
+      }
+    }
     if (Resize) {
       let width = messages.clientWidth, height = messages.clientHeight;
       let followsLatest = true;
@@ -2599,6 +2619,7 @@ export class ControlRoom {
     }
     this.composerShortcuts.sync();
     this.renderInlineApprovals();
+    this.resizeComposer?.();
   }
 
   private classifyComposerText(text: string, attachmentCount: number) {

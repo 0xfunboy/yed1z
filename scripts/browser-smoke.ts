@@ -540,6 +540,59 @@ try {
         assert.equal(modelCalls, callsBefore);
         return {keyboard:true, options:4, editableRecall:true, automaticWebSearch:true, modelCalls:modelCalls-callsBefore};
     });
+    await check('composer-grows-to-three-times-then-scrolls-within-the-field', async () => {
+        const chat = application!.store.put<Conversation>('conversation', {...conversation, id:'qa-composer-growth', messages:[]});
+        const sizes: unknown[] = [];
+        try {
+            for (const fallback of [false, true]) {
+                const editor = await context.newPage();
+                observe(editor, fallback ? 'composer-growth-fallback' : 'composer-growth');
+                try {
+                    if (fallback) await editor.addInitScript(() => {
+                        const supports = CSS.supports.bind(CSS);
+                        CSS.supports = ((property: string, value?: string) => property === 'field-sizing' ? false : value === undefined ? supports(property) : supports(property, value)) as typeof CSS.supports;
+                    });
+                    await editor.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chat.id}`);
+                    const input = editor.locator('#message-input');
+                    await input.waitFor();
+                    if (fallback) await editor.addStyleTag({ content:'#message-input { field-sizing: fixed !important; }' });
+                    for (const [width, height] of fallback ? [[400, 900]] : [[1440, 900], [320, 900], [280, 450], [320, 340]]) {
+                        await editor.setViewportSize({width, height});
+                        await input.fill('');
+                        const empty = (await input.boundingBox())!.height;
+                        await input.fill('Una riga');
+                        const base = (await input.boundingBox())!.height;
+                        await input.fill('Prima riga\nSeconda riga\nTerza riga\nQuarta riga');
+                        const expanded = (await input.boundingBox())!.height;
+                        assert.ok(expanded > base && expanded < 3 * base, `Unexpected growth at ${width}×${height}: ${base} → ${expanded}`);
+                        const longText = Array.from({length:80}, (_, index) => `Riga ${index + 1} della bozza`).join('\n');
+                        await input.fill(longText);
+                        const capped = (await input.boundingBox())!.height;
+                        assert.ok(capped >= expanded && capped <= 3 * base + 1, `Unexpected cap at ${width}×${height}: ${base} → ${expanded} → ${capped}`);
+                        if (height >= 900) assert.ok(Math.abs(capped - 3 * base) <= 1);
+                        const measurements = await input.evaluate((field: HTMLTextAreaElement) => {
+                            const rect = field.form!.querySelector('#send')!.getBoundingClientRect();
+                            return { scrolling: field.scrollHeight > field.clientHeight, toolbarReachable: rect.y >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth };
+                        });
+                        assert.deepEqual(measurements, {scrolling:true,toolbarReachable:true});
+                        await input.press('Control+Home');
+                        assert.equal(await input.evaluate((field: HTMLTextAreaElement) => field.selectionStart), 0);
+                        await input.hover();
+                        await editor.mouse.wheel(0, -2000);
+                        await editor.waitForFunction(() => document.querySelector('#message-input')?.scrollTop === 0);
+                        await input.press('Control+End');
+                        assert.ok(await input.evaluate((field: HTMLTextAreaElement) => field.scrollTop > 0 && field.selectionEnd === field.value.length && document.activeElement === field));
+                        assert.equal(await input.inputValue(), longText);
+                        await input.fill('');
+                        const cleared = (await input.boundingBox())!.height;
+                        assert.ok(Math.abs(cleared - empty) <= 1, `Unexpected empty height at ${width}×${height}: ${empty} → ${cleared}`);
+                        sizes.push({width,height,base,expanded,capped,fallback});
+                    }
+                } finally { await editor.close(); }
+            }
+        } finally { application!.store.remove('conversation', chat.id); }
+        return { sizes, cursorAndInternalScroll:true, toolbarReachable:true, modelCalls:0 };
+    });
     const originalUrl=page.url(),originalViewport=page.viewportSize(),originalLanguage=await page.locator('html').getAttribute('lang');
     const sshContextRequests:Array<{path:string;method:string}>=[];
     const watchWorkspaceRequests=(request:any)=>{
@@ -693,7 +746,9 @@ try {
             await assertAtLatest();
 
             const composer = thread.locator('#message-input');
-            await composer.fill('Bozza da conservare durante lo streaming');
+            const draft = Array(25).fill('Bozza da conservare durante lo streaming').join('\n');
+            await composer.fill(draft);
+            await assertAtLatest();
             const scrollback = await thread.locator('#messages').evaluate((node: HTMLElement) => {
                 node.scrollTop = 450;
                 return node.scrollTop;
@@ -708,7 +763,7 @@ try {
                 data: {messageId: latest.id, offset: latest.text.length, delta}});
             await thread.locator(`[data-message-id="${latest.id}"].pending`).waitFor();
             assert.equal(await thread.locator('#messages').evaluate((node: HTMLElement) => node.scrollTop), scrollback);
-            assert.equal(await composer.inputValue(), 'Bozza da conservare durante lo streaming');
+            assert.equal(await composer.inputValue(), draft);
             assert.equal(await composer.evaluate((node: HTMLElement) => node === document.activeElement), true);
 
             const choose = async (id: string) => {

@@ -258,11 +258,23 @@ body:has(.control-room-interface) { padding: 0; }
 .message-web-sources small { display: inline-block; margin-inline-start: 6px; color: var(--muted); overflow-wrap: anywhere; }
 
 /* Composer controls keep their reading order at every panel width. */
-:root[data-theme] .control-room-shell .composer-wrap { padding-block: 6px 9px; background: var(--bg); }
-:root[data-theme] .control-room-shell .composer { container: room-composer / inline-size; box-shadow: none; }
-:root[data-theme] .control-room-shell .composer textarea { min-height: 58px; padding: 10px calc(var(--room-composer-inset) + 1px); }
+:root[data-theme] .control-room-shell .composer-wrap {
+  --composer-input-min: 58px;
+  display: flex; flex: none; flex-direction: column;
+  max-block-size: max(168px, 78%); padding-block: 6px 9px; background: var(--bg);
+}
+:root[data-theme] .control-room-shell .composer {
+  container: room-composer / inline-size; display: flex; flex-direction: column; min-block-size: 0; box-shadow: none;
+}
+:root[data-theme] .control-room-shell .composer textarea {
+  field-sizing: content; block-size: auto; min-block-size: var(--composer-input-min);
+  max-block-size: calc(3 * var(--composer-input-min)); overflow-y: auto; overscroll-behavior-y: contain;
+  padding: 10px calc(var(--room-composer-inset) + 1px);
+}
+.composer-wrap > :is(.inline-approvals, .composer-next, #draft-conflict),
+.composer > :is(.attachments-preview, .composer-commands) { min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 :root[data-theme] .control-room-shell .composer-tools {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  display: grid; flex: none; grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas: 'models options submit'; gap: var(--room-gap);
   align-items: center; padding: 6px var(--room-composer-inset);
 }
@@ -309,7 +321,6 @@ body:has(.control-room-interface) { padding: 0; }
   .composer-choice { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .composer-choice > label { line-height: 1.25; }
   .composer-choice:nth-child(1) { max-width: 105px; }
-  :root[data-theme] .control-room-shell .composer textarea { block-size: 64px; }
 }
 @container room-composer (max-width: 325px) {
   .composer-choice:nth-child(1) { max-width: 70px; }
@@ -434,8 +445,6 @@ body:has(.control-room-interface) { padding: 0; }
   :root[data-theme] .workbench-shell .wb-menu-compact > .wb-menu-items { inset-inline: 4px auto; }
   .wb-menu-items { max-block-size: calc(100dvh - 38px); overflow-y: auto; }
   .wb-menu-items .wb-button { white-space: normal; }
-  :root[data-theme] .control-room-shell .composer-wrap { max-height: 53dvh; }
-  :root[data-theme] .control-room-shell .composer textarea { max-height: 95px; }
   .dialog { --dialog-gutter: 12px; }
   :root[data-theme] .dialog-header { padding-block: 10px; }
   :root[data-theme] .dialog-body { padding-block: 10px 12px; }
@@ -444,7 +453,8 @@ body:has(.control-room-interface) { padding: 0; }
 }
 
 @media (max-height: 520px) {
-  :root[data-theme] .control-room-shell .composer textarea { min-height: 44px; max-height: 70px; }
+  :root[data-theme] .control-room-shell .composer-wrap { --composer-input-min: 44px; }
+  :root[data-theme] .control-room-shell .composer textarea { padding-block: 6px; }
   :root[data-theme] .control-room-shell .inline-approvals { max-height: 22dvh; }
 }
 
