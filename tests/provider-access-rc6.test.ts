@@ -298,7 +298,8 @@ test('one connected account serves three team keys in direct chat, with isolated
             const lease = await reserve(route, actor.user);
             try {
                 assert.equal(lease.account.id, route.accountId);
-                assert.equal(lease.connection.codexExtraCreditsIdentity, actor === f.owner && route.accountId === codex.id ? 'b'.repeat(64) : undefined);
+                assert.equal(lease.connection.codexExtraCreditsIdentity, route.accountId === codex.id ? 'b'.repeat(64) : undefined);
+                assert.equal(lease.connection.codexSharedIncludedOnly, actor !== f.owner && route.accountId === codex.id ? true : undefined);
                 await lease.invoke(1, async () => ({ usage: {inputTokens:1, outputTokens:1} }));
             } finally { lease.release(); }
         }
@@ -319,6 +320,10 @@ test('one connected account serves three team keys in direct chat, with isolated
     await assert.rejects(router.reserve({user:f.peer.user, preferredRouteId:codexRoute.id, purpose:'coder',
         accessUse:'orchestration', nativeAllowed:true, strategy:'pinned', signal:AbortSignal.timeout(2000)}), denied('PROVIDER_ACCESS_POLICY'));
     delete config.codexNoReloadProfiles;
+    const sharedCodex = await reserve(codexRoute);
+    assert.equal(sharedCodex.connection.codexSharedIncludedOnly, true);
+    sharedCodex.release();
+    delete config.codexExtraCreditsProfiles;
     await assert.rejects(reserve(codexRoute), denied('INCLUDED_USAGE_ONLY'));
     assert.equal((await f.request('/api/conversations', {projectId:p.id, routeId:codexRoute.id}, 'POST', f.peer.token)).status, 409);
     const codexAccount = f.app.store.require<Account>('account', codex.id);

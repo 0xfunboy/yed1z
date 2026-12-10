@@ -81,12 +81,15 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
         const cursors = new Set<string>();
         const ids = new Set<string>();
         for (let page = 0; page < 20; page++) {
-          const result = record(await rpc.request('model/list', { ...(cursor ? { cursor } : {}), limit: 100, includeHidden: false }, { signal }));
+          const result = record(await rpc.request('model/list', { ...(cursor ? { cursor } : {}), limit: 100, includeHidden: true }, { signal }));
           const rows = Array.isArray(result.data) ? result.data : result.models;
           if (!Array.isArray(rows) || rows.length > 100) throw new Error('Invalid model list page.');
           for (const raw of rows.slice(0, 100)) {
             const row = record(raw), id = string(row.model) || string(row.id);
             if (!id || id.length > 300) throw new Error('Invalid model identifier.');
+            // The official catalog marks older callable models with an upgrade.
+            // Internal entries such as auto-review and reserve have none.
+            if (row.hidden === true && !string(row.upgrade)) continue;
             if (ids.has(id)) continue;
             ids.add(id);
             const context = row.contextWindow ?? row.context_window ?? row.maxContextTokens;

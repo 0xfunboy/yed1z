@@ -3,7 +3,7 @@ import type { Project, ProjectExecutionContext } from '../src/contracts.ts';
 
 interface Options {
   project?: Project; execution?: ProjectExecutionContext; host?: HostContext; english: boolean;
-  canConfigure: boolean; configure(): void; bindEditor(): Promise<void>; current(): boolean;
+  canConfigure: boolean; bindEditor(): Promise<void>; current(): boolean;
   editorScoped?: boolean; editorMatch?: boolean;
 }
 
@@ -27,21 +27,20 @@ export function nativeWorkspacePanel(doc: Document, api: ClientApi, options: Opt
   const facts=el('dl',undefined,'git-details');
   const fact=(label:string,value:string)=>{const row=el('div'),valueNode=el('dd',value);valueNode.title=value;row.append(el('dt',label),valueNode);facts.append(row);};
   const execution=options.execution,target=execution?.target;
-  fact(t('Editor corrente','Current editor'),[options.host?.machine||options.host?.host,options.host?.activeFolder||options.host?.folders?.map(folder=>folder.path).join(' · ')||options.host?.workspace].filter(Boolean).join(' · ')||t('Contesto editor non ancora ricevuto','Editor context not received yet'));
+  const editorFolders = options.host?.folders?.map(folder => (folder.scheme === 'file' || folder.scheme === 'vscode-remote' ? '' : `${folder.scheme}: `) + folder.path).join(' · ');
+  fact(t('Editor corrente','Current editor'),[options.host?.machine||options.host?.host,options.host?.activeFolder||editorFolders||options.host?.workspace].filter(Boolean).join(' · ')||t('Contesto editor non ancora ricevuto','Editor context not received yet'));
   fact(t('Cartella di lavoro','Working folder'),options.project?.name??t('Nessuna cartella di lavoro selezionata','No working folder selected'));
   if (!options.editorScoped) {
     fact(t('Esecuzione degli agenti','Agent execution'),target?[target.label,target.kind==='ssh'?'SSH':'coordinator',target.host].filter(Boolean).join(' · '):t('Non configurata','Not configured'));
     fact(t('Percorso collegato','Linked path'),execution?.directory??options.project?.workspace??t('Non configurato','Not configured'));
   }
   panel.append(facts);
-  if (options.editorScoped) panel.append(el('p',options.editorMatch
+  if (options.host?.trusted === false) panel.append(el('p',t('Modalità con restrizioni. Usa Gestisci attendibilità area di lavoro in VS Code per abilitare il lavoro.','Restricted Mode. Use Manage Workspace Trust in VS Code to enable project work.'),'fine-print'));
+  else if (options.editorScoped) panel.append(el('p',options.editorMatch
     ? t('La squadra può lavorare in questa cartella con i permessi del progetto.','The team can work here with project permissions.')
     : t('I lavori avviati qui usano la root aperta in VS Code.','Work started here uses the open VS Code workspace root.'),'fine-print'));
-  const binding=el('div',undefined,'row');
-  if(options.canConfigure && (!options.editorScoped || options.editorMatch))binding.append(action(options.editorScoped
-    ? t('Imposta le verifiche','Set verification') : t('Configura workspace','Configure workspace'),options.configure));
-  if(!options.editorScoped && options.project && options.canConfigure)binding.append(action(t('Associa la cartella di VS Code…','Bind the VS Code folder…'),options.bindEditor,!api.editorFolder));
-  panel.append(binding);
+  if(!options.editorScoped && options.project && options.canConfigure)
+    panel.append(action(t('Associa la cartella di VS Code…','Bind the VS Code folder…'),options.bindEditor,!api.editorFolder));
   if(execution && (!options.editorScoped || options.editorMatch)){
     const recipes=el('details');recipes.append(el('summary',t('Comandi autorizzati agli agenti','Commands authorized for agents')+' · '+execution.commands.length));
     if(execution.commands.length){const list=el('ul');for(const command of execution.commands)list.append(el('li',command.label));recipes.append(list);}
@@ -73,6 +72,5 @@ export function nativeWorkspacePanel(doc: Document, api: ClientApi, options: Opt
   portal.append(el('p',t('Il portale gestisce server autorizzati e sincronizzazioni Git dei progetti remoti. I profili Git del gateway restano separati dalle credenziali Git di VS Code.','The portal manages authorized servers and Git synchronization for remote projects. Gateway Git profiles remain separate from VS Code Git credentials.'),'fine-print'));
   for(const [view,label] of [['servers',t('Gestisci server nel portale','Manage servers in the portal')],['workspace',t('Gestisci Git remoto nel portale','Manage remote Git in the portal')]] as const)
     portal.append(action(label,()=>api.openControlRoom?.({view,projectId:options.project?.id}),!api.openControlRoom||view==='workspace'&&!options.project));
-  if (api.configure) portal.append(action(t('Configura gateway VS Code', 'Configure VS Code gateway'), () => api.configure?.()));
   panel.append(portal,feedback);return panel;
 }

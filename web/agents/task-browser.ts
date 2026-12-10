@@ -23,6 +23,7 @@ export function taskMatches(task: AgentTask, state: TaskFilter, role: string, qu
 class TaskBrowser {
   readonly root: HTMLElement;
   private readonly counts: HTMLElement;
+  private readonly filters: HTMLElement;
   private readonly search: HTMLInputElement;
   private readonly status: HTMLSelectElement;
   private readonly roles: HTMLSelectElement;
@@ -30,6 +31,7 @@ class TaskBrowser {
   private readonly pageLabel: HTMLElement;
   private readonly previous: HTMLButtonElement;
   private readonly next: HTMLButtonElement;
+  private readonly paging: HTMLElement;
   private run?: Run;
   private ui: AgentViewControls;
   private selected = '';
@@ -40,12 +42,12 @@ class TaskBrowser {
     this.ui = ui;
     this.root = ui.el('section', 'task-browser');
     this.counts = ui.el('div', 'task-counts');
-    const filters = ui.el('div', 'task-filter-bar');
+    this.filters = ui.el('div', 'task-filter-bar');
     this.search = ui.el('input'); this.search.type = 'search';
     // Explicit translations below keep the shared client independent of the
     // translation catalog version shipped by an older coordinator.
     const en = ui.document.documentElement.lang === 'en';
-    this.root.setAttribute('aria-label', en ? 'Mission tasks' : 'Attività della missione');
+    this.root.setAttribute('aria-label', en ? 'Tasks' : 'Attività');
     this.search.placeholder = en ? 'Search tasks…' : 'Cerca attività…';
     this.search.setAttribute('aria-label', en ? 'Search tasks' : 'Cerca attività');
     this.status = ui.el('select'); this.status.setAttribute('aria-label', en ? 'Task status' : 'Stato delle attività');
@@ -53,15 +55,14 @@ class TaskBrowser {
       const option = ui.el('option', '', label); option.value = value; this.status.append(option);
     }
     this.roles = ui.el('select'); this.roles.setAttribute('aria-label', en ? 'Task role' : 'Ruolo delle attività');
-    filters.append(this.search, this.status, this.roles);
+    this.filters.append(this.search, this.status, this.roles);
     this.list = ui.el('div', 'task-list'); this.list.setAttribute('role', 'list');
-    const paging = ui.el('div', 'task-page-controls');
+    this.paging = ui.el('div', 'task-page-controls');
     this.previous = ui.button(en ? 'Previous' : 'Precedenti', () => { this.page--; this.render(); }, { className: 'button small subtle' });
     this.next = ui.button(en ? 'Next' : 'Successive', () => { this.page++; this.render(); }, { className: 'button small subtle' });
     this.pageLabel = ui.el('span'); this.pageLabel.setAttribute('role', 'status');
-    paging.append(this.previous, this.pageLabel, this.next);
-    const note = ui.el('p', 'task-limit-note', en ? 'Logical tasks. Parallel work is limited by account, hardware and workspace policies.' : 'Attività logiche. Il parallelismo dipende da account, hardware e regole del workspace.');
-    this.root.append(this.counts, filters, this.list, paging, note);
+    this.paging.append(this.previous, this.pageLabel, this.next);
+    this.root.append(this.counts, this.filters, this.list, this.paging);
     for (const input of [this.search, this.status, this.roles]) input.addEventListener(input === this.search ? 'input' : 'change', () => { this.page = 0; this.render(); });
   }
   update(run: Run, selected: string, ui: AgentViewControls, selectTask: (id: string) => void, routeLabel: (id: string) => string | undefined): void {
@@ -92,6 +93,9 @@ class TaskBrowser {
     const ui = this.ui, run = this.run; if (!run) return;
     const en = ui.document.documentElement.lang === 'en';
     const tasks = this.filtered(); this.page = Math.max(0, Math.min(this.page, Math.max(0, Math.ceil(tasks.length / TASK_PAGE_SIZE) - 1)));
+    this.counts.hidden = run.tasks.length <= 5;
+    this.filters.hidden = this.counts.hidden && !this.search.value && this.status.value === 'all' && !this.roles.value;
+    this.paging.hidden = tasks.length <= TASK_PAGE_SIZE;
     this.counts.replaceChildren();
     for (const [value, name] of [[run.tasks.length, en ? 'planned' : 'pianificate'], [run.tasks.filter(t => taskState(t) === 'running').length, en ? 'active' : 'attive'], [run.tasks.filter(t => taskState(t) === 'queued').length, en ? 'queued' : 'in coda'], [run.tasks.filter(t => taskState(t) === 'succeeded').length, en ? 'done' : 'concluse']] as const) {
       const stat = ui.el('span'); stat.append(ui.el('strong', '', String(value)), ' ' + name); this.counts.append(stat);
@@ -115,7 +119,6 @@ class TaskBrowser {
     if (!tasks.length) this.list.append(ui.el('p', 'fine-print', en ? 'No tasks match these filters.' : 'Nessuna attività corrisponde ai filtri.'));
     this.pageLabel.textContent = tasks.length ? `${start + 1}–${start + visible.length} / ${tasks.length}` : '0';
     this.previous.disabled = this.page === 0; this.next.disabled = start + visible.length >= tasks.length;
-    this.previous.hidden = this.next.hidden = tasks.length <= TASK_PAGE_SIZE;
     if (focused) [...this.list.querySelectorAll<HTMLButtonElement>('[data-task-id]')].find(b => b.dataset.taskId === focused)?.focus({ preventScroll: true });
   }
 }

@@ -311,7 +311,8 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
   const wizard = ui.root.querySelector<HTMLDialogElement>('dialog[open]')!;
   const tiles = Array.from(wizard.querySelectorAll<HTMLButtonElement>('.provider-tiles .provider-tile'));
   assert.deepEqual(tiles.map(tile => tile.dataset.preset), ['codex', 'antigravity', 'claude-subscription']);
-  assert.match(tiles[2]!.textContent!, /Claude Code CLI.*sessione ufficiale/u);
+  assert.match(tiles[2]!.textContent!, /Claude Code.*sessione ufficiale/u);
+  assert.doesNotMatch(tiles[2]!.textContent!, /Claude Code CLI/u);
   tiles[2]!.click();
   assert.match(ui.root.querySelector('dialog[open]')!.textContent!, /Apri Claude Code sul web/u);
   assert.equal(api.calls.filter(call => call.method === 'POST' && /\/runs|\/messages|\/connections/.test(call.path)).length, 1);
@@ -472,23 +473,36 @@ test('account catalogue uses coordinator availability and does not promote a mis
   assert.equal(ui.root.querySelectorAll('[data-activate-route-id]').length,0);
 });
 
-test('a teammate can choose a shared Codex model from the chat without selecting or signing into a profile', async t => {
+for (const sharedAccess of [true, false]) test(sharedAccess
+  ? 'a teammate can choose a shared Codex model from the chat without selecting or signing into a profile'
+  : 'a teammate sees the Codex access blocker in the picker and in connections', async t => {
   const api = new FixtureApi();
+  const reason = 'La quota inclusa non è abilitata per il team.';
   api.state.includedUsageOnly = true;
   api.state.teamCloudSubscriptions = true;
   api.state.providers.push({id:'codex-team', ownerId:'another-user', label:'Codex', kind:'codex', enabled:true,
     nodeIds:[], resourceGroupIds:[], createdAt:now});
   api.state.accounts.push({id:'team-profile', providerId:'codex-team', ownerId:'another-user', label:'Connected profile',
     shared:true, teamSubscription:true, status:'ready', hasSecret:false, nativeProfile:'isolated',
-    accessPolicy:{version:1, authKind:'consumer', source:'runtime', reason:'Team chat',
-      permissions:{interactive:true, orchestrate:false, delegate:false, rotate:true}}});
+    accessPolicy:{version:1, authKind:'consumer', source:'runtime', reason:sharedAccess ? 'Team chat' : reason,
+      permissions:{interactive:sharedAccess, orchestrate:false, delegate:false, rotate:sharedAccess}}});
   api.state.models.push({id:'astra-team', accountId:'team-profile', providerId:'codex-team', model:'gpt-6.2-astra',
     label:'GPT-6.2 Astra', enabled:true, nodeIds:[], resourceGroupIds:[], capabilities:['chat']});
   api.state.routeAvailability = [{routeId:'astra-team', status:'unavailable', reason:'Solo chat diretta', queueCount:0, observedAt:now}];
-  api.state.interactiveRouteAvailability = [{routeId:'astra-team', status:'available', reason:'Pronto', queueCount:0, observedAt:now}];
+  api.state.interactiveRouteAvailability = [{routeId:'astra-team', status:sharedAccess ? 'available' : 'disabled', reason:sharedAccess ? 'Pronto' : reason, queueCount:0, observedAt:now}];
   const ui = await setup(t, api);
   ui.click('#model-picker');
   const option = ui.root.querySelector<HTMLButtonElement>('[data-route-id="astra-team"]')!;
+  if (!sharedAccess) {
+    assert.equal(option.disabled, true);
+    assert.equal(option.querySelector('.model-choice-detail')?.textContent, reason);
+    ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog')!.close();
+    ui.click('[data-view="connections"]');
+    const card = [...ui.root.querySelectorAll('.connection-card')].find(item => item.querySelector('h3')?.textContent === 'Codex')!;
+    assert.match(card.textContent!, /Accesso non disponibile/u);
+    assert.ok(card.textContent!.includes(reason));
+    return;
+  }
   assert.equal(option.disabled, false);
   assert.match(option.textContent!, /Abbonamento del team/);
   assert.doesNotMatch(option.textContent!, /Connected profile/);
@@ -548,6 +562,8 @@ for (const native of [false, true]) test(`Claude personal uses the current chat 
   assert.match(option.textContent!, /Claude Sonnet.*Abbonamento personale · chat diretta/);
   assert.doesNotMatch(option.textContent!, /Private profile/);
   assert.equal(option.closest('[data-model-section]')?.querySelector('[data-inference-origin="cloud"]')?.textContent, 'Cloud');
+  assert.equal(option.closest('[data-model-section]')?.querySelector('h3')?.textContent, 'Claude Code');
+  assert.doesNotMatch(picker.textContent!, /Claude Code CLI/u);
   assert.equal(picker.querySelector('[data-model-section="claude:subscription"]'), null);
   assert.doesNotMatch(picker.textContent!, /Claude personale vale per questa conversazione/);
   picker.querySelector<HTMLInputElement>('#make-default-orchestrator')!.click();

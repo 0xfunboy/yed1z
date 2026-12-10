@@ -113,6 +113,7 @@ export interface ExternalRequest {
   includedUsageOnly?: boolean;
   codexNoReloadIdentity?: string;
   codexExtraCreditsIdentity?: string;
+  codexSharedIncludedOnly?: boolean;
   observedQuotaReservePercent?: number;
   workspaceTools?: ExternalWorkspaceTools;
   signal: AbortSignal;

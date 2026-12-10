@@ -9,7 +9,6 @@ export interface WorkspaceSelection { serverId: string; targetId?: string; path:
 export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; createForProjectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void; }
 export interface WorkbenchOptions {
   navigate(view: string): void;
-  configureProject(): void;
   refresh(): void | Promise<void>;
   setPanelOpen?(panel: 'sidebar' | 'team', open: boolean, trigger?: HTMLElement): void;
   bindEditor?(): void | Promise<void>;
@@ -17,7 +16,7 @@ export interface WorkbenchOptions {
   importEditorSsh?(): Promise<string | undefined>;
   profile?: {
     showOwnConversations(): boolean;
-    openAppearance(): void;
+    openPersonalViews(): void | Promise<void>;
     signOut(): void;
     roleLabel(role: Role): string;
   };
@@ -32,7 +31,7 @@ export interface Workbench {
   openRepositories(): void;
   closeFilePreview(): boolean;
 }
-type Activity = 'explorer' | 'git' | 'remote' | 'settings' | 'conversations';
+type Activity = 'explorer' | 'git' | 'remote' | 'conversations';
 type Layout = { sidebar: number; inspector: number; activity: Activity };
 type MenuEntry = [label: string, action: () => void, disabled?: boolean, icon?: IconName];
 const layoutKey = 'yed1z.workbench.layout.v1';
@@ -74,7 +73,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const saved = JSON.parse(win.localStorage.getItem(layoutKey) ?? '{}');
     if (Number.isFinite(saved.sidebar)) layout.sidebar = Math.min(480, Math.max(200, saved.sidebar));
     if (Number.isFinite(saved.inspector)) layout.inspector = Math.min(480, Math.max(240, saved.inspector));
-    if (['explorer','git','remote','settings','conversations'].includes(saved.activity)) layout.activity = saved.activity;
+    if (['explorer','git','remote','conversations'].includes(saved.activity)) layout.activity = saved.activity;
     if (saved.activity === 'search') layout.activity = 'explorer';
   } catch { /* Layout storage is optional; it never holds project data. */ }
   let lastChromeKey = '';
@@ -96,22 +95,22 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   };
   const valid = (captured: number) => !disposed && captured === epoch;
   const relativePath = (path: string, base: string) => path === base ? '' : path.startsWith(base.replace(/\/$/, '') + '/') ? path.slice(base.replace(/\/$/, '').length + 1) : path;
-  const projectPath = () => data?.executionContexts?.find(item => item.projectId === project?.id)?.directory ?? project?.workspace ?? '';
-  const activities: readonly Activity[] = ['conversations', 'explorer', 'git', 'remote', 'settings'];
-  const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), git: 'Git', remote: t('Server remoti', 'Remote explorer'), settings: t('Impostazioni', 'Settings'), conversations: t('Conversazioni', 'Conversations') })[id];
+  const projectExecution = () => data?.executionContexts?.find(item => item.projectId === project?.id);
+  const projectPath = () => projectExecution()?.directory ?? project?.workspace ?? '';
+  const activities: readonly Activity[] = ['conversations', 'explorer', 'git', 'remote'];
+  const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), git: 'Git', remote: t('Server remoti', 'Remote explorer'), conversations: t('Conversazioni', 'Conversations') })[id];
   const activate = (activity: Activity) => {
     if (!project && (activity === 'explorer' || activity === 'git')) return;
     layout.activity = activity; saveLayout();
-    if (activity === 'settings') { navigate('settings'); return; }
     if (activity === 'git') navigate('workspace');
     if (activity === 'remote') navigate('servers');
-    if (activity === 'conversations' && !['control','agents','journey','knowledge','releases'].includes(currentView)) navigate('control');
+    if (activity === 'conversations' && project) navigate('control');
     setPanelOpen('sidebar', true);
     renderActivity();
   };
   const navigate = (view: string) => { showFile(undefined); options.navigate(view); };
-  const toggleSidebar = () => setPanelOpen('sidebar', !shell.classList.contains('sidebar-open'));
-  const toggleInspector = () => setPanelOpen('team', !shell.classList.contains('team-open'));
+  const toggleSidebar = () => setPanelOpen('sidebar', !shell.classList.contains('sidebar-open'), q('#wb-toggle-sidebar'));
+  const toggleInspector = () => setPanelOpen('team', !shell.classList.contains('team-open'), q('#wb-toggle-team'));
 
   function renderChrome() {
     for (const selector of ['#wb-activitybar','#wb-mobile-activities']) {
@@ -134,20 +133,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     brand.append(mark, el('span', 'YED1Z', 'wb-product-name'));
     menu.replaceChildren(brand);
     const user = data?.user;
-    const canConfigureProject = project && user?.role !== 'viewer' && (user?.role === 'admin' || user?.id === project.ownerId);
     const menus: Array<[string, MenuEntry[], IconName?]> = [
-      ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuova cartella di lavoro', 'New working folder'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project],
-        [t('Collega modello', 'Connect model'), () => q('#quick-connect').click(), data?.user.role === 'viewer', 'plug'],
-        [t('Impostazioni della cartella di lavoro', 'Working folder settings'), options.configureProject, !canConfigureProject, 'settings']], 'file'],
+      ['File', [[t('Nuova cartella di lavoro', 'New working folder'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project]], 'file'],
       [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()]]],
       [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')],
-        [t('Passa all’inglese', 'Switch to Italian'), () => q('#language-switch').click()],
-        [t('Cambia tema', 'Switch theme'), () => q('#theme-switch').click(), false, 'appearance'], [t('Ripristina disposizione', 'Reset layout'), () => {
+        [t('Ripristina disposizione', 'Reset layout'), () => {
         Object.assign(layout, { sidebar: 260, inspector: 300 }); applyLayout(); saveLayout();
         setPanelOpen('sidebar', false); setPanelOpen('team', false);
-      }], ...(['explorer', 'remote', 'settings'] as Activity[]).map((id): MenuEntry => [activityLabel(id), () => activate(id), id === 'explorer' && !project])], 'grid'],
-      [t('Vai', 'Go'), [[t('Chat', 'Chat'), () => navigate('control'), !project], [t('Percorso di lavoro', 'Work journey'), () => navigate('journey'), !project], [t('Consegne e rilasci', 'Deliveries and releases'), () => navigate('releases'), !project]]],
-      [t('Aiuto', 'Help'), [[t('Manuale interattivo', 'Interactive manual'), () => navigate('manual')], [t('Account e connessioni', 'Accounts and connections'), () => navigate('connections')]]],
+      }]], 'grid'],
     ];
     const appendMenu = (label: string, entries: MenuEntry[]) => {
       const details = el('details', undefined, 'wb-menu'), summary = el('summary', label), list = el('div', undefined, 'wb-menu-items');
@@ -161,7 +154,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }
       details.append(summary, list);
       details.addEventListener('toggle', () => {
-        if (details.open) for (const other of menu.querySelectorAll<HTMLDetailsElement>('.wb-menu[open]')) if (other !== details) other.open = false;
+        if (details.open) for (const other of shell.querySelectorAll<HTMLDetailsElement>('.wb-menu[open]')) if (other !== details) other.open = false;
       });
       details.addEventListener('keydown', event => {
         if (event.key === 'Escape' && details.open) {
@@ -187,6 +180,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     };
     for (const [label, entries, compactIcon] of menus) {
       const { details, summary } = appendMenu(label, entries);
+      if (label === 'File') details.id = 'wb-file-menu';
       if (compactIcon) {
         details.classList.add('wb-menu-compact');
         summary.title = label;
@@ -213,7 +207,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       engineRoom.title = t('Engine Room · Sala macchine', 'Engine Room · Hardware dashboard');
       menu.append(engineRoom);
     }
-    menu.append(sidebar, inspector);
+    const settings = iconButton(t('Impostazioni app', 'App settings'), () => navigate('settings'), 'settings');
+    settings.id = 'app-settings';
+    menu.append(sidebar, inspector, settings);
     const profile = options.profile;
     if (user && user.id !== 'guest' && profile) {
       const { details, summary, list } = appendMenu(user.name, [
@@ -222,14 +218,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           if (shell.hasAttribute('data-home')) q('#native-start-title').focus({ preventScroll: true });
           else activate('conversations');
         }, false, 'conversations'],
-        [t('Impostazioni', 'Settings'), () => navigate('settings'), false, 'settings'],
-        [t('Aspetto', 'Appearance'), profile.openAppearance, false, 'appearance'],
+        [t('Viste personali', 'Personal views'), () => { void profile.openPersonalViews(); }, false, 'layers'],
         [t('Esci', 'Sign out'), profile.signOut, false, 'logout'],
       ]);
       details.id = 'wb-profile-menu';
       summary.title = user.name;
       summary.setAttribute('aria-label', t(`Menu utente · ${user.name}`, `User menu · ${user.name}`));
       summary.replaceChildren(svg('person'), el('span', user.name, 'wb-profile-name'), svg('down'));
+      list.querySelector('button:last-child')!.id = 'user-action';
       const header = el('div', undefined, 'wb-profile-header');
       header.append(el('strong', user.name), el('small', profile.roleLabel(user.role)));
       header.setAttribute('role', 'presentation');
@@ -241,6 +237,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   function updatePanelToggles() {
     q('#wb-toggle-sidebar')?.setAttribute('aria-expanded', String(shell.classList.contains('sidebar-open')));
+    const settings = q('#app-settings');
+    if (currentView === 'settings') settings?.setAttribute('aria-current', 'page');
+    else settings?.removeAttribute('aria-current');
     const team = q<HTMLButtonElement>('#wb-toggle-team');
     if (!team) return;
     team.setAttribute('aria-expanded', String(shell.classList.contains('team-open')));
@@ -248,9 +247,18 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   function renderStatus() {
     const status = q('#wb-statusbar'); status.replaceChildren();
-    const target = data?.targets.find(item => item.id === project?.targetId);
-    const remote = button(target ? `${target.kind === 'ssh' ? 'SSH' : t('Locale', 'Local')} · ${target.label}` : t('Seleziona server', 'Select server'), () => activate('remote'), 'remote'); remote.classList.add('wb-remote-status'); status.append(remote);
-    const path = button(projectPath() || t('Nessuna cartella associata', 'No folder bound'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder'); path.classList.add('wb-path-status'); path.title = projectPath() || path.title; status.append(path);
+    const target = projectExecution()?.target ?? data?.targets.find(item => item.id === project?.targetId);
+    const editorFolder = project?.targetId ? undefined : project?.editorFolder;
+    const server = target ? `${target.kind === 'ssh' ? 'SSH' : target.kind === 'editor' ? 'VS Code' : t('Locale', 'Local')} · ${target.label}` : editorFolder ? 'VS Code' : t('Seleziona server', 'Select server');
+    const remote = button(server, () => editorFolder ? navigate('workspace') : activate('remote'), 'remote');
+    remote.classList.add('wb-remote-status'); remote.title = server; status.append(remote);
+    if (project) {
+      const location = projectPath() || editorFolder?.path || t('Nessuna cartella associata', 'No folder bound');
+      const path = el('span', undefined, 'wb-path-status');
+      path.append(svg('folder'), el('span', location));
+      path.title = location;
+      status.append(path);
+    }
     status.append(button(currentFile ? t('Anteprima · sola lettura', 'Preview · read only') : t('Chat', 'Chat'), () => showFile(undefined)));
   }
   function renderActivity() {
@@ -262,13 +270,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     for (const node of root.querySelectorAll<HTMLButtonElement>('button[data-activity]')) {
       node.setAttribute('aria-pressed', String(!node.disabled && node.dataset.activity === layout.activity));
     }
-    q('#wb-context-title').textContent = activityLabel(layout.activity);
-    const isNavigation = ['settings','conversations'].includes(layout.activity);
-    q('#wb-legacy-nav').hidden = !isNavigation;
-    for (const item of q('#wb-legacy-nav').querySelectorAll<HTMLElement>('[data-nav-area]')) {
-      item.hidden = item.dataset.navArea !== (layout.activity === 'settings' ? 'settings' : 'chat');
-    }
-    q('#wb-conversations').hidden = layout.activity !== 'conversations';
+    const isNavigation = layout.activity === 'conversations';
+    q('#wb-context-title').textContent = isNavigation ? t('Cartella di lavoro', 'Working folder') : activityLabel(layout.activity);
+    q('#new-project').hidden = !isNavigation;
+    q('#wb-conversations').hidden = !isNavigation;
     panel.hidden = isNavigation; panel.replaceChildren();
     if (isNavigation || !shell.classList.contains('sidebar-open')) return;
     if (!data) { info(panel, t('Accedi per continuare.', 'Sign in to continue.')); return; }
@@ -889,10 +894,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return; const tabs = [...q('#wb-document-tabs').querySelectorAll<HTMLButtonElement>('[role=tab]')], at=tabs.indexOf(doc.activeElement as HTMLButtonElement); if(at<0)return; event.preventDefault(); tabs[event.key==='Home'?0:event.key==='End'?tabs.length-1:(at+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length]?.focus();
   });
   resize(q('#wb-sidebar-sash'), 'sidebar', 200); resize(q('#wb-inspector-sash'), 'inspector', 240);
-  q('#wb-project-setup')?.addEventListener('click', options.configureProject);
-  q('#wb-workspace-setup')?.addEventListener('click', () => { void openFolderPicker({ projectId: project?.id }); });
   const closeMenus = (event: Event) => {
-    for (const menu of q('#wb-menubar').querySelectorAll<HTMLDetailsElement>('.wb-menu[open]')) {
+    for (const menu of shell.querySelectorAll<HTMLDetailsElement>('.wb-menu[open]')) {
       if (!menu.contains(event.target as Node)) menu.open = false;
     }
   };
@@ -922,15 +925,16 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   applyLayout(); renderChrome();
   return {
     update(next, selected, view, conversationId) {
-      const nextIdentity = JSON.stringify([next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,next.executionContexts?.find(item=>item.projectId===selected?.id)?.directory]);
+      const execution = next.executionContexts?.find(item => item.projectId === selected?.id);
+      const target = execution?.target ?? next.targets.find(item => item.id === selected?.targetId);
+      const nextIdentity = JSON.stringify([next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
       if (identity && identity !== nextIdentity) { this.clear(); }
       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt; identity = nextIdentity;
       const previousView = currentView; data = next; project = selected; currentView = view;
       const openServers = previousView !== view && view === 'servers';
       if (openServers) layout.activity = 'remote';
       const projectSection = ['agents','journey','knowledge','releases'].includes(view);
-      const area = ['settings','models','connections','manual','infrastructure'].includes(view) ? 'settings' : view === 'workspace' ? 'git'
-        : projectSection || view === 'control' && layout.activity === 'settings' ? 'conversations' : undefined;
+      const area = view === 'workspace' ? 'git' : projectSection ? 'conversations' : undefined;
       const areaChanged = previousView !== view && area !== undefined && layout.activity !== area;
       if (areaChanged) layout.activity = area;
       if (previousView !== currentView || currentConversationId !== conversationId) {

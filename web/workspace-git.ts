@@ -2,7 +2,7 @@ import type { ClientApi } from './api.ts';
 import type { Project, GitProfile, WorkspaceGitState, ProjectExecutionContext } from '../src/contracts.ts';
 import type { Language } from './language.ts';
 
-type Options = {project?: Project; language: Language; canConfigureWorkspace?: boolean; onConfigureWorkspace: () => void;
+type Options = {project?: Project; language: Language;
     execution?: ProjectExecutionContext; onOpenServers?: () => void; onBrowseRepositories?: () => void};
 type Observation = {head: string; remoteHead: string; repository: string; branch: string; profileId: string};
 /** The panel stays mounted while editing, even when unrelated telemetry updates. */
@@ -38,9 +38,8 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         execution.hidden=!project;if(!project)return;
         const context=options.execution?.projectId===project.id ? options.execution : undefined, target=context?.target;
         const heading=el('div',undefined,'git-row'),toolbar=el('div',undefined,'git-actions');
-        if(options.canConfigureWorkspace===true)toolbar.append(button(t('Configura workspace','Configure workspace'),options.onConfigureWorkspace));
         if(options.onOpenServers)toolbar.append(button(t('Apri server','Open servers'),options.onOpenServers));
-        heading.append(el('h2',t('Server e cartella del progetto','Project server and directory')),toolbar);
+        heading.append(el('h2',t('Server e cartella di lavoro','Execution server and working folder')),toolbar);
         const list=el('dl',undefined,'git-details');
         function metric(label:string,value:string){const box=el('div'),valueNode=el('dd',value);valueNode.title=value;box.append(el('dt',label),valueNode);list.append(box);}
         metric(t('Server di esecuzione','Execution server'),target ? [target.label,target.host].filter(Boolean).join(' · ') :

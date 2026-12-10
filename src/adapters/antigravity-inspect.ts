@@ -49,7 +49,16 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
     const configs = (Array.isArray(session.configOptions) ? session.configOptions : []).map(record);
     const modelSelector = acpSelector(configs, 'model');
     for (const option of acpChoices(modelSelector?.options)) add(option.value, option.name);
+    const legacy = record(session.models);
+    const variants = (Array.isArray(legacy.availableModels) ? legacy.availableModels : []).slice(0, 500).map(record);
+    if (!modelSelector) for (const variant of variants) add(variant.modelId, variant.name);
     const current = cleanLabel(modelSelector?.currentValue);
+    if (modelSelector) for (const model of models.values()) {
+      const prefix = model.id + '-';
+      const efforts = variants.flatMap(({modelId}) =>
+        typeof modelId === 'string' && modelId.startsWith(prefix) ? [modelId.slice(prefix.length)] : []).filter(validReasoningEffort);
+      if (efforts.length) model.supportedReasoningEfforts = [...new Set(efforts)];
+    }
     const optionsSignal = AbortSignal.any([options.signal, AbortSignal.timeout(Math.min(timeoutMs, 6_000))]);
     for (const model of models.values()) {
       if (optionsSignal.aborted) break;
@@ -68,10 +77,6 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
       const offered = acpChoices(acpSelector(options, 'thought_level')?.options).map(option => option.value);
       const efforts = [...new Set(offered.filter(validReasoningEffort))];
       if (efforts.length) model.supportedReasoningEfforts = efforts;
-    }
-    const legacy = record(session.models);
-    if (!modelSelector) for (const raw of (Array.isArray(legacy.availableModels) ? legacy.availableModels : []).slice(0, 500)) {
-      const row = record(raw); add(row.modelId, row.name);
     }
     const catalogComplete = models.size > 0;
     const warnings: string[] = [];

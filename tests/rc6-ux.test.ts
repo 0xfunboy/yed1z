@@ -179,7 +179,9 @@ test('explicit shared mission opens its dossier without loading a private chat a
   const access:RunAccessView={id:'grant',ownerId:'u2',projectId:'p1',runId:run.id,revision:2,grants:[],updatedAt:now,canManage:false,capabilities:['view','steer'],candidates:[]};
   const original=api.request.bind(api);
   api.request=async<T>(method:string,path:string,body?:any):Promise<T>=>{if(path.endsWith('/grants')){api.calls.push({method,path,body});return access as T;}return original<T>(method,path,body);};
-  const {root,click,flush,buttonText}=await setup(t,api);click('[data-run-id="shared-run"]');await flush();
+  const {root,click,flush,buttonText}=await setup(t,api);
+  click('#folder-options-panel [data-view="agents"]');
+  buttonText('Apri missione',root.querySelector('.project-missions')!).click();await flush();
   assert.match(root.querySelector('#page-view')!.textContent!,/Missione condivisa/);
   assert.equal(api.calls.some(call=>call.path.startsWith('/api/conversations/private-colleague-chat')),false);
   buttonText('Pausa',root.querySelector('#page-view')!).click();await flush();

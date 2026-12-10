@@ -689,7 +689,11 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const localRequests: InferenceRequest[] = [];
   const original = 'Original local answer with the agreed lower-bound invariant.';
   const codexAnswer = 'Included plan confirmed with xhigh.';
-  const f = await fixture(t, { completion: async request => {
+  const url = 'https://docs.robinhood.com/chain/';
+  const f = await fixture(t, { webSearch: async query => {
+    assert.equal(query, 'la docs di robinhood - hain');
+    return {provider:'Documentation', observedAt:now(), query, sources:[{title:'Robinhood Chain', url, excerpt:'Official developer documentation.'}]};
+  }, completion: async request => {
     assert.equal(request.connection.id, 'fixture-provider');
     assert.equal(request.model.id, 'planner');
     localRequests.push(request);
@@ -751,6 +755,11 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const turns = f.app.store.require<Conversation>('conversation', conversation.id).messages;
   assert.deepEqual(turns.filter(message => message.role === 'assistant').map(message => message.routeId), [localRoute, route.id, localRoute]);
   assert.deepEqual(turns.map(message => message.reasoningEffort), [undefined, undefined, 'xhigh', 'xhigh', undefined, undefined]);
+  const researched = await send('cera su internet la docs di robinhood - hain', route.id, 'xhigh');
+  const wireContext = await f.api(`/api/runs/${researched.id}/context?includeMessages=true`);
+  assert.ok(wireContext.data[0]?.assembledMessages.some((message: { content: string }) =>
+    message.content.startsWith('WEB SEARCH EXCERPTS') && message.content.includes(url)));
+  assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.webResearch?.sources[0]?.url, url);
   const mission = await f.api(endpoint, { body: { ...prompt, mode: 'mission', text: 'Implement a file and run the test.' } });
   assert.equal(mission.data.code, 'PROVIDER_ACCESS_POLICY');
   f.app.store.put('project', { ...f.project, verifyRecipeIds:[], deploymentRecipeId:undefined });

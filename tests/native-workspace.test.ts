@@ -23,7 +23,7 @@ test('a project can create a folder on the local PC and open the native Explorer
   });
   const f=await setup(t,api,undefined,'');
   f.click(`[data-start-project="${project.id}"]`);
-  f.click('#default-folder-project-'+project.id);await f.flush();
+  f.click('#manage-workspace');await f.flush();
   const dialog=f.root.querySelector<HTMLDialogElement>('.local-project-folder-dialog[open]')!;
   f.buttonText('Nuova cartella sul PC',dialog).click();await f.flush();
   assert.equal(dialog.querySelector('code')?.textContent,path);
@@ -38,13 +38,13 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   const project = api.state.projects[0]!;
   delete project.targetId; delete project.workspace;
   api.state.executionContexts = [{ projectId: project.id, configured: false, commands: [], deployments: [] }];
-  const { root, click, app } = await setup(t, api, undefined, '');
+  const { root, app, click, setLanguage } = await setup(t, api, undefined, '');
   const labels = () => [
     root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent,
     root.querySelector<HTMLOptionElement>(`#project-select option[value="${project.id}"]`)!.title
   ];
   assert.deepEqual(labels(), ['Nessuna cartella collegata', 'Nessuna cartella collegata']);
-  click('#language-switch');
+  setLanguage('en');
   assert.deepEqual(labels(), ['No linked folder', 'No linked folder']);
   project.targetId = 'retired-server'; await app.refresh();
   assert.deepEqual(labels(), ['Default server unavailable', 'Default server unavailable']);
@@ -94,14 +94,11 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
     assert.equal(button.title,'Apri prima una cartella di lavoro');
   }
   assert.equal(f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="remote"]')!.disabled,false);
-  const selector = '#default-folder-project-' + project.id;
-  assert.equal(f.root.querySelector(selector),null);
+  assert.equal(f.root.querySelector<HTMLElement>('#folder-options')!.hidden,true);
   f.click(`[data-start-project="${project.id}"]`);
+  assert.equal(f.root.querySelector<HTMLElement>('#folder-options')!.hidden,false);
   assert.equal(f.root.querySelector('#manage-workspace')?.textContent,'Collega una cartella');
   f.click('#manage-workspace'); await f.flush();
-  assert.match(f.root.querySelector('dialog[open]')?.textContent ?? '', /Collega una cartella/);
-  f.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
-  f.click(selector); await f.flush();
   const dialog = f.root.querySelector<HTMLDialogElement>('dialog[open]')!;
   assert.match(dialog.textContent ?? '', new RegExp(project.name));
   f.buttonText('project',dialog).click(); await f.flush();
@@ -110,7 +107,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   assert.equal(requests.some(call => call.path === base+'/bind'),false);
   f.buttonText('Conferma associazione',dialog).click(); await f.flush();
   assert.deepEqual(requests.find(call => call.path === base+'/bind')?.body,{previewId:'preview-1'});
-  assert.equal(f.root.querySelector(selector)?.textContent,'Cambia cartella collegata');
+  assert.equal(f.root.querySelector<HTMLElement>('#manage-workspace')!.hidden,true);
   assert.match(f.root.querySelector('.control-home-location small')?.textContent ?? '', /\/workspaces\/project/);
   f.click('#view-back');
   assert.match(f.root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent ?? '', /\/workspaces\/project/);
@@ -175,8 +172,7 @@ test('native harness can send a mission from the open root without reopening the
   assert.match(f.root.querySelector('[data-start-project="editor-project"]')!.textContent!, /Cartella aperta nell’editor/);
   assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,true);
   assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path==='/api/me/position'),false);
-  assert.equal(f.root.querySelector<HTMLDetailsElement>('#execution-context')!.open,false);
-  assert.match(f.root.querySelector('#host-context')!.textContent!,/01-EVO-X3 · \/home\/operator\/checkout/);
+  assert.equal(f.root.querySelector('#agent-drawer #execution-context'),null);
   f.click('[data-start-project="p1"]');
   assert.equal(picker.value,'p1');
   assert.match(f.root.querySelector('#native-start-title')!.textContent!, /Scegli una conversazione/);

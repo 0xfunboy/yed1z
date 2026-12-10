@@ -10,6 +10,13 @@ export interface WorkspacePosition {
   view: 'control' | 'journey' | 'infrastructure' | 'knowledge' | 'connections' | 'releases' | 'models' | 'agents' | 'workspace' | 'servers' | 'manual' | 'settings';
   updatedAt?: string;
 }
+
+export interface PersonalView {
+  id: string;
+  name: string;
+  projectIds: string[];
+}
+
 export interface ConversationDraft {
   projectId: string;
   conversationId: string;

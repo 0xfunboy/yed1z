@@ -93,70 +93,60 @@ async function layout(page: any, name: string) {
     for (const box of result.dialogs) assert.ok(box.left >= -1 && box.right <= result.width + 1 && box.top >= -1 && box.bottom <= box.height + 1, `${name}: dialog outside viewport ${JSON.stringify(box)}`);
     return result;
 }
+async function openSettings(page: any, section: string) {
+    if (await page.locator('#navigation-sidebar[aria-modal=true]').isVisible()) await page.locator('#close-navigation').click();
+    if (await page.locator('#agent-drawer[aria-modal=true]').isVisible()) await page.locator('#close-team').click();
+    if (!await page.locator('#settings-general').isVisible()) await page.locator('#app-settings').click();
+    const group = page.locator(`#settings-${section}`);
+    if (await group.getAttribute('open') === null) await group.locator('summary').click();
+    return group;
+}
 async function navigate(page: any, view: string) {
-    const settings = new Map([
-        ['models', ['models', 'Catalogo modelli', 'Model catalog']],
-        ['connections', ['models', 'Account e connessioni', 'Accounts and connections']],
-        ['infrastructure', ['infrastructure', 'Dashboard cluster', 'Cluster dashboard']],
-        ['manual', ['access', 'Manuale interattivo', 'Interactive guide']],
+    const section = new Map([
+        ['models', 'models'], ['connections', 'models'], ['infrastructure', 'infrastructure'], ['servers', 'infrastructure'], ['manual', 'help'],
     ]).get(view);
-    if (settings) {
-        const [section, it, en] = settings;
-        const settingsActivity = page.locator('[data-activity="settings"]:visible');
-        if (!await settingsActivity.count()) await page.locator('#wb-toggle-sidebar').click();
-        await settingsActivity.click();
-        const group = page.locator(`#settings-${section}`);
-        if (await group.getAttribute('open') === null) await group.locator('summary').click();
-        const name = await page.locator('html').getAttribute('lang') === 'en' ? en : it;
-        await group.getByRole('button', { name, exact: true }).click();
-        await settled(page);
-        return;
-    }
-    const activity = view === 'workspace' ? 'git' : view === 'servers' ? 'remote'
-        : 'conversations';
-    const target = page.locator(`[data-view="${view}"]`);
-    if (!(await target.isVisible())) {
-        const drawer = () => page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'));
-        let tab = page.locator(`[data-activity="${activity}"]:visible`);
-        if (!await tab.count()) {
-            if (!await drawer()) await page.locator('#wb-toggle-sidebar').click();
-            tab = page.locator(`[data-activity="${activity}"]:visible`);
+    if (section) {
+        const group = await openSettings(page, section);
+        await group.locator(`[data-view="${view}"]`).click();
+    } else if (view === 'control') {
+        if (!await page.locator('#control-view').isVisible()) {
+            const sidebar = page.locator('#navigation-sidebar');
+            const wasOpen = await sidebar.isVisible();
+            let activity = page.locator('[data-activity="conversations"]:visible');
+            if (!await activity.count()) await page.locator('#wb-toggle-sidebar').click();
+            await activity.click();
+            if (!wasOpen && await sidebar.isVisible()) await page.locator('#close-navigation').click();
         }
-        await tab.click();
-        if (view === 'workspace' || view === 'servers') {
-            if (await drawer()) await page.locator('#close-navigation').click();
-            await settled(page);
-            return;
-        }
+    } else {
+        if (await page.locator('#navigation-sidebar[aria-modal=true]').isVisible()) await page.locator('#close-navigation').click();
+        if (await page.locator('#agent-drawer[aria-modal=true]').isVisible()) await page.locator('#close-team').click();
+        const folder = page.locator('#folder-options-trigger');
+        for (let step = 0; step < 5 && !await folder.isVisible(); step++) await page.locator('#view-back').click();
+        await folder.click();
+        await page.locator(`#folder-options [data-view="${view}"]`).click();
     }
-    await target.click();
-    if (await page.locator('#shell').evaluate((node: HTMLElement) => node.classList.contains('sidebar-open'))) await page.locator('#close-navigation').click();
     await settled(page);
 }
 async function appearance(page: any, theme: 'light' | 'dark', motion: 'on' | 'off' = 'off') {
-    const appearanceButton = page.locator('#appearance-settings');
-    const openedNavigation = !await appearanceButton.isVisible();
-    if (openedNavigation) await page.locator('#wb-toggle-sidebar').click();
-    await appearanceButton.click();
+    const onSettings = await page.locator('#settings-general').isVisible();
+    const teamOpen = await page.locator('#close-team').isVisible();
+    await openSettings(page, 'general');
+    await page.locator('#appearance-settings').click();
     await page.locator('#appearance-theme').selectOption(theme);
     await page.locator('#appearance-motion').selectOption(motion);
     await page.getByRole('dialog').getByRole('button', { name: 'Salva', exact: true }).click();
     await page.waitForFunction((value: string) => document.documentElement.dataset.theme === value, theme);
-    if (openedNavigation) await page.locator('#close-navigation').click();
+    if (!onSettings) await page.locator('#view-back').click();
+    if (teamOpen && !await page.locator('#close-team').isVisible()) await page.locator('#wb-toggle-team').click();
 }
 async function switchLanguage(page: any, desired: string | null) {
-    const current = await page.locator('html').getAttribute('lang');
-    if (current === desired) return;
-    const switcher = page.locator('#language-switch');
-    if (await switcher.isVisible()) await switcher.click();
-    else {
-        const view = page.locator('#wb-menubar .wb-menu-compact').filter({ has: page.locator(`summary[aria-label="${current === 'en' ? 'View' : 'Visualizza'}"]`) });
-        await view.locator('summary').click();
-        await view.getByRole('menuitem', { name:current === 'en' ? 'Switch to Italian' : 'Passa all’inglese', exact:true }).click();
-        const nextMenu = page.locator(`#wb-menubar summary[aria-label="${desired === 'en' ? 'View' : 'Visualizza'}"]`);
-        assert.ok(await nextMenu.evaluate((summary: HTMLElement) => summary === document.activeElement));
-    }
+    if (await page.locator('html').getAttribute('lang') === desired || !desired) return;
+    const onSettings = await page.locator('#settings-general').isVisible();
+    await openSettings(page, 'general');
+    await page.locator('#settings-language').selectOption(desired);
     await page.waitForFunction((language: string) => document.documentElement.lang === language, desired);
+    if (!onSettings) await page.locator('#view-back').click();
+    await settled(page);
 }
 
 try {
@@ -243,14 +233,14 @@ try {
         assert.equal(other.conversations.some(item => item.id === conversation.id), false);
         return { role: 'operator', otherOperatorCannotReadConversation: true, viewerFixturePresent: !!viewer.user.id };
     });
-    await check('home-shows-key-owner-and-switches-without-retaining-private-chats', async () => {
+    await check('profile-identifies-key-owner-and-switches-without-retaining-private-chats', async () => {
         const accountContext = await browser.newContext({ viewport: { width: 320, height: 900 }, locale: 'it-IT' });
         const ui = await accountContext.newPage();
         observe(ui, 'home-identity');
         const signIn = async (key: string, name: string) => {
             await ui.getByPlaceholder('Chiave personale del gateway').fill(key);
             await ui.locator('.login-dialog').getByRole('button', { name: 'Accedi', exact: true }).click();
-            await ui.locator('.control-home-user').getByText(name, { exact: true }).waitFor();
+            await ui.locator('#wb-profile-menu').getByText(name, { exact: true }).first().waitFor();
             assert.equal(await ui.locator('.wb-profile-name').textContent(), name);
         };
         try {
@@ -259,8 +249,10 @@ try {
             await layout(ui, 'home-project-identity-320');
             await ui.locator('.control-home-project').filter({ hasText: project.name }).click();
             await ui.locator('#home-history').getByText(conversation.title, { exact: true }).waitFor();
-            assert.equal(await ui.locator('.control-home-user strong').textContent(), user.name);
-            await ui.getByRole('button', { name: 'Cambia utente' }).click();
+            assert.equal(await ui.locator('.wb-profile-name').textContent(), user.name);
+            assert.equal(await ui.locator('#native-start .control-home-identity, #home-settings').count(), 0);
+            await ui.locator('#wb-profile-menu summary').click();
+            await ui.locator('#user-action').click();
             await ui.locator('.login-dialog').waitFor();
             assert.equal(await ui.locator('.control-room-interface').isVisible(), false);
             assert.equal(await ui.locator('#native-start').getByText(conversation.title, { exact: true }).count(), 0);
@@ -271,11 +263,11 @@ try {
             assert.equal(restore.status(), 200);
             assert.equal(restore.headers()['set-cookie'], undefined);
             await ui.reload();
-            await ui.locator('.control-home-user').getByText(colleague.user.name, { exact: true }).waitFor();
+            await ui.locator('#wb-profile-menu').getByText(colleague.user.name, { exact: true }).first().waitFor();
             await ui.locator('.control-home-project').filter({ hasText: project.name }).click();
             await ui.locator('#home-history').getByText('Qui troverai le tue chat di questo progetto.').waitFor();
             assert.equal(await ui.locator('#home-history').getByText(conversation.title, { exact: true }).count(), 0);
-            assert.equal(await ui.locator('.control-home-user strong').textContent(), colleague.user.name);
+            assert.equal(await ui.locator('.wb-profile-name').textContent(), colleague.user.name);
             return { identityOnBothSteps: true, explicitAccountSwitch: true, oldDashboardClientCannotReplaceSession: true, privateChatHidden: true };
         } finally { await accountContext.close(); }
     });
@@ -315,21 +307,101 @@ try {
             assert.equal(await ui.locator('#message-input').inputValue(), draft);
             assert.equal(await ui.locator('#project-select').inputValue(), project.id);
 
-            await trigger.click();
-            await menu.getByRole('menuitem', { name: 'Aspetto' }).click();
+            await openSettings(ui, 'general');
+            await ui.locator('#appearance-settings').click();
             await ui.locator('#appearance-theme').waitFor();
             await ui.keyboard.press('Escape');
-            await trigger.click();
-            await menu.getByRole('menuitem', { name: 'Impostazioni' }).click();
-            await ui.locator('#settings-general').waitFor();
             return { widths, displayName: true, keyboard: true, personalList: true, draftPreserved: true };
+        } finally { await ui.close(); }
+    });
+    await check('personal-views-group-working-folders-without-changing-identity', async () => {
+        const ui = await context.newPage();
+        await ui.setViewportSize({width: 320, height: 900});
+        observe(ui, 'personal-views');
+        const openViews = async () => {
+            await ui.locator('#wb-profile-menu summary').click();
+            await ui.getByRole('menuitem', {name:'Viste personali'}).click();
+            return ui.getByRole('dialog', {name:'Viste personali'});
+        };
+        try {
+            await ui.goto(`${origin}/control#view=home`);
+            const list = await openViews();
+            await list.getByRole('button', {name:'Nuova vista'}).click();
+            const edit = ui.getByRole('dialog', {name:'Nuova vista'});
+            await edit.getByRole('textbox', {name:'Nome della vista'}).fill('Cooper');
+            await edit.getByRole('checkbox', {name:project.name, exact:true}).check();
+            await edit.getByRole('checkbox', {name:sshProject.name, exact:true}).check();
+            await edit.getByRole('button', {name:'Salva vista'}).click();
+            await list.getByRole('button', {name:'Cooper 2 cartelle', exact:true}).click();
+            assert.deepEqual(new Set(await ui.locator('#native-start [data-start-project]').evaluateAll((buttons: HTMLElement[]) =>
+                buttons.map(button => button.dataset.startProject))), new Set([project.id, sshProject.id]));
+            assert.equal(await ui.locator('.wb-profile-name').textContent(), user.name);
+            assert.equal(await ui.locator('#native-start .control-home-identity, #home-settings').count(), 0);
+            await ui.locator(`[data-start-project="${project.id}"]`).click();
+            await ui.locator('#home-history').getByText(conversation.title, {exact:true}).click();
+            await ui.locator('#message-input').waitFor();
+            await ui.reload();
+            const reopened = await openViews();
+            await reopened.getByRole('button', {name:'Modifica vista «Cooper»'}).click();
+            const modify = ui.getByRole('dialog', {name:'Modifica vista'});
+            await modify.getByRole('checkbox', {name:sshProject.name, exact:true}).uncheck();
+            await modify.getByRole('button', {name:'Salva vista'}).click();
+            await reopened.getByRole('button', {name:'Cooper 1 cartella', exact:true}).waitFor();
+            await reopened.getByRole('button', {name:'Modifica vista «Cooper»'}).click();
+            await modify.getByRole('button', {name:'Elimina vista'}).click();
+            await reopened.getByText('Raggruppa le cartelle di lavoro che usi insieme.').waitFor();
+            return { width:320, savedFolders:2, persisted:true, updated:true, deleted:true, identityUnchanged:true };
+        } finally { await ui.close(); }
+    });
+    await check('settings-are-scoped-to-app-folder-and-conversation', async () => {
+        const ui = await context.newPage();
+        observe(ui, 'scoped-settings');
+        const widths = [1440, 320, 297];
+        try {
+            await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${conversation.id}`);
+            const folder = ui.locator('#folder-options-trigger');
+            const settings = ui.locator('#app-settings');
+            const chat = ui.locator('#chat-options');
+            for (const width of widths) {
+                await ui.setViewportSize({ width, height: 720 });
+                assert.equal(await ui.locator('.topbar #quick-connect, .sidebar [data-view], .composer #mission-settings').count(), 0);
+                for (const [locator, icon] of [[settings, 'settings'], [folder, 'folder'], [chat, 'more']] as const)
+                    assert.equal(await locator.locator('svg').getAttribute('data-icon'), icon);
+                await folder.press('Enter');
+                const panel = ui.locator('#folder-options-panel');
+                await panel.getByRole('button', { name: 'Agenti' }).waitFor();
+                for (const view of ['agents', 'journey', 'knowledge', 'releases', 'workspace'])
+                    assert.equal(await panel.locator(`[data-view="${view}"]`).isVisible(), true);
+                const box = await panel.boundingBox();
+                assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.y + box.height <= 720);
+                await layout(ui, `folder-options-${width}`);
+                await ui.keyboard.press('Escape');
+                assert.equal(await panel.isVisible(), false);
+                assert.equal(await folder.evaluate((item: HTMLElement) => item === document.activeElement), true);
+                await chat.click();
+                const conversationSettings = ui.getByRole('dialog', { name: 'Impostazioni della conversazione' });
+                await conversationSettings.locator('#conversation-visibility').waitFor();
+                assert.equal(await conversationSettings.locator('#mission-settings').isVisible(), true);
+                assert.equal(await conversationSettings.locator('[data-view], #quick-connect, #context-info').count(), 0);
+                assert.equal(await ui.locator('[data-conversation-options]').count(), 0);
+                await layout(ui, `conversation-settings-${width}`);
+                await ui.keyboard.press('Escape');
+            }
+            await openSettings(ui, 'models');
+            assert.equal(await folder.isVisible(), false);
+            assert.equal(await chat.isVisible(), false);
+            assert.equal(await ui.locator('#settings-models').getByRole('button', {name:'Quote e priorità',exact:true}).count(), 0);
+            await navigate(ui, 'connections');
+            assert.equal(await ui.locator('#page-view #quick-connect').isVisible(), true);
+            assert.equal(await ui.locator('#settings-project').count(), 0);
+            return { widths, keyboardDismissal: true, exactScopes: true };
         } finally { await ui.close(); }
     });
     await check('personal-and-team-chat-views-follow-sharing-in-real-time', async () => {
         const readerContext = await browser.newContext({ viewport: { width: 320, height: 900 }, locale: 'it-IT' });
         const reader = await readerContext.newPage();
         observe(reader, 'team-conversations');
-        const sharing = page.locator('#chat-sharing'), home = reader.locator('#native-start');
+        const sharing = page.locator('#conversation-visibility'), home = reader.locator('#native-start');
         const empty = home.locator('#home-history .empty'), matchingChat = (parent: any) => parent.locator('[data-conversation-id="qa-conversation"]');
         let published = false;
         try {
@@ -343,7 +415,8 @@ try {
             await empty.filter({ hasText: 'Nessuna chat condivisa' }).waitFor();
             await layout(reader, 'chat-scopes-320');
 
-            assert.match(await sharing.getAttribute('aria-label'), /Privata.*Operatore QA/);
+            await page.locator('#chat-options').click();
+            assert.match(await sharing.innerText(), /Privata/);
             await sharing.click();
             await page.getByRole('button', { name: 'Condividi con il progetto' }).click();
             published = true;
@@ -356,6 +429,7 @@ try {
             await sharedChat.click();
             await reader.locator('#messages .message-author').filter({ hasText: 'Operatore QA' }).waitFor();
             assert.equal(await reader.locator('#message-input').isVisible(), false);
+            await page.locator('#chat-options').click();
             await sharing.click();
             await page.getByRole('button', { name: 'Rendi privata' }).click();
             await reader.locator('#messages').getByText('fixture di interfaccia', { exact: false }).waitFor({ state: 'detached' });
@@ -420,19 +494,16 @@ try {
                 const lastRepository = sidebar.locator('.wb-repository').last();
                 await lastRepository.waitFor();
                 assert.equal(await sidebar.locator('.wb-repository').count(), entries.length);
-                const footer = sidebar.locator('.sidebar-footer');
-                const before = await footer.boundingBox();
                 await lastRepository.locator('button').focus();
                 await settled(sidebarPage);
-                assert.deepEqual(await footer.boundingBox(), before);
                 assert.ok(await sidebar.locator('.sidebar-content').evaluate((node: HTMLElement) => node.scrollTop > 0));
                 assert.equal(await sidebar.evaluate((node: HTMLElement) => node.scrollTop), 0);
-                const last = await lastRepository.boundingBox();
-                assert.ok(before && last && last.y + last.height <= before.y + 1);
-                assert.ok(await sidebar.locator('#user-action').evaluate((button: HTMLElement) => {
+                assert.ok(await lastRepository.locator('button').evaluate((button: HTMLElement) => {
                     const box = button.getBoundingClientRect();
                     return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
                 }));
+                assert.equal(await sidebar.locator('#user-action').count(), 0);
+
             }
             return { widths: [1366, 390], repositories: entries.length };
         } finally { await sidebarPage.close(); }
@@ -484,13 +555,13 @@ try {
             await page.evaluate((id: string) => history.replaceState(history.state, '', '#project=' + id + '&view=control'), sshProject.id);
             const [savedPosition] = await Promise.all([
                 page.waitForResponse((response: any) => response.url() === origin + '/api/me/position' &&
-                    response.request().method() === 'PATCH' && response.request().postDataJSON().projectId === sshProject.id),
+                    response.request().method() === 'PATCH' && response.request().postDataJSON().projectId === sshProject.id &&
+                    response.request().postDataJSON().view === 'control'),
                 page.reload({waitUntil:'domcontentloaded'}),
             ]);
             assert.equal(savedPosition.status(), 200);
-            const position = await savedPosition.json();
-            assert.equal(position.projectId, sshProject.id); assert.equal(position.view, 'control');
-            assert.deepEqual(application!.store.get('ui-position', 'position_' + user.id), position);
+            const position = application!.store.get<{projectId:string; view:string}>('ui-position', 'position_' + user.id);
+            assert.equal(position?.projectId, sshProject.id); assert.equal(position?.view, 'control');
             await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
             await switchLanguage(page,language);
             const welcome = await page.locator('#messages .welcome').boundingBox();
@@ -503,33 +574,34 @@ try {
                 assert.equal(await page.locator('.topbar #show-team').isVisible(),false);
                 assert.ok(await page.locator('#wb-toggle-team').isVisible());
             }
-            const executionContext=page.locator('#agent-drawer #execution-context');
-            assert.equal(await executionContext.evaluate((node:HTMLDetailsElement)=>node.open),false);
-            assert.equal(await page.locator('.conversation #execution-context').count(),0);
-            await page.locator('#wb-toggle-team').click();
-            const summary = executionContext.locator('summary');
-            await summary.press('Enter');
-            await executionContext.locator('#open-journey').waitFor({state:'visible'});
-            await executionContext.locator('#open-cluster').waitFor({state:'visible'});
-            const strip=page.locator('#execution-location');await strip.waitFor({state:'visible'});
-            assert.equal(await strip.locator('code').innerText(),'/projects/team/Eliza/nested-checkout');
-            assert.ok((await strip.innerText()).includes('SSH'));
+            const path = page.locator('#wb-statusbar .wb-path-status');
+            assert.equal(await path.getAttribute('title'), '/projects/team/Eliza/nested-checkout');
             const serverName=application!.config.nodes.find(node=>node.id==='strix02')!.label;
-            assert.ok((await strip.innerText()).includes(serverName));
+            assert.match(await page.locator('#wb-statusbar .wb-remote-status').innerText(),/SSH/);
+            assert.ok((await page.locator('#wb-statusbar .wb-remote-status').innerText()).includes(serverName));
+            await page.locator('#wb-toggle-team').click();
+            const drawer = page.locator('#agent-drawer');
+            assert.equal(await drawer.locator('#execution-context, #fleet-ribbon, #mission-navigation').count(),0);
+            assert.ok(await drawer.locator('.drawer-empty').isVisible());
             await layout(page,`server-workspace-chat-${language}-${width}`);
-            const workspaceLink=strip.getByRole('button',{name:language==='en'?'Folder and Git':'Cartella e Git',exact:true});
-            await workspaceLink.focus();await page.keyboard.press('Enter');
+            await page.locator('#close-team').click();
+            await page.locator('#folder-options-trigger').press('Enter');
+            await page.locator('#folder-options-panel [data-view="workspace"]').press('Enter');
             const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
             assert.equal(await page.locator('#wb-toggle-team').getAttribute('aria-expanded'), 'false');
-            const workspaceAction=execution.getByRole('button',{name:language==='en'?'Configure workspace':'Configura workspace',exact:true});
-            await workspaceAction.focus();await page.keyboard.press('Enter');
+            assert.equal(await execution.getByRole('button',{name:language==='en'?'Configure workspace':'Configura workspace',exact:true}).count(),0);
+            const workspaceMenu=page.locator('#folder-options-trigger');
+            await workspaceMenu.press('Enter');
+            await page.locator('#project-settings').press('Enter');
             const dialog=page.getByRole('dialog');await dialog.waitFor({state:'visible'});
+            const executionFields = dialog.locator('summary').filter({hasText:language==='en'?/^Server and folder$/u:/^Server e cartella$/u});
+            if (!await executionFields.evaluate((summary: HTMLElement) => (summary.parentElement as HTMLDetailsElement).open)) await executionFields.press('Enter');
             assert.equal(await dialog.getByLabel(language==='en'?'Execution machine':'Macchina di esecuzione').inputValue(),'qa-ssh');
             assert.equal(await dialog.getByLabel(language==='en'?'Relative directory on server':'Cartella relativa sul server').inputValue(),'team/Eliza/nested-checkout');
             assert.ok((await dialog.innerText()).includes(language==='en'?'No verification recipes configured on this server.':'Nessuna ricetta di verifica configurata su questo server.'));
             await layout(page,`server-workspace-settings-${language}-${width}`);
             await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
-            assert.equal(await workspaceAction.evaluate((button:HTMLElement)=>button===document.activeElement),true);
+            assert.equal(await workspaceMenu.evaluate((button:HTMLElement)=>button===document.activeElement),true);
             assert.ok((await execution.innerText()).includes('/projects/team/Eliza/nested-checkout'));
             await page.getByText(language==='en'?'Verify the server machine identity before using remote Git.':'Verifica l’identità fisica del server prima di usare Git remoto.',{exact:true}).waitFor();
             assert.ok(await page.locator('.workspace-git summary').filter({hasText:language==='en'?'Accounts for Git sync':'Account per la sincronizzazione'}).count());
@@ -826,12 +898,9 @@ try {
             return {dedicatedRoutingSection:true,automaticOptionFits:true,collapsedProviderGroups:true,searchExpandsMatches:true,keyboardTabs:true,draftAcrossTabs:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
         });
         await check(`wizard-${width}-keyboard-and-presets`, async () => {
-            const quickConnect = page.locator('#quick-connect');
-            const compact = !await quickConnect.isVisible();
-            const file = page.locator('#wb-menubar summary[aria-label="File"]');
-            const trigger = compact ? file : quickConnect;
+            await navigate(page, 'connections');
+            const trigger = page.locator('#quick-connect');
             await trigger.press('Enter');
-            if (compact) await page.getByRole('menuitem', {name:'Collega modello', exact:true}).press('Enter');
             const dialog = page.locator('.connection-dialog'); await dialog.waitFor({ state: 'visible' });
             for (const preset of ['codex', 'antigravity', 'openai', 'custom']) {
                 await dialog.locator(`[data-preset="${preset}"]`).click();
@@ -851,11 +920,12 @@ try {
             }
             await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
             assert.ok(await trigger.evaluate((element: HTMLElement) => document.activeElement === element));
+            await navigate(page, 'control');
             if (width <= 720) {
                 await page.locator('#wb-toggle-sidebar').click();
                 assert.equal(await page.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'), 'true');
                 assert.equal(await page.locator('.workspace').evaluate((area: HTMLElement) => area.inert), true);
-                await page.locator('#user-action').focus(); await page.keyboard.press('Tab');
+                await page.locator('#close-navigation').focus(); await page.keyboard.press('Shift+Tab');
                 assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.sidebar')), true);
                 await page.keyboard.press('Escape');
                 assert.equal(await page.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'), 'false');
@@ -984,6 +1054,8 @@ try {
     });
     await check('history-pagination-and-delivery-dossier', async () => {
         await page.setViewportSize({ width: 1366, height: 900 });
+        await page.goto(controlUrl);
+        await page.locator('#message-input').waitFor();
         await navigate(page, 'journey');
         await page.locator(`[data-project-thread="${conversation.id}"]`).click();
         const activity = page.locator('.project-run-list');
@@ -1142,10 +1214,11 @@ try {
             for (const width of [320, 1440]) {
                 await ui.setViewportSize({width,height:900});
                 assert.equal(await chat.locator('#export-conversation, #context-info, #open-cluster').count(),0);
+                assert.equal(await ui.locator('#folder-options-trigger').isVisible(),true);
                 assert.equal(await ui.locator('#project-settings').isVisible(),false);
                 await ui.locator('#chat-options').press('Enter');
-                const options = ui.getByRole('dialog',{name:'Opzioni conversazione', exact:true});
-                for (const action of ['#export-conversation', '#context-info', '#branch-thread', '#conversation-visibility']) {
+                const options = ui.getByRole('dialog',{name:'Impostazioni della conversazione', exact:true});
+                for (const action of ['#export-conversation', '#branch-thread', '#conversation-visibility']) {
                     await options.locator(action).click({trial:true});
                 }
                 await ui.keyboard.press('Escape');
@@ -1153,11 +1226,7 @@ try {
             }
             await ui.locator('[data-activity="conversations"]:visible').click();
             const sidebarChat = await checkPreview('#history');
-            await sidebarChat.press('Tab');
-            assert.equal(await ui.locator(':focus').getAttribute('data-conversation-options'), conversation.id);
-            await ui.keyboard.press('Enter');
-            await ui.getByRole('dialog').waitFor();
-            await ui.keyboard.press('Escape');
+            assert.equal(await sidebarChat.locator('xpath=..').locator('button').count(), 1);
             await ui.locator('#close-navigation').click();
             for(const width of [320,480,1440]) {
                 await ui.setViewportSize({width,height:900});await navigate(ui,'connections');
@@ -1204,7 +1273,7 @@ try {
                 await ui.locator('#wb-toggle-team').click();
                 await disclosure.locator('summary').click();
                 assert.equal(await disclosure.locator('.activity-node:visible').count(),5);
-                await disclosure.locator('[data-activity-node="evidence"]').scrollIntoViewIfNeeded();
+                await disclosure.locator('[data-activity-node="evidence"]').evaluate((node: HTMLElement) => node.scrollIntoView({ block: 'nearest' }));
                 assert.ok(await disclosure.locator('[data-activity-node="evidence"] .activity-copy small').isVisible());
                 await layout(ui,`rc6-team-${width}`);
                 await disclosure.locator('summary').click();
@@ -1223,13 +1292,13 @@ try {
                 const zoom=await zoomContext.newPage();observe(zoom,'rc6-zoom-reflow');
                 await zoom.goto(`${origin}/control#project=${project.id}&conversation=${conversation.id}&run=${mission.id}&task=qa-task-127&view=control`,{waitUntil:'domcontentloaded'});
                 await zoom.locator('#team-body .task-counts').filter({hasText:'128'}).waitFor({state:'attached'});
-                if(await zoom.locator('#show-team').getAttribute('aria-expanded')==='true')await zoom.keyboard.press('Escape');
+                if(await zoom.locator('#wb-toggle-team').getAttribute('aria-expanded')==='true')await zoom.keyboard.press('Escape');
                 await layout(zoom,'rc6-team-zoom-200-reflow');
                 for(const selector of ['#message-input','#model-picker','#send']) {
                     const box=await zoom.locator(selector).boundingBox();
                     assert.ok(box&&box.y>=0&&box.y+box.height<=500&&box.x>=0&&box.x+box.width<=720,`Zoom reflow hides a composer control: ${selector} ${JSON.stringify(box)}`);
                 }
-                await zoom.locator('#show-team').click();await layout(zoom,'rc6-inspector-zoom-200-reflow');
+                await zoom.locator('#wb-toggle-team').click();await layout(zoom,'rc6-inspector-zoom-200-reflow');
                 assert.equal(await zoom.evaluate(()=>innerWidth),720);assert.equal(await zoom.evaluate(()=>innerHeight),500);
             } finally {await zoomContext.close();}
             return {logicalTasks:128,maxMountedCards:24,lastTaskReachable:true,inspectorMailbox:true,themes:['dark','light'],widths:[320,480,1440],zoomReflowEmulation:{scale:2,cssViewport:{width:720,height:500},nativeBrowserZoom:false}};
@@ -1265,12 +1334,12 @@ try {
                     assert.equal(await surface.locator('[data-boot]').isVisible(), true);
                     for (const selector of ['#shell', '#native-start', '#message-input']) assert.equal(await surface.locator(selector).isVisible(), false, `${label} ${selector}`);
                 } finally { release(); await surface.unrouteAll({ behavior: 'wait' }); }
-                await surface.locator('#home-settings').waitFor({ state: 'visible' });
+                await surface.locator('#app-settings').waitFor({ state: 'visible' });
                 const back = surface.locator('.topbar-context #view-back');
                 assert.ok(await back.isDisabled());
                 assert.ok(await back.evaluate((button:HTMLElement)=>button.nextElementSibling?.id === 'open-home'));
                 await surface.locator(`[data-start-project="${project.id}"]`).click();
-                await surface.locator('#home-settings').click();
+                await surface.locator('#app-settings').click();
                 await back.press('Enter');
                 assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli una conversazione');
                 await back.press('Enter');
@@ -1299,13 +1368,13 @@ try {
                     assert.equal(await activity.evaluate((node: HTMLElement) => getComputedStyle(node).cursor), 'not-allowed');
                 }
                 assert.equal(await surface.locator('#wb-activitybar [data-activity="remote"]').isDisabled(), false);
-                const homeRow = await surface.locator('.control-home-actions').evaluate((row: HTMLElement) => {
-                    const [first, second] = [...row.querySelectorAll('button')].map(button => button.getBoundingClientRect());
-                    const list = document.querySelector('.control-home-projects')!.getBoundingClientRect();
-                    return { widthDifference: first.width - second.width, topDifference: first.top - second.top,
-                        leftDifference: first.left - list.left, rightDifference: second.right - list.right };
+                assert.equal(await surface.locator('#native-start .control-home-identity, #home-settings').count(), 0);
+                assert.equal(await surface.locator('#app-settings').count(), 1);
+                const aligned = await surface.locator('#home-new-project').evaluate((button: HTMLElement) => {
+                    const action = button.getBoundingClientRect(), list = document.querySelector('.control-home-projects')!.getBoundingClientRect();
+                    return Math.abs(action.left - list.left) <= 1 && Math.abs(action.right - list.right) <= 1;
                 });
-                for (const difference of Object.values(homeRow) as number[]) assert.ok(Math.abs(difference) <= 1, JSON.stringify(homeRow));
+                assert.ok(aligned, 'the create button and working folder list share an edge');
                 await layout(surface, `parity-home-${label}`);
             }
             const home = '#native-start button';
@@ -1314,7 +1383,7 @@ try {
             assert.deepEqual(await compare(editor, home), homeControls);
             const settings = '#page-view .settings-group';
             for (const [label, surface] of [['web', web], ['editor-rpc', editor]] as const) {
-                await surface.locator('#home-settings').press('Enter');
+                await surface.locator('#app-settings').press('Enter');
                 await surface.locator(settings).first().waitFor({ state: 'visible' });
                 assert.equal(await surface.locator(`${settings}[open]`).count(), 0);
                 const summary = surface.locator(`${settings} > summary`).first();
@@ -1334,8 +1403,11 @@ try {
                 assert.equal(await surface.locator(`${settings}[open]`).count(), 0);
                 await layout(surface, `parity-settings-${label}`);
             }
-            const controls = `${settings} summary, ${settings} button`;
+            const sharedSettings = `${settings}:not(#settings-editor)`;
+            const controls = `${sharedSettings} summary, ${sharedSettings} button`;
             assert.deepEqual(await compare(editor, controls), await compare(web, controls));
+            assert.equal(await web.locator('#settings-editor').count(), 0);
+            assert.equal(await editor.locator('#settings-editor button').count(), 1);
             return { delayedBootstrap: true, homeControls: homeControls.length, settingsControls: await web.locator(controls).count(), hostTransport: 'Web HTTP and VS Code RPC fixture' };
         } finally { await Promise.all([web.close(), editor.close()]); }
     });
@@ -1366,28 +1438,24 @@ try {
             await compact.goto(`${origin}/control#project=${sshProject.id}&conversation=${nativeConversation.id}&view=control`, {waitUntil:'domcontentloaded'});
             await compact.setViewportSize({width:300,height:340});
             await compact.locator('#wb-toggle-team').click();
-            const execution = compact.locator('#agent-drawer #execution-context');
-            await execution.locator('summary').waitFor({state:'visible'});
-            assert.equal(await execution.evaluate((node:HTMLDetailsElement)=>node.open),false);
-            assert.equal(await compact.locator('#execution-location').isVisible(),false);
-            await execution.locator('summary').click();
-            await compact.locator('#host-context').filter({hasText:editorPath}).waitFor({state:'visible'});
-            const directory = execution.locator('#execution-location code');
-            assert.equal(await directory.innerText(),'/projects/team/Eliza/nested-checkout');
-            assert.equal(await directory.isVisible(),true);
-            const ribbon = execution.locator('#fleet-ribbon');
-            assert.equal(await ribbon.locator('.fleet-mini:visible').count(),1 + application!.config.nodes.length);
-            await ribbon.locator('.fleet-mini.badged').scrollIntoViewIfNeeded();
             const drawer = compact.locator('#agent-drawer');
-            assert.ok(await drawer.evaluate((panel: HTMLElement) => {
-                const context = panel.querySelector<HTMLElement>('.execution-context-body')!;
-                return Math.abs(panel.clientHeight - innerHeight) <= 1 && panel.scrollTop > 0 && panel.scrollWidth <= panel.clientWidth + 1 && getComputedStyle(context).overflowY === 'visible';
-            }), 'The drawer scrolls to the hardware without an inner context scrollbar');
+            assert.equal(await drawer.locator('#execution-context, #host-context, #fleet-ribbon, #mission-navigation').count(),0);
+            assert.ok(await drawer.evaluate((panel: HTMLElement) =>
+                Math.abs(panel.clientHeight - innerHeight) <= 1 && panel.scrollWidth <= panel.clientWidth + 1));
             assert.ok(await compact.locator('#close-team').evaluate((button: HTMLElement) => {
                 const { top, bottom } = button.getBoundingClientRect();
                 return top >= 0 && bottom <= innerHeight;
-            }), 'Close stays reachable when scrolling the context');
+            }));
             await compact.locator('#close-team').click();
+            const path = compact.locator('#wb-statusbar .wb-path-status');
+            assert.equal(await path.getAttribute('title'),'/projects/team/Eliza/nested-checkout');
+            await compact.locator('#folder-options-trigger').click();
+            await compact.locator('#folder-options-panel [data-view="workspace"]').click();
+            const editor = compact.locator('.editor-workspace-section');
+            await editor.locator('summary').click();
+            assert.ok((await editor.innerText()).includes(editorPath));
+            assert.ok((await compact.locator('.workspace-execution').innerText()).includes('/projects/team/Eliza/nested-checkout'));
+            await compact.locator('#view-back').click();
             await compact.locator('#composer-next').waitFor();
             for (const [width,height] of [[280,600],[300,900],[300,600],[300,500],[300,450],[480,600],[480,450],[1440,900]]) {
                 await compact.setViewportSize({width,height}); await settled(compact);
@@ -1401,7 +1469,7 @@ try {
                 assert.equal(await compact.locator('.conversation .execution-context, .conversation #activity-strip').count(),0);
                 const options=await compact.locator('#chat-options').boundingBox();
                 assert.ok(options && options.x>=0 && options.x+options.width<=width);
-                sizes.push({width,height,executionContextClosed:await execution.evaluate((node:HTMLDetailsElement)=>!node.open),composerAndSendVisible:true});
+                sizes.push({width,height,drawerClosed:true,composerAndSendVisible:true});
             }
             return {surface:'Chromium with native RPC fixture over real HTTP',sizes,nativeExtensionHost:false,styleOverrides:false,modelCalls};
         } finally {await compact.close();}
@@ -1412,13 +1480,12 @@ try {
             await ui.setViewportSize({width:480,height:900});
             await ui.goto(`${origin}/control#project=${sshProject.id}&view=control`,{waitUntil:'domcontentloaded'});
             await ui.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
-            await ui.locator('#wb-toggle-team').click();
-            await ui.locator('#execution-context > summary').click();
-            const strip=ui.locator('#execution-location');await strip.waitFor({state:'visible'});
-            assert.equal(await strip.locator('code').innerText(),'/projects/team/Eliza/nested-checkout');
-            assert.ok((await strip.getAttribute('data-execution-key'))?.includes('/projects/team/Eliza/nested-checkout'));
+            const path = ui.locator('#wb-statusbar .wb-path-status');
+            assert.equal(await path.getAttribute('title'),'/projects/team/Eliza/nested-checkout');
             assert.ok((await ui.locator('#project-workspace').getAttribute('title'))?.includes('team/Eliza/nested-checkout'));
-            await ui.locator('#close-team').click();
+            await ui.locator('#folder-options-trigger').click();
+            await ui.locator('#folder-options-panel [data-view="workspace"]').click();
+            await ui.locator('.workspace-execution').waitFor();
             const profile=ui.locator('#wb-profile-menu');
             await profile.locator('summary').click();
             const loggedOut=ui.waitForResponse((response:any)=>response.url().endsWith('/api/logout')&&response.request().method()==='POST');
@@ -1426,14 +1493,12 @@ try {
             await ui.locator('.login-dialog').waitFor({state:'visible'});
             assert.equal(await profile.count(),0);
             const cleared=await ui.evaluate(()=>{
-                const strip=document.querySelector<HTMLElement>('#execution-location')!,scope=document.querySelector<HTMLElement>('#project-workspace')!;
-                return {stripHidden:strip.hidden,stripText:strip.textContent,stripChildren:strip.childElementCount,
-                    hasExecutionKey:Object.hasOwn(strip.dataset,'executionKey'),scopeHidden:scope.hidden,scopeText:scope.textContent,
+                const scope=document.querySelector<HTMLElement>('#project-workspace')!;
+                return {statusPathRemoved:!document.querySelector('#wb-statusbar .wb-path-status'),scopeHidden:scope.hidden,scopeText:scope.textContent,
                     scopeTitle:scope.getAttribute('title'),manageHidden:document.querySelector<HTMLElement>('#manage-workspace')!.hidden,
                     privateMetadataInDom:['/projects/team/Eliza/nested-checkout','team/Eliza/nested-checkout','unused-fixture'].filter(value=>document.body.outerHTML.includes(value))};
             });
-            assert.deepEqual(cleared,{stripHidden:true,stripText:'',stripChildren:0,hasExecutionKey:false,scopeHidden:true,scopeText:'',
-                scopeTitle:null,manageHidden:true,privateMetadataInDom:[]});
+            assert.deepEqual(cleared,{statusPathRemoved:true,scopeHidden:true,scopeText:'',scopeTitle:null,manageHidden:true,privateMetadataInDom:[]});
             await layout(ui,'workspace-logout-480');
             return {width:480,logoutHttpStatus:200,loginVisible:true,privateMetadataCleared:true,executionCacheCleared:true,modelCalls};
         }finally{await ui.close();}

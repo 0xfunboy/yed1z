@@ -54,7 +54,7 @@ body:has(.control-room-interface) { padding: 0; }
 @media (max-width: 720px) {
   #wb-profile-menu > .wb-menu-items { inset-inline-end: 4px; }
 }
-@media (max-width: 440px) {
+@media (max-width: 560px) {
   #wb-engine-room { justify-content: center; padding-inline: 5px; }
   #wb-engine-room > span { display: none; }
   #wb-profile-menu > summary .icon[data-icon=down] { display: none; }
@@ -68,8 +68,11 @@ body:has(.control-room-interface) { padding: 0; }
   #wb-profile-menu > summary { padding-inline: 5px; }
   #wb-profile-menu > summary .icon { display: none; }
 }
+@media (max-width: 300px) {
+  .wb-menubar #wb-file-menu { display: none; }
+}
 :root[data-theme] .workbench-shell .topbar { padding: 8px var(--room-gutter); border-color: var(--room-divider); }
-:root[data-theme] .workbench-shell :is(.topbar-actions, .topbar-workflows) { align-items: center; gap: 6px; }
+:root[data-theme] .workbench-shell .topbar-actions { display: flex; align-items: center; gap: 4px; }
 :root[data-theme] .workbench-shell .topbar :is(.button, .language-switch, .icon-button) {
   min-height: 32px; align-items: center; justify-content: center; line-height: 1.25; margin-block: 0;
 }
@@ -77,7 +80,6 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .workbench-shell .topbar .breadcrumb { color: var(--muted); }
 :root[data-theme] .workbench-shell .topbar h1 { font-size: 15px; line-height: 1.4; }
 :root[data-theme] .workbench-shell .sidebar { padding-inline: 12px; }
-:root[data-theme] .workbench-shell .sidebar-footer { padding-block: 9px; gap: 8px; }
 :root[data-theme] .workbench-shell .wb-context-heading { min-height: 38px; }
 :root[data-theme] .control-room-shell .project-switch { min-height: 32px; padding-inline: 9px; }
 :root[data-theme] .control-room-shell .nav-item { min-height: 32px; gap: 8px; }
@@ -89,7 +91,7 @@ body:has(.control-room-interface) { padding: 0; }
   padding: 5px 6px; font-size: 11px; line-height: 1.25; text-align: center; white-space: normal;
 }
 .history-scopes .button svg { flex: 0 0 14px; }
-#app .history-scopes .button[aria-pressed=true], #app #chat-sharing[data-shared] {
+#app .history-scopes .button[aria-pressed=true] {
   color: var(--text); background: var(--room-selection); border-color: var(--accent);
 }
 .history-row .history-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -112,15 +114,6 @@ body:has(.control-room-interface) { padding: 0; }
 .settings-actions .form-field { min-width: 0; margin: 0; }
 .settings-actions .button { min-height: var(--room-control); text-align: start; white-space: normal; }
 .editor-workspace-section { margin-top: 12px; }
-#shell[data-home] #show-team { display: none; }
-/* The fleet expands into individual readings on wider browser windows. */
-.fleet-compact { display: none; }
-:root[data-theme] .workbench-shell .fleet-ribbon { min-height: 44px; padding: 3px var(--room-gutter); gap: 4px; }
-:root[data-theme] .workbench-shell .fleet-mini { justify-content: flex-start; padding: 4px 8px; }
-:root[data-theme] .workbench-shell .fleet-mini > div { min-width: 0; }
-:root[data-theme] .workbench-shell .fleet-mini strong { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:root[data-theme] .workbench-shell .fleet-mini .status-dot { display: inline-block; margin-inline-end: 4px; }
-
 /* Keep the conversation focused on its transcript and composer. */
 :root[data-theme] .control-room-shell .conversation { background: var(--bg); }
 :root[data-theme] .control-room-shell :is(.messages, .composer-wrap) { padding-inline: var(--room-reading-inset); }
@@ -131,9 +124,6 @@ body:has(.control-room-interface) { padding: 0; }
   max-width: 100%; margin: 0; text-align: start; overflow-wrap: anywhere;
 }
 #chat-branch-origin button { display: flex; align-items: center; gap: 4px; }
-.team-execution-tools { border-block-end: 1px solid var(--room-divider); }
-.team-project-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 12px; }
-.team-project-actions .text-button { min-height: 28px; padding-inline: 5px; }
 :root[data-theme] .control-room-shell .team-panel .activity-strip {
   padding: 4px 12px; max-height: 28dvh; overflow: auto; flex: 0 0 auto;
 }
@@ -149,56 +139,24 @@ body:has(.control-room-interface) { padding: 0; }
   background: var(--panel); overflow-wrap: anywhere;
 }
 .branch-dialog .branch-preview blockquote { margin: 4px 0; white-space: pre-wrap; }
-:root[data-theme] .control-room-shell .project-trail { min-height: 24px; padding-block: 4px; }
-.team-execution-tools > summary {
-  display: flex; align-items: center; min-height: 36px;
-  padding: 4px 12px; color: var(--text); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere;
-}
 .shared-chat-note {
   margin: 0; border-top: 1px solid var(--room-divider);
   padding: 10px var(--room-reading-inset); color: var(--muted); font-size: 12px;
 }
-.execution-context > summary:hover { background: var(--hover); }
-.execution-context-body { min-width: 0; border-block-start: 1px solid var(--room-divider); }
-:root[data-theme] .control-room-shell .execution-context :is(.host-context, .fleet-ribbon, .execution-location, .project-trail) { padding-inline: 12px; margin-inline: 0; }
-:root[data-theme] .control-room-shell .execution-context :is(.host-context, .execution-copy strong, .execution-copy code, .project-trail) {
-  min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere;
-}
-:root[data-theme] .control-room-shell .execution-context .host-context { padding-block: 4px 8px; }
-:root[data-theme] .control-room-shell .execution-context .execution-location:not([hidden]) {
-  display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 6px; padding-block: 6px;
-}
-:root[data-theme] .control-room-shell .execution-context .execution-copy code { display: block; }
-:root[data-theme] .control-room-shell .execution-context .execution-location .button { justify-self: start; max-width: 100%; }
-:root[data-theme] .control-room-shell .execution-context .project-trail:not([hidden]) { display: flex; flex-wrap: wrap; }
-:root[data-theme] .control-room-shell .execution-context .fleet-ribbon {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); align-items: stretch;
-  min-height: 0; gap: 4px; padding-block: 8px; overflow: visible;
-}
-:root[data-theme] .control-room-shell .execution-context .fleet-compact { display: none; }
-:root[data-theme] .control-room-shell .execution-context .fleet-ribbon .fleet-mini {
-  display: flex; align-items: flex-start; min-width: 0; gap: 5px; padding: 6px; text-align: start;
-  border: 1px solid var(--room-divider); background: var(--raised);
-}
-:root[data-theme] .control-room-shell .execution-context .fleet-mini:hover { background: var(--hover); }
-:root[data-theme] .control-room-shell .execution-context .fleet-mini-icon { display: grid; place-items: center; flex: none; width: 16px; height: 16px; }
-:root[data-theme] .control-room-shell .execution-context .fleet-mini-icon .icon { width: 14px; height: 14px; }
-:root[data-theme] .control-room-shell .execution-context .fleet-mini :is(strong, p) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
-
 /* Expanded details share a scrollbar with the drawer at any viewport height. */
-:root[data-theme] .control-room-shell .team-panel:has(> .execution-context[open], > .activity-strip .activity-disclosure[open]) {
+:root[data-theme] .control-room-shell .team-panel:has(> .activity-strip .activity-disclosure[open]) {
   overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
 }
-:root[data-theme] .control-room-shell .team-panel:has(> .execution-context[open], > .activity-strip .activity-disclosure[open]) > :is(.team-header, .execution-context, .activity-strip, .task-detail, .team-footer) {
+:root[data-theme] .control-room-shell .team-panel:has(> .activity-strip .activity-disclosure[open]) > :is(.team-header, .activity-strip, .task-detail) {
   flex-shrink: 0;
 }
-:root[data-theme] .control-room-shell .team-panel:has(> .execution-context[open], > .activity-strip .activity-disclosure[open]) > .team-header {
+:root[data-theme] .control-room-shell .team-panel:has(> .activity-strip .activity-disclosure[open]) > .team-header {
   position: sticky; inset-block-start: 0; z-index: 2; background: var(--panel);
 }
-:root[data-theme] .control-room-shell .team-panel:has(> .execution-context[open], > .activity-strip .activity-disclosure[open]) > :is(.activity-strip, .team-body, .task-detail) {
+:root[data-theme] .control-room-shell .team-panel:has(> .activity-strip .activity-disclosure[open]) > :is(.activity-strip, .team-body, .task-detail) {
   max-height: none; overflow: visible;
 }
-:root[data-theme] .control-room-shell .team-panel:has(> .execution-context[open], > .activity-strip .activity-disclosure[open]) > .team-body { flex: 1 0 auto; }
+:root[data-theme] .control-room-shell .team-panel:has(> .activity-strip .activity-disclosure[open]) > .team-body { flex: 1 0 auto; }
 :root[data-theme] .control-room-shell .team-panel .activity-compact { flex-wrap: wrap; }
 :root[data-theme] .control-room-shell .team-panel .activity-compact-model { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 :root[data-theme] .control-room-shell .team-panel .activity-disclosure .activity-flow {
@@ -418,9 +376,14 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .connection-card .card-actions { gap: 6px; }
 :root[data-theme] .control-room-shell .connection-card .card-actions > button { flex: 1 1 110px; min-height: var(--room-control); }
 :root[data-theme] .control-room-shell .team-panel { border-color: var(--room-divider); }
-:root[data-theme] .control-room-shell :is(.team-header, .team-body, .team-footer, .task-detail) { padding-inline: 12px; }
+:root[data-theme] .control-room-shell :is(.team-header, .team-body, .task-detail) { padding-inline: 12px; }
 :root[data-theme] .control-room-shell .team-header h2 { font-size: 13px; }
-:root[data-theme] .control-room-shell .team-body .run-card { border-bottom: 1px solid var(--room-divider); }
+:root[data-theme] .control-room-shell .team-body .run-card { margin-bottom: 10px; padding: 10px; border: 1px solid var(--room-divider); }
+:root[data-theme] .control-room-shell .team-body .run-card h3 { margin: 0; }
+:root[data-theme] .control-room-shell .team-body .run-card .progress-line { margin-block: 8px 4px; }
+:root[data-theme] .control-room-shell .team-body .run-card .progress-line .meter-fill { background: var(--accent); }
+.drawer-empty { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.drawer-task-heading { margin-block: 12px 6px; }
 :root[data-theme] .control-room-shell .team-panel .run-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(106px, 100%), 1fr)); gap: 5px; }
 :root[data-theme] .control-room-shell .team-panel .run-controls .button { min-width: 0; max-width: 100%; margin: 0; padding: 5px 8px; overflow-wrap: anywhere; white-space: normal; }
 @media (min-width: 1021px) {
@@ -467,17 +430,10 @@ body:has(.control-room-interface) { padding: 0; }
   :root[data-theme] .workbench-shell .wb-activitybar { display: none; }
   :root[data-theme] .workbench-shell.sidebar-open .sidebar { left: 0; width: min(320px, calc(100vw - 12px)); }
   :root[data-theme] .workbench-shell .topbar { display: flex; gap: 4px; padding: 6px var(--room-gutter); }
-  :root[data-theme] .workbench-shell .topbar .topbar-actions { display: flex; }
-  :root[data-theme] .workbench-shell .topbar :is(#mobile-menu, #language-switch, #theme-switch, #quick-connect, #project-settings, #show-team) { display: none; }
   :root[data-theme] .workbench-shell .topbar-context .icon-button { flex: 0 0 30px; min-width: 30px; }
   :root[data-theme] .workbench-shell .wb-menu-compact > .wb-menu-items { inset-inline: 4px auto; }
   .wb-menu-items { max-block-size: calc(100dvh - 38px); overflow-y: auto; }
   .wb-menu-items .wb-button { white-space: normal; }
-  :root[data-theme] .workbench-shell .fleet-ribbon { display: flex; justify-content: space-between; min-height: 34px; }
-  :root[data-theme] .workbench-shell .fleet-mini:not(.badged) { display: none; }
-  :root[data-theme] .workbench-shell .fleet-mini.badged { padding: 3px 0 3px 4px; text-align: end; }
-  :root[data-theme] .workbench-shell .fleet-compact { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 2px 6px; color: var(--muted); font-size: 10px; }
-  .fleet-compact .icon { width: 14px; height: 14px; }
   :root[data-theme] .control-room-shell .composer-wrap { max-height: 53dvh; }
   :root[data-theme] .control-room-shell .composer textarea { max-height: 95px; }
   .dialog { --dialog-gutter: 12px; }
@@ -488,7 +444,6 @@ body:has(.control-room-interface) { padding: 0; }
 }
 
 @media (max-height: 520px) {
-  :root[data-theme] .workbench-shell .fleet-ribbon { display: none; }
   :root[data-theme] .control-room-shell .composer textarea { min-height: 44px; max-height: 70px; }
   :root[data-theme] .control-room-shell .inline-approvals { max-height: 22dvh; }
 }

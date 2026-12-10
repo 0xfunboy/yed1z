@@ -6,7 +6,7 @@ export function catalogSource(provider: Provider | undefined, nodes: NodeConfig[
   if (!provider) return '';
   if (provider.kind === 'antigravity') return 'Antigravity';
   if (provider.kind === 'codex') return 'Codex';
-  if (provider.kind === 'claude-cli') return 'Claude Code CLI';
+  if (provider.kind === 'claude-cli') return 'Claude Code';
   if (provider.tag === 'gemrouter') return 'GemRouter';
   const hardware = localModel(provider) ? nodes.filter(node => provider.nodeIds.includes(node.id)) : [];
   if (hardware.length > 1 && hardware.every(node => node.kind === 'strix')) return 'Dual Strix';

@@ -317,14 +317,14 @@ test('the chat visibility button publishes and withdraws in place; a project rea
   const {root,click}=await setup(t,api);
   const menu = () => click('#chat-options');
   const control=()=>root.querySelector<HTMLButtonElement>('#conversation-visibility')!;
-  menu(); assert.match(control().title,/privat/i);
+  menu(); assert.match(control().textContent!,/privat/i);
   click('#conversation-visibility');
   click('dialog[open] .button.primary');
   await until(()=>api.state.conversations[0]?.visibility==='project' && !root.querySelector('dialog[open]'),'Published visibility');
-  menu(); assert.match(control().title,/proget|project/i);
+  menu(); assert.match(control().textContent!,/proget|project/i);
   click('#conversation-visibility');click('dialog[open] .button.primary');
   await until(()=>api.state.conversations[0]?.visibility==='private' && !root.querySelector('dialog[open]'),'Withdrew visibility');
-  menu(); assert.match(control().title,/privat/i);
+  menu(); assert.match(control().textContent!,/privat/i);
 
   const reader=new VisibilityApi();
   reader.state.workbenchFeatures=api.state.workbenchFeatures;

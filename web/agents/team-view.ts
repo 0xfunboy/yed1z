@@ -17,7 +17,6 @@ interface GraphOptions {
 }
 interface PanelOptions extends GraphOptions {
   run?: Run;
-  runTitle?: string;
   approvals: HTMLElement[];
   canWrite: boolean;
   routeLabel(id: string): string | undefined;
@@ -55,19 +54,25 @@ interface DetailOptions {
 
 /** A presentation boundary: snapshots and callbacks in, rendered agent state out.
  * Execution permissions remain enforced by the coordinator. */
-export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, options: PanelOptions): { left: string; right: string } {
+export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, options: PanelOptions): void {
   const scrollTop = body.scrollTop;
   const focusedControl = body.contains(ui.document.activeElement) ? ui.document.activeElement as HTMLElement : undefined;
   const focusedTask = body.contains(ui.document.activeElement) ? ui.document.activeElement?.closest('[data-graph-task], [data-task-id]') : undefined;
   const focusKey = focusedTask?.getAttribute('data-graph-task') ?? focusedTask?.getAttribute('data-task-id');
   const run = options.run; body.replaceChildren(...options.approvals);
   if (!run) {
-    const empty = ui.el('div', 'team-empty'); empty.append(ui.icon('people'), ui.el('strong', '', ui.t('Dai una direzione alla squadra.')), ui.el('p', '', ui.t('Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attività e cosa ha prodotto.')));
-    body.append(empty); return { left: ui.t('Nessuna attività in corso'), right: '' };
+    body.append(ui.el('p', 'drawer-empty', ui.t('Nessuna attività in questa chat.')));
+    return;
   }
-  const card = ui.el('div', 'run-card'); const header = ui.el('div', 'row spread'); header.append(ui.el('span', 'eyebrow', run.mode === 'mission' ? ui.t('MISSIONE') : ui.t('CONVERSAZIONE')), ui.pill(run.status)); card.append(header, ui.el('h3', '', options.runTitle ?? run.goal));
+  const mission = run.mode === 'mission';
+  const card = ui.el('div', 'run-card'); const header = ui.el('div', 'row spread');
+  header.append(ui.el('h3', '', mission ? ui.t('Missione') : ui.t('Risposta diretta')), ui.pill(run.status)); card.append(header);
+  if (mission && run.spec?.releaseProfile?.label) card.append(ui.el('p', 'fine-print', run.spec.releaseProfile.label));
   const complete = run.tasks.filter(item => item.status === 'succeeded').length;
-  if (run.tasks.length) { const meter = ui.progress(complete / run.tasks.length * 100); meter.classList.add('progress-line'); const copy = ui.el('div', 'progress-copy'); copy.append(ui.el('span', '', ui.t`${complete}/${run.tasks.length} attività`), ui.el('span', '', ui.t`Iterazione ${run.iteration}/${run.maxIterations}`)); card.append(meter, copy); }
+  if (mission && run.tasks.length) {
+    const meter = ui.progress(complete / run.tasks.length * 100); meter.classList.add('progress-line');
+    card.append(meter, ui.el('div', 'progress-copy', ui.t`${complete}/${run.tasks.length} attività`));
+  }
   const controls = ui.el('div', 'run-controls');
   if (run.mode === 'chat') {
     if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t('Interrompi risposta'), () => options.runAction(run, 'cancel'), { className: 'button small danger', icon: 'stop', disabled: !options.canWrite }));
@@ -75,8 +80,10 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
   else if (['paused', 'interrupted'].includes(run.status)) controls.append(ui.button(ui.t('Riprendi'), () => options.runAction(run, 'resume'), { className: 'button small primary', icon: 'play', disabled: !options.canWrite || !!run.operations?.some(operation => operation.state === 'uncertain') }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small danger', disabled: !options.canWrite }));
   else if (run.status === 'awaiting_release') controls.append(ui.button(ui.t('Esamina la consegna'), options.openReleases, { className: 'button small primary', icon: 'rocket' }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small subtle', disabled: !options.canWrite }));
   else if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t('Metti in pausa'), () => options.runAction(run, 'pause'), { className: 'button small', icon: 'pause', disabled: !options.canWrite }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small danger', disabled: !options.canWrite }));
-  if (options.accessDialog) controls.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Team access' : 'Accesso alla missione', () => options.accessDialog!(run), { className: 'button small subtle', icon: 'people' }));
-  if (run.phase && run.phase !== run.status) card.append(ui.el('p', 'run-phase', run.phase));
+  if (options.accessDialog && (mission || !closedRunStatuses.has(run.status))) {
+    controls.append(ui.button(ui.t(mission ? 'Accesso alla missione' : 'Accesso all’attività'), () => options.accessDialog!(run), { className: 'button small subtle', icon: 'people' }));
+  }
+  if (run.phase && run.phase !== run.status && !closedRunStatuses.has(run.status)) card.append(ui.el('p', 'run-phase', run.phase));
   if (run.background && run.spec?.acceptanceCriteria) {
     const english=ui.document.documentElement.lang==='en';
     const checkpoint=ui.el('details','mission-checkpoint');
@@ -91,16 +98,16 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
   }
   if (run.error) card.append(ui.el('p', 'fine-print', run.error)); if (controls.childElementCount) card.append(controls); body.append(card);
   options.renderRunOperations(body, run, true);
-  const heading = ui.el('div', 'section-heading'); heading.append(ui.el('span', 'eyebrow', ui.t('AGENTI E DIPENDENZE')), ui.el('span', 'fine-print', ui.t`max ${run.maxParallel} in parallelo`)); body.append(heading);
-  if (run.tasks.length > 1) body.append(renderTaskGraph(run, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
-  if (run.tasks.length) body.append(taskBrowser(body, run, options.selectedTaskId, ui, options.selectTask, options.routeLabel));
-  else body.append(ui.el('p', 'empty', run.mode === 'chat' ? closedRunStatuses.has(run.status) ? ui.t('Risposta diretta. Nessuna squadra avviata.') : ui.t('Risposta diretta, senza pianificazione della squadra.') : ui.t('L’orchestratore sta preparando il piano di lavoro.')));
-  const left = ui.t`${run.budget.callsUsed}/${run.budget.maxModelCalls} chiamate`;
-  const right = ui.t`${ui.formatNumber(run.budget.outputTokensUsed)} token output`;
+  if (run.tasks.length) {
+    if (mission) {
+      body.append(ui.el('h3', 'eyebrow drawer-task-heading', ui.t('AGENTI E DIPENDENZE')));
+      if (run.tasks.length > 1) body.append(renderTaskGraph(run, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
+    }
+    body.append(taskBrowser(body, run, options.selectedTaskId, ui, options.selectTask, options.routeLabel));
+  } else if (mission && activeRunStatuses.has(run.status)) body.append(ui.el('p', 'drawer-empty', ui.t('L’orchestratore sta preparando il piano di lavoro.')));
   body.scrollTop = scrollTop;
   if (focusedControl?.isConnected && body.contains(focusedControl)) focusedControl.focus({ preventScroll: true });
   if (focusKey) Array.from(body.querySelectorAll<HTMLElement>('[data-graph-task], [data-task-id]')).find(element => (focusedTask?.hasAttribute('data-graph-task') ? element.getAttribute('data-graph-task') : element.getAttribute('data-task-id')) === focusKey)?.focus({ preventScroll: true });
-  return { left, right };
 }
 
 export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, options: DetailOptions): void {

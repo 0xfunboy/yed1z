@@ -573,6 +573,17 @@ export class Application {
             json(res, 200, method === 'GET' ? state.position(user) ?? null : state.savePosition(user, await body(req)));
             return;
         }
+        if (pathname === '/api/me/views' && (method === 'GET' || method === 'POST')) {
+            const state = new SessionState(this.store);
+            json(res, 200, method === 'GET' ? state.personalViews(user) : state.savePersonalView(user, await body(req)));
+            return;
+        }
+        const personalView = /^\/api\/me\/views\/(view_[a-f0-9]{32})$/.exec(pathname);
+        if (personalView && method === 'DELETE') {
+            new SessionState(this.store).removePersonalView(user, personalView[1]);
+            json(res, 200, { ok: true });
+            return;
+        }
         if (segments[1] === 'projects' && segments[3] === 'journey') {
             res.setHeader('Cache-Control','private, no-store');
             const threadId = segments[4], action = segments[5];

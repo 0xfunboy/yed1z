@@ -108,6 +108,7 @@ for (const native of [false, true]) test(`one header per exact inference host se
   const api = new FixtureApi(); api.native = native;
   const [cluster, cloud] = api.state.providers;
   const base = api.state.models[0]!, account = api.state.accounts[0]!;
+  api.state.routeAvailability = [{routeId:'qwen',status:'busy',reason:'Modello occupato',queueCount:2,observedAt:new Date().toISOString()}];
   // The same adapter may have a distributed route and an independent one.
   api.state.models.push({...base, id:'solo', nodeIds:['strix01'], resourceGroupIds:[]});
   // GemRouter may itself be represented by a node in the cluster dashboard.
@@ -144,6 +145,9 @@ for (const native of [false, true]) test(`one header per exact inference host se
   const dialog=root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
   assert.equal(dialog.querySelector('[data-route-id="solo"]')?.closest<HTMLElement>('[data-model-section]')?.dataset.modelSection,'machine:strix01');
   assert.equal(dialog.querySelector('[data-route-id="qwen"]')?.closest<HTMLElement>('[data-model-section]')?.dataset.modelSection,'machine:strix01+strix02');
+  const localModel = dialog.querySelector('[data-route-id="qwen"]')!;
+  assert.match(localModel.textContent!, /Occupato.*2 in coda/u);
+  assert.doesNotMatch(localModel.textContent!, /account abilitati?|quota ignota/u);
   const installed = dialog.querySelector('[data-model-section="machine:cuda"]')!;
   assert.equal(installed.querySelectorAll('.model-option').length,2);
   assert.match(installed.querySelector('[data-route-id="cpu-model"]')!.textContent!,/Host CPU/);

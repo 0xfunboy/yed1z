@@ -89,6 +89,7 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
           const result = await backend.run({ profile: profile(request.connection, request.model), cwd, prompt: request.prompt,
             readOnly: request.readOnly, includedUsageOnly: true, observedQuotaReservePercent: request.observedQuotaReservePercent, codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
             codexExtraCreditsIdentity: request.connection.codexExtraCreditsIdentity,
+            codexSharedIncludedOnly: request.connection.codexSharedIncludedOnly,
             workspaceTools: request.workspaceTools, resumeId: request.resumeId,
             signal: request.signal, approve: async () => false,
             onEvent: event => { if (event.type === 'quota') quota = normalizeNativeQuota(event.quota); request.onEvent(event); } });

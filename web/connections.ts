@@ -18,10 +18,11 @@ function nativeConnectionKind(provider: Provider): 'codex' | 'antigravity' | und
   if (provider.kind === 'codex' || provider.kind === 'antigravity') return provider.kind;
 }
 
-export function connectionLabel(provider: Provider): string {
-  const kind = nativeConnectionKind(provider);
-  if (!kind || provider.label.trim().toLowerCase() !== `${kind} ufficiale`) return provider.label;
-  return kind === 'codex' ? 'Codex' : 'Antigravity';
+export function connectionLabel(provider: Pick<Provider, 'kind' | 'label'>): string {
+  if (provider.kind === 'claude-cli' && /^Claude Code CLI$/iu.test(provider.label.trim())) return 'Claude Code';
+  if (provider.kind !== 'codex' && provider.kind !== 'antigravity') return provider.label;
+  if (provider.label.trim().toLowerCase() !== `${provider.kind} ufficiale`) return provider.label;
+  return provider.kind === 'codex' ? 'Codex' : 'Antigravity';
 }
 
 export function connectionInventory(data: Pick<Bootstrap, 'providers' | 'accounts'>) {
@@ -50,7 +51,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const presets = [
     { id: 'codex', label: 'Codex CLI', detail: t('Accedi con il tuo account'), mark: '>_', url: '' },
     { id: 'antigravity', label: 'Antigravity CLI', detail: t('Collega la CLI ufficiale'), mark: 'A', url: '' },
-    { id: 'claude-cli', label: 'Claude Code CLI', detail: english ? 'Subscription or Console' : 'Abbonamento o Console', mark: 'CL', url: '' },
+    { id: 'claude-cli', label: 'Claude Code', detail: english ? 'Subscription or Console' : 'Abbonamento o Console', mark: 'CL', url: '' },
     { id: 'openai', label: 'OpenAI API', detail: t('Basta la tua API key'), mark: 'OAI', url: 'https://api.openai.com/v1' },
     { id: 'gemini', label: 'Gemini API', detail: t('Basta la tua API key'), mark: '✦', url: 'https://generativelanguage.googleapis.com/v1beta' },
     { id: 'anthropic', label: 'Claude API', detail: t('Chiave Claude Console'), mark: 'CL', url: 'https://api.anthropic.com/v1' },
@@ -82,7 +83,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const managedClaude = operator && data.accounts.some(account => (account.ownerId === data.user.id || account.teamSubscription) && !account.removedAt &&
     data.providers.some(provider => provider.id === account.providerId && provider.claudeSubscription));
   const tiles = operator ? [...presets] : [];
-  if (personalClaude) tiles.push({ id: 'claude-subscription', label: 'Claude Code CLI',
+  if (personalClaude) tiles.push({ id: 'claude-subscription', label: 'Claude Code',
     detail: managedClaude ? (english ? 'Open the model catalogue' : 'Apri il catalogo dei modelli')
       : (english ? 'Open the official Claude session' : 'Apri la sessione ufficiale Claude'), mark: 'CL', url: '' });
   for (const preset of tiles) {

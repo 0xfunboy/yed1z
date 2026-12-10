@@ -1,4 +1,3 @@
-import { createIcon } from './ui/icons.ts';
 import type { Conversation } from '../src/contracts.ts';
 
 interface Row {
@@ -6,7 +5,6 @@ interface Row {
   open: HTMLButtonElement;
   title: HTMLElement;
   detail: HTMLElement;
-  options: HTMLButtonElement;
 }
 
 /** Keep focus and scroll position as live events refresh the sidebar. Buttons
@@ -16,9 +14,8 @@ export class ConversationHistory {
   private readonly empty: HTMLElement;
   private readonly list: HTMLElement;
   private readonly activate: (id: string) => void;
-  private readonly manage: (id: string) => void;
-  constructor(list: HTMLElement, activate: (id: string) => void, manage: (id: string) => void) {
-    this.list = list; this.activate = activate; this.manage = manage;
+  constructor(list: HTMLElement, activate: (id: string) => void) {
+    this.list = list; this.activate = activate;
     const doc = list.ownerDocument;
     this.empty = doc.createElement('p');
     this.empty.className = 'empty';
@@ -30,15 +27,12 @@ export class ConversationHistory {
     const open = doc.createElement('button'); open.type = 'button'; open.className = 'history-item'; open.dataset.conversationId = id;
     const title = doc.createElement('strong'); title.className = 'truncate';
     const detail = doc.createElement('small'); open.append(title, detail);
-    const options = doc.createElement('button'); options.type = 'button'; options.className = 'history-options';
-    options.dataset.conversationOptions = id; options.append(createIcon(doc, 'more')); options.setAttribute('aria-haspopup', 'dialog');
     open.addEventListener('click', () => this.activate(id));
-    options.addEventListener('click', () => this.manage(id));
-    row.append(open, options);
-    return { row, open, title, detail, options };
+    row.append(open);
+    return { row, open, title, detail };
   }
 
-  update(conversations: Conversation[], selectedId: string, emptyMessage: string, detail: (c: Conversation) => string, optionsLabel: (title: string) => string): void {
+  update(conversations: Conversation[], selectedId: string, emptyMessage: string, detail: (c: Conversation) => string): void {
     const visible = new Set(conversations.map(c => c.id));
     for (const [id, item] of this.rows) if (!visible.has(id)) {
       item.row.remove(); this.rows.delete(id);
@@ -58,7 +52,6 @@ export class ConversationHistory {
       if (item.detail.textContent !== meta) {
         item.detail.textContent = meta;
       }
-      item.options.setAttribute('aria-label', optionsLabel(c.title));
       item.open.classList.toggle('active', c.id === selectedId);
       if (c.id === selectedId) item.open.setAttribute('aria-current', 'true');
       else item.open.removeAttribute('aria-current');
@@ -69,13 +62,6 @@ export class ConversationHistory {
       }
       cursor = item.row.nextElementSibling;
     }
-  }
-
-  focus(id: string, options = false): boolean {
-    const item = this.rows.get(id);
-    if (!item?.row.isConnected) return false;
-    (options ? item.options : item.open).focus();
-    return true;
   }
 
   clear(): void { this.rows.clear(); this.list.replaceChildren(); }

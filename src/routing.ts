@@ -119,7 +119,7 @@ export class RouteRouter {
         if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model
             || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
             return deny('REASONING', 'La rotta non offre il livello selezionato per questo modello.');
-        const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account, user.id);
+        const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account, user);
         if (billingDenial) {
             if (options.isolatedChat && this.catalog.chatQuotaLimited(route, provider, account)) candidate.quotaLimited = true;
             return deny('INCLUDED_USAGE_ONLY', billingDenial, 'disabled');
@@ -334,7 +334,7 @@ export class RouteRouter {
             if (['codex','antigravity'].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options))
                 throw new AppError(409,'NATIVE_TARGET','Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
             const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount)
-                ?? this.catalog.codexBillingDenial(originalProvider, originalAccount, user.id);
+                ?? this.catalog.codexBillingDenial(originalProvider, originalAccount, user);
             if (subscriptionDenial) throw new AppError(409, 'INCLUDED_USAGE_ONLY', subscriptionDenial);
             const denied = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount, user), user.id,
                 options.accessUse, options.accessAccountRotation,

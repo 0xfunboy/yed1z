@@ -251,7 +251,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         await this.post({ type: 'api.result', id, ok: true, status: 200 });
         return;
       }
-      const personalPreference=method==='PATCH'&&['/api/me/appearance','/api/me/position'].includes(endpointPath) || method==='POST' && /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath);
+      const personalPreference = method === 'PATCH' && ['/api/me/appearance', '/api/me/position'].includes(endpointPath)
+        || method === 'POST' && (endpointPath === '/api/me/views' || /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath))
+        || method === 'DELETE' && /^\/api\/me\/views\/view_[a-f0-9]{32}$/.test(endpointPath);
       if(method!=='GET'&&!vscode.workspace.isTrusted&&!personalPreference)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
       let body=message.body;
       let editorSelection: Awaited<ReturnType<EditorSessions['prepare']>> | undefined;

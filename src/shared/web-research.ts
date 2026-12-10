@@ -26,6 +26,16 @@ const publicSources = /^(?:(?:il|i|la|le|the|an?|un(?:a)?)\s+)?(?:link ufficial[
 const localScope = /\b(?:(?:nel|nello|nella|nei|nelle)\s+(?:(?:mio|nostro|questa|questo)\s+)?(?:repo(?:sitory)?|workspace|progetto|cartell[ae]|file|codice)|(?:in|from|inside)\s+(?:(?:the|my|our|this)\s+)?(?:repo(?:sitory)?|workspace|project|folder|files|codebase)|(?:in questa|in this)\s+chat|localmente|locally)\b/iu;
 const nextInstruction = /(?:[.!?;]\s+|\s+(?:e(?:\s+poi)?|poi|quindi|and(?:\s+then)?|then)\s+)(?:dimmi|spiegami|riassumi|confronta|scrivi|salva|crea|aggiorna|modifica|tell me|explain|summarize|compare|write|save|create|update|edit)\b/iu;
 
+function oneTypo(word: string, expected: string): boolean {
+    let first = 0;
+    while (first < expected.length && word[first] === expected[first]) first++;
+    const tail = word.slice(first), correct = expected.slice(first);
+    if (tail.length + 1 === correct.length) return tail === correct.slice(1);
+    if (tail.length === correct.length + 1) return tail.slice(1) === correct;
+    return tail.slice(1) === correct.slice(1) ||
+        tail.length >= 2 && tail[0] === correct[1] && tail[1] === correct[0] && tail.slice(2) === correct.slice(2);
+}
+
 export function documentationTopic(query: string): string | undefined {
     const text = query.trim().replace(/[?!.]+$/u, '').replace(onlineSuffix, '');
     const topic = text.replace(documentationPrefix, '').replace(documentationSuffix, '');
@@ -37,7 +47,13 @@ export function webSearchQuery(text: string, selected?: boolean): string | undef
     if (selected === false) return;
     const request = text.normalize('NFKC').trim().replace(/\s+/gu, ' ');
     const body = request.replace(leadIn, '');
-    const lookup = body.replace(lookupPrefix, '');
+    let lookup = body.replace(lookupPrefix, '');
+    if (lookup === body) {
+        const [word] = body.split(' ', 1);
+        const tail = body.slice(word.length + 1);
+        // Recover a mistyped verb only when the user explicitly names the web.
+        if (onlinePrefix.test(tail) && ['cerca', 'cercami', 'cercare', 'trova', 'search'].some(verb => oneTypo(word.toLowerCase(), verb))) lookup = tail;
+    }
     const isLookup = lookup !== body;
     const subject = (isLookup ? lookup : request).split(nextInstruction, 1)[0]!.replace(/[?!.]+$/u, '').trim();
     const query = subject.replace(onlinePrefix, '').replace(onlineSuffix, '').trim();

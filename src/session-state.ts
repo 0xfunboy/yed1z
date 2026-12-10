@@ -1,17 +1,49 @@
-import type { Artifact, Conversation, Run, User } from './contracts.ts';
+import type { Artifact, Conversation, Project, Run, User } from './contracts.ts';
 import { routingInput } from './request-policy.ts';
 import type { Catalog } from './catalog.ts';
-import type { ConversationDraft, PickerPreference, WorkspacePosition } from './session-types.ts';
+import type { ConversationDraft, PersonalView, PickerPreference, WorkspacePosition } from './session-types.ts';
 import { MAX_MESSAGE_CHARS } from './message-limits.ts';
 import { readableConversationProject } from './chat-archive.ts';
+import { canSeeProject } from './project-access.ts';
 import { Store } from './store.ts';
-import { assert, hash, now, object, str, textList } from './util.ts';
+import { assert, hash, id, now, object, str, textList } from './util.ts';
+
+type StoredPersonalView = PersonalView & { ownerId: string };
 
 /** Private, durable UI state. Draft CAS protects colleagues using one identity in different clients. */
 export class SessionState {
   readonly store: Store;
   private readonly catalog?: Catalog;
   constructor(store: Store, catalog?: Catalog) { this.store = store; this.catalog = catalog; }
+
+  personalViews(user: User): PersonalView[] {
+    const records = this.store.db.prepare("SELECT data FROM entities WHERE kind='ui-view' AND owner=? ORDER BY updated DESC, id").all(user.id);
+    return records.map(row => {
+      const { id, name, projectIds } = JSON.parse(String(row.data)) as StoredPersonalView;
+      return { id, name, projectIds: projectIds.filter(projectId => {
+        const project = this.store.get<Project>('project', projectId);
+        return project && canSeeProject(user, project);
+      }) };
+    });
+  }
+
+  savePersonalView(user: User, raw: unknown): PersonalView {
+    const b = object(raw);
+    assert(Object.keys(b).every(key => ['id', 'name', 'projectIds'].includes(key)), 400, 'PERSONAL_VIEW', 'Vista personale non valida.');
+    const viewId = b.id === undefined ? id('view') : this.store.own<StoredPersonalView>(user, 'ui-view', str(b.id, 'Vista')).id;
+    const name = str(b.name, 'Nome della vista', 64).trim();
+    const projectIds = textList(b.projectIds, Number.MAX_SAFE_INTEGER);
+    assert(projectIds.length, 400, 'PERSONAL_VIEW', 'Scegli almeno una cartella di lavoro.');
+    for (const projectId of projectIds) this.store.projectFor(user, projectId);
+    const view = { id: viewId, name, projectIds };
+    this.store.put('ui-view', { ...view, ownerId: user.id });
+    return view;
+  }
+
+  removePersonalView(user: User, viewId: string): void {
+    this.store.own<StoredPersonalView>(user, 'ui-view', viewId);
+    this.store.remove('ui-view', viewId);
+  }
 
   position(user: User): WorkspacePosition | undefined {
     const value = this.store.get<WorkspacePosition>('ui-position', 'position_' + user.id);

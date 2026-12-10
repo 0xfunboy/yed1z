@@ -6,18 +6,20 @@ import { openDialog } from '../web/ui/dialog.ts';
 for (const native of [false, true]) {
   test((native ? 'Editor' : 'Web') + ' distinguishes settings, appearance, permissions and web search in both languages', async t => {
     const api = new FixtureApi(); api.native = native;
-    const {root,click} = await setup(t, api);
+    const {root,click,setLanguage} = await setup(t, api);
     const icon = (id: string) => root.querySelector(id)?.querySelector('svg');
-    for (const [id, name] of [['#chat-options','more'],['#project-settings','settings'],['#mission-settings','sliders'],['#web-search','globe'],['#theme-switch','sun'],['#user-action','logout']]) {
+    for (const [id, name] of [['#chat-options','more'],['#folder-options-trigger','folder'],['#app-settings','settings'],['#web-search','globe'],['#user-action','logout']]) {
       const svg = icon(id);
-      if (id === '#theme-switch') assert.ok(['moon','sun'].includes(svg?.getAttribute('data-icon') ?? ''));
-      else assert.equal(svg?.getAttribute('data-icon'),name);
+      assert.equal(svg?.getAttribute('data-icon'),name);
       assert.equal(svg?.getAttribute('aria-hidden'),'true');
       assert.equal(svg?.getAttribute('focusable'),'false');
     }
-    assert.equal(root.querySelector('#mission-settings')?.getAttribute('aria-label'),'Autonomia e limiti');
-    click('#language-switch');
-    assert.equal(root.querySelector('#mission-settings')?.getAttribute('aria-label'),'Autonomy and limits');
+    assert.equal(root.querySelector('#chat-options')?.getAttribute('aria-label'),'Impostazioni della conversazione');
+    setLanguage('en');
+    assert.equal(root.querySelector('#chat-options')?.getAttribute('aria-label'),'Conversation settings');
+    click('#chat-options');
+    assert.equal(root.querySelector('#mission-settings')?.textContent,'Autonomy and limits');
+    root.querySelector<HTMLDialogElement>('dialog')!.close();
     const result = openDialog(root, {title:'Example',closeLabel:'Close'});
     const close = result.dialog.querySelector<HTMLButtonElement>('.dialog-header [aria-label="Close"]')!;
     assert.equal(close.firstElementChild?.getAttribute('data-icon'),'close');
@@ -37,25 +39,25 @@ test('guest entry exposes the sign-in action in the focused dialog', async t => 
 });
 
 test('model catalogue retains one page heading in English and Italian', async t => {
-  const {root,click}=await setup(t);
+  const {root,click,setLanguage}=await setup(t);
   click('[data-view="models"]');
   for(const name of ['Catalogo modelli','Model catalog']){
     assert.equal(root.querySelector('#page-title')?.textContent,name);
     assert.deepEqual([...root.querySelectorAll('#page-view h2')].filter(n=>n.textContent===name),[]);
     assert.equal(root.querySelector('#page-view .page-intro .eyebrow'),null);
-    click('#language-switch');
+    if (name === 'Catalogo modelli') setLanguage('en');
   }
 });
 
 for (const native of [false, true]) test(`Project navigation and dialog back keep their scope in ${native ? 'VS Code' : 'Web'}`, async t => {
   const api = new FixtureApi(); api.native = native;
   const {root,click,buttonText,dom} = await setup(t,api,undefined,'#view=home');
-  for (const selector of ['[data-view="journey"]','[data-view="workspace"]','[data-activity="git"]','#wb-project-setup']) {
+  for (const selector of ['[data-view="journey"]','[data-view="workspace"]','[data-activity="git"]']) {
     assert.equal(root.querySelector<HTMLButtonElement>(selector)!.disabled,true,selector);
   }
-  click('#home-settings');
-  assert.equal(root.querySelector<HTMLButtonElement>('#settings-project .button')?.disabled, false);
-  assert.equal(buttonText('Cartella e Git',root.querySelector('#settings-project')!).disabled,true);
+  assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden,true);
+  click('#app-settings');
+  assert.equal(root.querySelector('#settings-project'),null);
   assert.equal(buttonText('Account e connessioni',root.querySelector('#settings-models')!).disabled,false);
   click('#view-back');
   assert.equal(root.querySelector<HTMLElement>('#native-start')!.hidden,false);

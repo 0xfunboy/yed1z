@@ -32,15 +32,19 @@ if (process.argv.includes('--login')) {
         { id: 'model', type: 'select', currentValue: current, options: [{name:'Gemini', options:models}] },
         { id: 'effort', category: 'thought_level', type: 'select', currentValue: 'high', options: levels },
         { id: 'context', category: 'model_config', type: 'select', options: [{value: 'fake-model', name: 'Never offered'}] },
-      ] } });
+      ], models: { availableModels: [
+        {modelId:'gemini-4-neon-medium',name:'Gemini 4 Neon (Medium)'},
+        {modelId:'gemini-4-neon-max',name:'Gemini 4 Neon (Max)'},
+        {modelId:'not-in-modern-catalogue-high',name:'Stale model'}
+      ] } } });
     }
     else send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'inspection-session', ...(mode === 'no-models' ? {} : mode === 'legacy-models' ? { models: { availableModels: [{ modelId: 'observed-legacy-model', name: 'Observed legacy' }] } } : { configOptions: [{ id: 'model', category: 'model', type: 'select', options: [{ name: 'Fixture group', options: [{ value: 'observed-fixture-model', name: 'Observed ACP model', accessToken: 'PRIVATE_MODEL_TOKEN' }] }] }] }), accessToken: 'PRIVATE_SESSION_TOKEN' } });
   } else if (message.method === 'session/set_config_option' && mode === 'team-catalog') {
     const current = message.params.value as string;
-    const levels = (current.endsWith('carbon') ? ['low','high'] : current.endsWith('neon') ? ['medium','max'] : ['low','medium','high','xhigh']).map(value => ({ value, name: value }));
+    const levels = (current.endsWith('carbon') ? ['low','high'] : ['low','medium','high','xhigh']).map(value => ({ value, name: value }));
     send({ jsonrpc: '2.0', id: message.id, result: { configOptions: [
       { id: 'model', category: 'model', type: 'select', currentValue: current, options: [{value:current,name:current}] },
-      { id: 'effort', category: 'thought_level', type: 'select', options: levels },
+      ...(current.endsWith('neon') ? [] : [{ id: 'effort', category: 'thought_level', type: 'select', options: levels }]),
     ] } });
   } else if (message.method === 'session/prompt' || message.method === 'authenticate') process.exit(23);
   else send({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Unsupported' } });

@@ -49,6 +49,14 @@ async function handle(message: Data): Promise<void> {
     ...(mode === 'workspace-external-mcp' ? { mcp_servers: { outside: { enabled: true } } } : {}) } });
   if (message.method === 'model/list') {
     if (mode === 'catalog-partial' && p.cursor) return void send({ id: message.id, error: { code: -32603, message: 'Catalogue unavailable' } });
+    if (mode === 'catalog-legacy') {
+      if (p.includeHidden !== true) process.exit(20);
+      return void reply(message.id, {data:[
+        {model:'current-model',displayName:'Current'},
+        {model:'legacy-model',displayName:'Legacy',hidden:true,upgrade:'current-model'},
+        {model:'internal-review',displayName:'Internal',hidden:true},
+      ]});
+    }
     return void reply(message.id, { data: [{ model: 'fixture-model', displayName: 'Fixture', contextWindow: 16384, accessToken: 'PRIVATE_MODEL_TOKEN',
       defaultReasoningEffort: 'medium', supportedReasoningEfforts: ['low', 'medium', 'xhigh', 'unsupported-private-field'].map(reasoningEffort =>
         ({reasoningEffort, description: 'PRIVATE_EFFORT_DESCRIPTION'})) }],

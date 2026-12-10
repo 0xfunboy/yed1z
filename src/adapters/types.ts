@@ -22,6 +22,7 @@ export interface AdapterConnection {
   /** Digest of the Codex identity whose owner confirmed automatic reload is disabled. */
   codexNoReloadIdentity?: string;
   codexExtraCreditsIdentity?: string;
+  codexSharedIncludedOnly?: boolean;
 }
 export interface ModelSelection extends GenerationOptions { id: string; contextWindow?: number; maxOutputTokens?: number; }
 export interface DiscoveredModel {

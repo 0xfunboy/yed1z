@@ -121,8 +121,33 @@ export async function setup(t: any, api = new FixtureApi(), prepare?: (window: W
   const root = dom.window.document.getElementById('root')!;
   const app = mountApp(root, api); await app.ready;
   t.after(() => { app.dispose(); dom.window.close(); });
-  const click = (selector: string) => { const item = root.querySelector(selector) as HTMLButtonElement; assert.ok(item, selector); item.click(); };
+  const find = (selector: string) => root.querySelector<HTMLButtonElement>(selector);
+  const settings = () => { if (!find('#settings-general') || find('#page-view')!.hidden) find('#app-settings')!.click(); };
+  const click = (selector: string) => {
+    selector = selector.replace(/^\[data-view=([a-z]+)\]$/u, '[data-view="$1"]');
+    if (selector === '[data-view="control"]') selector = '#wb-activitybar [data-activity="conversations"]';
+    if (selector === '[data-view="settings"]') selector = '#app-settings';
+    if (selector === '#mission-settings' && !find(selector)) find('#chat-options')!.click();
+    if (selector === '#appearance-settings') settings();
+    if (selector === '#quick-connect' && !find(selector)) {
+      settings(); find('[data-view="connections"]')!.click();
+    }
+    if (/^\[data-view="(?:settings|models|connections|infrastructure|servers|manual)"\]$/u.test(selector) && !find(selector)) settings();
+    const item = find(selector);
+    assert.ok(item, selector);
+    const details = item.closest<HTMLDetailsElement>('#folder-options, #wb-profile-menu, .settings-group');
+    if (details) details.open = true;
+    item.click();
+  };
+  const setLanguage = (language: 'it' | 'en') => {
+    const wasOnSettings = !!find('#settings-general') && !find('#page-view')!.hidden;
+    settings();
+    const field = root.querySelector<HTMLSelectElement>('#settings-language')!;
+    field.value = language;
+    field.dispatchEvent(new dom.window.Event('change'));
+    if (!wasOnSettings) find('#view-back')!.click();
+  };
   const buttonText = (text: string, within: ParentNode = root) => { const button = Array.from(within.querySelectorAll('button')).find(item => item.textContent?.trim() === text) as HTMLButtonElement | undefined; assert.ok(button, `Button: ${text}`); return button; };
   const flush = async () => { await new Promise(resolve => setTimeout(resolve, 10)); await app.ready; };
-  return { dom, root, app, api, click, buttonText, flush };
+  return { dom, root, app, api, click, buttonText, flush, setLanguage };
 }

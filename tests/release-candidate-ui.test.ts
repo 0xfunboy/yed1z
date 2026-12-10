@@ -27,7 +27,7 @@ test('both language editions edit module origins and show the candidate evidence
   }
 });
 
-test('recent missions show ordinary tasks directly and retain only their captured release candidate', async t => {
+test('missions in the folder show only their captured release candidate and stay out of the chat drawer history', async t => {
   const { FixtureApi, runFixture, setup, now } = await import('./fixtures/control-room.ts');
   const api = new FixtureApi();
   const project = api.state.projects[0]!;
@@ -36,30 +36,21 @@ test('recent missions show ordinary tasks directly and retain only their capture
   project.releaseProfile = { label: 'Next release', modules: [], reviewPaths: [] };
   const ordinary = runFixture('succeeded');
   api.state.runs = [ordinary];
-  const { root, app } = await setup(t, api, undefined, '#view=control&project=p1&conversation=c1&run=r1');
-  const nav = root.querySelector('#mission-navigation')!;
-  const recent = () => nav.querySelector<HTMLDetailsElement>(':scope > details')!;
-  assert.equal(recent().open, false);
-  assert.match(recent().querySelector('summary')!.textContent!, /Missioni recenti · 1/);
-  assert.equal(recent().querySelector(':scope > button')?.textContent, conversation.title);
-  assert.doesNotMatch(nav.textContent, /Senza RC|Next release/);
-  assert.doesNotMatch(root.querySelector('#project-trail').textContent, /Next release/);
+  const { root, app, click } = await setup(t, api, undefined, '#view=control&project=p1&conversation=c1&run=r1');
+  assert.equal(root.querySelector('#agent-drawer #mission-navigation'), null);
+  assert.doesNotMatch(root.querySelector('#team-body')!.textContent!, /Next release/);
+  click('#folder-options-panel [data-view="agents"]');
+  const missions = () => root.querySelector('.project-missions')!;
+  assert.equal(missions().querySelector('.agent-run h3')?.textContent, conversation.title);
+  assert.doesNotMatch(missions().textContent!, /Senza RC|Next release/);
 
   const version = '<anteprima>';
   api.state.runs.push({
     ...ordinary, id: 'release-run', goal: 'Verifica il rilascio',
     spec: { releaseProfile: { ...project.releaseProfile, label: version }, capturedAt: now, routes: project.routes, verifyRecipeIds: [] }
   });
-  recent().open = true;
   await app.refresh();
-  const versionGroup = () => recent().querySelector<HTMLDetailsElement>('details')!;
-  assert.equal(recent().open, true);
-  assert.equal(versionGroup().open, false);
-  assert.match(versionGroup().querySelector('summary')!.textContent!, /Versione candidata · <anteprima> \(1\)/);
-  assert.equal(versionGroup().querySelector('anteprima'), null);
-  versionGroup().open = true;
-  versionGroup().querySelector('button')!.focus();
-  await app.refresh();
-  assert.equal(versionGroup().open, true);
-  assert.equal(root.ownerDocument.activeElement?.getAttribute('data-run-id'), 'release-run');
+  assert.equal(missions().querySelectorAll('article.agent-run').length, 2);
+  assert.match(missions().textContent!, /Versione candidata · <anteprima>/);
+  assert.equal(missions().querySelector('anteprima'), null);
 });

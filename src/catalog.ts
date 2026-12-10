@@ -179,10 +179,11 @@ export class Catalog {
         if (provider.kind === 'antigravity' && account.nativeProfile !== 'isolated')
             return 'Questo profilo Antigravity richiede un account isolato con extra disabilitati.';
     }
-    codexBillingDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'id' | 'nativeProfile' | 'hasSecret' | 'ownerId'>, actorId = account.ownerId): string | undefined {
+    codexBillingDenial(provider: Pick<Provider, 'kind'>, account: Pick<Account, 'id' | 'nativeProfile' | 'hasSecret' | 'ownerId'>, user?: User): string | undefined {
         if (this.config.includedUsageOnly && provider.kind === 'codex'
-            && !this.config.codexNoReloadProfiles?.[account.id] && !(actorId === account.ownerId && this.codexExtraCreditsIdentity(provider, account)))
-            return actorId === account.ownerId
+            && !this.config.codexNoReloadProfiles?.[account.id] && !(this.codexExtraCreditsIdentity(provider, account) &&
+                (!user || user.id === account.ownerId || this.sharesCloudWith(user, account.ownerId))))
+            return !user || user.id === account.ownerId
                 ? 'Per usare Codex con la sola quota del piano, disattiva la ricarica automatica in ChatGPT e confermalo all’amministratore YED1Z.'
                 : 'Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team.';
     }
@@ -255,7 +256,7 @@ export class Catalog {
     accountAccess(account: Account, user?: User): Account {
         const provider = this.store.require<Provider>('provider', account.providerId);
         const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
-        const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user?.id);
+        const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user);
         const codexExtraCreditsEnabled = (!user || user.id === account.ownerId) && !!this.codexExtraCreditsIdentity(provider, account);
         if (denial) {
             accessPolicy.permissions = { interactive: false, orchestrate: false, delegate: false, rotate: false };
@@ -273,9 +274,11 @@ export class Catalog {
             this.store.put('account', { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
         }
         const teamSubscription = user && this.teamSubscription(user, provider, account);
+        const sharedCodexBalance = teamSubscription && user.id !== account.ownerId && !!this.codexExtraCreditsIdentity(provider, account);
         if (teamSubscription && !denial && !codexExtraCreditsEnabled)
             accessPolicy.reason = 'Abbonamento collegato al team per la chat diretta. Si applicano i limiti del provider.';
-        return { ...account, accessPolicy, teamSubscription: teamSubscription ? true : undefined,
+        const { codexIncludedUsage, ...rest } = account;
+        return { ...rest, codexIncludedUsage: sharedCodexBalance ? undefined : codexIncludedUsage, accessPolicy, teamSubscription: teamSubscription ? true : undefined,
             codexExtraCreditsEnabled: codexExtraCreditsEnabled || undefined };
     }
     accessFailure(accountId: string, error: unknown): AppError | undefined {
@@ -372,7 +375,7 @@ export class Catalog {
     } {
         const route = this.store.require<ModelRoute>('model', routeId), provider = this.store.require<Provider>('provider', route.providerId), account = this.store.require<Account>('account', route.accountId);
         assert(this.canUseAccount(user,account), 404, 'NOT_FOUND', 'Modello non disponibile.');
-        const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user.id);
+        const billingDenial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user);
         if (billingDenial) throw new AppError(409, 'INCLUDED_USAGE_ONLY', billingDenial);
         this.assertAccessAvailable(account);
         assert(route.enabled && provider.enabled && this.matchesMayaConfig(route), 409, 'DISABLED', 'Connessione o profilo modello disabilitato.');
@@ -380,7 +383,10 @@ export class Catalog {
         if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now())
             throw new AppError(429, 'QUOTA', 'Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.');
         const connection = this.connection(provider, account);
-        if (user.id !== account.ownerId) delete connection.codexExtraCreditsIdentity;
+        if (user.id !== account.ownerId && connection.codexExtraCreditsIdentity) {
+            if (this.teamSubscription(user, provider, account)) connection.codexSharedIncludedOnly = true;
+            else delete connection.codexExtraCreditsIdentity;
+        }
         const configured = this.config.providers.find(p => p.id === route.providerId);
         if (route.mayaAbliteration) {
             connection.maya = { baseModel: route.mayaAbliteration.baseModel, ablate: true };

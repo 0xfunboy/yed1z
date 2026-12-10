@@ -56,6 +56,34 @@ async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', 
   return { app, root, dom, client, button, submit, identity, requests, origin };
 }
 
+test('personal views belong to the authenticated actor and reflect folder access changes', async t => {
+  const f = await realUi(t);
+  const peer = f.app.store.createUser('Cooper', 'operator');
+  const request = (token: string, method: string, endpoint: string, data?: object) => fetch(f.origin + endpoint, {
+    method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: data && JSON.stringify(data),
+  });
+  const response = await request(peer.token, 'POST', '/api/projects', { name: 'Shared folder' });
+  assert.equal(response.status, 201);
+  const folder = await response.json() as Project;
+  const endpoint = '/api/me/views';
+  const input = { name: 'Cooper', projectIds: [folder.id] };
+  assert.equal((await request(f.identity.token, 'POST', endpoint, input)).status, 404);
+  f.app.store.put('project', { ...folder, memberIds: [f.identity.user.id] });
+  const saved = await request(f.identity.token, 'POST', endpoint, input);
+  assert.equal(saved.status, 200);
+  const view = await saved.json();
+  assert.equal(view.name, input.name);
+  assert.deepEqual(await (await request(peer.token, 'GET', endpoint)).json(), []);
+  assert.equal((await request(peer.token, 'POST', endpoint, { ...input, id: view.id })).status, 404);
+  assert.equal((await request(peer.token, 'DELETE', endpoint + '/' + view.id)).status, 404);
+  f.app.store.put('project', folder);
+  const listed = await request(f.identity.token, 'GET', endpoint);
+  assert.equal(listed.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await listed.json(), [{ id: view.id, name: input.name, projectIds: [] }]);
+  assert.equal((await request(f.identity.token, 'DELETE', endpoint + '/' + view.id)).status, 200);
+});
+
 test('web reale: login cookie, progetto member, memoria e conversazione attraversano API/SSE/SQLite', async t => {
   const original = 'Risposta dalla fixture HTTP' + ' inizio'.repeat(100) + 'MIDDLE-ONLY' + ' fine'.repeat(100);
   const f = await realUi(t, 'member', original);
@@ -68,14 +96,14 @@ test('web reale: login cookie, progetto member, memoria e conversazione attraver
   const memoryDialog = f.root.querySelector('dialog')!; memoryDialog.querySelector<HTMLInputElement>('input[type="text"]')!.value = 'Metodo corretto'; memoryDialog.querySelector<HTMLTextAreaElement>('textarea')!.value = 'Prima il test, poi la modifica.'; f.submit(memoryDialog.querySelector('form')!);
   await eventually(() => !f.root.querySelector('dialog'), 'Memory creation failed'); await f.client.refresh();
   f.button('Approva per il contesto').click(); await eventually(() => f.app.store.all<{ status: string }>('memory')[0]?.status === 'approved', 'Memory approval failed');
-  f.root.querySelector<HTMLButtonElement>('[data-view="control"]')!.click();
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="conversations"]')!.click();
   const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Ciao, applica il nostro metodo.'; input.dispatchEvent(new f.dom.window.Event('input')); f.submit(f.root.querySelector('#composer')!);
   await eventually(() => f.app.store.all<Conversation>('conversation')[0]?.messages.some(message => message.role === 'assistant' && message.status === 'complete') === true, 'Chat completion failed');
   await f.client.refresh(); assert.match(f.root.querySelector('#messages')!.textContent!, /Risposta dalla fixture HTTP/);
-  f.root.querySelector<HTMLButtonElement>('#chat-options')!.click();
-  f.root.querySelector<HTMLButtonElement>('#context-info')!.click(); assert.match(f.root.querySelector('dialog')!.textContent!, /Metodo corretto/);
+  f.root.querySelector<HTMLButtonElement>('#composer-context')!.click();
+  assert.match(f.root.querySelector('dialog')!.textContent!, /Metodo corretto/);
   const request = f.requests.find(item => item.path.endsWith('/messages'))!; assert.equal(request.status, 202); assert.equal(request.body.mode, 'chat');
-  assert.equal(f.root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat'); assert.equal(f.root.querySelector<HTMLButtonElement>('#mission-settings')!.disabled, true);
+  assert.equal(f.root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat'); assert.equal(f.root.querySelector('#mission-settings'), null);
   f.root.querySelector<HTMLDialogElement>('dialog')!.close();
   const meter = f.root.querySelector<HTMLButtonElement>('#composer-context')!;
   assert.match(meter.textContent!, /(?:≈\d+|<1)%/);
@@ -110,11 +138,14 @@ test('Home renames only the chosen project and honors project ownership across r
   const shared = await create(teammate.token, 'Progetto del collega', f.identity.user.id);
   await f.client.refresh();
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
-  const rename = () => f.root.querySelector<HTMLButtonElement>(`[data-rename-project="${own.id}"]`)!;
-  const renameShared = () => f.root.querySelector(`[data-rename-project="${shared.id}"]`);
-  assert.equal(renameShared(), null);
-  assert.equal(rename().getAttribute('aria-label'), 'Rinomina “Primo progetto” in YED1Z');
-  rename().focus(); rename().click();
+  assert.equal(f.root.querySelector('#native-start [data-rename-project]'), null);
+  f.root.querySelector<HTMLButtonElement>(`[data-start-project="${shared.id}"]`)!.click();
+  assert.equal(f.root.querySelector<HTMLElement>('#folder-management')!.hidden, true);
+  f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
+  f.root.querySelector<HTMLButtonElement>(`[data-start-project="${own.id}"]`)!.click();
+  const rename = f.root.querySelector<HTMLButtonElement>('#folder-rename')!;
+  f.root.querySelector<HTMLElement>('#folder-options-trigger')!.click();
+  rename.click();
   const form = f.root.querySelector<HTMLFormElement>('.project-rename-dialog form')!;
   const name = form.elements.namedItem('name') as HTMLInputElement;
   const save = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
@@ -123,22 +154,25 @@ test('Home renames only the chosen project and honors project ownership across r
   name.value = '   '; name.dispatchEvent(new f.dom.window.Event('input'));
   assert.equal(save.disabled, true);
   name.value = '  Atlante  '; name.dispatchEvent(new f.dom.window.Event('input')); f.submit(form);
-  await eventually(() => f.root.querySelector(`[data-start-project="${own.id}"]`)?.getAttribute('aria-label') === 'Atlante', 'Renamed project did not appear on Home');
-  assert.equal(f.root.querySelector<HTMLSelectElement>('#project-select')!.value, '');
+  await eventually(() => f.root.querySelector('.control-home-project-name')?.textContent === 'Atlante', 'Renamed folder did not appear in the selection');
+  assert.equal(f.root.querySelector<HTMLSelectElement>('#project-select')!.value, own.id);
   const request = f.requests.find(call => call.method === 'PATCH' && call.path === '/api/projects/' + own.id)!;
   assert.equal(request.status, 200); assert.deepEqual(request.body, { name: 'Atlante' });
   const saved = f.app.store.require<Project>('project', own.id);
   assert.deepEqual({ ...saved, name: own.name, updatedAt: own.updatedAt }, own);
   assert.equal(f.app.bootstrap(teammate.user).projects.find(item => item.id === own.id)?.name, 'Atlante');
 
-  f.root.querySelector<HTMLButtonElement>('#language-switch')!.click();
-  f.root.querySelector<HTMLButtonElement>(`[data-start-project="${own.id}"]`)!.click();
-  assert.equal(rename().textContent, 'Rename in YED1Z');
-  rename().click(); f.button('Cancel', f.root.querySelector('dialog')!).click();
+  f.root.querySelector<HTMLButtonElement>('#app-settings')!.click();
+  const language = f.root.querySelector<HTMLSelectElement>('#settings-language')!;
+  language.value = 'en'; language.dispatchEvent(new f.dom.window.Event('change'));
+  f.root.querySelector<HTMLButtonElement>('#view-back')!.click();
+  const folderRename = f.root.querySelector<HTMLButtonElement>('#folder-rename')!;
+  assert.equal(folderRename.textContent, 'Rename in YED1Z');
+  folderRename.click(); f.button('Cancel', f.root.querySelector('dialog')!).click();
   assert.equal(f.root.querySelector('.control-home-project-name')!.textContent, 'Atlante');
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
   f.root.querySelector<HTMLButtonElement>(`[data-start-project="${shared.id}"]`)!.click();
-  assert.equal(renameShared(), null);
+  assert.equal(f.root.querySelector<HTMLElement>('#folder-management')!.hidden, true);
   const denied = await f.dom.window.fetch('/api/projects/' + shared.id, { method: 'PATCH',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Tentativo' }) });
   assert.equal(denied.status, 403);
@@ -152,7 +186,9 @@ test('Home confirms project deletion by name and keeps an active project availab
   await f.client.refresh();
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
   const select = () => f.root.querySelector<HTMLButtonElement>(`[data-start-project="${project.id}"]`);
-  const remove = () => f.root.querySelector<HTMLButtonElement>(`[data-delete-project="${project.id}"]`)!;
+  assert.equal(f.root.querySelector('#native-start [data-delete-project]'), null);
+  select()!.click();
+  const remove = () => f.root.querySelector<HTMLButtonElement>('#folder-delete')!;
   const dialog = () => f.root.querySelector<HTMLDialogElement>('.project-delete-dialog[open]')!;
   remove().click();
   assert.equal(dialog().getAttribute('aria-label'),'Rimuovere “Test Cooper” da YED1Z?');
@@ -160,11 +196,13 @@ test('Home confirms project deletion by name and keeps an active project availab
   assert.equal(f.dom.window.document.activeElement, f.button('Annulla', dialog()));
   f.button('Annulla', dialog()).click();
   assert.equal(f.requests.filter(item=>item.method==='DELETE').length,0);
-  f.root.querySelector<HTMLButtonElement>('#language-switch')!.click();
-  select()!.click();
+  f.root.querySelector<HTMLButtonElement>('#app-settings')!.click();
+  const language = f.root.querySelector<HTMLSelectElement>('#settings-language')!;
+  language.value = 'en'; language.dispatchEvent(new f.dom.window.Event('change'));
+  f.root.querySelector<HTMLButtonElement>('#view-back')!.click();
   const receipt = {id:'file-busy',ownerId:f.identity.user.id,projectId:project.id,status:'uncertain'};
   f.app.store.put('file-operation',receipt);
-  remove().click();
+  f.root.querySelector<HTMLButtonElement>('#folder-delete')!.click();
   assert.equal(dialog().getAttribute('aria-label'),'Remove “Test Cooper” from YED1Z?');
   f.button('Remove from YED1Z',dialog()).click();
   await eventually(()=>!!dialog()?.querySelector('[role="alert"]')?.textContent,'Busy project error missing');
@@ -182,6 +220,7 @@ test('web reale: preset GemRouter crea provider/account e scopre modelli tramite
   await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve)); t.after(() => new Promise<void>(resolve => upstream.close(() => resolve())));
   const address = upstream.address(); assert.ok(address && typeof address !== 'string');
   const f = await realUi(t, 'admin');
+  f.root.querySelector<HTMLButtonElement>('#app-settings')!.click();
   f.root.querySelector<HTMLButtonElement>('[data-view="connections"]')!.click(); f.button('Collega un account').click();
   const dialog = f.root.querySelector('dialog')!; const service = dialog.querySelector<HTMLSelectElement>('select')!; service.value = 'gemrouter'; service.dispatchEvent(new f.dom.window.Event('change'));
   dialog.querySelector<HTMLInputElement>('input[type="url"]')!.value = `http://127.0.0.1:${address.port}/v1`;

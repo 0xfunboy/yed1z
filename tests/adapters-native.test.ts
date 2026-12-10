@@ -26,6 +26,15 @@ test('native discovery uses official app-server protocol and returns only saniti
   } finally { await a.close(); }
 });
 
+test('Codex discovers legacy models that have official upgrades and excludes internal roles', async () => {
+  const a = await account('catalog-legacy');
+  try {
+    const result = await inspectNative({ connection:a.connection, cwd:a.home, signal:signal() });
+    assert.equal(result.catalogComplete, true);
+    assert.deepEqual(result.models.map(model => model.id), ['current-model','legacy-model']);
+  } finally { await a.close(); }
+});
+
 test('Codex plan chat uses a private ephemeral text turn, verified identity and included quota only', async () => {
   for (const [mode, pattern] of [
     ['subscription', undefined],
@@ -120,6 +129,11 @@ test('Codex extra credits opt-in requires the exact official ChatGPT identity an
       assert.equal(text, 'Included plan confirmed.');
       assert.equal(quota.buckets?.[0].windows[0].usedPercent, mode === 'subscription-extra-exhausted' ? 100 : 25);
       assert(!JSON.stringify(quota).includes('balance'));
+      const shared = { ...request, connection: { ...connection, codexSharedIncludedOnly: true } };
+      if (mode === 'subscription-extra-exhausted')
+        await assert.rejects(runNativeAgent(shared), {status:429,code:'QUOTA_RESERVE'});
+      else if (mode === 'subscription-extra')
+        assert.equal((await runNativeAgent(shared)).text, 'Included plan confirmed.');
       await assert.rejects(runNativeAgent({ ...request, isolatedText: false }), /extra a consumo/u);
     } finally { await a.close(); }
   }

@@ -233,7 +233,7 @@ test('an identity change discovered during refresh clears the previous user draf
     input.value = 'PRIVATE_OWNER_DRAFT'; input.dispatchEvent(new web.win.Event('input', { bubbles: true }));
     await eventually(() => f.app.store.all<ConversationDraft>('ui-draft').some(draft => draft.text === 'PRIVATE_OWNER_DRAFT'));
     token = f.colleague.token; await ui.refresh();
-    assert.equal(root.querySelector('#user-name').textContent, 'Cooper');
+    assert.equal(root.querySelector('#wb-profile-menu .wb-profile-name').textContent, 'Cooper');
     assert.equal(input.value, '', 'The new principal must not inherit drafts cached under project/conversation keys by the old principal.');
 });
 

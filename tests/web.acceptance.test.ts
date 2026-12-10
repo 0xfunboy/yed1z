@@ -31,19 +31,18 @@ class SshWorkspaceApi extends FixtureApi {
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SSH execution location and workspace configuration available without Git sync`, async t => {
   const api = new SshWorkspaceApi(native);
   const { root, click, flush, app } = await setup(t, api);
-  const location = root.querySelector<HTMLElement>('#execution-location')!;
+  const status = root.querySelector<HTMLElement>('#wb-statusbar')!;
   const expectedDirectory = '/home/funboy/yed1z-workspaces/yed1z-workspaces';
-  assert.equal(location.hidden, false);
-  assert.match(location.textContent!, /aireward-llm · SSH/);
-  assert.equal(location.querySelector('code')?.textContent, expectedDirectory);
-  const action = location.querySelector<HTMLButtonElement>('button')!; action.focus();
+  assert.equal(root.querySelector('#agent-drawer #execution-context'), null);
+  assert.match(status.textContent!, /SSH · aireward-llm/);
+  assert.equal(status.querySelector<HTMLElement>('.wb-path-status')?.title, expectedDirectory);
+  const action = status.querySelector<HTMLButtonElement>('.wb-remote-status')!; action.focus();
   await app.refresh();
-  assert.equal(location.querySelector('button'), action);
+  assert.equal(status.querySelector('.wb-remote-status'), action);
   assert.equal(root.ownerDocument.activeElement, action, 'A bootstrap refresh preserves keyboard focus on the workspace action.');
-  assert.doesNotMatch(location.textContent!, /Dual Strix|Qwen/, 'Inference hardware must not replace the execution server.');
+  assert.doesNotMatch(status.textContent!, /Dual Strix|Qwen/, 'Inference hardware must not replace the execution server.');
   assert.equal(root.querySelector<HTMLOptionElement>('#project-select option[value="p1"]')?.title, 'aireward-llm · ' + expectedDirectory);
   click('#manage-workspace'); await flush();
-  assert.equal(location.hidden, false);
   assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
   assert.ok(root.querySelector('dialog[open]'));
   const details = Array.from(root.querySelectorAll<HTMLDetailsElement>('dialog details'));
@@ -54,6 +53,10 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
   assert.equal(target?.value, 'cuda-node');
   assert.equal(execution?.querySelector<HTMLInputElement>('input[placeholder="Percorso relativo alla radice autorizzata"]')?.value, 'yed1z-workspaces');
   assert.equal(api.calls.some(call => call.method !== 'GET' && /^\/api\/(projects|targets|runs)(?:\/|$)/.test(call.path)), false);
+  root.querySelector('dialog')!.close();
+  click('#folder-options-panel [data-view="workspace"]'); await flush();
+  assert.match(root.querySelector('.workspace-execution')?.textContent ?? '', /aireward-llm/);
+  assert.ok(root.querySelector('.workspace-execution')?.textContent?.includes(expectedDirectory));
 });
 
 test('VS Code editor machine and folder remain distinct from the selected project SSH execution context', async t => {
@@ -64,27 +67,23 @@ test('VS Code editor machine and folder remain distinct from the selected projec
     folders: [{ name: 'Gateway', path: '/home/funboy/Gateway', scheme: 'file' }],
   };
   Object.assign(api, { onHost(handler: (context: HostContext) => void) { reportHost = handler; handler(editor); return () => { reportHost = undefined; }; } });
-  const { root, flush } = await setup(t, api);
-  const banner = root.querySelector<HTMLElement>('#host-context')!, execution = root.querySelector('#execution-location')!;
-  assert.equal(banner.hidden, false);
-  assert.match(banner.textContent!, /Editor: 01-EVO-X3 · \/home\/funboy\/Gateway/);
-  assert.match(banner.textContent!, /Gli agenti eseguono sul server configurato nel progetto/);
-  assert.match(execution.textContent!, /aireward-llm · SSH/);
+  const { root, click, flush } = await setup(t, api);
+  click('#folder-options-panel [data-view="workspace"]'); await flush();
+  const banner = () => root.querySelector<HTMLElement>('.native-workspace')!, execution = root.querySelector('.workspace-execution')!;
+  assert.match(banner().textContent!, /Editor corrente01-EVO-X3 · \/home\/funboy\/Gateway/);
+  assert.match(execution.textContent!, /aireward-llm/);
   assert.doesNotMatch(execution.textContent!, /01-EVO-X3|\/home\/funboy\/Gateway/);
   reportHost!({ ...editor, machine: 'other-editor', folders: [{ name: 'Virtual', path: '/team/preview', scheme: 'github' }] });
   await flush();
-  assert.match(banner.textContent!, /other-editor · github: \/team\/preview/);
-  assert.equal(execution.querySelector('code')?.textContent, '/home/funboy/yed1z-workspaces/yed1z-workspaces');
+  assert.match(banner().textContent!, /other-editor · github: \/team\/preview/);
+  assert.ok(execution.textContent?.includes('/home/funboy/yed1z-workspaces/yed1z-workspaces'));
   assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, 'p1');
   assert.equal(api.state.projects[0]!.targetId, 'cuda-node');
   assert.equal(api.calls.some(call => call.method !== 'GET' && /^\/api\/(projects|targets|runs)(?:\/|$)/.test(call.path)), false);
 });
 
 function assertNoPrivateExecutionLocation(root: HTMLElement): void {
-  const location = root.querySelector<HTMLElement>('#execution-location')!;
-  assert.equal(location.hidden, true);
-  assert.equal(location.childElementCount, 0);
-  assert.equal(location.dataset.executionKey, undefined);
+  assert.equal(root.querySelector('#wb-statusbar .wb-path-status'), null);
   const scope = root.querySelector<HTMLElement>('#project-workspace')!;
   assert.equal(scope.textContent, ''); assert.equal(scope.hidden, true); assert.equal(scope.hasAttribute('title'), false);
   assert.equal(root.querySelector<HTMLButtonElement>('#manage-workspace')!.hidden, true);
@@ -132,7 +131,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} identity
   removeWorkspaceAccess(api);
   await app.refresh(); await flush();
   assertNoPrivateExecutionLocation(root);
-  assert.equal(root.querySelector('#user-name')!.textContent, 'Second operator');
+  assert.equal(root.querySelector('#wb-profile-menu .wb-profile-name')!.textContent, 'Second operator');
   assert.equal(root.querySelector('dialog.login-dialog'), null, 'The new authenticated identity remains usable.');
 });
 
@@ -143,15 +142,14 @@ test('revoking the last project from the same identity removes the old execution
   removeWorkspaceAccess(api);
   await app.refresh();
   assertNoPrivateExecutionLocation(root);
-  assert.equal(root.querySelector('#user-name')!.textContent, 'Funboy');
+  assert.equal(root.querySelector('#wb-profile-menu .wb-profile-name')!.textContent, 'Funboy');
   assert.equal(root.querySelector('dialog.login-dialog'), null);
 });
 
 test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpreta markup del modello', async t => {
   const { root, click } = await setup(t);
-  const ribbon = root.querySelector('#fleet-ribbon')!;
-  assert.match(ribbon.textContent!, /01-EVO-X3/); assert.match(ribbon.textContent!, /02-EVO-X3/); assert.match(ribbon.textContent!, /RTX 3090/);
-  assert.match(ribbon.textContent!, /0% GPU/); assert.match(ribbon.textContent!, /Non rilevato/); assert.match(ribbon.textContent!, /Offline/);
+  assert.equal(root.querySelector('#agent-drawer #fleet-ribbon'), null);
+  assert.equal(root.querySelector('#wb-engine-room')?.getAttribute('href'), '/');
   assert.equal(root.querySelector('.message-body img'), null);
   assert.match(root.querySelector('.message-body')!.parentElement!.parentElement!.textContent!, /contesto da mantenere/);
   const measurements = root.querySelector<HTMLElement>('.measure-details')!;
@@ -160,6 +158,10 @@ test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpr
   assert.equal(measurements.hidden, false);
   assert.match(measurements.textContent!, /Input 0 token/);
   click('[data-view="infrastructure"]');
+  const dashboard = root.querySelector('#page-view')!;
+  assert.match(dashboard.textContent!, /01-EVO-X3/); assert.match(dashboard.textContent!, /02-EVO-X3/); assert.match(dashboard.textContent!, /RTX 3090/);
+  assert.equal(dashboard.querySelector('#cluster-node-strix01 .metric-value')?.textContent, '0%');
+  assert.match(dashboard.textContent!, /Non rilevato/); assert.match(dashboard.textContent!, /Offline/);
   const hardwareLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('.cluster-actions a'), link => [link.textContent, link.getAttribute('href')]);
   assert.deepEqual(hardwareLinks, [['Dashboard hardware', '/'], ['Fleet monitor', '/cockpit']]);
   assert.equal(root.querySelectorAll('.node-card').length, 3); assert.match(root.querySelector('#page-view')!.textContent!, /Configurato, da verificare/); assert.match(root.querySelector('#page-view')!.textContent!, /Dual Strix · modello distribuito/);
@@ -223,7 +225,7 @@ test('a queued dialog close does not take focus back from the next user control'
   root.querySelector<HTMLElement>('#model-picker')!.focus();click('#model-picker');
   const dialog=root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
   dialog.close();
-  const next=root.querySelector<HTMLElement>('#quick-connect')!;next.focus();
+  const next=root.querySelector<HTMLElement>('#app-settings')!;next.focus();
   dialog.dispatchEvent(new dom.window.Event('close'));
   assert.equal(dom.window.document.activeElement,next);
   assert.equal(dialog.isConnected,false);
@@ -575,11 +577,11 @@ test('accounts and connections shows provider controls without Copilot configura
   for (const isNative of [false, true]) {
     const api = new FixtureApi();
     api.native = isNative;
-    const {root, click} = await setup(t, api);
+    const {root, click, setLanguage} = await setup(t, api);
     click('[data-view="connections"]');
     assert.ok(root.querySelector('#accounts-search'));
     assert.doesNotMatch(root.textContent!, /Copilot Chat|yed1z_web_search/u);
-    click('#language-switch');
+    setLanguage('en');
     assert.doesNotMatch(root.textContent!, /Copilot Chat|yed1z_web_search/u);
   }
 });
@@ -658,7 +660,11 @@ test('la chat lascia la risposta conclusa nella cronologia e mostra soltanto il 
   const historicalFailure = {...completed, id:'older', status:'failed' as const, createdAt:'2020-01-01T00:00:00Z'};
   const other = {...runFixture('executing'), id:'elsewhere', conversationId:'c2'};
   api.state.runs.push(completed, historicalFailure, other);
+  api.state.approvals.push({id:'unrelated-decision',ownerId:'u1',projectId:'p1',runId:other.id,taskId:'t2',kind:'write',title:'Approvazione di un’altra chat',detail:'Dettagli della seconda chat',status:'pending',createdAt:now,expiresAt:'2027-01-01T10:00:00Z'});
   await app.refresh();
+  assert.equal(root.querySelector('#agent-drawer [data-approval-id="unrelated-decision"]'), null);
+  assert.equal(root.querySelector('#inline-approvals [data-approval-id="unrelated-decision"]'), null);
+  assert.equal(root.querySelector<HTMLElement>('#team-body .task-filter-bar')?.hidden, true);
   assert.equal(strip.hidden, true);
   assert.equal(strip.childElementCount, 0);
   const runningChat: Run = {...completed, id:'working', status:'executing', createdAt:'2098-01-01T00:00:00Z'};
@@ -728,7 +734,7 @@ test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etich
   api.state.projects[0]!.name = 'Conoscenza';
   api.state.conversations[0]!.title = 'Revisione del portale';
   api.state.conversations[0]!.messages[0]!.text = 'Squadra';
-  const { root, dom, click } = await setup(t, api, win => win.localStorage.setItem('yed1z_lang', 'en'));
+  const { root, dom, click, setLanguage } = await setup(t, api, win => win.localStorage.setItem('yed1z_lang', 'en'));
   assert.equal(dom.window.document.documentElement.lang, 'en');
   assert.equal(root.querySelector('#page-title')!.textContent, 'Revisione del portale');
   assert.equal(root.querySelector('#project-select option')!.textContent, 'Conoscenza');
@@ -738,7 +744,7 @@ test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etich
   assert.equal(draft.placeholder, 'Write a message, or type / for commands…');
   click('[data-view=knowledge]');
   assert.equal(root.querySelector('#page-title')!.textContent, 'Shared knowledge');
-  click('#language-switch');
+  setLanguage('it');
   assert.equal(dom.window.localStorage.getItem('yed1z_lang'), 'it');
   assert.equal(root.querySelector('#page-title')!.textContent, 'Conoscenza condivisa');
   assert.equal(draft.value, 'Conoscenza');
@@ -751,15 +757,20 @@ test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etich
   assert.equal(root.querySelector('dialog .provider-select')?.getAttribute('aria-label'), 'Service to connect');
 });
 
-test('il pulsante tema torna a seguire il sistema quando viene scelto il colore del sistema', async t => {
-  const { root, dom, click, flush } = await setup(t, new FixtureApi(), win => {
+test('il controllo Aspetto torna a seguire il sistema quando viene scelto il colore del sistema', async t => {
+  const { root, dom, click, flush, buttonText } = await setup(t, new FixtureApi(), win => {
     win.matchMedia = query => ({matches: query.includes('color-scheme'), addEventListener() {}, removeEventListener() {}}) as unknown as MediaQueryList;
   });
   assert.equal(dom.window.document.documentElement.dataset.theme, 'dark');
-  assert.equal(root.querySelector('#theme-switch')?.getAttribute('aria-label'), 'Usa tema chiaro');
-  click('#theme-switch'); await flush();
+  const theme = async (value: string) => {
+    click('#appearance-settings');
+    root.querySelector<HTMLSelectElement>('#appearance-theme')!.value = value;
+    buttonText('Salva', root.querySelector('dialog[open]')!).click();
+    await flush();
+  };
+  await theme('light');
   assert.equal(dom.window.localStorage.getItem('theme'), 'light');
-  click('#theme-switch'); await flush();
+  await theme('system');
   assert.equal(dom.window.localStorage.getItem('theme'), 'system');
   assert.equal(dom.window.document.documentElement.dataset.theme, 'dark');
   assert.equal(root.querySelector('.topbar #fx-toggle'), null);
@@ -855,7 +866,7 @@ test('la Control Room apre direttamente il login e dopo l’accesso appare la Ho
   assert.equal(api.listener, undefined);
   api.state = fixture(); await app.refresh();
   assert.equal(root.querySelector('.login-dialog'), null); assert.equal(shell.hidden, false);
-  assert.equal(root.querySelector<HTMLElement>('#native-start')!.hidden, false); assert.ok(root.querySelector('#home-settings'));
+  assert.equal(root.querySelector<HTMLElement>('#native-start')!.hidden, false); assert.ok(root.querySelector('#app-settings')); assert.equal(root.querySelector('#native-start .control-home-identity, #home-settings'), null);
   assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'auto');
 });
 
@@ -875,21 +886,24 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra u
   assert.equal(shell.hidden, false);
   assert.equal(shell.inert, false);
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una cartella di lavoro');
-  click('#home-settings');
-  assert.equal(root.querySelector('#page-title')?.textContent, 'Impostazioni');
+  click('#app-settings');
+  assert.equal(root.querySelector('#page-title')?.textContent, 'Impostazioni app');
   assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
 });
 
 test('la Home lascia il progetto da scegliere e il catalogo apre la chat del progetto selezionato', async t => {
   const { root, click, buttonText, dom } = await setup(t, new FixtureApi(), undefined, '');
-  click('#home-settings');
+  click('#app-settings');
   assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, '');
   assert.equal(dom.window.location.hash, '#view=settings');
-  assert.equal(buttonText('Impostazioni della cartella di lavoro', root.querySelector('#settings-project')!).disabled, true);
+  assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, true);
   assert.equal(buttonText('Account e connessioni', root.querySelector('#settings-models')!).disabled, false);
 
-  click('#open-home'); click('[data-start-project="p1"]'); click('#home-settings');
-  assert.equal(buttonText('Impostazioni della cartella di lavoro', root.querySelector('#settings-project')!).disabled, false);
+  click('#open-home'); click('[data-start-project="p1"]');
+  assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, false);
+  assert.equal(root.querySelector<HTMLElement>('#chat-options')!.hidden, true);
+  click('#app-settings');
+  assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, true);
   buttonText('Catalogo modelli', root.querySelector('#settings-models')!).click();
   buttonText('Usa in chat', root.querySelector('[data-catalog-route="remote"]')!).click();
   assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
@@ -899,7 +913,7 @@ test('la Home lascia il progetto da scegliere e il catalogo apre la chat del pro
 
   const fresh = await setup(t, new FixtureApi(), undefined, '#view=settings');
   assert.equal(fresh.root.querySelector<HTMLSelectElement>('#project-select')?.value, '');
-  assert.equal(fresh.buttonText('Impostazioni della cartella di lavoro', fresh.root.querySelector('#settings-project')!).disabled, true);
+  assert.equal(fresh.root.querySelector<HTMLElement>('#folder-options')!.hidden, true);
 });
 
 test('la freccia accanto a Home risale da impostazioni e chat alle conversazioni e ai progetti', async t => {
@@ -910,10 +924,10 @@ test('la freccia accanto a Home risale da impostazioni e chat alle conversazioni
   click('[data-start-project="p1"]');
   assert.equal(back.disabled, false);
   assert.equal(dom.window.location.hash, '#view=home&project=p1');
-  click('#home-settings');
+  click('#app-settings');
   buttonText('Catalogo modelli', root.querySelector('#settings-models')!).click();
   back.click();
-  assert.equal(root.querySelector('#page-title')?.textContent, 'Impostazioni');
+  assert.equal(root.querySelector('#page-title')?.textContent, 'Impostazioni app');
   back.click();
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
   assert.equal(root.querySelector('.control-home-back'), null);
@@ -965,7 +979,7 @@ test('gli aggiornamenti di occupazione preservano form e focus e separano coordi
   assert.equal(cells[2], '0 / 0'); assert.equal(cells[3], '2 / 3'); assert.match(root.querySelector('.pool-usage')!.textContent!, /1\/1/);
   const calls = api.calls.length;
   api.emit({ type: 'telemetry', data: { ...observation, telemetry: [{ ...api.state.telemetry[0], gpuPercent: 73 }] } });
-  assert.match(root.querySelector('#fleet-ribbon')!.textContent!, /73% GPU/); assert.equal(api.calls.length, calls);
+  assert.equal(root.querySelector('#cluster-node-strix01 .metric-value')?.textContent, '73%'); assert.equal(api.calls.length, calls);
 });
 
 test('un aggiornamento parziale o offline mantiene la lettura GPU senza inventare campioni sul grafico', async t => {
@@ -982,10 +996,10 @@ test('un aggiornamento parziale o offline mantiene la lettura GPU senza inventar
   assert.equal(card().querySelector('time[datetime]')?.getAttribute('datetime'), first);
   api.emit({type: 'telemetry', data: {telemetry: [{...sensor, status: 'offline', observedAt: second}]}});
   assert.equal(card().querySelector('.telemetry-history polyline'), null);
-  assert.match(root.querySelector('#fleet-ribbon')!.textContent!, /23% GPU/);
+  assert.equal(card().querySelector('.metric-value')?.textContent, '23%');
   api.emit({type: 'telemetry', data: {telemetry: [{...sensor, observedAt: second, gpuPercent: 0, metricObservedAt: {gpuPercent: second}}]}});
   assert.equal(card().querySelector('.telemetry-history polyline')?.getAttribute('points')?.split(' ').length, 2);
-  assert.match(root.querySelector('#fleet-ribbon')!.textContent!, /0% GPU/);
+  assert.equal(card().querySelector('.metric-value')?.textContent, '0%');
 });
 
 test('Escape mantiene l’accesso aperto per ospiti e sessioni scadute', async t => {
@@ -1007,22 +1021,22 @@ test('Escape mantiene l’accesso aperto per ospiti e sessioni scadute', async t
 test('la navigazione stretta esclude i controlli nascosti e ripristina il focus alla chiusura', async t => {
   const { root, click, dom } = await setup(t);
   Object.defineProperty(dom.window, 'innerWidth', { value: 320, configurable: true }); dom.window.dispatchEvent(new dom.window.Event('resize'));
-  const sidebar = root.querySelector<HTMLElement>('.sidebar')!; const menu = root.querySelector<HTMLButtonElement>('#mobile-menu')!;
+  const sidebar = root.querySelector<HTMLElement>('.sidebar')!; const menu = root.querySelector<HTMLButtonElement>('#wb-toggle-sidebar')!;
   assert.equal(sidebar.inert, true); assert.equal(sidebar.getAttribute('aria-hidden'), 'true'); assert.equal(menu.getAttribute('aria-expanded'), 'false');
-  click('#mobile-menu'); assert.equal(sidebar.inert, false); assert.equal(menu.getAttribute('aria-expanded'), 'true'); assert.ok(sidebar.contains(dom.window.document.activeElement));
+  click('#wb-toggle-sidebar'); assert.equal(sidebar.inert, false); assert.equal(menu.getAttribute('aria-expanded'), 'true'); assert.ok(sidebar.contains(dom.window.document.activeElement));
   dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(sidebar.inert, true); assert.equal(dom.window.document.activeElement, menu);
   const area = root.querySelector<HTMLElement>('.workspace')!, team = root.querySelector<HTMLElement>('#agent-drawer')!;
-  click('#mobile-menu'); assert.equal(area.inert,true); assert.equal(sidebar.getAttribute('aria-modal'),'true');
+  click('#wb-toggle-sidebar'); assert.equal(area.inert,true); assert.equal(sidebar.getAttribute('aria-modal'),'true');
   click('#close-navigation'); assert.equal(area.inert,false); assert.equal(dom.window.document.activeElement,menu);
-  click('#show-team'); assert.equal(team.inert,false); assert.equal(team.getAttribute('aria-modal'),'true');
+  click('#wb-toggle-team'); assert.equal(team.inert,false); assert.equal(team.getAttribute('aria-modal'),'true');
   assert.equal(root.querySelector<HTMLElement>('.conversation')!.inert,true);
   assert.equal(dom.window.document.activeElement?.id,'close-team');
   dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
   assert.equal(team.inert,true); assert.equal(root.querySelector<HTMLElement>('.conversation')!.inert,false);
-  assert.equal(dom.window.document.activeElement?.id,'show-team');
+  assert.equal(dom.window.document.activeElement?.id,'wb-toggle-team');
 
-  for (const selector of ['#quick-connect', '#project-settings', '#show-team']) assert.ok(root.querySelector(selector)!.getAttribute('aria-label'));
+  for (const selector of ['#app-settings', '#folder-options-trigger', '#wb-toggle-team']) assert.ok(root.querySelector(selector)!.getAttribute('aria-label'));
   Object.defineProperty(dom.window, 'innerWidth', { value: 1280, configurable: true }); dom.window.dispatchEvent(new dom.window.Event('resize'));
   const desktopToggle = root.querySelector<HTMLButtonElement>('#wb-toggle-sidebar')!;
   assert.equal(sidebar.inert, true); assert.equal(sidebar.getAttribute('aria-hidden'), 'true');
@@ -1284,7 +1298,7 @@ test('thread footer delivers files across turns and model changes, preserves dup
     {artifactId:'art_b',path:'docs/guide.pdf',archivePath:'two/docs/guide.pdf',bytes:57,sha256:'b'.repeat(64),mime:'application/pdf',source:'operator',messageId:'m3',createdAt:now},
   ]};
   client.deliveries.set(thread.id, manifest);
-  const {root, app, flush, click, buttonText} = await setup(t, client);
+  const {root, app, flush, click, buttonText, setLanguage} = await setup(t, client);
   await flush();
   const section = () => root.querySelector<HTMLElement>('#messages > .thread-deliveries')!;
   assert.equal(root.querySelector('#messages')!.lastElementChild, section());
@@ -1299,7 +1313,7 @@ test('thread footer delivers files across turns and model changes, preserves dup
   assert.deepEqual(client.downloads, [['/api/artifacts/art_b/download','guide.pdf'],['/api/conversations/c1/deliveries/download?revision='+revision,'Portale-distribuito.zip']]);
   thread.routeId = 'remote'; thread.updatedAt = '2026-11-20T18:00:00Z';
   thread.messages.push({id:'m4',role:'assistant',text:'Turno successivo',routeId:'remote',createdAt:thread.updatedAt});
-  await app.refresh(); await flush(); click('#language-switch');
+  await app.refresh(); await flush(); setLanguage('en');
   assert.equal(section().previousElementSibling!.getAttribute('data-message-id'), 'm4');
   assert.equal(links().length, 2); assert.match(section().textContent!, /Delivered files/);
   assert.ok(buttonText('Download all (.zip)', section()));
@@ -1337,8 +1351,8 @@ test('a revoked checkpoint cannot reopen its dialog from a late response', async
   const pending = new Promise(resolve => { finish = resolve; });
   api.request = async <T>(method: string, path: string, body?: unknown): Promise<T> =>
     path.endsWith('/checkpoint') ? await pending as T : original<T>(method, path, body);
-  const { root, click, flush } = await setup(t, api);
-  click('#chat-options'); click('#context-info');
+  const { root, click, buttonText, flush } = await setup(t, api);
+  click('#composer-context'); buttonText('Stato del lavoro').click();
   api.emit({ projectId: 'p1', data: { knowledgeChanged: true } });
   finish({ revision: 1, messageRefs: [], objective: 'withdrawn objective' });
   await flush();
@@ -1382,7 +1396,7 @@ test('un collegamento diretto al catalogo richiede l’accesso prima di mostrare
   assert.equal(root.querySelector('.login-dialog'), null);
 });
 
-test('conversation list exposes whole titles, persistent keyboard focus, and per-thread actions without switching selection', async t => {
+test('conversation list exposes whole titles and preserves focus while settings follow the opened chat', async t => {
   const api = new FixtureApi(); api.state.workbenchFeatures = {workspaceGit:true, catalogRefresh:true, conversationRename:true};
   const second = {...api.state.conversations[0]!, id:'other', title:'Un titolo lungo con mercati, infrastruttura, consegne e <elementi> da presentare al comitato', updatedAt:'2025-10-02'};
   const originalTitle = second.title; api.state.conversations.push(second);
@@ -1400,18 +1414,19 @@ test('conversation list exposes whole titles, persistent keyboard focus, and per
   assert.equal(root.querySelector('[role=tooltip]'), null);
   assert.equal(other.closest('.history-row')?.querySelector('[title]'), null);
   await app.refresh(); assert.equal(dom.window.document.activeElement, other);
-  click('[data-conversation-options="other"]');
+  click('[data-conversation-id="other"]'); click('#chat-options');
   assert.equal(root.querySelector('.conversation-options-dialog .dialog-header p')?.textContent, second.title);
-  assert.equal(root.querySelector('.history-item[aria-current]')?.getAttribute('data-conversation-id'),'c1');
+  assert.equal(root.querySelector('.history-item[aria-current]')?.getAttribute('data-conversation-id'),'other');
+  assert.equal(root.querySelectorAll('[data-conversation-options]').length, 0);
   buttonText('Rinomina').click(); const field = root.querySelector<HTMLInputElement>('.conversation-options-dialog input')!;
   field.value = 'Scelte del comitato'; field.dispatchEvent(new dom.window.Event('input',{bubbles:true})); buttonText('Salva titolo').click(); await flush();
   const renamed=root.querySelector('[data-conversation-id="other"]')!;
   assert.equal(renamed.querySelector('strong')?.textContent,field.value);
   assert.equal(renamed.hasAttribute('aria-label'),false);
   assert.deepEqual(api.calls.find(c=>c.method==='PATCH' && c.path==='/api/conversations/other')?.body,{title:field.value,expectedTitle:originalTitle});
-  click('[data-conversation-options="other"]'); buttonText('Elimina conversazione').click(); buttonText('Annulla').click();
+  click('#chat-options'); buttonText('Elimina conversazione').click(); buttonText('Annulla').click();
   assert.equal(api.calls.some(c=>c.method==='DELETE'),false);
-  click('[data-conversation-options="other"]'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
+  click('#chat-options'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
   assert.equal(root.querySelector('[data-conversation-id="other"]'),null); assert.equal(root.querySelector('#history [aria-current] strong')?.textContent, current.title);
 });
 
@@ -1424,10 +1439,10 @@ test('deleting the selected thread restores the next draft, clears a stale deep 
   const edit = (value:string) => { input.value=value;input.dispatchEvent(new dom.window.Event('input',{bubbles:true})); };
   click('[data-conversation-id="other"]'); edit('Bozza del secondo thread');
   click('[data-conversation-id="c1"]'); edit('Testo da cancellare');
-  click('[data-conversation-options="c1"]'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
+  click('#chat-options'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
   assert.equal(input.value,'Bozza del secondo thread'); assert.equal(root.querySelector('#history [aria-current] strong')?.textContent,second.title);
   assert.equal(new URLSearchParams(dom.window.location.hash.slice(1)).get('conversation'),'other');
-  assert.equal(dom.window.document.activeElement?.getAttribute('data-conversation-id'),'other');
+  assert.equal(dom.window.document.activeElement?.id,'message-input');
   click('[data-view="agents"]');buttonText('Apri missione').click();
   assert.match(root.querySelector('dialog')!.textContent!,/Missione archiviata/);
   assert.equal(root.querySelector('[data-conversation-id="c1"]'),null);
@@ -1438,13 +1453,13 @@ test('conversation options handle active missions, viewers, and deletion in anot
   const api = new FixtureApi(), first = api.state.conversations[0]!;
   api.state.runs = [runFixture('executing')];api.state.conversations.push({...first,id:'other',title:'Secondo thread',updatedAt:'2025-10-02'});
   const {root,app,dom,click,buttonText} = await setup(t,api);
-  click('[data-conversation-options="c1"]'); assert.equal(buttonText('Elimina conversazione').disabled,true);
+  click('#chat-options'); assert.equal(buttonText('Elimina conversazione').disabled,true);
   assert.match(root.querySelector('dialog')!.textContent!,/Concludi le attività/);root.querySelector('dialog')!.close();
   const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
   input.value='Privato nel primo thread';input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
   api.state.conversations.splice(0,1);api.state.runs=[];await app.refresh();
   assert.equal(input.value,''); assert.equal(root.querySelector('[data-conversation-id="c1"]'),null);
-  api.state.user.role='viewer';await app.refresh();click('[data-conversation-options="other"]');
+  api.state.user.role='viewer';await app.refresh();click('#chat-options');
   assert.ok(buttonText('Esporta conversazione')); assert.doesNotMatch(root.querySelector('dialog')!.textContent!,/Rinomina|Elimina conversazione/);
 });
 
@@ -1739,7 +1754,7 @@ test('dati del thread e bozze personali restano separati al cambio progetto e ne
   release();await flush();assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Handoff Cooper|Confermare la consegna/);
   assert.equal(dom.window.location.hash.includes('coworker'),false);
   dom.window.location.hash='project=forbidden&view=journey&thread=secret';await flush();assert.ok(!api.snapshots.some(([,p])=>p.includes('forbidden')||p.includes('secret')));
-  click('#open-cluster');assert.equal(dom.window.location.hash,'#view=infrastructure');
+  click('[data-view="infrastructure"]');assert.equal(new URLSearchParams(dom.window.location.hash.slice(1)).get('view'),'infrastructure');
 });
 
 test('la pubblicazione di un messaggio personale richiede revisione e conferma esplicita',async t=>{

@@ -1,6 +1,6 @@
 import type { ExternalBackend, ExternalRequest, ExternalResult, Usage } from '../core/types.ts';
 import { codexArgs, confirmCodexProfile } from './codex-profile.ts';
-import { codexAccountIdentity, codexIncludedUsage, codexQuotaReserveRemaining } from './codex-entitlement.ts';
+import { codexAccountIdentity, codexIncludedUsage, codexIncludedQuotaRemaining } from './codex-entitlement.ts';
 import { quotaSnapshot } from '../inspect.ts';
 import { NATIVE_CLIENT_INFO } from '../../client-info.ts';
 import { providerAccessFailure } from '../../../provider-access.ts';
@@ -260,15 +260,19 @@ export class CodexBackend implements ExternalBackend {
         if (extraCreditsAuthorized && identity !== request.codexExtraCreditsIdentity)
           throw Object.assign(new Error('Il profilo ChatGPT attuale è diverso da quello autorizzato per i crediti Codex.'), { code: 'INCLUDED_USAGE_ONLY' });
         const access = codexIncludedUsage(account, limits, extraCreditsAuthorized);
-        const reserve = request.observedQuotaReservePercent ?? 0;
-        const remaining = codexQuotaReserveRemaining(limits, reserve);
-        if (!access.eligible && (!access.quotaExhausted || remaining === undefined))
+        const configuredReserve = request.observedQuotaReservePercent ?? 0;
+        const reserve = request.codexSharedIncludedOnly ? Math.max(5, configuredReserve) : configuredReserve;
+        const remaining = codexIncludedQuotaRemaining(limits);
+        const atReserve = reserve > 0 && remaining !== undefined && remaining <= reserve;
+        if (!access.eligible && (!access.quotaExhausted || !atReserve))
           throw Object.assign(new Error(access.reason), { code: 'INCLUDED_USAGE_ONLY' });
+        if (request.codexSharedIncludedOnly && remaining === undefined)
+          throw Object.assign(new Error('Codex non ha comunicato la quota inclusa attiva. Riprova dopo l’aggiornamento dell’account.'), { code: 'INCLUDED_USAGE_ONLY' });
         if (!extraCreditsAuthorized && (!request.codexNoReloadIdentity || identity !== request.codexNoReloadIdentity))
           throw Object.assign(new Error('Per questo profilo Codex serve la conferma del titolare che la ricarica automatica è disattivata.'), { code: 'INCLUDED_USAGE_ONLY' });
         knownQuotaObserved = true;
         request.onEvent({type:'quota', quota: { ...quotaSnapshot(limits), source: 'codex_app_server', partial: false }});
-        if (remaining !== undefined)
+        if (atReserve)
           throw Object.assign(new Error(`Riserva quota Codex del ${reserve}% raggiunta. Residuo ${remaining.toLocaleString('it-IT', {maximumFractionDigits: 2})}%. Attendi il ripristino o scegli un modello disponibile.`),
             { code: 'QUOTA_RESERVE', status: 429 });
       }

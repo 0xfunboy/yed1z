@@ -15,8 +15,7 @@ export function codexAccountIdentity(accountRead: unknown): string | undefined {
 }
 
 /** Dispatch reads the included-plan windows again immediately before opening a turn. */
-export function codexQuotaReserveRemaining(limits: unknown, reserve: number, at = Date.now()): number | undefined {
-  if (!Number.isFinite(reserve) || reserve <= 0) return;
+export function codexIncludedQuotaRemaining(limits: unknown, at = Date.now()): number | undefined {
   const response = record(limits);
   const baseline = record(response.rateLimits ?? record(response.rateLimitsByLimitId).codex);
   const current = [baseline.primary, baseline.secondary].map(record).flatMap(window => {
@@ -25,8 +24,7 @@ export function codexQuotaReserveRemaining(limits: unknown, reserve: number, at 
     if (resetsAt != null && (typeof resetsAt !== 'number' || !Number.isFinite(resetsAt) || resetsAt * 1000 <= at)) return [];
     return [100 - usedPercent];
   });
-  const remaining = Math.min(...current);
-  if (remaining <= reserve) return remaining;
+  return current.length ? Math.min(...current) : undefined;
 }
 
 export function codexIncludedUsage(accountRead: unknown, limits: unknown, extraCreditsAuthorized = false): CodexIncludedUsage {
