@@ -50,6 +50,56 @@
     "desktopBridge": "VS Code API fixture, including Windows path handling"
   },
   "production": {
-    "status": "candidate"
+    "status": "running",
+    "web": {
+      "deployedAt": "2026-12-10T23:07:13.125273+01:00",
+      "artifactDigest": "7d9c0b73c880285d2d66f66e08b1dfdc7a81d8bdd35fa7dfbf784db97d63a506",
+      "previousDigest": "737fd1516d6b0adec16514a56b941fce7a3759f5ea4ecc6a7f2708ac051a9311",
+      "registeredServerCount": 5,
+      "publicAndLoopbackAssetsVerified": true,
+      "persistedKeysUnchanged": true,
+      "configurationUnchanged": true,
+      "backupDbQuickCheck": true,
+      "bootstrapMatchesRegistry": true,
+      "publicInferenceHealthDigestMatches": true,
+      "publicInferenceCatalogueQwenAlias": true
+    },
+    "extension": {
+      "editorVersion": "1.150.0",
+      "remoteSshHost": "01-evo-x3",
+      "vsixSha256": "0d4c30ad74d2133749f25a803f8a58ddca848059d841f87801fc919f993043c4",
+      "oldExtensionHostPid": 4005872,
+      "newExtensionHostPid": 318695,
+      "hostRestartAt": "2026-12-10T23:08:09.138+01:00",
+      "activatedAt": "2026-12-10T23:08:09.276+01:00",
+      "activationEvent": "onView:haloforge.chat",
+      "serverParentPreserved": true,
+      "installedFilesCompared": [
+        "dist/extension.cjs",
+        "web/app.js",
+        "web/style.css",
+        "web/index.html"
+      ],
+      "installedFileSha256": {
+        "dist/extension.cjs": "01d711fcedc0f875f55a54f8070c2902933ce8aca05bb3e6716a84534d2e5b70",
+        "web/app.js": "fbeab4df39152eabec9be4616006d34c98d60c6196ddccebe22df68a74687d32",
+        "web/style.css": "13f9077098bc701137d65339c56d380457dbd285cbd0d0d61a2dcfa573f92ed4",
+        "web/index.html": "3de0c9f35ec784234b45446b207ff7f59a6381e6c53460577013d05b96a3c3b0"
+      },
+      "otherWindowHostPreserved": true
+    }
+  },
+  "githubActions": {
+    "status": "failure",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48658822010",
+    "packageRevision": "69a835d9aa6f41d6a2895e89e58971f159189da8",
+    "tests": 1023,
+    "passed": 1017,
+    "failed": 4,
+    "skipped": 2,
+    "cancelled": 0,
+    "diagnostic": "ATTACHMENT_DOCUMENT_UNAVAILABLE",
+    "affectedSuite": "tests/attachment-documents.test.ts",
+    "previousRunWithSameFailures": "https://github.com/0xfunboy/yed1z/actions/runs/48643189315"
   }
 }

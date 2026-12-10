@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-10T23:06:06+01:00",
+  "generatedAt": "2026-12-10T23:09:30+01:00",
   "revision": "783035aabe049204e97e207d33d51cdcf2c3db43",
   "qualificationRevision": "783035aabe049204e97e207d33d51cdcf2c3db43",
   "sourceRevision": "783035aabe049204e97e207d33d51cdcf2c3db43",
@@ -40,11 +40,27 @@
     },
     "chromium": 69,
     "editorVersion": "1.146.0",
-    "productionVerified": false,
+    "productionVerified": true,
     "detail": "release/evidence/yed1z-server-chat-2026-12-10/validation.json"
   },
   "deployment": {
-    "status": "candidate"
+    "status": "running",
+    "deployedAt": "2026-12-10T23:07:13.125273+01:00",
+    "artifactDigest": "7d9c0b73c880285d2d66f66e08b1dfdc7a81d8bdd35fa7dfbf784db97d63a506",
+    "previousDigest": "737fd1516d6b0adec16514a56b941fce7a3759f5ea4ecc6a7f2708ac051a9311",
+    "vsixSha256": "0d4c30ad74d2133749f25a803f8a58ddca848059d841f87801fc919f993043c4",
+    "publicAndLoopbackAssetsVerified": true,
+    "backupDbQuickCheck": true,
+    "registeredServers": 5,
+    "installedExtension": {
+      "id": "funboy.haloforge",
+      "host": "01-evo-x3",
+      "hostVersion": "1.150.0",
+      "vsixSha256": "0d4c30ad74d2133749f25a803f8a58ddca848059d841f87801fc919f993043c4",
+      "filesCompared": 4,
+      "activatedAt": "2026-12-10T23:08:09.276+01:00"
+    },
+    "detail": "release/evidence/yed1z-server-chat-2026-12-10/validation.json"
   },
   "sourceHistory": {
     "kind": "git",
@@ -69,7 +85,10 @@
     "vsixSha256": "ea3e5fc93939c256aeae5de3e8fc12d71ec51a18247c3861e8eacced332e4b60"
   },
   "ci": {
-    "status": "local-qualification"
+    "status": "completed",
+    "conclusion": "failure",
+    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48658822010",
+    "details": "release/evidence/yed1z-server-chat-2026-12-10/validation.json"
   },
   "limits": [
     "Su richiesta del team, il collaudo AIR3 di tre ore è rimandato a dopo le prove manuali."
