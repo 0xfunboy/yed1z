@@ -36,6 +36,26 @@ async function fixture(t:test.TestContext) {
     return {directory,root,store,config,workbench,admin,owner,viewer,other,api,project,grant};
 }
 
+test('coordinator imports distinct aliases on one IP once and reports existing aliases to admins',async t=>{
+    const f=await fixture(t);
+    const config='Host gpu\n HostName 192.0.2.1\n Port 6666\nHost rpc\n HostName 192.0.2.1\n Port 4444';
+    f.workbench.provisioner.source=async()=>config;
+    f.config.targets.push({id:'gpu',kind:'ssh',nodeId:'gpu',resourceMachineId:'gpu',sshHost:'GPU',workspaceRoot:f.root,commands:[]});
+    const aliases='/api/workbench/ssh/aliases', apply='/api/workbench/servers/import-coordinator';
+    assert.equal((await f.api(f.owner.token,aliases)).status,403);
+    const preview=await f.api<ReturnType<typeof previewSshImport>>(f.admin.token,aliases);
+    assert.deepEqual(preview.data.aliases.map(alias=>[alias.alias,alias.port,alias.registered]),[['gpu',6666,true],['rpc',4444,false]]);
+    const imported=await f.api<WorkbenchServersView>(f.admin.token,apply,'POST',{aliases:['gpu','rpc']});
+    assert.equal(imported.status,200);
+    const pending=imported.data.servers.filter(server=>server.source==='ssh-import');
+    assert.deepEqual(pending.map(server=>[server.sshAlias,server.state]),[['rpc','pending']]);
+    const repeated=await f.api<WorkbenchServersView>(f.admin.token,apply,'POST',{aliases:['rpc','gpu']});
+    assert.deepEqual(repeated.data.servers.map(server=>server.id),imported.data.servers.map(server=>server.id));
+    const after=await f.api<ReturnType<typeof previewSshImport>>(f.admin.token,aliases);
+    assert.ok(after.data.aliases.every(alias=>alias.registered));
+    assert.equal((await f.api(f.admin.token,apply,'POST',{aliases:['unconfigured']})).status,400);
+});
+
 test('SSH import is metadata only, preserves first-match rules and never executes Include or ProxyCommand',()=>{
     const result=previewSshImport('Host *\n User funboy\nHost production\n HostName 192.0.2.1\n User ignored\n IdentityFile ~/.ssh/private\n ProxyCommand touch /tmp/must-not-execute\n Include ~/.ssh/secret\nHost dev\n HostName dev.example\n Port 2222\nHost bad\n HostName $(touch /tmp/injected)');
     assert.equal(result.aliases[0].username,'funboy');assert.equal(result.aliases[0].identityConfigured,true);assert.equal(result.aliases[0].supported,false);

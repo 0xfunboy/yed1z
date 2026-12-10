@@ -5,6 +5,7 @@ import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, Work
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { validFolderName } from '../src/shared/folder-name.ts';
+import { serversByName } from './language.ts';
 
 export function restrictedServerPath(server?: WorkbenchServer, path?: string): boolean {
   if (server?.rootAccess !== 'restricted') return false;
@@ -578,7 +579,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     try{
       list=await getServers(); if(!current())return;
       const servers=list.servers.filter(server=>server.canBrowse && !restrictedServerPath(server,server.id === fileServer?.id ? serverRoot : undefined) && (!serverMode() || server.id === fileServer?.id));
-      for(const host of servers){const option=el('option',host.label+(host.rootPath?' · '+host.rootPath:''));option.value=host.id;select.append(option);}
+      for(const host of serversByName(servers,doc.documentElement.lang)){const option=el('option',host.label+(host.rootPath?' · '+host.rootPath:''));option.value=host.id;select.append(option);}
       if (serverMode()) select.hidden = true;
       if (!servers.length) {info(tree,t('Nessun server accessibile.','No accessible servers.'));return;}
       const path=projectPath();
@@ -586,7 +587,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const targetsOnNode = new Set(data?.targets.filter(t=>t.nodeId===target?.nodeId).map(t=>t.id));
       const preferred=servers.filter(s=>s.targetId && targetsOnNode.has(s.targetId)).sort((a,b)=>(a.rootPath?.length??0)-(b.rootPath?.length??0))
         .find(s=>!s.rootPath || path===s.rootPath || path.startsWith(s.rootPath.replace(/\/$/,'')+'/'));
-      if(preferred)select.value=preferred.id;
+      select.value=(preferred ?? servers[0]!).id;
       filter.addEventListener('input',render);select.addEventListener('change',()=>{void load();});
       await load();
     }catch(reason){if(current())error(tree,reason);}
@@ -665,10 +666,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     info(serverList, t('Lettura server…', 'Loading servers…'));
     try { const result = await getServers(); if (!current()) return; serverList.replaceChildren();
       const toolbar = el('div', undefined, 'wb-panel-toolbar');
-      if (result.canManage) toolbar.append(button(t('Aggiungi server', 'Add server'), () => serverForm()));
+      if (result.canManage) toolbar.append(button(t('Aggiungi server', 'Add server'), () => {
+        if (data?.user.role === 'admin') void importCoordinatorAliases();
+        else void importSsh();
+      }));
       const tools = [{label:t('Aggiorna elenco','Refresh list'),action:()=>{void renderServers();}}];
       if (result.canManage) tools.push({label:t('Importa SSH','Import SSH'),action:()=>{void importSsh();}});
-      if (data?.user.role === 'admin') tools.push({label:t('Alias del coordinator','Coordinator aliases'),action:()=>{void importCoordinatorAliases();}});
+      if (result.canManage && data?.user.role !== 'admin') tools.push({label:t('Registrazione manuale','Manual registration'),action:()=>serverForm()});
       const listMenu = iconButton(t('Opzioni server','Server options'), () => contextMenu(listMenu,tools), 'more');
       listMenu.setAttribute('aria-haspopup','menu'); toolbar.append(listMenu); serverList.append(toolbar);
       const archived = el('details',undefined,'wb-archived-servers');
@@ -677,7 +681,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       for (const server of result.servers) if (server.state !== 'archived') {
         activeLabels.set(server.label, (activeLabels.get(server.label) ?? 0) + 1);
       }
-      for (const server of result.servers) {
+      for (const server of serversByName(result.servers,doc.documentElement.lang)) {
         const card = el('section', undefined, 'wb-server-card');
         card.append(el('strong', server.label), el('small', server.kind === 'ssh' ? `SSH · ${server.sshAlias ?? server.hostname ?? ''}` : t('Locale','Local')));
         if (server.rootAccess === 'restricted') card.append(restrictedRootNotice());
@@ -708,7 +712,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const { dialog: modal, body } = dialog(server ? t('Modifica server', 'Edit server') : t('Registra server', 'Register server'), t('Associa un runner autorizzato. Chiavi private e comandi SSH non vengono accettati da questo modulo.', 'Bind an authorized runner. Private keys and SSH commands are not accepted in this form.'));
     const form = el('form'), label = el('input'), target = el('select'), path = el('input'); label.value = server?.label ?? ''; label.required = true; path.value = server?.rootPath ?? ''; path.placeholder = t('Radice registrata del runner', 'Registered runner root');
     const placeholder = el('option', t('Seleziona runner autorizzato', 'Select authorized runner')); placeholder.value = ''; target.append(placeholder);
-    for (const item of data?.targets ?? []) { const option = el('option', item.label); option.value = item.id; target.append(option); } target.value = server?.targetId ?? ''; target.required = data?.user.role === 'admin'; target.disabled = data?.user.role !== 'admin'; path.readOnly = data?.user.role !== 'admin';
+    for (const item of serversByName(data?.targets ?? [],doc.documentElement.lang)) { const option = el('option', item.label); option.value = item.id; target.append(option); } target.value = server?.targetId ?? ''; target.required = data?.user.role === 'admin'; target.disabled = data?.user.role !== 'admin'; path.readOnly = data?.user.role !== 'admin';
     for (const [name, field] of [[t('Nome', 'Name'), label], [t('Runner di esecuzione', 'Execution runner'), target], [t('Cartella iniziale', 'Initial folder'), path]] as const) { const wrap = el('label', name, 'wb-field'); wrap.append(field); form.append(wrap); }
     const submit = el('button', t('Salva server', 'Save server'), 'button primary'); submit.type = 'submit'; form.append(submit); body.append(form); const captured = epoch;
     form.addEventListener('submit', async event => { event.preventDefault(); submit.disabled = true; try { await api.request(server ? 'PATCH' : 'POST', `/api/workbench/servers${server ? '/' + encodeURIComponent(server.id) : ''}`, { label: label.value, ...(data?.user.role === 'admin' ? { targetId: target.value, ...(path.value.trim() ? { rootPath: path.value.trim() } : {}) } : {}), ...(server ? { expectedVersion: server.version } : {}) }); if (!valid(captured)) return; modal.close(); void renderServers(); } catch (reason) { if (valid(captured) && modal.isConnected) error(body, reason); } finally { submit.disabled = false; } });
@@ -750,13 +754,50 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   async function importCoordinatorAliases() {
     const captured = epoch;
-    const { dialog: modal, body } = dialog(t('Alias SSH del coordinator', 'Coordinator SSH aliases'), t('Questi alias provengono dalla configurazione OpenSSH del coordinator. Non vengono mostrate chiavi o direttive di comando.', 'These aliases come from the coordinator OpenSSH configuration. Keys and command directives are not shown.'));
-    info(body, t('Lettura alias…', 'Loading aliases…'));
-    try { const result = await api.request<SshImportPreview>('GET', '/api/workbench/ssh/aliases'); if (!valid(captured) || !modal.isConnected) return; body.replaceChildren(); const selected = new Set<string>();
-      for (const diagnostic of result.diagnostics) info(body,diagnostic);
-      for (const alias of result.aliases) { const row=el('label',undefined,'wb-alias'),check=el('input');check.type='checkbox';check.addEventListener('change',()=>{check.checked?selected.add(alias.alias):selected.delete(alias.alias);apply.disabled=!selected.size;});row.append(check,el('span',`${alias.alias} → ${alias.hostname ?? ''}`));body.append(row);for(const diagnostic of alias.diagnostics)info(body,diagnostic); }
-      const apply = button(t('Importa alias selezionati', 'Import selected aliases'), () => { if (!selected.size) return; void (async () => { apply.disabled=true;try{await api.request('POST','/api/workbench/servers/import-coordinator',{aliases:[...selected]});if(valid(captured)){modal.close();void renderServers();}}catch(reason){if(valid(captured)&&modal.isConnected)error(body,reason);}finally{apply.disabled=false;} })(); }); apply.classList.add('primary'); apply.disabled = !selected.size; body.append(apply);
-    } catch (reason) { if (valid(captured) && modal.isConnected) { body.replaceChildren(); error(body,reason); } }
+    const { dialog: modal, body } = dialog(t('Aggiungi server', 'Add server'),
+      t('Seleziona uno o più alias SSH configurati sulla macchina che ospita YED1Z. Per attivare un nuovo collegamento, scegli Prepara server dopo l’importazione.',
+        'Select one or more SSH aliases configured on the machine running YED1Z. After importing, choose Prepare server to activate a new connection.'));
+    const aliases = el('div');
+    info(aliases,t('Lettura alias…','Loading aliases…'));
+    body.append(aliases,button(t('Collega un runner già configurato','Link an existing runner'),() => { modal.close(); serverForm(); }));
+    const current = () => valid(captured) && modal.isConnected;
+    try {
+      const result = await api.request<SshImportPreview>('GET','/api/workbench/ssh/aliases');
+      if (!current()) return;
+      aliases.replaceChildren();
+      for (const diagnostic of result.diagnostics) info(aliases,diagnostic);
+      if (!result.aliases.length) {
+        info(aliases,t('Configura un alias in ~/.ssh/config sul coordinator, poi riapri questo elenco.',
+          'Add an alias to ~/.ssh/config on the coordinator, then reopen this list.'));
+        return;
+      }
+      const selected = new Set<string>();
+      const apply = button(t('Importa alias selezionati','Import selected aliases'), async () => {
+        if (!selected.size || apply.disabled) return;
+        apply.disabled = true;
+        try {
+          await api.request('POST','/api/workbench/servers/import-coordinator',{aliases:[...selected]});
+          if (current()) { modal.close(); await options.refresh(); void renderServers(); }
+        } catch (reason) { if (current()) { error(aliases,reason); apply.disabled = !selected.size; } }
+      });
+      apply.classList.add('primary'); apply.disabled = true;
+      const entries = result.aliases.map(alias => ({...alias,label:alias.alias}));
+      for (const alias of serversByName(entries,doc.documentElement.lang)) {
+        const row = el('label',undefined,'wb-alias'), check = el('input');
+        check.type = 'checkbox'; check.disabled = !!alias.registered;
+        check.addEventListener('change',() => {
+          if (check.checked) selected.add(alias.alias); else selected.delete(alias.alias);
+          apply.disabled = !selected.size;
+        });
+        const host = alias.hostname?.includes(':') ? '[' + alias.hostname + ']' : alias.hostname;
+        const endpoint = host && (alias.username ? alias.username + '@' : '') + host + ':' + (alias.port ?? 22);
+        const status = alias.registered ? t('Già registrato','Already registered') : undefined;
+        row.append(check,el('span',[alias.alias,endpoint,status].filter(Boolean).join(' · ')));
+        aliases.append(row);
+        for (const diagnostic of alias.diagnostics) info(aliases,diagnostic);
+      }
+      aliases.append(apply);
+    } catch (reason) { if (current()) { aliases.replaceChildren(); error(aliases,reason); } }
   }
   async function importSsh() {
     const { dialog: modal, body } = dialog(t('Importa alias SSH', 'Import SSH aliases'), t('Carica il file config di OpenSSH o incolla gli alias. Nessuna chiave privata. Include e regole non supportate sono segnalati prima di importare.', 'Load your OpenSSH config file or paste aliases. No private keys. Unsupported Include directives and rules are reported before import.'));
@@ -788,7 +829,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const requested = available.servers.find(item => item.id === requestedId && item.canBrowse);
       if (requested && restrictedServerPath(requested,picker.initialPath ?? picker.chatRoot)) { body.append(restrictedRootNotice()); return; }
       const usable = available.servers.filter(item => item.canBrowse && (item.id === requestedId || !restrictedServerPath(item)));
-      for (const server of usable.filter(item => !picker.chatRoot || item.id === picker.serverId)) {
+      const choices = usable.filter(item => !picker.chatRoot || item.id === picker.serverId);
+      for (const server of serversByName(choices,doc.documentElement.lang)) {
         const kind = server.kind === 'ssh' ? 'SSH' : t('Locale sul coordinator', 'Local on coordinator');
         const option = el('option', [server.label, kind, server.rootPath].filter(Boolean).join(' · '));
         option.value = server.id;
@@ -968,7 +1010,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const path = el('code', editor.path, 'native-binding-path');
       const select = el('select'); select.setAttribute('aria-label', t('Server autorizzato', 'Authorized server'));
       const eligible = available.servers.filter(server => server.canBind && server.canBrowse && !restrictedServerPath(server) && server.targetId);
-      for (const server of eligible) { const item = el('option', `${server.label} · ${server.rootPath ?? ''}`); item.value = server.id; select.append(item); }
+      for (const server of serversByName(eligible,doc.documentElement.lang)) { const item = el('option', `${server.label} · ${server.rootPath ?? ''}`); item.value = server.id; select.append(item); }
       const requestedId = picker.serverId ?? data?.projects.find(entry => entry.id === picker.projectId)?.serverId;
       const initial = requestedId ? eligible.find(server => server.id === requestedId)
         : project?.targetId ? eligible.find(server => server.targetId === project?.targetId) : eligible[0];

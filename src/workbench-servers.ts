@@ -284,13 +284,24 @@ export class WorkbenchServers {
         assert(expectedVersion===record.version,409,'SERVER_CHANGED','Il server è cambiato: aggiorna prima di archiviarlo.');
         record.state='archived';record.version++;this.store.put(serverKind,record);return this.view(this.actor(user),record);
     }
-    import(user:User,input:Record<string,unknown>):WorkbenchServersView {
+    private registeredCoordinatorAliases(user: User): Set<string> {
+        assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Gestione degli alias del coordinator riservata all’amministratore.');
+        return new Set(this.records().filter(record => record.targetId || record.ownerId === user.id && record.source === 'ssh-import')
+            .flatMap(record => record.sshAlias ? [record.sshAlias.toLowerCase()] : []));
+    }
+    async coordinatorAliases(user: User) {
+        const preview = await this.provisioner.aliases(user);
+        const registered = this.registeredCoordinatorAliases(user);
+        return {...preview, aliases:preview.aliases.map(alias => ({...alias,registered:registered.has(alias.alias.toLowerCase())}))};
+    }
+    import(user:User,input:Record<string,unknown>,registered?:ReadonlySet<string>):WorkbenchServersView {
         const actor=this.actor(user);operator(actor); const preview=previewSshImport(input.text), selected=textList(input.aliases,256);
         assert(selected.length && selected.every(a=>preview.aliases.some(p=>p.alias===a)),400,'SSH_IMPORT','Seleziona alias presenti nell’anteprima.');
         this.store.transaction(()=>{
             const owned=this.store.all<ServerRecord>(serverKind).filter(s=>s.ownerId===actor.id),existing=new Set(owned.filter(s=>s.source==='ssh-import').map(s=>s.sshAlias));
-            assert(owned.length+selected.filter(alias=>!existing.has(alias)).length<=100,413,'SERVER_LIMIT','Limite di 100 server personali raggiunto.');
-            for(const alias of preview.aliases.filter(p=>selected.includes(p.alias))) {
+            const additions = selected.filter(alias => !existing.has(alias) && !registered?.has(alias.toLowerCase()));
+            assert(owned.length+additions.length<=100,413,'SERVER_LIMIT','Limite di 100 server personali raggiunto.');
+            for(const alias of preview.aliases.filter(p=>additions.includes(p.alias))) {
                 const previous=this.store.all<ServerRecord>(serverKind).find(s=>s.ownerId===actor.id && s.source==='ssh-import' && s.sshAlias===alias.alias);
                 if(previous) continue;
                 const target=actor.role==='admin'?this.config.targets.find(t=>t.kind==='ssh' && t.sshHost===alias.alias):undefined;
@@ -303,8 +314,7 @@ export class WorkbenchServers {
     async importCoordinator(user:User,aliases:unknown):Promise<WorkbenchServersView> {
         assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Import del coordinator riservato all’amministratore.');
         const text=await this.provisioner.source();
-        assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Autorizzazione amministrativa ritirata.');
-        return this.import(user,{text,aliases});
+        return this.import(user,{text,aliases},this.registeredCoordinatorAliases(user));
     }
     async provisionPreview(user:User,serverId:string,rootPath?:string,signal?:AbortSignal) {
         const record=this.record(user,serverId,true);assert(record.kind==='ssh'&&record.state!=='archived',409,'SERVER_STATE','Seleziona un server SSH attivo.');

@@ -108,7 +108,7 @@ Il portale Web, le dashboard e l’estensione VS Code usano il nome YED1Z. Le du
 
 Il menu utente nella barra superiore mostra il nome restituito dal gateway per la chiave personale. **Le mie conversazioni** apre lo storico personale del server in uso, oppure la scelta del server. Il menu utente contiene anche **Esci**. Per passare a un’altra chiave si esce dal menu utente, disponibile anche dalla Home.
 
-La Home e il selettore della barra laterale mostrano le stesse macchine, anche quando una macchina ha più registrazioni. La registrazione scelta identifica il filesystem per la conversazione. Nei client con coordinator precedenti, le viste personali delle cartelle restano disponibili per compatibilità.
+La Home, il selettore della barra laterale e il registro ordinano i server per nome nella lingua dell’interfaccia, con i numeri in ordine naturale. In Home le registrazioni della stessa macchina sono raggruppate e **Questo PC** segue l’ordine del suo nome. L’archivio delle conversazioni compare dopo i server. La registrazione scelta identifica il filesystem per la conversazione. Nei client con coordinator precedenti, le viste personali delle cartelle restano disponibili per compatibilità.
 
 Web e VS Code montano la stessa interfaccia dallo stesso bundle. A pari larghezza, lingua, tema e autorizzazioni usano gli stessi controlli, icone, etichette, opzioni e comportamenti. Le differenze di piattaforma riguardano il collegamento al gateway e le integrazioni dell’editor. Ogni finestra mantiene la propria navigazione, mentre progetti, conversazioni, bozze e preferenze applicative seguono l’identità autorizzata.
 

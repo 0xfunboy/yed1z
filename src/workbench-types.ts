@@ -30,6 +30,7 @@ export interface WorkbenchTrashResult { path: string; trashPath: string; }
 export interface SshAliasPreview {
     alias: string; hostname?: string; username?: string; port?: number;
     identityConfigured: boolean; proxyJump?: string; supported: boolean; diagnostics: string[];
+    registered?: boolean;
 }
 export interface SshImportPreview { aliases: SshAliasPreview[]; diagnostics: string[]; }
 export interface WorkspaceEditorProposal { machineIdentity: string; path: string; }

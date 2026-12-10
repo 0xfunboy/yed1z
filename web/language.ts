@@ -3,6 +3,17 @@ import english from './en.json' with { type: 'json' };
 export type Language = 'it' | 'en';
 export const LANGUAGE_KEY = 'yed1z_lang';
 const messages: Record<string, string> = english;
+const serverNameOptions = { numeric: true, sensitivity: 'base' } as const;
+const serverNameCollators = {
+  it: new Intl.Collator('it', serverNameOptions),
+  en: new Intl.Collator('en', serverNameOptions),
+};
+
+/** Sort displayed names without changing the order used to choose a registration or root. */
+export function serversByName<T extends { label: string }>(items: readonly T[], language: string): T[] {
+  const { compare } = serverNameCollators[language === 'en' ? 'en' : 'it'];
+  return items.toSorted((a, b) => compare(a.label, b.label));
+}
 
 export function readLanguage(win: Window): Language {
   try { return win.localStorage.getItem(LANGUAGE_KEY) === 'en' ? 'en' : 'it'; }

@@ -1,5 +1,6 @@
 import type { Bootstrap, Project, SshInspection } from '../src/contracts.ts';
 import type { ClientApi } from './api.ts';
+import { serversByName } from './language.ts';
 
 interface Options {
     language: 'it' | 'en';
@@ -32,7 +33,10 @@ export function sshTargetsPanel(doc: Document, api: ClientApi, options: Options)
     if (data.user.id === 'guest') {
         section.append(button(t('Accedi per vedere i target', 'Sign in to see execution targets'), options.signIn, true)); return section;
     }
-    const servers = data.targets.filter(target => target.kind === 'ssh');
+    const servers = data.targets.filter(target => target.kind === 'ssh').map(target => {
+        const node = data.nodes.find(n => n.id === target.nodeId);
+        return {target, node, label: node?.label || target.label};
+    });
     if (!servers.length) section.append(el('p','info',t('Questo coordinator non ha target SSH registrati. Un amministratore può aggiungerli alla configurazione del nodo.', 'This coordinator has no registered SSH targets. An administrator can add them to the node configuration.')));
     const grid = el('div','cards-grid');
     const issues: Record<NonNullable<SshInspection['issue']>, string> = {
@@ -43,10 +47,9 @@ export function sshTargetsPanel(doc: Document, api: ClientApi, options: Options)
         timeout: t('Il runner non ha risposto entro il termine. Controlla la rete e il servizio.', 'The runner did not respond in time. Check the network and service.'),
         runner: t('Controlla il runtime, il percorso del runner e la sua configurazione sul server.', 'Check the runtime, runner path and node configuration on the server.')
     };
-    for (const target of servers) {
-        const node = data.nodes.find(n => n.id === target.nodeId);
+    for (const {target, node, label} of serversByName(servers,options.language)) {
         const card = el('article','card ssh-target');
-        const heading = el('h3','',node?.label || target.label);
+        const heading = el('h3','',label);
         const summary = el('p', 'fine-print', [target.id, node?.host].filter(Boolean).join(' · '));
         const status = el('p','ssh-status'); status.setAttribute('role','status');
         const show = (obs?: SshInspection) => {

@@ -7,7 +7,7 @@ import { renderMarkdown, replaceMessagePreservingTables } from './markdown.ts';
 import { downloadFilename } from './download.ts';
 import { activityView, type ActivityDestination } from './activity.ts';
 import { canEditInferenceAccount, connectionInventory, connectionLabel, mountConnectionWizard } from './connections.ts';
-import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
+import { bindShellLanguage, LANGUAGE_KEY, readLanguage, serversByName, translator, type Language } from './language.ts';
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { canVerifyWorkspacePaths, classifyRequest, type RequestIntent } from '../src/intent.ts';
@@ -6143,12 +6143,13 @@ export class ControlRoom {
       machine.roots.sort((a,b) => Number(b.home)-Number(a.home) || (a.path?.length ?? Infinity)-(b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
     }
     const labels = machines.map(machine => machine.label);
-    return machines.map(machine => {
+    const namedMachines = machines.map(machine => {
       if (labels.indexOf(machine.label) === labels.lastIndexOf(machine.label)) return machine;
       const root = machine.roots[0]!;
       const distinctEndpoint = root.endpoint && !machines.some(other => other !== machine && other.label === machine.label && other.roots[0]?.endpoint === root.endpoint);
       return {...machine,label:machine.label+' · '+(distinctEndpoint ? root.endpoint : root.id)};
     });
+    return serversByName(namedMachines, this.document.documentElement.lang);
   }
 
   private createServerProject(serverId?: string): void {

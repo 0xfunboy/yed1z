@@ -235,6 +235,23 @@ test('pending SSH alias provisioning shows identity, root and journal before exp
 test('rebinding the same project clears previous workspace file previews and tab keyboard navigation retains focus',async t=>{
   const f=setup(t,(_method,path)=>path.includes('/file?')?{path:'/home/dev/app/README.md',content:'private old workspace',sha256:'a'.repeat(64),bytes:21}:listing);await tick();f.button('README.md').click();await tick();const tabs=f.root.querySelector('#wb-document-tabs')!;f.button('Chat',tabs).click();assert.equal(f.dom.window.document.activeElement?.getAttribute('role'),'tab');f.dom.window.document.activeElement?.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.match(f.dom.window.document.activeElement?.textContent??'',/README/);f.view.update({...f.state,projects:[{...f.state.projects[0],workspace:'different'}]},{...f.state.projects[0],workspace:'different'},'control');assert.equal(f.root.querySelector('#wb-file-editor')?.textContent,'');assert.equal(f.root.querySelector('#wb-document-tabs')?.textContent,'');
 });
+test('Add server shows coordinator SSH ports, skips registered aliases and imports only the selection',async t=>{
+  const list=[
+    {alias:'rpc',hostname:'192.0.2.1',username:'dev',port:4444,diagnostics:[]},
+    {alias:'gpu',hostname:'192.0.2.1',username:'dev',port:6666,registered:true,diagnostics:[]},
+    {alias:'vps',hostname:'host.example',diagnostics:[]},
+  ];
+  const f=setup(t,(_method,path)=>path==='/api/workbench/ssh/aliases'?{aliases:list,diagnostics:[]}:path.startsWith('/api/workbench/servers')?servers:listing);
+  f.openServers();await tick();f.button('Aggiungi server').click();await tick();
+  const dialog=f.root.querySelector<HTMLDialogElement>('dialog[open]')!;
+  const rows=[...dialog.querySelectorAll<HTMLLabelElement>('label')];
+  assert.deepEqual(rows.map(row=>row.textContent),['gpu · dev@192.0.2.1:6666 · Già registrato','rpc · dev@192.0.2.1:4444','vps · host.example:22']);
+  assert.ok(rows[0].querySelector('input')!.disabled);
+  const apply=f.button('Importa alias selezionati',dialog);
+  assert.ok(apply.disabled);rows[1].querySelector('input')!.click();apply.click();await tick();
+  assert.deepEqual(f.calls.filter(call=>call.method==='POST').map(call=>[call.path,call.body]),[['/api/workbench/servers/import-coordinator',{aliases:['rpc']}]]);
+});
+
 test('SSH aliases needing coordinator review remain selectable as pending metadata without executing SSH',async t=>{
   const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/import/preview')?{aliases:[{alias:'via-bastion',hostname:'server.internal',proxyJump:'bastion',supported:false,diagnostics:['ProxyJump da verificare sul coordinator']}],diagnostics:[]}:listing);await tick();f.openServers();await tick();f.root.querySelector<HTMLButtonElement>('[aria-label="Opzioni server"]')!.click(); f.button('Importa SSH').click();f.root.querySelector<HTMLTextAreaElement>('dialog textarea')!.value='Host via-bastion\n HostName server.internal\n ProxyJump bastion';f.button('Analizza alias').click();await tick();const check=f.root.querySelector<HTMLInputElement>('dialog input[type=checkbox]')!;assert.equal(check.disabled,false);assert.equal(check.checked,false);assert.equal(f.button('Importa alias selezionati').disabled,true);check.checked=true;check.dispatchEvent(new f.dom.window.Event('change'));assert.equal(f.button('Importa alias selezionati').disabled,false);f.button('Importa alias selezionati').click();await tick();assert.deepEqual(f.calls.find(c=>c.path==='/api/workbench/servers/import')?.body.aliases,['via-bastion']);assert.equal(f.calls.some(c=>c.path.includes('/provision')),false);
 });
@@ -279,4 +296,15 @@ test('Connect opens the exact SSH server through the coordinator and previews it
   f.button('README.md',dialog).click();await tick();
   assert.equal(dialog.querySelector('pre')?.textContent,'remote receipt');
   assert.equal(f.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
+});
+
+test('registry and folder picker present servers in natural order while retaining the requested server',async t=>{
+  const registrations = ['Nodo 10','03-EVO','nodo 2','Ábaco'].map((label,index)=>({...servers.servers[0],id:'host-'+index,label}));
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?{...servers,servers:registrations}:listing);
+  f.openServers(); await tick();
+  assert.deepEqual([...f.root.querySelectorAll('.wb-server-card > strong')].map(el=>el.textContent),['03-EVO','Ábaco','nodo 2','Nodo 10']);
+  await f.view.openFolderPicker({serverId:'host-0'});
+  const server=f.root.querySelector<HTMLSelectElement>('.wb-dialog select[aria-label="Server"]')!;
+  assert.deepEqual([...server.options].map(option=>option.value),['host-1','host-3','host-2','host-0']);
+  assert.equal(server.value,'host-0');
 });

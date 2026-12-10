@@ -63,7 +63,7 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         json(res,200,discover ? {...result,editor} : result);
         return true;
     }
-    if(parts.join('/')==='api/workbench/ssh/aliases' && method==='GET') {json(res,200,await context.workbench.provisioner.aliases(user));return true;}
+    if(parts.join('/')==='api/workbench/ssh/aliases' && method==='GET') {json(res,200,await context.workbench.coordinatorAliases(user));return true;}
     if(parts.length===3 && parts[2]==='server-members' && method==='GET') {
         assert(['admin','operator'].includes(context.workbench.store.require<User>('user',user.id).role),403,'OPERATOR_REQUIRED','Condivisione server riservata agli operatori.');
         json(res,200,{users:context.workbench.store.all<User>('user').map(({id,name,role})=>({id,name,role}))});return true;

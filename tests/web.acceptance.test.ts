@@ -976,6 +976,32 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra u
   assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
 });
 
+test('Home and the server picker sort displayed machine names naturally in both languages and keep archived chats last', async t => {
+  class LocalDesktop extends FixtureApi {
+    override native = true;
+    onHost(handler: (host: HostContext) => void) {
+      handler({host:'desktop',endpoint:'https://gateway.test',scope:'editor',machine:'dev',trusted:true,localServerRoot:'/home/dev',localDevice:'a'.repeat(64)});
+      return () => {};
+    }
+  }
+  for (const language of ['it','en'] as const) {
+    const api = new LocalDesktop();
+    api.state.workbenchFeatures = {...api.state.workbenchFeatures,serverConversations:true};
+    const registered = (id: string, label: string, machineKey = id) => ({
+      id,machineKey,rootPath:'/home/dev',label,targetId:id,kind:'ssh' as const,source:'configured' as const,state:'configured' as const,
+      memberIds:[],version:1,canBrowse:true,canBind:true,canManage:false,diagnostics:[],
+    });
+    api.state.registeredServers = [registered('z10','Zeta 10'),registered('s','Server farm'),registered('z2','zeta 2'),
+      registered('a','Ábaco'),registered('n','02-EVO-X3'),registered('z10-work','Archivio file','z10')];
+    const f = await setup(t,api,win => win.localStorage.setItem('yed1z_lang',language),'');
+    const ids = (container: string) => [...f.root.querySelectorAll<HTMLButtonElement>(container+' [data-start-server]')].map(item => item.dataset.startServer);
+    const expected = language === 'it' ? ['n','a','desktop','s','z2','z10','archive'] : ['n','a','s','desktop','z2','z10','archive'];
+    assert.deepEqual(ids('#native-start'),expected);
+    f.click('#project-select');
+    assert.deepEqual(ids('#working-folder-picker'),expected);
+  }
+});
+
 test('Home and sidebar group verified machines while project creation pins the selected registration and root', async t => {
   const api = new FixtureApi();
   const root = (id: string, machineKey: string, rootPath: string) => ({
