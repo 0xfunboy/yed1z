@@ -4,7 +4,7 @@ import { ApiError, createNativeApi, createBrowserApi, type ClientApi, type HostC
 import { renderMarkdown } from '../web/markdown.ts';
 import type { Bootstrap, RunEvent, Run, Conversation, ConversationDeliveries, ModelRoute, Artifact, WorkspaceGitState } from '../src/contracts.ts';
 
-import { JSDOM, now, fixture, runFixture, FixtureApi, setup } from './fixtures/control-room.ts';
+import { JSDOM, now, fixture, runFixture, FixtureApi, recordDetails, setup } from './fixtures/control-room.ts';
 
 class SshWorkspaceApi extends FixtureApi {
   constructor(native = false) {
@@ -46,14 +46,33 @@ test('active streams leave the toolbars quiet and only interruptions appear in t
   assert.equal(indicator.textContent, '');
 });
 
-test('conversation previews expose distinct author, visibility and last-update fields', async t => {
+test('conversation rows show the title and open author, visibility and last update in a separate dialog', async t => {
   const { root } = await setup(t);
-  const preview = root.querySelector('#history .history-item[data-conversation-id="c1"] .record-fields > small.record-metadata');
-  const fields = Array.from(preview?.querySelectorAll(':scope > span') ?? [], field => field.textContent);
-  assert.equal(fields.length, 3);
-  assert.deepEqual(fields.slice(0, 2), ['Funboy', 'Privata']);
-  assert.match(fields[2] ?? '', /\S/u);
-  assert.doesNotMatch(preview?.textContent ?? '', /\|/u);
+  const item = root.querySelector('#history .history-item[data-conversation-id="c1"]')!;
+  assert.equal(item.textContent, fixture().conversations[0]!.title);
+  const row = item.closest('.record-row')!;
+  assert.equal(row.querySelectorAll(':scope > button').length, 2);
+  assert.equal(row.textContent, item.textContent);
+  const fields = recordDetails(root, item);
+  assert.equal(fields.Autore, 'Funboy');
+  assert.equal(fields.Visibilità, 'Privata');
+  assert.match(fields['Ultimo aggiornamento'] ?? '', /\S/u);
+  assert.equal(item.getAttribute('aria-current'), 'true');
+});
+
+test('conversation details disappear if access to its unselected row is withdrawn', async t => {
+  const api = new FixtureApi();
+  const peerChat = { ...api.state.conversations[0]!, id:'c2', ownerId:'u2', ownerLabel:'Cooper', visibility:'project' as const };
+  api.state.conversations.push(peerChat);
+  const { root, app, click } = await setup(t, api, undefined, '#view=control&project=p1&conversation=c1');
+  click('#history-scopes [data-history-scope="team"]');
+  click('#history .record-row:has([data-conversation-id="c2"]) .record-info-button');
+  assert.match(root.querySelector('.record-details-dialog[open]')?.textContent ?? '', /Cooper/);
+  api.state.conversations = api.state.conversations.filter(chat => chat.id !== peerChat.id);
+  await app.refresh();
+  assert.equal(root.querySelector('.record-details-dialog'), null);
+  assert.equal(root.querySelector('#history [data-conversation-id="c2"]'), null);
+  assert.equal(root.querySelector('#page-title')?.textContent, fixture().conversations[0]!.title);
 });
 
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SSH execution location and workspace configuration available without Git sync`, async t => {
@@ -71,8 +90,9 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
   assert.doesNotMatch(status.textContent!, /Dual Strix|Qwen/, 'Inference hardware must not replace the execution server.');
   click('#project-select');
   const folder = root.querySelector('.working-folder-picker [data-start-project="p1"]')!;
-  assert.equal(folder.querySelector('.working-folder-server > span')?.textContent, 'aireward-llm');
-  assert.equal(folder.querySelector('.working-folder-path > code')?.textContent, expectedDirectory);
+  const fields = recordDetails(root, folder);
+  assert.equal(fields.Macchina, 'aireward-llm');
+  assert.equal(fields.Percorso, expectedDirectory);
   click('#project-select');
   click('#manage-workspace'); await flush();
   assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
@@ -116,8 +136,10 @@ test('VS Code editor machine and folder remain distinct from the selected projec
 
 function assertNoPrivateExecutionLocation(root: HTMLElement): void {
   assert.equal(root.querySelector('#wb-statusbar .wb-path-status'), null);
-  assert.equal(root.querySelector('#project-workspace'), null);
-  assert.equal(root.querySelector('#project-select')?.getAttribute('aria-describedby'), null);
+  const info = root.querySelector<HTMLButtonElement>('#working-folder-info')!;
+  assert.equal(info.hidden, true);
+  assert.equal(info.getAttribute('aria-label'), null);
+  assert.equal(root.querySelector('.record-details-dialog'), null);
   assert.equal(root.querySelector<HTMLButtonElement>('#manage-workspace')!.hidden, true);
   assert.doesNotMatch(root.innerHTML, /\/home\/funboy\/yed1z-workspaces|aireward-llm/, 'Private execution data must be removed from hidden DOM, titles and datasets too.');
 }
@@ -167,31 +189,36 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} identity
   assert.equal(root.querySelector('dialog.login-dialog'), null, 'The new authenticated identity remains usable.');
 });
 
-test('revoking the last project from the same identity removes the old execution tooltip and cached DOM', async t => {
+test('revoking the last project from the same identity clears its open details and cached DOM', async t => {
   const api = new SshWorkspaceApi();
   const { root, app, click } = await setup(t, api);
-  assert.equal(root.querySelector('#project-workspace .working-folder-server > span')?.getAttribute('title'), 'aireward-llm');
   click('#project-select');
   assert.ok(root.querySelector('.working-folder-picker:not([hidden]) [data-start-project="p1"]'));
+  click('.working-folder-picker .record-row:has([data-start-project="p1"]) .record-info-button');
+  assert.match(root.querySelector('.record-details-dialog[open]')?.textContent ?? '', /aireward-llm/);
   removeWorkspaceAccess(api);
   await app.refresh();
   assertNoPrivateExecutionLocation(root);
+  assert.equal(root.querySelector('.record-details-dialog'), null);
   assert.equal(root.querySelector('#wb-profile-menu .wb-profile-name')!.textContent, 'Funboy');
   assert.equal(root.querySelector('dialog.login-dialog'), null);
 });
 
-test('revoking one working folder updates the open picker and preserves the current choice', async t => {
+test('revoking another working folder clears its details, updates the open picker and preserves the current choice', async t => {
   const api = new SshWorkspaceApi();
   const remaining = { ...fixture().projects[0]!, id: 'p2', name: 'Cartella accessibile' };
   api.state.projects.push(remaining);
   const { root, app, click } = await setup(t, api, undefined, '#view=control&project=p2');
   click('#project-select');
   assert.ok(root.querySelector('.working-folder-picker:not([hidden]) [data-start-project="p1"]'));
+  click('.working-folder-picker .record-row:has([data-start-project="p1"]) .record-info-button');
+  assert.match(root.querySelector('.record-details-dialog[open]')?.textContent ?? '', /aireward-llm/);
   removeWorkspaceAccess(api);
   api.state.projects = [remaining];
   await app.refresh();
   assert.equal(root.querySelector('.working-folder-picker [data-start-project="p1"]'), null);
   assert.ok(root.querySelector('.working-folder-picker:not([hidden]) [data-start-project="p2"][aria-current="true"]'));
+  assert.equal(root.querySelector('.record-details-dialog'), null);
   assert.doesNotMatch(root.innerHTML, /\/home\/funboy\/yed1z-workspaces|aireward-llm/);
 });
 
@@ -789,7 +816,7 @@ test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etich
   assert.equal(dom.window.document.documentElement.lang, 'en');
   assert.equal(root.querySelector('#page-title')!.textContent, 'Revisione del portale');
   click('#project-select');
-  assert.equal(root.querySelector('.working-folder-picker .working-folder-choice-copy strong')?.textContent, 'Conoscenza');
+  assert.equal(root.querySelector('.working-folder-picker .working-folder-choice')?.textContent, 'Conoscenza');
   click('#project-select');
   assert.match(root.querySelector('[data-message-id=m1] .message-body')!.textContent!, /Squadra/);
   const draft = root.querySelector<HTMLTextAreaElement>('#message-input')!;
@@ -1466,7 +1493,7 @@ test('conversation list exposes whole titles and preserves focus while settings 
   assert.equal(other.querySelector('strong')?.textContent, second.title);
   assert.equal(other.querySelector('strong')?.childElementCount, 0);
   assert.equal(root.querySelector('[role=tooltip]'), null);
-  assert.equal(other.closest('.history-row')?.querySelector('[title]'), null);
+  assert.equal(other.querySelector('[title]'), null);
   await app.refresh(); assert.equal(dom.window.document.activeElement, other);
   click('[data-conversation-id="other"]'); click('#chat-options');
   assert.equal(root.querySelector('.conversation-options-dialog .dialog-header p')?.textContent, second.title);
@@ -1774,8 +1801,9 @@ class ProjectTeamFixture extends FixtureApi {
 
 test('il team si gestisce per nome o per tutti, anche da un progetto già avviato',async t=>{
   const api=new ProjectTeamFixture(),{root,click,buttonText,flush}=await setup(t,api);
-  assert.equal(root.querySelector('#project-workspace .working-folder-server > span')?.textContent, 'Coordinator · workspace');
-  assert.match(root.querySelector('#project-workspace .working-folder-path > code')?.textContent ?? '',/personal\/test/);
+  const fields = recordDetails(root, root.querySelector('#project-select')!);
+  assert.equal(fields.Macchina, 'Coordinator · workspace');
+  assert.match(fields.Percorso ?? '',/personal\/test/);
   assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, true);
   click('#view-back');
   assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, false);

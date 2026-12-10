@@ -1,10 +1,11 @@
 import type { Conversation } from '../src/contracts.ts';
+import { createIcon } from './ui/icons.ts';
 
 interface Row {
   row: HTMLElement;
   open: HTMLButtonElement;
   title: HTMLElement;
-  metadata: readonly HTMLElement[];
+  info: HTMLButtonElement;
 }
 
 /** Keep focus and scroll position as live events refresh the sidebar. Buttons
@@ -14,8 +15,9 @@ export class ConversationHistory {
   private readonly empty: HTMLElement;
   private readonly list: HTMLElement;
   private readonly activate: (id: string) => void;
-  constructor(list: HTMLElement, activate: (id: string) => void) {
-    this.list = list; this.activate = activate;
+  private readonly inspect: (id: string) => void;
+  constructor(list: HTMLElement, activate: (id: string) => void, inspect: (id: string) => void) {
+    this.list = list; this.activate = activate; this.inspect = inspect;
     const doc = list.ownerDocument;
     this.empty = doc.createElement('p');
     this.empty.className = 'empty';
@@ -23,22 +25,21 @@ export class ConversationHistory {
 
   private create(id: string): Row {
     const doc = this.list.ownerDocument;
-    const row = doc.createElement('div'); row.className = 'history-row';
+    const row = doc.createElement('div'); row.className = 'history-row record-row';
     const open = doc.createElement('button'); open.type = 'button'; open.className = 'history-item'; open.dataset.conversationId = id;
     const title = doc.createElement('strong');
-    const fields = doc.createElement('span'); fields.className = 'record-fields';
-    const detail = doc.createElement('small'); detail.className = 'record-metadata';
-    const metadata = [doc.createElement('span'), doc.createElement('span'), doc.createElement('span')];
-    detail.append(...metadata);
-    fields.append(title, detail);
-    open.append(fields);
+    open.append(title);
     open.addEventListener('click', () => this.activate(id));
-    row.append(open);
-    return { row, open, title, metadata };
+
+    const info = doc.createElement('button'); info.type = 'button'; info.className = 'record-info-button';
+    info.setAttribute('aria-haspopup', 'dialog');
+    info.append(createIcon(doc, 'info'));
+    info.addEventListener('click', () => this.inspect(id));
+    row.append(open, info);
+    return { row, open, title, info };
   }
 
-  update(conversations: Conversation[], selectedId: string, emptyMessage: string,
-    detail: (c: Conversation) => readonly [author: string, visibility: string, updated: string]): void {
+  update(conversations: Conversation[], selectedId: string, emptyMessage: string, infoLabel: string): void {
     const visible = new Set(conversations.map(c => c.id));
     for (const [id, item] of this.rows) if (!visible.has(id)) {
       item.row.remove(); this.rows.delete(id);
@@ -54,10 +55,8 @@ export class ConversationHistory {
       const item = this.rows.get(c.id) ?? this.create(c.id);
       this.rows.set(c.id, item);
       if (item.title.textContent !== c.title) item.title.textContent = c.title;
-      detail(c).forEach((value, index) => {
-        const field = item.metadata[index];
-        if (field.textContent !== value) field.textContent = value;
-      });
+      const label = `${infoLabel} · ${c.title}`;
+      if (item.info.getAttribute('aria-label') !== label) item.info.setAttribute('aria-label', label);
       item.open.classList.toggle('active', c.id === selectedId);
       if (c.id === selectedId) item.open.setAttribute('aria-current', 'true');
       else item.open.removeAttribute('aria-current');

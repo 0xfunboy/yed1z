@@ -225,6 +225,8 @@ export class ControlRoom {
     const findConversation = (id: string) => this.data?.conversations.find(c => c.id === id);
     this.conversationHistory = new ConversationHistory(this.q('#history'), id => {
       const c = findConversation(id); if (c) this.selectConversation(c);
+    }, id => {
+      const c = findConversation(id); if (c) this.conversationDetails(c);
     });
     this.composerShortcuts = new ComposerShortcuts(this.q('#message-input'), this.q('#composer-commands'), () => this.chatCommands(), () => {
       const current = this.conversation;
@@ -1102,6 +1104,9 @@ export class ControlRoom {
         for(const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-team-project][open]')) {
           if(!data.projects.some(item=>item.id===dialog.dataset.teamProject))dialog.close();
         }
+        for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-managed-project][open]')) {
+          if (!allowedProjects.has(dialog.dataset.managedProject!)) dialog.close();
+        }
         for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-renaming-project][open], dialog[data-deleting-project][open]')) {
           if (!this.canManageProject(data.projects.find(project => project.id === (dialog.dataset.renamingProject ?? dialog.dataset.deletingProject)))) dialog.close();
         }
@@ -1618,31 +1623,33 @@ export class ControlRoom {
 
   private renderWorkingFolderTrigger(isGuest = false): void {
     const trigger = this.q<HTMLButtonElement>('#project-select');
+    const info = this.q<HTMLButtonElement>('#working-folder-info');
     const project = this.project;
     const hasChoices = this.visibleProjectChoices().length > 0;
     const label = this.t(isGuest ? 'Modalità ospite' : !hasChoices && this.canWrite
       ? 'Nuova cartella di lavoro' : 'Scegli una cartella di lavoro');
-    const copy = project ? this.workingFolderCopy(project, true) : this.el('span', 'working-folder-choice-copy', label);
-    const location = copy.querySelector('.working-folder-location');
-    if (location) location.id = 'project-workspace';
     trigger.dataset.projectId = project?.id ?? '';
     trigger.disabled = !hasChoices && !this.canWrite;
     trigger.setAttribute('aria-label', project ? `${this.t('Cartella di lavoro attiva')} · ${project.name}` : label);
-    if (location) trigger.setAttribute('aria-describedby', location.id);
-    else trigger.removeAttribute('aria-describedby');
-    trigger.replaceChildren(this.icon('folder'), copy, this.icon(hasChoices ? 'down' : 'plus'));
+    trigger.replaceChildren(this.el('span', 'truncate', project?.name ?? label), this.icon(hasChoices ? 'down' : 'plus'));
+    info.hidden = !project;
+    if (project) info.setAttribute('aria-label', this.workingFolderInfoLabel(project));
+    else info.removeAttribute('aria-label');
   }
 
   private bindWorkingFolderPicker(): void {
     const trigger = this.q<HTMLButtonElement>('#project-select');
     const panel = this.q('#working-folder-picker');
-    const picker = trigger.parentElement!;
+    const picker = panel.parentElement!;
+    const info = this.q<HTMLButtonElement>('#working-folder-info');
+    info.append(this.icon('info'));
+    info.addEventListener('click', () => { if (this.project) this.workingFolderDetails(this.project); });
     trigger.addEventListener('click', () => {
       if (panel.hidden) this.openWorkingFolderPicker();
       else this.closeWorkingFolderPicker(true);
     });
     picker.addEventListener('keydown', event => {
-      const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button')];
+      const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button[data-start-project]')];
       if (event.key === 'Escape' && !panel.hidden) {
         event.preventDefault();
         event.stopPropagation();
@@ -1655,14 +1662,15 @@ export class ControlRoom {
           return;
         }
         event.preventDefault();
-        const index = buttons.findIndex(button => button === this.document.activeElement);
+        const index = buttons.findIndex(button => button.parentElement?.contains(this.document.activeElement));
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
           : event.key === 'ArrowDown' ? Math.min(index + 1, buttons.length - 1) : index > 0 ? index - 1 : 0;
         buttons[next]?.focus();
       }
     });
     const closeOutside = (event: Event) => {
-      if (!panel.hidden && !picker.contains(event.target as Node)) this.closeWorkingFolderPicker();
+      const target = event.target as Element | null;
+      if (!panel.hidden && !picker.contains(target) && !target?.closest?.('.record-details-dialog[open]')) this.closeWorkingFolderPicker();
     };
     for (const type of ['pointerdown', 'focusin'] as const) {
       this.document.addEventListener(type, closeOutside);
@@ -1689,11 +1697,12 @@ export class ControlRoom {
     const render = () => {
       const projects = this.visibleProjectChoices();
       if (!projects.length) { this.closeWorkingFolderPicker(true); return; }
-      const key = JSON.stringify([this.projectId, this.editorLookup?.projectId, projects.map(project => this.workingFolderSnapshot(project))]);
+      const key = JSON.stringify([this.projectId, this.document.documentElement.lang, projects.map(project => this.workingFolderSnapshot(project))]);
       if (key === lastKey) return;
       const focused = this.document.activeElement as HTMLElement | null;
       const focusId = focused?.dataset.startProject;
-      const restoreFocus = !lastKey || !!focusId;
+      const detailsId = focused?.dataset.folderDetails;
+      const restoreFocus = !lastKey || !!focusId || !!detailsId;
       lastKey = key;
       const choices = this.workingFolderChoices(projects, id => {
         this.closeWorkingFolderPicker(true);
@@ -1701,8 +1710,10 @@ export class ControlRoom {
       }, 'picker');
       panel.replaceChildren(choices);
       if (restoreFocus) {
-        const buttons = [...choices.querySelectorAll<HTMLButtonElement>('button')];
-        (buttons.find(button => button.dataset.startProject === focusId)
+        const buttons = [...choices.querySelectorAll<HTMLButtonElement>('button[data-start-project]')];
+        const details = detailsId ? [...choices.querySelectorAll<HTMLButtonElement>('[data-folder-details]')]
+          .find(button => button.dataset.folderDetails === detailsId) : undefined;
+        (details ?? buttons.find(button => button.dataset.startProject === focusId)
           ?? buttons.find(button => button.hasAttribute('aria-current')) ?? buttons[0])?.focus();
       }
     };
@@ -1711,8 +1722,8 @@ export class ControlRoom {
   }
 
   private workingFolderSnapshot(project: Project): unknown[] {
-    return [project.id, project.name, project.visibility, project.targetId, this.workspaceLocation(project),
-      this.workingFolderCreator(project), this.editorLookup?.projectId === project.id];
+    const location = this.workspaceLocation(project);
+    return [project.id, project.name, location.machine, location.server];
   }
 
   private workingFolderChoices(projects: readonly Project[], select: (id: string) => void, surface: 'home' | 'picker'): HTMLElement {
@@ -1720,8 +1731,7 @@ export class ControlRoom {
     const groups = new Map<string, HTMLUListElement>();
     for (const project of projects) {
       const location = this.workspaceLocation(project);
-      const key = JSON.stringify([project.targetId, location.server]);
-      let list = groups.get(key);
+      let list = groups.get(location.machine);
       if (!list) {
         const group = this.el('section', 'working-folder-choice-group');
         const heading = this.el('h3', '', location.server);
@@ -1729,31 +1739,36 @@ export class ControlRoom {
         group.setAttribute('aria-labelledby', heading.id);
         list = this.el('ul', 'working-folder-choice-list');
         group.append(heading, list);
-        groups.set(key, list);
+        groups.set(location.machine, list);
         choices.append(group);
       }
-      const row = this.el('li');
-      const open = this.button('', () => select(project.id), { className: 'button working-folder-choice', icon: 'folder' });
-      const copy = this.workingFolderCopy(project, true);
-      const metadata = copy.querySelector('.working-folder-location')!;
-      metadata.id = `${surface}-location-${project.id}`;
+      const row = this.el('li', 'record-row');
+      const open = this.button('', () => select(project.id), { className: 'button working-folder-choice' });
       open.dataset.startProject = project.id;
-      open.setAttribute('aria-label', project.name);
-      open.setAttribute('aria-describedby', metadata.id);
       if (project.id === this.projectId) open.setAttribute('aria-current', 'true');
-      open.append(copy, this.icon(project.id === this.projectId ? 'check' : 'chevron'));
-      row.append(open);
+      open.append(this.el('span', 'truncate', project.name));
+      row.append(open, this.workingFolderInfo(project));
       list.append(row);
     }
     return choices;
   }
 
-  private workingFolderCopy(project: Project, showEditor = false): HTMLElement {
-    const copy = this.el('span', 'working-folder-choice-copy record-fields');
-    const name = this.el('strong', '', project.name);
-    name.title = project.name;
-    copy.append(name, this.workingFolderMetadata(project, showEditor));
-    return copy;
+  private workingFolderInfoLabel(project: Project): string {
+    return `${this.t('Dettagli della cartella di lavoro')} · ${project.name}`;
+  }
+
+  private workingFolderInfo(project: Project): HTMLButtonElement {
+    const button = this.el('button', 'record-info-button');
+    button.type = 'button';
+    button.append(this.icon('info'));
+    button.addEventListener('click', () => {
+      const current = this.data?.projects.find(item => item.id === project.id);
+      if (current) this.workingFolderDetails(current);
+    });
+    button.dataset.folderDetails = project.id;
+    button.setAttribute('aria-label', this.workingFolderInfoLabel(project));
+    button.setAttribute('aria-haspopup', 'dialog');
+    return button;
   }
 
   private workingFolderCreator(project: Project): string | undefined {
@@ -1764,16 +1779,15 @@ export class ControlRoom {
     return name && name !== project.ownerId ? name : undefined;
   }
 
-  private workingFolderMetadata(project: Project, showEditor: boolean): HTMLElement {
-    const details = this.el('span', 'working-folder-location record-metadata');
-    this.renderWorkspaceLocation(details, this.workspaceLocation(project));
-    const author = this.workingFolderCreator(project);
-    if (author) details.append(this.el('span', 'working-folder-creator', author));
-    if (project.visibility)
-      details.append(this.el('span', 'working-folder-visibility', this.t(project.visibility === 'team' ? 'Team' : 'Privato')));
-    if (showEditor && project.id === this.editorLookup?.projectId)
-      details.append(this.el('span', 'working-folder-editor', this.t('Cartella aperta nell’editor')));
-    return details;
+  private workingFolderDetails(project: Project): void {
+    const location = this.workspaceLocation(project);
+    const dialog = this.recordDetails(project.name, this.t('Dettagli della cartella di lavoro'), [
+      [this.t('Macchina'), location.server, 'working-folder-server'],
+      [this.english ? 'Path' : 'Percorso', location.path ? this.el('code', '', location.path) : '—', 'working-folder-path'],
+      [this.t('Creatore'), this.workingFolderCreator(project) ?? '—', 'working-folder-creator'],
+      [this.t('Visibilità'), project.visibility ? this.t(project.visibility === 'team' ? 'Team' : 'Privato') : '—', 'working-folder-visibility'],
+    ], project.id === this.editorLookup?.projectId ? this.t('Cartella aperta nell’editor') : undefined);
+    dialog.dataset.managedProject = project.id;
   }
 
   private async openEditorProject(): Promise<void> {
@@ -1950,8 +1964,10 @@ export class ControlRoom {
       option.checked = initial.has(project.id);
       option.setAttribute('aria-label', project.name);
       const label = this.el('label');
-      label.append(option, this.workingFolderCopy(project));
-      folders.append(label);
+      label.append(option, this.el('span', 'truncate', project.name));
+      const row = this.el('div', 'record-row');
+      row.append(label, this.workingFolderInfo(project));
+      folders.append(row);
     }
     const error = this.el('p', 'form-error');
     error.hidden = true;
@@ -1995,6 +2011,15 @@ export class ControlRoom {
   private conversationVisibilityLabel(chat: Conversation): string {
     if (chat.visibility === 'project') return this.english ? 'Shared with the project' : 'Condivisa col progetto';
     return this.english ? 'Private' : 'Privata';
+  }
+
+  private conversationDetails(chat: Conversation): void {
+    const dialog = this.recordDetails(chat.title, this.t('Dettagli della conversazione'), [
+      [this.t('Autore'), this.conversationAuthor(chat)],
+      [this.t('Visibilità'), this.conversationVisibilityLabel(chat)],
+      [this.t('Ultimo aggiornamento'), this.dateTime(chat.updatedAt)],
+    ]);
+    dialog.dataset.managedConversation = chat.id;
   }
 
   private bindHistorySearch(input: HTMLInputElement): void {
@@ -2095,7 +2120,7 @@ export class ControlRoom {
       page?.loading ? (this.english ? 'Loading conversations…' : 'Caricamento delle conversazioni…') : query ? this.t('Nessuna conversazione trovata.')
         : mine ? (this.english ? 'Your conversations in this project will appear here.' : 'Qui troverai le tue chat di questo progetto.')
           : (this.english ? 'No conversations shared with this project yet.' : 'Nessuna chat condivisa in questo progetto.'),
-      c => [this.conversationAuthor(c), this.conversationVisibilityLabel(c), this.relativeTime(c.updatedAt)]);
+      this.t('Dettagli della conversazione'));
     if (load && paged && !page && this.projectId && (!this.choosingHome || this.homePhase === 'conversation')) void this.loadConversationPage();
   }
 
@@ -3185,7 +3210,7 @@ export class ControlRoom {
     const { user } = this.data!;
     const projects = this.visibleProjectChoices();
     const key = JSON.stringify([this.document.documentElement.lang, user.id, this.canWrite, this.projectId, project
-      ? this.workingFolderSnapshot(project) : [projects.map(entry => this.workingFolderSnapshot(entry)), this.editorLookup?.projectId, this.personalView?.name]]);
+      ? project.name : [projects.map(entry => this.workingFolderSnapshot(entry)), this.personalView?.name]]);
     if (key === this.homeKey) return;
     const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
     const query = this.root.querySelector<HTMLInputElement>('#home-history-search')?.value ?? '';
@@ -3196,12 +3221,9 @@ export class ControlRoom {
     const inner = this.el('div', 'control-home-inner');
     inner.append(title);
     if (project) {
-      const summary = this.el('div', 'working-folder-card control-home-location');
-      const fields = this.el('div', 'record-fields');
-      const name = this.el('h3', 'control-home-project-name');
-      name.append(this.icon('folder'), this.el('span', '', project.name));
-      fields.append(name, this.workingFolderMetadata(project, true));
-      summary.append(fields); inner.append(summary);
+      const summary = this.el('div', 'record-row control-home-location');
+      summary.append(this.el('h3', 'control-home-project-name truncate', project.name), this.workingFolderInfo(project));
+      inner.append(summary);
     } else if (this.personalView) {
       const header = this.el('div', 'control-home-project-heading');
       header.append(this.el('strong', '', this.personalView.name), this.button(this.t('Tutte le cartelle'), () => {
@@ -3230,7 +3252,8 @@ export class ControlRoom {
       inner.append(this.historyScopes('home-history-scopes'), search, history, more);
       pane.replaceChildren(inner);
       const find = (id: string) => this.data?.conversations.find(item => item.id === id && item.projectId === project.id);
-      this.homeHistory = new ConversationHistory(history, id => { const chat = find(id); if (chat) this.selectConversation(chat); });
+      this.homeHistory = new ConversationHistory(history, id => { const chat = find(id); if (chat) this.selectConversation(chat); },
+        id => { const chat = find(id); if (chat) this.conversationDetails(chat); });
       this.renderHistory(false);
     } else {
       if (projects.length) inner.append(this.workingFolderChoices(projects, id => this.selectProject(id, true), 'home'));
@@ -3242,41 +3265,29 @@ export class ControlRoom {
       pane.replaceChildren(inner);
     }
     if (focus) {
-      const replacement = focus.id ? this.document.getElementById(focus.id) : [...inner.querySelectorAll<HTMLElement>('[data-start-project]')]
-        .find(button => button.dataset.startProject === focus.dataset.startProject);
+      const replacement = focus.id ? this.document.getElementById(focus.id) : [...inner.querySelectorAll<HTMLElement>('[data-start-project], [data-folder-details]')]
+        .find(button => focus.dataset.folderDetails ? button.dataset.folderDetails === focus.dataset.folderDetails
+          : !!focus.dataset.startProject && button.dataset.startProject === focus.dataset.startProject);
       (replacement ?? title).focus({preventScroll:true});
     }
   }
 
   private get english(): boolean { return this.document.documentElement.lang === 'en'; }
 
-  private workspaceLocation(project: Project): { server: string; path?: string; icon: IconName } {
+  private workspaceLocation(project: Project): { machine: string; server: string; path?: string } {
     const workspace = this.data?.workspaces?.find(item => item.id === project.workspaceId);
     const execution = this.data?.executionContexts?.find(item => item.projectId === project.id);
     const target = execution ? execution.target : this.data?.targets.find(item => item.id === project.targetId);
     if (!target) {
       if (!project.targetId && project.editorFolder)
-        return { server: project.editorFolder.host, path: project.editorFolder.path, icon: 'code' };
-      return { server: this.t(project.targetId ? 'Server predefinito non disponibile' : 'Nessuna cartella collegata'),
-        path: project.targetId ? project.workspace : undefined, icon: 'info' };
+        return { machine: 'editor:' + project.editorFolder.host, server: project.editorFolder.host, path: project.editorFolder.path };
+      return { machine: project.targetId ? 'unavailable' : 'unbound',
+        server: this.t(project.targetId ? 'Server predefinito non disponibile' : 'Nessuna cartella collegata'),
+        path: project.targetId ? project.workspace : undefined };
     }
     const path = execution ? execution.directory ?? execution.relativeDirectory : project.workspace || workspace?.path;
-    return { server: target.label, path, icon: target.kind === 'editor' ? 'code' : 'server' };
-  }
-
-  private renderWorkspaceLocation(element: HTMLElement, location: ReturnType<ControlRoom['workspaceLocation']>): void {
-    const server = this.el('span', 'working-folder-server');
-    const label = this.el('span', '', location.server);
-    label.title = location.server;
-    server.append(this.icon(location.icon), label);
-    element.append(server);
-    if (location.path) {
-      const path = this.el('span', 'working-folder-path');
-      const code = this.el('code', '', location.path);
-      code.title = location.path;
-      path.append(code);
-      element.append(path);
-    }
+    const machine = target.kind === 'editor' ? 'editor:' + target.label : 'node:' + target.nodeId;
+    return { machine, server: target.label, path };
   }
 
   private canManageProject(project?: Project): boolean {
@@ -5365,6 +5376,19 @@ export class ControlRoom {
 
   private modal(title: string, description = '', className = ''): { dialog: HTMLDialogElement; body: HTMLElement } {
     return openDialog(this.root, { title, description, className, closeLabel: this.t('Chiudi') });
+  }
+
+  private recordDetails(title: string, description: string, fields: readonly (readonly [string, string | HTMLElement, string?])[], note?: string): HTMLDialogElement {
+    const { dialog, body } = this.modal(title, description, 'record-details-dialog');
+    const list = this.el('dl', 'record-details-list');
+    for (const [label, value, className] of fields) {
+      const detail = this.el('dd', className);
+      detail.append(value);
+      list.append(this.el('dt', '', label), detail);
+    }
+    body.append(list);
+    if (note) body.append(this.el('p', 'record-details-note', note));
+    return dialog;
   }
 
   private requireLogin(): void {

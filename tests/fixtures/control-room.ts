@@ -7,6 +7,17 @@ import type { Bootstrap, RunEvent, Run, Conversation, ConversationDeliveries, Mo
 export const { JSDOM } = createRequire(import.meta.url)('jsdom');
 export const now = new Date().toISOString();
 
+export function recordDetails(root: HTMLElement, record: Element) {
+  const info = record.closest('.record-row')?.querySelector<HTMLButtonElement>('.record-info-button[aria-haspopup="dialog"]');
+  assert.ok(info, 'The record has a separate details button');
+  info.click();
+  const dialog = root.querySelector<HTMLDialogElement>('.record-details-dialog[open]');
+  assert.ok(dialog, 'The record details dialog opens');
+  const fields = Object.fromEntries(Array.from(dialog.querySelectorAll('dt'), term => [term.textContent, term.nextElementSibling?.textContent?.trim()]));
+  dialog.close();
+  return fields;
+}
+
 export function fixture(): Bootstrap {
   const models: ModelRoute[] = [
     { id: 'qwen', providerId: 'cluster', accountId: 'local', label: 'Qwen · Dual Strix', model: 'qwen-coder', nodeIds: ['strix01', 'strix02'], resourceGroupIds: ['dual'], contextWindow: 32768, capabilities: ['chat', 'tools'], enabled: true },

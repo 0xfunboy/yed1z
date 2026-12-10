@@ -59,72 +59,36 @@ async function checkInlineFields(row: any, names: [string, string]) {
     }, names);
     assert.deepEqual(result, { aligned: true, fits: true, separated: true });
 }
-async function checkRecordMetadataLayout(row: any, expectWrap?: boolean) {
+const recordRow = (primary: any) => primary.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " record-row ")][1]');
+async function checkRecordLayout(row: any) {
     const result = await row.evaluate((element: HTMLElement) => {
-        const flow = element.matches('.record-fields') ? element : element.querySelector<HTMLElement>('.record-fields')!;
-        const bounds = flow.getBoundingClientRect();
-        const [title, metadata] = [...flow.children] as HTMLElement[];
-        const fields = [title!, ...[...metadata!.children] as HTMLElement[]];
-        const clipped: string[] = [], separators: string[] = [];
-        let previous: DOMRect | undefined, wrapped = false;
-        for (const [index, field] of fields.entries()) {
-            const range = document.createRange();
-            range.selectNodeContents(field);
-            const rects = [...range.getClientRects()];
-            const label = field.textContent ?? '';
-            if (!rects.length || rects.some(rect => rect.left < bounds.left - 1 || rect.right > bounds.right + 1 ||
-                rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1)) clipped.push(label);
-            const box = field.getBoundingClientRect();
-            if (index && previous) {
-                const divider = getComputedStyle(field, '::before');
-                const borderWidth = parseFloat(divider.borderInlineStartWidth);
-                const dividerLeft = box.left + parseFloat(divider.insetInlineStart);
-                const dividerRight = dividerLeft + parseFloat(divider.width) + (divider.boxSizing === 'border-box' ? 0 : borderWidth);
-                if (divider.content === 'none' || divider.borderInlineStartStyle !== 'solid' || !(borderWidth >= 1))
-                    separators.push(`Missing graphical divider before ${label}`);
-                if (box.top >= previous.bottom - 1) {
-                    wrapped = true;
-                    if (Math.abs(box.left - bounds.left) > 1 || !(dividerRight <= bounds.left) || getComputedStyle(flow).overflowX !== 'clip')
-                        separators.push(`Divider or indentation at the start of wrapped line ${label}`);
-                } else if (!(dividerLeft >= previous.right && dividerRight <= box.left)) {
-                    separators.push(`Divider outside the gap before ${label}`);
-                }
-            }
-            previous = box;
-        }
-        return { clipped, separators, wrapped };
-    });
-    assert.deepEqual(result.clipped, [], 'all record text remains visible when wrapped');
-    assert.deepEqual(result.separators, [], 'graphical separators appear only between fields on the same line');
-    if (expectWrap !== undefined) assert.equal(result.wrapped, expectWrap, expectWrap
-        ? 'narrow fixture must exercise wrapping' : 'short fields stay on one line when there is enough space');
-}
-async function checkHoverDivider(row: any, detail: string) {
-    await row.hover();
-    const contrasts = await row.evaluate((element: HTMLElement, selector: string) => {
-        const root = document.documentElement;
-        const initialTheme = root.dataset.theme!;
-        const canvas = document.createElement('canvas').getContext('2d')!;
-        const luminance = (color: string) => {
-            canvas.fillStyle = color;
-            canvas.fillRect(0, 0, 1, 1);
-            const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data, value => {
-                const channel = value / 255;
-                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-            });
-            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        const primary = element.querySelector<HTMLElement>('.history-item, .working-folder-choice, #project-select, .control-home-project-name')!;
+        const label = primary.querySelector<HTMLElement>('strong, span') ?? primary;
+        const info = element.querySelector<HTMLButtonElement>(':scope > .record-info-button')!;
+        const p = primary.getBoundingClientRect(), l = label.getBoundingClientRect(), i = info.getBoundingClientRect();
+        const bounds = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        const labelStyle = getComputedStyle(label);
+        return {
+            titleOnly: primary.textContent?.trim() === element.textContent?.trim(),
+            singleLine: labelStyle.whiteSpace === 'nowrap' && labelStyle.textOverflow === 'ellipsis',
+            bordered: style.borderStyle === 'solid' && style.borderWidth === '1px' && style.borderRadius === '0px',
+            separate: !primary.contains(info) && i.left >= p.right - 1 && info.getAttribute('aria-haspopup') === 'dialog',
+            centered: Math.abs(p.top + p.height / 2 - i.top - i.height / 2) <= 1,
+            fits: l.width > 0 && i.width > 0 && l.left >= p.left - 1 && l.right <= p.right + 1 && i.right <= bounds.right + 1,
         };
-        try {
-            return ['light', 'dark'].map(theme => {
-                root.dataset.theme = theme;
-                const divider = getComputedStyle(element.querySelector(selector)!, '::before').borderInlineStartColor;
-                const fill = getComputedStyle(element).backgroundColor;
-                const colors = [luminance(divider), luminance(fill)];
-                return (Math.max(...colors) + 0.05) / (Math.min(...colors) + 0.05);
-            });
-        } finally { root.dataset.theme = initialTheme; }
-    }, detail);
-    assert.ok(contrasts.every((contrast: number) => contrast >= 3), `hover divider contrast (light, dark): ${contrasts}`);
+    });
+    assert.deepEqual(result, { titleOnly: true, singleLine: true, bordered: true, separate: true, centered: true, fits: true });
+}
+async function openRecordDetails(page: any, row: any) {
+    await row.locator(':scope > .record-info-button').click();
+    const dialog = page.locator('.record-details-dialog[open]');
+    await dialog.waitFor();
+    return dialog;
+}
+async function readRecordDetails(dialog: any) {
+    return await dialog.locator('dt').evaluateAll((terms: HTMLElement[]) => Object.fromEntries(terms.map(term =>
+        [term.textContent, term.nextElementSibling?.textContent?.trim()])));
 }
 function observe(page: any, label: string) {
     page.on('pageerror', (error: Error) => clientErrors.push({ page: label, kind: 'pageerror', message: error.message }));
@@ -461,10 +425,12 @@ try {
                 await ui.locator('#view-back').click();
                 const summary = ui.locator('.control-home-location');
                 assert.equal(await summary.locator('.control-home-project-name').innerText(), project.name);
-                assert.equal(await summary.locator('.working-folder-server > span').innerText(), 'Nessuna cartella collegata');
-                assert.equal(await summary.locator('.working-folder-path').count(), 0);
-                await checkRecordMetadataLayout(summary);
-                await checkRecordMetadataLayout(ui.locator('#home-history .history-row').first());
+                await checkRecordLayout(summary);
+                const summaryDetails = await openRecordDetails(ui, summary);
+                assert.equal((await readRecordDetails(summaryDetails)).Macchina, 'Nessuna cartella collegata');
+                await ui.keyboard.press('Escape');
+                await summaryDetails.waitFor({state:'hidden'});
+                await checkRecordLayout(ui.locator('#home-history .history-row').first());
                 const [card, create] = await Promise.all([summary.boundingBox(), ui.locator('#home-new-conversation').boundingBox()]);
                 assert.ok(card && create && Math.abs(card.x-create.x)<=1 && Math.abs(card.width-create.width)<=1);
                 assert.ok(await chat.isHidden());
@@ -528,7 +494,7 @@ try {
             await reader.goto(origin + '/control', { waitUntil: 'domcontentloaded' });
             await reader.getByPlaceholder('Chiave personale del gateway').fill(colleague.token);
             await reader.locator('.login-dialog').getByRole('button', { name: 'Accedi', exact: true }).click();
-            await home.getByRole('button', { name: project.name, exact: false }).click();
+            await home.locator(`[data-start-project="${project.id}"]`).click();
             const mine = home.getByRole('button', { name: 'Le mie chat' }), team = home.getByRole('button', { name: 'Chat del team' });
             assert.equal(await mine.getAttribute('aria-pressed'), 'true');
             await team.click();
@@ -542,8 +508,12 @@ try {
             published = true;
             const sharedChat = matchingChat(home);
             await sharedChat.waitFor();
-            assert.deepEqual((await sharedChat.locator('small.record-metadata > span').allTextContents()).slice(0, 2),
-                [user.name, 'Condivisa col progetto']);
+            const details = await openRecordDetails(reader, recordRow(sharedChat));
+            const fields = await readRecordDetails(details);
+            assert.equal(fields.Autore, user.name);
+            assert.equal(fields.Visibilità, 'Condivisa col progetto');
+            await reader.keyboard.press('Escape');
+            await details.waitFor({state:'hidden'});
             await mine.click();
             await sharedChat.waitFor({ state: 'detached' });
             await team.click();
@@ -758,9 +728,13 @@ try {
             await layout(page,`server-workspace-chat-${language}-${width}`);
             await page.locator('#view-back').click();
             const location = page.locator('.control-home-location');
-            assert.equal(await location.locator('.working-folder-server > span').innerText(), serverName);
-            assert.equal(await location.locator('.working-folder-path code').innerText(), '/projects/team/Eliza/nested-checkout');
-            await checkRecordMetadataLayout(location);
+            await checkRecordLayout(location);
+            const details = await openRecordDetails(page, location);
+            const fields = await readRecordDetails(details);
+            assert.equal(fields[language === 'it' ? 'Macchina' : 'Machine'], serverName);
+            assert.equal(fields[language === 'it' ? 'Percorso' : 'Path'], '/projects/team/Eliza/nested-checkout');
+            await page.keyboard.press('Escape');
+            await details.waitFor({state:'hidden'});
             await layout(page,`server-workspace-home-${language}-${width}`);
             await page.locator('#folder-options-trigger').press('Enter');
             await page.locator('#folder-options-panel [data-view="workspace"]').press('Enter');
@@ -1406,6 +1380,10 @@ try {
         const sharedFolder = application!.store.put<Project>('project', { ...project, id: 'qa-long-folder-metadata',
             ownerId: colleague.user.id, memberIds: [user.id], name: 'Cartella condivisa per le prove d’impaginazione',
             visibility: 'team', editorFolder: { host: longMachine, path: longPath } });
+        const aliasTarget = { ...application!.config.targets.find(target => target.id === 'qa-ssh')!, id: 'qa-same-node-alias' };
+        application!.config.targets.push(aliasTarget);
+        const aliasFolder = application!.store.put<Project>('project', { ...sshProject, id: 'qa-same-machine-folder',
+            name: 'Seconda cartella sulla stessa macchina', targetId: aliasTarget.id, workspace: 'team/checkout' });
         try {
             await ui.setViewportSize({width:1440,height:1000});
             await ui.goto(origin + '/control', {waitUntil:'domcontentloaded'});
@@ -1413,46 +1391,58 @@ try {
             const projectRow = choice('#native-start', project.id);
             await projectRow.waitFor({state:'visible'});
             const homeFolderNames = await ui.locator('#native-start .working-folder-choice-group h3').allTextContents();
-            const homeSshCopy = await choice('#native-start', sshProject.id).locator('.working-folder-choice-copy').textContent();
-            const sharedMetadata = async (container: string, expectWrap?: boolean) => {
+            const sshGroup = choice('#native-start', sshProject.id).locator('xpath=ancestor::section[1]');
+            assert.equal(await sshGroup.locator(`[data-start-project="${aliasFolder.id}"]`).count(), 1);
+            const homeSshTitle = await choice('#native-start', sshProject.id).innerText();
+            const sharedDetails = async (container: string) => {
                 const folder = choice(container, sharedFolder.id);
-                assert.equal(await folder.locator('.working-folder-server > span').innerText(), longMachine);
-                assert.equal(await folder.locator('.working-folder-path code').innerText(), longPath);
-                assert.equal(await folder.locator('.working-folder-creator').innerText(), colleague.user.name);
-                assert.equal(await folder.locator('.working-folder-visibility').innerText(), 'Team');
-                await checkRecordMetadataLayout(folder, expectWrap);
+                assert.equal(await folder.innerText(), sharedFolder.name);
+                const row = recordRow(folder);
+                await checkRecordLayout(row);
+                const dialog = await openRecordDetails(ui, row);
+                assert.equal(await dialog.getByRole('heading', { name:sharedFolder.name, exact:true }).count(), 1);
+                assert.deepEqual(await readRecordDetails(dialog), {
+                    Macchina:longMachine, Percorso:longPath, Creatore:colleague.user.name, Visibilità:'Team',
+                });
+                assert.equal(await dialog.locator('dd.working-folder-path').evaluate((field: HTMLElement) =>
+                    field.scrollWidth <= field.clientWidth + 1), true);
+                await layout(ui, `folder-details-${container === '#native-start' ? 'home' : 'picker'}-${ui.viewportSize().width}`);
+                await ui.keyboard.press('Escape');
+                await dialog.waitFor({state:'hidden'});
+                assert.equal(await row.locator('.record-info-button').evaluate((button: HTMLElement) => button === document.activeElement), true);
             };
             for (const width of [320, 1440]) {
                 await ui.setViewportSize({width,height:900});
-                await checkRecordMetadataLayout(projectRow);
-                await sharedMetadata('#native-start', width === 320 ? true : undefined);
+                await checkRecordLayout(recordRow(projectRow));
+                await sharedDetails('#native-start');
+                assert.equal(await ui.locator('#project-select').getAttribute('data-project-id'), '');
             }
             await projectRow.click();
-            const checkPreview = async (list: string, expectWrap?: boolean) => {
+            const checkPreview = async (list: string) => {
                 const row = ui.locator(list).locator('.history-row').filter({ has: ui.locator(`[data-conversation-id="${conversation.id}"]`) });
                 const open = row.locator('.history-item');
-                assert.equal(await open.locator('strong').innerText(), conversation.title);
-                const metadata = await open.locator('small.record-metadata > span').allTextContents();
-                assert.deepEqual(metadata.slice(0, 2), [user.name, 'Privata']);
-                assert.equal(metadata.length, 3);
-                assert.match(metadata[2] ?? '', /\S/u);
-                assert.doesNotMatch(metadata.join(''), /\|/u);
-                assert.equal(await row.evaluate((box: HTMLElement) => {
-                    const style = getComputedStyle(box);
-                    return style.borderStyle === 'solid' && style.borderWidth === '1px' && style.borderRadius === '0px';
-                }), true);
-                await checkRecordMetadataLayout(row, expectWrap);
-                await checkHoverDivider(row, 'small.record-metadata > span:first-child');
+                assert.equal(await open.innerText(), conversation.title);
+                await checkRecordLayout(row);
+                const current = await ui.locator('#page-title').textContent();
+                const dialog = await openRecordDetails(ui, row);
+                assert.equal(await dialog.getByRole('heading', { name:conversation.title, exact:true }).count(), 1);
+                const fields = await readRecordDetails(dialog);
+                assert.equal(fields.Autore, user.name);
+                assert.equal(fields.Visibilità, 'Privata');
+                assert.match(fields['Ultimo aggiornamento'] ?? '', /\S/u);
+                await ui.keyboard.press('Escape');
+                await dialog.waitFor({state:'hidden'});
+                assert.equal(await ui.locator('#page-title').textContent(), current);
                 await open.focus();
                 assert.equal(await ui.locator('[role="tooltip"]:visible').count(), 0);
-                assert.equal(await row.locator('[title]').count(), 0);
+                assert.equal(await open.locator('[title]').count(), 0);
                 return open;
             };
             await ui.setViewportSize({width:320,height:900});
-            await checkPreview('#home-history', true);
+            await checkPreview('#home-history');
             await layout(ui, 'record-history-home-320');
             await ui.setViewportSize({width:1440,height:900});
-            const homeChat = await checkPreview('#home-history', false);
+            const homeChat = await checkPreview('#home-history');
             await layout(ui, 'record-history-home-1440');
             await homeChat.press('Enter');
             const chat = ui.locator('.conversation');
@@ -1476,35 +1466,43 @@ try {
             await ui.locator('[data-activity="conversations"]:visible').click();
             const sidebarChat = await checkPreview('#history');
             await layout(ui, 'record-history-sidebar-1440');
-            assert.equal(await sidebarChat.locator('xpath=..').locator('button').count(), 1);
+            assert.equal(await recordRow(sidebarChat).locator(':scope > button').count(), 2);
             const pickerTrigger = ui.locator('#project-select');
             for (const width of [1440, 320]) {
                 await ui.setViewportSize({width,height:900});
                 if (!await pickerTrigger.isVisible()) await ui.locator('#wb-toggle-sidebar').click();
-                await checkRecordMetadataLayout(pickerTrigger);
+                const triggerRow = recordRow(pickerTrigger);
+                await checkRecordLayout(triggerRow);
+                const activeDetails = await openRecordDetails(ui, triggerRow);
+                assert.equal(await activeDetails.getByRole('heading', { name:project.name, exact:true }).count(), 1);
+                assert.equal(await pickerTrigger.getAttribute('aria-expanded'), 'false');
+                await ui.keyboard.press('Escape');
+                await activeDetails.waitFor({state:'hidden'});
                 await pickerTrigger.press('Enter');
                 const picker = ui.locator('.working-folder-picker');
                 await picker.waitFor({state:'visible'});
                 assert.equal(await pickerTrigger.getAttribute('aria-expanded'), 'true');
                 assert.equal(await ui.locator('dialog[open]').count(), 0);
-                const triggerBox = await pickerTrigger.boundingBox(), pickerBox = await picker.boundingBox();
+                const triggerBox = await triggerRow.boundingBox(), pickerBox = await picker.boundingBox();
                 assert.ok(triggerBox && pickerBox && Math.abs(triggerBox.x - pickerBox.x) <= 1 &&
                     Math.abs(triggerBox.width - pickerBox.width) <= 1 &&
                     pickerBox.y >= triggerBox.y + triggerBox.height && pickerBox.y <= triggerBox.y + triggerBox.height + 8);
                 assert.deepEqual(await picker.locator('.working-folder-choice-group h3').allTextContents(), homeFolderNames);
+                assert.equal(await choice('.working-folder-picker', sharedFolder.id).locator('xpath=ancestor::section[1]/h3').innerText(), longMachine);
                 const current = choice('.working-folder-picker', project.id);
                 assert.equal(await current.getAttribute('aria-current'), 'true');
-                assert.equal(await current.locator('.working-folder-server').isVisible(), true);
+                assert.equal(await current.innerText(), project.name);
                 const remote = choice('.working-folder-picker', sshProject.id);
-                assert.equal(await remote.locator('.working-folder-choice-copy').textContent(), homeSshCopy);
-                await sharedMetadata('.working-folder-picker', width === 320 ? true : undefined);
-                await checkRecordMetadataLayout(remote);
-                await checkHoverDivider(remote, '.working-folder-location > span:first-child');
+                assert.equal(await remote.innerText(), homeSshTitle);
+                await checkRecordLayout(recordRow(remote));
+                await sharedDetails('.working-folder-picker');
+                assert.equal(await pickerTrigger.getAttribute('aria-expanded'), 'true');
+                assert.equal(await pickerTrigger.getAttribute('data-project-id'), project.id);
                 await layout(ui, `working-folder-picker-${width}`);
                 await ui.keyboard.press('End');
-                assert.equal(await picker.locator('button').last().evaluate((button: HTMLElement) => button === document.activeElement), true);
+                assert.equal(await picker.locator('.working-folder-choice').last().evaluate((button: HTMLElement) => button === document.activeElement), true);
                 await ui.keyboard.press('Home');
-                assert.equal(await picker.locator('button').first().evaluate((button: HTMLElement) => button === document.activeElement), true);
+                assert.equal(await picker.locator('.working-folder-choice').first().evaluate((button: HTMLElement) => button === document.activeElement), true);
                 await ui.keyboard.press('Escape');
                 await picker.waitFor({state:'hidden'});
                 assert.equal(await ui.locator(':focus').getAttribute('id'), 'project-select');
@@ -1520,8 +1518,13 @@ try {
                     return b.left<card.left-1||b.right>card.right+1||b.right>innerWidth+1?[button.textContent]:[];
                 }));assert.deepEqual(broken,[]);await layout(ui,`rc6-account-actions-${width}`);
             }
-            return {inlinePreviewOnly:true,borderedChatRows:true,compactRows:true,keyboardMenu:true,firstMessageCount:1,workingFolderPickerWidths:[320,1440],accountActionWidths:[320,480,1440]};
-        } finally {await ui.close(); application!.store.remove('project', sharedFolder.id);}
+            return {titleOnlyRows:true,detailsDialogs:true,groupedByMachine:true,keyboardMenu:true,firstMessageCount:1,workingFolderPickerWidths:[320,1440],accountActionWidths:[320,480,1440]};
+        } finally {
+            await ui.close();
+            application!.store.remove('project', sharedFolder.id);
+            application!.store.remove('project', aliasFolder.id);
+            application!.config.targets.splice(application!.config.targets.indexOf(aliasTarget), 1);
+        }
     });
     await check('rc6-large-team-inspector-and-zoom', async () => {
         const stamp=now();
@@ -1823,8 +1826,11 @@ try {
             await ui.waitForFunction((projectId:string)=>document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId===projectId,sshProject.id);
             const path = ui.locator('#wb-statusbar .wb-path-status');
             assert.equal(await path.getAttribute('title'),'/projects/team/Eliza/nested-checkout');
-            assert.equal(await ui.locator('#project-workspace .working-folder-path > code').getAttribute('title'), '/projects/team/Eliza/nested-checkout');
             if (await ui.locator('#folder-options-trigger').isHidden()) await ui.locator('#view-back').click();
+            const details = await openRecordDetails(ui, ui.locator('.control-home-location'));
+            assert.equal((await readRecordDetails(details)).Percorso, '/projects/team/Eliza/nested-checkout');
+            await ui.keyboard.press('Escape');
+            await details.waitFor({state:'hidden'});
             await ui.locator('#folder-options-trigger').click();
             await ui.locator('#folder-options-panel [data-view="workspace"]').click();
             await ui.locator('.workspace-execution').waitFor();
@@ -1835,11 +1841,12 @@ try {
             await ui.locator('.login-dialog').waitFor({state:'visible'});
             assert.equal(await profile.count(),0);
             const cleared=await ui.evaluate(()=>{
-                return {statusPathRemoved:!document.querySelector('#wb-statusbar .wb-path-status'),scopeRemoved:!document.querySelector('#project-workspace'),
-                    scopeDescription:document.querySelector('#project-select')?.getAttribute('aria-describedby'),manageHidden:document.querySelector<HTMLElement>('#manage-workspace')!.hidden,
+                const info = document.querySelector<HTMLButtonElement>('#working-folder-info')!;
+                return {statusPathRemoved:!document.querySelector('#wb-statusbar .wb-path-status'),detailsRemoved:!document.querySelector('.record-details-dialog'),
+                    infoHidden:info.hidden,infoLabel:info.getAttribute('aria-label'),manageHidden:document.querySelector<HTMLElement>('#manage-workspace')!.hidden,
                     privateMetadataInDom:['/projects/team/Eliza/nested-checkout','team/Eliza/nested-checkout','unused-fixture'].filter(value=>document.body.outerHTML.includes(value))};
             });
-            assert.deepEqual(cleared,{statusPathRemoved:true,scopeRemoved:true,scopeDescription:null,manageHidden:true,privateMetadataInDom:[]});
+            assert.deepEqual(cleared,{statusPathRemoved:true,detailsRemoved:true,infoHidden:true,infoLabel:null,manageHidden:true,privateMetadataInDom:[]});
             await layout(ui,'workspace-logout-480');
             return {width:480,logoutHttpStatus:200,loginVisible:true,privateMetadataCleared:true,executionCacheCleared:true,modelCalls};
         }finally{await ui.close();}

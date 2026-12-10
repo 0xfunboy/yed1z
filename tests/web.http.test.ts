@@ -10,6 +10,7 @@ import { defaultConfig } from '../src/config.ts';
 import { mountApp } from '../web/app.ts';
 import { createBrowserApi } from '../web/api.ts';
 import type { Bootstrap, Project, Conversation, ModelRoute, Account, Provider } from '../src/contracts.ts';
+import { recordDetails } from './fixtures/control-room.ts';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 async function eventually(predicate: () => boolean, description: string): Promise<void> {
@@ -110,12 +111,16 @@ test('unbound team and legacy folders attribute their creator to anyone granted 
     }
   }
   await f.client.refresh();
-  for (const id of [team.id, legacy.id])
-    assert.equal(f.root.querySelector(`#native-start [data-start-project="${id}"] .working-folder-creator`)?.textContent, creator.user.name);
+  for (const id of [team.id, legacy.id]) {
+    const row = f.root.querySelector(`#native-start [data-start-project="${id}"]`)!;
+    assert.doesNotMatch(row.textContent ?? '', /Cooper/);
+    assert.equal(recordDetails(f.root, row).Creatore, creator.user.name);
+  }
   f.root.querySelector<HTMLButtonElement>(`#native-start [data-start-project="${team.id}"]`)!.click();
-  assert.equal(f.root.querySelector('.control-home-location .working-folder-creator')?.textContent, creator.user.name);
-  assert.equal(f.root.querySelector('.control-home-location .working-folder-visibility')?.textContent, 'Team');
-  assert.equal(f.root.querySelector('#project-workspace .working-folder-creator')?.textContent, creator.user.name);
+  const fields = recordDetails(f.root, f.root.querySelector('.control-home-location')!);
+  assert.equal(fields.Creatore, creator.user.name);
+  assert.equal(fields.Visibilità, 'Team');
+  assert.equal(recordDetails(f.root, f.root.querySelector('#project-select')!).Creatore, creator.user.name);
 });
 
 test('web reale: login cookie, progetto member, memoria e conversazione attraversano API/SSE/SQLite', async t => {

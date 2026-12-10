@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FixtureApi, setup } from './fixtures/control-room.ts';
+import { FixtureApi, recordDetails, setup } from './fixtures/control-room.ts';
 import type { HostContext } from '../web/api.ts';
 import type { LocalProjectFolderAction } from '../src/workbench-types.ts';
 
@@ -41,11 +41,10 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   const { root, app, click, setLanguage } = await setup(t, api, undefined, '');
   const labels = () => {
     click('#project-select');
-    const labels = ['#native-start', '.working-folder-picker'].map(surface => Array.from(root.querySelectorAll(
-      `${surface} [data-start-project="${project.id}"] :is(.working-folder-server > span, .working-folder-path > code)`,
-    ), node => node.textContent).join(' · '));
+    const picker = recordDetails(root, root.querySelector(`.working-folder-picker [data-start-project="${project.id}"]`)!);
     click('#project-select');
-    return labels;
+    const home = recordDetails(root, root.querySelector(`#native-start [data-start-project="${project.id}"]`)!);
+    return [home.Macchina ?? home.Machine, picker.Macchina ?? picker.Machine];
   };
   assert.deepEqual(labels(), ['Nessuna cartella collegata', 'Nessuna cartella collegata']);
   setLanguage('en');
@@ -56,10 +55,11 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   assert.deepEqual(labels(), ['Default server unavailable', 'Default server unavailable']);
   delete project.targetId; project.editorFolder = {host:'Laptop', path:'/home/dev/work'};
   await app.refresh();
-  assert.deepEqual(labels(), ['Laptop · /home/dev/work', 'Laptop · /home/dev/work']);
+  assert.deepEqual(labels(), ['Laptop', 'Laptop']);
   click(`#native-start [data-start-project="${project.id}"]`);
-  assert.equal(root.querySelector('.control-home-location .working-folder-server > span')?.textContent,'Laptop');
-  assert.equal(root.querySelector('.control-home-location .working-folder-path > code')?.textContent,'/home/dev/work');
+  const fields = recordDetails(root, root.querySelector('.control-home-location')!);
+  assert.equal(fields.Machine, 'Laptop');
+  assert.equal(fields.Path, '/home/dev/work');
   assert.equal(api.calls.some(call => call.method !== 'GET' && /\/workspace\/bind$/.test(call.path)), false);
 });
 
@@ -113,9 +113,9 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   f.buttonText('Conferma associazione',dialog).click(); await f.flush();
   assert.deepEqual(requests.find(call => call.path === base+'/bind')?.body,{previewId:'preview-1'});
   assert.equal(f.root.querySelector<HTMLElement>('#manage-workspace')!.hidden,true);
-  assert.equal(f.root.querySelector('.control-home-location .working-folder-path > code')?.textContent, directory);
+  assert.equal(recordDetails(f.root, f.root.querySelector('.control-home-location')!).Percorso, directory);
   f.click('#view-back');
-  assert.match(f.root.querySelector(`#native-start [data-start-project="${project.id}"] .working-folder-path`)?.textContent ?? '', /\/workspaces\/project/);
+  assert.equal(recordDetails(f.root, f.root.querySelector(`#native-start [data-start-project="${project.id}"]`)!).Percorso, directory);
   assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);
 });
 
@@ -174,7 +174,9 @@ test('native harness can send a mission from the open root without reopening the
   assert.equal(picker.dataset.projectId, '');
   api.selection!({ name: 'selection.txt', content: 'Non ancora associata' }); await f.flush();
   assert.equal(api.calls.some(call => call.path === '/api/artifacts' && call.method === 'POST'), false);
-  assert.match(f.root.querySelector('#native-start [data-start-project="editor-project"]')!.textContent!, /Cartella aperta nell’editor/);
+  f.click('#native-start .record-row:has([data-start-project="editor-project"]) .record-info-button');
+  assert.equal(f.root.querySelector('.record-details-dialog .record-details-note')?.textContent, 'Cartella aperta nell’editor');
+  f.root.querySelector<HTMLDialogElement>('.record-details-dialog')!.close();
   assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,true);
   assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path==='/api/me/position'),false);
   assert.equal(f.root.querySelector('#agent-drawer #execution-context'),null);
