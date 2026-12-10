@@ -90,14 +90,22 @@ function searchParagraphs(text: string): string[][] {
     const paragraphs: string[][] = [];
     let paragraph: string[] | undefined;
     let fence: string | undefined;
+    let quoted = false;
     for (const line of text.split(/\r\n?|\n/u)) {
         const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
         if (fence) {
             if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = undefined;
             continue;
         }
-        if (marker || !line.trim() || /^(?:\s*>| {4}|\t)/u.test(line)) {
-            fence = marker?.[1];
+        if (!line.trim()) {
+            paragraph = undefined;
+            quoted = false;
+            continue;
+        }
+        // Markdown blockquotes can continue on a line without a `>` marker.
+        if (/^\s*>/u.test(line)) quoted = true;
+        if (quoted || marker || /^(?: {4}|\t)/u.test(line)) {
+            if (!quoted) fence = marker?.[1];
             paragraph = undefined;
             continue;
         }

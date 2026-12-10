@@ -132,6 +132,7 @@ test('multiline lookups send the public request paragraph without surrounding pr
     assert.equal(webSearchQuery(`Test\n\n${request}`, false), undefined);
     assert.equal(webSearchQuery(`Senza internet.\n\n${request}`), undefined);
     assert.equal(webSearchQuery(`Analizza questo esempio:\n\n> ${request}`), undefined);
+    assert.equal(webSearchQuery(`> Il messaggio da analizzare continua sotto\n${request}`), undefined);
     assert.equal(webSearchQuery(`Analizza questo esempio:\n\n    ${request}`), undefined);
     assert.equal(webSearchQuery(`Analizza questo esempio:\n\n\`\`\`text\n\n${request}\n\n\`\`\``), undefined);
     assert.equal(webSearchQuery(`Analizza questo esempio:\n\n~~~text\n${request}\n~~~\n\nCerca online la guida per Go modules`), 'la guida per Go modules');
