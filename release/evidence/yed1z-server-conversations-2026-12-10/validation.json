@@ -1,0 +1,99 @@
+{
+  "sourceRevision": "9895097997e481ca8fb6b716d223f19f7cbd7881",
+  "sourceTree": "1e7708450648b3d37fff210706dfa15f434e4287",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf",
+  "runtimeFileCount": 41,
+  "sourceBuildReproduced": true,
+  "comparedBuildFiles": {
+    "dist": 42,
+    "vscode/dist": 1,
+    "vscode/web": 23
+  },
+  "vsixSha256": "4ffcc7b0f234b6ddbceb0e984ad3b99e207a5e5833f8df196a5d108dcd3b5bfc",
+  "vsixBytes": 2250649,
+  "vsixContentEntriesCompared": 28,
+  "tests": {
+    "tests": 1040,
+    "pass": 1040,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "architecture": {
+    "modules": 260,
+    "dependencies": 985,
+    "cycles": 0,
+    "violations": 0
+  },
+  "typecheck": true,
+  "smoke": true,
+  "chromium": {
+    "version": "158.0.8127.0",
+    "checks": 71,
+    "passed": 71,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "webAssets": {
+      "app.js": "b33d04093968eb1aeb6a646764a58797be6328fb9cbdc40623b6415ee4ae465b",
+      "style.css": "de2b1db218fd832505c2c53fdf7c359f282327bc695b37dc8b87b5d8b3fb3e2b",
+      "index.html": "db97bfe3e4f23c602beb694d364e3397edece4cada19a64f15ce51d623218baf"
+    },
+    "modelCalls": 0,
+    "currentCoordinatorServerConversations": {
+      "checks": 2,
+      "widths": [
+        1366,
+        360
+      ]
+    },
+    "previousCoordinatorBootstrapCompatibility": {
+      "checks": 69
+    }
+  },
+  "editor": {
+    "version": "1.146.0",
+    "hostSha256": "f14f72d1872430b35d081a9494b4096b64e8436ab82c1af16577ed9e8fe6f834",
+    "installedBundleByteForByte": true,
+    "width": 297,
+    "physicalMachineCards": 2,
+    "registrationCount": 3,
+    "realVsCodeWeb": true,
+    "directChatOnBothServers": true,
+    "serverSelectionWithoutProject": true,
+    "historyIsolatedAcrossServers": true,
+    "legacyConversationRecoveredFromNestedRegistration": true,
+    "serverHistorySearch": true,
+    "persistentHistoryOnReturn": true,
+    "serverTreeMatchesBothBackingHosts": true,
+    "treeAccessibleBeforeChat": true,
+    "expandedNestedFolderOnSelectedHost": true,
+    "sameAbsolutePathOnBothMachines": true,
+    "legacyConversationIdUnchanged": true,
+    "transport": "Loopback with actual candidate runner and separate Linux mount and machine identity namespaces",
+    "modelCalls": 0
+  },
+  "desktopEditor": {
+    "version": "1.146.0",
+    "linuxElectron": true,
+    "desktopHomeListed": true,
+    "beforeChatExplorerEnabled": true,
+    "realDesktopLocalTree": true,
+    "opensNativeExplorerWhenAlreadyAtHome": true,
+    "twoLocalConversationsShareSingleDeviceContext": true,
+    "runnerReadAfterSecondChat": true,
+    "localDeviceChatIdentityAndHistory": true,
+    "modelCalls": 0,
+    "verifiedHandoffFromNestedWorkspace": true
+  },
+  "beforeFix": {
+    "runtimeDigest": "c1b73ef77ae38cbe9d69625e29c5710650effa8141a74f36324c13ed8b2909ce",
+    "codeVersion": "1.146.0",
+    "machineCards": 2,
+    "requiresProjectSelection": true,
+    "serverChatEntryPoints": 0
+  },
+  "production": {
+    "status": "pending"
+  }
+}

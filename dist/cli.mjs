@@ -9756,6 +9756,7 @@ function presentRun(store, user, run) {
 
 // src/store.ts
 var Store = class {
+  conversationServerIds = () => [];
   db;
   deletedProject;
   directory;

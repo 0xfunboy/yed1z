@@ -225,6 +225,19 @@
     "Crea progetto solo chat": "Create chat-only project",
     "Server, progetti e conversazioni": "Servers, projects and conversations",
     "Server e progetti": "Servers and projects",
+    "Tutti i server": "All servers",
+    "Cambia server": "Switch server",
+    "Conversazioni archiviate": "Archived conversations",
+    "Membro del team": "Team member",
+    "Istruzioni e memoria": "Instructions and memory",
+    "Modelli e squadra": "Models and team",
+    "Condivisa con il team": "Shared with the team",
+    "Server di questa finestra": "Server for this window",
+    "Cerco il server associato\u2026": "Finding the associated server\u2026",
+    "Usa come predefinito per le mie chat su questo server": "Use by default for my chats on this server",
+    "Nessun server registrato.": "No registered servers.",
+    "Nessuna conversazione personale.": "No personal conversations yet.",
+    "Nessuna conversazione condivisa.": "No shared conversations yet.",
     "Usa la radice del progetto": "Use project root",
     "Scegli o crea una cartella": "Choose or create a folder",
     "La conversazione \xE8 cambiata.": "The conversation has changed.",
@@ -1853,6 +1866,7 @@
       editorFolder: (interactive = true) => hostRequest({ type: "editorFolder", interactive }),
       chooseEditorProjectFolder: (expectedCurrent) => hostRequest({ type: "chooseEditorProjectFolder", expectedCurrent }),
       chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
+      openDesktopRoot: () => hostRequest({ type: "openDesktopRoot" }),
       openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
       localProjectFolder: (projectId, action) => hostRequest({ type: "localProjectFolder", projectId, action }),
       importSshConfig: () => hostRequest({ type: "importSshConfig" }),
@@ -3666,7 +3680,7 @@
       destination: "control",
       action: c("Apri il workbench", "Open the workbench"),
       keywords: "vscode explorer menu sidebar activitybar colonne pannelli tasti filesystem percorso file tabs editor",
-      summary: c("Nel Web, quattro aree coordinate: attivit\xE0 a icone, dettaglio contestuale, chat o file e squadra. Progetto e cartella di esecuzione restano visibili nella barra di stato.", "On the Web, four coordinated areas: activity icons, contextual detail, chat or files, and team. The project and execution folder remain visible in the status bar."),
+      summary: c("Nel Web, quattro aree coordinate: attivit\xE0 a icone, dettaglio contestuale, chat o file e squadra. Server e cartella di esecuzione restano visibili nella barra di stato.", "On the Web, four coordinated areas: activity icons, contextual detail, chat or files, and team. The server and working directory remain visible in the status bar."),
       steps: [
         c("La barra a sinistra apre Conversazioni, Esplora file e Controllo sorgente. In alto trovi il menu utente e l\u2019ingranaggio delle impostazioni globali.", "The left activity bar opens Conversations, Explorer and Source Control. The user menu and app settings are in the top bar."),
         c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce; Home ripristina la larghezza. Visualizza permette di nascondere i pannelli o ripristinare la disposizione.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys; Home restores its width. View lets you hide panels or reset the layout."),
@@ -3679,20 +3693,17 @@
     {
       id: "server-folders",
       group: "workspace",
-      title: c("Scegliere server e cartella senza scrivere percorsi", "Choose a server and folder without typing paths"),
-      image: "server-folders-rc6",
-      destination: "servers",
-      action: c("Apri Server SSH", "Open SSH servers"),
-      keywords: "ssh directory folder path explorer workspace filesystem root copy path editor bind fingerprint cartelle server remoti",
-      summary: c("Un workspace \xE8 una cartella su un server di esecuzione autorizzato. Il modello pu\xF2 girare altrove: selezionare una GPU non seleziona il filesystem del progetto.", "A workspace is a folder on an authorized execution server. The model may run elsewhere: selecting a GPU does not select the project filesystem."),
+      title: c("Aprire il server e i suoi file", "Open a server and its files"),
+      destination: "control",
+      action: c("Apri le conversazioni", "Open conversations"),
+      keywords: "ssh directory folder path explorer workspace filesystem root cartelle server remoti alberatura",
+      summary: c("Scegli una macchina dalla Home per ritrovare le sue conversazioni e navigare fra i file accessibili.", "Choose a machine on Home to find its conversations and browse the files you can access."),
       steps: [
-        c("In Impostazioni app \u2192 Infrastruttura \u2192 Server SSH apri Connessioni e alias e scegli Connetti. Sfoglia le cartelle e apri le anteprime entro la root autorizzata. Usa questa cartella la associa al progetto. In VS Code puoi anche aprire il server con Remote Explorer.", "In App settings \u2192 Infrastructure \u2192 SSH servers, open Connections and aliases and choose Connect. Browse folders and previews within the authorized root. Use this folder links it to your project. In VS Code you can also open a server with Remote Explorer."),
-        c("Seleziona la cartella del progetto e scegli Usa questa cartella per il progetto. Controlla il percorso e l\u2019identit\xE0 della macchina restituiti dal coordinator, quindi Conferma associazione.", "Select the project folder and choose Use this folder for project. Review the path and machine identity returned by the coordinator, then Confirm binding."),
-        c("In VS Code apri la cartella specifica del progetto. Il pannello usa macchina e percorso dell\u2019editor per trovare un progetto gi\xE0 associato. Usa la cartella aperta permette anche di creare un progetto su un runner autorizzato.", "In VS Code, open the project folder. The panel uses the editor host and path to find a linked project. Use open folder also lets you create a project on an authorized runner."),
-        c("Per condividere un server scegli Condividi server: Leggere file consente ispezione; Leggere e usare nei progetti permette agli operatori di associare le proprie cartelle. La condivisione del progetto e gli account Git restano separati.", "To share a server choose Share server: Read files allows inspection; Read and use in projects lets operators bind their own folders. Project sharing and Git accounts remain separate.")
+        c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. La directory iniziale \xE8 la radice autorizzata su quel server.", "Open a server. Resume a chat or choose New conversation. The initial directory is the authorized root on that server."),
+        c("Apri Esplora file per espandere una directory, cercare un nome o leggere un file. Il percorso indica la posizione sul server scelto.", "Open Explorer to expand a directory, search for a name or read a file. The path identifies the location on the selected server."),
+        c("Per lavorare in una sottocartella, apri Cartella della chat. La scelta si applica ai turni successivi di quella conversazione.", "To work in a subfolder, open Chat folder. Your choice applies to subsequent turns of that conversation.")
       ],
-      caption: c("Selettore di cartelle collegato al runner: i nomi provengono dal filesystem, i file riservati sono esclusi.", "Folder picker connected to the runner: names come from the filesystem and sensitive files are excluded."),
-      check: c("Non selezionare tutta la home come progetto. Usa una sottocartella dedicata. Root non autorizzate, percorsi sovrapposti e risorse in quarantena vengono rifiutati dal coordinator.", "Do not select the entire home as a project. Use a dedicated subfolder. Unauthorized roots, overlapping folders and quarantined resources are rejected by the coordinator.")
+      check: c("Le aree private seguono i permessi correnti. Le conversazioni storiche senza un server disponibile si trovano in Conversazioni archiviate.", "Private directories follow the current access rules. Historical conversations without an available server appear under Archived conversations.")
     },
     {
       id: "ssh-alias-import",
@@ -3810,28 +3821,26 @@
       summary: c("L\u2019indirizzo e la chiave personale identificano l\u2019installazione e l\u2019utente. La dashboard hardware pu\xF2 essere consultabile anche come ospite.", "The address and personal key identify the installation and user. The hardware dashboard can also be accessible to guests."),
       steps: [
         c("Dal monitor apri Control Room. Verifica l\u2019indirizzo del gateway nella barra del browser o nelle impostazioni dell\u2019estensione. Usa la tua chiave personale per accedere.", "Open Control Room from the monitor. Verify the gateway address in the browser or extension settings. Sign in using your personal key."),
-        c("Seleziona il progetto dalla navigazione. Il lettore pu\xF2 consultare le risorse autorizzate, il membro pu\xF2 usare la chat HTTP, l\u2019operatore pu\xF2 avviare missioni e l\u2019amministratore gestisce gli utenti.", "Select a project in navigation. A viewer can inspect authorized resources, a member can use HTTP chat, an operator can start missions and an administrator manages users."),
-        c("Nella Home, accanto al nome del progetto trovi Rinomina ed Elimina se sei il titolare o un amministratore. Il dialogo di eliminazione indica il nome e quali dati perderanno i membri. Scegli Annulla per tornare alla lista. La cartella di lavoro rimane sul server.", "On Home, owners and administrators can rename or delete a project beside its name. The confirmation identifies the project and the data its members will lose. Choose Cancel to go back. The working folder stays on the server."),
+        c("Seleziona il server dalla Home e apri una conversazione. Le azioni disponibili dipendono dal tuo ruolo e dai permessi su quel server.", "Choose a server on Home and open a conversation. Your role and permissions on that server determine which actions are available."),
+        c("Nella cronologia del server scegli Le mie chat o Chat del team. Le conversazioni dei vecchi spazi di lavoro compaiono nella cronologia della macchina associata.", "In server history choose My chats or Team chats. Conversations from older workspaces appear under their associated machine."),
         c("Usa i controlli di lingua e aspetto per impostare IT/EN, tema e movimento. Su una finestra stretta apri il menu per accedere alle sezioni.", "Use language and appearance controls for IT/EN, theme and motion. Open the navigation menu in a narrow window.")
       ],
-      check: c("Se mancano conversazioni attese, verifica origine, identit\xE0, progetto e proprietario del thread. Un altro utente dello stesso progetto pu\xF2 avere conversazioni personali diverse.", "If conversations appear to be missing, verify the origin, identity, project and thread owner. Another user in the same project can have different personal conversations.")
+      check: c("Se manca una chat, controlla il server, il filtro e la tua identit\xE0. Per le chat storiche prive di un server apri Conversazioni archiviate.", "If a chat is missing, check the server, filter and your identity. Open Archived conversations for historical chats without a server.")
     },
     {
       id: "team",
       group: "workspace",
-      title: c("Aggiungere developer a un progetto", "Add developers to a project"),
-      image: "project-developers",
-      destination: "journey",
-      action: c("Apri Journey", "Open Journey"),
-      keywords: "membri collaboratori utenti invito permessi togliere revocare cooper sharing members invite revoke everyone all",
-      summary: c("Il creatore del progetto e gli amministratori possono invitare developer anche dopo l\u2019inizio del lavoro. Il selettore dei progetti indica a chi appartiene il workspace.", "The project creator and administrators can invite developers after work has begun. The project selector shows who owns the workspace."),
+      title: c("Gestire gli accessi a un server", "Manage server access"),
+      destination: "servers",
+      action: c("Apri Gestisci server", "Open server management"),
+      keywords: "membri collaboratori utenti invito permessi lettura sviluppo revocare cooper sharing members invite revoke",
+      summary: c("Il titolare del server e gli amministratori possono gestire i permessi di lettura e sviluppo dei collaboratori.", "The server owner and administrators can manage file-reading and development permissions for collaborators."),
       steps: [
-        c("Seleziona il progetto, apri Journey e premi Aggiungi developer. Controlla il nome del progetto e il proprietario.", "Select your project, open Journey and choose Add developer. Check the project name and owner."),
-        c("Cerca un collega per nome oppure premi Seleziona tutti. Conferma con Aggiungi al progetto. Chi verr\xE0 registrato in futuro potr\xE0 essere invitato separatamente.", "Search by name or choose Select all. Confirm with Add to project. People who register later can be invited separately."),
-        c("Per ritirare l\u2019accesso premi Rimuovi accanto al nome e conferma. Se il collega ha un\u2019operazione aperta, concludila o riconciliala prima della rimozione.", "To withdraw access choose Remove beside the name and confirm. Finish or reconcile pending work by that collaborator before removing access.")
+        c("Dalla Home apri Gestisci server. Individua la registrazione e premi Condividi server.", "On Home open Manage servers. Locate the registration and choose Share server."),
+        c("Scegli per ogni collaboratore il livello di accesso disponibile. Controlla il server e il titolare prima di salvare.", "Choose an available access level for each collaborator. Check the server and owner before saving."),
+        c("Per ritirare una delega, riapri la registrazione e rimuovi il permesso del collaboratore.", "To revoke access, reopen the registration and remove the permission for that collaborator.")
       ],
-      caption: c("Il titolare vede la squadra attuale, i developer disponibili e il pulsante che conferma gli inviti.", "The owner sees the current team, available developers, and the button that confirms invitations."),
-      check: c("Aprendo il progetto dalla propria sessione, il collega vede attivit\xE0 e passaggi condivisi. Mantiene il proprio account modello, le credenziali Git e i permessi operativi del proprio ruolo.", "When opening the project in their own session, colleagues see shared activity and handoffs. They use their own model account, Git credentials and role permissions.")
+      check: c("Una chat privata rimane personale. Per condividere il testo apri Visibilit\xE0 nelle impostazioni della conversazione.", "A private chat remains personal. To share the transcript, open Visibility in the conversation settings.")
     },
     {
       id: "project-journey",
@@ -3859,7 +3868,7 @@
       keywords: "target host runner remote console terminal shell server ssh remoto server connessione Windows editor configurazione",
       summary: c("Gli agenti usano il collegamento dal coordinator al server del progetto. In VS Code il runner deve vedere la stessa macchina e cartella dell\u2019editor prima di avviare il lavoro.", "Agents use the connection from the coordinator to the project server. In VS Code, the runner must observe the same host and folder as the editor before starting work."),
       steps: [
-        c("Dalla chat apri Server e cartella, poi Configura workspace per scegliere il target registrato e il percorso relativo. Controlla la cartella completa mostrata nella scheda. Da Server SSH puoi anche usare Usa nel progetto; il salvataggio prepara il workspace sul target selezionato.", "From chat open Server and directory, then Configure workspace to choose the registered target and relative path. Review the full directory shown in the card. Under SSH servers you can also choose Use in project; saving prepares the workspace on that target."),
+        c("Apri il server dalla Home, poi apri o avvia una conversazione. Nella chat controlla il nome del server e il percorso. Apri Cartella della chat per scegliere una sottocartella.", "Open the server on Home and start or open a conversation. Check the server name and path in the chat. Open Chat folder to choose a subfolder."),
         c("Apri Server SSH. Con un profilo operatore premi Verifica SSH: data e durata indicano quando il runner ha risposto alla richiesta di telemetria. Leggere la cartella configurata non avvia questo controllo; una risposta del runner non prova ancora lettura dei file o permessi di scrittura.", "Open SSH servers. As an operator, choose Check SSH: the timestamp and duration identify the runner telemetry response. Reading the configured directory does not start this check; a runner response does not yet prove file access or write permissions."),
         c("Chiedi in chat il percorso corrente, lo spazio libero o un comando presente in Comandi autorizzati. Con l\u2019approvazione manuale, conferma il comando nella chat. Apri Terminale nella risposta per leggere l\u2019output.", "Ask in chat for the current directory, free disk space or a command listed in Authorized commands. With manual approvals, confirm the command in chat. Open Terminal in the reply to read the output.")
       ],
@@ -3873,10 +3882,10 @@
       destination: "workspace",
       action: c("Apri Workspace", "Open Workspace"),
       keywords: "target directory path file cartella macchina percorso git repo worktree local ssh workspaceRoot",
-      summary: c("Il workspace \xE8 una cartella su un server assegnata al progetto. Quel server pu\xF2 essere diverso sia dal PC o server aperto nell\u2019editor sia dalla macchina che ospita il modello.", "A workspace is a directory on a server assigned to the project. That server may differ from both the computer or server open in your editor and the machine hosting the model."),
+      summary: c("Il workspace \xE8 la cartella in cui la chat pu\xF2 leggere o modificare i file. Il modello pu\xF2 essere ospitato su una macchina diversa.", "The workspace is the directory where the chat can read or edit files. The model may run on another machine."),
       steps: [
-        c("Crea o seleziona il progetto. Dalla chat apri Server e cartella, poi Configura workspace. Qui gestisci la destinazione del lavoro anche se il sync Git non \xE8 disponibile; obiettivo e modelli restano nelle impostazioni del progetto.", "Create or select the project. From chat open Server and directory, then Configure workspace. Manage the execution location here even when Git sync is unavailable; the goal and models remain in project settings."),
-        c("Per un nuovo progetto scegli il server e lascia vuota la cartella per ottenere una directory personale dedicata. Su un progetto gi\xE0 configurato il campo vuoto pu\xF2 conservare la cartella esistente. Un amministratore pu\xF2 associare un checkout con un percorso relativo disgiunto. Dopo il salvataggio rileggi il percorso completo: cambiare target non trasferisce i file.", "For a new project choose the server and leave the directory blank to obtain a dedicated personal folder. On an already configured project, an empty field can preserve the existing directory. An administrator can bind a checkout with a separate relative path. After saving, review the full path: changing targets does not transfer files."),
+        c("Scegli il server dalla Home. Nuova conversazione parte dalla sua radice registrata. Per usare il computer locale apri Questo PC da VS Code sul dispositivo interessato.", "Choose a server on Home. New conversation starts in its registered root. To work locally, open This PC in VS Code on that device."),
+        c("Apri Cartella della chat per scegliere o creare una sottocartella. Controlla il percorso prima di confermare. Per lavorare su un\u2019altra macchina, apri una conversazione sul suo server.", "Open Chat folder to choose or create a subfolder. Check the path before confirming. To work on another machine, open a conversation on that server."),
         c("Leggi server, cartella e comandi autorizzati. Consulta ramo e commit nel pannello Git. Per Git remoto collega un profilo autorizzato e controlla il remoto prima di sincronizzare. Un repository sul coordinator pu\xF2 usare un worktree separato.", "Read the server, folder and authorized commands. Inspect the branch and commit in the Git panel. For remote Git, link an authorized profile and check the remote before syncing. A repository on the coordinator can use a separate worktree.")
       ],
       caption: c("Il progetto identifica il target e il checkout. Leggi il ramo e lo stato osservato prima della sincronizzazione.", "The project identifies the target and checkout. Inspect the branch and observed status before synchronization."),
@@ -3938,10 +3947,10 @@
       destination: "control",
       action: c("Apri le conversazioni", "Open conversations"),
       keywords: "thread titolo cronologia elenco cancellare menu delete rename touch history",
-      summary: c("Le azioni sono nel menu \u22EF di ciascuna conversazione del progetto.", "Use the \u22EF menu on each conversation in the project history."),
+      summary: c("Nella cronologia del server apri la chat e scegli Impostazioni della conversazione.", "Open a chat in server history and choose Conversation settings."),
       steps: [
-        c("Leggi l\u2019anteprima nella lista. Apri \u22EF accanto alla conversazione per vedere il titolo completo e le azioni disponibili.", "Read the preview in the list. Open \u22EF next to a conversation to see its full title and available actions."),
-        c("Per condividere il testo con i membri del progetto, apri la chat, premi l\u2019occhio nel riquadro di contesto e conferma. Dallo stesso punto puoi renderla di nuovo privata.", "To share the transcript with project members, open the chat, select the eye in the context bar and confirm. Use the same control to make it private again."),
+        c("Nella lista premi il titolo della chat per aprirla. Il pulsante informazioni mostra autore, visibilit\xE0 e ultimo aggiornamento.", "Choose the chat title in the list to open it. The information button shows the author, visibility and last update."),
+        c("Apri Impostazioni della conversazione e scegli Visibilit\xE0. Conferma la condivisione per permettere al team autorizzato di leggere i messaggi. Puoi renderla privata dallo stesso pannello.", "Open Conversation settings and choose Visibility. Confirm sharing to let the authorized team read the messages. You can make it private again from this panel."),
         c("Dal menu puoi esportare la conversazione, rinominarla o scegliere Elimina conversazione. Per eliminarla controlla il titolo e conferma nel dialogo.", "From the menu, export or rename the conversation, or choose Delete conversation. Check the title and confirm in the dialog to delete it.")
       ],
       check: c("Il coordinator protegge le missioni o gli effetti ancora aperti. Lo storico delle prove della missione resta disponibile nel progetto.", "The coordinator protects open missions or effects. Mission evidence remains available in the project.")
@@ -6080,8 +6089,12 @@
       const { el, say, button } = this.ui;
       this.root = el("section", "project-journey");
       const head = el("header", "project-journey-header"), copy = el("div", "grow");
-      copy.append(el("h2", "", say("Percorso del progetto", "Project journey")), el("p", "fine-print", project.name));
-      head.append(copy, button(actions.canManage ? say("Aggiungi developer", "Add developer") : say("Team del progetto", "Project team"), actions.people));
+      copy.append(
+        el("h2", "", actions.serverLabel ? say("Percorso di lavoro", "Work history") : say("Percorso del progetto", "Project journey")),
+        el("p", "fine-print", actions.serverLabel ?? project.name)
+      );
+      head.append(copy);
+      if (actions.people) head.append(button(actions.canManage ? say("Aggiungi developer", "Add developer") : say("Team del progetto", "Project team"), actions.people));
       const layout = el("div", "project-journey-layout");
       this.index = el("section", "project-journey-index");
       this.index.setAttribute("aria-labelledby", "project-journey-conversations");
@@ -6402,14 +6415,14 @@
       </div>
     </nav>
   </details>`;
-    const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Progetto" hidden>
+    const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Server" hidden>
         <strong id="workspace-context-machine" hidden></strong>
         <span class="workspace-context-folder"><span id="workspace-context-name"></span></span>
         <span id="workspace-context-destination" class="sr-only"></span><span id="workspace-context-path" class="sr-only"></span>
       </div>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"><span class="wb-connection-warning" id="connection-state" role="status" hidden></span></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Server, progetti e conversazioni">
-      <div class="wb-context-heading"><span id="wb-context-title">Server e progetti</span><div class="sidebar-heading-actions">${newProject}<button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div></div>
+      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"><span class="wb-connection-warning" id="connection-state" role="status" hidden></span></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Server e conversazioni">
+      <div class="wb-context-heading"><span id="wb-context-title">Server</span><div class="sidebar-heading-actions">${newProject}<button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div></div>
       <nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav>
       <div class="sidebar-content">
         <div class="sidebar-project-context">
@@ -6468,6 +6481,11 @@
       return node;
     };
     let data, project, currentView = "control", identity = "", epoch = 0, paneRevision = 0, fileRequest = 0, previewRequest = 0, serverRequest = 0, disposed = false;
+    let fileServer, serverRoot;
+    let selectedDesktopRoot;
+    const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
+    const serverMode = () => data?.workbenchFeatures?.serverConversations === true;
+    const selectServerLabel = () => serverMode() ? t("Scegli prima un server", "Choose a server first") : t("Apri prima un progetto", "Open a project first");
     let resumeExplorerSearch;
     let directory;
     const expandedFolders = /* @__PURE__ */ new Set();
@@ -6543,7 +6561,7 @@
     const activities = ["conversations", "explorer", "git"];
     const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", conversations: t("Conversazioni", "Conversations") })[id];
     const activate = (activity) => {
-      if (!project && (activity === "explorer" || activity === "git")) return;
+      if (!project && !(activity === "explorer" && canBrowseFiles()) && activity !== "conversations") return;
       layout.activity = activity;
       saveLayout();
       if (activity === "git") navigate("workspace");
@@ -6586,9 +6604,9 @@
         bar.replaceChildren();
         for (const id of activities) {
           const node = iconButton(activityLabel(id), () => activate(id), id);
-          if (!project && (id === "explorer" || id === "git")) {
+          if (!project && !(id === "explorer" && canBrowseFiles()) && id !== "conversations") {
             node.disabled = true;
-            node.title = t("Apri prima un progetto", "Open a project first");
+            node.title = selectServerLabel();
           }
           node.dataset.activity = id;
           node.setAttribute("aria-pressed", String(!node.disabled && layout.activity === id));
@@ -6607,7 +6625,7 @@
       menu.replaceChildren(brand);
       const user = data?.user;
       const menus = [
-        ["File", [[t("Nuovo progetto", "New project"), () => q("#new-project").click()], [t("Nuova conversazione", "New conversation"), () => q("#new-conversation").click(), !project]], "file"],
+        ["File", [[serverMode() ? t("Scegli un server", "Choose a server") : t("Nuovo progetto", "New project"), () => q(serverMode() ? "#open-home" : "#new-project").click()], [t("Nuova conversazione", "New conversation"), () => q("#new-conversation").click(), q("#new-conversation").disabled]], "file"],
         [t("Modifica", "Edit"), [[t("Copia percorso workspace", "Copy workspace path"), () => {
           if (projectPath()) void copy(projectPath());
         }, !projectPath()]]],
@@ -6635,7 +6653,7 @@
           }, icon);
           item.setAttribute("role", "menuitem");
           item.disabled = !!disabled;
-          if (disabled) item.title = t("Apri prima un progetto", "Open a project first");
+          if (disabled) item.title = selectServerLabel();
           list.append(item);
         }
         details.append(summary, list);
@@ -6703,9 +6721,9 @@
             if (shell.hasAttribute("data-home")) q("#native-start-title").focus({ preventScroll: true });
             else activate("conversations");
           }, false, "conversations"],
-          [t("Viste personali", "Personal views"), () => {
+          ...serverMode() ? [] : [[t("Viste personali", "Personal views"), () => {
             void profile.openPersonalViews();
-          }, false, "layers"],
+          }, false, "layers"]],
           [t("Esci", "Sign out"), profile.signOut, false, "logout"]
         ]);
         details.id = "wb-profile-menu";
@@ -6760,13 +6778,16 @@
       for (const child of [...statusBar.children]) if (child !== sidebarToggle) child.remove();
       const target = projectExecution()?.target ?? data?.targets.find((item) => item.id === project?.targetId);
       const editorFolder = project?.targetId ? void 0 : project?.editorFolder;
-      const server = target ? `${target.kind === "ssh" ? "SSH" : target.kind === "editor" ? "VS Code" : t("Locale", "Local")} \xB7 ${target.label}` : editorFolder ? "VS Code" : t("Seleziona server", "Select server");
-      const remote = button(server, () => navigate(editorFolder ? "workspace" : "servers"), "remote");
+      const server = fileServer ? fileServer.label : selectedDesktopRoot ? t("Questo PC", "This computer") : target ? `${target.kind === "ssh" ? "SSH" : target.kind === "editor" ? "VS Code" : t("Locale", "Local")} \xB7 ${target.label}` : editorFolder ? "VS Code" : t("Seleziona server", "Select server");
+      const remote = button(server, () => {
+        if (serverMode()) q("#open-home").click();
+        else navigate(editorFolder ? "workspace" : "servers");
+      }, "remote");
       remote.classList.add("wb-remote-status");
       remote.title = server;
       statusBar.append(remote);
-      if (project) {
-        const location = projectPath() || editorFolder?.path || t("Nessuna cartella associata", "No folder bound");
+      if (project || serverRoot || selectedDesktopRoot) {
+        const location = serverRoot || selectedDesktopRoot || projectPath() || editorFolder?.path || t("Nessuna cartella associata", "No folder bound");
         const path = el("span", void 0, "wb-path-status");
         path.append(svg("folder"), el("span", api.native ? `${t("Cartella salvata", "Saved folder")} \xB7 ${location}` : location));
         path.title = location;
@@ -6784,14 +6805,44 @@
         node.setAttribute("aria-pressed", String(!node.disabled && node.dataset.activity === layout.activity));
       }
       const isNavigation = layout.activity === "conversations";
-      q("#wb-context-title").textContent = isNavigation ? t("Server e progetti", "Servers and projects") : activityLabel(layout.activity);
-      q("#new-project").hidden = !isNavigation;
+      q("#wb-context-title").textContent = isNavigation ? serverMode() ? t("Server", "Servers") : t("Server e progetti", "Servers and projects") : activityLabel(layout.activity);
+      q("#new-project").hidden = !isNavigation || serverMode();
       q("#wb-conversations").hidden = !isNavigation;
       panel.hidden = isNavigation;
       panel.replaceChildren();
       if (isNavigation || !shell.classList.contains("sidebar-open")) return;
       if (!data) {
         info(panel, t("Accedi per continuare.", "Sign in to continue."));
+        return;
+      }
+      if (layout.activity === "explorer" && fileServer?.canBrowse) {
+        const toolbar2 = el("div", void 0, "wb-panel-toolbar");
+        toolbar2.append(el("code", serverRoot), iconButton(t("Aggiorna file", "Refresh files"), () => {
+          directory = void 0;
+          treePages.clear();
+          void renderProjectFiles();
+        }, "refresh"));
+        panel.append(toolbar2);
+        void renderProjectFiles();
+        return;
+      }
+      if (layout.activity === "explorer" && selectedDesktopRoot && api.openDesktopRoot) {
+        panel.append(el("code", selectedDesktopRoot), button(t("Apri in Explorer di VS Code", "Open in VS Code Explorer"), () => {
+          void api.openDesktopRoot().catch((reason) => error(panel, reason));
+        }, "folder"));
+        return;
+      }
+      if (serverMode() && !project) {
+        info(panel, selectServerLabel());
+        return;
+      }
+      if (serverMode() && layout.activity === "explorer" && !fileServer) {
+        if (project?.editorFolder && api.native && api.openProjectFolder) {
+          const id = project.id;
+          panel.append(button(t("Apri in Explorer di VS Code", "Open in VS Code Explorer"), () => {
+            void api.openProjectFolder(id).catch((reason) => error(panel, reason));
+          }, "folder"));
+        } else info(panel, t("La conversazione non dispone di un server accessibile.", "This conversation has no accessible server."));
         return;
       }
       if (!project) {
@@ -6827,9 +6878,10 @@
     async function renderProjectFiles() {
       const captured = epoch, revision = paneRevision, request = ++fileRequest, selected = project;
       resumeExplorerSearch = void 0;
-      if (!selected) return;
+      const server = fileServer, rootPath = serverRoot;
+      if (!selected && !server) return;
       const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
-      const base = `/api/projects/${encodeURIComponent(selected.id)}/files`;
+      const base = server ? `/api/workbench/servers/${encodeURIComponent(server.id)}` : `/api/projects/${encodeURIComponent(selected.id)}/files`;
       const listing = el("div", void 0, "wb-explorer-list");
       panel.querySelector(".wb-explorer-list")?.remove();
       panel.append(listing);
@@ -6839,12 +6891,14 @@
       search.setAttribute("aria-label", t("Cerca file per nome", "Find files by name"));
       const tree = el("div", void 0, "wb-file-tree");
       tree.setAttribute("role", "tree");
-      tree.setAttribute("aria-label", t("File del progetto", "Project files"));
+      tree.setAttribute("aria-label", server ? t("File del server", "Server files") : t("File del progetto", "Project files"));
       listing.append(search, tree);
-      const fetchPage = (key = "", cursor) => api.request(
-        "GET",
-        base + "?" + new URLSearchParams({ path: key, ...cursor ? { cursor } : {} })
-      );
+      const fetchPage = async (key = "", cursor) => {
+        const path = server && rootPath ? key ? rootPath.replace(/\/$/, "") + "/" + key : rootPath : key;
+        const result = await api.request("GET", base + (server ? "/tree?" : "?") + new URLSearchParams({ path, ...cursor ? { cursor } : {} }));
+        if (server && (result.serverId !== server.id || rootPath && result.path !== path)) throw new Error(t("La destinazione \xE8 cambiata. Riapri il server.", "The destination changed. Reopen the server."));
+        return rootPath && server ? { ...result, rootPath } : result;
+      };
       const actions = (entry) => {
         const result = [
           { label: t("Copia percorso", "Copy path"), action: () => {
@@ -6854,7 +6908,7 @@
             void copy(relativePath(entry.path, directory.rootPath));
           } }
         ];
-        if (data?.user.role === "admin" || data?.user.role === "operator" && data.user.id === selected.ownerId) {
+        if (selected && (!server || projectPath() === rootPath && selected.targetId === server.targetId) && (data?.user.role === "admin" || data?.user.role === "operator" && data.user.id === selected.ownerId)) {
           result.push({ label: t("Sposta nel cestino\u2026", "Move to trash\u2026"), action: () => {
             void trashFile(entry);
           } });
@@ -6947,7 +7001,7 @@
         const searchFiles = async () => {
           if (!current()) return;
           try {
-            const result = await api.request("GET", base + "/find?" + new URLSearchParams({ q: query }));
+            const result = await api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, ...server && rootPath ? { path: rootPath } : {} }));
             if (!current()) return;
             renderTree(tree, { ...result, path: result.rootPath, omitted: 0 }, (entry) => {
               if (entry.kind === "file") void openProjectFile(entry);
@@ -7055,12 +7109,27 @@
               navigate("workspace");
               return;
             }
+            if (serverMode()) {
+              const chat = currentConversationId;
+              if (!chat || !fileServer) return;
+              void openFolderPicker({
+                serverId: fileServer.id,
+                initialPath: entry.path,
+                chatRoot: projectPath(),
+                createForProjectId: selectedProject.id,
+                onSelect: async (choice) => {
+                  await api.request("PATCH", "/api/conversations/" + encodeURIComponent(chat) + "/workspace-scope", { serverId: choice.serverId, path: choice.path });
+                  await options.refresh();
+                }
+              });
+              return;
+            }
             if (!list.servers.find((s) => s.id === select.value)?.canBind) return;
             void openFolderPicker({ serverId: select.value, initialPath: entry.path, projectId: selectedProject.id, repository: true });
           }, "git");
           open.title = entry.path;
           if (!active && (!list.servers.find((s) => s.id === select.value)?.canBind || data?.user.id !== selectedProject.ownerId && data?.user.role !== "admin")) open.disabled = true;
-          row.append(open, el("small", active ? t("Repository del progetto", "Project repository") : relativePath(entry.path, found.rootPath) || found.rootPath));
+          row.append(open, el("small", active ? serverMode() ? t("Cartella in uso", "Current folder") : t("Repository del progetto", "Project repository") : relativePath(entry.path, found.rootPath) || found.rootPath));
           tree.append(row);
         }
         if (!results.length) info(tree, query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : t("Nessun repository trovato in questa root.", "No repositories found in this root."));
@@ -7088,12 +7157,13 @@
       try {
         list = await getServers();
         if (!current()) return;
-        const servers = list.servers.filter((server) => server.canBrowse);
+        const servers = list.servers.filter((server) => server.canBrowse && (!serverMode() || server.id === fileServer?.id));
         for (const host of servers) {
           const option = el("option", host.label + (host.rootPath ? " \xB7 " + host.rootPath : ""));
           option.value = host.id;
           select.append(option);
         }
+        if (serverMode()) select.hidden = true;
         if (!servers.length) {
           info(tree, t("Nessun server accessibile.", "No accessible servers."));
           return;
@@ -7199,13 +7269,20 @@
       contextMenuState = { anchor, close: remove };
     }
     async function openProjectFile(entry) {
-      if (!project) return;
-      const captured = epoch, revision = paneRevision, projectId = project.id, request = ++previewRequest;
+      const selected = project, server = fileServer;
+      if (!selected && !server) return;
+      const captured = epoch, revision = paneRevision, request = ++previewRequest;
       const current = () => valid(captured) && revision === paneRevision && request === previewRequest;
       const path = relativePath(entry.path, directory?.rootPath ?? projectPath());
       try {
-        const file = await api.request("GET", `/api/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(path)}`);
+        const endpoint = server ? `/api/workbench/servers/${encodeURIComponent(server.id)}/file?path=${encodeURIComponent(entry.path)}` : `/api/projects/${encodeURIComponent(selected.id)}/file?path=${encodeURIComponent(path)}`;
+        const file = await api.request("GET", endpoint);
         if (!current()) return;
+        if (shell.hasAttribute("data-awaiting-chat")) {
+          const preview = dialog(entry.name, entry.path);
+          preview.body.append(el("pre", file.content, "wb-code"));
+          return;
+        }
         files.set(entry.path, file);
         options.navigate("control");
         showFile(entry.path);
@@ -7390,7 +7467,7 @@
     }
     async function shareServer(server) {
       const captured = epoch;
-      const { dialog: modal, body } = dialog(t("Condividi server", "Share server"), t("La lettura dei file e il diritto di associare progetti sono permessi distinti. I file riservati restano esclusi.", "Reading files and binding projects are separate permissions. Sensitive files remain excluded."));
+      const { dialog: modal, body } = dialog(t("Condividi server", "Share server"), serverMode() ? t("Scegli chi pu\xF2 leggere i file e chi pu\xF2 avviare conversazioni di sviluppo su questo server.", "Choose who can read files and who can start development conversations on this server.") : t("La lettura dei file e il diritto di associare progetti sono permessi distinti. I file riservati restano esclusi.", "Reading files and binding projects are separate permissions. Sensitive files remain excluded."));
       info(body, t("Lettura collaboratori\u2026", "Loading collaborators\u2026"));
       try {
         const result = await api.request("GET", "/api/workbench/server-members");
@@ -7399,7 +7476,7 @@
         const selected = new Map([...server.memberIds.map((id) => [id, "read"]), ...(server.developerIds ?? []).map((id) => [id, "develop"])]);
         for (const user of result.users.filter((item) => item.id !== server.ownerId && item.id !== data?.user.id)) {
           const row = el("label", void 0, "wb-share-user"), select = el("select");
-          for (const [value, label] of [["none", t("Nessun accesso", "No access")], ["read", t("Leggere file", "Read files")], ...["admin", "operator"].includes(user.role) ? [["develop", t("Leggere e usare nei progetti", "Read and use in projects")]] : []]) {
+          for (const [value, label] of [["none", t("Nessun accesso", "No access")], ["read", t("Leggere file", "Read files")], ...["admin", "operator"].includes(user.role) ? [["develop", serverMode() ? t("Lavorare sul server", "Work on the server") : t("Leggere e usare nei progetti", "Read and use in projects")]] : []]) {
             const option = el("option", label);
             option.value = value;
             select.append(option);
@@ -8151,10 +8228,18 @@
     renderChrome();
     return {
       serverRegistry,
-      update(next, selected, view, conversationId) {
+      update(next, selected, view, conversationId, selectedServer, desktopRoot) {
         const execution = next.executionContexts?.find((item) => item.projectId === selected?.id);
         const target = execution?.target ?? next.targets.find((item) => item.id === selected?.targetId);
-        const nextIdentity = JSON.stringify([next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
+        const scope = conversationId ? next.conversations.find((chat) => chat.id === conversationId)?.serverScope : void 0;
+        let rootPath = selectedServer?.rootPath;
+        if (selectedServer) {
+          if (scope?.serverId === selectedServer.id) rootPath = scope.path;
+          else if (selected?.serverId === selectedServer.id && selected.serverDirectory) rootPath = selected.serverDirectory.path;
+          else if (selected?.targetId === selectedServer.targetId && execution?.directory) rootPath = execution.directory;
+        }
+        const grants = selectedServer && next.projects.filter((item) => item.targetId).map((item) => [item.id, item.targetId, item.workspace, item.membershipRevision]);
+        const nextIdentity = JSON.stringify([grants, desktopRoot, selectedServer?.id, selectedServer?.version, selectedServer?.canBrowse, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
         if (identity && identity !== nextIdentity) {
           this.clear();
         }
@@ -8164,6 +8249,9 @@
         data = next;
         project = selected;
         currentView = view;
+        fileServer = selectedServer;
+        serverRoot = rootPath;
+        selectedDesktopRoot = desktopRoot;
         if (previousView === "servers" && view !== "servers") {
           serverRegistry.open = false;
           clearServerList();
@@ -8198,6 +8286,9 @@
         dialogs.clear();
         data = void 0;
         project = void 0;
+        fileServer = void 0;
+        serverRoot = void 0;
+        selectedDesktopRoot = void 0;
         directory = void 0;
         treePages.clear();
         expandedFolders.clear();
@@ -10318,6 +10409,7 @@
     journalErrors = /* @__PURE__ */ new Map();
     host;
     homePhase = "project";
+    homeServerId = "";
     personalView;
     homeKey = "";
     homeHistory;
@@ -10892,6 +10984,7 @@
       return this.api.native && this.data?.workbenchFeatures?.editorWorkspace === true;
     }
     get usesEditorWorkspace() {
+      if (this.serverConversationMode()) return this.editorWorkspaceEnabled && this.serverIdForProject(this.project) === "desktop";
       return this.editorWorkspaceEnabled && !this.project?.serverId && !this.conversation?.serverScope && !this.linkedServer(this.project)?.canBind && !this.savedWorkspaceSelections.has(this.projectId);
     }
     linkedServer(project) {
@@ -11385,6 +11478,13 @@
           }
           if (data.chatArchive && previousUser === data.user.id) {
             const previousIds = new Set(this.data?.chatArchive?.ids ?? previousThreads.map((chat) => chat.id));
+            const membership = (state) => JSON.stringify([
+              state.projects.map((project) => [project.id, project.serverId, project.targetId, project.editorFolder?.device]),
+              state.registeredServers?.map((server) => [server.id, server.machineKey, server.targetId, server.state, server.canBrowse])
+            ]);
+            if (data.workbenchFeatures?.serverConversations && this.data && this.conversationPages.size && (previousIds.size !== incomingIds.size || [...incomingIds].some((id) => !previousIds.has(id)) || membership(data) !== membership(this.data))) {
+              for (const key of this.conversationPages.keys()) if (key.startsWith("server:")) this.conversationPages.delete(key);
+            }
             const previousShared = new Set(this.data?.chatArchive?.sharedIds);
             const incomingShared = data.chatArchive.sharedIds && new Set(data.chatArchive.sharedIds);
             if (incomingShared && (incomingShared.size !== previousShared.size || [...incomingShared].some((id) => !previousShared.has(id)))) {
@@ -11446,10 +11546,15 @@
           for (const dialog of this.root.querySelectorAll("dialog[data-renaming-project][open], dialog[data-deleting-project][open]")) {
             if (!this.canManageProject(data.projects.find((project) => project.id === (dialog.dataset.renamingProject ?? dialog.dataset.deletingProject)))) dialog.close();
           }
-          if (!data.projects.some((item) => item.id === this.projectId)) {
-            if (this.choosingHome) this.homePhase = "project";
+          const visibleTranscript = this.serverConversationMode() && this.conversation?.projectId === this.projectId && this.readingSharedChat;
+          if (!visibleTranscript && !data.projects.some((item) => item.id === this.projectId)) {
+            const selectedServer = this.serverConversationMode() && this.homeServerId && this.serverEntry(this.homeServerId)?.canOpen;
+            if (this.choosingHome && !selectedServer) {
+              this.homePhase = "project";
+              this.homeServerId = "";
+            }
             this.clearTeamJourney();
-            this.projectId = this.choosingHome ? "" : data.projects[0]?.id ?? "";
+            this.projectId = this.choosingHome || this.serverConversationMode() ? "" : data.projects[0]?.id ?? "";
           }
           if (this.conversationId && incomingIds.has(this.conversationId) && !data.conversations.some((c2) => c2.id === this.conversationId)) {
             const chat = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(this.conversationId) + "/window");
@@ -11528,7 +11633,7 @@
         this.win.localStorage.setItem(`yed1z.position.${this.host?.endpoint ?? "web"}.${userId}`, JSON.stringify({ project: this.projectId, conversation: this.conversationId, run: this.runId, view: this.view }));
       } catch {
       }
-      if (this.projectId) await this.api.request("PATCH", "/api/me/position", {
+      if (this.project) await this.api.request("PATCH", "/api/me/position", {
         projectId: this.projectId,
         conversationId: this.conversationId || void 0,
         runId: this.runId || void 0,
@@ -11575,6 +11680,12 @@
       const view = hash.get("view"), provider = hash.get("provider") ?? "";
       if (view === "home" || this.win.location.hash === "#home") {
         const projectId = hash.get("project");
+        if (this.serverConversationMode()) {
+          const requested = hash.get("server") || this.serverIdForProject(this.data?.projects.find((p) => p.id === projectId));
+          if (requested) this.selectHomeServer(requested, false);
+          else this.openHome(false);
+          return;
+        }
         if (projectId && this.data?.projects.some((project) => project.id === projectId)) {
           this.viewTrail = [];
           this.selectProject(projectId, true);
@@ -11582,6 +11693,38 @@
         return;
       }
       if (!provider && view === "control" && this.data?.user.id === "guest") return;
+      if (this.serverConversationMode() && view === "control" && hash.has("server") && !hash.has("project") && !provider) {
+        const serverId = hash.get("server");
+        const dest = this.serverEntries().find((entry) => entry.ids.includes(serverId));
+        if (!dest?.canOpen) {
+          this.openHome(false);
+          return;
+        }
+        const conversationId = hash.get("conversation");
+        if (!conversationId) {
+          this.selectHomeServer(serverId, false);
+          return;
+        }
+        const thread = this.data?.conversations.find((chat) => chat.id === conversationId);
+        if (thread && dest.ids.includes(this.serverIdForConversation(thread))) {
+          this.selectConversation(thread);
+        } else if (!thread && this.data?.chatArchive?.ids.includes(conversationId)) {
+          const epoch = this.identityEpoch, link = this.win.location.hash;
+          const current = () => !this.disposed && epoch === this.identityEpoch && this.win.location.hash === link;
+          this.selectHomeServer(serverId, false);
+          void this.api.request("GET", "/api/conversations/" + encodeURIComponent(conversationId) + "/window").then((saved) => {
+            if (!current()) return;
+            if (saved.id !== conversationId || !dest.ids.includes(this.serverIdForConversation(saved))) throw new Error();
+            this.selectConversation(saved);
+          }).catch(() => {
+            if (current()) this.showBanner(this.t("Conversazione non disponibile."), true);
+          });
+        } else {
+          this.selectHomeServer(serverId, false);
+          this.showBanner(this.t("Conversazione non disponibile."), true);
+        }
+        return;
+      }
       if (this.choosingHome && provider && !this.enterChatFromHome()) return;
       if (!provider && view === "journey" && !hash.has("project") && this.data?.workbenchFeatures?.projectJourney) {
         this.openProjectJourney();
@@ -11764,14 +11907,16 @@
       this.homePhase = "done";
       if (this.conversationId !== conversation.id) this.leaveModelShortcut();
       this.projectId = conversation.projectId;
+      if (this.serverConversationMode()) this.homeServerId = this.serverIdForConversation(conversation);
       this.conversationId = conversation.id;
       this.runId = "";
       this.taskId = "";
       this.journeyEventId = void 0;
       this.restoreDraft();
       this.setView("control");
-      if (fromStart || this.data?.workbenchFeatures?.projectJourney) {
-        this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", project: conversation.projectId, conversation: conversation.id }));
+      if (fromStart || this.data?.workbenchFeatures?.projectJourney || this.serverConversationMode()) {
+        const location = this.serverConversationMode() ? { server: this.homeServerId } : { project: conversation.projectId };
+        this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", ...location, conversation: conversation.id }));
       }
       this.threadOpening = true;
       this.render();
@@ -12003,14 +12148,20 @@
       const registeredPicker = this.canBindDefaultFolder(this.project) && this.data.workbenchFeatures?.serverExplorer;
       manageWorkspace.hidden = !this.project || (linkedFolder ? !openInEditor && !(this.project.targetId && this.operator && this.managesProject) : !(this.localFolderPicker && this.canWrite) && !(needsFolder && this.canBindDefaultFolder(this.project)));
       manageWorkspace.querySelector("span").textContent = this.t(openInEditor ? "Apri cartella in VS Code" : linkedFolder ? "Configura workspace e verifiche" : needsFolder && (registeredPicker || !this.localFolderPicker) ? "Collega una cartella" : "Cartella in Explorer");
+      if (this.serverConversationMode()) {
+        const toolsLabel = this.english ? "Server tools" : "Strumenti del server";
+        for (const id of ["#folder-options-trigger", "#folder-options-panel"]) this.q(id).setAttribute("aria-label", toolsLabel);
+        this.q("#folder-options-trigger").title = toolsLabel;
+      }
       this.q("#new-project").disabled = !this.canWrite;
-      this.q("#project-settings").hidden = !this.managesProject;
-      this.q("#folder-management").hidden = !this.managesProject;
-      this.q("#folder-visibility").hidden = !this.data.projectVisibility || this.project?.ownerId !== this.data.user.id;
+      if (this.serverConversationMode()) manageWorkspace.hidden = !openInEditor;
+      this.q("#project-settings").hidden = !this.managesProject || this.serverConversationMode();
+      this.q("#folder-management").hidden = !this.managesProject || this.serverConversationMode();
+      this.q("#folder-visibility").hidden = this.serverConversationMode() || !this.data.projectVisibility || this.project?.ownerId !== this.data.user.id;
       const people = this.q("#add-developer");
-      people.hidden = !this.project || !this.data.workbenchFeatures?.projectDevelopers;
+      people.hidden = this.serverConversationMode() || !this.project || !this.data.workbenchFeatures?.projectDevelopers;
       people.lastChild.textContent = this.t(this.managesProject ? "Gestisci sviluppatori" : "Team della cartella");
-      this.q("#new-conversation").disabled = !this.project || !this.canWrite;
+      this.q("#new-conversation").disabled = this.serverConversationMode() ? !this.activeServerEntry()?.canCreate : !this.project || !this.canWrite;
       for (const view of ["knowledge", "releases"]) {
         const nav = this.q(`[data-view="${view}"]`);
         nav.querySelector(".dot-badge")?.remove();
@@ -12032,7 +12183,7 @@
       this.renderMessages();
       this.renderPage();
       this.modelPickerRender?.();
-      this.workbench.update(this.data, this.project, this.view, this.conversationId);
+      this.updateWorkbench();
       this.scrollOpenedThread(this.q("#messages"));
       this.syncEditorWorkspace();
     }
@@ -12105,6 +12256,17 @@
     renderWorkingFolderTrigger(isGuest = false) {
       const trigger = this.q("#project-select");
       const info = this.q("#working-folder-info");
+      if (this.serverConversationMode() && !isGuest) {
+        const entries = this.serverEntries(), active = this.activeServerEntry(entries);
+        const label2 = active?.label ?? this.t("Scegli un server");
+        trigger.dataset.serverId = active?.id ?? "";
+        delete trigger.dataset.projectId;
+        trigger.disabled = !entries.some((entry) => entry.canOpen);
+        trigger.setAttribute("aria-label", active ? this.t("Cambia server") + " \xB7 " + label2 : label2);
+        trigger.replaceChildren(this.el("span", "truncate", label2), this.icon("down"));
+        info.hidden = true;
+        return;
+      }
       const project = this.project;
       const hasChoices = !!(this.visibleProjectChoices().length || this.serverChoices().length);
       const label = this.t(isGuest ? "Modalit\xE0 ospite" : !hasChoices && this.canWrite ? "Nuovo progetto" : "Scegli un server");
@@ -12130,7 +12292,7 @@
         else this.closeWorkingFolderPicker(true);
       });
       picker.addEventListener("keydown", (event) => {
-        const buttons = [...panel.querySelectorAll("button[data-start-project],button[data-create-on-server]")];
+        const buttons = [...panel.querySelectorAll("button[data-start-server]:enabled,button[data-start-project],button[data-create-on-server]")];
         if (event.key === "Escape" && !panel.hidden) {
           event.preventDefault();
           event.stopPropagation();
@@ -12167,6 +12329,27 @@
       if (restoreFocus) trigger.focus({ preventScroll: true });
     }
     openWorkingFolderPicker() {
+      if (this.serverConversationMode()) {
+        const panel2 = this.q("#working-folder-picker");
+        panel2.hidden = false;
+        this.q("#project-select").setAttribute("aria-expanded", "true");
+        let lastKey2 = "";
+        this.workingFolderPickerRender = () => {
+          const entries = this.serverEntries(), active = this.activeServerEntry(entries);
+          const key = JSON.stringify([entries, active?.id, this.english]);
+          if (key === lastKey2) return;
+          const focused = this.document.activeElement;
+          const refocus = !lastKey2 || panel2.contains(focused);
+          lastKey2 = key;
+          panel2.replaceChildren(this.serverDirectory(entries));
+          if (refocus) {
+            const buttons = [...panel2.querySelectorAll("[data-start-server]:enabled")];
+            (buttons.find((button) => button.dataset.startServer === focused?.dataset.startServer) ?? buttons.find((button) => button.hasAttribute("aria-current")) ?? buttons[0])?.focus();
+          }
+        };
+        this.workingFolderPickerRender();
+        return;
+      }
       if (!this.visibleProjectChoices().length && !this.serverChoices().length) {
         if (this.canWrite) this.projectDialog();
         return;
@@ -12306,15 +12489,26 @@
       dialog.dataset.managedProject = project.id;
     }
     async openEditorProject() {
+      if (this.serverConversationMode() && this.serverEntry("desktop")?.canOpen) {
+        this.selectHomeServer("desktop");
+        return;
+      }
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(this.t("Progetto per questa finestra"), "");
+      const { dialog, body } = this.modal(this.t(this.serverConversationMode() ? "Server di questa finestra" : "Progetto per questa finestra"), "");
       const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
       try {
-        const waiting = this.el("p", "fine-print", this.t("Cerco il progetto associato\u2026"));
+        const waiting = this.el("p", "fine-print", this.t(this.serverConversationMode() ? "Cerco il server associato\u2026" : "Cerco il progetto associato\u2026"));
         waiting.setAttribute("role", "status");
         body.append(waiting);
         const found = await this.api.request("POST", "/api/workbench/editor", { editor: null, discover: true });
         if (!current()) return;
+        if (this.serverConversationMode()) {
+          const id = found.binding?.serverId ?? this.serverIdForProject(this.data?.projects.find((project) => project.id === found.projectId));
+          dialog.close();
+          if (id && id !== "archive" && this.serverEntry(id)?.canOpen) this.selectHomeServer(id);
+          else this.openHome();
+          return;
+        }
         if (found.projectId) {
           dialog.close();
           this.selectProject(found.projectId, true);
@@ -12412,8 +12606,13 @@
     get historySearch() {
       return this.root.querySelector("#home-history-search") ?? this.q("#history-search");
     }
+    get threadServerId() {
+      if (!this.serverConversationMode()) return "";
+      return this.choosingHome ? this.homeServerId : this.serverIdForConversation(this.conversation) || this.serverIdForProject(this.project);
+    }
     get threadPageKey() {
-      return [this.projectId, this.conversationScope, this.historySearch.value.trim()].join("\0");
+      const serverId = this.threadServerId;
+      return [serverId ? "server:" + serverId : this.projectId, this.conversationScope, this.historySearch.value.trim()].join("\0");
     }
     historyScopes(id) {
       const scopes = this.el("div", "history-scopes");
@@ -12434,7 +12633,7 @@
     }
     showOwnConversations() {
       this.conversationScope = "mine";
-      if (!this.project) {
+      if (!this.project && !this.threadServerId) {
         this.openHome();
         return false;
       }
@@ -12444,6 +12643,14 @@
       return true;
     }
     async personalViewsDialog() {
+      if (this.serverConversationMode()) {
+        this.openHome();
+        return;
+      }
+      if (this.serverConversationMode()) {
+        this.openHome();
+        return;
+      }
       const { dialog, body } = this.modal(this.t("Viste personali"));
       const status = this.el("p", "fine-print", this.t("Caricamento\u2026"));
       status.setAttribute("role", "status");
@@ -12554,10 +12761,10 @@
       name.focus();
     }
     conversationAuthor(chat) {
-      return chat.ownerLabel || (chat.ownerId === this.data?.user.id ? this.data.user.name : this.english ? "Project member" : "Membro del progetto");
+      return chat.ownerLabel || (chat.ownerId === this.data?.user.id ? this.data.user.name : this.serverConversationMode() ? this.t("Membro del team") : this.english ? "Project member" : "Membro del progetto");
     }
     conversationVisibilityLabel(chat) {
-      if (chat.visibility === "project") return this.english ? "Shared with the project" : "Condivisa col progetto";
+      if (chat.visibility === "project") return this.serverConversationMode() ? this.t("Condivisa con il team") : this.english ? "Shared with the project" : "Condivisa col progetto";
       return this.english ? "Private" : "Privata";
     }
     conversationDetails(chat) {
@@ -12581,7 +12788,7 @@
       });
     }
     loadEarlierConversations() {
-      if (this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable) void this.loadConversationPage(true);
+      if (this.threadServerId || this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable) void this.loadConversationPage(true);
       else {
         this.threadLimit = Math.min(250, this.threadLimit + 24);
         void this.refreshThreads();
@@ -12589,8 +12796,10 @@
     }
     updateThreadPagesForCreation(chat, userId = this.data?.user.id) {
       const projectKey = chat.projectId + "\0";
+      const serverId = this.serverIdForConversation(chat);
+      const serverIds = this.serverConversationMode() && this.serverEntries().find((entry) => entry.ids.includes(serverId))?.ids;
       for (const [key, page] of this.conversationPages) {
-        if (!key.startsWith(projectKey)) continue;
+        if (!key.startsWith(projectKey) && !(serverIds && serverIds.some((id) => key.startsWith("server:" + id + "\0")))) continue;
         const [, scope, search] = key.split("\0");
         if (scope === "mine" ? chat.ownerId !== userId : chat.visibility !== "project") continue;
         if (search || page.loading) {
@@ -12602,7 +12811,8 @@
       }
     }
     async loadConversationPage(append = false, refresh = false) {
-      if (!this.data || this.data.user.id === "guest" || !this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable) return;
+      const serverId = this.threadServerId;
+      if (!this.data || this.data.user.id === "guest" || !serverId && (!this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable)) return;
       const key = this.threadPageKey, projectId = this.projectId, query = this.historySearch.value.trim();
       let page = this.conversationPages.get(key);
       if (page?.loading || !append && page && !refresh || append && page && !page.nextCursor && !page.error) return;
@@ -12610,13 +12820,17 @@
       this.conversationPages.set(key, page);
       page.loading = true;
       page.error = void 0;
-      const epoch = this.identityEpoch, params = new URLSearchParams({ projectId, limit: "24", scope: this.conversationScope });
+      const epoch = this.identityEpoch, params = new URLSearchParams({ limit: "24", scope: this.conversationScope });
+      if (!serverId) params.set("projectId", projectId);
+      if ((serverId === "desktop" || serverId === "archive") && this.serverChoices().some((root) => root.id === "desktop") && this.host?.localDevice)
+        params.set("device", this.host.localDevice);
       if (query) params.set("q", query);
       if (append && page.nextCursor) params.set("cursor", page.nextCursor);
       this.renderHistory(false);
       try {
-        const result = await this.api.request("GET", "/api/conversations?" + params);
-        if (this.disposed || epoch !== this.identityEpoch || this.conversationPages.get(key) !== page || !this.data?.projects.some((item) => item.id === projectId)) return;
+        const path = serverId ? "/api/workbench/servers/" + encodeURIComponent(serverId) + "/conversations" : "/api/conversations";
+        const result = await this.api.request("GET", path + "?" + params);
+        if (this.disposed || epoch !== this.identityEpoch || this.conversationPages.get(key) !== page || !this.data || !serverId && !this.data.projects.some((item) => item.id === projectId)) return;
         if (!Array.isArray(result.items)) throw new Error(this.english ? "Invalid conversation page." : "Pagina conversazioni non valida.");
         const visibleIds = this.data.chatArchive && new Set(this.data.chatArchive.ids);
         const items = result.items.filter((chat) => chat.ownerId === this.data.user.id || !visibleIds || visibleIds.has(chat.id));
@@ -12633,7 +12847,7 @@
         }
       } catch (error) {
         if (epoch !== this.identityEpoch || this.conversationPages.get(key) !== page) return;
-        if (error instanceof ApiError && error.status === 404) this.conversationPagingAvailable = false;
+        if (!serverId && error instanceof ApiError && error.status === 404) this.conversationPagingAvailable = false;
         else page.error = this.errorMessage(error);
       } finally {
         page.loading = false;
@@ -12643,9 +12857,10 @@
     renderHistory(load = true) {
       const query = this.historySearch.value.trim().toLocaleLowerCase();
       const mine = this.conversationScope === "mine";
+      const serverId = this.threadServerId;
       this.q("#history-search").placeholder = this.english ? "Search conversations\u2026" : "Cerca conversazioni\u2026";
       for (const group of this.root.querySelectorAll(".history-scopes")) {
-        group.setAttribute("aria-label", this.english ? "Project conversations" : "Conversazioni del progetto");
+        group.setAttribute("aria-label", this.serverConversationMode() ? this.t("Conversazioni") : this.english ? "Project conversations" : "Conversazioni del progetto");
         for (const choice of group.querySelectorAll("[data-history-scope]")) {
           const personal = choice.dataset.historyScope === "mine";
           choice.setAttribute("aria-pressed", String(mine === personal));
@@ -12653,11 +12868,11 @@
         }
       }
       const matchesScope = (chat) => mine ? chat.ownerId === this.data?.user.id : chat.visibility === "project";
-      const paged = this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== "guest";
+      const paged = !!serverId || this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== "guest";
       const page = paged ? this.conversationPages.get(this.threadPageKey) : void 0;
-      const local = this.data?.conversations.filter((item) => item.projectId === this.projectId && matchesScope(item) && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
+      const local = this.data?.conversations.filter((item) => !serverId && item.projectId === this.projectId && matchesScope(item) && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
       const conversations = page && (!page.loading || page.items.length) ? page.items.map((item) => this.data?.conversations.find((chat) => chat.id === item.id) ?? item).filter(matchesScope) : local;
-      const total = this.data?.chatArchive?.totals[this.projectId] ?? 0;
+      const total = serverId ? 0 : this.data?.chatArchive?.totals[this.projectId] ?? 0;
       for (const more of this.root.querySelectorAll("#older-threads, #home-older-threads")) {
         more.hidden = page ? !page.nextCursor && !page.error && !page.loading : total <= this.threadLimit;
         more.disabled = !!page?.loading;
@@ -12667,10 +12882,10 @@
       for (const history of [this.conversationHistory, this.homeHistory]) history?.update(
         conversations,
         this.conversationId,
-        page?.loading ? this.english ? "Loading conversations\u2026" : "Caricamento delle conversazioni\u2026" : query ? this.t("Nessuna conversazione trovata.") : mine ? this.english ? "Your conversations in this project will appear here." : "Qui troverai le tue chat di questo progetto." : this.english ? "No conversations shared with this project yet." : "Nessuna chat condivisa in questo progetto.",
+        page?.loading ? this.english ? "Loading conversations\u2026" : "Caricamento delle conversazioni\u2026" : query ? this.t("Nessuna conversazione trovata.") : this.serverConversationMode() ? this.t(mine ? "Nessuna conversazione personale." : "Nessuna conversazione condivisa.") : mine ? this.english ? "Your conversations in this project will appear here." : "Qui troverai le tue chat di questo progetto." : this.english ? "No conversations shared with this project yet." : "Nessuna chat condivisa in questo progetto.",
         this.t("Dettagli della conversazione")
       );
-      if (load && paged && !page && this.projectId && (!this.choosingHome || this.homePhase === "conversation")) void this.loadConversationPage();
+      if (load && paged && !page && (serverId || this.projectId) && (!this.choosingHome || this.homePhase === "conversation")) void this.loadConversationPage();
     }
     forgetConversation(conversation) {
       this.messageHistory.forget(conversation.id);
@@ -12710,14 +12925,14 @@
       const { dialog, body } = this.modal(this.english ? "Conversation visibility" : "Visibilit\xE0 conversazione", chat.title);
       dialog.dataset.managedConversation = chat.id;
       body.append(this.el("p", "fine-print", this.english ? `Created by ${this.conversationAuthor(chat)}` : `Creata da ${this.conversationAuthor(chat)}`));
-      body.append(this.el("p", "", shared ? this.english ? "Project members can read the entire conversation. Only the author can send messages or change visibility." : "I membri del progetto possono leggere tutta la conversazione. Solo l\u2019autore pu\xF2 scrivere e cambiare la visibilit\xE0." : this.english ? "Only you can read this conversation." : "Solo tu puoi leggere questa conversazione."));
+      body.append(this.el("p", "", shared ? this.english ? "Authorized people can read the entire conversation. Only the author can send messages or change visibility." : "Le persone autorizzate possono leggere tutta la conversazione. Solo l\u2019autore pu\xF2 scrivere e cambiare la visibilit\xE0." : this.english ? "Only you can read this conversation." : "Solo tu puoi leggere questa conversazione."));
       if (!owner) return;
-      if (!shared) body.append(this.el("p", "fine-print", this.english ? "Sharing includes the title and the text of earlier and future messages. Attachments, tools and mission access have separate permissions." : "Condividendo la chat, i membri del progetto potranno leggere il titolo e il testo dei messaggi precedenti e futuri. Allegati, strumenti e accesso alle missioni hanno permessi separati."));
+      if (!shared) body.append(this.el("p", "fine-print", this.english ? "Sharing includes the title and the text of earlier and future messages. Attachments, tools and mission access have separate permissions." : "Le persone autorizzate potranno leggere il titolo e il testo dei messaggi precedenti e futuri. Allegati, strumenti e accesso alle missioni hanno permessi separati."));
       const target = shared ? "private" : "project";
       const epoch = this.identityEpoch, error = this.el("p", "form-error");
       error.setAttribute("role", "alert");
       error.hidden = true;
-      const change = this.button(shared ? this.english ? "Make private" : "Rendi privata" : this.english ? "Share with project" : "Condividi con il progetto", () => this.formAction(change, error, async () => {
+      const change = this.button(shared ? this.english ? "Make private" : "Rendi privata" : this.serverConversationMode() ? this.english ? "Share with team" : "Condividi con il team" : this.english ? "Share with project" : "Condividi con il progetto", () => this.formAction(change, error, async () => {
         const expectedRevision = chat.visibilityRevision ?? 0;
         await this.api.request("PATCH", "/api/conversations/" + encodeURIComponent(chat.id) + "/visibility", { visibility: target, expectedRevision });
         if (this.disposed || epoch !== this.identityEpoch) return;
@@ -12845,6 +13060,10 @@
       if (!this.readingSharedChat && this.canWrite) {
         const model = this.route(this.routeId);
         const account = this.account(model?.accountId);
+        if (this.serverConversationMode() && this.project) {
+          tools.append(this.button(this.t("Istruzioni e memoria"), () => openAction(() => this.goToView("knowledge")), { icon: "layers" }));
+          if (this.operator) tools.append(this.button(this.t("Modelli e squadra"), () => openAction(() => this.goToView("agents")), { icon: "people" }));
+        }
         const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
         if (!usesColleagueSubscription && this.provider(model?.providerId)?.claudeSubscription) tools.append(this.button(
           this.english ? "Open Claude Code" : "Apri Claude Code",
@@ -12997,7 +13216,7 @@
         next.push(this.info(this.english ? "No messages yet." : "Ancora nessun messaggio."));
       } else if (!conversation?.messages.length) {
         const welcome = this.el("div", "welcome");
-        if (!this.project) welcome.append(this.el("h2", "", this.t("Il tuo primo progetto")));
+        if (!this.project && !this.serverConversationMode()) welcome.append(this.el("h2", "", this.t("Il tuo primo progetto")));
         welcome.append(this.el("p", "", this.project ? this.t("Scrivi una domanda o descrivi il lavoro da fare.") : this.t("Riunisci conversazioni, fonti e missioni in un progetto.")));
         const starters = this.el("div", "welcome-grid");
         for (const entry of [{ title: this.t("Costruiamo una funzionalit\xE0"), text: this.t("Definisci il risultato e i criteri di verifica."), icon: "code", prompt: this.t("Voglio realizzare una nuova funzionalit\xE0 in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica.") }, { title: this.t("Analizziamo il progetto"), text: this.t("Comprendi il codice, trova ci\xF2 che manca."), icon: "layers", prompt: this.t("Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.") }, { title: this.t("Risolviamo un problema"), text: this.t("Diagnosi, correzione e test di regressione."), icon: "activity", prompt: this.t("Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.") }, { title: this.t("Prepariamo una consegna"), text: this.t("Revisione, evidenze e rilascio controllato."), icon: "rocket", prompt: this.t("Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ci\xF2 che blocca il rilascio.") }]) {
@@ -13015,7 +13234,7 @@
           starters.append(button);
         }
         welcome.append(starters);
-        if (!this.project) welcome.append(this.button(this.t("Crea il primo progetto"), () => this.projectDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite }));
+        if (!this.project) welcome.append(this.button(this.serverConversationMode() ? this.t("Scegli un server") : this.t("Crea il primo progetto"), () => this.projectDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite }));
         next.push(welcome);
       } else {
         if (conversation.messageWindow?.before) next.push(this.button(this.english ? "Load earlier messages" : "Carica messaggi precedenti", () => this.expandChat(conversation), { className: "history-more" }));
@@ -13620,6 +13839,7 @@
     }
     composerBlocker(intent, guide, text = this.q("#message-input").value) {
       if (this.choosingHome) return { text: this.t("Scegli un server e una conversazione."), label: "" };
+      if (!this.project && this.serverConversationMode()) return { text: this.t("Scegli un server e una conversazione."), label: this.t("Scegli un server"), action: () => this.openHome() };
       if (!this.project) return { text: this.t("Scegli un server e crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
       const route = this.route(this.routeId);
       if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return { text: this.english ? "This shared mission has a private conversation. Use task discussions or open your own conversation." : "La conversazione di questa missione condivisa \xE8 privata. Usa le discussioni delle attivit\xE0 o apri una tua conversazione.", label: this.t("Nuova conversazione"), action: () => {
@@ -13900,13 +14120,14 @@
       return meter;
     }
     goToView(view) {
-      if (projectViews.has(view) && !this.project) return;
+      if (projectViews.has(view) && !this.project && !(view === "control" && this.readingSharedChat)) return;
       if (view === "control" && !this.enterChatFromHome()) return;
       if (view === "journey" && this.data?.workbenchFeatures?.projectJourney) {
         this.openProjectJourney();
       } else {
         const hash = new URLSearchParams({ view });
-        if (this.project) hash.set("project", this.project.id);
+        if (view === "control" && this.threadServerId) hash.set("server", this.threadServerId);
+        else if (this.project) hash.set("project", this.project.id);
         if (view === "control" && this.conversationId) hash.set("conversation", this.conversationId);
         this.win.history.replaceState(this.win.history.state, "", "#" + hash);
         this.setView(view);
@@ -13928,10 +14149,17 @@
         this.setView(previous.view, true, false);
         const home = this.choosingHome && previous.view === "control";
         const hash = new URLSearchParams({ view: home ? "home" : previous.view });
-        if (this.projectId) hash.set("project", this.projectId);
+        if (home && this.serverConversationMode() && this.homeServerId) hash.set("server", this.homeServerId);
+        else if (this.projectId) hash.set("project", this.projectId);
         if (previous.view === "control" && this.conversationId && !home) hash.set("conversation", this.conversationId);
         this.win.history.replaceState(this.win.history.state, "", "#" + hash);
         this.q(home ? "#native-start-title" : "#page-title").focus({ preventScroll: true });
+        return;
+      }
+      if (this.serverConversationMode() && this.homePhase === "done") {
+        const serverId = this.serverIdForConversation(this.conversation) || this.serverIdForProject(this.project) || this.homeServerId;
+        if (serverId) this.selectHomeServer(serverId);
+        else this.openHome();
         return;
       }
       if (this.project && !(this.view === "control" && this.choosingHome)) this.selectProject(this.projectId, true);
@@ -13972,14 +14200,27 @@
       if (savePosition) this.savePosition();
       this.renderPage();
       this.loadJournalIfVisible();
-      if (this.data) this.workbench?.update(this.data, this.project, this.view, this.conversationId);
+      this.updateWorkbench();
       if (view === "control") this.scrollOpenedThread(this.q("#messages"));
+    }
+    updateWorkbench() {
+      if (!this.data) return;
+      const id = this.threadServerId;
+      const server = id ? this.data.registeredServers?.find((server2) => server2.id === id && server2.canBrowse && server2.state !== "archived") : void 0;
+      this.workbench?.update(
+        this.data,
+        this.project,
+        this.view,
+        this.conversationId,
+        server,
+        id === "desktop" ? this.host?.localServerRoot : void 0
+      );
     }
     syncView() {
       const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Cartella e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
       const home = this.choosingHome && this.view === "control";
       const folder = projectViews.has(this.view) ? this.project : void 0;
-      const chat = this.view === "control" && !home && !!folder;
+      const chat = this.view === "control" && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
       const folderMenu = this.q("#folder-options");
       folderMenu.hidden = !folder || chat;
       if (folderMenu.hidden) folderMenu.open = false;
@@ -13997,7 +14238,7 @@
       }
       this.viewTrail = this.viewTrail.filter((entry) => entry.projectId === this.projectId);
       const back = this.q("#view-back");
-      back.disabled = !this.data || this.data.user.id === "guest" || home && !this.project;
+      back.disabled = !this.data || this.data.user.id === "guest" || home && (this.serverConversationMode() ? !this.homeServerId : !this.project);
       back.title = this.english ? "Back" : "Indietro";
       back.setAttribute("aria-label", back.title);
       for (const item of this.q("#folder-options").querySelectorAll("[data-view]")) {
@@ -14024,6 +14265,7 @@
         this.saveDraft();
       }
       this.viewTrail = [];
+      this.homeServerId = "";
       this.homePhase = "project";
       this.projectId = "";
       this.clearTeamJourney();
@@ -14038,6 +14280,7 @@
     }
     enterChatFromHome() {
       if (!this.choosingHome) return true;
+      if (this.serverConversationMode() && this.homeServerId && !this.project) return false;
       if (!this.project) {
         this.openHome();
         return false;
@@ -14057,7 +14300,10 @@
       this.setView("control");
       const hash = new URLSearchParams(this.shortcutProvider ? this.win.location.hash.slice(1) : "");
       hash.set("view", "control");
-      if (this.projectId) hash.set("project", this.projectId);
+      if (this.threadServerId) {
+        hash.delete("project");
+        hash.set("server", this.threadServerId);
+      } else if (this.projectId) hash.set("project", this.projectId);
       if (this.conversationId) hash.set("conversation", this.conversationId);
       this.win.history.replaceState(this.win.history.state, "", "#" + hash);
       return true;
@@ -14073,6 +14319,10 @@
         this.homeHistory = void 0;
         pane.replaceChildren();
         this.homeKey = "";
+        return;
+      }
+      if (this.serverConversationMode()) {
+        this.renderServerHome(pane);
         return;
       }
       const { user } = this.data;
@@ -14121,32 +14371,7 @@
         inner.append(create);
       }
       if (project) {
-        const search = this.input("search", query, this.english ? "Search conversations\u2026" : "Cerca conversazioni\u2026");
-        search.id = "home-history-search";
-        search.className = "history-search";
-        search.autocomplete = "off";
-        search.setAttribute("aria-label", this.t("Cerca una conversazione"));
-        this.bindHistorySearch(search);
-        const history = this.el("div", "history control-home-history");
-        history.id = "home-history";
-        const more = this.button("", () => this.loadEarlierConversations(), { className: "text-button" });
-        more.id = "home-older-threads";
-        more.hidden = true;
-        inner.append(this.historyScopes("home-history-scopes"), search, history, more);
-        pane.replaceChildren(inner);
-        const find = (id) => this.data?.conversations.find((item) => item.id === id && item.projectId === project.id);
-        this.homeHistory = new ConversationHistory(
-          history,
-          (id) => {
-            const chat = find(id);
-            if (chat) this.selectConversation(chat);
-          },
-          (id) => {
-            const chat = find(id);
-            if (chat) this.conversationDetails(chat);
-          }
-        );
-        this.renderHistory(false);
+        this.mountHomeHistory(pane, inner, query);
       } else {
         if (projects.length || this.serverChoices().length) inner.append(this.workingFolderChoices(projects, (id) => this.selectProject(id, true), "home"));
         else if (this.personalView) {
@@ -14160,6 +14385,76 @@
         const replacement = focus.id ? this.document.getElementById(focus.id) : [...inner.querySelectorAll("[data-start-project], [data-folder-details]")].find((button) => focus.dataset.folderDetails ? button.dataset.folderDetails === focus.dataset.folderDetails : !!focus.dataset.startProject && button.dataset.startProject === focus.dataset.startProject);
         (replacement ?? title).focus({ preventScroll: true });
       }
+    }
+    renderServerHome(pane) {
+      const entries = this.serverEntries(), active = this.homePhase === "conversation" ? this.activeServerEntry(entries) : void 0;
+      const key = JSON.stringify(["servers", this.english, this.homeServerId, entries, this.operator]);
+      if (key === this.homeKey) return;
+      const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
+      const query = this.historySearch.value;
+      this.homeHistory?.clear();
+      this.homeHistory = void 0;
+      this.homeKey = key;
+      const inner = this.el("div", "control-home-inner"), head = this.el("div", "server-directory-heading");
+      const title = this.el("h2", "", active?.label ?? (this.english ? "Servers" : "Server"));
+      title.id = "native-start-title";
+      title.tabIndex = -1;
+      head.append(title);
+      if (active?.canCreate) {
+        const create = this.button(this.t("Nuova conversazione"), async () => {
+          await this.newConversation();
+        }, { className: "button primary", icon: "plus" });
+        create.id = "home-new-conversation";
+        head.append(create);
+      } else if (!active && this.operator) {
+        head.append(this.button(this.t("Gestisci server"), () => {
+          this.setView("servers");
+          this.workbench.serverRegistry.open = true;
+        }, { className: "button subtle", icon: "settings" }));
+      }
+      if (active) {
+        const back = this.button(this.t("Tutti i server"), () => this.openHome(), { className: "text-button server-home-back", icon: "back" });
+        inner.append(back, head);
+        this.mountHomeHistory(pane, inner, query);
+      } else {
+        inner.append(head);
+        if (entries.length) inner.append(this.serverDirectory(entries));
+        else inner.append(this.el("p", "empty", this.t("Nessun server registrato.")));
+        pane.replaceChildren(inner);
+      }
+      if (focus) {
+        const id = focus.dataset.startServer;
+        const replacement = focus.id ? this.document.getElementById(focus.id) : id && [...inner.querySelectorAll("[data-start-server]")].find((item) => item.dataset.startServer === id);
+        (replacement || title).focus({ preventScroll: true });
+      }
+    }
+    mountHomeHistory(pane, inner, query) {
+      const search = this.input("search", query, this.english ? "Search conversations\u2026" : "Cerca conversazioni\u2026");
+      search.id = "home-history-search";
+      search.className = "history-search";
+      search.autocomplete = "off";
+      search.setAttribute("aria-label", this.t("Cerca una conversazione"));
+      this.bindHistorySearch(search);
+      const history = this.el("div", "history control-home-history");
+      history.id = "home-history";
+      const more = this.button("", () => this.loadEarlierConversations(), { className: "text-button" });
+      more.id = "home-older-threads";
+      more.hidden = true;
+      inner.append(this.historyScopes("home-history-scopes"), search, history, more);
+      pane.replaceChildren(inner);
+      const find = (id) => this.data?.conversations.find((item) => item.id === id);
+      this.homeHistory = new ConversationHistory(
+        history,
+        (id) => {
+          const chat = find(id);
+          if (chat) this.selectConversation(chat);
+        },
+        (id) => {
+          const chat = find(id);
+          if (chat) this.conversationDetails(chat);
+        }
+      );
+      this.renderHistory(false);
     }
     get english() {
       return this.document.documentElement.lang === "en";
@@ -14223,13 +14518,13 @@
       const background = this.operator && this.nextBackground?.key === this.routingKey;
       const editor = this.usesEditorWorkspace && !background;
       const destination = project && this.workspaceDestination(project, editor);
-      context.hidden = !project;
+      context.hidden = !project && !(this.serverConversationMode() && this.readingSharedChat);
       context.dataset.kind = destination ? destination.kind : "unbound";
       const name = this.q("#workspace-context-name");
-      const nameText = project?.name ?? "";
+      const nameText = this.serverConversationMode() ? this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path ?? "" : project?.name ?? "";
       if (name.textContent !== nameText) name.textContent = nameText;
       const machine = this.q("#workspace-context-machine");
-      const machineText = destination?.machine ?? "";
+      const machineText = this.serverConversationMode() ? this.activeServerEntry()?.label ?? destination?.machine ?? "" : destination?.machine ?? "";
       machine.hidden = !machineText;
       if (machine.textContent !== machineText) machine.textContent = machineText;
       const details = this.q("#workspace-context-destination");
@@ -14254,10 +14549,10 @@
       if (!chat || !project || !(project.serverId || linked?.canBind || project.editorFolder?.deviceRoot)) return;
       const base = this.workspaceLocation(project).path;
       const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
-      const { dialog, body } = this.modal(this.t("Cartella della chat"), project.name);
+      const { dialog, body } = this.modal(this.t("Cartella della chat"), this.serverConversationMode() ? this.activeServerEntry()?.label : project.name);
       const machine = this.workspaceLocation(project).server;
       body.append(this.el("strong", "chat-folder-server", machine));
-      const description = this.el("p", "fine-print", this.t(scoped ? "Questa chat lavora nella cartella selezionata." : "Questa chat lavora nella radice del progetto."));
+      const description = this.el("p", "fine-print", scoped ? this.t("Questa chat lavora nella cartella selezionata.") : this.serverConversationMode() ? this.english ? "This conversation starts in the server directory." : "Questa conversazione parte dalla cartella del server." : this.t("Questa chat lavora nella radice del progetto."));
       body.append(description, this.el("code", "server-root-path", scoped ?? base));
       if (!this.canWrite || chat.ownerId !== this.data?.user.id) return;
       const local = !!project.editorFolder?.deviceRoot;
@@ -14304,13 +14599,14 @@
         body.append(create);
       }
       if (scoped) {
-        const reset = this.button(this.t("Usa la radice del progetto"), () => this.formAction(reset, error, () => save("reset")), { className: "button subtle" });
+        const reset = this.button(this.serverConversationMode() ? this.english ? "Use the server root" : "Usa la radice del server" : this.t("Usa la radice del progetto"), () => this.formAction(reset, error, () => save("reset")), { className: "button subtle" });
         body.append(reset);
       }
       body.append(error);
     }
     conversationWorkspace() {
       const project = this.project;
+      if (this.serverConversationMode()) return;
       if (!project?.targetId || project.serverId || this.linkedServer(project)?.canBind || this.conversation?.serverScope || !this.editorWorkspaceEnabled || !this.canWrite || this.readingSharedChat) return;
       const key = this.routingKey, epoch = this.identityEpoch;
       const section = this.el("section", "conversation-workspace");
@@ -14362,6 +14658,11 @@
     setDefaultFolder(projectId) {
       const project = this.data?.projects.find((entry) => entry.id === projectId);
       if (!project || !this.canWrite) return;
+      if (this.serverConversationMode()) {
+        if (this.conversation && this.projectId === projectId && (project.serverId || this.linkedServer(project)?.canBind || project.editorFolder?.deviceRoot)) this.chatFolderDialog();
+        else this.openHome();
+        return;
+      }
       if (project.editorFolder || project.serverId || project.targetId) {
         if (this.api.native && this.api.openProjectFolder)
           void this.api.openProjectFolder(projectId).catch((error) => this.toast(this.errorMessage(error), true));
@@ -14572,7 +14873,8 @@
           labels: { ...this.labels, ...this.roleLabels },
           date: (date) => this.dateTime(date),
           thread: (id) => this.openProjectJourney(id),
-          people: () => this.projectPeopleDialog(),
+          people: this.serverConversationMode() ? void 0 : () => this.projectPeopleDialog(),
+          serverLabel: this.serverConversationMode() ? this.activeServerEntry()?.label : void 0,
           copyLink: (id) => this.shareJourneyLink(
             new URLSearchParams({ project: project.id, view: "journey", thread: id }),
             this.english ? "Project thread link" : "Collegamento al thread",
@@ -14756,7 +15058,7 @@
             language,
             guide: () => this.openGuide("ssh"),
             signIn: () => this.showLogin(),
-            configure: this.operator && (!project || this.canConfigureTeam()) ? (id) => this.projectDialog(project, "execution", id) : void 0
+            configure: !this.serverConversationMode() && this.operator && (!project || this.canConfigureTeam()) ? (id) => this.projectDialog(project, "execution", id) : void 0
           });
           if (data.user.id !== "guest") element.append(this.workbench.serverRegistry);
           this.sshPanel = { key, element };
@@ -15935,7 +16237,7 @@
     }
     projectRequired(page) {
       const guest = this.data?.user.id === "guest";
-      const canChoose = !guest && !!this.data?.projects.length;
+      const canChoose = !guest && (this.serverConversationMode() || !!this.data?.projects.length);
       const action = guest ? this.button(this.t("Accedi"), () => this.showLogin(), { icon: "login" }) : canChoose ? this.button(this.t("Scegli un server"), () => this.openHome(), { icon: "folder" }) : this.button(this.t("Nuovo progetto"), () => this.projectDialog(), { icon: "plus", disabled: !this.canWrite });
       page.append(this.pageIntro(this.t("Scegli un server"), guest ? this.t("Accedi per ritrovare i tuoi progetti e le conversazioni.") : canChoose ? "" : this.t("Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo."), "", action));
     }
@@ -16196,7 +16498,7 @@
               if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
                 if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
                 if (!subscriptionReason && this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
-              } else if (this.canWrite && !this.project) actions.append(this.data.projects.length ? this.button(this.t("Scegli un server"), () => this.openHome(), { className: "text-button" }) : this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
+              } else if (this.canWrite && !this.project) actions.append(this.serverConversationMode() || this.data.projects.length ? this.button(this.t("Scegli un server"), () => this.openHome(), { className: "text-button" }) : this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
               else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t("Configura workspace locale"), () => this.setView("workspace"), { className: "text-button" }));
             }
             what.append(facts);
@@ -17037,6 +17339,7 @@
       clearTimeout(this.threadSearchTimer);
       this.conversationPagingAvailable = true;
       this.conversationScope = "mine";
+      this.homeServerId = "";
       this.identityEpoch++;
       this.messageHistory.clear();
       this.deliveryState = void 0;
@@ -17163,6 +17466,118 @@
         });
       return servers;
     }
+    serverConversationMode() {
+      return this.data?.workbenchFeatures?.serverConversations === true;
+    }
+    serverIdForProject(project) {
+      if (!project) return "";
+      const registration = this.linkedServer(project);
+      if (registration?.canBrowse && registration.state !== "archived") return registration.id;
+      if (!project.serverId && this.api.native && this.host?.trusted && !this.host.remoteName && this.host.localServerRoot && this.host.localDevice && project.editorFolder?.device === this.host.localDevice) return "desktop";
+      return "archive";
+    }
+    serverIdForConversation(conversation) {
+      if (!conversation) return "";
+      const id = conversation.serverId ?? conversation.serverScope?.serverId;
+      if (id && this.data?.registeredServers?.some((server) => server.id === id && server.canBrowse && server.state !== "archived")) return id;
+      return this.serverIdForProject(this.data?.projects.find((project) => project.id === conversation.projectId));
+    }
+    serverEntries() {
+      const registrations = this.data?.registeredServers ?? [];
+      const entries = this.serverGroups().map((group) => {
+        const browsable = (root) => root.id === "desktop" || registrations.some((record) => record.id === root.id && record.canBrowse);
+        const first = group.roots.find((root) => root.canBind) ?? group.roots.find(browsable) ?? group.roots[0];
+        return {
+          id: first.id,
+          key: group.key,
+          label: group.label,
+          path: first.path,
+          ids: group.roots.map((root) => root.id),
+          canOpen: browsable(first),
+          canCreate: this.canWrite && first.canBind,
+          status: first.canBind ? void 0 : first.status
+        };
+      });
+      const archive = this.data?.projects.some((project) => this.serverIdForProject(project) === "archive" && ((this.data?.chatArchive?.totals[project.id] ?? 0) > 0 || this.data?.conversations.some((chat) => chat.projectId === project.id)));
+      if (archive || this.homeServerId === "archive") entries.push({
+        id: "archive",
+        key: "archive",
+        label: this.t("Conversazioni archiviate"),
+        ids: ["archive"],
+        canOpen: true,
+        canCreate: false
+      });
+      return entries;
+    }
+    activeServerEntry(entries = this.serverEntries()) {
+      const id = this.threadServerId || this.homeServerId;
+      return this.serverEntry(id, entries);
+    }
+    serverEntry(id, entries = this.serverEntries()) {
+      const entry = entries.find((entry2) => entry2.ids.includes(id));
+      if (!entry || entry.id === id) return entry;
+      const registration = this.data?.registeredServers?.find((server) => server.id === id);
+      if (!registration || registration.state === "archived") return;
+      return {
+        ...entry,
+        id,
+        path: registration.defaultPath ?? registration.rootPath,
+        canOpen: registration.canBrowse,
+        canCreate: this.canWrite && registration.canBind
+      };
+    }
+    selectHomeServer(serverId, writeHash = true) {
+      const entry = this.serverEntry(serverId);
+      if (!entry?.canOpen) {
+        this.openHome(writeHash);
+        return;
+      }
+      if (!this.choosingHome) {
+        this.projectSelections.set(this.projectId, { conversationId: this.conversationId, runId: this.runId, taskId: this.taskId });
+        this.saveDraft();
+      }
+      this.closeWorkingFolderPicker();
+      this.clearTeamJourney();
+      this.leaveModelShortcut();
+      this.viewTrail = [];
+      this.homeServerId = serverId;
+      this.homePhase = "conversation";
+      this.projectId = "";
+      this.chooseConversation();
+      this.conversationScope = "mine";
+      this.searchQuery = "";
+      this.searchResults = void 0;
+      clearTimeout(this.threadSearchTimer);
+      for (const search of this.root.querySelectorAll("#home-history-search,#history-search")) search.value = "";
+      this.restoreDraft(false);
+      this.setView("control", false, false);
+      this.render();
+      if (writeHash) this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "home", server: serverId }));
+      this.q("#native-start-title").focus({ preventScroll: true });
+    }
+    serverDirectory(entries) {
+      const list = this.el("ul", "server-directory-list"), active = this.activeServerEntry(entries);
+      for (const entry of entries) {
+        const row = this.el("li"), open = this.button("", () => this.selectHomeServer(entry.id), { className: "button server-directory-entry" });
+        open.dataset.startServer = entry.id;
+        open.dataset.machineKey = entry.key;
+        open.disabled = !entry.canOpen;
+        if (entry.key === active?.key) open.setAttribute("aria-current", "true");
+        const identity = this.el("span", "server-group-identity");
+        identity.append(this.el("strong", "server-entry-name", entry.label));
+        if (entry.path) {
+          const path = this.el("code", "server-root-path", entry.path);
+          path.title = entry.path;
+          identity.append(path);
+        }
+        if (entry.status) identity.append(this.el("span", "fine-print", entry.status));
+        open.append(this.icon(entry.id === "desktop" ? "remote" : entry.id === "archive" ? "folder" : "server"), identity);
+        if (entry.canOpen) open.append(this.icon("chevron"));
+        row.append(open);
+        list.append(row);
+      }
+      return list;
+    }
     serverGroups() {
       const grouped = /* @__PURE__ */ new Map();
       for (const root of this.serverChoices()) {
@@ -17172,7 +17587,7 @@
       }
       const machines = [...grouped.values()];
       for (const machine of machines) {
-        machine.roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity));
+        machine.roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
       }
       const labels2 = machines.map((machine) => machine.label);
       return machines.map((machine) => {
@@ -17298,6 +17713,11 @@
       else name.focus();
     }
     projectDialog(project, focus, suggestedTarget) {
+      if (this.serverConversationMode()) {
+        if (project && focus === "execution") this.goToView("workspace");
+        else this.openHome();
+        return;
+      }
       if (!project && this.data?.registeredServers) {
         const requested = suggestedTarget && (this.data.registeredServers.find((server2) => server2.id === "configured:" + suggestedTarget) ?? this.data.registeredServers.find((server2) => server2.targetId === suggestedTarget))?.id;
         if (suggestedTarget && !requested) {
@@ -17745,10 +18165,14 @@
       const defaultCheck = this.input("checkbox");
       defaultCheck.id = "make-default-orchestrator";
       const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
-      if (!task && !scopedClaude && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
+      const serverDefaults = this.project?.serverConversationHome || this.project?.editorFolder?.deviceRoot;
+      if (!task && !scopedClaude && this.project && this.canWrite && (!this.serverConversationMode() || serverDefaults) && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
         const label = this.el("label", "default-checkbox-label");
         const copy = this.el("span", "routing-choice-copy");
-        copy.append(this.el("strong", "", this.t("Usa come predefinito per il progetto")), this.el("small", "", this.project.name));
+        copy.append(
+          this.el("strong", "", this.t(this.serverConversationMode() ? "Usa come predefinito per le mie chat su questo server" : "Usa come predefinito per il progetto")),
+          this.el("small", "", this.serverConversationMode() ? this.activeServerEntry()?.label : this.project.name)
+        );
         label.append(copy, defaultCheck);
         footer.append(label);
       }
@@ -18757,42 +19181,68 @@
       });
     }
     async newConversation() {
-      if (!this.projectId || !this.canWrite || this.creatingConversation) return;
+      const server = this.serverConversationMode() ? this.activeServerEntry() : void 0;
+      if (this.serverConversationMode() ? !server?.canCreate : !this.projectId) return;
+      if (!this.canWrite || this.creatingConversation) return;
       const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
+      const selectedServer = this.homeServerId;
       const previousView = this.view, homePhase = this.homePhase;
       const inheritsTeamDefault = !!this.data?.conversationDefaults && !this.shortcutProvider;
       const auto = inheritsTeamDefault ? projectConversationIntentRouting(this.project?.routing, true) === true : this.automaticModel || !!this.data?.teamModels && !this.shortcutProvider && !this.project?.routes.primary && this.project?.routing?.intentRouting !== false;
       const routeId = auto ? "" : inheritsTeamDefault ? this.project?.routes.primary : this.routeId;
       const routing = inheritsTeamDefault ? this.project?.routing : this.routing;
-      const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId && previousView === this.view && homePhase === this.homePhase;
+      const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId && previousView === this.view && homePhase === this.homePhase && selectedServer === this.homeServerId;
       this.saveDraft();
       this.creatingConversation = true;
       try {
-        const conversation = await this.api.request("POST", "/api/conversations", {
-          projectId,
+        const options = server && this.choosingHome ? {} : {
           routeId: routeId || void 0,
           ...auto ? { intentRouting: true } : {},
           ...routeId ? { accountSelection: routing?.strategy === "pinned" ? "pinned" : routing?.accountSelection } : {}
-        });
+        };
+        let context, conversation;
+        if (server && server.id !== "desktop") {
+          const result = await this.api.request(
+            "POST",
+            "/api/workbench/servers/" + encodeURIComponent(server.id) + "/conversations",
+            options
+          );
+          context = result.project;
+          conversation = result.conversation;
+        } else {
+          if (server?.id === "desktop") {
+            const device = this.host?.localDevice, root = this.host?.localServerRoot;
+            context = this.data?.projects.find((candidate) => device && root && candidate.ownerId === this.data?.user.id && candidate.editorFolder?.deviceRoot && candidate.editorFolder.device === device && candidate.editorFolder.path === root) ?? await this.api.request("POST", "/api/projects", { name: server.label, editorDeviceRoot: true });
+            if (this.disposed || epoch !== this.identityEpoch) return;
+          }
+          conversation = await this.api.request("POST", "/api/conversations", { projectId: context?.id ?? projectId, ...options });
+        }
+        await this.loading;
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (!viewing()) {
           await this.refresh();
           return conversation;
         }
         this.saveDraft();
+        if (context && !this.data.projects.some((project) => project.id === context.id)) this.data.projects.push(context);
+        this.projectId = conversation.projectId;
         this.conversationId = conversation.id;
         this.runId = "";
         this.taskId = "";
+        if (server) this.homeServerId = server.id;
         this.conversationScope = "mine";
         this.homePhase = "done";
         this.updateThreadPagesForCreation(conversation);
         await this.refresh();
-        if (this.disposed || epoch !== this.identityEpoch || this.projectId !== projectId || this.conversationId !== conversation.id) return conversation;
+        if (this.disposed || epoch !== this.identityEpoch || this.projectId !== conversation.projectId || this.conversationId !== conversation.id) return conversation;
         this.restoreDraft();
         this.setView("control");
         this.updateComposer();
         this.q("#message-input").focus();
-        if (homePhase !== "done") this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", project: projectId, conversation: conversation.id }));
+        if (homePhase !== "done" || server) {
+          const location = server ? { server: server.id } : { project: conversation.projectId };
+          this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", ...location, conversation: conversation.id }));
+        }
         return conversation;
       } catch (error) {
         if (epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);

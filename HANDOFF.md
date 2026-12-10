@@ -1,5 +1,9 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**11 dicembre 2026 · Conversazioni e file per server.**
+
+Dalla Home si sceglie una macchina e si accede alle sue conversazioni. L’albero si apre dalla radice del server. Le chat già presenti nelle diverse registrazioni della stessa macchina sono consultabili nello storico. Dal commit `9895097997e4` si ricostruisce il runtime `e8814370fa13`. Superati 1040 test. In Chromium sono passati due scenari del nuovo flusso a 1.366 e 360 px e 69 verifiche con il bootstrap del coordinator precedente. Il VSIX è stato verificato in VS Code Server e Desktop Linux 1.146.0. La consegna è qualificata per il rollout. [Prove](release/evidence/yed1z-server-conversations-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **10 dicembre 2026 · Selezione del server e della cartella.**
 
 La Home raggruppa i progetti per macchina. Le registrazioni con radici diverse sullo stesso server restano selezionabili nel modulo del progetto. Nel collaudo con due ambienti aventi la stessa home, la cartella è stata creata sul server scelto. Dal commit `6f896c2509bb` si ricostruisce il runtime `c1b73ef77ae3`. Superati 1032 test e 69 controlli Chromium. Il VSIX è stato verificato in VS Code Server 1.146.0. Il sito serve questa build. Su 01-evo-x3, VS Code 1.150.0 ha attivato il pacchetto alle 23:54:50 (ora italiana). Il collaudo operativo ha creato le due cartelle di prova del progetto e della chat su 02-EVO-X3 e ne ha verificato l’assenza sugli altri due nodi. Il CI del pacchetto riporta 4 test PDF/DOCX già falliti nella revisione precedente e 2 test saltati. [Prove](release/evidence/yed1z-server-destination-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

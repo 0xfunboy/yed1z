@@ -13143,9 +13143,12 @@ var author = "(SELECT json_extract(u.data,'$.name') FROM entities u WHERE u.id=c
 var visible = `FROM entities c JOIN entities p ON c.project=p.id AND p.kind='project'
  WHERE c.kind='conversation' AND (c.owner=? OR ${shared}) AND
  (p.owner=? OR EXISTS (SELECT 1 FROM json_each(p.data,'$.memberIds') m WHERE m.value=?)
- OR (${administratorProjectAccess} AND c.owner=?))`;
-var args = (user) => [user.id, user.id, user.id, user.role, user.id];
-var access2 = `${shared} AS shared, ${revision2}, ${author}`;
+ OR (${administratorProjectAccess} AND c.owner=?)
+ OR (json_extract(p.data,'$.serverConversationHome')=1 AND ${shared}
+     AND json_extract(p.data,'$.serverId') IN (SELECT value FROM json_each(?))))`;
+var args = (store, user) => [user.id, user.id, user.id, user.role, user.id, JSON.stringify(store.conversationServerIds(user))];
+var access2 = `${shared} AS shared, ${revision2}, ${author},
+ (SELECT json_extract(project.data,'$.serverId') FROM entities project WHERE project.id=c.project AND project.kind='project') AS serverId`;
 var summary = `json_remove(c.data,'$.messages') AS metadata, json_array_length(c.data,'$.messages') AS total, ${access2}`;
 function ownerMessage(message, ownerLabel) {
   const { thinking: _legacyReasoning, ...visible2 } = message;
@@ -13165,12 +13168,14 @@ function projectMessage({ id: id2, role, text: text2, createdAt, status, authorL
 function projectConversation(c, user, row) {
   const visibility = row.shared ? "project" : "private";
   const ownerLabel = typeof row.ownerLabel === "string" ? row.ownerLabel : void 0;
-  if (c.ownerId === user.id) return { ...c, ownerLabel, messages: c.messages.map((message) => ownerMessage(message, ownerLabel)), visibility, visibilityRevision: Number(row.visibilityRevision) };
+  const server = typeof row.serverId === "string" ? { serverId: row.serverId } : {};
+  if (c.ownerId === user.id) return { ...c, ...server, ownerLabel, messages: c.messages.map((message) => ownerMessage(message, ownerLabel)), visibility, visibilityRevision: Number(row.visibilityRevision) };
   const { id: id2, ownerId, projectId, title, createdAt, updatedAt, historyRevision, messageWindow } = c;
   return {
     id: id2,
     ownerId,
     projectId,
+    ...server,
     title,
     createdAt,
     updatedAt,
@@ -13186,12 +13191,12 @@ function metadata2(row, user) {
   return projectConversation({ ...JSON.parse(String(row.metadata)), messages: [], messageWindow: { total, before: total } }, user, row);
 }
 function readableConversationProject(store, user, id2) {
-  const row = store.db.prepare(`SELECT c.project ${visible} AND c.id=?`).get(...args(user), id2);
+  const row = store.db.prepare(`SELECT c.project ${visible} AND c.id=?`).get(...args(store, user), id2);
   assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
   return String(row.project);
 }
 function readableConversation(store, user, id2) {
-  const row = store.db.prepare(`SELECT c.data,${access2} ${visible} AND c.id=?`).get(...args(user), id2);
+  const row = store.db.prepare(`SELECT c.data,${access2} ${visible} AND c.id=?`).get(...args(store, user), id2);
   assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
   return projectConversation(JSON.parse(String(row.data)), user, row);
 }
@@ -13204,23 +13209,30 @@ function setConversationVisibility(store, user, id2, value2, expected2) {
   const chat = store.own(user, "conversation", id2);
   assert(user.role !== "viewer", 403, "FORBIDDEN", "Il lettore pu\xF2 consultare la conversazione.");
   const project = store.projectFor(user, chat.projectId), key2 = grantPrefix + id2;
+  if (project.serverConversationHome && value2 === "project") assert(
+    project.serverId && store.conversationServerIds(user).includes(project.serverId),
+    403,
+    "SERVER_READ",
+    "La condivisione richiede accesso al server."
+  );
   const previous = store.get("conversation-visibility", key2);
   const previousRevision = previous?.revision ?? 0;
   assert(expected2 === previousRevision, 409, "VISIBILITY_CHANGED", "La visibilit\xE0 \xE8 cambiata in un\u2019altra finestra. Riapri la conversazione.");
   if (value2 === (previous?.visibility ?? "private")) return value2;
   store.put("conversation-visibility", { id: key2, ownerId: user.id, projectId: project.id, conversationId: id2, visibility: value2, revision: previousRevision + 1 });
-  notifyProjectMembers(store, user, project, []);
+  const readers = project.serverConversationHome && project.serverId ? store.all("user").filter((reader) => store.conversationServerIds(reader).includes(project.serverId)).map((reader) => reader.id) : [];
+  notifyProjectMembers(store, user, project, readers);
   return value2;
 }
 function archiveIndex(store, user, limit = 24, selected = "") {
   assert(Number.isSafeInteger(limit) && limit > 0 && limit <= 250, 400, "CHAT_LIMIT", "Dimensione della pagina non valida.");
-  const ids = store.db.prepare(`SELECT c.id,c.project,${shared} AS shared ${visible} ORDER BY c.updated DESC,c.id`).all(...args(user));
+  const ids = store.db.prepare(`SELECT c.id,c.project,${shared} AS shared ${visible} ORDER BY c.updated DESC,c.id`).all(...args(store, user));
   const totals = /* @__PURE__ */ Object.create(null);
   for (const row of ids) totals[String(row.project)] = (totals[String(row.project)] ?? 0) + 1;
   const conversations = store.db.prepare(`WITH ranked AS (SELECT c.id,
         row_number() OVER (PARTITION BY c.project ORDER BY c.updated DESC,c.id) AS n ${visible})
         SELECT ${summary} FROM ranked JOIN entities c ON c.id=ranked.id
-        WHERE ranked.n<=? OR c.id=? ORDER BY c.updated DESC,c.id`).all(...args(user), limit, selected).map((row) => metadata2(row, user));
+        WHERE ranked.n<=? OR c.id=? ORDER BY c.updated DESC,c.id`).all(...args(store, user), limit, selected).map((row) => metadata2(row, user));
   return { conversations, chatArchive: {
     ids: ids.map((row) => String(row.id)),
     totals,
@@ -13234,10 +13246,14 @@ function conversationPage(store, user, options = {}) {
   assert(options.scope === void 0 || options.scope === "mine" || options.scope === "team", 400, "CHAT_SCOPE", "Vista conversazioni non valida.");
   if (options.projectId) store.projectFor(user, options.projectId);
   let filter = visible;
-  const values = args(user);
+  const values = args(store, user);
   if (options.projectId) {
     filter += " AND c.project=?";
     values.push(options.projectId);
+  }
+  if (options.projectIds) {
+    filter += " AND c.project IN (SELECT value FROM json_each(?))";
+    values.push(JSON.stringify(options.projectIds));
   }
   if (options.scope === "mine") {
     filter += " AND c.owner=?";
@@ -13251,7 +13267,7 @@ function conversationPage(store, user, options = {}) {
   }
   const total = Number(store.db.prepare("SELECT count(*) AS n " + filter).get(...values).n);
   const created = "COALESCE(json_extract(c.data,'$.createdAt'),'')";
-  const scope2 = [1, user.id, options.projectId ?? "", hash(options.scope ? options.scope + "\0" + query : query)];
+  const scope2 = [1, user.id, options.archiveKey ?? options.projectId ?? "", hash(options.scope ? options.scope + "\0" + query : query)];
   if (options.cursor) {
     let cursor;
     try {
@@ -13276,7 +13292,7 @@ function conversationPage(store, user, options = {}) {
 }
 function messagePage(store, user, id2, cursor) {
   if (cursor !== null) assert(/^\d{1,10}$/.test(cursor), 400, "CURSOR", "Cursore dei messaggi non valido.");
-  const row = store.db.prepare("SELECT " + summary + " " + visible + " AND c.id=?").get(...args(user), id2);
+  const row = store.db.prepare("SELECT " + summary + " " + visible + " AND c.id=?").get(...args(store, user), id2);
   assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
   const chat = metadata2(row, user), total = chat.messageWindow.total;
   const end = cursor === null ? total : Math.min(Number(cursor), total);
@@ -13295,7 +13311,7 @@ function messagePage(store, user, id2, cursor) {
   return chat;
 }
 function legacyChats(store, user) {
-  return store.db.prepare(`SELECT c.data,${access2} ${visible} ORDER BY c.rowid`).all(...args(user)).map((row) => projectConversation(JSON.parse(String(row.data)), user, row));
+  return store.db.prepare(`SELECT c.data,${access2} ${visible} ORDER BY c.rowid`).all(...args(store, user)).map((row) => projectConversation(JSON.parse(String(row.data)), user, row));
 }
 
 // src/connections.ts
@@ -18504,7 +18520,10 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         let resultTool;
         try {
           if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
-          if (workspaceInspection) inspectionAttempted = true;
+          if (workspaceInspection) {
+            this.workbench.inspectConversationTool(user, project, call2.name, args2);
+            inspectionAttempted = true;
+          }
           resultTool = completed ? { ok: true, output: "This operation was already performed. Inspect the workspace before taking further action.", evidence: [] } : await executeTool(call2, {
             target,
             workspace: project.workspace,
@@ -18514,6 +18533,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
             assertReadable: () => {
               assertRoundAuthorized(round);
               this.assertCurrentInputs(user, conversation, task.context, run);
+              if (workspaceInspection) this.workbench.inspectConversationTool(user, project, call2.name, args2);
             },
             assertWritable: async () => {
               assertRoundAuthorized(round);
@@ -18537,6 +18557,7 @@ ${m.content}`).join("\n\n"), readOnly, workspaceTools: workspaceTools2, signal, 
         }
         if (workspaceInspection) {
           if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
+          if (resultTool.ok) this.workbench.inspectConversationTool(user, project, call2.name, args2, resultTool);
           this.assertCurrentInputs(user, conversation, task.context, run);
         }
         if (operation) mutatingToolCompleted = true;
@@ -18660,9 +18681,12 @@ var EditorWorkspaces = class {
     project.editorFolder = { path: mount.path, host: mount.host, ...mount.deviceRoot ? { deviceRoot: true, device: mount.device } : {} };
   }
   existing(user, mount) {
-    const binding = this.store.all("editor-mount").find((item) => item.ownerId === user.id && item.keyDigest === mount.keyDigest);
-    if (binding && binding.directoryIdentity === mount.directoryIdentity && binding.path === mount.path && binding.device === mount.device)
-      return this.store.get("project", binding.projectId);
+    const roots = this.store.all("editor-mount").filter((item) => item.ownerId === user.id && item.device === mount.device && item.platform === mount.platform && item.path === mount.path && item.directoryIdentity === mount.directoryIdentity && !!item.deviceRoot === !!mount.deviceRoot && this.store.get("project", item.projectId));
+    const binding = roots.find((item) => item.keyDigest === mount.keyDigest) ?? (mount.deviceRoot ? roots[0] : void 0);
+    if (binding) return this.store.get("project", binding.projectId);
+  }
+  registeredKeyDigest(projectId) {
+    return this.store.require("editor-mount", mountId(projectId)).keyDigest;
   }
   authorize(user, projectId, input) {
     const project = this.store.get("project", projectId);
@@ -19231,7 +19255,8 @@ async function executeWorkspaceTerminal(user, project, run, task, signal) {
         "TERMINAL_RECEIPT_MISSING",
         "Il runner non ha restituito le voci della cartella."
       );
-      const output2 = listing.entries.filter((item) => !item.name.startsWith(".")).map((item) => (/[\x00-\x1f\x7f]/u.test(item.name) ? JSON.stringify(item.name) : item.name) + (item.kind === "directory" ? "/" : "")).join("\n");
+      const visible2 = project.serverConversationHome ? this.workbench.filterPrivateEntries(user, target, listing) : listing;
+      const output2 = visible2.entries.filter((item) => !item.name.startsWith(".")).map((item) => (/[\x00-\x1f\x7f]/u.test(item.name) ? JSON.stringify(item.name) : item.name) + (item.kind === "directory" ? "/" : "")).join("\n");
       const receipt2 = terminalReceipt(label2, listing.path, output2, !!listing.nextCursor);
       const observation = result3.evidence.find((entry) => entry.kind === "browse-directory");
       assert(observation, 502, "TERMINAL_RECEIPT_MISSING", "Manca la ricevuta della lettura della cartella.");
@@ -19549,8 +19574,14 @@ var Orchestrator = class {
       webSearch: input.webSearch,
       webHistory: conversation.messages
     });
-    if (storedProject.serverId && (intent.mode === "mission" || intent.terminal || intent.workspaceInspection))
-      this.workbench.assertDestination(user, storedProject.serverId, project.targetId, conversation.serverScope?.path ?? project.serverDirectory?.path);
+    if (storedProject.serverId && (storedProject.serverConversationHome || intent.mode === "mission" || intent.terminal || intent.workspaceInspection))
+      this.workbench.assertDestination(
+        user,
+        storedProject.serverId,
+        project.targetId,
+        conversation.serverScope?.path ?? project.serverDirectory?.path,
+        !storedProject.serverConversationHome || intent.mode === "mission" || !!intent.terminal && intent.terminal.kind !== "inspect"
+      );
     if (intent.terminal && intent.terminal.kind !== "inspect") {
       const actor = currentActor(this.store, user.id, { projectId: project.id, trustedExecution: true });
       if (intent.terminal.kind === "trash") assert(
@@ -20645,12 +20676,22 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
     assert(base.serverId === spec.serverId && JSON.stringify(conversation.serverScope) === JSON.stringify(spec.serverScope) && JSON.stringify(base.serverDirectory) === JSON.stringify(spec.serverDirectory), 409, "WORKSPACE_CHANGED", "La destinazione della chat \xE8 cambiata.");
     const servers = this.workbench;
     const effective = servers.conversationProject(user, base, spec.serverScope);
-    if (spec.serverId) servers.assertDestination(user, spec.serverId, effective.targetId, spec.serverScope?.path ?? base.serverDirectory?.path);
+    if (spec.serverId) servers.assertDestination(
+      user,
+      spec.serverId,
+      effective.targetId,
+      spec.serverScope?.path ?? base.serverDirectory?.path,
+      !base.serverConversationHome || run.mode === "mission" || !!spec.terminal && spec.terminal.kind !== "inspect"
+    );
     assert(effective.targetId === spec.targetId && effective.workspace === spec.workspace, 409, "WORKSPACE_CHANGED", "La cartella di lavoro \xE8 cambiata.");
     return effective;
   }
   assertCurrentInputs(user, conversation, report, run) {
     const current = currentActor(this.store, user.id, { projectId: conversation.projectId, trustedExecution: run?.mode === "mission" });
+    if (run?.spec?.serverId && run.mode === "chat" && !run.spec.workspaceInspection && !run.spec.terminal) {
+      const base = this.store.projectFor(current, run.projectId);
+      if (base.serverConversationHome) this.assertRunScope(current, base, run);
+    }
     if (run?.spec?.workspaceInspection && !run.spec.editorWorkspace) {
       const project = this.assertRunScope(current, this.store.projectFor(current, run.projectId), run);
       assert(
@@ -20668,8 +20709,11 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
   assertExecutionAuthority(run) {
     const current = assertRunAuthority(this.store, run);
     const conversation = this.store.own(current, "conversation", run.conversationId);
-    if ((run.spec?.serverScope || run.spec?.serverId) && (run.mode === "mission" || run.spec.terminal || run.spec.workspaceInspection))
-      this.assertRunScope(current, this.store.projectFor(current, run.projectId), run);
+    if (run.spec?.serverScope || run.spec?.serverId) {
+      const base = this.store.projectFor(current, run.projectId);
+      if (base.serverConversationHome || run.mode === "mission" || run.spec.terminal || run.spec.workspaceInspection)
+        this.assertRunScope(current, base, run);
+    }
     const checkpoint = run.checkpoint;
     const ids = /* @__PURE__ */ new Set([checkpoint?.plannerTaskId, ...checkpoint?.taskIds ?? [], checkpoint?.reviewTaskId]);
     for (const task of run.tasks) if (ids.has(task.id)) {
@@ -21686,7 +21730,7 @@ function bindProjectWorkspace(user, project, input, previous) {
   project.workspaceId = describeWorkspace(project).id;
   return !unchanged;
 }
-function physicalTargets(target, config2) {
+function physicalTargets(target, config2, observations = []) {
   const identity = localHostIdentity();
   for (const local of config2.targets.filter((item) => item.kind === "local")) {
     const host2 = config2.nodes.find((node) => node.id === local.nodeId)?.host;
@@ -21701,6 +21745,9 @@ function physicalTargets(target, config2) {
   );
   function identities(item) {
     const keys = ["node:" + item.nodeId];
+    for (const record3 of observations)
+      if (record3.targetId === item.id && record3.observation?.targetId === item.id && record3.observation.machineIdentity)
+        keys.push("attestation:" + record3.observation.machineIdentity);
     if (item.resourceMachineId) keys.push("machine:" + item.resourceMachineId);
     const hosts = [item.sshHost?.split("@").at(-1), config2.nodes.find((node) => node.id === item.nodeId)?.host].filter((host2) => !!host2).map(normalizeHost);
     keys.push(...hosts.map((host2) => "host:" + host2));
@@ -21729,13 +21776,15 @@ function canonicalProjectPath(directory) {
   }
 }
 function privateProjectFolders(store, config2, user, target) {
-  const privateProjects = store.all("project").filter((project) => project.targetId && !project.serverId && project.visibility === "private" && !canSeeProject(user, project));
+  const privateProjects = store.all("project").filter((project) => project.targetId && !project.serverId && !canSeeProject(user, project));
   if (!privateProjects.length) return [];
-  const family = physicalTargets(target, config2);
+  const observations = store.all("workbench-server");
+  const family = physicalTargets(target, config2, observations);
   return privateProjects.flatMap((project) => {
     const bound = [...family].find((item) => item.id === project.targetId);
     if (!bound) return [];
-    const directory = path25.posix.resolve(bound.workspaceRoot, project.workspace ?? ".");
+    const canonical = observations.find((record3) => record3.targetId === bound.id && record3.observation?.targetId === bound.id)?.observation?.rootPath;
+    const directory = path25.posix.resolve(canonical ?? bound.workspaceRoot, project.workspace ?? ".");
     return bound.kind === "local" ? [canonicalProjectPath(directory)] : [directory];
   });
 }
@@ -21751,13 +21800,13 @@ async function assertWorkspaceCompatibility(store, config2, project, actor) {
   if (!project.targetId) return;
   const target = config2.targets.find((target2) => target2.id === project.targetId);
   assert(target, 400, "TARGET", "Target di esecuzione sconosciuto.");
-  const family = physicalTargets(target, config2);
+  const family = physicalTargets(target, config2, store.all("workbench-server"));
   const local = [...family].some((alias) => alias.kind === "local");
   const resource = (bound, relative2) => canonicalWorkspaceResource(local ? { ...bound, kind: "local" } : bound, relative2);
   const requested = await resource(target, project.workspace);
   const audience = /* @__PURE__ */ new Set([project.ownerId, ...project.memberIds]);
   for (const other of store.all("project")) {
-    if (other.id === project.id || !other.targetId) continue;
+    if (other.id === project.id || !other.targetId || other.serverConversationHome) continue;
     const bound = config2.targets.find((item) => item.id === other.targetId);
     if (!bound || !family.has(bound)) continue;
     const existing = await resource(bound, other.workspace);
@@ -23774,6 +23823,22 @@ var WorkbenchServers = class {
     }
     return { servers: records2.map((s) => this.view(actor, s, verified)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
   }
+  conversationProjects(user, serverId, device) {
+    const actor = this.actor(user), servers = this.list(actor).servers.filter((server) => server.canBrowse);
+    const desktop = serverId === "desktop", archive = serverId === "archive";
+    const selected = servers.find((server) => server.id === serverId);
+    if (!desktop && !archive) assert(selected, 404, "SERVER_NOT_FOUND", "Server non disponibile.");
+    if (desktop) assert(device, 400, "DEVICE", "Indica il dispositivo di VS Code.");
+    const group = selected ? servers.filter((server) => server.machineKey === selected.machineKey) : servers;
+    return this.store.all("project").filter((project) => {
+      const transcriptOnly = !!project.serverConversationHome && !!project.serverId && servers.some((server) => server.id === project.serverId);
+      if (!canSeeProject(actor, project) && !transcriptOnly) return false;
+      const onDesktop = !!device && project.editorFolder?.device === device;
+      if (desktop) return onDesktop;
+      const registered = group.some((server) => project.serverId ? project.serverId === server.id : !!project.targetId && project.targetId === server.targetId);
+      return archive ? !registered && !onDesktop : registered;
+    }).map((project) => project.id);
+  }
   /** Configured server sharing is a coordinator policy. A project grant
    * authorizes its own folder without authorizing new server bindings. */
   canUseTarget(user, targetId) {
@@ -23792,7 +23857,7 @@ var WorkbenchServers = class {
     if (this.canUseTarget(user, targetId)) return true;
     if (user.id === "guest") return false;
     const actor = this.actor(user);
-    return this.records().some((record3) => record3.targetId === targetId && record3.state !== "archived" && this.visible(actor, record3)) || this.store.all("project").some((p) => p.targetId === targetId && (p.ownerId === actor.id || p.memberIds.includes(actor.id)));
+    return this.records().some((record3) => record3.targetId === targetId && record3.state !== "archived" && this.visible(actor, record3)) || this.store.all("project").some((p) => !p.serverConversationHome && p.targetId === targetId && (p.ownerId === actor.id || p.memberIds.includes(actor.id)));
   }
   canBrowseNode(user, nodeId) {
     const privateNode = this.store.all("workbench-target").some((record3) => record3.node.id === nodeId && record3.nodeCreated === true);
@@ -23822,6 +23887,22 @@ var WorkbenchServers = class {
   filterPrivateEntries(user, target, result2) {
     const hidden = privateProjectFolders(this.store, this.config, this.actor(user), target);
     return { ...result2, entries: result2.entries.filter((entry) => !hidden.some((root) => includesFolder(root, entry.path))) };
+  }
+  inspectConversationTool(user, project, name, args2, result2) {
+    if (!project.serverConversationHome || !project.serverId) return;
+    const record3 = this.record(user, project.serverId), target = this.target(record3);
+    const root = path29.posix.resolve(record3.observation?.rootPath ?? target.workspaceRoot, project.workspace ?? ".");
+    assert(["list_files", "read_file", "search_files"].includes(name), 403, "SERVER_READ", "Strumento non disponibile per questa lettura.");
+    const supplied = name === "read_file" ? args2?.path : args2?.directory ?? ".";
+    assert(typeof supplied === "string" && !supplied.split(/[\\/]/u).includes(".."), 400, "WORKSPACE_PATH", "Percorso non valido.");
+    const directory = path29.posix.resolve(root, supplied);
+    relative(root, directory);
+    this.assertDestination(user, project.serverId, project.targetId, directory, name === "search_files");
+    if (result2?.ok && name === "list_files") {
+      const listing = this.filterPrivateEntries(user, target, result2.data);
+      result2.data = listing;
+      result2.output = listing.entries.map((entry) => entry.name + (entry.kind === "directory" ? "/" : "")).join("\n") + (listing.nextCursor ? "\n[Listing truncated]" : "");
+    }
   }
   async run(target, workspace, operation, readable, signal) {
     readable();
@@ -23993,14 +24074,14 @@ var WorkbenchServers = class {
     if (!proposed || selected === scope2.absolute) this.store.put(serverKind, { ...current, rootPath: attestation.path, observation: attestation, state: "verified" });
     return attestation;
   }
-  assertDestination(user, serverId, targetId, directory) {
+  assertDestination(user, serverId, targetId, directory, includeChildren = true) {
     const actor = this.actor(user), record3 = this.record(actor, serverId), target = this.target(record3);
     assert(this.usable(actor, record3), 403, "SERVER_USE", "Serve una delega developer per lavorare su questo server.");
     assert(target.id === targetId, 409, "WORKSPACE_CHANGED", "La destinazione del server \xE8 cambiata.");
     if (directory) {
       relative(this.root(record3, target).absolute, directory);
       assert(!workbenchProtectedPath(directory), 403, "PROTECTED_PATH", "Seleziona una cartella di progetto.");
-      this.assertVisibleFolder(actor, target, directory, true);
+      this.assertVisibleFolder(actor, target, directory, includeChildren);
     }
   }
   assertProjectFiles(user, project, write = false) {
@@ -24013,14 +24094,14 @@ var WorkbenchServers = class {
     assert(!project.serverDirectory || project.serverDirectory.path === directory && (!record3.observation || project.serverDirectory.machineIdentity === record3.observation.machineIdentity), 409, "WORKSPACE_CHANGED", "La macchina o la radice del progetto \xE8 cambiata.");
     this.assertVisibleFolder(actor, target, directory, true);
   }
-  async projectDestination(user, serverId, proposed, signal) {
+  async projectDestination(user, serverId, proposed, signal, includeChildren = true) {
     const record3 = this.record(user, serverId), target = this.target(record3);
     this.assertDestination(user, serverId, target.id);
     const root = await this.verify(user, serverId, void 0, signal);
     const base = root.homePath && includesFolder(root.path, root.homePath) ? root.homePath : root.path;
     const directory = proposed ?? base;
     relative(base, directory);
-    this.assertDestination(user, serverId, target.id, directory);
+    this.assertDestination(user, serverId, target.id, directory, includeChildren);
     const proof = directory === root.path ? root : await this.verify(user, serverId, directory, signal);
     assert(
       proof.machineIdentity === root.machineIdentity && proof.path === path29.posix.normalize(directory),
@@ -24028,7 +24109,7 @@ var WorkbenchServers = class {
       "WORKSPACE_CHANGED",
       "La destinazione del server \xE8 cambiata durante la verifica."
     );
-    this.assertDestination(user, serverId, target.id, proof.path);
+    this.assertDestination(user, serverId, target.id, proof.path, includeChildren);
     return proof;
   }
   conversationProject(user, project, scope2) {
@@ -24058,6 +24139,8 @@ var WorkbenchServers = class {
     };
     const before = current(), project = this.store.projectFor(user, before.projectId);
     let scope2;
+    if (project.serverConversationHome && project.serverId)
+      this.assertDestination(user, project.serverId, project.targetId, project.serverDirectory?.path, false);
     if (input.path !== null) {
       const serverId = str(input.serverId, "Server"), directory = str(input.path, "Cartella", 4096);
       const record3 = this.record(user, serverId), target = this.target(record3);
@@ -24113,6 +24196,7 @@ var WorkbenchServers = class {
       assert(this.usable(actorNow, current), 403, "SERVER_USE", "Serve l\u2019accesso developer per creare una cartella.");
       if (projectId) {
         const project = this.store.projectFor(actorNow, projectId);
+        assert(!project.serverConversationHome || !input.rebind, 409, "SERVER_CONTEXT", "Seleziona la cartella della conversazione.");
         if (input.rebind || !project.targetId) this.projectOwner(actorNow, projectId);
         else {
           if (!project.serverId) this.projectOwner(actorNow, projectId);
@@ -24205,10 +24289,41 @@ var WorkbenchServers = class {
     }, signal);
     return this.filterPrivateEntries(user, target, data);
   }
+  async findServerFiles(user, serverId, proposed, query, signal) {
+    const record3 = this.record(user, serverId), target = this.target(record3), root = this.root(record3, target).absolute;
+    const directory = path29.posix.resolve(root, relative(root, proposed ?? root));
+    const workspace = relative(record3.observation?.rootPath ?? target.workspaceRoot, directory);
+    assert(!workbenchProtectedPath(directory), 403, "PROTECTED_PATH", "Seleziona una cartella visibile.");
+    const result2 = await this.run(target, workspace, { kind: "scan-workbench", query }, () => {
+      const current = this.record(user, serverId);
+      assert(current.version === record3.version && this.target(current) === target, 409, "SERVER_CHANGED", "Accesso al server cambiato.");
+      this.assertVisibleFolder(user, target, directory);
+    }, signal);
+    return this.filterPrivateEntries(user, target, result2);
+  }
+  async checkConversationHome(user, project, signal) {
+    const { serverId, serverDirectory } = project;
+    assert(serverId && serverDirectory, 409, "WORKSPACE_CHANGED", "La destinazione della conversazione non \xE8 pi\xF9 disponibile.");
+    this.assertDestination(user, serverId, project.targetId, serverDirectory.path, false);
+    const proof = await this.verify(user, serverId, serverDirectory.path, signal);
+    assert(
+      proof.targetId === project.targetId && proof.path === serverDirectory.path && proof.relativePath === project.workspace && proof.machineIdentity === serverDirectory.machineIdentity && proof.directoryIdentity === serverDirectory.directoryIdentity,
+      409,
+      "WORKSPACE_CHANGED",
+      "La cartella del server \xE8 cambiata. Apri una nuova conversazione sulla radice attuale."
+    );
+    this.assertDestination(user, serverId, project.targetId, serverDirectory.path, false);
+  }
   async findFiles(user, projectId, query, signal) {
     const project = this.store.projectFor(this.actor(user), projectId);
     const target = this.config.targets.find((t) => t.id === project.targetId);
     assert(target, 409, "WORKSPACE_MISSING", "Associa una cartella al progetto.");
+    if (project.serverConversationHome && project.serverId && project.serverDirectory) {
+      await this.checkConversationHome(user, project, signal);
+      const result2 = await this.findServerFiles(user, project.serverId, project.serverDirectory.path, query, signal);
+      await this.checkConversationHome(user, project, signal);
+      return result2;
+    }
     return this.run(target, project.workspace || ".", { kind: "scan-workbench", query }, () => {
       const current = this.store.projectFor(this.actor(user), projectId);
       this.assertProjectFiles(user, current);
@@ -24218,6 +24333,14 @@ var WorkbenchServers = class {
   async projectFiles(user, projectId, relativePath2, cursor, file = false, signal) {
     const project = this.store.projectFor(this.actor(user), projectId), target = this.config.targets.find((t) => t.id === project.targetId);
     assert(target, 409, "WORKSPACE_MISSING", "Associa una cartella verificata al progetto.");
+    if (project.serverConversationHome && project.serverId && project.serverDirectory) {
+      const directory = path29.posix.resolve(project.serverDirectory.path, relativePath2 || ".");
+      relative(project.serverDirectory.path, directory);
+      await this.checkConversationHome(user, project, signal);
+      const result2 = file ? await this.file(user, project.serverId, directory, signal) : await this.tree(user, project.serverId, directory, cursor, signal);
+      await this.checkConversationHome(user, project, signal);
+      return result2;
+    }
     const requested = relativePath2 || ".";
     assert(!file || !workbenchProtectedPath(requested), 403, "PROTECTED_PATH", "Cartella o file riservato: non esposto nell\u2019explorer.");
     const check = () => {
@@ -24683,6 +24806,10 @@ async function workbenchRoutes(context, req, res, user, url2) {
     return true;
   }
   const serverId = parts[3];
+  if (parts.length === 6 && parts[4] === "files" && parts[5] === "find" && method === "GET") {
+    json(res, 200, await context.workbench.findServerFiles(user, serverId, url2.searchParams.get("path") || void 0, str(url2.searchParams.get("q"), "Nome file", 120), signal));
+    return true;
+  }
   if (parts.length === 6 && parts[4] === "provision" && parts[5] === "preview" && method === "POST") {
     const input = await body(req);
     assert(Object.keys(input).every((k) => k === "rootPath"), 400, "PROVISION_INPUT", "Specifica soltanto la root proposta.");
@@ -25174,7 +25301,7 @@ var SessionState = class {
     return saved;
   }
   validatePosition(user, value2) {
-    this.store.projectFor(user, value2.projectId);
+    if (!value2.conversationId) this.store.projectFor(user, value2.projectId);
     assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "manual", "settings"].includes(value2.view), 400, "POSITION", "Vista non valida.");
     if (value2.conversationId) {
       const projectId = readableConversationProject(this.store, user, value2.conversationId);
@@ -25406,6 +25533,7 @@ import path30 from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 var Store = class {
+  conversationServerIds = () => [];
   db;
   deletedProject;
   directory;
@@ -26670,6 +26798,7 @@ var Application = class {
     this.knowledge = new Knowledge(this.store);
     this.connections = new Connections(this.catalog);
     this.workbench = new WorkbenchServers(this.store, this.config);
+    this.store.conversationServerIds = (actor) => this.workbench.list(actor).servers.filter((server) => server.canBrowse).map((server) => server.id);
     this.orchestrator = new Orchestrator({
       workbench: this.workbench,
       store: this.store,
@@ -26741,6 +26870,78 @@ var Application = class {
     if (!session || ["GET", "HEAD"].includes(req.method ?? "")) return;
     assert(this.acceptsOrigin(req), 403, "ORIGIN", "Origine della richiesta non autorizzata.");
   }
+  createConversation(user, project, b, scope2) {
+    assert(b.visibility === void 0 || b.visibility === "private" || b.visibility === "project", 400, "VISIBILITY", "Scegli una visibilit\xE0 valida.");
+    assert(b.accountSelection === void 0 || b.accountSelection === "same-model" || b.accountSelection === "pinned", 400, "ROUTING", "Selezione account non valida.");
+    assert(b.intentRouting === void 0 || typeof b.intentRouting === "boolean" && (!b.intentRouting || !b.routeId), 400, "ROUTING", "Scegli Auto o un modello per la conversazione.");
+    if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, "Modello"), b.accountSelection, true);
+    assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 1e5, 413, "LIMIT", "Archivio personale pieno: esporta le conversazioni prima di crearne altre.");
+    const c = { id: id("conv"), ...scope2 && { serverScope: scope2 }, projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, "Titolo", 200) : "Nuova conversazione", routeId: b.routeId, accountSelection: b.accountSelection, ...b.intentRouting ? { intentRouting: true } : {}, messages: [], createdAt: now(), updatedAt: now() };
+    this.store.put("conversation", c);
+    if (b.visibility === "project") setConversationVisibility(this.store, user, c.id, "project", 0);
+    return { ...c, ...project.serverId && { serverId: project.serverId }, ownerLabel: user.name, visibility: b.visibility ?? "private", visibilityRevision: b.visibility === "project" ? 1 : 0 };
+  }
+  async createServerConversation(user, serverId, input) {
+    assert(
+      Object.keys(input).every((key3) => ["title", "routeId", "intentRouting", "accountSelection", "visibility", "serverPath"].includes(key3)),
+      400,
+      "SERVER_INPUT",
+      "Seleziona il server e, se serve, una cartella della conversazione."
+    );
+    const signal = AbortSignal.timeout(3e4);
+    const root = await this.workbench.projectDestination(user, serverId, void 0, signal, false);
+    const path33 = input.serverPath === void 0 ? root.path : str(input.serverPath, "Cartella", 4096);
+    const proof = path33 === root.path ? root : await this.workbench.projectDestination(user, serverId, path33, signal);
+    const key2 = "server_chat_" + hash(JSON.stringify([user.id, serverId, root.targetId, root.path, root.machineIdentity, root.directoryIdentity]));
+    return this.serializeWorkspaceEdit(async () => {
+      const actor = this.store.require("user", user.id);
+      const server = this.workbench.list(actor).servers.find((server2) => server2.id === serverId && server2.canBind);
+      assert(server, 403, "SERVER_USE", "Accesso al server ritirato.");
+      for (const observed of proof === root ? [root] : [root, proof]) {
+        const current2 = await this.workbench.verify(actor, serverId, observed.path, signal);
+        assert(current2.machineIdentity === root.machineIdentity && current2.targetId === root.targetId && current2.directoryIdentity === observed.directoryIdentity && current2.relativePath === observed.relativePath && current2.path === observed.path, 409, "WORKSPACE_CHANGED", "La destinazione della conversazione \xE8 cambiata.");
+      }
+      const current = this.store.require("user", actor.id);
+      assert(current.role !== "viewer", 403, "FORBIDDEN", "Il ruolo di scrittura \xE8 stato ritirato.");
+      this.workbench.assertDestination(current, serverId, root.targetId, root.path, false);
+      if (proof !== root) this.workbench.assertDestination(current, serverId, proof.targetId, proof.path);
+      const directory = { path: root.path, machineIdentity: root.machineIdentity, directoryIdentity: root.directoryIdentity };
+      const existing = this.store.get("project", key2);
+      assert(!existing || existing.serverConversationHome && existing.ownerId === actor.id && existing.serverId === serverId && existing.targetId === root.targetId && existing.workspace === root.relativePath && existing.serverDirectory?.path === root.path && existing.serverDirectory.machineIdentity === root.machineIdentity && existing.serverDirectory.directoryIdentity === root.directoryIdentity, 409, "WORKSPACE_CHANGED", "La radice della registrazione \xE8 cambiata. Verifica la destinazione del server.");
+      const project = existing ?? {
+        id: key2,
+        ownerId: actor.id,
+        name: server.label,
+        memberIds: [],
+        description: "",
+        visibility: "private",
+        targetId: root.targetId,
+        workspace: root.relativePath,
+        serverId,
+        serverConversationHome: true,
+        serverDirectory: directory,
+        routes: this.catalog.initialProjectRoutes(current),
+        verifyRecipeIds: [],
+        createdAt: now(),
+        updatedAt: now()
+      };
+      const scope2 = proof !== root ? {
+        serverId,
+        targetId: proof.targetId,
+        projectWorkspace: root.relativePath,
+        workspace: proof.relativePath,
+        path: proof.path,
+        machineIdentity: proof.machineIdentity,
+        directoryIdentity: proof.directoryIdentity
+      } : void 0;
+      project.workspaceId = describeWorkspace(project).id;
+      return this.store.transaction(() => {
+        if (!existing) this.store.put("project", project);
+        const conversation = this.createConversation(current, project, input, scope2);
+        return { project, conversation };
+      });
+    });
+  }
   bootstrap(user, compact = false, limit = 24, selected = "") {
     if (user.id === "guest") {
       const state = publicBootstrap(VERSION, this.config, this.catalog, this.store);
@@ -26772,7 +26973,7 @@ var Application = class {
       projectVisibility: this.config.workspaceTeamUserIds?.includes(user.id) === true,
       pendingDeliveries: pendingDeliveries(this.store, user, ids),
       followupQueues: this.followups.summaries(user, ids),
-      workbenchFeatures: { contextCompaction: true, serverExplorer: true, editorWorkspace: true, editorSessions: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
+      workbenchFeatures: { contextCompaction: true, serverExplorer: true, serverConversations: true, editorWorkspace: true, editorSessions: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
       user,
       registeredServers: this.workbench.list(user).servers,
       workspaces: visibleWorkspaces(projects, this.store),
@@ -27146,6 +27347,10 @@ var Application = class {
     }
     const knowledgeSearch = method === "POST" && segments[1] === "projects" && segments.length === 5 && segments[3] === "knowledge" && segments[4] === "search";
     assert(method === "GET" || knowledgeSearch || user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 modificare dati.");
+    if (segments[1] === "projects" && key2 && method !== "GET" && (segments.length === 3 && ["PATCH", "DELETE"].includes(method) || ["visibility", "developers", "workspace"].includes(segments[3]))) {
+      const project = this.store.get("project", key2);
+      assert(!project || !canSeeProject(user, project) || !project.serverConversationHome, 409, "SERVER_CONTEXT", "Il contesto personale segue il server. Scegli la cartella nella conversazione.");
+    }
     if (await teamRoutes({
       store: this.store,
       catalog: this.catalog,
@@ -27347,11 +27552,22 @@ var Application = class {
         "Per un progetto su server indica serverId e, se necessario, serverPath."
       );
       const mount = b.editorMount === void 0 ? void 0 : this.editorWorkspaces.readMount(b.editorMount);
+      const returnExistingMount = (existing) => {
+        const digest3 = this.editorWorkspaces.registeredKeyDigest(existing.id);
+        assert(
+          !mount?.deviceRoot || digest3 === mount.keyDigest || b.editorMountReuse === true,
+          409,
+          "EDITOR_ROOT_EXISTS",
+          "Questo PC \xE8 gi\xE0 collegato. Apri la conversazione esistente o aggiorna l\u2019estensione."
+        );
+        res.setHeader("X-Yed1z-Editor-Key-Digest", digest3);
+        json(res, 200, existing);
+      };
       if (mount) {
         assert(!session && !isGuest && ["admin", "operator"].includes(user.role), 403, "EDITOR_ACCESS", "Collega la cartella da VS Code con una chiave operatore.");
         const existing = this.editorWorkspaces.existing(user, mount);
         if (existing) {
-          json(res, 200, existing);
+          returnExistingMount(existing);
           return;
         }
         assert(
@@ -27361,7 +27577,7 @@ var Application = class {
           "La cartella di VS Code \xE8 la destinazione di esecuzione del progetto."
         );
       }
-      assert(this.store.all("project").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
+      assert(this.store.all("project").filter((p) => p.ownerId === user.id && !p.serverConversationHome).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
       const project = { id: id("prj"), ownerId: user.id, memberIds: [], name: str(b.name, "Nome", 120), description: b.description === void 0 ? "" : str(b.description, "Descrizione", 12e3, true), routes: this.catalog.initialProjectRoutes(user), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
       const proof = serverId ? await this.workbench.projectDestination(
         user,
@@ -27400,7 +27616,7 @@ var Application = class {
           if (project.targetId) this.workbench.assertCanUseTarget(actor, project.targetId);
         }
         assert(targetDefinition === JSON.stringify(this.config.targets.find((t) => t.id === project.targetId)), 409, "TARGET_CHANGED", "Il server \xE8 cambiato durante l\u2019attesa.");
-        assert(this.store.all("project").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
+        assert(this.store.all("project").filter((p) => p.ownerId === user.id && !p.serverConversationHome).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
       };
       const duplicate = await this.serializeWorkspaceEdit(async () => {
         if (mount) {
@@ -27410,7 +27626,7 @@ var Application = class {
           if (existing) return existing;
         }
         authorize();
-        assert(this.store.all("project").filter((p) => p.ownerId === user.id).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
+        assert(this.store.all("project").filter((p) => p.ownerId === user.id && !p.serverConversationHome).length < 100, 413, "LIMIT", "Limite progetti raggiunto.");
         if (project.targetId) {
           await assertWorkspaceCompatibility(this.store, this.config, project, this.store.require("user", user.id));
           if (serverId && proof) {
@@ -27424,13 +27640,17 @@ var Application = class {
           } else await this.prepareProject(project, authorize);
         }
         authorize();
-        this.store.transaction(() => {
-          if (mount) this.editorWorkspaces.bind(project, mount);
+        return this.store.transaction(() => {
+          if (mount) {
+            const existing = this.editorWorkspaces.existing(this.store.require("user", user.id), mount);
+            if (existing) return existing;
+            this.editorWorkspaces.bind(project, mount);
+          }
           this.store.put("project", project);
         });
       });
       if (duplicate) {
-        json(res, 200, duplicate);
+        returnExistingMount(duplicate);
         return;
       }
       notifyProjectMembers(this.store, user, project, []);
@@ -27543,9 +27763,20 @@ var Application = class {
       json(res, 200, result2);
       return;
     }
-    if (pathname === "/api/conversations" && method === "GET") {
+    const serverConversations = segments.length === 5 && segments[1] === "workbench" && segments[2] === "servers" && segments[4] === "conversations" ? decodeURIComponent(segments[3]) : void 0;
+    if (serverConversations && method === "POST") {
+      const created = await this.createServerConversation(user, serverConversations, await body(req));
+      this.changed(user, created.project.id);
+      json(res, 201, created);
+      return;
+    }
+    if ((serverConversations || pathname === "/api/conversations") && method === "GET") {
+      const device = url2.searchParams.get("device") || void 0;
       const page = conversationPage(this.store, user, {
-        projectId: url2.searchParams.get("projectId") ?? void 0,
+        ...serverConversations ? {
+          projectIds: this.workbench.conversationProjects(user, serverConversations, device),
+          archiveKey: hash(JSON.stringify([serverConversations, device]))
+        } : { projectId: url2.searchParams.get("projectId") ?? void 0 },
         q: url2.searchParams.get("q") ?? void 0,
         scope: url2.searchParams.get("scope") ?? void 0,
         cursor: url2.searchParams.get("cursor") ?? void 0,
@@ -27556,18 +27787,10 @@ var Application = class {
     }
     if (pathname === "/api/conversations" && method === "POST") {
       const b = await body(req), project = this.store.projectFor(user, str(b.projectId, "Progetto"));
-      assert(b.visibility === void 0 || b.visibility === "private" || b.visibility === "project", 400, "VISIBILITY", "Scegli una visibilit\xE0 valida.");
-      assert(b.accountSelection === void 0 || b.accountSelection === "same-model" || b.accountSelection === "pinned", 400, "ROUTING", "Selezione account non valida.");
-      assert(b.intentRouting === void 0 || typeof b.intentRouting === "boolean" && (!b.intentRouting || !b.routeId), 400, "ROUTING", "Scegli Auto o un modello per la conversazione.");
-      if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, "Modello"), b.accountSelection, true);
-      assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 1e5, 413, "LIMIT", "Archivio personale pieno: esporta le conversazioni prima di crearne altre.");
-      const c = { id: id("conv"), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, "Titolo", 200) : "Nuova conversazione", routeId: b.routeId, accountSelection: b.accountSelection, ...b.intentRouting ? { intentRouting: true } : {}, messages: [], createdAt: now(), updatedAt: now() };
-      this.store.transaction(() => {
-        this.store.put("conversation", c);
-        if (b.visibility === "project") setConversationVisibility(this.store, user, c.id, "project", 0);
-      });
-      if (b.visibility !== "project") this.changed(user, c.projectId);
-      json(res, 201, { ...c, ownerLabel: user.name, visibility: b.visibility ?? "private", visibilityRevision: b.visibility === "project" ? 1 : 0 });
+      if (project.serverConversationHome && project.serverId) this.workbench.assertDestination(user, project.serverId, project.targetId, project.serverDirectory?.path, false);
+      const conversation = this.store.transaction(() => this.createConversation(user, project, b));
+      if (b.visibility !== "project") this.changed(user, project.id);
+      json(res, 201, conversation);
       return;
     }
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "editor-folder" && method === "PATCH") {

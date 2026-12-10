@@ -366,7 +366,7 @@ function gatewayUrl(raw) {
 function apiPath(raw) {
   if (typeof raw !== "string" || raw.length > 8192 || !raw.startsWith("/api/") || /[\\#\s]/.test(raw)) throw new Error("Percorso API non consentito.");
   const pathname = raw.split("?")[0];
-  const configuredServer = /^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|verify|repositories|folders))?$/.test(pathname);
+  const configuredServer = /^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|verify|repositories|folders|conversations|files\/find))?$/.test(pathname);
   if (pathname.includes("%") && !configuredServer || pathname.split("/").some((part) => part === "." || part === "..")) throw new Error("Percorso API non consentito.");
   const url = new URL(raw, "https://yed1z.invalid");
   if (url.origin !== "https://yed1z.invalid" || !configuredServer && !/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname)) throw new Error("Percorso API non consentito.");
@@ -385,10 +385,13 @@ function apiPath(raw) {
     const sourceHash = sourcePath && uniqueKeys && /^[a-f0-9]{64}$/i.test(params.get("hash") ?? "") && fields.every((field) => field === "hash" || field === "historical" && params.get(field) === "true" || field === "revision" && /^\d{1,10}$/.test(params.get(field)));
     const chatIndex = url.pathname === "/api/bootstrap" && uniqueKeys && params.get("threads") === "index" && fields.every((k) => k === "threads" || k === "limit" && /^\d{1,3}$/.test(params.get(k)) && Number(params.get(k)) >= 1 && Number(params.get(k)) <= 250 || k === "selected" && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)));
     const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
-    const conversationPage = url.pathname === "/api/conversations" && uniqueKeys && fields.every((field) => {
+    const serverThreads = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/conversations$/.test(url.pathname);
+    const fileSearch = /^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+)\/files\/find$/.test(url.pathname) && uniqueKeys && !!params.get("q") && fields.every((field) => field === "q" && params.get(field).length <= 500 && !/[\x00-\x1f\x7f]/.test(params.get(field)) || field === "path" && url.pathname.startsWith("/api/workbench/servers/") && params.get(field).length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(params.get(field)) && !params.get(field).split("/").includes(".."));
+    const conversationPage = (url.pathname === "/api/conversations" || serverThreads) && uniqueKeys && fields.every((field) => {
       const value2 = params.get(field);
       if (field === "q") return value2.length <= 500 && !/[\x00-\x1f\x7f]/.test(value2);
-      if (field === "projectId") return /^[a-zA-Z0-9_-]{1,200}$/.test(value2);
+      if (field === "device") return /^\/api\/workbench\/servers\/(desktop|archive)\/conversations$/.test(url.pathname) && /^[a-f0-9]{64}$/.test(value2);
+      if (field === "projectId") return !serverThreads && /^[a-zA-Z0-9_-]{1,200}$/.test(value2);
       if (field === "scope") return value2 === "mine" || value2 === "team";
       if (field === "cursor") return /^[a-zA-Z0-9_-]{1,2048}$/.test(value2);
       return field === "limit" && /^\d{1,3}$/.test(value2) && Number(value2) > 0 && Number(value2) <= 100;
@@ -405,7 +408,7 @@ function apiPath(raw) {
       return field === "limit" && /^\d{1,3}$/.test(value2) && Number(value2) > 0 && Number(value2) <= 100 || field === "cursor" && /^[a-zA-Z0-9_-]{1,1600}$/.test(value2);
     });
     const candidatePage = /^\/api\/projects\/[a-zA-Z0-9_-]+\/candidates$/.test(url.pathname) && fields.length === 1 && fields[0] === "before" && /^[1-9]\d{0,14}$/.test(params.get("before") ?? "");
-    if (!filesQuery && !chatIndex && !messagePage && !conversationPage && !teamPage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
+    if (!filesQuery && !fileSearch && !chatIndex && !messagePage && !conversationPage && !teamPage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
   }
   return url.pathname + url.search;
 }
@@ -3143,15 +3146,14 @@ var EditorSessions = class {
     const machineId = process.platform === "linux" ? await (0, import_promises14.readFile)("/etc/machine-id", "utf8").then((value2) => value2.trim()).catch(() => void 0) : void 0;
     return sha256("yed1z-editor\0" + (machineId || vscode4.env.machineId) + "\0" + process.platform);
   }
-  async choose(client, expectedCurrent, deviceRoot = false) {
+  async choose(client, expectedCurrent) {
     const endpoint2 = client.endpoint;
     secureEditorEndpoint(endpoint2);
     const generation = this.generation;
     if (!vscode4.workspace.isTrusted) throw new Error("Rendi attendibile la finestra di VS Code per collegare una cartella.");
     if (process.platform !== "win32" && process.platform !== "darwin" && process.platform !== "linux")
       throw new Error("Questo host di VS Code non pu\xF2 eseguire gli strumenti sui file.");
-    if (deviceRoot && !supportsLocalProjectFolders()) throw new Error("Apri una finestra desktop locale di VS Code.");
-    const picked = deviceRoot ? vscode4.Uri.file(desktopWorkingRoot()) : await pickEditorWorkspaceFolder(expectedCurrent);
+    const picked = await pickEditorWorkspaceFolder(expectedCurrent);
     if (!picked) return;
     const id = (0, import_node_crypto7.randomBytes)(16).toString("hex");
     let selection;
@@ -3162,22 +3164,43 @@ var EditorSessions = class {
       const context = await boundedJson(response);
       if (!response.ok || context?.binding?.path !== folder.path)
         throw new Error(context?.error ?? "Questa cartella non \xE8 raggiungibile da un runner autorizzato sul server di VS Code. Scegli una cartella sotto una radice registrata.");
-      selection = { id, endpoint: endpoint2, directoryIdentity: folder.directoryIdentity, recommendation: { id, path: folder.path, editor, binding: context.binding } };
+      selection = { id, endpoint: endpoint2, generation, directoryIdentity: folder.directoryIdentity, recommendation: { id, path: folder.path, editor, binding: context.binding } };
     } else {
-      const folder = await selectedDirectory(picked.fsPath, deviceRoot);
+      const folder = await selectedDirectory(picked.fsPath);
       const key = (0, import_node_crypto7.randomBytes)(32).toString("hex");
-      selection = { id, endpoint: endpoint2, key, mount: {
+      selection = { id, endpoint: endpoint2, generation, key, mount: {
         ...folder,
         host: (0, import_node_os9.hostname)(),
         device: await this.device(),
         platform: process.platform,
-        ...deviceRoot ? { deviceRoot: true } : {},
         keyDigest: sha256(key)
       } };
     }
     if (generation !== this.generation) throw new Error("L\u2019accesso a YED1Z \xE8 cambiato. Scegli di nuovo la cartella.");
     this.selection = selection;
     return selection.recommendation ?? { id, path: selection.mount.path };
+  }
+  async prepareDesktop(client) {
+    secureEditorEndpoint(client.endpoint);
+    if (!vscode4.workspace.isTrusted || !supportsLocalProjectFolders() || !["linux", "darwin", "win32"].includes(process.platform))
+      throw new Error("Apri una finestra desktop locale e attendibile di VS Code.");
+    const generation = this.generation, folder = await selectedDirectory(desktopWorkingRoot(), true);
+    const key = (0, import_node_crypto7.randomBytes)(32).toString("hex"), keyDigest = sha256(key);
+    const mount = {
+      ...folder,
+      deviceRoot: true,
+      host: (0, import_node_os9.hostname)(),
+      device: await this.device(),
+      platform: process.platform,
+      keyDigest
+    };
+    const pending = this.preference(client, "pending-" + keyDigest);
+    await this.context.secrets.store(pending, key);
+    if (generation !== this.generation) {
+      await this.context.secrets.delete(pending);
+      throw new Error("L\u2019accesso a YED1Z \xE8 cambiato. Apri di nuovo la conversazione.");
+    }
+    return { id: (0, import_node_crypto7.randomBytes)(16).toString("hex"), generation, endpoint: client.endpoint, mount, key };
   }
   async prepare(client, selectionId) {
     const selected = this.selection;
@@ -3219,16 +3242,32 @@ var EditorSessions = class {
     const folder = await editorChatDirectory(mount, picked);
     return { proof, folder: folder.workspace === "." ? null : folder };
   }
-  async remember(client, project, selected) {
+  async discardDesktop(client, mount) {
+    if (mount.deviceRoot) await this.context.secrets.delete(this.preference(client, "pending-" + mount.keyDigest));
+  }
+  async remember(client, project, selected, created, registeredDigest) {
     if (!project.editorFolder || project.editorFolder.path !== selected.mount.path) throw new Error("Il gateway non ha confermato la cartella di VS Code.");
     const preference = this.preference(client, project.id);
-    await this.context.secrets.store(preference, selected.key);
-    await this.context.globalState.update(preference, selected.mount);
-    if (this.selection === selected) {
-      this.selection = void 0;
-      void this.connect(client, project.id).catch(() => {
-      });
+    const digest2 = created ? selected.mount.keyDigest : registeredDigest ?? this.context.globalState.get(preference)?.keyDigest;
+    let paired = false;
+    if (digest2 && /^[a-f0-9]{64}$/u.test(digest2)) {
+      let key = await this.context.secrets.get(preference);
+      if (!key || sha256(key) !== digest2) {
+        key = digest2 === selected.mount.keyDigest ? selected.key : await this.context.secrets.get(this.preference(client, "pending-" + digest2));
+        if (!key) key = await this.context.secrets.get(preference);
+      }
+      if (key && sha256(key) === digest2) {
+        await this.context.secrets.store(preference, key);
+        await this.context.globalState.update(preference, { ...selected.mount, keyDigest: digest2 });
+        paired = true;
+        if (this.generation === selected.generation && (selected.mount.deviceRoot || this.selection === selected))
+          void this.connect(client, project.id).catch(() => {
+          });
+      }
     }
+    await this.discardDesktop(client, selected.mount);
+    if (this.selection === selected) this.selection = void 0;
+    if (!paired) throw new Error("Questa radice \xE8 gi\xE0 collegata. Riapri la conversazione nel profilo VS Code che conserva la chiave del dispositivo.");
   }
   async connect(client, projectId) {
     if (!vscode4.workspace.isTrusted) throw new Error("Rendi attendibile la finestra di VS Code per lavorare sui file.");
@@ -3826,6 +3865,13 @@ var CommandView = class {
     if (!token) throw new GatewayNotConfigured("Collega il gateway con URL e chiave.");
     return new GatewayClient(endpoint2, token);
   }
+  async openDesktopRoot() {
+    const desktop = await this.editorSessions.desktop();
+    if (!desktop) throw new Error("Apri YED1Z in una finestra desktop locale e attendibile.");
+    const opened = await openVerifiedProjectFolder(desktop.localServerRoot);
+    if (opened === "unchanged") await vscode5.commands.executeCommand("workbench.view.explorer");
+    return opened;
+  }
   async openProjectFolder(value2) {
     if (typeof value2 !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(value2)) throw new Error("Progetto non valido.");
     const client = await this.client();
@@ -3941,9 +3987,9 @@ var CommandView = class {
       await vscode5.commands.executeCommand("workbench.view.extensions");
       return;
     }
-    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "openProjectFolder" || message.type === "localProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
+    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "openDesktopRoot" || message.type === "openProjectFolder" || message.type === "localProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
       try {
-        const data = message.type === "localProjectFolder" ? await this.localProjectFolder(message.projectId, message.action) : message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
+        const data = message.type === "localProjectFolder" ? await this.localProjectFolder(message.projectId, message.action) : message.type === "openDesktopRoot" ? await this.openDesktopRoot() : message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
         await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
         await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { code: "editor_observation", error: error instanceof Error ? error.message : "Osservazione dell\u2019editor non riuscita." } });
@@ -4069,18 +4115,15 @@ var CommandView = class {
       if (method === "POST" && body && typeof body === "object" && !Array.isArray(body)) {
         const input = body;
         if (endpointPath === "/api/projects") {
-          const { editorFolderChoice, editorDeviceRoot, editorMount: _, ...project } = input;
+          const { editorFolderChoice, editorDeviceRoot, editorMount: _, editorMountReuse: _reuse, ...project } = input;
           if (editorDeviceRoot === true) {
-            const choice = await this.editorSessions.choose(client, void 0, true);
-            const selection = await this.editorSessions.prepare(client, choice?.id);
-            if (selection.recommendation || !selection.mount.deviceRoot) throw new Error("Radice locale non disponibile.");
-            editorSelection = selection;
+            editorSelection = await this.editorSessions.prepareDesktop(client);
           } else if (editorFolderChoice !== void 0) {
             const selection = await this.editorSessions.prepare(client, editorFolderChoice);
             if (selection.recommendation) throw new Error("Usa il collegamento al server verificato per questa cartella.");
             editorSelection = selection;
           }
-          body = { ...project, ...editorSelection ? { editorMount: editorSelection.mount } : {} };
+          body = { ...project, ...editorSelection ? { editorMount: editorSelection.mount } : {}, ...editorSelection?.mount.deviceRoot ? { editorMountReuse: true } : {} };
         }
         if (/^\/api\/projects\/[a-zA-Z0-9_-]+\/workspace\/preview$/.test(endpointPath) && input.editorFolderChoice !== void 0) {
           const selection = await this.editorSessions.prepare(client, input.editorFolderChoice);
@@ -4147,7 +4190,10 @@ var CommandView = class {
         const bootstrap = data;
         if (bootstrap.user && Array.isArray(bootstrap.projects)) this.editorSessions.reconnectDesktop(client, bootstrap.projects, bootstrap.user.id);
       }
-      if (editorSelection && response.ok) await this.editorSessions.remember(client, data, editorSelection);
+      if (editorSelection) {
+        if (response.ok) await this.editorSessions.remember(client, data, editorSelection, response.status === 201, response.headers.get("X-Yed1z-Editor-Key-Digest"));
+        else if (response.status < 500) await this.editorSessions.discardDesktop(client, editorSelection.mount);
+      }
       await this.post({ type: "api.result", id, ok: response.ok, status: response.status, data });
     } catch (error) {
       const status = controller.signal.aborted ? 499 : error instanceof GatewayNotConfigured ? 401 : 502;

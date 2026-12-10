@@ -17,74 +17,57 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-10T23:56:58+01:00",
-  "revision": "6f896c2509bb62f1397d3d50b20b928473328a50",
-  "qualificationRevision": "6f896c2509bb62f1397d3d50b20b928473328a50",
-  "sourceRevision": "6f896c2509bb62f1397d3d50b20b928473328a50",
-  "sourceTree": "72f2ecb420296b5fab2ff33c741a7f5ab67afbc7",
+  "generatedAt": "2026-12-11T00:20:32+01:00",
+  "revision": "9895097997e481ca8fb6b716d223f19f7cbd7881",
+  "qualificationRevision": "9895097997e481ca8fb6b716d223f19f7cbd7881",
+  "sourceRevision": "9895097997e481ca8fb6b716d223f19f7cbd7881",
+  "sourceTree": "1e7708450648b3d37fff210706dfa15f434e4287",
   "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "c1b73ef77ae38cbe9d69625e29c5710650effa8141a74f36324c13ed8b2909ce",
+  "runtimeArtifactDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "0c43ebcc5ac8f0a9e43b33bfc38660d036bb93bd69d07fcb268206b43c824b3b",
-  "vsixBytes": 2245038,
+  "vsixSha256": "4ffcc7b0f234b6ddbceb0e984ad3b99e207a5e5833f8df196a5d108dcd3b5bfc",
+  "vsixBytes": 2250649,
   "validation": {
     "tests": {
-      "tests": 1032,
-      "pass": 1032,
+      "tests": 1040,
+      "pass": 1040,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
     },
-    "chromium": 69,
+    "chromium": 71,
     "editorVersion": "1.146.0",
-    "productionVerified": true,
-    "detail": "release/evidence/yed1z-server-destination-2026-12-10/validation.json"
+    "productionVerified": false,
+    "detail": "release/evidence/yed1z-server-conversations-2026-12-10/validation.json"
   },
   "deployment": {
-    "deployedAt": "2026-12-10T23:54:42.808286+01:00",
-    "artifactDigest": "c1b73ef77ae38cbe9d69625e29c5710650effa8141a74f36324c13ed8b2909ce",
-    "previousDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6",
-    "publicAndLoopbackAssetsVerified": true,
-    "persistedKeysUnchanged": true,
-    "configurationUnchanged": true,
-    "backupDbQuickCheck": true,
-    "bootstrapMatchesRegistry": true,
-    "registeredServers": 5,
-    "modelsListed": 37,
-    "status": "running",
-    "vsixSha256": "0c43ebcc5ac8f0a9e43b33bfc38660d036bb93bd69d07fcb268206b43c824b3b",
-    "detail": "release/evidence/yed1z-server-destination-2026-12-10/validation.json",
-    "installedExtension": {
-      "host": "01-evo-x3",
-      "vsCodeServer": "1.150.0",
-      "vsixSha256": "0c43ebcc5ac8f0a9e43b33bfc38660d036bb93bd69d07fcb268206b43c824b3b",
-      "activatedAt": "2026-12-10T23:54:50.820+01:00"
-    }
+    "status": "pending",
+    "detail": "release/evidence/yed1z-server-conversations-2026-12-10/validation.json"
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "6f896c2509bb62f1397d3d50b20b928473328a50",
+    "head": "9895097997e481ca8fb6b716d223f19f7cbd7881",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-server-destination-2026-12-10/validation.json"
+    "release/evidence/yed1z-server-conversations-2026-12-10/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-server-destination-2026-12-10",
+  "evidenceDirectory": "release/evidence/yed1z-server-conversations-2026-12-10",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-server-destination-2026-12-10/validation.json",
+  "verification": "release/evidence/yed1z-server-conversations-2026-12-10/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "3e35c53e360e320286f97e8421e65db9adbdaa18",
-    "runtimeArtifactDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6",
-    "evidenceDirectory": "release/evidence/yed1z-docs-followup-2026-12-10",
-    "vsixSha256": "6690c8260006e13b7d61a0f9201b896d765e1c5197a9f611e0514d8d3413014f"
+    "revision": "6f896c2509bb62f1397d3d50b20b928473328a50",
+    "runtimeArtifactDigest": "c1b73ef77ae38cbe9d69625e29c5710650effa8141a74f36324c13ed8b2909ce",
+    "evidenceDirectory": "release/evidence/yed1z-server-destination-2026-12-10",
+    "vsixSha256": "0c43ebcc5ac8f0a9e43b33bfc38660d036bb93bd69d07fcb268206b43c824b3b"
   },
   "limits": [],
   "priorArchive": {
@@ -137,11 +120,5 @@
     "includedUsageOnly": true,
     "backupId": "team-cloud-settings-w5jk8np1",
     "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json"
-  },
-  "ci": {
-    "status": "completed",
-    "conclusion": "failure",
-    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48667104229",
-    "details": "release/evidence/yed1z-server-destination-2026-12-10/validation.json"
   }
 }

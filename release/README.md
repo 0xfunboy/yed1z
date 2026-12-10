@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Conversazioni e file per server](evidence/yed1z-server-conversations-2026-12-10/validation.json) | Accesso diretto alle conversazioni, recupero dello storico e verifica degli alberi delle macchine. |
 | [Selezione del server e della cartella](evidence/yed1z-server-destination-2026-12-10/validation.json) | Una scheda per macchina, selezione della radice e verifica della destinazione di scrittura. |
 | [Approfondimento della documentazione in chat](evidence/yed1z-docs-followup-2026-12-10/validation.json) | Riconoscimento della richiesta, consultazione di pagine tecniche e identità del runtime e del VSIX. |
 | [Server, progetti e cartelle della chat](evidence/yed1z-server-chat-2026-12-10/validation.json) | Registro condiviso, cartelle per conversazione, ricevute tra modelli, domande sul diff e coda dei messaggi. |
