@@ -1,5 +1,7 @@
 import path from 'node:path';
-import type { AgentTask, Project, Run, RunSpec, User } from '../contracts.ts';
+import { terminalReceipt } from '../shared/turn-trace.ts';
+import { isFileObservation } from '../execution/file-changes.ts';
+import type { AgentTask, ChatMessageAction, Project, Run, RunSpec, User } from '../contracts.ts';
 import { acquireWorkspace, agentCommandRecipes, execute, executeTool } from '../execution/index.ts';
 import type { ExecutionResult, ExecutionTarget } from '../execution/types.ts';
 import { sha256 } from '../execution/workspace.ts';
@@ -8,7 +10,7 @@ import type { WorkspaceTerminalRequest } from '../shared/terminal-request.ts';
 import { AppError, assert } from '../util.ts';
 import { currentActor } from './authority.ts';
 import type { Orchestrator } from '../orchestrator.ts';
-import type { WorkbenchEntryIdentity, WorkbenchTrashResult } from '../workbench-types.ts';
+import type { DirectoryListing, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../workbench-types.ts';
 import { uncertainCodes } from './policy.ts';
 
 type TerminalSpec = NonNullable<RunSpec['terminal']>;
@@ -49,7 +51,7 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
     const authorize = async () => {
         signal.throwIfAborted();
         const actor = currentActor(this.store, user.id, { projectId: run.projectId, trustedExecution: terminal.kind !== 'inspect' });
-        const liveProject = this.store.projectFor(actor, run.projectId);
+        const liveProject = this.assertRunScope(actor,this.store.projectFor(actor,run.projectId),run);
         if (terminal.kind === 'trash') assert(actor.role === 'admin' || liveProject.ownerId === actor.id,
             403,'PROJECT_OWNER','Il cestino è disponibile al proprietario del progetto e agli amministratori.');
         if (!run.spec?.editorWorkspace?.windowRoot) assert(liveProject.targetId === project.targetId && liveProject.workspace === project.workspace,
@@ -64,18 +66,39 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         const receipt = result.evidence.find(entry => entry.terminal)?.terminal;
         if (result.ok) assert(receipt, 502, 'TERMINAL_RECEIPT_MISSING', 'Il runner non ha restituito una prova verificabile del comando.');
         const output = receipt?.output ?? (result.denied ? 'Comando non approvato. Nessun comando è stato eseguito.' : result.output);
-        const action = { title: receipt?.command ?? label, kind: 'command' as const,
+        const action: ChatMessageAction = { title: receipt?.command ?? label, kind: 'command' as const,
             status: result.denied ? 'denied' : result.ok ? 'succeeded' : 'failed', terminal: receipt };
         (task.actions ??= []).push(action);
+        const changes = result.data as { fileChanges?:unknown; fileChangesTruncated?:boolean } | undefined;
+        const missingChanges = terminal.kind === 'recipe' && !result.denied && !Array.isArray(changes?.fileChanges);
         const proof = this.evidence(run, task, 'tool', label, result.ok, output, {
+            ...(missingChanges ? {fileChangesUnavailable:true} : {}),
+            ...(Array.isArray(changes?.fileChanges) ? {fileChanges:changes.fileChanges.filter(isFileObservation),fileChangesTruncated:changes.fileChangesTruncated} : {}),
             terminal:true, execution:result.evidence, operationId, denied:result.denied, exitCode:receipt?.exitCode
         });
+        action.evidenceId = proof.id;
         return {ok:result.ok, denied:result.denied, output, proof};
     };
     run.phase = terminal.kind === 'inspect' ? 'Lettura del terminale' : terminal.kind === 'trash' ? 'Sposta nel cestino' : 'Esecuzione comando';
     this.save(run);
     await authorize();
     if (terminal.kind === 'inspect') {
+        if (terminal.inspection === 'entries') {
+            const result = await execute({target,workspace,signal,operation:{kind:'browse-directory',path:'.'},
+                assertReadable:authorize,approve:async()=>false});
+            await authorize();
+            const label = 'Elenco cartella (filesystem)';
+            if (!result.ok) return record(result, label);
+            const listing = result.data as DirectoryListing | undefined;
+            assert(listing && typeof listing.path === 'string' && Array.isArray(listing.entries),
+                502,'TERMINAL_RECEIPT_MISSING','Il runner non ha restituito le voci della cartella.');
+            const output = listing.entries.filter(item => !item.name.startsWith('.')).map(item =>
+                (/[\x00-\x1f\x7f]/u.test(item.name) ? JSON.stringify(item.name) : item.name) + (item.kind === 'directory' ? '/' : '')).join('\n');
+            const receipt = terminalReceipt(label,listing.path,output,!!listing.nextCursor);
+            const observation = result.evidence.find(entry => entry.kind === 'browse-directory');
+            assert(observation,502,'TERMINAL_RECEIPT_MISSING','Manca la ricevuta della lettura della cartella.');
+            return record({...result,output,evidence:[{...observation,terminal:receipt}]},label);
+        }
         const result = await execute({ target, workspace, operation:{kind:'inspect-terminal',inspection:terminal.inspection},
             signal, approve:async()=>false, assertReadable:authorize });
         await authorize();
@@ -129,7 +152,7 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         // configured definition used to select the command.
         const expected = `Target: ${target.id}\nWorkspace: ${workspace}\nRecipe: ${recipe.id}\nArgv: ${JSON.stringify(recipe.argv)}\nDirectory: ${recipe.cwd ?? '.'}`;
         try {
-            const result = await executeTool(call, { target, workspace, signal, operationId:operation.id, assertWritable:authorize,
+            const result = await executeTool(call, { target, workspace, signal, observeChanges:true, operationId:operation.id, assertWritable:authorize,
                 approve: async proposed => {
                     if (proposed.kind !== 'command' || proposed.detail !== expected || proposed.digest !== sha256(expected))
                         throw new AppError(409, 'TERMINAL_RECIPE_CHANGED', 'Il comando configurato sul runner è diverso da quello richiesto.');

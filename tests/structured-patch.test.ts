@@ -32,3 +32,15 @@ test('structured edits preserve bytes outside their original spans and recheck f
     await assert.rejects(executeTool(call,{...request,approve:async()=>{await writeFile(file,'newer');return true;}}),/changed/i);
     assert.equal(await readFile(file,'utf8'),'newer');
 });
+
+test('write receipts preserve separate hunks for distant edits and insertion offsets', async () => {
+    const {writePatch} = await import('../src/execution/write-patch.ts');
+    const before = Array.from({length:25}, (_,i) => 'line ' + i);
+    const after = ['first', ...before];
+    after[21] = 'updated';
+    const patch = writePatch('src/a.ts',before.join('\n')+'\n',after.join('\n')+'\n');
+    assert.equal(patch.truncated,false);
+    assert.deepEqual(patch.text.match(/^@@.*$/gm), ['@@ -1,3 +1,4 @@','@@ -18,7 +19,7 @@']);
+    assert.equal(patch.text.includes('-line 11'),false);
+    assert.match(patch.text,/-line 20\n\+updated/);
+});

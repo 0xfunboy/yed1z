@@ -1,14 +1,19 @@
 import type { ExecutionApproval, ExecutionResult, Operation } from './execution/types.ts';
 
-export type EditorOperation = Extract<Operation, { kind: 'browse-directory' | 'read' | 'read-output' |
+export type EditorOperation = Extract<Operation, { kind: 'browse-directory' | 'search-workbench-text' | 'read' | 'read-output' |
     'inspect-workbench-entry' | 'inspect-terminal' | 'create-directory' | 'write' | 'trash-workbench-entry' }>;
 
-const operations = new Set(['browse-directory', 'read', 'read-output', 'inspect-workbench-entry', 'inspect-terminal', 'create-directory', 'write', 'trash-workbench-entry']);
+const operations = new Set(['browse-directory', 'search-workbench-text', 'read', 'read-output', 'inspect-workbench-entry', 'inspect-terminal', 'create-directory', 'write', 'trash-workbench-entry']);
 export function editorOperation(operation: Operation): operation is EditorOperation {
     return operations.has(operation.kind);
 }
 
+export interface EditorChatFolder {
+    path: string; workspace: string; directoryIdentity: string; rootIdentity: string;
+}
+
 export interface EditorMount {
+    deviceRoot?: true;
     path: string;
     host: string;
     device: string;
@@ -20,6 +25,7 @@ export interface EditorMount {
 export interface EditorJob {
     id: string;
     operation: EditorOperation;
+    folder?: EditorChatFolder;
     operationId?: string;
     approvalDigest?: string;
     expiresAt: number;

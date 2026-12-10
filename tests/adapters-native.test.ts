@@ -68,6 +68,34 @@ test('Codex plan chat uses a private ephemeral text turn, verified identity and 
   }
 });
 
+test('isolated Codex research observes completed official web items and still forbids workspace tools', async t => {
+  const identity = createHash('sha256').update('private_email').digest('hex');
+  for (const mode of ['subscription-search','subscription-search-command','subscription-search-disabled','subscription']) {
+    const a = await account(mode); t.after(a.close);
+    const events: RuntimeEvent[] = [];
+    const request = { connection:{...a.connection,includedUsageOnly:true,codexNoReloadIdentity:identity}, isolatedText:true,
+      webSearch:true as const, model:{id:'fixture-model'}, cwd:a.home, prompt:'search and open page', readOnly:true, signal:signal(),
+      approve:async () => assert.fail('Read-only research has no approvals'),onEvent:(event:RuntimeEvent) => events.push(event) };
+    if (mode === 'subscription-search-disabled') {
+      await assert.rejects(runNativeAgent(request),{code:'WEB_SEARCH_UNSUPPORTED'});
+      assert.equal(events.some(event=>event.name==='webSearch'),false);
+      continue;
+    }
+    if (mode === 'subscription-search-command') {
+      await assert.rejects(runNativeAgent(request), /fuori dalla chat testuale/);
+      continue;
+    }
+    const result = await runNativeAgent(request);
+    if (mode === 'subscription') { assert.equal(result.webResearch,undefined); continue; }
+    assert.equal(result.webResearch?.provider,'Codex');
+    assert.deepEqual(result.webResearch.sources,[{url:'https://docs.example.org/page',title:'docs.example.org',excerpt:''}]);
+    assert.equal(result.webResearch.summary,'Research response.');
+    assert.ok(events.some(event=>event.name==='webSearch'));
+    assert.deepEqual((await runNativeAgent({...request,prompt:'search'})).webResearch?.sources,[]);
+    await assert.rejects(runNativeAgent({...request, webSearch:undefined}), /fuori dalla chat testuale/);
+  }
+});
+
 test('Codex uses fresh official window balances to stop before provider inference at the reserve', async () => {
   for (const mode of ['subscription-near-reserve', 'subscription-exhausted']) {
     const a = await account(mode);
@@ -95,7 +123,8 @@ test('native Codex turn relays approvals, captures usage, captures reasoning and
   try {
     const result = await runNativeAgent({ connection: a.connection, model: { id: 'fixture-model' }, cwd: a.home, prompt: 'Inspect', readOnly: false, signal: signal(), requestTimeoutMs: 1500, turnTimeoutMs: 3000,
       approve: async approval => { approvals++; assert.equal(approval.kind, 'command'); return true; }, onEvent: event => events.push(event) });
-    assert.equal(result.text, 'Hello. Approved.'); assert.deepEqual(result.reasoningSummary, {source:'codex', text:'Inspected the project tree.', truncated:false});
+    assert.equal(result.text, 'Hello. Approved.'); assert.deepEqual(result.reasoningSummary, {source:'codex', text:'Inspected the project tree.\n\nChecked the working tree.', truncated:false});
+    assert.deepEqual(events.filter(event => event.summary).at(-1)?.summary, result.reasoningSummary);
     assert.equal(result.actions?.[0]?.terminal?.output, ' M index.ts'); assert.equal(result.actions?.[0]?.terminal?.exitCode, 0); assert.equal(approvals, 1); assert.equal(result.usage?.inputTokens, 12); assert.equal(result.quota.buckets?.[0].windows[0].usedPercent, 25); assert(!JSON.stringify({ result, events }).includes('PRIVATE_'));
   } finally { await a.close(); }
 });

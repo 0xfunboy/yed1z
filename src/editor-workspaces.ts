@@ -7,7 +7,7 @@ import type { ExecutionRequest, ExecutionTarget } from './execution/types.ts';
 import { sha256 } from './execution/workspace.ts';
 import { RemoteExecutionUncertainError } from './execution/remote.ts';
 import { AppError, assert, object, str } from './util.ts';
-import { editorOperation, type EditorJob, type EditorJobResult, type EditorMount } from './editor-workspace-protocol.ts';
+import { editorOperation, type EditorChatFolder, type EditorJob, type EditorJobResult, type EditorMount } from './editor-workspace-protocol.ts';
 import { workspaceResourcesOverlap } from './resource-quarantine.ts';
 import { workbenchProtectedPath } from './execution/workbench-fs.ts';
 
@@ -58,7 +58,7 @@ export class EditorWorkspaces {
             assert(typeof fields[field] === 'string' && /^[a-f0-9]{64}$/u.test(fields[field]),400,'EDITOR_MOUNT','Identità della cartella o della sessione non valida.');
             return fields[field];
         };
-        return {platform,path:directory,host:str(fields.host,'Nome del computer',120),device:digest('device'),
+        return {platform,path:directory,...(fields.deviceRoot === true ? {deviceRoot:true} : {}),host:str(fields.host,'Nome del computer',120),device:digest('device'),
             directoryIdentity:digest('directoryIdentity'),keyDigest:digest('keyDigest')};
     }
 
@@ -66,10 +66,11 @@ export class EditorWorkspaces {
         const location = {machineId:mount.device,path:resourcePath(mount)};
         assert(!this.store.all<BoundMount>('editor-mount').some(existing =>
             existing.projectId !== project.id && this.store.get<Project>('project',existing.projectId) &&
+            !(existing.ownerId === project.ownerId && (mount.deviceRoot || existing.deviceRoot)) &&
             workspaceResourcesOverlap(location,{machineId:existing.device,path:resourcePath(existing)})),
             409,'EDITOR_FOLDER_IN_USE','Questa cartella si sovrappone alla cartella di un progetto YED1Z. Seleziona un’altra cartella.');
         this.store.put<BoundMount>('editor-mount',{...mount,id:mountId(project.id),projectId:project.id,ownerId:project.ownerId});
-        project.editorFolder = {path:mount.path,host:mount.host};
+        project.editorFolder = {path:mount.path,host:mount.host,...(mount.deviceRoot ? {deviceRoot:true,device:mount.device} : {})};
     }
 
     existing(user: User, mount: EditorMount): Project | undefined {
@@ -161,35 +162,54 @@ export class EditorWorkspaces {
         channel.wake?.();
     }
 
-    scope(user: User, project: Project, session?: string): EditorExecutionScope {
+    private checkedFolder(mount: BoundMount, input: unknown): EditorChatFolder {
+        const value = object(input), paths = mount.platform === 'win32' ? path.win32 : path.posix;
+        const absolute = str(value.path,'Cartella della chat',4096);
+        const workspace = paths.relative(mount.path,absolute).split(paths.sep).join('/');
+        assert(mount.deviceRoot && paths.isAbsolute(absolute) && paths.normalize(absolute) === absolute && workspace && workspace !== '..' &&
+            !workspace.startsWith('../') && !paths.isAbsolute(workspace) && !workbenchProtectedPath(absolute) && workspace === value.workspace &&
+            !/[\x00-\x1f\x7f]/u.test(absolute) && value.rootIdentity === mount.directoryIdentity && typeof value.directoryIdentity === 'string' &&
+            /^[a-f0-9]{64}$/.test(value.directoryIdentity),409,'WORKSPACE_CHANGED','La cartella scelta deve essere interna alla radice collegata.');
+        return {path:absolute,workspace,directoryIdentity:value.directoryIdentity,rootIdentity:mount.directoryIdentity};
+    }
+
+    selectFolder(user: User, project: Project, input: Record<string,unknown>): EditorChatFolder | undefined {
+        this.launch(user,project,object(input.proof));
+        const mount = this.store.require<BoundMount>('editor-mount',mountId(project.id));
+        assert(mount.deviceRoot,409,'EDITOR_MOUNT','Seleziona un progetto del computer locale.');
+        return input.folder === null ? undefined : this.checkedFolder(mount,input.folder);
+    }
+
+    scope(user: User, project: Project, session?: string, selection?: EditorChatFolder): EditorExecutionScope {
         const mount = this.store.get<BoundMount>('editor-mount',mountId(project.id));
         assert(project.ownerId === user.id && mount,403,'EDITOR_ACCESS','Il progetto è collegato alla finestra del titolare.');
         const channel = this.channels.get(project.id);
         assert(channel && session === channel.id && Date.now() - channel.seen <= freshness,
             409,'EDITOR_OFFLINE','Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata.');
-        return {targetId:editorTargetId(project.id),workspace:'.',proof:{path:mount.path,machineIdentity:'machine-sha256:'+mount.device,
-            directoryIdentity:mount.directoryIdentity,windowRoot:true,sessionId:channel.id}};
+        const folder = selection && this.checkedFolder(mount,selection);
+        return {targetId:editorTargetId(project.id),workspace:folder?.workspace ?? '.',proof:{path:folder?.path ?? mount.path,machineIdentity:'machine-sha256:'+mount.device,
+            directoryIdentity:folder?.directoryIdentity ?? mount.directoryIdentity,windowRoot:true,sessionId:channel.id}};
     }
 
-    launch(user: User, project: Project, proof?: Record<string, unknown>): EditorExecutionScope {
+    launch(user: User, project: Project, proof?: Record<string, unknown>, selection?: EditorChatFolder): EditorExecutionScope {
         assert(proof,409,'EDITOR_OFFLINE','Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata.');
         const scope = this.scope(user,project,this.authorize(user,project.id,{key:proof.key,session:proof.sessionId}));
         if (proof.path !== undefined || proof.directoryIdentity !== undefined)
             assert(scope.proof?.path === proof.path && scope.proof?.directoryIdentity === proof.directoryIdentity,
                 409,'WORKSPACE_CHANGED','La cartella scelta in VS Code è diversa dalla cartella collegata.');
-        return scope;
+        return selection ? this.scope(user,project,scope.proof?.sessionId,selection) : scope;
     }
 
-    target(project: Project, session?: string): ExecutionTarget | undefined {
+    target(project: Project, session?: string, selection?: EditorChatFolder): ExecutionTarget | undefined {
         const mount = this.store.get<BoundMount>('editor-mount',mountId(project.id));
         if (!project.editorFolder || !mount) return;
-        return { id:editorTargetId(project.id), nodeId:'editor', kind:'editor', workspaceRoot:resourcePath(mount),editorPath:mount.path,
-            resourceMachineId:'editor:'+mount.device, commands:[], editorExecute:request=>this.execute(project.id,session,request) };
+        return { id:editorTargetId(project.id), nodeId:'editor', kind:'editor', workspaceRoot:resourcePath(mount),editorPath:selection?.path ?? mount.path,
+            resourceMachineId:'editor:'+mount.device, commands:[], editorExecute:request=>this.execute(project.id,session,request,selection && this.checkedFolder(mount,selection)) };
     }
 
-    private async execute(projectId: string, session: string | undefined, request: ExecutionRequest) {
+    private async execute(projectId: string, session: string | undefined, request: ExecutionRequest, folder?: EditorChatFolder) {
         const operation = request.operation;
-        assert(editorOperation(operation) && (!request.workspace || request.workspace === '.'),403,'EDITOR_OPERATION','Strumento non disponibile per la cartella dell’editor.');
+        assert(editorOperation(operation) && (request.workspace || '.') === (folder?.workspace ?? '.'),403,'EDITOR_OPERATION','Strumento non disponibile per la cartella dell’editor.');
         const dispatch = async (approvalDigest?: string) => {
             request.signal.throwIfAborted();
             const channel = this.channels.get(projectId);
@@ -214,7 +234,7 @@ export class EditorWorkspaces {
                 };
                 const abort = () => fail(request.signal.reason);
                 const timer = setTimeout(()=>fail(new AppError(409,'EDITOR_OFFLINE','La sessione di VS Code non risponde.')),25_000).unref();
-                channel.pending = {job:{id:randomUUID(),operation,operationId:request.operationId,approvalDigest,expiresAt:Date.now()+25_000},
+                channel.pending = {job:{id:randomUUID(),operation,...(folder ? {folder} : {}),operationId:request.operationId,approvalDigest,expiresAt:Date.now()+25_000},
                     finished,authorizeWrite:request.assertWritable,claimed:false,
                     resolve:value=>{
                         if ('error' in value) { fail(new AppError(409,'EDITOR_FILE',value.error.slice(0,500)));return; }
@@ -228,7 +248,7 @@ export class EditorWorkspaces {
         const prepared = await dispatch();
         if (!prepared.approval) return prepared.result;
         assert(prepared.approval.kind === 'write' && prepared.approval.targetId === request.target.id &&
-            prepared.approval.workspace === '.' && /^[a-f0-9]{64}$/u.test(prepared.approval.digest),
+            prepared.approval.workspace === (folder?.workspace ?? '.') && /^[a-f0-9]{64}$/u.test(prepared.approval.digest),
             409,'EDITOR_APPROVAL','L’editor ha restituito un’approvazione non valida.');
         if (!await request.approve(prepared.approval)) return prepared.result;
         await request.assertWritable?.();

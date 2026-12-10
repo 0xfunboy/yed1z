@@ -1,0 +1,241 @@
+import { isPrivateConversation } from './chat-archive.ts';
+import type { Conversation, FollowupQueueView, Project, Run, User } from './contracts.ts';
+import { MAX_MESSAGE_CHARS } from './message-limits.ts';
+import type { Store } from './store.ts';
+import type { WorkbenchServer } from './workbench-types.ts';
+import { AppError, assert, hash, object, safeError, str, textList } from './util.ts';
+
+type Body = Record<string, unknown>;
+interface Entry {
+    id: string;
+    revision: number;
+    body: Body;
+    scope: string;
+}
+interface Queue {
+    id: string;
+    conversationId: string;
+    ownerId: string;
+    projectId: string;
+    entries: Entry[];
+    afterRunId?: string;
+    paused?: string;
+}
+type Admit = (user: User, chatId: string, input: Body, commit: (run: Run) => void) => Promise<Run>;
+
+const kind = 'followup-queue';
+const receiptKind = 'followup-receipt';
+const queueId = (chatId: string) => 'followup-queue:' + chatId;
+const inactive = new Set(['failed', 'cancelled', 'paused', 'interrupted', 'blocked']);
+const fields = ['text', 'mode', 'routeId', 'routing', 'attachmentIds', 'permissions', 'maxIterations', 'maxParallel',
+    'workspaceIsolation', 'useSelectedWorkspaceModel', 'webSearch', 'reasoningEffort', 'background', 'parentRunId', 'editorScope'];
+
+function requestDigest(body: Body): string {
+    if (!body.editorScope) return hash(JSON.stringify(body));
+    const { sessionId: _session, ...destination } = object(body.editorScope);
+    // A client retry may reconnect its editor window to the same directory.
+    // Dispatch still validates the original live session bound to the queued turn.
+    return hash(JSON.stringify({...body, editorScope:destination}));
+}
+
+function view(queue?: Queue): FollowupQueueView {
+    return { items: (queue?.entries ?? []).map(({id, revision, body}) =>
+        ({ id, revision, text: String(body.text).slice(0, 160) })), paused: queue?.paused };
+}
+
+export class FollowupQueues {
+    private readonly store: Store;
+    private readonly admit: Admit;
+    private readonly definitionDigest: (project: Project) => string | undefined;
+    private readonly active = new Map<string, Promise<void>>();
+    private readonly dirty = new Set<string>();
+    private closing = false;
+
+    constructor(store: Store, admit: Admit, definitionDigest: (project: Project) => string | undefined) {
+        this.store = store;
+        this.admit = admit;
+        this.definitionDigest = definitionDigest;
+        for (const queue of store.all<Queue>(kind)) {
+            if (queue.entries.length && !queue.paused) {
+                queue.paused = 'Coordinator riavviato. Controlla il turno precedente e riprendi la coda.';
+                store.put(kind, queue);
+            }
+        }
+    }
+
+    private authorize(user: User, chatId: string, write = true): Conversation {
+        const chat = this.store.own<Conversation>(user, 'conversation', chatId);
+        this.store.projectFor(user, chat.projectId);
+        assert(!write || user.role !== 'viewer', 403, 'FORBIDDEN', 'Serve il permesso di inviare messaggi.');
+        return chat;
+    }
+
+    private scope(user: User, chat: Conversation): string {
+        assert(isPrivateConversation(this.store, chat.id), 409, 'QUEUE_PRIVATE', 'La coda è disponibile nelle conversazioni private.');
+        const project = this.store.projectFor(user, chat.projectId);
+        const serverId = chat.serverScope?.serverId ?? project.serverId;
+        const server = serverId && this.store.get<WorkbenchServer>('workbench-server', serverId);
+        return hash(JSON.stringify([server && [server.targetId, server.rootPath, server.defaultPath, server.observation?.machineIdentity,
+            server.observation?.directoryIdentity], this.definitionDigest(project), project.serverDirectory, project.targetId, project.workspace, project.editorFolder,
+            project.serverId, chat.serverScope, chat.editorChatFolder]));
+    }
+
+    private notify(queue: Queue): void {
+        this.store.emit({ownerId: queue.ownerId, projectId: queue.projectId, type: 'state.changed'});
+    }
+
+    private save(queue: Queue): void {
+        if (queue.entries.length) this.store.put(kind, queue);
+        else this.store.remove(kind, queue.id);
+    }
+
+    summaries(user: User, projects: Set<string>): Record<string, FollowupQueueView> {
+        const result: Record<string, FollowupQueueView> = {};
+        const rows = this.store.db.prepare(`SELECT json_extract(q.data,'$.conversationId') AS chatId, q.project, json_extract(q.data,'$.paused') AS paused,
+            json_extract(e.value,'$.id') AS entryId, json_extract(e.value,'$.revision') AS revision,
+            substr(json_extract(e.value,'$.body.text'),1,160) AS preview
+            FROM entities q, json_each(q.data,'$.entries') e WHERE q.kind=? AND q.owner=?
+            ORDER BY q.id, CAST(e.key AS INTEGER)`).all(kind, user.id);
+        for (const row of rows) {
+            if (!projects.has(String(row.project))) continue;
+            const queue = result[String(row.chatId)] ??= {items:[], ...(row.paused ? {paused:String(row.paused)} : {})};
+            queue.items.push({id:String(row.entryId), revision:Number(row.revision), text:String(row.preview)});
+        }
+        return result;
+    }
+
+    item(user: User, chatId: string, id: string) {
+        this.authorize(user, chatId, false);
+        const entry = this.store.get<Queue>(kind, queueId(chatId))?.entries.find(item => item.id === id);
+        assert(entry, 404, 'QUEUE_CHANGED', 'Il messaggio è già partito o è stato rimosso.');
+        return {id:entry.id, revision:entry.revision, text:String(entry.body.text)};
+    }
+
+    read(user: User, chatId: string): FollowupQueueView {
+        this.authorize(user, chatId, false);
+        return view(this.store.get<Queue>(kind, queueId(chatId)));
+    }
+
+    assertEmpty(user: User, chatId: string): void {
+        this.authorize(user, chatId);
+        assert(!this.store.get<Queue>(kind, queueId(chatId))?.entries.length, 409, 'QUEUE_PENDING', 'Sono presenti messaggi in coda. Accoda la richiesta o svuota la coda.');
+    }
+
+    enqueue(user: User, chatId: string, input: Body): { queued: true; id: string } {
+        const chat = this.authorize(user, chatId);
+        const scope = this.scope(user, chat);
+        const options = object(input.queue);
+        const id = str(options.id, 'Identificativo messaggio', 100);
+        assert(/^[a-zA-Z0-9_-]+$/u.test(id), 400, 'INVALID', 'Identificativo messaggio non valido.');
+        str(input.text, 'Messaggio', MAX_MESSAGE_CHARS);
+        if (input.attachmentIds !== undefined) textList(input.attachmentIds, 12);
+        const body = Object.fromEntries(fields.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
+        const digest = requestDigest(body), receiptId = 'followup-receipt:' + chatId + '/' + id;
+        const previous = this.store.get<{digest:string}>(receiptKind, receiptId);
+        if (previous) {
+            assert(previous.digest === digest, 409, 'QUEUE_DUPLICATE', 'Identificativo già usato per un altro messaggio.');
+            return {queued:true, id};
+        }
+        let queue = this.store.get<Queue>(kind, queueId(chatId));
+        if (!queue) {
+            const predecessor = this.store.own<Run>(user, 'run', str(options.afterRunId, 'Turno precedente', 150));
+            const lastTurn = chat.messages.findLast(message => message.role === 'user' && message.runId);
+            assert(predecessor.conversationId === chatId && predecessor.mode === 'chat' &&
+                (lastTurn?.runId === predecessor.id || !['succeeded','failed','cancelled'].includes(predecessor.status)),
+                409, 'QUEUE_PREDECESSOR', 'Il turno è cambiato. Aggiorna la conversazione.');
+            queue = {id:queueId(chatId), conversationId:chatId, ownerId:user.id, projectId:chat.projectId, entries:[], afterRunId:predecessor.id};
+        }
+        assert(queue.entries.length < 16, 409, 'QUEUE_FULL', 'La coda contiene già 16 messaggi.');
+        queue.entries.push({id, revision:1, body, scope});
+        this.store.transaction(() => {
+            this.store.put(receiptKind, {id:receiptId, conversationId:chatId, ownerId:user.id, projectId:chat.projectId, digest});
+            this.store.put(kind, queue);
+        });
+        this.notify(queue);
+        this.wake(chatId);
+        return {queued:true, id};
+    }
+
+    change(user: User, chatId: string, id: string, input: Body, remove: boolean): void {
+        this.authorize(user, chatId);
+        const queue = this.store.require<Queue>(kind, queueId(chatId));
+        const entry = queue.entries.find(entry => entry.id === id);
+        assert(entry && entry.revision === input.revision, 409, 'QUEUE_CHANGED', 'Il messaggio è cambiato o è già partito.');
+        if (remove) queue.entries = queue.entries.filter(item => item !== entry);
+        else {
+            entry.body.text = str(input.text, 'Messaggio', MAX_MESSAGE_CHARS);
+            entry.revision++;
+        }
+        this.save(queue);
+        this.notify(queue);
+        this.wake(chatId);
+    }
+
+    resume(user: User, chatId: string): void {
+        this.authorize(user, chatId);
+        const queue = this.store.require<Queue>(kind, queueId(chatId));
+        if (!queue.paused) return;
+        const prior = queue.afterRunId && this.store.get<Run>('run', queue.afterRunId);
+        assert((!queue.afterRunId || !!prior) && (!prior || !['interrupted','paused','blocked'].includes(prior.status) && !prior.operations?.some(op => op.state === 'uncertain')),
+            409, 'QUEUE_PREDECESSOR', 'Concludi o annulla il turno precedente prima di riprendere la coda.');
+        if (prior && ['failed','cancelled'].includes(prior.status)) delete queue.afterRunId;
+        delete queue.paused;
+        this.save(queue);
+        this.notify(queue);
+        this.wake(chatId);
+    }
+
+    wake(chatId: string): void {
+        if (this.closing) return;
+        if (this.active.has(chatId)) { this.dirty.add(chatId); return; }
+        const work = Promise.resolve().then(() => this.dispatch(chatId)).finally(() => {
+            this.active.delete(chatId);
+            if (this.dirty.delete(chatId)) this.wake(chatId);
+        });
+        this.active.set(chatId, work);
+    }
+
+    private async dispatch(chatId: string): Promise<void> {
+        const queue = this.store.get<Queue>(kind, queueId(chatId));
+        const head = queue?.entries[0];
+        if (!queue || !head || queue.paused || this.closing) return;
+        try {
+            if (queue.afterRunId) {
+                const prior = this.store.get<Run>('run', queue.afterRunId);
+                assert(prior && !inactive.has(prior.status) && !prior.operations?.some(op => op.state === 'uncertain'),
+                    409, 'QUEUE_PREDECESSOR', 'Il turno precedente è stato sospeso o interrotto. Verificalo e riprendi la coda.');
+                if (prior.status !== 'succeeded') return;
+            }
+            const actor = () => {
+                const user = this.store.require<User>('user', queue.ownerId);
+                const chat = this.authorize(user, chatId);
+                assert(head.scope === this.scope(user, chat), 409, 'QUEUE_SCOPE', 'La destinazione è cambiata. Rimuovi e reinvia il messaggio per usare il nuovo percorso.');
+                return user;
+            };
+            const user = actor();
+            const run = await this.admit(user, chatId, head.body, started => {
+                const live = this.store.require<Queue>(kind, queueId(chatId));
+                assert(!this.closing && !live.paused && live.entries[0]?.id === head.id && live.entries[0]?.revision === head.revision,
+                    409, 'QUEUE_CHANGED', 'Il messaggio accodato è cambiato.');
+                assert(actor().role === user.role, 409, 'QUEUE_AUTHORITY', 'I permessi sono cambiati. Controlla e riprendi la coda.');
+                live.entries.shift();
+                live.afterRunId = started.id;
+                this.save(live);
+            });
+            this.notify(queue);
+            if (run.status === 'succeeded') this.dirty.add(chatId);
+        } catch (error) {
+            const live = this.store.get<Queue>(kind, queueId(chatId));
+            if (this.closing || !live || live.entries[0]?.id !== head.id || live.entries[0]?.revision !== head.revision ||
+                error instanceof AppError && error.code === 'QUEUE_CHANGED') return;
+            live.paused = safeError(error);
+            this.save(live);
+            this.notify(live);
+        }
+    }
+
+    async close(): Promise<void> {
+        this.closing = true;
+        await Promise.allSettled(this.active.values());
+    }
+}

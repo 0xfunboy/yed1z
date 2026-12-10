@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, mkdir, symlink, link, rm, chmod, stat } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, mkdir, symlink, link, rm, chmod, stat, truncate } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:http';
@@ -43,6 +43,35 @@ test('read, bounded search and listing use configured project workspace',async t
   const read=await f.run({kind:'read',path:'README.md'});assert.equal(read.ok,true);assert.match(read.output,/SHA256 [a-f0-9]{64}/);
   const search=await f.run({kind:'search',query:'method:'});assert.match(search.output,/README.md:2/);assert.doesNotMatch(search.output,/hidden/);
   const list=await f.run({kind:'list'});assert.match(list.output,/README/);assert.doesNotMatch(list.output,/node_modules/);
+});
+test('a configured command that exits unsuccessfully retains observed creations, edits and removals', async t => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.root,'remove.txt'),'previous');
+  await writeFile(path.join(f.root,'edit.txt'),'previous');
+  f.target.commands.push({id:'partial-result',label:'Partial output',argv:[process.execPath,'-e',
+    'const fs=require("fs");fs.unlinkSync("remove.txt");fs.writeFileSync("edit.txt","updated");fs.writeFileSync("new.txt","new");process.exitCode=2']});
+  const result = await f.run({kind:'command',recipeId:'partial-result',observeChanges:true});
+  assert.equal(result.ok,false);
+  assert.equal(result.evidence[0]?.terminal?.exitCode,2);
+  const changes = (result.data as {fileChanges:Array<{path:string;beforeSha256:string|null;sha256:string|null}>}).fileChanges;
+  assert.deepEqual(changes.map(item=>item.path).sort(),['edit.txt','new.txt','remove.txt']);
+  assert.equal(changes.find(item=>item.path==='new.txt')?.beforeSha256,null);
+  assert.equal(changes.find(item=>item.path==='remove.txt')?.sha256,null);
+  const patches = result.evidence.flatMap(item=>item.patch ? [item.patch] : []);
+  assert.match(patches.find(patch=>patch.path==='remove.txt')?.text ?? '',/\+\+\+ \/dev\/null[\s\S]*-previous/);
+  assert.match(patches.find(patch=>patch.path==='edit.txt')?.text ?? '',/-previous[\s\S]*\+updated/);
+  assert.match(patches.find(patch=>patch.path==='new.txt')?.text ?? '',/--- \/dev\/null[\s\S]*\+new/);
+  assert.notEqual(changes[0]?.sha256,changes[0]?.beforeSha256);
+});
+test('partial snapshots never identify unchanged or missing paths and do not block terminal execution', async t => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.root,'large.bin'),'');
+  await truncate(path.join(f.root,'large.bin'), 512 * 1024 * 1024 + 1);
+  const observed = await f.run({kind:'command',recipeId:'test',observeChanges:true});
+  assert.equal(observed.ok,true);
+  assert.match(observed.evidence[0]?.terminal?.output ?? '',/verified/);
+  assert.equal(observed.changedFiles,undefined);
+  assert.equal(observed.data,undefined);
 });
 test('project preparation creates only a validated child of an existing operator workspace root',async t=>{
   const f=await fixture(t),base={target:f.target,signal:new AbortController().signal,approve:async()=>true,operation:{kind:'prepare' as const}};

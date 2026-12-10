@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import {desktopWorkingRoot} from '../src/execution/editor-files.ts';
+import type {EditorMount} from '../src/editor-workspace-protocol.ts';
 
 const require=createRequire(import.meta.url);
 interface HostView {resolveWebviewView(view:unknown):Promise<void>;configure():Promise<void>;addSelection():Promise<void>;dispose():void;}
@@ -75,6 +77,75 @@ test('editor context reports the actual extension host and all opened folders wi
   });
   assert.equal(gatewayCalls,0);assert.equal(h.writes.length,0);assert.equal(h.commands.length,0);
   assert.doesNotMatch(JSON.stringify(h.posts),/forged-browser-host|forged-target|private-token|host-private-key/);
+});
+test('local desktop advertises its host root, registers an attested device project and reconnects only in local desktop windows', async t => {
+  const local=await host(t);
+  Object.assign(local.vscode.env,{uiKind:local.vscode.UIKind.Desktop,machineId:'host-fixture'});
+  const expectedRoot=await realpath(desktopWorkingRoot());
+  const context=async(h:typeof local)=>{
+    const count=h.posts.filter(post=>post.type==='host-context').length;
+    h.receive({type:'host-context',localServerRoot:'/browser-choice',localDevice:'forged'});
+    await h.wait(()=>h.posts.filter(post=>post.type==='host-context').length>count);
+    return h.posts.filter(post=>post.type==='host-context').at(-1)!;
+  };
+  const hostContext=await context(local);
+  assert.equal(hostContext.localServerRoot,expectedRoot);
+  assert.match(String(hostContext.localDevice),/^[a-f0-9]{64}$/u);
+  let mount:EditorMount|undefined;
+  const handshakes:Array<{key:string;session:string}>=[];
+  const creates:Array<Record<string,unknown>>=[];
+  const project=()=>({id:'mine',ownerId:'owner',editorFolder:{path:mount!.path,deviceRoot:true}});
+  const endpoint=await server(t,async(req,res)=>{
+    let raw='';
+    for await (const chunk of req) raw+=chunk;
+    const body=raw ? JSON.parse(raw) : {};
+    if (req.url==='/api/projects' && req.method==='POST') {
+      creates.push(body); mount=body.editorMount;
+      res.end(JSON.stringify(project())); return;
+    }
+    if (req.url==='/api/bootstrap') { res.end(JSON.stringify({user:{id:'owner'},projects:[project()]})); return; }
+    if (req.url==='/api/editor-workspaces/mine/disconnect') { res.end('{}'); return; }
+    if (req.url==='/api/editor-workspaces/mine/poll') {
+      if (body.wait===false) handshakes.push({key:body.key,session:body.session});
+      else res.statusCode=403; // Close the idle poll. A new host must perform its own handshake.
+      res.end('{}'); return;
+    }
+    res.statusCode=404; res.end('{}');
+  });
+  const register=(h:typeof local,id:string)=>h.send({type:'api',id,method:'POST',path:'/api/projects',
+    body:{name:'Desktop',editorDeviceRoot:true,editorMount:{path:'/browser-choice',device:'forged'}}});
+  local.connect(endpoint);
+  const created=await register(local,'create');
+  assert.equal(created.ok,true,JSON.stringify(created.data));
+  await local.wait(()=>handshakes.length===1);
+  assert.equal(mount?.deviceRoot,true); assert.equal(mount?.path,expectedRoot);
+  assert.equal(mount?.device,hostContext.localDevice);
+  assert.ok(mount?.directoryIdentity);
+  assert.equal(mount?.keyDigest,createHash('sha256').update(handshakes[0]!.key).digest('hex'));
+  assert.ok(!JSON.stringify(local.posts).includes(handshakes[0]!.key));
+  assert.ok(!('editorDeviceRoot' in creates[0]!));
+  local.instance.dispose();
+
+  const reopened=await host(t);
+  for (const [k,v] of local.state) reopened.state.set(k,v);
+  for (const [k,v] of local.secrets) reopened.secrets.set(k,v);
+  const bootstrap=(id:string)=>reopened.send({type:'api',id,method:'GET',path:'/api/bootstrap'});
+  Object.assign(reopened.vscode.env,{uiKind:reopened.vscode.UIKind.Desktop,remoteName:'ssh-remote'});
+  assert.equal((await context(reopened)).localServerRoot,undefined);
+  assert.equal((await register(reopened,'remote-register')).ok,false);
+  assert.equal((await bootstrap('remote-bootstrap')).ok,true);
+  Object.assign(reopened.vscode.env,{uiKind:reopened.vscode.UIKind.Web,remoteName:undefined});
+  assert.equal((await context(reopened)).localServerRoot,undefined);
+  assert.equal((await register(reopened,'web-register')).ok,false);
+  assert.equal((await bootstrap('web-bootstrap')).ok,true);
+  assert.equal(creates.length,1); assert.equal(handshakes.length,1);
+  Object.assign(reopened.vscode.env,{uiKind:reopened.vscode.UIKind.Desktop});
+  assert.equal((await context(reopened)).localServerRoot,expectedRoot);
+  assert.equal((await bootstrap('desktop-bootstrap')).ok,true);
+  await reopened.wait(()=>handshakes.length===2);
+  assert.equal(handshakes[1]!.key,handshakes[0]!.key);
+  assert.notEqual(handshakes[1]!.session,handshakes[0]!.session);
+  assert.ok(!JSON.stringify(reopened.posts).includes(handshakes[1]!.key));
 });
 test('editor context refreshes after folder changes and disposes its listener',async t=>{
   const h=await host(t);h.vscode.workspace.isTrusted=false;

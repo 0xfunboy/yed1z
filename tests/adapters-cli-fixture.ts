@@ -1,7 +1,9 @@
 import { createInterface } from 'node:readline';
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const mode = process.argv[2] ?? 'run';
-const subscriptionTurn = ['subscription', 'subscription-near-reserve', 'subscription-extra', 'subscription-extra-exhausted', 'subscription-extra-upstream-limit'].includes(mode);
+const subscriptionTurn = ['subscription', 'subscription-search', 'subscription-search-command', 'subscription-research-chat', 'subscription-near-reserve', 'subscription-extra', 'subscription-extra-exhausted', 'subscription-extra-upstream-limit'].includes(mode);
 const availableCredits = mode.startsWith('subscription-extra');
 const includedExhausted = mode === 'subscription-exhausted' || mode === 'subscription-extra-exhausted' || mode === 'subscription-extra-blocked';
 const threadId = 'thread-fixture', turnId = 'turn-fixture';
@@ -9,7 +11,8 @@ type Data = Record<string, any>;
 const send = (value: unknown) => process.stdout.write(JSON.stringify(value) + '\n');
 const reply = (id: unknown, result: unknown) => send({ id, result });
 const notify = (method: string, params: Data) => send({ method, params: { threadId, turnId, ...params } });
-const isolated = process.argv.includes('web_search="disabled"');
+const webSearch = process.argv.includes('web_search="live"');
+const isolated = webSearch || process.argv.includes('web_search="disabled"');
 const textFeatures = [
   'apps', 'plugins', 'hooks', 'shell_tool', 'shell_snapshot', 'unified_exec', 'multi_agent', 'multi_agent_v2',
   'memories', 'goals', 'skill_search', 'skill_mcp_dependency_install',
@@ -43,7 +46,7 @@ async function handle(message: Data): Promise<void> {
   if (message.method === 'initialized') return;
   if (message.method === 'config/read') return void reply(message.id, { config: { cli_auth_credentials_store: mode === 'wrong-store' ? 'keyring' : 'file', forced_login_method: 'chatgpt',
     features: Object.fromEntries(textFeatures.map(name => [name, mode === 'subscription-hooks' && name === 'hooks' || !process.argv.includes(`features.${name}=false`)])),
-    ...(isolated ? { model_provider: 'openai', chatgpt_base_url: 'https://chatgpt.com/backend-api/', web_search: 'disabled' } : {}),
+    ...(isolated ? { model_provider: 'openai', chatgpt_base_url: 'https://chatgpt.com/backend-api/', web_search: webSearch && mode !== 'subscription-search-disabled' ? 'live' : 'disabled' } : {}),
     ...(mode === 'subscription-endpoint-override' || process.argv.some(argument => argument.startsWith('openai_base_url='))
       ? { openai_base_url: 'https://api.openai.com/v1' } : {}),
     ...(mode === 'workspace-external-mcp' ? { mcp_servers: { outside: { enabled: true } } } : {}) } });
@@ -93,6 +96,24 @@ async function handle(message: Data): Promise<void> {
         return;
       }
       const input = p.input?.[0]?.text;
+      if (mode === 'subscription-research-chat') {
+        appendFileSync(join(process.env.CODEX_HOME!,'chat-turns.jsonl'),JSON.stringify({input,webSearch,model:p.model})+'\n');
+        if (webSearch && input.endsWith('la docs di robinhood - hain')) {
+          notify('item/completed',{item:{id:'opened',type:'webSearch',query:'Robinhood Chain',action:{type:'openPage',url:'https://docs.robinhood.com/chain/'}}});
+          notify('turn/completed',{turn:{id:turnId,status:'completed',items:[{type:'agentMessage',id:'answer',text:'Chain docs observed by Codex.'}]}});
+          return;
+        }
+      }
+      if (mode === 'subscription-search' || mode === 'subscription-search-command') {
+        const searchItem = {type:'webSearch',id:'s1',query:'public docs',action:{type:'search',query:'public docs'}};
+        notify('item/started',{item:searchItem});
+        if (mode === 'subscription-search-command') notify('item/started',{item:{id:'cmd',type:'commandExecution',command:'pwd'}});
+        notify('item/completed',{item:searchItem});
+        const pages = typeof input === 'string' && input.includes('open page') ? ['https://docs.example.org/page','http://user:pw@example.org/','file:///private'].map((url,index) =>
+          ({type:'webSearch',id:'open'+index,query:url,action:{type:'openPage',url}})) : [];
+        notify('turn/completed',{turn:{id:turnId,status:'completed',items:[...pages,{type:'agentMessage',id:'answer',text:'Research response.'}]}});
+        return;
+      }
       const workspace = typeof input === 'string' && input.includes('Use the YED1Z workspace through proposals');
       const delta = workspace
         ? JSON.stringify(input.includes('workspaceResult') ? {answer:'Cartella creata.'} : {tool:'create_directory',arguments:{path:'codex-test'}})
@@ -111,7 +132,9 @@ async function handle(message: Data): Promise<void> {
       return;
     }
     notify('item/reasoning/textDelta', { delta: 'PRIVATE_INTERNAL_REASONING' });
-    notify('item/reasoning/summaryTextDelta', { delta: 'Inspected the project tree.' });
+    notify('item/reasoning/summaryTextDelta', { itemId: 'reason-1', summaryIndex: 0, delta: 'Inspected the project' });
+    notify('item/completed', { item: { id: 'reason-1', type: 'reasoning', summary: ['Inspected the project tree.'], content: ['PRIVATE_ITEM_CONTENT'] } });
+    notify('item/completed', { item: { id: 'reason-2', type: 'reasoning', summary: ['Checked the working tree.'], content: ['PRIVATE_NEXT_ITEM'] } });
     notify('item/agentMessage/delta', { itemId: 'answer', delta: 'Hello. ' });
     if (mode === 'hang') return;
     send({ id: 'approval', method: 'item/commandExecution/requestApproval', params: { threadId, turnId, itemId: 'command', command: 'git status --short', cwd: process.cwd(), availableDecisions: ['accept', 'decline', 'cancel'] } }); return;

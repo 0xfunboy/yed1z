@@ -8,11 +8,17 @@ export interface WebSource {
 }
 
 export interface WebResearch {
-    provider: 'Bing' | 'Brave' | 'DuckDuckGo' | 'Documentation';
+    provider: 'Bing' | 'Brave' | 'DuckDuckGo' | 'Documentation' | 'GitHub' | 'Codex' | 'Claude Code' | 'Antigravity';
     observedAt: string;
     query?: string;
     evidenceId?: string;
     sources: WebSource[];
+    /** Public synthesis of an observed native lookup, when the runtime supplies it. */
+    summary?: string;
+}
+
+export function isNativeWebProvider(provider: WebResearch['provider']): boolean {
+    return provider === 'Codex' || provider === 'Claude Code' || provider === 'Antigravity';
 }
 
 export const webSearchQueryLimit = 240;
@@ -34,13 +40,29 @@ const documentation = '(?:docs?|documentazione|documentation|manuale|manual|refe
 const documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official|online))*\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, 'iu');
 const documentationSuffix = new RegExp(`\\s+(?:(?:ufficiale|official)\\s+)?${documentation}$`, 'iu');
 const publicSources = /^(?:(?:il|i|la|le|the|an?|un(?:a)?)\s+)?(?:link ufficial[ei]|official links?|fonti pubbliche|public sources|fonti ufficiali|official sources)\b/iu;
+const publicRepository = /^(?:(?:il|i|un|the|an?)\s+)?(?:(?:repo|repos|repository)\s+(?:ufficial[ei]|pubblic[oi])|(?:official|public)\s+(?:repos?|repositor(?:y|ies)))\b/iu;
+const githubLookup = /^(?:(?:su|on)\s+GitHub\s+(?:(?:for|per)\s+)?|GitHub\s+for\s+)/iu;
+const readRepository = /^(?:leggi|apri|consulta|analizza|ispeziona|read|open|inspect|review)\s+(?:(?:il|the)\s+)?(?:(?:repo(?:sitory)?|readme)\s+(?:(?:di|of|at)\s+)?)?/iu;
+const githubAddress = /\bgithub\.com\b/iu;
+const repositoryReference = /\bgithub\.com\b|\b(?:su|on|search|find)\s+github\b|\bgithub\s+for\b|\b(?:repo|repos|repository)\s+(?:pubblic[oi]|ufficial[ei])\b|\b(?:public|official)\s+(?:repos?|repositor(?:y|ies))\b/iu;
+const privateRepositoryTopic = /(?:^|\s)(?:~?\/|\.\.?\/|[a-z]:[\\/])|[a-z][a-z\d+.-]*:\/\/|(?:api[_-]?key|token|password|secret|authorization)\s*[:=]/iu;
+
+/** Match only a public repository root; the capture is safe to use on the fixed GitHub API origin. */
+export function githubRepository(query: string): string | undefined {
+    return /^https:\/\/github\.com\/([a-z0-9][a-z0-9-]{0,38}\/(?!\.{1,2}\/?$)[a-z0-9_.-]{1,100})\/?$/iu.exec(query)?.[1];
+}
+
+export function githubSearchTopic(query: string): string | undefined {
+    return /^site:github\.com\s+([\s\S]+)$/u.exec(query)?.[1];
+}
 const documentationQuestionLead = /^(?:qual\s+[èe]\s+(?:(?:il\s+)?(?:sito|link|url)\s+(?:dell['’]|(?:della|del|per)\s+))?|(?:dov['’]è|dove\s+(?:trovo|posso\s+trovare)|where\s+(?:is|can i find))\s+)/iu;
+const currentPublicTopic = /^(?:(?:le|la|il|i|the)\s+)?(?:(?:ultim[aei]|latest|recent)\s+(?:notizi[ae]|news|release|version[ei]?|annunci|announcements?)|(?:notizie|news|prezzi|prices|meteo|weather)\s+(?:su|di|per|a|del|delle|for|in|about|of))\b/iu;
 const publicQuestion = /^(?:dove (?:si trova(?:no)?|si può comprare)|quando (?:esce|è uscito|si tiene)|where (?:is|are)|when (?:is|was|will))\s+/iu;
 const localScope = /\b(?:(?:nel|nello|nella|nei|nelle)\s+(?:(?:mio|nostro|questa|questo)\s+)?(?:repo(?:sitory)?|workspace|progetto|cartell[ae]|file|codice)|(?:in|from|inside)\s+(?:(?:the|my|our|this)\s+)?(?:repo(?:sitory)?|workspace|project|folder|files|codebase)|(?:in questa|in this)\s+chat|localmente|locally)\b/iu;
 const privateScope = /\b(?:mio|mia|nostr[oaie]|my|our)\s+(?:repo(?:sitory)?|workspace|progetto|project|cartell[ae]|folders?|director(?:y|ies)|file(?:s)?|codice|codebase|server|computer)\b/iu;
 const continuation = /^(?:(?:e|and)(?:\s+(?:poi|then))?|ora|adesso|now)\s+/iu;
 const purpose = /\s+(?:perch[eé]|since i|because|so (?:that )?i can)\s+/iu;
-const noWeb = /\b(?:senza (?:il web|internet|cercare online|ricerca web)|non (?:usare (?:il web|internet)|cercare (?:online|sul web))|without (?:the web|internet|searching online))\b/iu;
+const noWeb = /\b(?:senza (?:usare )?(?:il web|internet|cercare online|ricerca web)|non (?:usare (?:il web|internet)|cercare (?:online|sul web|su github))|without (?:(?:using|searching) )?(?:the web|(?:the )?internet|online)|(?:do not|don['’]t) (?:use|search) (?:the web|(?:the )?internet|github|online))\b/iu;
 const information = /^(?:(?:tutt[ei] |all )?(?:le|i|la|the) |all )?(?:info(?:rmazioni|rmation)?|dettagli(?: tecnici)?|(?:technical )?details|parametri(?: tecnici)?|(?:specifiche|specifications)|docs?|documentazione|documentation)\s+/iu;
 const relatedSubject = /^(?:(?:del|della|delle|dei|sul|sulla|sulle|sui|su (?:quest[oaie]|quell[oaie]))|(?:about|for|of|on) (?:this|that|the))\s+([\p{L}\p{N}.-]+(?:\s+[\p{L}\p{N}.-]+)?)$/iu;
 const pronoun = /^(?:su (?:quest[oa]|quell[oa])|(?:about|for|of|on) (?:this|that|it))$/iu;
@@ -79,7 +101,7 @@ function previousPublicQuery(words: string[], history: WebSearchHistory): string
     for (const message of history.slice(-12).reverse()) {
         if (message.role === 'user' && ++turns >= (words.length ? 3 : 1)) return;
         const research = message.webResearch;
-        if (message.role !== 'assistant' || message.status && message.status !== 'complete' || !research?.query || !research.sources.length) continue;
+        if (message.role !== 'assistant' || message.status && message.status !== 'complete' || !research?.query || !research.sources.length && !isNativeWebProvider(research.provider)) continue;
         const prior = research.query.trim().replace(leadIn, '').replace(continuation, '').replace(lookupPrefix, '').trim();
         if (!prior || namesLocalScope(prior)) return;
         if (words.length) {
@@ -117,6 +139,7 @@ function searchParagraphs(text: string): string[][] {
     let paragraph: string[] | undefined;
     let fence: string | undefined;
     let quoted = false;
+    let closingQuote: string | undefined;
     for (const line of text.split(/\r\n?|\n/u)) {
         const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
         if (fence) {
@@ -135,6 +158,20 @@ function searchParagraphs(text: string): string[][] {
             paragraph = undefined;
             continue;
         }
+        const insideQuotation = !!closingQuote;
+        // A quotation can span multiple paragraphs. Apostrophes within words
+        // (l'app, don't) do not open a quotation.
+        for (const match of line.matchAll(/[`"'“”«»‘’]/gu)) {
+            const mark = match[0], index = match.index;
+            if ((mark === "'" || mark === '’') && /\p{L}/u.test(line[index - 1] ?? '') && /\p{L}/u.test(line[index + 1] ?? '')) continue;
+            if (closingQuote === mark) { closingQuote = undefined; continue; }
+            if (closingQuote || index && !/[\s([{:=>]/u.test(line[index - 1]!)) continue;
+            closingQuote = ({'“':'”', '«':'»', '‘':'’', '"':'"', "'":"'", '`':'`'} as Record<string,string>)[mark];
+        }
+        if (insideQuotation || closingQuote) {
+            paragraph = undefined;
+            continue;
+        }
         if (!paragraph) paragraphs.push(paragraph = []);
         paragraph.push(line.trim().replace(/\s+/gu, ' '));
     }
@@ -145,14 +182,28 @@ function searchParagraphs(text: string): string[][] {
 export function webSearchRequest(text: string, selected?: boolean, history: WebSearchHistory = []): WebSearchRequest | undefined {
     const normalized = text.normalize('NFKC');
     if (selected === false || selected === undefined && noWeb.test(normalized.replace(/\s+/gu, ' '))) return;
-    const paragraphs = searchParagraphs(normalized).map(lines => lines.join(' '));
+    const paragraphs = searchParagraphs(normalized).map(lines => lines.join('\n'));
     for (const paragraph of paragraphs) {
-        const followup = documentationFollowup(paragraph.replace(leadIn, '').replace(continuation, ''), history);
+        const followup = documentationFollowup(paragraph.replace(/\s+/gu, ' ').replace(leadIn, '').replace(continuation, ''), history);
         if (followup) return { query: [...followup].slice(0, webSearchQueryLimit).join('').trim(), expandDocumentation: true };
         const query = requestQuery(paragraph, history);
         if (query) return { query };
+        // A public lookup may follow another instruction in the same paragraph.
+        // Avoid interpreting quoted examples or inline code as instructions.
+        if (!/[`"“”«»]|(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])/u.test(paragraph)) {
+            const secondary = [...splitRequestSteps(paragraph).slice(1),
+                ...paragraph.split('\n').slice(1).filter(line => repositoryReference.test(line))];
+            for (const step of secondary) {
+                const lookup = requestQuery(step, history);
+                if (lookup) return { query: lookup };
+            }
+        }
     }
-    const query = selected ? requestQuery(paragraphs.join(' '), history, true) : undefined;
+    const selectedText = paragraphs.join('\n');
+    // An unrecognized multiline repository instruction must never fall back to
+    // sending the surrounding workspace prose as public search keywords.
+    if (selectedText.includes('\n') && repositoryReference.test(selectedText)) return;
+    const query = selected ? requestQuery(selectedText, history, true) : undefined;
     if (query) return { query };
 }
 
@@ -162,6 +213,12 @@ export function webSearchQuery(text: string, selected?: boolean, history: WebSea
 
 function requestQuery(request: string, history: WebSearchHistory, selected = false): string | undefined {
     const userText = request.replace(leadIn, '').replace(continuation, '');
+    const firstStep = splitRequestSteps(userText)[0]!.trim().replace(/[!?]$/u, '');
+    const linkSubject = firstStep.replace(readRepository, '');
+    if (githubAddress.test(linkSubject) && (linkSubject !== firstStep || selected && /^https?:\/\//iu.test(linkSubject))) {
+        const link = linkSubject.split('\n', 1)[0]!.replace(/\.$/u, '').replace(/#readme$/iu, '');
+        return githubRepository(link) ? link : undefined;
+    }
     const body = userText.replace(browserLead, '');
     const direct = body.replace(explicitWebSearch, '');
     const question = body.replace(trailingLookup, '');
@@ -176,10 +233,29 @@ function requestQuery(request: string, history: WebSearchHistory, selected = fal
     }
     const isLookup = lookup !== body || body !== userText;
     const subject = splitRequestSteps(isLookup ? lookup : request)[0]!.replace(/[?!.]+$/u, '').trim();
-    const query = subject.replace(onlinePrefix, '').replace(onlineSuffix, '').trim();
+    let query = subject.replace(onlinePrefix, '').replace(onlineSuffix, '').trim();
+    if (githubLookup.test(query) || publicRepository.test(query) || githubSearchTopic(query)) {
+        const scoped = githubSearchTopic(query) ?? query.replace(githubLookup, '');
+        const topic = scoped.trimStart().split(/\n|[.!?;]\s+|\s+[—–]\s+/u, 1)[0]!.split(purpose, 1)[0]!.trim();
+        if (namesLocalScope(topic) || /\b(?:current|local)\s+(?:repo(?:sitory)?|workspace|files?|folder|project)\b/iu.test(topic)) return;
+        if (githubRepository(topic) && (selected || isLookup)) return topic;
+        if (!topic || privateRepositoryTopic.test(topic) || githubAddress.test(topic)) return;
+        if (isLookup && githubLookup.test(query))
+            return ('site:github.com ' + topic).slice(0, webSearchQueryLimit).trim();
+        if (githubSearchTopic(query)) return selected || isLookup ? ('site:github.com ' + topic).slice(0, webSearchQueryLimit).trim() : undefined;
+        query = topic;
+    }
+    // A selected search still goes through a public index. Keep URL credentials
+    // and query values out of keyword searches, including Markdown links.
+    if (githubAddress.test(query) && /(?:@github\.com\b|[?&#][\w.-]+=[^\s]*)/iu.test(query)) return;
     const refersToWeb = query !== subject || body !== userText || direct !== body || question !== body;
-    const publicLookup = !namesLocalScope(query) && (!!documentationTopic(query) || publicSources.test(query) || publicQuestion.test(query));
+    const currentTopic = currentPublicTopic.test(query);
+    if (currentTopic) {
+        query = query.split(/\n|[.!?;]\s+/u, 1)[0]!.split(purpose,1)[0]!.trim();
+        if (namesLocalScope(subject) || privateRepositoryTopic.test(query)) return;
+    }
+    const publicLookup = !namesLocalScope(query) && (!!documentationTopic(query) || publicSources.test(query) || publicRepository.test(query) || publicQuestion.test(query) || currentTopic);
     const related = isLookup ? referencedWebQuery(query, history) : undefined;
     if (!related && !selected && (!isLookup || !refersToWeb && !publicLookup)) return;
-    return [...(related ?? query)].slice(0, webSearchQueryLimit).join('').trim() || undefined;
+    return [...(related ?? query).replace(/\s+/gu, ' ')].slice(0, webSearchQueryLimit).join('').trim() || undefined;
 }

@@ -38,7 +38,7 @@ export async function canonicalWorkspaceResource(target: ExecutionTarget, worksp
     throw new Error('Invalid configured workspace resource.');
   }
   const root = path.resolve(target.workspaceRoot), destination = path.resolve(root, workspace);
-  if (destination !== root && !destination.startsWith(root + path.sep)) throw new Error('Workspace is outside the configured execution root.');
+  if (destination !== root && !destination.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) throw new Error('Workspace is outside the configured execution root.');
   // SSH aliases which address the same machine must share nodeId or the explicit
   // operator-owned resourceMachineId. Host alias text is not a machine identity.
   const machineId = target.resourceMachineId ?? (target.kind === 'local' ? `local:${os.hostname()}` : `node:${target.nodeId}`);

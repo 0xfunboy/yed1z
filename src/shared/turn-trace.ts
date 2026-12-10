@@ -10,6 +10,13 @@ export function providerSummary(source: ProviderSummary['source'], text: string)
     if (!text.trim()) return;
     return { source, text: text.slice(0, summaryLimit), truncated: text.length > summaryLimit };
 }
+/** Each tool round can return its own provider-authored public summary. */
+export function appendProviderSummary(previous: ProviderSummary | undefined, next: ProviderSummary): ProviderSummary {
+    if (!previous || previous.source !== next.source) return next;
+    if (previous.truncated || previous.text === next.text) return previous;
+    const text = previous.text + '\n\n' + next.text;
+    return { source: next.source, text: text.slice(0, summaryLimit), truncated: next.truncated || text.length > summaryLimit };
+}
 
 export interface TerminalReceipt {
     command: string;

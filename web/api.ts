@@ -61,6 +61,8 @@ export interface HostContext {
   trusted?: boolean;
   workspaceHost?: boolean;
   localFolderPicker?: boolean;
+  localServerRoot?: string;
+  localDevice?: string;
   folders?: Array<{ name: string; path: string; scheme: string }>;
 }
 
@@ -74,6 +76,9 @@ function editorHostContext(value: Record<string, unknown>): HostContext | undefi
   if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
   if (typeof value.trusted === 'boolean') result.trusted = value.trusted;
   if (typeof value.workspaceHost === 'boolean') result.workspaceHost = value.workspaceHost;
+  if (text(value.localServerRoot,4096) && text(value.localDevice,64) && /^[a-f0-9]{64}$/.test(value.localDevice)) {
+    result.localServerRoot = value.localServerRoot; result.localDevice = value.localDevice;
+  }
   if (value.localFolderPicker === true) result.localFolderPicker = true;
   if (Array.isArray(value.folders) && value.folders.length <= 256) {
     result.folders = value.folders.flatMap(folder => {

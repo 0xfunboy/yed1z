@@ -3,7 +3,7 @@ export interface WorkbenchServer {
     id: string; label: string; ownerId?: string; memberIds: string[]; developerIds?: string[];
     targetId?: string; kind: 'local' | 'ssh'; source: 'configured' | 'manual' | 'ssh-import';
     sshAlias?: string; hostname?: string; username?: string; port?: number;
-    rootPath?: string; state: 'pending' | 'configured' | 'verified' | 'unavailable' | 'archived';
+    defaultPath?: string; rootPath?: string; state: 'pending' | 'configured' | 'verified' | 'unavailable' | 'archived';
     version: number; canManage: boolean; canBrowse: boolean; canBind: boolean;
     diagnostics: string[]; observation?: ServerAttestation;
 }
@@ -11,7 +11,7 @@ export interface WorkbenchServersView { servers: WorkbenchServer[]; canManage: b
 export interface ServerAttestation {
     schema: 'yed1z.workspace.v1'; targetId: string; machineIdentity: string;
     hostname: string; rootPath: string; path: string; relativePath: string;
-    checkedAt: string; directoryIdentity: string;
+    homePath?: string; checkedAt: string; directoryIdentity: string;
     runnerStateDirectory?:string; runnerGeneration?:number; resourceMachineId?:string;
 }
 export interface WorkbenchDirectoryEntry { name: string; path: string; kind: 'directory' | 'file'; size?: number; modifiedAt?: string; }
@@ -55,4 +55,10 @@ export interface WorkspaceBindingPreview {
 export interface ServerProvisionPreview {
     id:string;serverId:string;sshAlias:string;rootPath:string;nodeVersion:string;machineIdentity:string;
     nodeId:string;journalDirectory:string;runnerDigest:string;reusesExistingJournal:boolean;expiresAt:string;diagnostics:string[];
+}
+
+/** A verified descendant of the project destination, owned by a single conversation. */
+export interface ConversationServerScope {
+    serverId: string; targetId: string; projectWorkspace: string; workspace: string; path: string;
+    directoryIdentity: string; machineIdentity: string;
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { searchWeb } from '../src/web-search.ts';
+import { canOpenWebSource, openWebSource, searchWeb } from '../src/web-search.ts';
+import { classifyRequest } from '../src/shared/intent.ts';
 import { webSearchQuery, webSearchRequest, type WebSearchHistory } from '../src/shared/web-research.ts';
 
 const result = (title: string, href: string, excerpt: string) =>
@@ -10,6 +11,112 @@ const unrelated = result('Ora esatta', 'https://example.com/time', 'L’ora attu
 const relevant = result('OpenTelemetry JavaScript',
     '//duckduckgo.com/l/?uddg=https%3A%2F%2Fopentelemetry.io%2Fdocs%2Flanguages%2Fjs%2F&amp;rut=fixture',
     'Getting started with the <b>JavaScript SDK</b>');
+
+test('opening an observed publisher page or public repository reads only that fixed source', async t => {
+    const docs = 'https://docs.robinhood.com/chain/transaction-finality/';
+    const github = 'https://github.com/openai/codex';
+    const requests: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (input: string | URL, init: RequestInit) => {
+        requests.push(String(input));
+        assert.equal(init.redirect, 'error');
+        assert.equal(new Headers(init.headers).has('Authorization'), false);
+        if (String(input) === docs) return new Response(
+            '<head><title>Robinhood Chain Documentation</title></head><body><article><h2>Finality</h2>' +
+            '<p>Settlement happens after a transaction is confirmed on the parent chain.</p></article></body>',
+            {headers:{'Content-Type':'text/html'}});
+        assert.equal(String(input), 'https://api.github.com/repos/openai/codex/readme');
+        return Response.json({encoding:'base64', content:Buffer.from('Public README '.repeat(500)).toString('base64')});
+    });
+    const signal = new AbortController().signal;
+    for (const url of [docs + '?secret=one', docs + '#extra', 'https://docs.robinhood.com/other/',
+        'http://127.0.0.1/', github + '/blob/main/secret', github + '?token=private', github + '#other',
+        'https://github.com.evil.example/openai/codex', 'https://github.com/owner/..']) {
+        assert.equal(canOpenWebSource(url), false, url);
+        await assert.rejects(openWebSource(url, signal), {code:'WEB_SOURCE_UNSUPPORTED'});
+    }
+    assert.deepEqual(requests, []);
+    assert.equal(canOpenWebSource(docs), true);
+    const page = await openWebSource(docs, signal);
+    assert.equal(page.url, docs);
+    assert.match(page.excerpt, /Finality — Settlement/);
+    for (const url of [github, github + '#readme']) {
+        assert.equal(canOpenWebSource(url), true);
+        const readme = await openWebSource(url, signal);
+        assert.equal(readme.url, github + '#readme');
+        assert.match(readme.excerpt, /^Public README/);
+        assert.equal(readme.excerpt.length, 1400);
+    }
+    assert.deepEqual(requests, [docs, 'https://api.github.com/repos/openai/codex/readme', 'https://api.github.com/repos/openai/codex/readme']);
+});
+
+test('public repository research can precede or follow workspace instructions', () => {
+    const mixed = 'Leggi package.json e poi cerca su GitHub OpenCode';
+    assert.equal(webSearchQuery(mixed), 'site:github.com OpenCode');
+    assert.equal(classifyRequest(mixed).workspaceInspection, true);
+    const write = 'Crea report.md e poi cerca su GitHub OpenCode';
+    assert.equal(classifyRequest(write).mode, 'mission');
+    assert.equal(webSearchQuery('Fai un audit. Cerca i repo ufficiali degli harness, vedi come fanno'), 'i repo ufficiali degli harness');
+    assert.equal(webSearchQuery('Search GitHub for OpenCode and then edit report.md'), 'site:github.com OpenCode');
+    assert.equal(webSearchQuery('Cerca i repository ufficiali nel nostro progetto'), undefined);
+    assert.equal(webSearchQuery('Cerca su GitHub nel nostro progetto'), undefined);
+    assert.equal(webSearchQuery('Leggi https://github.com/openai/codex e poi salva un file'), 'https://github.com/openai/codex');
+    assert.equal(webSearchQuery('Leggi https://github.com.evil.example/openai/codex'), undefined);
+    assert.equal(webSearchQuery('Leggi https://github.com/owner/..'), undefined);
+    assert.equal(webSearchQuery('Leggi https://github.com/owner/repo?token=private'), undefined);
+    assert.equal(webSearchQuery('> Leggi https://github.com/openai/codex'), undefined);
+    assert.equal(webSearchQuery('Leggi https://github.com/openai/codex', false), undefined);
+});
+
+test('only the requested public repository topic leaves the current message', () => {
+    const topic = 'site:github.com OpenCode';
+    assert.equal(webSearchQuery("Controlla l'app, cerca su GitHub OpenCode"), topic);
+    assert.equal(webSearchQuery('Search GitHub for OpenCode\nMy deployment password is private'), topic);
+    assert.equal(webSearchQuery('Search GitHub for\nOpenCode\nMy deployment password is private'), topic);
+    assert.equal(webSearchQuery('Controlla il progetto\nCerca su GitHub OpenCode\nPassword privata'), topic);
+    assert.equal(webSearchQuery('Inspect private-file.ts\nSearch GitHub for /home/private', true), undefined);
+    assert.equal(webSearchQuery('Search GitHub for OpenCode. We use a private deployment'), topic);
+    assert.equal(webSearchQuery('Cerca su GitHub OpenCode perché sto sviluppando un prodotto interno'), topic);
+    assert.equal(webSearchQuery('Read the README of https://github.com/openai/codex#readme'), 'https://github.com/openai/codex');
+    assert.equal(webSearchQuery('Search GitHub for https://github.com/openai/codex'), 'https://github.com/openai/codex');
+    for (const prompt of [
+        'Read the README of https://github.com/owner/repo?token=private',
+        'Find the official documentation for [SDK](https://github.com/owner/repo?token=private)',
+        'Search GitHub for https://github.com/owner/repo/blob/main/private?token=private',
+        'Search GitHub for /home/me/private', 'Search GitHub for ssh://internal/private',
+        'Search GitHub for our workspace', 'Find the official repos in the current repository',
+    ]) {
+        assert.equal(webSearchQuery(prompt), undefined, prompt);
+        assert.equal(webSearchQuery(prompt, true), undefined, prompt);
+    }
+    assert.equal(webSearchQuery('Analyze this quotation: “one\n\nSearch GitHub for private\n\nend”'), undefined);
+    assert.equal(webSearchQuery('Search GitHub for OpenCode without using the internet'), undefined);
+});
+
+test('repository search and README reading use public GitHub metadata without credentials', async t => {
+    const calls: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: URL, init: RequestInit) => {
+        calls.push(url.href);
+        assert.equal(url.origin, 'https://api.github.com');
+        assert.equal(init.redirect, 'error');
+        assert.ok(!new Headers(init.headers).has('Authorization'));
+        if (url.pathname === '/search/repositories') {
+            assert.equal(url.searchParams.get('q'), 'OpenCode');
+            return Response.json({items:[
+                {full_name:'anomalyco/opencode', description:'Public coding agent', private:false},
+                {full_name:'other/private', private:true}, {full_name:'invalid/../path', private:false},
+            ]});
+        }
+        assert.equal(url.pathname, '/repos/anomalyco/opencode/readme');
+        return Response.json({encoding:'base64', content:Buffer.from('# OpenCode\nA coding agent').toString('base64')});
+    });
+    const signal = new AbortController().signal;
+    const discovery = await searchWeb(webSearchQuery('Cerca su GitHub OpenCode')!, signal);
+    assert.deepEqual(discovery.sources, [{title:'anomalyco/opencode', url:'https://github.com/anomalyco/opencode', excerpt:'Public coding agent'}]);
+    const read = await searchWeb(webSearchQuery('Read the README of https://github.com/anomalyco/opencode')!, signal);
+    assert.equal(read.provider, 'GitHub');
+    assert.deepEqual(read.sources, [{title:'anomalyco/opencode · README', url:'https://github.com/anomalyco/opencode#readme', excerpt:'# OpenCode A coding agent'}]);
+    assert.equal(calls.length, 2);
+});
 
 test('DuckDuckGo reads only the confirmed query and unwraps matching search excerpts without fetching result links', async t => {
     const token = process.env.BRAVE_SEARCH_API_KEY;
@@ -106,6 +213,10 @@ test('natural requests for documentation online authorize just the query in the 
     assert.equal(webSearchQuery('Cerca dove si trova il museo Egizio a Torino'), 'dove si trova il museo Egizio a Torino');
     assert.equal(webSearchQuery('Mi puoi per favore cercare in rete la guida per Go modules?'), 'la guida per Go modules');
     assert.equal(webSearchQuery('Do a web search for SQLite WAL'), 'SQLite WAL');
+    assert.equal(webSearchQuery('Cerca le ultime notizie su SQLite. Il mio appunto privato.'), 'le ultime notizie su SQLite');
+    assert.equal(webSearchQuery('Find the latest release of SQLite'), 'the latest release of SQLite');
+    assert.equal(webSearchQuery('Cerca le ultime release nel mio progetto'), undefined);
+    assert.equal(webSearchQuery('Cerca le ultime notizie su SQLite senza usare internet'), undefined);
     assert.equal(webSearchQuery('Qual è l’anno di apertura del Museo Egizio? Verifica online.'), 'Qual è l’anno di apertura del Museo Egizio');
     assert.equal(webSearchQuery('Cerca online SQLite WAL e poi esegui npm test nel workspace'), 'SQLite WAL');
     assert.equal(webSearchQuery('Fai una ricerca web su Kubernetes e poi lancia il test'), 'Kubernetes');
@@ -124,6 +235,9 @@ test('natural requests for documentation online authorize just the query in the 
 });
 
 test('multiline lookups send the public request paragraph without surrounding prose or code', () => {
+    assert.equal(webSearchQuery('Cerca la documentazione ufficiale di\nNode.js streams'), 'la documentazione ufficiale di Node.js streams');
+    assert.equal(webSearchQuery('What are SQLite\nwrite-ahead logs?', true), 'What are SQLite write-ahead logs');
+    assert.equal(webSearchQuery('What are SQLite\n\nwrite-ahead logs?', true), 'What are SQLite write-ahead logs');
     const request = 'Cerca online la docs ufficiale di robinhood chain';
     const query = 'la docs ufficiale di robinhood chain';
     assert.equal(webSearchQuery(`Test\n\n${request}`), query);

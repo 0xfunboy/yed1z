@@ -1,3 +1,4 @@
+import { compareFileSnapshots, previousTextSnapshot, observedPatches } from './file-changes.ts';
 import { writePatch } from './write-patch.ts';
 import { executeWorktreeOperation, isWorktreeOperation } from './worktree-operation.ts';
 import { terminalReceipt } from '../shared/turn-trace.ts';
@@ -62,7 +63,7 @@ async function revision(workspace: Workspace): Promise<WorkspaceRevision> {
 export async function executeLocal(request: ExecutionRequest): Promise<ExecutionResult> {
   if(request.target.workspaceSubdirectoriesOnly===true) {
     const previous=request.assertWritable;
-    request={...request,assertWritable:async()=>{await previous?.();await assertNarrowWorkspace(request.target,request.workspace);}};
+    request={...request,assertWritable:async()=>{await previous?.();await assertNarrowWorkspace(request.target,request.workspace,request.operation);}};
   }
   request.signal.throwIfAborted(); const startedAt = new Date().toISOString(), op = request.operation;
   if (isWorkspaceMutation(op.kind)) await request.assertWritable?.();
@@ -164,16 +165,27 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     const output = `SHA256 ${sha256(content)} · lines ${start}-${lastLine} / ${lines.length}\n` + selected.slice(0,96_000);
     return result(request, startedAt, output, { sha256: sha256(content), totalLines: lines.length, firstLine:start, lastLine, completeLines:selected.length<=96_000 });
   }
-  if (op.kind === 'search') {
+  if (op.kind === 'search' || op.kind === 'search-workbench-text') {
     if (typeof op.query !== 'string' || !op.query || op.query.length > 2000) throw new Error('Search requires 1–2000 literal characters.');
-    const listing = await workspace.list(op.directory), matches: string[] = [];
+    await request.assertReadable?.();
+    const directory = op.kind === 'search' ? op.directory : op.path;
+    const journal = request.target.runnerStateDirectory && path.resolve(request.target.runnerStateDirectory);
+    const excluded = op.kind === 'search' ? undefined : (relative: string) => {
+      const location = path.resolve(root, relative);
+      return workbenchProtectedPath(relative) || !!journal && (location === journal || location.startsWith(journal + path.sep));
+    };
+    if (excluded && (workbenchProtectedPath(root) || excluded(directory ?? '.'))) throw new Error('Protected workspace path.');
+    const listing = await workspace.list(directory, excluded), matches: string[] = [];
     for (const file of listing.files) {
       request.signal.throwIfAborted();
       try { for (const [index,line] of (await workspace.read(file)).split('\n').entries()) { if (line.includes(op.query)) matches.push(`${file}:${index+1}: ${line.slice(0,600)}`); if (matches.length >= 100) break; } }
       catch (error) { request.signal.throwIfAborted(); /* Binary/large/unavailable files excluded. */ }
       if (matches.length >= 100) break;
     }
-    return result(request, startedAt, matches.join('\n') || 'No matches in the bounded scan.', { matches: matches.length, bounded: true });
+    await request.assertReadable?.();
+    const truncated = listing.truncated || matches.length >= 100;
+    const output = matches.join('\n') || 'No matches in the bounded scan.';
+    return result(request, startedAt, output + (truncated ? '\n[Search truncated]' : ''), {matches:matches.length,bounded:true,truncated});
   }
   if (op.kind === 'create-directory') {
     let destination: string;
@@ -213,23 +225,47 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     if (!await approval(request, 'write', `Write ${op.path}`, detail)) return denied();
     await workspace.write(op.path, op.content, before);
     const saved = result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === undefined ? null : sha256(before), sha256: sha256(op.content) });
-    saved.evidence[0]!.patch = writePatch(op.path, before, op.content);
-    return { ...saved, changedFiles: [op.path] };
+    const savedPath = path.posix.normalize(op.path);
+    saved.evidence[0]!.patch = writePatch(savedPath, before, op.content);
+    return { ...saved, changedFiles: [savedPath] };
   }
   if (op.kind === 'command' || op.kind === 'verify') {
     const command = recipe(request, op.recipeId);
     if (op.kind === 'verify' && command.verification !== true) throw new Error('This recipe is not an operator-defined verification.');
     if (op.kind === 'command' && !await approval(request, 'command', command.label, `Target: ${request.target.id}\nWorkspace: ${request.workspace ?? '.'}\nRecipe: ${command.id}\nArgv: ${JSON.stringify(command.argv)}\nDirectory: ${command.cwd ?? '.'}`)) return denied();
-    if (op.kind === 'command' && op.captureOutputs) {
-      const before = new Map<string, string>(), after = new Map<string, string>();
-      await workspaceDigest(workspace, before);
+    if (op.kind === 'command' && (op.captureOutputs || op.observeChanges)) {
+      const previous = previousTextSnapshot();
+      const snapshot = async (before = false) => {
+        const preview = before ? previous : undefined;
+        const files = new Map<string, string>();
+        if (op.captureOutputs) {
+          await workspaceDigest(workspace, files, preview);
+        } else {
+          // A terminal receipt is useful even for a workspace too large to compare interactively.
+          const bounded = new Workspace(root, AbortSignal.any([request.signal, AbortSignal.timeout(1000)]));
+          try { await workspaceDigest(bounded, files, {...preview,exclude:workbenchProtectedPath}); }
+          catch { request.signal.throwIfAborted(); return; }
+        }
+        return files;
+      };
+      const before = await snapshot(true);
       const outcome = await runRecipe(request, workspace, command);
-      if (!outcome.ok) return outcome;
-      await workspaceDigest(workspace, after);
-      const fileChanges = [...after].filter(([file, sha]) => before.get(file) !== sha)
-        .map(([path, sha256]) => ({path, beforeSha256: before.get(path) ?? null, sha256}));
-      if (fileChanges.length > 256) throw new Error('La ricetta ha modificato più di 256 file. Ispeziona il workspace prima di proseguire.');
-      return { ...outcome, changedFiles: fileChanges.map(change => change.path), data: {fileChanges} };
+      if (!before || request.signal.aborted || outcome.evidence.some(entry => entry.timedOut || entry.cancelled)) return outcome;
+      const after = await snapshot().catch(error => {
+        if (outcome.ok) throw error;
+        request.signal.throwIfAborted();
+        return undefined;
+      });
+      if (!after) return outcome;
+      const observed = compareFileSnapshots(before, after);
+      if (op.captureOutputs && observed.length > 256 && outcome.ok)
+        throw new Error('La ricetta ha modificato più di 256 file. Ispeziona il workspace prima di proseguire.');
+      const fileChanges = observed.slice(0, 256);
+      const commandReceipt = outcome.evidence[0]!;
+      const patches = await observedPatches(workspace, previous.texts, fileChanges, {targetId:commandReceipt.targetId,
+        workspace:commandReceipt.workspace,startedAt:commandReceipt.startedAt,finishedAt:commandReceipt.finishedAt});
+      return { ...outcome, evidence:[...outcome.evidence, ...patches], changedFiles: fileChanges.map(change => change.path), data: { fileChanges,
+        ...(observed.length > fileChanges.length ? { fileChangesTruncated: true } : {}) } };
     }
     return await runRecipe(request, workspace, command);
   }

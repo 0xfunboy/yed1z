@@ -1,4 +1,4 @@
-import type { AgentTask, Evidence, Run, RunOperation } from '../../src/contracts.ts';
+import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
 import type { ProviderSummary, TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
@@ -6,6 +6,7 @@ import { diffView } from './diff-view.ts';
 
 type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time'>;
 export interface TraceAccess {
+    askAboutDiff?(selection: import('../../src/shared/diff-lines.ts').DiffSelection): Promise<void>;
     readEvidence(id: string): Promise<Evidence>;
     openArtifact(id: string, diff: boolean): Promise<void>;
 }
@@ -20,7 +21,22 @@ export function summaryDetails(value: ProviderSummary | undefined, ui: Controls,
     if (value.truncated) panel.append(ui.el('small', 'fine-print', en ? 'Recorded excerpt' : 'Estratto registrato'));
     return panel;
 }
-function terminalRow(receipt: TerminalReceipt, ui: Controls, source: string): HTMLElement {
+/** Some providers signal computation or its duration without returning a displayable summary. */
+export function processingDetails(ui: Controls, startedAt?: string, durationMs?: number): HTMLDetailsElement | undefined {
+    const measured = typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs > 0;
+    if (!startedAt && !measured) return;
+    const en = ui.document.documentElement.lang === 'en';
+    const panel = ui.el('details','turn-trace');
+    panel.dataset.traceKey = 'processing';
+    panel.append(ui.el('summary','',en ? 'Model activity' : 'Elaborazione del modello'));
+    if (startedAt) panel.append(ui.el('p','fine-print',(en ? 'Reasoning started at ' : 'Inizio del ragionamento alle ') + ui.time(startedAt)));
+    if (measured) {
+        const elapsed = new Intl.NumberFormat(en ? 'en' : 'it', {maximumFractionDigits:2}).format(durationMs / 1000);
+        panel.append(ui.el('p','fine-print',(en ? 'Recorded reasoning time' : 'Durata del ragionamento registrata') + ' · ' + elapsed + ' s'));
+    }
+    return panel;
+}
+export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: string): HTMLElement {
     const en = ui.document.documentElement.lang === 'en';
     const row = ui.el('div', 'trace-command');
     row.append(ui.el('small', 'fine-print', [source, receipt.cwd, typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ')),
@@ -35,66 +51,88 @@ const states: Record<string, [string, string]> = {
     running: ['In corso', 'Running'], succeeded: ['Riuscita', 'Succeeded'], failed: ['Fallita', 'Failed'],
     denied: ['Rifiutata', 'Denied'], uncertain: ['Esito incerto', 'Outcome uncertain'], reconciled: ['Riconciliata', 'Reconciled'],
 };
+/** Resolve each receipt on demand and bind it to the displayed turn and task. */
+export function evidenceOnExpand(row: HTMLDetailsElement, id: string, runId: string, taskId: string | undefined,
+    read: TraceAccess['readEvidence'], ui: Controls, render: (evidence: Evidence, body: HTMLElement) => void): void {
+    const en = ui.document.documentElement.lang === 'en';
+    const body = ui.el('div', 'trace-receipt'); body.dataset.receiptId = id; body.lang = ui.document.documentElement.lang; row.append(body);
+    let loaded = false;
+    row.addEventListener('toggle', async () => {
+        if (!row.open || loaded || body.dataset.loaded) return;
+        loaded = true;
+        body.replaceChildren(ui.el('small','fine-print', en ? 'Loading receipt…' : 'Caricamento ricevuta…'));
+        try {
+            const evidence = await read(id);
+            if (evidence.id !== id || evidence.runId !== runId || (taskId !== undefined && taskId !== evidence.taskId))
+                throw new Error(en ? 'Receipt unavailable' : 'Ricevuta non disponibile');
+            body.replaceChildren();
+            render(evidence, body);
+            body.dataset.loaded = 'true';
+        } catch (error) {
+            body.replaceChildren(ui.el('p','form-error', error instanceof Error ? error.message : String(error)));
+            loaded = false;
+        }
+    });
+}
+
 function operationRow(run: Run, operation: RunOperation, access: TraceAccess, ui: Controls): HTMLElement {
     const en = ui.document.documentElement.lang === 'en', row = ui.el('details', 'trace-operation');
     row.dataset.traceKey = operation.id;
     const label = ui.el('summary', '', operation.label);
     label.append(ui.el('small', '', states[operation.state]?.[en ? 1 : 0] ?? operation.state));
     row.append(label, ui.el('small', 'fine-print', [run.tasks.find(task => task.id === operation.taskId)?.label,
-        operation.resource?.path, ui.time(operation.startedAt), operation.id].filter(Boolean).join(' · ')));
-    const body = ui.el('div'); row.append(body);
-    const evidenceId = operation.evidenceId;
-    if (!evidenceId) {
-        body.append(ui.el('p', 'fine-print', en ? 'No execution receipt is available.' : 'Nessuna ricevuta di esecuzione disponibile.'));
+        operation.resource?.path, ui.time(operation.startedAt)].filter(Boolean).join(' · ')));
+    if (!operation.evidenceId) {
+        row.append(ui.el('p', 'fine-print', en ? 'No execution receipt is available.' : 'Nessuna ricevuta di esecuzione disponibile.'));
         return row;
     }
-    let loading = false;
-    row.addEventListener('toggle', async () => {
-        if (!row.open || loading) return;
-        loading = true;
-        body.replaceChildren(ui.el('small', 'fine-print', en ? 'Loading receipt…' : 'Caricamento ricevuta…'));
-        try {
-            const evidence = await access.readEvidence(evidenceId);
-            if (evidence.runId !== run.id || evidence.id !== evidenceId || evidence.taskId !== operation.taskId) throw new Error(en ? 'Receipt unavailable' : 'Ricevuta non disponibile');
-            body.replaceChildren();
-            const records: ExecutionEvidence[] = Array.isArray(evidence.details?.execution) ? evidence.details.execution : [];
-            let shown = 0;
-            for (const record of records) {
-                if (record?.terminal?.command) { body.append(terminalRow(record.terminal, ui, record.targetId)); shown++; }
-                if (record?.patch?.text && operation.kind === 'write') {
-                    body.append(diffView(ui.document, record.patch.text)); shown++;
-                    if (record.patch.truncated) body.append(ui.el('p', 'fine-print', en ? 'Recorded diff preview is truncated.' : 'Anteprima del diff troncata.'));
-                }
+    evidenceOnExpand(row, operation.evidenceId, run.id, operation.taskId, access.readEvidence, ui, (evidence, body) => {
+        const records: ExecutionEvidence[] = Array.isArray(evidence.details?.execution) ? evidence.details.execution : [];
+        for (const record of records) {
+            if (record?.terminal?.command) body.append(terminalRow(record.terminal, ui, record.targetId));
+            if (record?.patch?.text && operation.kind === 'write') {
+                const patch = record.patch;
+                body.append(diffView(ui.document,patch.text,access.askAboutDiff && ((first,last)=>access.askAboutDiff!({evidenceId:evidence.id,path:patch.path,first,last}))));
+                if (record.patch.truncated) body.append(ui.el('p', 'fine-print', en ? 'Recorded diff preview is truncated.' : 'Anteprima del diff troncata.'));
             }
-            if (!shown) {
-                body.append(ui.el('small', 'fine-print', en ? 'Recorded evidence' : 'Evidenza registrata'));
-                if (evidence.output) body.append(ui.el('pre', 'trace-output', evidence.output));
-            }
-        } catch (error) {
-            body.replaceChildren(ui.el('p', 'form-error', error instanceof Error ? error.message : String(error)));
-            loading = false;
+        }
+        if (!body.childElementCount) {
+            body.append(ui.el('small', 'fine-print', en ? 'Recorded evidence' : 'Evidenza registrata'));
+            if (evidence.output) body.append(ui.el('pre', 'trace-output', evidence.output));
         }
     });
+    if (operation.fileChangesUnavailable) row.append(ui.el('small','fine-print',en ? 'File changes could not be measured for this command.' : 'Il runner non ha potuto rilevare i file cambiati da questo comando.'));
     return row;
 }
-export function executionDetails(run: Run, access: TraceAccess, ui: Controls, onlyTask?: AgentTask): HTMLElement | undefined {
+
+export function savedTerminalDetails(actions: ChatMessageAction[] | undefined, ui: Controls): HTMLElement | undefined {
+    const commands = actions?.filter(action => action.terminal);
+    if (!commands?.length) return;
+    const panel = ui.el('details', 'turn-trace'); panel.dataset.traceKey = 'execution';
+    panel.append(ui.el('summary', '', ui.document.documentElement.lang === 'en' ? 'Terminal' : 'Terminale'));
+    for (const action of commands) panel.append(terminalRow(action.terminal!, ui, action.status ?? ''));
+    return panel;
+}
+export function executionDetails(run: Run, access: TraceAccess, ui: Controls, onlyTask?: AgentTask, separateFiles = false): HTMLElement | undefined {
     const en = ui.document.documentElement.lang === 'en';
     const tasks = onlyTask ? [onlyTask] : run.tasks;
-    const operations = (run.operations ?? []).filter(op => (!onlyTask || onlyTask.id === op.taskId) && ['command','verify','deploy','write'].includes(op.kind));
-    const recordedCommand = run.spec?.terminal?.kind === 'recipe' && operations.some(operation => operation.kind === 'command');
-    const native = recordedCommand ? [] : tasks.flatMap(task => (task.actions ?? []).filter(action => action.terminal).map(action => ({task, action})));
+    const operations = (run.operations ?? []).filter(op => (!onlyTask || onlyTask.id === op.taskId) && ['command','verify','deploy','write'].includes(op.kind) && !(separateFiles && op.kind === 'write' && op.fileChanges?.length));
+    const operationReceipts = new Set(operations.map(operation => operation.evidenceId).filter(Boolean));
+    const native = tasks.flatMap(task => (task.actions ?? [])
+        .filter(action => action.terminal && !(action.evidenceId && operationReceipts.has(action.evidenceId)))
+        .map(action => ({task, action})));
     const patches = new Map<string,string>();
     // A task without an isolated patch can still reference the common candidate.
     for (const worktree of [...tasks.map(task => task.worktree), run.worktree]) {
-        if (worktree?.reviewArtifactId) patches.set(worktree.reviewArtifactId, worktree.candidateCommit?.slice(0,12) ?? '');
+        if (!separateFiles && worktree?.reviewArtifactId) patches.set(worktree.reviewArtifactId, worktree.candidateCommit?.slice(0,12) ?? '');
     }
     if (!operations.length && !native.length && !patches.size) return;
     const panel = ui.el('details', 'turn-trace'); panel.dataset.traceKey = 'execution';
-    panel.append(ui.el('summary', '', run.spec?.terminal ? (en ? 'Terminal' : 'Terminale') : (en ? 'Terminal and code changes' : 'Terminale e modifiche al codice')));
+    panel.append(ui.el('summary', '', (run.spec?.terminal || !patches.size && operations.every(operation => operation.kind !== 'write')) ? (en ? 'Terminal' : 'Terminale') : (en ? 'Terminal and code changes' : 'Terminale e modifiche al codice')));
     for (const [id, commit] of patches) panel.append(ui.button([en ? 'Open candidate diff' : 'Apri diff del candidato', commit].filter(Boolean).join(' · '),
         () => access.openArtifact(id, true), {className:'button small subtle',icon:'code'}));
     for (const operation of operations) panel.append(operationRow(run, operation, access, ui));
     for (const {action, task} of native) panel.append(terminalRow(action.terminal!, ui,
-        run.spec?.terminal ? '' : ['Codex CLI', task.label, action.status].filter(Boolean).join(' · ')));
+        run.spec?.terminal ? '' : [task.inference?.providerLabel, task.label, action.status].filter(Boolean).join(' · ')));
     return panel;
 }

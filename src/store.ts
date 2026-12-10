@@ -152,7 +152,7 @@ export class Store {
             this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
                 WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`)
                 .run('Conversazione eliminata. Sono disponibili digest e provenienza del prompt.', ...scope);
-            this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite','conversation-visibility')
+            this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite','conversation-visibility','followup-queue','followup-receipt')
                 AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
             this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);

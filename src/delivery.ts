@@ -1,3 +1,4 @@
+import {sameRecordedWorkspace} from './turn-evidence.ts';
 import type { Artifact, ChatMessage, Conversation, Run, User, VerificationReceipt } from './contracts.ts';
 import { execute } from './execution/index.ts';
 import type { ExecutionTarget } from './execution/types.ts';
@@ -13,6 +14,24 @@ import { AppError, assert } from './util.ts';
 export interface FileChange { path: string; beforeSha256: string | null; sha256: string; }
 export type { OutputFile } from './output-file.ts';
 export type DeliveredFiles = NonNullable<VerificationReceipt['outputFiles']>;
+
+/** Carry recorded outcomes into the next turn, including when its provider changes. */
+export function previousTurnFiles(store: Store, conversation: Conversation, current: Run) {
+    const position = conversation.messages.findIndex(message => message.id === current.sourceMessageId);
+    if (position < 1 || conversation.id !== current.conversationId || conversation.ownerId !== current.ownerId) return;
+    const question = conversation.messages.slice(0, position).findLast(message => message.role === 'user');
+    const previous = question?.runId && store.get<Run>('run', question.runId);
+    if (!previous || previous.sourceMessageId !== question?.id || previous.conversationId !== current.conversationId ||
+        previous.ownerId !== current.ownerId || previous.projectId !== current.projectId ||
+        !['succeeded','failed'].includes(previous.status)) return;
+    if (!sameRecordedWorkspace(previous,current)) return;
+    const changes = (previous.operations ?? []).filter(op => op.evidenceId && ['succeeded','failed'].includes(op.state));
+    const entries = changes.flatMap(op => op.fileChanges ?? []);
+    if (!entries.length) return;
+    const files = entries.slice(0, 20).filter(file => file.path.length <= 256);
+    if (!files.length) return;
+    return { runId:previous.id, files, partial:files.length < entries.length || changes.some(op => op.fileChangesTruncated || op.fileChangesUnavailable) };
+}
 
 const digest = /^[0-9a-f]{64}$/u;
 export function fileChange(value: unknown): value is FileChange {

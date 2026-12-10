@@ -7,6 +7,7 @@ Il [manuale interattivo](https://yed1z.ai/control#view=manual) si apre anche dal
 
 ## Consegna corrente — RC6
 
+- [Audit della chat di sviluppo e confronto con gli harness](AUDIT-CHAT-HARNESS-2026-12-10.md)
 - [Analisi architetturale Codex, Copilot e YED1Z](report_analisi_agent_harness.md) · [Traccia originale](analisi_agent_harness_codex_copilot.md)
 - [Continuità dell’API Qwen per Copilot e inferenza condivisa](CONTINUITA-QWEN-2026-12-04.md)
 - [Profili del team, modello automatico e coda locale](PROFILI-TEAM.md)

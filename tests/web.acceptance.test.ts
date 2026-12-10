@@ -510,7 +510,7 @@ test('member crea un progetto senza campi esecutivi riservati e usa chat senza m
   const { root, click, flush, dom } = await setup(t, api);
   assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat'); assert.equal(root.querySelector<HTMLOptionElement>('#mode-select option[value="mission"]')!.disabled, true);
   click('#new-project'); const dialog = root.querySelector('dialog')!; const name = dialog.querySelector<HTMLInputElement>('input[type="text"]')!; name.value = 'Nuovo progetto personale';
-  assert.equal(dialog.getAttribute('aria-label'), 'Nuova cartella di lavoro');
+  assert.equal(dialog.getAttribute('aria-label'), 'Nuovo progetto');
   assert.equal(dialog.querySelector('.dialog-header > p'), null);
   assert.equal(dialog.querySelector<HTMLDetailsElement>('.project-create-settings')?.open, false);
   assert.equal(dialog.querySelector<HTMLSelectElement>('.project-create-basics select')?.value, 'private');
@@ -970,7 +970,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra u
   assert.equal(loader.hidden, true);
   assert.equal(shell.hidden, false);
   assert.equal(shell.inert, false);
-  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una cartella di lavoro');
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli un server');
   click('#app-settings');
   assert.equal(root.querySelector('#page-title')?.textContent, 'Impostazioni app');
   assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
@@ -1022,7 +1022,7 @@ test('la freccia accanto a Home risale da impostazioni e chat alle conversazioni
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
   assert.equal(root.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId, 'p1');
   back.click();
-  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una cartella di lavoro');
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli un server');
   assert.equal(back.disabled, true);
   dom.window.location.hash = '#view=home&project=p1'; await flush();
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');

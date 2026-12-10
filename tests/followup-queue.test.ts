@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { Conversation, Project, Run, User } from '../src/contracts.ts';
+import { FollowupQueues } from '../src/followup-queue.ts';
+import { Store } from '../src/store.ts';
+
+async function fixture(t: test.TestContext) {
+    const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-followups-'));
+    const store = new Store(directory);
+    const owner = store.createUser('Owner','admin').user, member = store.createUser('Member','member').user;
+    const project = store.put<Project>('project',{id:'prj_fixture', ownerId:owner.id, memberIds:[member.id], name:'Fixture',
+        description:'', routes:{}, workspace:'.', verifyRecipeIds:[], createdAt:'', updatedAt:''});
+    const chat = store.put<Conversation>('conversation',{id:'conv_fixture', ownerId:owner.id, projectId:project.id, title:'Fixture',
+        createdAt:'', updatedAt:'', messages:[]});
+    const started: string[] = [];
+    function run(id: string, status: Run['status']) {
+        return store.put('run',{id, ownerId:owner.id, projectId:project.id, conversationId:chat.id, status, mode:'chat',
+            tasks:[], createdAt:'', updatedAt:''}) as Run;
+    }
+    const previous = run('run_before','executing');
+    chat.messages.push({role:'user', id:'msg', runId:previous.id, text:'Before', createdAt:''});
+    store.put('conversation', chat);
+    let hold: Promise<void> | undefined;
+    let entered: (()=>void) | undefined;
+    let targetDefinition = 'first';
+    const make = () => new FollowupQueues(store, async (_actor: User, _chatId: string, input, commit) => {
+        entered?.();
+        await hold;
+        const outcome = store.transaction(() => {
+            const admitted = run('run_' + String(input.text),'succeeded');
+            commit(admitted);
+            return admitted;
+        });
+        started.push(String(input.text));
+        return outcome;
+    }, () => targetDefinition);
+    let queues = make();
+    t.after(async () => { await queues.close(); store.close(); await rm(directory,{force:true,recursive:true}); });
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    const input = (id: string, text = id) => ({text, queue:{id, afterRunId:previous.id}});
+    return {store, owner, member, chat, project, previous, input, started, get queues() { return queues; },
+        add: (id: string) => queues.enqueue(owner,chat.id,input(id)), tick,
+        finish: (status: Run['status']) => { run(previous.id,status); queues.wake(chat.id); },
+        restart: async () => { await queues.close(); queues = make(); },
+        hold: (promise: Promise<void>, entering:()=>void) => { hold=promise; entered=entering; },
+        changeTarget: () => { targetDefinition='replacement'; }};
+}
+
+test('FIFO uses atomic commits, private receipts, optimistic editing and idempotent retry after dispatch', async t => {
+    const f = await fixture(t);
+    f.add('one'); f.add('two'); f.add('three'); f.add('two');
+    assert.ok(f.store.get('conversation',f.chat.id));
+    assert.deepEqual(f.queues.summaries(f.member,new Set([f.project.id])), {});
+    assert.throws(() => f.queues.item(f.member,f.chat.id,'one'));
+    f.queues.change(f.owner,f.chat.id,'two',{revision:1,text:'updated'},false);
+    assert.throws(() => f.queues.change(f.owner,f.chat.id,'two',{revision:1,text:'stale'},false));
+    f.queues.change(f.owner,f.chat.id,'three',{revision:1},true);
+    await f.tick();
+    assert.deepEqual(f.started,[]);
+    f.finish('succeeded'); await f.tick();
+    assert.deepEqual(f.started,['one','updated']);
+    assert.equal(f.queues.read(f.owner,f.chat.id).items.length,0);
+    f.add('one'); await f.tick();
+    assert.deepEqual(f.started,['one','updated']);
+    assert.throws(() => f.queues.enqueue(f.owner,f.chat.id,f.input('one','different')));
+    f.store.deleteConversation(f.owner,f.chat.id);
+    assert.equal(f.store.all('followup-receipt').length,0);
+});
+
+test('restart and cancellation require explicit resume, with fresh scope and authority at dispatch', async t => {
+    const f = await fixture(t);
+    f.add('one');
+    await f.restart(); f.finish('cancelled'); await f.tick();
+    assert.deepEqual(f.started,[]);
+    assert.match(f.queues.read(f.owner,f.chat.id).paused!, /riavviato/);
+    f.queues.resume(f.owner,f.chat.id); await f.tick();
+    assert.deepEqual(f.started,['one']);
+
+    f.finish('executing'); f.add('two'); f.finish('cancelled'); await f.tick();
+    assert.match(f.queues.read(f.owner,f.chat.id).paused!, /turno precedente/);
+    f.changeTarget(); f.queues.resume(f.owner,f.chat.id); await f.tick();
+    assert.match(f.queues.read(f.owner,f.chat.id).paused!, /destinazione/);
+    assert.deepEqual(f.started,['one']);
+    f.queues.change(f.owner,f.chat.id,'two',{revision:1},true);
+
+    f.finish('executing'); f.add('three'); f.store.put('user',{...f.owner,role:'viewer'});
+    f.finish('succeeded'); await f.tick();
+    assert.match(f.queues.read(f.owner,f.chat.id).paused!, /permesso/);
+    assert.deepEqual(f.started,['one']);
+});
+
+test('an edit while admission awaits a provider invalidates and rolls back the superseded run', async t => {
+    const f = await fixture(t);
+    let release!: () => void, entering!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const started = new Promise<void>(resolve => { entering = resolve; });
+    f.hold(gate, entering);
+    f.add('first'); f.finish('succeeded'); await started;
+    f.queues.change(f.owner,f.chat.id,'first',{revision:1,text:'second'},false);
+    release(); await f.tick();
+    assert.deepEqual(f.started,['second']);
+    assert.equal(f.store.get('run','run_first'),undefined);
+});

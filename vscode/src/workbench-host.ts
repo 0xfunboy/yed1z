@@ -99,15 +99,16 @@ export function supportsLocalProjectFolders(): boolean {
   return !vscode.env.remoteName && !!vscode.UIKind && vscode.env.uiKind === vscode.UIKind.Desktop;
 }
 
-export async function chooseLocalProjectFolder(create: boolean): Promise<string | undefined> {
+export async function chooseLocalProjectFolder(create: boolean, scope?: {root:string;validate:(directory:string,name?:string)=>Promise<void>}): Promise<string | undefined> {
   const [picked] = await vscode.window.showOpenDialog({
     title: create ? 'YED1Z · Dove creare la cartella?' : 'YED1Z · Cartella del progetto sul PC',
     openLabel: create ? 'Scegli cartella superiore' : 'Usa questa cartella',
     canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
-    defaultUri: vscode.workspace.workspaceFolders?.find(folder=>folder.uri.scheme==='file')?.uri ?? vscode.Uri.file(homedir()),
+    defaultUri: scope ? vscode.Uri.file(scope.root) : vscode.workspace.workspaceFolders?.find(folder=>folder.uri.scheme==='file')?.uri ?? vscode.Uri.file(homedir()),
   }) ?? [];
   if (!picked) return;
   if (picked.scheme !== 'file') throw new Error('Scegli una cartella di questo computer.');
+  await scope?.validate(picked.fsPath);
   const parent = await realpath(picked.fsPath);
   const before = await stat(parent);
   if (!before.isDirectory()) throw new Error('Scegli una cartella di questo computer.');
@@ -121,6 +122,7 @@ export async function chooseLocalProjectFolder(create: boolean): Promise<string 
   const current = await stat(parent);
   if (await realpath(parent) !== parent || before.dev !== current.dev || before.ino !== current.ino)
     throw new Error('La cartella superiore è cambiata. Sceglila di nuovo.');
+  await scope?.validate(parent,name);
   const directory = path.join(parent,name);
   await mkdir(directory,{mode:0o700});
   return await realpath(directory);

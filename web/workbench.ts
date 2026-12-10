@@ -7,7 +7,7 @@ import { prepareSelectLabel } from './ui/select.ts';
 import { validFolderName } from '../src/shared/folder-name.ts';
 
 export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
-export interface FolderPickerOptions { serverId?: string; initialPath?: string; projectId?: string; createForProjectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void; }
+export interface FolderPickerOptions { serverId?: string; initialPath?: string; chatRoot?: string; projectId?: string; createForProjectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void | Promise<void>; }
 export interface WorkbenchOptions {
   navigate(view: string): void;
   refresh(): void | Promise<void>;
@@ -147,7 +147,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       for (const id of activities) {
         const node = iconButton(activityLabel(id), () => activate(id), id);
         if (!project && (id === 'explorer' || id === 'git')) {
-          node.disabled = true; node.title = t('Apri prima una cartella di lavoro', 'Open a working folder first');
+          node.disabled = true; node.title = t('Apri prima un progetto', 'Open a project first');
         }
         node.dataset.activity = id; node.setAttribute('aria-pressed', String(!node.disabled && layout.activity === id)); bar.append(node);
       }
@@ -164,7 +164,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     menu.replaceChildren(brand);
     const user = data?.user;
     const menus: Array<[string, MenuEntry[], IconName?]> = [
-      ['File', [[t('Nuova cartella di lavoro', 'New working folder'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project]], 'file'],
+      ['File', [[t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project]], 'file'],
       [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()]]],
       [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')],
         [t('Ripristina disposizione', 'Reset layout'), () => {
@@ -179,7 +179,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       for (const [text, action, disabled, icon] of entries) {
         const item = button(text, () => { details.open = false; summary.focus(); action(); }, icon);
         item.setAttribute('role', 'menuitem'); item.disabled = !!disabled;
-        if (disabled) item.title = t('Apri prima una cartella di lavoro', 'Open a working folder first');
+        if (disabled) item.title = t('Apri prima un progetto', 'Open a project first');
         list.append(item);
       }
       details.append(summary, list);
@@ -322,13 +322,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       node.setAttribute('aria-pressed', String(!node.disabled && node.dataset.activity === layout.activity));
     }
     const isNavigation = layout.activity === 'conversations';
-    q('#wb-context-title').textContent = isNavigation ? t('Cartella di lavoro', 'Working folder') : activityLabel(layout.activity);
+    q('#wb-context-title').textContent = isNavigation ? t('Server e progetti', 'Servers and projects') : activityLabel(layout.activity);
     q('#new-project').hidden = !isNavigation;
     q('#wb-conversations').hidden = !isNavigation;
     panel.hidden = isNavigation; panel.replaceChildren();
     if (isNavigation || !shell.classList.contains('sidebar-open')) return;
     if (!data) { info(panel, t('Accedi per continuare.', 'Sign in to continue.')); return; }
-    if (!project) { info(panel, t('Scegli o crea una cartella di lavoro.', 'Choose or create a working folder.')); panel.append(button(t('Nuova cartella di lavoro', 'New working folder'), () => q('#new-project').click())); return; }
+    if (!project) { info(panel, t('Scegli o crea un progetto.', 'Choose or create a project.')); panel.append(button(t('Nuovo progetto', 'New project'), () => q('#new-project').click())); return; }
     if (layout.activity === 'git') {
       void renderRepositories();
       return;
@@ -708,7 +708,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   async function openFolderPicker(picker: FolderPickerOptions = {}) {
     const captured = epoch;
     const destination = data?.projects.find(entry => entry.id === picker.projectId);
-    const title = picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection')
+    const title = picker.chatRoot ? t('Cartella della chat','Chat folder') : picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection')
       : destination ? destination.targetId ? t('Cambia cartella collegata', 'Change linked folder') : t('Collega una cartella', 'Link a folder')
       : t('Apri cartella sul server', 'Open server folder');
     const { dialog: modal, body, back: dialogBack } = dialog(title, destination?.name);
@@ -717,16 +717,16 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     try {
       const available = await getServers(); if (!valid(captured) || !modal.isConnected) return; body.replaceChildren();
       const select = el('select'), path = el('input'), explorer = el('div', undefined, 'wb-folder-browser'), feedback = el('div'); select.setAttribute('aria-label', t('Server', 'Server')); path.setAttribute('aria-label', t('Percorso assoluto', 'Absolute path'));
-      for (const server of available.servers.filter(item => item.canBrowse)) {
+      for (const server of available.servers.filter(item => item.canBrowse && (!picker.chatRoot || item.id === picker.serverId))) {
         const kind = server.kind === 'ssh' ? 'SSH' : t('Locale sul coordinator', 'Local on coordinator');
         const option = el('option', [server.label, kind, server.rootPath].filter(Boolean).join(' · '));
         option.value = server.id;
         select.append(option);
       }
       const requested = available.servers.find(item => item.id === picker.serverId && item.canBrowse);
-      const initial = picker.connect || picker.repository ? requested : requested ?? available.servers.find(item => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find(item => item.canBrowse);
+      const initial = picker.chatRoot || picker.connect || picker.repository ? requested : requested ?? available.servers.find(item => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find(item => item.canBrowse);
       if (!initial) { info(body, t('Non ci sono server esplorabili. Aggiungi una connessione in Server SSH.', 'No browsable servers. Add a connection in SSH servers.')); body.append(button(t('Apri Server SSH', 'Open SSH servers'), () => { modal.close(); openServerRegistry(); })); return; }
-      select.value = initial.id;
+      select.value = initial.id; select.disabled = !!picker.chatRoot;
       let listing: DirectoryListing | undefined, request = 0, connected = '';
       const selectedServer = () => available.servers.find(item => item.id === select.value)!;
       modal.addEventListener('omnirein-back', event => {
@@ -775,6 +775,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         })();});
       }
       async function load(absolutePath?: string, append = false) {
+        if (picker.chatRoot && (!absolutePath || (absolutePath !== picker.chatRoot && !absolutePath.startsWith(picker.chatRoot.replace(/\/$/,'')+'/')) ||
+          absolutePath.split('/').includes('..'))) { feedback.replaceChildren(); error(feedback,new Error(t('Scegli una cartella nel progetto.','Choose a folder inside the project.'))); return; }
         const sequence = ++request, server = selectedServer(), base = `/api/workbench/servers/${encodeURIComponent(server.id)}`;
         const connecting = picker.connect && server.kind === 'ssh' && connected !== server.id;
         path.disabled = go.disabled = choose.disabled = createFolder.disabled = true; feedback.replaceChildren();
@@ -790,7 +792,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           if (!valid(captured) || !modal.isConnected || sequence !== request) return;
           if (picker.connect && server.kind === 'ssh') { connected = server.id; info(feedback,t(`Connesso via SSH · ${server.label}`,`Connected via SSH · ${server.label}`)); }
           listing = append && listing ? { ...result, entries: [...listing.entries, ...result.entries] } : result; path.value = listing.path; explorer.replaceChildren(); const tree = el('div', undefined, 'wb-file-tree'); tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', t('Cartelle del server', 'Server folders'));
-          if (listing.parent !== undefined) explorer.append(button(t('Cartella superiore', 'Parent folder'), () => { void load(listing!.parent); }, 'folder'));
+          if (listing.parent !== undefined && listing.path!==picker.chatRoot) explorer.append(button(t('Cartella superiore', 'Parent folder'), () => { void load(listing!.parent); }, 'folder'));
           const current = listing;
           renderTree(tree, current, entry => { if (entry.kind === 'directory') void load(entry.path); else if (picker.connect && entry.kind === 'file') void previewFile(base,entry,current); else { feedback.replaceChildren(); info(feedback, t('Seleziona una cartella, non un file.', 'Choose a folder, not a file.')); } }, entry => [{ label: t('Copia percorso', 'Copy path'), action: () => { void copy(entry.path); } }, { label: t('Copia percorso relativo', 'Copy relative path'), action: () => { void copy(entry.path.slice(current.rootPath.length).replace(/^\//, '')); } }, ...(entry.kind === 'directory' ? [{ label: t('Apri cartella', 'Open folder'), action: () => { void load(entry.path); } }] : [])]); explorer.append(tree);
           if (listing.nextCursor) explorer.append(button(t('Carica altri file', 'Load more files'), () => { void load(listing!.path, true); }));
@@ -822,7 +824,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         const selection: WorkspaceSelection = { serverId: server.id, targetId: server.targetId, path: listing.path, relativePath: relativePath(listing.path,listing.rootPath) };
         let confirmation = false;
         try {
-          if (!picker.projectId) { picker.onSelect?.(selection); modal.close(); return; }
+          if (!picker.projectId) { await picker.onSelect?.(selection); modal.close(); return; }
           info(feedback,t('Controllo della cartella…','Checking the folder…'));
           const base = `/api/projects/${encodeURIComponent(picker.projectId)}/workspace`;
           const proof = await api.request<WorkspaceBindingPreview>('POST', base+'/preview', { serverId: selection.serverId, path: selection.path, ...(picker.editor ? { editor: picker.editor } : {}) });
@@ -896,7 +898,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         body.append(el('p', t('Nessun server è autorizzato ad associare progetti per questo account. Chiedi al titolare del server l’accesso developer.', 'No server authorizes project binding for this account. Ask the server owner for developer access.'), 'fine-print'));
         body.append(button(t('Configurazione esecuzione', 'Execution configuration'), () => { modal.close(); openServerRegistry(); })); return;
       }
-      select.value = initial.id;
+      select.value = initial.id; select.disabled = !!picker.chatRoot;
       const field = el('label', t('Server del runner', 'Runner server'), 'native-binding-field'); field.append(select); body.append(field);
       const feedback = el('div', undefined, 'native-binding-feedback');
       let request = 0;

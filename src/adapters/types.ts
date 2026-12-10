@@ -62,6 +62,7 @@ export interface InferenceMetrics {
 }
 export interface InferenceResult {
   text: string;
+  webResearch?: import('../shared/web-research.ts').WebResearch;
   reasoningSummary?: import('../shared/turn-trace.ts').ProviderSummary;
   reasoningContent?: string;
   toolCalls: ToolCall[];
@@ -72,6 +73,9 @@ export interface InferenceResult {
   quota: QuotaObservation;
 }
 export interface InferenceRequest {
+  /** Dedicated provider research turn containing only the authorized public lookup. */
+  webSearch?: true;
+  onWebSearchActivity?: () => void;
   connection: AdapterConnection;
   model: ModelSelection;
   secret?: string;
@@ -80,6 +84,7 @@ export interface InferenceRequest {
   signal: AbortSignal;
   onText: (text: string) => void;
   onReasoning?: (delta: string) => void;
+  onReasoningActivity?: () => void;
   onToolDelta?: (delta: ChatToolDelta) => void;
   timeoutMs?: number;
 }
@@ -94,6 +99,8 @@ export interface EmbedRequest {
 }
 export interface EmbeddingResult { quota?: QuotaObservation; model: string; dimensions: number; vectors: number[][]; inputTokens?: number; }
 export interface NativeRequest {
+  webSearch?: true;
+  webQuery?: string;
   isolatedText?: boolean;
   observedQuotaReservePercent?: number;
   connection: AdapterConnection;
@@ -111,10 +118,11 @@ export interface NativeRequest {
 }
 export interface NativeResult {
   text: string;
+  webResearch?: import('../shared/web-research.ts').WebResearch;
   sessionId: string;
   usage?: Usage;
   quota: QuotaObservation;
   reasoningSummary?: import('../shared/turn-trace.ts').ProviderSummary;
   thinkingMs?: number;
-  actions?: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string; terminal?: import('../shared/turn-trace.ts').TerminalReceipt }>;
+  actions?: import('./vendor/core/types.ts').RuntimeAction[];
 }

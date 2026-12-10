@@ -228,6 +228,15 @@ test('explicit server browsing roots permit narrow projects while protecting the
     assert.ok(['WORKSPACE_SCOPE','RUNNER_STATE_PROTECTED'].includes(result.error?.code||''),JSON.stringify(result));
     assert.ok(!result.frames.some(frame=>frame.type==='approval'));
   }
+  const saved=await runner(f,{kind:'write',boundedPath:true,path:'README-workbench.md',content:'ready'},'bounded-file').completed;
+  assert.equal(saved.result?.ok,true,JSON.stringify(saved.error));
+  assert.equal(await readFile(path.join(f.root,'README-workbench.md'),'utf8'),'ready');
+  const folder=await runner(f,{kind:'create-directory',boundedPath:true,path:'new-folder'},'bounded-directory').completed;
+  assert.equal(folder.result?.ok,true,JSON.stringify(folder.error));
+  for (const [index,file] of ['node-state/private.txt','.local/secret','../sibling'].entries()) {
+    const denied=await runner(f,{kind:'write',boundedPath:true,path:file,content:'forbidden'},'protected-'+index).completed;
+    assert.ok(denied.error);assert.ok(!denied.frames.some(frame=>frame.type==='approval'));
+  }
   const normal=await runner(f,{kind:'command',recipeId:'append'},'narrow-project',{workspace:'workspace'}).completed;
   assert.equal(normal.result?.ok,true,normal.error?.error);assert.equal(await readFile(path.join(f.workspace,'effects.txt'),'utf8'),'effect\n');
   const receipt=await runner(f,{kind:'receipt',operationId:'narrow-project'},'inspect-narrow').completed;

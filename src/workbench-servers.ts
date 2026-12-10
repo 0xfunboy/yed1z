@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Config } from './config.ts';
-import type { Project, Run, User } from './contracts.ts';
+import type { Conversation, Project, Run, User } from './contracts.ts';
 import { acquireWorkspace, execute, RemoteExecutionUncertainError, type ExecutionTarget, type Operation } from './execution/index.ts';
 import type { Store } from './store.ts';
 import { AppError, assert, hash, id, now, object, str, textList } from './util.ts';
@@ -13,7 +13,7 @@ import { WorkbenchProvisioner } from './workbench-provision.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
 import { canSeeProject } from './project-access.ts';
 import { validFolderName } from './shared/folder-name.ts';
-import type { DirectoryListing, EditorExecutionScope, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
+import type { ConversationServerScope, DirectoryListing, EditorExecutionScope, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
 
 type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind'>;
 interface BindingRecord extends WorkspaceBindingPreview {
@@ -40,7 +40,7 @@ export function editorProposal(input: unknown): WorkspaceEditorProposal {
     return { machineIdentity, path: path.posix.resolve('/', relative('/', directory)) };
 }
 
-/** Durable personal server catalogue. Its records can narrow registered targets;
+/** Shared server catalogue. Grants independently authorize access to each registered target;
  * they never create SSH command authority or enlarge a node-owned filesystem root. */
 export class WorkbenchServers {
     readonly store: Store; readonly config: Config;
@@ -55,7 +55,8 @@ export class WorkbenchServers {
     }
     private records(): ServerRecord[] {
         const saved=this.store.all<ServerRecord>(serverKind), known=new Set(saved.map(s=>s.id));
-        return [...this.config.targets.filter(t=>!known.has('configured:'+t.id)).map(t=>this.configured(t)),...saved];
+        const managed = new Set(this.store.all<{id:string;target:{id:string}}>('workbench-target').map(record=>record.target.id));
+        return [...this.config.targets.filter(t=>!known.has('configured:'+t.id) && !managed.has(t.id)).map(t=>this.configured(t)),...saved];
     }
     private provisioned(targetId: string): boolean {
         return this.store.all<{id:string;target:{id:string}}>('workbench-target').some(record=>record.target.id===targetId);
@@ -77,12 +78,18 @@ export class WorkbenchServers {
     }
     private view(user: User, record: ServerRecord): WorkbenchServer {
         const target=this.config.targets.find(t=>t.id===record.targetId);
-        return {...record,canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:this.usable(user,record),
+        if (!this.visible(user,record)) {
+            return {id:record.id,label:record.label,kind:record.kind,source:record.source,state:record.state,version:record.version,
+                memberIds:[],diagnostics:[],canBrowse:false,canBind:false,canManage:false};
+        }
+        const root = record.rootPath ?? target?.workspaceRoot;
+        const home = record.observation?.homePath;
+        return {...record,defaultPath:root && home && includesFolder(root,home) ? home : root,canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
             diagnostics:target || !record.targetId ? record.diagnostics : [...record.diagnostics,'Target non più configurato nel coordinator.']};
     }
     list(user: User): WorkbenchServersView {
         const actor=this.actor(user);
-        return {servers:this.records().filter(s=>this.visible(actor,s)).map(s=>this.view(actor,s)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};
+        return {servers:this.records().filter(s=>s.state!=='archived' || this.manageable(actor,s)).map(s=>this.view(actor,s)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};
     }
     /** Configured server sharing is a coordinator policy. A project grant
      * authorizes its own folder without authorizing new server bindings. */
@@ -118,8 +125,9 @@ export class WorkbenchServers {
     private assertVisibleFolder(user: User, target: ExecutionTarget, directory: string, includeChildren = false): void {
         const hidden = privateProjectFolders(this.store, this.config, this.actor(user), target);
         const requested = hidden.length && target.kind === 'local' ? canonicalProjectPath(directory) : directory;
-        assert(!hidden.some(root => includesFolder(root, requested) || includeChildren && includesFolder(requested, root)),
-            404, 'PATH_NOT_FOUND', 'La cartella o il file non esiste su questo server.');
+        assert(!hidden.some(root => includesFolder(root,requested)),404,'PATH_NOT_FOUND','La cartella o il file non esiste su questo server.');
+        if (includeChildren) assert(!hidden.some(root => includesFolder(requested,root)),409,'WORKSPACE_OVERLAP',
+            'La cartella comprende aree private con accessi diversi. Scegli una sottocartella disgiunta del server.');
     }
     private filterPrivateEntries<T extends DirectoryListing | WorkbenchScan>(user: User, target: ExecutionTarget, result: T): T {
         const hidden = privateProjectFolders(this.store, this.config, this.actor(user), target);
@@ -227,6 +235,93 @@ export class WorkbenchServers {
         if(!proposed || selected===scope.absolute) this.store.put(serverKind,{...current,rootPath:attestation.path,observation:attestation,state:'verified'});
         return attestation;
     }
+    assertDestination(user: User, serverId: string, targetId: string | undefined, directory?: string): void {
+        const actor = this.actor(user), record = this.record(actor,serverId), target = this.target(record);
+        assert(this.usable(actor,record),403,'SERVER_USE','Serve una delega developer per lavorare su questo server.');
+        assert(target.id === targetId,409,'WORKSPACE_CHANGED','La destinazione del server è cambiata.');
+        if (directory) {
+            relative(this.root(record,target).absolute,directory);
+            assert(!workbenchProtectedPath(directory),403,'PROTECTED_PATH','Seleziona una cartella di progetto.');
+            this.assertVisibleFolder(actor,target,directory,true);
+        }
+    }
+
+    assertProjectFiles(user: User, project: Project, write = false): void {
+        if (!project.serverId) return;
+        const actor = this.actor(user), record = this.record(actor,project.serverId), target = this.target(record);
+        assert(!write || this.usable(actor,record),403,'SERVER_USE','Serve una delega developer per modificare i file del server.');
+        assert(target.id === project.targetId,409,'WORKSPACE_CHANGED','Il server del progetto è cambiato.');
+        const directory = path.posix.resolve(record.observation?.rootPath ?? target.workspaceRoot,project.workspace ?? '.');
+        relative(this.root(record,target).absolute,directory);
+        assert(!project.serverDirectory || project.serverDirectory.path === directory,409,'WORKSPACE_CHANGED','La root del progetto è cambiata.');
+        this.assertVisibleFolder(actor,target,directory,true);
+    }
+
+    async projectDestination(user: User, serverId: string, proposed?: string, signal?: AbortSignal): Promise<ServerAttestation> {
+        const record = this.record(user,serverId), target = this.target(record);
+        this.assertDestination(user,serverId,target.id);
+        const root = await this.verify(user,serverId,undefined,signal);
+        const base = root.homePath && includesFolder(root.path,root.homePath) ? root.homePath : root.path;
+        const directory = proposed ?? base;
+        relative(base,directory);
+        this.assertDestination(user,serverId,target.id,directory);
+        const proof = directory === root.path ? root : await this.verify(user,serverId,directory,signal);
+        assert(proof.machineIdentity === root.machineIdentity && proof.path === path.posix.normalize(directory),
+            409,'WORKSPACE_CHANGED','La destinazione del server è cambiata durante la verifica.');
+        this.assertDestination(user,serverId,target.id,proof.path);
+        return proof;
+    }
+
+    conversationProject(user: User, project: Project, scope?: ConversationServerScope): Project {
+        if (!scope) return project;
+        assert((!project.serverId || scope.serverId === project.serverId) && scope.targetId === project.targetId &&
+            scope.projectWorkspace === (project.workspace ?? '.'),409,'WORKSPACE_CHANGED','Il progetto ha cambiato destinazione. Riseleziona la cartella della chat.');
+        const record = this.record(user,scope.serverId), target = this.target(record);
+        const root = record.observation?.rootPath ?? target.workspaceRoot;
+        assert(scope.workspace === relative(root,scope.path),409,'WORKSPACE_CHANGED','La root del server è cambiata.');
+        relative(path.posix.resolve(root,scope.projectWorkspace),scope.path);
+        this.assertDestination(user,scope.serverId,project.targetId,scope.path);
+        return {...project,workspace:scope.workspace,workspaceIsolation:'shared',verifyRecipeIds:[],deploymentRecipeId:undefined,releaseProfile:undefined};
+    }
+
+    async attestConversationScope(user: User, project: Project, scope: ConversationServerScope, signal: AbortSignal): Promise<void> {
+        this.conversationProject(user,project,scope);
+        const proof = await this.verify(user,scope.serverId,scope.path,signal);
+        assert(proof.path === scope.path && proof.directoryIdentity === scope.directoryIdentity && proof.machineIdentity === scope.machineIdentity &&
+            proof.relativePath === scope.workspace,409,'WORKSPACE_CHANGED','La cartella della chat è cambiata. Selezionala di nuovo.');
+        this.conversationProject(user,this.store.projectFor(this.actor(user),project.id),scope);
+    }
+
+    async setConversationScope(user: User, conversationId: string, input: Record<string,unknown>, signal: AbortSignal): Promise<Conversation> {
+        assert(Object.keys(input).every(key => ['serverId','path'].includes(key)),400,'WORKSPACE_INPUT','Indica il server e la cartella.');
+        const current = () => {
+            const actor = this.actor(user); operator(actor);
+            const conversation = this.store.own<Conversation>(actor,'conversation',conversationId);
+            assert(!this.store.conversationHasOpenRuns(conversation),409,'ACTIVE_RUN','Concludi il turno prima di cambiare cartella.');
+            return conversation;
+        };
+        const before = current(), project = this.store.projectFor(user,before.projectId);
+        let scope: ConversationServerScope | undefined;
+        if (input.path !== null) {
+            const serverId = str(input.serverId,'Server'), directory = str(input.path,'Cartella',4096);
+            const record = this.record(user,serverId), target = this.target(record);
+            assert(!project.editorFolder && project.targetId === target.id && (!project.serverId || project.serverId === serverId),
+                409,'WORKSPACE_CHANGED','Seleziona il server del progetto.');
+            const root = record.observation?.rootPath ?? target.workspaceRoot;
+            const projectWorkspace = project.workspace ?? '.';
+            relative(path.posix.resolve(root,projectWorkspace),directory);
+            this.assertDestination(user,serverId,project.targetId,directory);
+            const proof = await this.verify(user,serverId,directory,signal);
+            scope = {serverId,targetId:target.id,projectWorkspace,workspace:proof.relativePath,path:proof.path,
+                machineIdentity:proof.machineIdentity,directoryIdentity:proof.directoryIdentity};
+            this.conversationProject(user,this.store.projectFor(user,project.id),scope);
+        }
+        const latest = current();
+        assert(JSON.stringify(latest.serverScope) === JSON.stringify(before.serverScope),409,'WORKSPACE_CHANGED','La cartella della chat è cambiata.');
+        if (scope) latest.serverScope = scope; else delete latest.serverScope;
+        latest.updatedAt = now();
+        return this.store.put('conversation',latest);
+    }
     async tree(user:User,serverId:string,proposed?:string,cursor?:string,signal?:AbortSignal):Promise<DirectoryListing> {
         const record=this.record(user,serverId),target=this.target(record),scope=this.root(record,target),requested=relative(scope.absolute,proposed||scope.absolute);
         const data=await this.run<DirectoryListing>(target,scope.workspace,{kind:'browse-directory',path:requested,cursor},()=>{
@@ -247,7 +342,13 @@ export class WorkbenchServers {
             operator(actorNow);
             assert(current.version===record.version && this.target(current)===target,409,'SERVER_CHANGED','Accesso al server cambiato.');
             assert(this.usable(actorNow,current),403,'SERVER_USE','Serve l’accesso developer per creare una cartella.');
-            if (projectId) this.projectOwner(actorNow,projectId);
+            if (projectId) {
+                const project = this.store.projectFor(actorNow,projectId);
+                if (project.serverId) {
+                    assert(project.serverId === serverId && project.targetId === target.id,409,'WORKSPACE_CHANGED','Il server del progetto è cambiato.');
+                    relative(path.posix.resolve(record.observation?.rootPath ?? target.workspaceRoot,project.workspace ?? '.'),destination);
+                } else this.projectOwner(actorNow,projectId);
+            }
             this.assertVisibleFolder(actorNow,target,destination,true);
             assert(!workbenchProtectedPath(destination),403,'PROTECTED_PATH','Scegli una cartella di progetto.');
         };
@@ -256,7 +357,7 @@ export class WorkbenchServers {
             signal.throwIfAborted(); check();
             const currentActor = this.actor(user);
             const team = this.config.workspaceTeamUserIds ?? [];
-            const project = projectId ? this.projectOwner(currentActor, projectId) : {
+            const project = projectId ? this.store.projectFor(currentActor, projectId) : {
                 id: '', ownerId: currentActor.id, memberIds: team.filter(id => id !== currentActor.id && this.store.get<User>('user', id)),
                 visibility: team.includes(currentActor.id) ? 'team' as const : undefined,
             };
@@ -310,6 +411,7 @@ export class WorkbenchServers {
         assert(target,409,'WORKSPACE_MISSING','Associa una cartella al progetto.');
         return this.run(target,project.workspace||'.',{kind:'scan-workbench',query},() => {
             const current=this.store.projectFor(this.actor(user),projectId);
+            this.assertProjectFiles(user,current);
             assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
         },signal);
     }
@@ -318,7 +420,7 @@ export class WorkbenchServers {
         assert(target,409,'WORKSPACE_MISSING','Associa una cartella verificata al progetto.');
         const requested=relativePath||'.';
         assert(!file||!workbenchProtectedPath(requested),403,'PROTECTED_PATH','Cartella o file riservato: non esposto nell’explorer.');
-        const check=()=>{const current=this.store.projectFor(this.actor(user),projectId);assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');};
+        const check=()=>{const current=this.store.projectFor(this.actor(user),projectId);this.assertProjectFiles(user,current);assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');};
         return this.run(target,project.workspace||'.',file?{kind:'inspect-file',path:requested}:{kind:'browse-directory',path:relativePath,cursor},check,signal);
     }
     async attestEditorProject(user: User, project: Project, editor: WorkspaceEditorProposal, signal: AbortSignal): Promise<ServerAttestation> {
@@ -327,6 +429,7 @@ export class WorkbenchServers {
             409, 'EDITOR_WORKSPACE_MISMATCH', 'Apri in VS Code la cartella di questo progetto o scegli il progetto della cartella aperta.');
         const check = () => {
             const current = this.store.projectFor(this.actor(user), project.id);
+            this.assertProjectFiles(user,current);
             assert(current.targetId === project.targetId && current.workspace === project.workspace && this.config.targets.includes(target),
                 409, 'WORKSPACE_CHANGED', 'La destinazione del progetto è cambiata.');
         };
@@ -455,7 +558,7 @@ export class WorkbenchServers {
         };
         check(); const attestation=await this.verify(user,record.id,preview.absolutePath,signal);check();
         assert(attestation.machineIdentity===preview.machineIdentity && attestation.path===preview.absolutePath && attestation.directoryIdentity===preview.directoryIdentity,409,'BINDING_CHANGED','Macchina o directory cambiata dopo l’anteprima.');
-        const candidate={...project,targetId:target.id,workspace:attestation.relativePath};
+        const candidate={...project,...(project.serverId ? {serverId:record.id,serverDirectory:{path:attestation.path,machineIdentity:attestation.machineIdentity,directoryIdentity:attestation.directoryIdentity}} : {}),targetId:target.id,workspace:attestation.relativePath};
         await assertNarrowWorkspace(target,candidate.workspace);
         await assertWorkspaceCompatibility(this.store,this.config,candidate,this.actor(user));
         await assertWorkspaceNotQuarantined(target,candidate.workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),workspaceEffects(this.store));

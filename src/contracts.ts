@@ -274,7 +274,10 @@ export interface ProjectWorkspace {
     projectIds: string[];
 }
 export interface Project {
-    editorFolder?: { path: string; host: string };
+    /** Explicitly shared server filesystem, independent of transcript visibility. */
+    serverId?: string;
+    serverDirectory?: Pick<import('./workbench-types.ts').ServerAttestation, 'path' | 'machineIdentity' | 'directoryIdentity'>;
+    editorFolder?: { path: string; host: string; deviceRoot?: true; device?: string };
     visibility?: 'private' | 'team';
     inheritedMemberIds?: string[];
     teamProfile?: import('./team-contracts.ts').TeamProfile;
@@ -324,6 +327,7 @@ export interface Metrics {
     source: string;
 }
 export interface ChatMessageAction {
+    evidenceId?: string;
     title: string;
     kind?: 'command' | 'tool' | 'file' | 'status';
     terminal?: import('./shared/turn-trace.ts').TerminalReceipt;
@@ -393,6 +397,8 @@ export interface ProjectJourneyDetail extends ProjectJourneyPage<ProjectJourneyR
 export type ConversationVisibility = 'private' | 'project';
 export type ConversationScope = 'mine' | 'team';
 export interface Conversation {
+    editorChatFolder?: import('./editor-workspace-protocol.ts').EditorChatFolder;
+    serverScope?: import('./workbench-types.ts').ConversationServerScope;
     /** Coordinator projection. Missing on legacy/private transcripts. */
     visibility?: ConversationVisibility;
     visibilityRevision?: number;
@@ -445,12 +451,19 @@ export interface RunOperation {
     finishedAt?: string;
     approvalIds?: string[];
     evidenceId?: string;
+    fileChanges?: Array<{ path: string; kind: 'created' | 'modified' | 'deleted' }>;
+    fileChangesTruncated?: boolean;
+    fileChangesUnavailable?: boolean;
     resource?: { machineId: string; path: string };
     remoteOperationId?: string;
     steps?: import('./execution/types.ts').ExecutionStepReceipt[];
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }
 export interface RunSpec {
+    editorChatFolder?: import('./editor-workspace-protocol.ts').EditorChatFolder;
+    serverId?: string;
+    serverDirectory?: Project['serverDirectory'];
+    serverScope?: import('./workbench-types.ts').ConversationServerScope;
     acceptanceCriteria?: string;
     terminal?: Exclude<import('./shared/terminal-request.ts').WorkspaceTerminalRequest,{kind:'recipe'}>
         | {kind:'recipe';recipeId:string;timeoutMs:number};
@@ -587,6 +600,7 @@ export interface Run {
     maxIterations: number;
     maxParallel: number;
     budget: {
+        historyReads?: boolean;
         maxModelCalls: number;
         maxOutputTokens: number;
         callsUsed: number;
@@ -637,6 +651,7 @@ export interface Approval {
     decidedBy?: string;
 }
 export interface Artifact {
+    diffSelection?: import('./shared/diff-lines.ts').DiffSelection & {conversationId:string;runId:string};
     /** Original workspace path, recorded for files collected from verified runs. */
     path?: string;
     /** Original binary files are returned as base64 in JSON. */
@@ -836,7 +851,12 @@ export interface ProjectExecutionContext {
     inspection?: SshInspection;
 }
 export interface DeliveryNotice { runId: string; projectId: string; goal: string; digest: string; }
+export interface FollowupQueueView {
+    items: { id: string; revision: number; text: string }[];
+    paused?: string;
+}
 export interface Bootstrap {
+    followupQueues?: Record<string, FollowupQueueView>;
     cliAndLocalOnly?: boolean;
     includedUsageOnly?: boolean;
     webSearchProvider?: 'DuckDuckGo' | 'Brave';
@@ -847,6 +867,7 @@ export interface Bootstrap {
     teamModels?: Record<string, import('./shared/team-models.ts').TeamModelProfile>;
     conversationDefaults?: { preferredRouteId?: string };
     defaultMissionPlannerRouteId?: string;
+    registeredServers?: import('./workbench-types.ts').WorkbenchServer[];
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];

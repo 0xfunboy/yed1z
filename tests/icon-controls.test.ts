@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FixtureApi, setup } from './fixtures/control-room.ts';
+import { FixtureApi, runFixture, setup } from './fixtures/control-room.ts';
 import { openDialog } from '../web/ui/dialog.ts';
 
 for (const native of [false, true]) {
-  test((native ? 'Editor' : 'Web') + ' distinguishes settings, appearance, permissions and web search in both languages', async t => {
+  test((native ? 'Editor' : 'Web') + ' distinguishes settings, attachment and account controls in both languages', async t => {
     const api = new FixtureApi(); api.native = native;
     const {root,click,setLanguage} = await setup(t, api);
     const icon = (id: string) => root.querySelector(id)?.querySelector('svg');
-    for (const [id, name] of [['#chat-options','more'],['#folder-options-trigger','folder'],['#app-settings','settings'],['#web-search','globe'],['#user-action','logout']]) {
+    for (const [id, name] of [['#chat-options','more'],['#folder-options-trigger','folder'],['#app-settings','settings'],['#attach-file','paperclip'],['#user-action','logout']]) {
       const svg = icon(id);
       assert.equal(svg?.getAttribute('data-icon'),name);
       assert.equal(svg?.getAttribute('aria-hidden'),'true');
@@ -32,7 +32,43 @@ for (const native of [false, true]) {
     assert.equal(close.getAttribute('aria-label'),'Close');
     close.click(); assert.equal(result.dialog.open,false);
   });
+
+  test((native ? 'Editor' : 'Web') + ' sends the written research request directly from the composer', async t => {
+    const api = new FixtureApi(); api.native = native;
+    const {root, dom, flush} = await setup(t, api);
+    const composer = root.querySelector<HTMLFormElement>('#composer')!;
+    const input = composer.querySelector<HTMLTextAreaElement>('#message-input')!;
+    assert.equal(composer.querySelector('#web-search, [data-icon="globe"]'), null);
+    input.value = 'Cerca su GitHub OpenCode';
+    input.dispatchEvent(new dom.window.Event('input', {bubbles:true}));
+    assert.equal(composer.querySelector<HTMLButtonElement>('#send')!.disabled, false);
+    composer.dispatchEvent(new dom.window.Event('submit', {cancelable:true}));
+    await flush();
+    const request = api.calls.find(call => call.method === 'POST' && call.path.endsWith('/messages'));
+    assert.equal(request?.body.text, 'Cerca su GitHub OpenCode');
+    assert.equal(Object.hasOwn(request!.body, 'webSearch'), false);
+  });
 }
+
+test('recovering a legacy search presents its recorded query as an editable request', async t => {
+  const api = new FixtureApi(), run = runFixture('failed');
+  run.mode = 'chat'; run.webQuery = 'SQLite WAL'; run.errorCode = 'WEB_SEARCH_UNAVAILABLE';
+  api.state.runs.push(run);
+  const chat = api.state.conversations[0]!;
+  chat.messages[0]!.text = 'SQLite WAL?';
+  for (const message of chat.messages) message.runId = run.id;
+  const {root,buttonText,dom,flush} = await setup(t,api);
+  buttonText('Recupera domanda').click();
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  assert.equal(input.value,'Cerca sul web: SQLite WAL');
+  input.value = 'Spiegami il progetto';
+  input.dispatchEvent(new dom.window.Event('input', {bubbles:true}));
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  await flush();
+  const sent = api.calls.find(call => call.method === 'POST' && call.path.endsWith('/messages'));
+  assert.equal(sent?.body.text,'Spiegami il progetto');
+  assert.equal(Object.hasOwn(sent!.body,'webSearch'),false);
+});
 
 test('closing a dialog restores focus to the same control after the underlying page is refreshed', async t => {
   const { root, dom } = await setup(t);

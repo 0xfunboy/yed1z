@@ -16,7 +16,7 @@ export async function machineFingerprint(): Promise<string> {
 
 /** Home browsing has a stricter boundary than ordinary project code tools. */
 export function workbenchProtectedPath(value: string): boolean {
-    return protectedPath(value) || value.split(/[\\/]/u).some(part =>
+    return protectedPath(value.toLowerCase()) || value.split(/[\\/]/u).some(part =>
         ['.local', '.config', '.cache', '.gemini', '.antigravity', '.vscode-server', '.npm', '.docker', '.kube', '.copilot', '.claude', '.codeium', '.cursor', '.cursor-server', '.continue', '.aws', '.azure'].includes(part.toLowerCase()) ||
         /^\.(?:antigravity|vscode-server|cursor|windsurf)(?:[-].*)?$/iu.test(part) ||
         /^(?:\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.bash_history|\.zsh_history|\.python_history|master\.key|control\.sqlite(?:-wal|-shm)?)$/iu.test(part));
@@ -142,9 +142,13 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
         const before = await lstat(resolved);
         assert(before.isDirectory() && !before.isSymbolicLink(), 400, 'DIRECTORY', 'Seleziona una directory reale.');
         if (operation.kind === 'attest-workspace') {
-            data = {schema: 'yed1z.workspace.v1', targetId: request.target.id, machineIdentity: await machineFingerprint(),
-                hostname: os.hostname(), rootPath: await realpath(request.target.workspaceRoot), path: await realpath(resolved),
-                relativePath: path.relative(await realpath(request.target.workspaceRoot), resolved) || '.',
+            const rootPath = await realpath(request.target.workspaceRoot);
+            const home = await realpath(process.platform === 'win32' ? 'C:\\Users' : os.homedir()).catch(() => undefined);
+            const homeRelative = home && path.relative(rootPath,home);
+            const homePath = home && homeRelative !== undefined && homeRelative !== '..' && !homeRelative.startsWith('..' + path.sep) && !path.isAbsolute(homeRelative) ? home : undefined;
+            data = {schema: 'yed1z.workspace.v1', homePath, targetId: request.target.id, machineIdentity: await machineFingerprint(),
+                hostname: os.hostname(), rootPath, path: await realpath(resolved),
+                relativePath: path.relative(rootPath, resolved) || '.',
                 checkedAt: new Date().toISOString(), directoryIdentity: directoryIdentity(before),
                 runnerStateDirectory:journal,runnerGeneration:request.target.runnerGeneration||1,resourceMachineId:request.target.resourceMachineId||'local:'+os.hostname()};
         } else {

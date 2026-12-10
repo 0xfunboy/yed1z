@@ -96,7 +96,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   for (const id of ['explorer','git']) {
     const button = f.root.querySelector<HTMLButtonElement>(`#wb-activitybar [data-activity="${id}"]`)!;
     assert.equal(button.disabled,true);
-    assert.equal(button.title,'Apri prima una cartella di lavoro');
+    assert.equal(button.title,'Apri prima un progetto');
   }
   assert.equal(f.root.querySelector('[data-activity="remote"]'),null);
   assert.equal(f.root.querySelector<HTMLElement>('#folder-options')!.hidden,true);
@@ -170,7 +170,7 @@ test('native harness can send a mission from the open root without reopening the
   const f = await setup(t,api,undefined,'');
   const picker = f.root.querySelector<HTMLButtonElement>('#project-select')!;
   await f.flush();
-  assert.match(f.root.querySelector('#native-start')!.textContent!, /Scegli una cartella di lavoro/);
+  assert.match(f.root.querySelector('#native-start')!.textContent!, /Scegli un server/);
   assert.equal(picker.dataset.projectId, '');
   api.selection!({ name: 'selection.txt', content: 'Non ancora associata' }); await f.flush();
   assert.equal(api.calls.some(call => call.path === '/api/artifacts' && call.method === 'POST'), false);
@@ -273,7 +273,7 @@ test('native harness can use the registered server instead of the open editor ro
   assert.equal(context.dataset.kind,'editor');
   assert.equal(context.firstElementChild?.id,'workspace-context-machine');
   assert.equal(context.firstElementChild?.textContent,'Laptop');
-  assert.equal(context.querySelector('summary, button, select'),null);
+  assert.equal(context.querySelector('summary:not([hidden]), button:not([hidden]), select:not([hidden])'),null);
   reportHost!({...host,folders:[]});
   await f.flush();
 
@@ -328,4 +328,27 @@ test('native startup creates a named project and waits for an explicit new conve
   assert.equal(f.root.querySelector<HTMLElement>('#native-start')!.hidden,true);
   assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,false);
   assert.equal(f.root.querySelector('#home-history'),null);
+});
+
+test('existing project on an authorized registered server offers chat scope and keeps its saved checkout in a local window', async t=>{
+  const api = new FixtureApi(); api.native=true;
+  const target={id:'legacy-server',nodeId:'node',label:'Server esistente',kind:'ssh' as const};
+  const project=api.state.projects[0]!;
+  Object.assign(project,{targetId:target.id,workspace:'checkout'});
+  api.state.workbenchFeatures={editorWorkspace:true};
+  api.state.registeredServers=[{id:'configured:'+target.id,targetId:target.id,label:target.label,kind:'ssh',source:'configured',state:'configured',
+    memberIds:[],version:1,canManage:false,canBind:true,canBrowse:true,diagnostics:[]}];
+  api.state.executionContexts=[{projectId:project.id,target,directory:'/srv/team/checkout',configured:true,commands:[],deployments:[]}];
+  Object.assign(api,{onHost(handler:(context:HostContext)=>void) {
+    handler({endpoint:'https://yed1z.ai',host:'PC',machine:'Laptop',trusted:true,folders:[{name:'Altro',path:'/home/test/altro',scheme:'file'}]});
+    return ()=>{};
+  }});
+  const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  const scope=f.root.querySelector<HTMLButtonElement>('#chat-folder-scope')!;
+  assert.equal(scope.hidden,false);
+  assert.equal(scope.title,'/srv/team/checkout');
+  scope.click();
+  const dialog=f.root.querySelector('dialog[open]')!;
+  assert.ok(f.buttonText('Scegli o crea una cartella',dialog));
+  assert.equal(project.serverId,undefined);
 });

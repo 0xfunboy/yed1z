@@ -39,7 +39,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   }
   private endpoint(){return this.context.globalState.get<string>('yed1z.endpoint','http://127.0.0.1:8081');}
   private post(message:unknown){return this.view?.webview.postMessage(message);}
-  private postHost(){
+  private async postHost(){
     const folders = (vscode.workspace.workspaceFolders ?? []).map(folder => ({
       name: folder.name,
       path: ['file', 'vscode-remote'].includes(folder.uri.scheme) ? folder.uri.fsPath : folder.uri.path,
@@ -53,6 +53,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     const activeFolder = currentEditorFolder()?.uri.fsPath;
     const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,trusted:vscode.workspace.isTrusted,workspaceHost:runsOnEditorHost(),
       ...(supportsLocalProjectFolders() ? {localFolderPicker:true} : {}),
+      ...await this.editorSessions.desktop().catch(()=>undefined),
       ...(activeFolder ? { activeFolder } : {}),
       ...(machine ? { machine } : {}), ...(vscode.env.remoteName ? { remoteName:vscode.env.remoteName } : {}) };
     return this.post({type:'host-context',...context});
@@ -261,11 +262,24 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       let body=message.body;
       let editorSelection: Parameters<EditorSessions['remember']>[2] | undefined;
       const client = await this.client();
+      if (method === 'PATCH' && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/editor-folder$/.test(endpointPath)) {
+        const input = body as {projectId?:string;action?:string} | undefined;
+        if (!input?.projectId || !['choose','create','reset'].includes(input.action ?? '')) throw new Error('Selezione cartella non valida.');
+        const selected = await this.editorSessions.selectChatFolder(client,input.projectId,input.action!);
+        if (!selected) { await this.post({type:'api.result',id,ok:true,status:200,data:{cancelled:true}}); return; }
+        body = selected;
+      }
       if (method === 'POST' && body && typeof body === 'object' && !Array.isArray(body)) {
         const input = body as Record<string, unknown>;
         if (endpointPath === '/api/projects') {
-          const {editorFolderChoice,editorMount:_,...project} = input;
-          if (editorFolderChoice !== undefined) {
+          const {editorFolderChoice,editorDeviceRoot,editorMount:_,...project} = input;
+          if (editorDeviceRoot === true) {
+            const choice = await this.editorSessions.choose(client,undefined,true);
+            const selection = await this.editorSessions.prepare(client,choice?.id);
+            if (selection.recommendation || !selection.mount.deviceRoot) throw new Error('Radice locale non disponibile.');
+            editorSelection = selection;
+          }
+          else if (editorFolderChoice !== undefined) {
             const selection = await this.editorSessions.prepare(client,editorFolderChoice);
             if (selection.recommendation) throw new Error('Usa il collegamento al server verificato per questa cartella.');
             editorSelection = selection;
@@ -324,6 +338,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       }
       const response=await client.request(method,endpointPath,body,controller.signal);
       let data:unknown;try{data=await boundedJson(response);}catch{data={error:`Il gateway ha risposto HTTP ${response.status}.`,code:'invalid_response'};}
+      if (method === 'GET' && endpointPath.split('?')[0] === '/api/bootstrap' && response.ok) {
+        const bootstrap = data as {user?:{id:string};projects?:Project[]};
+        if (bootstrap.user && Array.isArray(bootstrap.projects)) this.editorSessions.reconnectDesktop(client,bootstrap.projects,bootstrap.user.id);
+      }
       if (editorSelection && response.ok) await this.editorSessions.remember(client,data as Project,editorSelection);
       await this.post({type:'api.result',id,ok:response.ok,status:response.status,data});
     }catch(error){

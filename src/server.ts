@@ -1,3 +1,4 @@
+import {createDiffAttachment} from './turn-evidence.ts';
 import { existsSync,readFileSync,realpathSync } from 'node:fs';
 import { createServer,type IncomingMessage,type Server,type ServerResponse } from 'node:http';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { archiveIndex,conversationPage,legacyChats,messagePage,readableConversat
 import { loadConfig,type Config } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import { Connections } from './connections.ts';
-import type { Account,Artifact,Bootstrap,ChatMessage,Conversation,Evidence,Memory,ModelRoute,Project,Provider,RequestedMode,Role,Run,RunSpec,User } from './contracts.ts';
+import type { Account,Artifact,Bootstrap,ChatMessage,Conversation,Evidence,Memory,ModelRoute,Project,Provider,Role,Run,User } from './contracts.ts';
 import { DashboardUsage } from './dashboard-usage.ts';
 import { acknowledgeDelivery,pendingDeliveries } from './delivery-notices.ts';
 import { acquireWorkspace,execute } from './execution/index.ts';
@@ -28,7 +29,7 @@ import { addJourneyNote,continueJourney,journeyDetail,journeyNotes,listJourney,r
 import { assertWorkspaceCompatibility,assertWorkspaceRebindable,bindProjectWorkspace,describeWorkspace,visibleWorkspaces } from './project-workspaces.ts';
 import { guestUser,publicBootstrap,publicTelemetry } from './public-dashboard.ts';
 import { candidates,publishModule,releaseProfile } from './release-candidates.ts';
-import { routingInput,routingPreferences } from './request-policy.ts';
+import { routingPreferences } from './request-policy.ts';
 import { RouteRouter } from './routing.ts';
 import { accessibleRun, assertRunRevision, canRunAccess } from './run-access.ts';
 import { presentRun } from './run-presentation.ts';
@@ -42,9 +43,10 @@ import { connectionRoutes } from './server/routes/connections.ts';
 import { teamRoutes } from './server/routes/team.ts';
 import { workbenchRoutes } from './server/routes/workbench.ts';
 import { WorkbenchServers, editorProposal } from './workbench-servers.ts';
-import { classifyRequest } from './intent.ts';
+import { FollowupQueues } from './followup-queue.ts';
+import { admitMessage } from './server/admit-message.ts';
 import { IntentClassifier } from './intent-classifier.ts';
-import { conversationIntentRouting, matchesConfiguredModel, projectConversationIntentRouting, teamModelProfiles } from './shared/team-models.ts';
+import { matchesConfiguredModel, teamModelProfiles } from './shared/team-models.ts';
 import { SessionState } from './session-state.ts';
 import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
@@ -81,7 +83,8 @@ export class Application {
     loadTimer?: NodeJS.Timeout;
     private readonly engineSwitches = new Set<Promise<void>>();
     private readonly sshInspector = new SshInspector();
-    private readonly intentClassifier: IntentClassifier;
+    readonly intentClassifier: IntentClassifier;
+    readonly followups: FollowupQueues;
     private catalogTimer?: NodeJS.Timeout;
     private catalogRefresh?: Promise<void>;
     streams = new Map<string, Set<ServerResponse>>();
@@ -147,6 +150,7 @@ export class Application {
         this.connections = new Connections(this.catalog);
         this.workbench = new WorkbenchServers(this.store, this.config);
         this.orchestrator = new Orchestrator({
+            workbench: this.workbench,
             store: this.store,
             config: this.config,
             catalog: this.catalog,
@@ -157,6 +161,10 @@ export class Application {
             complete: options.complete,
             webSearch: options.webSearch ?? searchWeb
         });
+        this.followups = new FollowupQueues(this.store, (user, key, input, onPersist) =>
+            admitMessage(this, user, key, input, {editorAuthorized:true, signal:this.shutdown.signal, onPersist}),
+            project => this.orchestrator.definitionDigest(project));
+        this.orchestrator.onTurnSettled = run => this.followups.wake(run.conversationId);
         this.staticDir = options.staticDir ?? path.resolve('dist/web');
         this.server = this.createHttpServer(false);
         if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
@@ -247,8 +255,10 @@ export class Application {
             teamCloudCatalogue: this.catalog.teamCloudCatalogue(user),
             projectVisibility: this.config.workspaceTeamUserIds?.includes(user.id) === true,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
+            followupQueues: this.followups.summaries(user, ids),
             workbenchFeatures: { contextCompaction:true, serverExplorer:true, editorWorkspace:true, editorSessions:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
+            registeredServers: this.workbench.list(user).servers,
             workspaces: visibleWorkspaces(projects,this.store),
             executionContexts: projects.map(project => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ''))),
             projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,workspaceId:describeWorkspace(project).id}, models)),
@@ -632,7 +642,7 @@ export class Application {
             return;
         }
         if (segments[1] === 'git-profiles' || (segments[1] === 'projects' && segments[3] === 'git')) {
-            const git = new WorkspaceGit(this.store, this.config, project => this.orchestrator.assertWorkspaceWritable(project));
+            const git = new WorkspaceGit(this.store, this.config, project => this.orchestrator.assertWorkspaceWritable(project), this.workbench);
             const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(90000)]);
             if (segments[1] === 'git-profiles') {
                 if (method === 'POST' && segments.length === 2 || method === 'PATCH' && segments.length === 3) {
@@ -764,6 +774,10 @@ export class Application {
 
         if (pathname === '/api/projects' && method === 'POST') {
             const b = await body(req);
+            assert(b.serverPath === undefined || b.serverId !== undefined,400,'SERVER_INPUT','Seleziona il server della cartella.');
+            const serverId = b.serverId === undefined ? undefined : str(b.serverId,'Server');
+            if (serverId) assert(b.editorMount === undefined && b.targetId === undefined && b.workspace === undefined,
+                400,'SERVER_INPUT','Per un progetto su server indica serverId e, se necessario, serverPath.');
             const mount = b.editorMount === undefined ? undefined : this.editorWorkspaces.readMount(b.editorMount);
             if (mount) {
                 assert(!session && !isGuest && ['admin','operator'].includes(user.role),403,'EDITOR_ACCESS','Collega la cartella da VS Code con una chiave operatore.');
@@ -776,11 +790,20 @@ export class Application {
             }
             assert(this.store.all<Project>('project').filter(p => p.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite progetti raggiunto.');
             const project: Project = { id: id('prj'), ownerId: user.id, memberIds: [], name: str(b.name, 'Nome', 120), description: b.description === undefined ? '' : str(b.description, 'Descrizione', 12000, true), routes: this.catalog.initialProjectRoutes(user), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
+            const proof = serverId ? await this.workbench.projectDestination(user,serverId,
+                b.serverPath === undefined ? undefined : str(b.serverPath,'Cartella',4096),AbortSignal.timeout(30000)) : undefined;
+            if (serverId && proof) {
+                project.serverId = serverId;
+                project.serverDirectory = {path:proof.path,machineIdentity:proof.machineIdentity,directoryIdentity:proof.directoryIdentity};
+                project.targetId = proof.targetId;
+                project.workspace = proof.relativePath;
+                project.workspaceId = describeWorkspace(project).id;
+            }
             const seed=structuredClone(project);
             const visibility = b.visibility ?? 'private';
             this.configureProject(user, project, b);
             applyProjectVisibility(this.store, project, visibility, this.config.workspaceTeamUserIds);
-            bindProjectWorkspace(user,project,b);
+            if (!serverId) bindProjectWorkspace(user,project,b);
             const targetDefinition=JSON.stringify(this.config.targets.find(t=>t.id===project.targetId));
             const authorize=()=>{
                 const actor=this.store.require<User>('user',user.id);
@@ -789,8 +812,11 @@ export class Application {
                 applyProjectVisibility(this.store, candidate, visibility, this.config.workspaceTeamUserIds);
                 assert(candidate.memberIds.length === project.memberIds.length && candidate.memberIds.every(id => project.memberIds.includes(id)),
                     409, 'MEMBERSHIP_CHANGED', 'La squadra è cambiata durante la creazione del progetto.');
-                bindProjectWorkspace(actor,candidate,b);
-                if(project.targetId)this.workbench.assertCanUseTarget(actor,project.targetId);
+                if (serverId && proof) this.workbench.assertDestination(actor,serverId,project.targetId,proof.path);
+                else {
+                    bindProjectWorkspace(actor,candidate,b);
+                    if (project.targetId) this.workbench.assertCanUseTarget(actor,project.targetId);
+                }
                 assert(targetDefinition===JSON.stringify(this.config.targets.find(t=>t.id===project.targetId)),409,'TARGET_CHANGED','Il server è cambiato durante l’attesa.');
                 assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length<100,413,'LIMIT','Limite progetti raggiunto.');
             };
@@ -805,7 +831,11 @@ export class Application {
                 assert(this.store.all<Project>('project').filter(p=>p.ownerId===user.id).length < 100,413,'LIMIT','Limite progetti raggiunto.');
                 if (project.targetId) {
                     await assertWorkspaceCompatibility(this.store,this.config,project,this.store.require<User>('user',user.id));
-                    await this.prepareProject(project,authorize);
+                    if (serverId && proof) {
+                        const current = await this.workbench.verify(user,serverId,proof.path,AbortSignal.timeout(30000));
+                        assert(current.path === proof.path && current.machineIdentity === proof.machineIdentity && current.directoryIdentity === proof.directoryIdentity,
+                            409,'WORKSPACE_CHANGED','La cartella del progetto è cambiata durante la creazione.');
+                    } else await this.prepareProject(project,authorize);
                 }
                 authorize();
                 this.store.transaction(() => {
@@ -848,6 +878,8 @@ export class Application {
             assert(!this.store.all<Run>('run').some(r => r.projectId === key && !closed.has(r.status)), 409, 'ACTIVE_RUN', 'Concludi i task aperti prima di cambiare configurazione.');
             const previousMembers = [...(p.memberIds ?? [])];
             const original = structuredClone(p);
+            if (original.serverId) assert((b.targetId === undefined || b.targetId === p.targetId) && (b.workspace === undefined || b.workspace === p.workspace),
+                400,'SERVER_BINDING','Usa il selettore del server per cambiare destinazione.');
             this.configureProject(user, p, b);
             const changedBinding = bindProjectWorkspace(user,p,b,original);
             const changedAccess = JSON.stringify(p.memberIds) !== JSON.stringify(previousMembers);
@@ -944,6 +976,22 @@ export class Application {
             return;
         }
 
+        if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'editor-folder' && method === 'PATCH') {
+            assert(!session && !isGuest,403,'EDITOR_ACCESS','Usa la finestra locale di VS Code.');
+            const input = await body(req);
+            const conversation = this.store.own<Conversation>(user,'conversation',key);
+            assert(!Array.from(this.orchestrator.active.values()).some(activity => activity.run.conversationId === key),
+                409,'RUN_ACTIVE','Attendi la conclusione del turno prima di cambiare cartella.');
+            const folder = this.editorWorkspaces.selectFolder(user,this.store.projectFor(user,conversation.projectId),input);
+            if (folder) conversation.editorChatFolder = folder;
+            else delete conversation.editorChatFolder;
+            conversation.updatedAt = now();
+            this.store.put('conversation',conversation);
+            this.changed(user,conversation.projectId);
+            json(res,200,conversation);
+            return;
+        }
+
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'visibility' && method === 'PATCH') {
             const input = await body(req);
             assert(Object.keys(input).every(k => k === 'visibility' || k === 'expectedRevision'),400,'VISIBILITY','Campo sconosciuto.');
@@ -952,6 +1000,9 @@ export class Application {
         }
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'window' && method === 'GET') {
             json(res,200,personalConversationModel(this.catalog,messagePage(this.store,user,key,url.searchParams.get('before')),this.catalog.models(user))); return;
+        }
+        if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'diff-selection' && method === 'POST') {
+            json(res,201,createDiffAttachment(this.store,this.knowledge,user,key,await body(req))); return;
         }
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'branch' && method === 'POST') {
             const input = await body(req);
@@ -1105,98 +1156,37 @@ export class Application {
             return;
         }
 
+        if (segments[1] === 'conversations' && segments[3] === 'queue') {
+            if (segments.length === 4 && method === 'GET') { json(res, 200, this.followups.read(user, key)); return; }
+            if (segments.length === 5 && method === 'GET') { json(res, 200, this.followups.item(user, key, segments[4])); return; }
+            if (segments.length === 5 && segments[4] === 'resume' && method === 'POST') {
+                this.followups.resume(user, key); json(res, 200, {ok:true}); return;
+            }
+            if (segments.length === 5 && ['PATCH','DELETE'].includes(method)) {
+                this.followups.change(user, key, segments[4], await body(req), method === 'DELETE'); json(res, 200, {ok:true}); return;
+            }
+        }
         if (segments[1] === 'conversations' && segments.length === 4 && ['messages', 'rewrite'].includes(segments[3]) && method === 'POST') {
-            const b = await body(req);
-            const rewrite = segments[3] === 'rewrite' ? {
-                messageId: str(b.messageId, 'Messaggio da modificare', 120),
-                expectedLastMessageId: str(b.expectedLastMessageId, 'Ultimo messaggio osservato', 120),
-                expectedHistoryRevision: integer(b.expectedHistoryRevision, -1, 0, Number.MAX_SAFE_INTEGER - 1)
-            } : undefined;
-            assert(!rewrite || rewrite.expectedHistoryRevision >= 0, 400, 'INVALID', 'Revisione della conversazione richiesta.');
-            assert(b.mode === undefined || b.mode === 'auto' || b.mode === 'chat' || b.mode === 'mission', 400, 'MODE', 'Modalità non valida.');
-            assert(b.useSelectedWorkspaceModel === undefined || typeof b.useSelectedWorkspaceModel === 'boolean' &&
-                (!b.useSelectedWorkspaceModel || b.routeId), 400, 'MODEL_REQUIRED', 'Scegli un modello per lavorare nel workspace.');
-            assert(b.webSearch === undefined || typeof b.webSearch === 'boolean', 400, 'INVALID', 'Scelta di ricerca web non valida.');
-            const background = b.background === undefined ? undefined : object(b.background);
-            assert(b.reasoningEffort === undefined || typeof b.reasoningEffort === 'string' && b.routeId,
-                400, 'REASONING', 'Scegli un modello per impostarne il livello di ragionamento.');
-            const p = b.permissions === undefined ? {} : object(b.permissions);
-            const workspaceIsolation = b.workspaceIsolation;
-            assert(workspaceIsolation === undefined || workspaceIsolation === 'shared' || workspaceIsolation === 'git-worktree', 400, 'INVALID', 'Modalità workspace non valida.');
-            for (const field of ['write', 'commands', 'deploy'])
-                assert(p[field] === undefined || typeof p[field] === 'boolean', 400, 'INVALID', 'Permesso non valido.');
-            const mode = (b.mode ?? 'auto') as RequestedMode;
-            const original = rewrite && this.store.own<Conversation>(user, 'conversation', key).messages.find(message => message.id === rewrite.messageId);
-            const attachmentIds = b.attachmentIds === undefined
-                ? (original ? original.attachmentIds?.filter(key => this.store.get<Artifact>('artifact', key)) ?? [] : [])
-                : textList(b.attachmentIds, 12);
-            let editorScope: { targetId?: string; workspace?: string; proof?: RunSpec['editorWorkspace'] } | undefined;
-            if (b.editorScope !== undefined || this.store.get<Project>('project',this.store.own<Conversation>(user,'conversation',key).projectId)?.editorFolder) {
-                assert(typeof b.text === 'string', 400, 'INVALID', 'Messaggio non valido.');
-                const conversation = this.store.own<Conversation>(user, 'conversation', key);
-                const project = this.store.projectFor(user, conversation.projectId);
-                const webHistory = rewrite
-                    ? conversation.messages.slice(0, Math.max(0, conversation.messages.findIndex(message => message.id === rewrite.messageId)))
-                    : conversation.messages;
-                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId, webSearch: b.webSearch, webHistory });
-                const needsExecution = intent.mode === 'mission' || !!intent.terminal || !!intent.workspaceInspection;
-                if (project.editorFolder && !project.targetId) {
-                    if (needsExecution) {
-                        const proof = b.editorScope ? object(b.editorScope) : undefined;
-                        assert(!session && !isGuest,403,'EDITOR_ACCESS','Invia il lavoro dalla finestra di VS Code collegata.');
-                        editorScope = this.editorWorkspaces.launch(user,project,proof);
-                    }
-                } else if (!intent.service && b.editorScope !== undefined) {
-                    const editor = b.editorScope === null ? undefined : editorProposal(b.editorScope);
-                    editorScope = {};
-                    if (editor) {
-                        const destination = await this.workbench.editorExecution(user, project, editor, AbortSignal.timeout(12000), intent.mode === 'mission')
-                            .catch(error => { if (needsExecution) throw error; });
-                        if (destination) editorScope = destination;
-                    }
-                    assert(!needsExecution || editorScope.proof, 409, 'EDITOR_WORKSPACE_REQUIRED',
-                        'VS Code deve avere un workspace attendibile aperto su una macchina con runner autorizzato.');
+            const b = await body(req), editorAuthorized = !session && !isGuest;
+            if (segments[3] === 'messages' && b.queue !== undefined) {
+                if (b.editorScope != null) {
+                    const conversation = this.store.own<Conversation>(user,'conversation',key);
+                    const project = this.store.projectFor(user,conversation.projectId);
+                    const proof = object(b.editorScope);
+                    if (proof.key !== undefined || proof.sessionId !== undefined) {
+                        assert(editorAuthorized,403,'EDITOR_ACCESS','Invia il lavoro dalla finestra di VS Code collegata.');
+                        b.editorScope = this.editorWorkspaces.launch(user, project, proof,conversation.editorChatFolder).proof;
+                    } else b.editorScope = editorProposal(proof);
                 }
+                json(res, 202, this.followups.enqueue(user, key, b)); return;
             }
-            const routing = b.routing === undefined ? undefined : routingInput(user, this.catalog, b.routing);
-            let classifierWorkload: Awaited<ReturnType<IntentClassifier['classify']>>;
-            if (this.config.intentClassifier && !b.routeId && typeof b.text === 'string') {
-                const conversation = this.store.own<Conversation>(user, 'conversation', key);
-                const project = this.store.projectFor(user, conversation.projectId);
-                const auto = routing?.strategy !== 'pinned' && (routing?.intentRouting ?? conversationIntentRouting(conversation,
-                    projectConversationIntentRouting(project.routing, Boolean(this.config.defaultConversationModel))));
-                const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
-                if (auto && !intent.service && intent.terminal?.kind !== 'trash' && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
-                    const disconnected = new AbortController();
-                    const onClose = () => disconnected.abort();
-                    res.once('close', onClose);
-                    try {
-                        if (res.destroyed) return;
-                        classifierWorkload = await this.intentClassifier.classify(b.text, intent.mode === 'mission', AbortSignal.any([disconnected.signal, this.shutdown.signal]));
-                        if (res.destroyed || this.shutdown.signal.aborted) return;
-                    } finally { res.removeListener('close', onClose); }
-                }
-            }
-            const run = this.orchestrator.start(user, key, {
-                text: b.text,
-                routeId: b.routeId ? str(b.routeId, 'Modello') : undefined,
-                mode,
-                routing, classifierWorkload,
-                attachmentIds,
-                permissions: p,
-                maxIterations: integer(b.maxIterations, 3, 1, 6),
-                maxParallel: integer(b.maxParallel, 3, 1, 16),
-                parentRunId: b.parentRunId === undefined ? undefined : str(b.parentRunId, 'Missione di origine', 120),
-                workspaceIsolation,
-                editorScope,
-                webSearch: b.webSearch,
-                reasoningEffort: b.reasoningEffort,
-                useSelectedWorkspaceModel: b.useSelectedWorkspaceModel === true,
-                background: background && {durationMinutes:integer(background.durationMinutes, 60, 15, 480),
-                    acceptanceCriteria:str(background.acceptanceCriteria, 'Criteri di completamento', 12000)},
-                rewrite
-            });
-            json(res, 202, run);
+            const disconnected = new AbortController();
+            const onClose = () => disconnected.abort();
+            res.once('close', onClose);
+            try {
+                const signal = AbortSignal.any([disconnected.signal, this.shutdown.signal]);
+                if (!res.destroyed) json(res, 202, await admitMessage(this, user, key, b, {editorAuthorized, rewrite:segments[3] === 'rewrite', signal}));
+            } finally { res.removeListener('close', onClose); }
             return;
         }
 
@@ -1646,6 +1636,7 @@ export class Application {
         for (const set of this.streams.values())
             for (const stream of set)
                 stream.end();
+        await this.followups.close();
         await this.orchestrator.close();
         await this.closeHttpServers();
         this.store.close();

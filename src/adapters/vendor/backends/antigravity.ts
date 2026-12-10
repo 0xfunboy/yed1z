@@ -1,5 +1,6 @@
-import type { ApprovalRequest, ExternalBackend, ExternalRequest, ExternalResult } from '../core/types.ts';
+import type { ApprovalRequest, ExternalBackend, ExternalRequest, ExternalResult, RuntimeAction } from '../core/types.ts';
 import { acpChoices, acpSelector } from './acp-options.ts';
+import { AntigravityWebLookup } from './antigravity-web.ts';
 import { NATIVE_CLIENT_INFO } from '../../client-info.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../shared/provider-status.ts';
 import {
@@ -34,6 +35,7 @@ export class AntigravityBackend implements ExternalBackend {
     // allow rules can let the runtime write without requesting a permission.
     // Refuse before constructing JsonRpcProcess (which starts the CLI).
     if (request.readOnly) throw Object.assign(new Error('Antigravity read-only is unavailable: this adapter cannot enforce a verified filesystem boundary. Use an authorized writer task or another read-only capable runtime.'), { code: 'READ_ONLY_UNSUPPORTED' });
+    const web = request.webSearch && request.webQuery ? new AntigravityWebLookup(request.webQuery) : undefined;
     const controller = new AbortController();
     const signal = AbortSignal.any([request.signal, controller.signal]);
     const scopedRequest = { ...request, signal };
@@ -46,7 +48,7 @@ export class AntigravityBackend implements ExternalBackend {
     let textBytes = 0;
     let thinkingStart: number | undefined;
     let thinkingEnd: number | undefined;
-    const actions: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string }> = [];
+    const actions = new Map<string, RuntimeAction>();
     const emitText = () => {
       if (emittedTextLength === text.length) return;
       const delta = text.slice(emittedTextLength);
@@ -73,20 +75,28 @@ export class AntigravityBackend implements ExternalBackend {
         } else if (update.sessionUpdate === 'agent_thought_chunk') {
           const content = record(update.content);
           if (content.type === 'text' && typeof content.text === 'string') {
-            thinkingStart ??= performance.now();
+            if (thinkingStart === undefined) {
+              thinkingStart = performance.now();
+              request.onEvent({ type: 'reasoning' });
+            }
             thinkingEnd = performance.now();
-
           }
         } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
-          const toolName = string(update.name) || string(update.title) || string(update.kind) || 'tool';
-          const toolDetail = preview({ id: update.toolCallId, kind: update.kind, status: update.status, locations: update.locations }).slice(0, 4000);
-          request.onEvent({ type: 'tool', name: toolName, detail: toolDetail });
-          actions.push({
-            title: toolName,
-            kind: 'tool',
-            detail: toolDetail,
-            status: string(update.status) ?? 'completed'
-          });
+          web?.observe(update);
+          const id = string(update.toolCallId);
+          const previous = actions.get(id);
+          const title = (string(update.title) || previous?.title || string(update.name) || string(update.kind) || 'tool').slice(0, 512);
+          const kind = string(update.kind);
+          const locations = Array.isArray(update.locations) ? update.locations.slice(0, 32).map(record)
+            .flatMap(location => typeof location.path === 'string' ? [{ path: location.path, line: location.line }] : []) : undefined;
+          const action: RuntimeAction = {
+            title,
+            kind: kind === 'execute' ? 'command' : ['read', 'edit', 'delete', 'move'].includes(kind) ? 'file' : previous?.kind ?? 'tool',
+            status: update.status === 'in_progress' ? 'running' : string(update.status) || previous?.status || 'pending',
+            detail: locations ? preview(locations).slice(0, 4000) : previous?.detail,
+          };
+          if (id && (previous || actions.size < 256)) actions.set(id, action);
+          request.onEvent({ type: 'tool', name: title, detail: action.detail, actionId: id, action });
         } else if (update.sessionUpdate === 'plan') {
           request.onEvent({ type: 'status', text: 'Antigravity updated its task plan.' });
         }
@@ -103,7 +113,7 @@ export class AntigravityBackend implements ExternalBackend {
         // A boolean confirmation cannot authorize a persistent allow_always rule.
         if (!allow) return reject ? { outcome: { outcome: 'selected', optionId: reject.optionId } } : cancelledOutcome;
         const tool = record(params.toolCall);
-        const approved = await approveOnce(scopedRequest, {
+        const approved = web ? web.permits(tool) : await approveOnce(scopedRequest, {
           title: 'Antigravity requests permission', kind: permissionKind(tool.kind),
           detail: preview({ kind: tool.kind, title: tool.title, locations: tool.locations, input: tool.rawInput, content: tool.content }),
         });
@@ -164,8 +174,9 @@ export class AntigravityBackend implements ExternalBackend {
       return {
         text,
         sessionId,
+        ...(web && {webResearch:web.research()}),
         ...(thinkingStart !== undefined ? { thinkingMs: (thinkingEnd ?? performance.now()) - thinkingStart } : {}),
-        ...(actions.length ? { actions } : {})
+        ...(actions.size ? { actions: [...actions.values()] } : {})
       };
     };
 

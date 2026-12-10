@@ -33,6 +33,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
   const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
   if (request.operation.kind === 'create-directory') requiredCapabilities.push('create-directory');
   if (request.operation.kind === 'inspect-terminal') requiredCapabilities.push('terminal-inspection-v1');
+  if ((request.operation.kind === 'write' || request.operation.kind === 'create-directory') && request.operation.boundedPath) requiredCapabilities.push('bounded-workbench-write-v1');
   if (request.operation.kind === 'prepare' && request.operation.parentIdentity !== undefined) requiredCapabilities.push('workbench-folder-create');
   if (request.operation.kind.startsWith('worktree-')) requiredCapabilities.push('managed-worktrees-v1');
   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;

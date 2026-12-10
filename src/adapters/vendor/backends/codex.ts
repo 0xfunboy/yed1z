@@ -1,4 +1,4 @@
-import type { ExternalBackend, ExternalRequest, ExternalResult, Usage } from '../core/types.ts';
+import type { ExternalBackend, ExternalRequest, ExternalResult, RuntimeAction, Usage } from '../core/types.ts';
 import { codexArgs, confirmCodexProfile } from './codex-profile.ts';
 import { codexAccountIdentity, codexIncludedUsage, codexIncludedQuotaRemaining } from './codex-entitlement.ts';
 import { quotaSnapshot } from '../inspect.ts';
@@ -10,8 +10,11 @@ import {
 } from './rpc.ts';
 
 import { providerSummary, summaryLimit, terminalReceipt } from '../../../shared/turn-trace.ts';
+import { providerWebReceipt, providerWebSource } from '../../provider-web-search.ts';
+import type { WebSource } from '../../../shared/web-research.ts';
 
 type Data = Record<string, unknown>;
+const supportedTools = ['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch', 'imageView', 'collabAgentToolCall', 'collabToolCall'];
 
 function tokenUsage(value: unknown): Usage | undefined {
   const data = record(value);
@@ -36,6 +39,18 @@ export class CodexBackend implements ExternalBackend {
   async run(request: ExternalRequest): Promise<ExternalResult> {
     if (request.signal.aborted) throw cancelled();
     const includedUsage = request.includedUsageOnly === true;
+    const webSearch = includedUsage && request.webSearch === true;
+    const forbiddenTextTool = (type:string) => includedUsage && supportedTools.includes(type) && !(webSearch && type === 'webSearch');
+    const webSources = new Map<string,WebSource>();
+    let webSearchCompleted = false;
+    const observeWebSearch = (item: Data) => {
+      if (!webSearch || item.type !== 'webSearch' || !string(item.id)) return;
+      webSearchCompleted = true;
+      const action = record(item.action);
+      if (webSources.size >= 8 || (action.type !== 'openPage' && action.type !== 'findInPage')) return;
+      const source = providerWebSource(action.url);
+      if (source) webSources.set(source.url,source);
+    };
     if (includedUsage && (!request.readOnly || request.resumeId || request.workspaceTools))
       throw Object.assign(new Error('Il piano Codex è disponibile per chat testuale senza strumenti del progetto.'), { code: 'INCLUDED_USAGE_ONLY' });
     const controller = new AbortController();
@@ -50,7 +65,18 @@ export class CodexBackend implements ExternalBackend {
     let textBytes = 0;
     let usage: Usage | undefined;
     let knownQuotaObserved = false;
-    let thinkingText = '';
+    const summaries = new Map<string, string>();
+    const summarySections = new Map<string, number>();
+    const publicSummary = () => providerSummary('codex', [...summaries.values()].join('\n\n'));
+    const recordSummaryItem = (item: Data) => {
+      if (item.type !== 'reasoning' || !Array.isArray(item.summary)) return false;
+      const id = string(item.id) || 'reasoning';
+      if (!summaries.has(id) && summaries.size >= 128) return false;
+      const text = item.summary.filter((part): part is string => typeof part === 'string').join('\n\n');
+      if (!text.trim()) return false;
+      summaries.set(id, text.slice(0, summaryLimit + 1));
+      return true;
+    };
     let thinkingStart: number | undefined;
     let thinkingEnd: number | undefined;
     const actions: NonNullable<ExternalResult['actions']> = [];
@@ -79,11 +105,14 @@ export class CodexBackend implements ExternalBackend {
       const status = string(turn.status);
       if (status === 'inProgress') return;
       if (Array.isArray(turn.items)) {
-        const summaries = turn.items.map(record).filter(item => item.type === 'reasoning' && Array.isArray(item.summary))
-          .flatMap(item => (item.summary as unknown[]).filter((part): part is string => typeof part === 'string'));
-        if (summaries.length) thinkingText = summaries.join('\n\n').slice(0, summaryLimit + 1);
         for (const item of turn.items) {
           const data = record(item);
+          if (forbiddenTextTool(string(data.type))) {
+            completion.reject(new Error('Codex ha richiesto uno strumento fuori dalla chat testuale.'));
+            return;
+          }
+          recordSummaryItem(data);
+          observeWebSearch(data);
           const id = string(data.id);
           if (data.type === 'agentMessage' && id && !messages.has(id)) append(id, string(data.text));
         }
@@ -136,39 +165,44 @@ export class CodexBackend implements ExternalBackend {
         append(string(params.itemId) || 'assistant', string(params.delta));
       } else if (method === 'item/reasoning/summaryTextDelta') {
         const delta = string(params.delta);
-        if (delta) {
+        const id = string(params.itemId) || 'reasoning';
+        if (delta && (summaries.has(id) || summaries.size < 128)) {
           thinkingStart ??= performance.now();
           thinkingEnd = performance.now();
-          thinkingText += delta.slice(0, Math.max(0, summaryLimit + 1 - thinkingText.length));
+          const previous = summaries.get(id) ?? '';
+          const section = typeof params.summaryIndex === 'number' ? params.summaryIndex : 0;
+          const separated = previous && summarySections.get(id) !== section ? '\n\n' + delta : delta;
+          summarySections.set(id, section);
+          summaries.set(id, previous + separated.slice(0, Math.max(0, summaryLimit + 1 - previous.length)));
           request.onEvent({ type: 'summary' });
         }
       } else if (method === 'item/started' || method === 'item/completed') {
         const item = record(params.item);
         const id = string(item.id);
         const type = string(item.type);
+        if (method === 'item/completed' && recordSummaryItem(item)) {
+          request.onEvent({ type: 'summary', summary: publicSummary() });
+        }
         if (type === 'agentMessage' && method === 'item/completed' && id && !messages.has(id)) append(id, string(item.text));
-        const supportedTools = ['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch', 'imageView', 'collabAgentToolCall'];
         if (supportedTools.includes(type)) {
-          if (includedUsage) {
+          if (forbiddenTextTool(type)) {
             completion.reject(new Error('Codex ha richiesto uno strumento fuori dalla chat testuale.'));
             return;
           }
           if (method === 'item/started' && toolItems.size < 256) toolItems.set(id, item);
+          if (method === 'item/completed') observeWebSearch(item);
           const command = item.command ?? toolItems.get(id)?.command;
-          const terminal = type === 'commandExecution' && typeof command === 'string' && method === 'item/completed'
+          const terminal = type === 'commandExecution' && typeof command === 'string'
             ? terminalReceipt(command, string(item.cwd ?? toolItems.get(id)?.cwd) || undefined, typeof item.aggregatedOutput === 'string' ? item.aggregatedOutput : undefined, false, typeof item.exitCode === 'number' ? item.exitCode : undefined) : undefined;
           const status = type === 'dynamicToolCall' && item.success === false ? 'failed' : string(item.status) || (method === 'item/started' ? 'inProgress' : 'completed');
           const detail = preview({ status, command: terminal?.command, cwd: item.cwd, tool: item.tool, server: item.server }).slice(0, 4000);
-          request.onEvent({ type: 'tool', name: type, detail });
-          if (method === 'item/completed' && actions.length < 256) {
-            actions.push({
-              title: terminal?.command ?? type,
-              kind: type === 'commandExecution' ? 'command' : type === 'fileChange' ? 'file' : 'tool',
-              detail: terminal ? undefined : detail,
-              terminal,
-              status
-            });
-          }
+          const action: RuntimeAction = {
+            title: terminal?.command ?? (string(item.tool) || type),
+            kind: type === 'commandExecution' ? 'command' : type === 'fileChange' ? 'file' : 'tool',
+            detail: terminal ? undefined : detail, terminal, status,
+          };
+          request.onEvent({ type: 'tool', name: type, detail, actionId: id, action });
+          if (method === 'item/completed' && actions.length < 256) actions.push(action);
           if (method === 'item/completed') toolItems.delete(id);
         }
       } else if (method === 'thread/tokenUsage/updated' && baseline) {
@@ -193,7 +227,7 @@ export class CodexBackend implements ExternalBackend {
 
     const rpc = new JsonRpcProcess({
       label: 'Codex', command: request.profile.command || 'codex',
-      args: codexArgs(request.profile, false, Boolean(workspaceTools), includedUsage),
+      args: codexArgs(request.profile, false, Boolean(workspaceTools), includedUsage, webSearch),
       cwd: request.cwd, env: includedUsage ? { CODEX_HOME: request.profile.env?.CODEX_HOME ?? '' } : request.profile.env,
       requestTimeoutMs: this.options.requestTimeoutMs,
       omitJsonRpcVersion: true,
@@ -249,7 +283,7 @@ export class CodexBackend implements ExternalBackend {
       }, { signal });
       rpc.notify('initialized');
       await confirmCodexProfile(rpc, initialized, request.profile.env?.CODEX_HOME, signal, false,
-        workspaceTools || includedUsage ? request.cwd : undefined, includedUsage);
+        workspaceTools || includedUsage ? request.cwd : undefined, includedUsage, webSearch);
       if (includedUsage) {
         const [account, limits] = await Promise.all([
           rpc.request('account/read', { refreshToken: false }, { signal }),
@@ -329,9 +363,11 @@ export class CodexBackend implements ExternalBackend {
       await completion.promise;
       return {
         text: [...messages.values()].join('\n\n'),
+        ...(webSearchCompleted && { webResearch:providerWebReceipt('Codex',webSources.values(),[...messages.values()].at(-1) ?? '') }),
         sessionId: threadId,
         ...(usage ? { usage } : {}),
-        ...(thinkingText ? { reasoningSummary: providerSummary('codex', thinkingText), thinkingMs: thinkingStart !== undefined ? (thinkingEnd ?? performance.now()) - thinkingStart : undefined } : {}),
+        reasoningSummary: publicSummary(),
+        ...(thinkingStart !== undefined ? { thinkingMs: (thinkingEnd ?? performance.now()) - thinkingStart } : {}),
         ...(actions.length ? { actions } : {})
       };
     };

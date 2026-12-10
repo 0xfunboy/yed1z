@@ -113,7 +113,7 @@ export function canonicalProjectPath(directory: string): string {
 
 export function privateProjectFolders(store: Store, config: Config, user: User, target: ExecutionTarget): string[] {
     const privateProjects = store.all<Project>('project').filter(project => project.targetId &&
-        project.visibility === 'private' && !canSeeProject(user, project));
+        !project.serverId && project.visibility === 'private' && !canSeeProject(user, project));
     if (!privateProjects.length) return [];
     const family = physicalTargets(target, config);
     return privateProjects.flatMap(project => {
@@ -134,7 +134,7 @@ export function assertWorkspaceRebindable(store: Store, projectId: string): void
     assert(!pending,409,'WORKSPACE_BUSY','Concludi o riconcilia le operazioni aperte sul workspace del progetto.');
 }
 
-type WorkspaceBinding = Pick<Project, 'id' | 'targetId' | 'workspace' | 'ownerId' | 'memberIds' | 'visibility'>;
+type WorkspaceBinding = Pick<Project, 'id' | 'targetId' | 'workspace' | 'ownerId' | 'memberIds' | 'visibility' | 'serverId'>;
 
 export async function assertWorkspaceCompatibility(store: Store, config: Config, project: WorkspaceBinding, actor?: User): Promise<void> {
     if (!project.targetId) return;
@@ -155,8 +155,10 @@ export async function assertWorkspaceCompatibility(store: Store, config: Config,
         const existing = await resource(bound,other.workspace);
         if (!workspaceResourcesOverlap(requested,{...existing,machineId:requested.machineId})) continue;
         const otherAudience = new Set([other.ownerId, ...other.memberIds]);
-        if (project.visibility === 'team' && other.visibility === 'team' && audience.size === otherAudience.size &&
-            [...audience].every(id => otherAudience.has(id))) {
+        const sameTeam = project.visibility === 'team' && other.visibility === 'team' && audience.size === otherAudience.size &&
+            [...audience].every(id => otherAudience.has(id));
+        const coveredLegacyFolder = project.serverId && !other.serverId && [...audience].every(id => otherAudience.has(id));
+        if ((project.serverId && project.serverId === other.serverId) || coveredLegacyFolder || sameTeam) {
             // The same physical folder also has to resolve to one writer lease.
             const [writer, otherWriter] = await Promise.all([
                 canonicalWorkspaceResource(target, project.workspace), canonicalWorkspaceResource(bound, other.workspace),
@@ -167,7 +169,8 @@ export async function assertWorkspaceCompatibility(store: Store, config: Config,
         }
         assert(false,409,'WORKSPACE_OVERLAP',
             actor && canSeeProject(actor,other)
-                ? `La cartella si sovrappone al progetto «${other.name}». Per condividerla, entrambi i progetti devono essere Del team e avere gli stessi partecipanti. Per un progetto privato scegli una cartella distinta.`
+                ? project.serverId ? `La cartella comprende il progetto «${other.name}» con accessi diversi. Scegli una sottocartella disgiunta del server.`
+                    : `La cartella si sovrappone al progetto «${other.name}». Per condividerla, entrambi i progetti devono essere Del team e avere gli stessi partecipanti. Per un progetto privato scegli una cartella distinta.`
                 : 'La cartella è già associata a un progetto con accessi diversi. Scegli una cartella distinta sullo stesso server.');
     }
 }

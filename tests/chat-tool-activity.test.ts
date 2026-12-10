@@ -68,6 +68,7 @@ test('the chat shows observed tool state and sources without claiming private re
     {title: 'Garden', url: 'https://garden.example/', excerpt: 'A garden'},
     {title: 'Invalid source', url: 'javascript:alert(1)', excerpt: ''},
     {title: 'Private address', url: 'https://username:secret@invalid.example/', excerpt: ''},
+    {title: 'Loopback address', url: 'http://127.0.0.1/', excerpt: ''},
   ]};
   await app.refresh();
   assert.match(tools().textContent!, /Completato/);
@@ -79,9 +80,175 @@ test('the chat shows observed tool state and sources without claiming private re
   assert.equal(sources.querySelector('summary .web-source-provider')?.textContent, 'Brave');
   assert.equal(sources.querySelector('.web-source-query')?.textContent, 'city gardens');
   assert.equal(sources.querySelector('a')?.hostname, 'garden.example');
-  assert.doesNotMatch(sources.textContent!, /Invalid source|Private address/);
+  assert.doesNotMatch(sources.textContent!, /Invalid source|Private address|Loopback address/);
   assert.equal(reply().querySelector('[data-trace-key^="summary-"]'), null);
   chat.webQuery = 'new topic';
   await app.refresh();
   assert.equal(reply().querySelector('.message-web-sources'), null);
+});
+
+test('native web search distinguishes a provider summary, cited pages and searches without links', async t => {
+  const api = new FixtureApi();
+  const answer = api.state.conversations[0]!.messages[1]!;
+  const research = answer.webResearch = {
+    provider:'Codex', observedAt:now, query:'published release', sources:[],
+    summary:'Reported <img src=x> by the provider.'
+  };
+  const {root,app,setLanguage} = await setup(t,api);
+  const panel = () => root.querySelector<HTMLDetailsElement>('[data-message-id="m2"] .message-web-sources')!;
+  assert.equal(panel().querySelector('summary .web-source-provider')?.textContent,'Codex');
+  assert.equal(panel().querySelector('time')?.dateTime,now);
+  assert.equal(panel().querySelector('.web-source-query')?.textContent,research.query);
+  assert.equal(panel().querySelector('.web-provider-summary p')?.textContent,research.summary);
+  assert.equal(panel().querySelector('img, a, ol'),null);
+  assert.match(panel().textContent!,/Il provider ha completato la ricerca senza restituire collegamenti/);
+  setLanguage('en');
+  assert.match(panel().textContent!,/Provider search summary/);
+
+  answer.webResearch = {...research, provider:'Claude Code', sources:[{title:'Publisher',url:'https://publisher.example/',excerpt:'Quoted excerpt'}]};
+  await app.refresh();
+  assert.match(panel().querySelector('summary')!.textContent!,/Web search results · 1/);
+  assert.equal(panel().querySelector('ol .web-source-excerpt')?.textContent,'Quoted excerpt');
+  assert.equal(panel().querySelectorAll('a').length,1);
+  answer.webResearch = {...research, provider:'Antigravity', summary:undefined};
+  await app.refresh();
+  assert.equal(panel().querySelector('.web-provider-summary, ol'),null);
+  assert.match(panel().textContent!,/provider completed the search without returning links/i);
+});
+
+test('mission workspace changes appear before the answer, persist across updates and load only their own diff', async t => {
+  const api = new FixtureApi();
+  const run = runFixture('executing');
+  const chat = api.state.conversations[0]!;
+  chat.messages = [chat.messages[0]!];
+  chat.messages[0]!.runId = run.id;
+  const task = run.tasks[1]!;
+  const write = {id:'write',taskId:task.id,kind:'write' as const,state:'succeeded' as const,label:'write_file',digest:'proof',startedAt:now,
+    evidenceId:'proof',fileChanges:[{path:'src/work.ts',kind:'created' as const}]};
+  run.operations = [write];
+  task.actions = [{title:'read_file',status:'succeeded',evidenceId:'other'}];
+  api.state.runs.push(run);
+  const original = api.request.bind(api);
+  let requests = 0;
+  api.request = async function<T>(method: string, path: string, body?: any): Promise<T> {
+    if (path === '/api/evidence/proof') {
+      requests++;
+      return {id:'proof',runId:run.id,taskId:task.id,details:{execution:[
+        {patch:{path:'different.ts',text:'foreign patch'}},
+        {patch:{path:'src/work.ts',text:'--- /dev/null\n+++ b/src/work.ts\n@@ -0,0 +1 @@\n+hello\n'}},
+      ]}} as T;
+    }
+    if (path === '/api/evidence/other') return {id:'other',runId:'other-run',taskId:task.id,output:'foreign output'} as T;
+    return original<T>(method,path,body);
+  };
+  const {root,app} = await setup(t,api);
+  const panel = () => root.querySelector<HTMLElement>('.mission-turn-activity')!;
+  const file = () => panel().querySelector<HTMLDetailsElement>('.turn-file-diff')!;
+  assert.match(file().textContent!,/src\/work.tsCreato/);
+  assert.equal(requests,0);
+  file().open = true;
+  await new Promise(resolve => setTimeout(resolve,30));
+  assert.equal(file().querySelector('.trace-line.add code')?.textContent,'+hello');
+  assert.doesNotMatch(panel().textContent!,/foreign patch/);
+  run.phase = 'Verifica';
+  chat.messages.push({id:'m3',role:'assistant',runId:run.id,text:'Pronto',createdAt:now,status:'complete'});
+  await app.refresh();
+  await new Promise(resolve => setTimeout(resolve,30));
+  assert.equal(root.querySelectorAll('.mission-turn-activity').length,1);
+  assert.equal(file().open,true);
+  assert.equal(requests,1);
+  panel().querySelector<HTMLDetailsElement>('.trace-tool-receipt')!.open = true;
+  await new Promise(resolve => setTimeout(resolve,30));
+  assert.match(panel().textContent!, /Ricevuta non disponibile/);
+  assert.doesNotMatch(panel().textContent!, /foreign output/);
+});
+
+test('older chat turns retain saved terminal receipts when the run is outside the current history page', async t => {
+  const api = new FixtureApi();
+  const reply = api.state.conversations[0]!.messages[1]!;
+  Object.assign(reply,{runId:'older',actions:[{title:'pwd',kind:'command',status:'succeeded',
+    terminal:{command:'pwd',cwd:'/workspace',output:'/workspace\n',outputTruncated:false,exitCode:0}}]});
+  const {root} = await setup(t,api);
+  const saved = root.querySelector('[data-message-id="m2"] [data-trace-key="execution"]')!;
+  assert.equal(saved.querySelector('.trace-shell')?.textContent,'pwd');
+  assert.match(saved.textContent!,/exit 0/);
+  assert.doesNotMatch(saved.textContent!,/Codex CLI/);
+});
+
+test('archived mission activity loads on demand for the matching owner, project and conversation', async t => {
+  const api = new FixtureApi();
+  const chat = api.state.conversations[0]!, run = runFixture('succeeded');
+  run.id = 'archived';
+  for (const message of chat.messages) message.runId = run.id;
+  run.operations = [{id:'cmd',kind:'command',taskId:run.tasks[0]!.id,startedAt:now,label:'format',digest:'format',state:'succeeded',
+    evidenceId:'command-proof', fileChanges:[{path:'src/renamed.ts',kind:'deleted'}]}];
+  let requested = 0;
+  let wrongOwner = true;
+  const original = api.request.bind(api);
+  api.request = async function<T>(method: string,path: string,body?: any): Promise<T> {
+    if (path === '/api/runs/archived') {
+      requested++;
+      return {...run,ownerId:wrongOwner?'other':chat.ownerId} as T;
+    }
+    return original<T>(method,path,body);
+  };
+  const {root,app} = await setup(t,api);
+  const load = () => root.querySelector<HTMLButtonElement>('.load-turn-activity');
+  assert.equal(requested,0);
+  assert.equal(root.querySelectorAll('.load-turn-activity').length,1);
+  load()!.click();
+  await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(root.querySelector('.mission-turn-activity'),null);
+  wrongOwner = false;
+  load()!.click();
+  await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(load(),null);
+  assert.match(root.querySelector('.turn-file-diff')!.textContent!,/src\/renamed.tsEliminato/);
+  await app.refresh();
+  assert.equal(requested,2);
+  assert.match(root.querySelector('.mission-turn-activity')!.textContent!,/src\/renamed.ts/);
+});
+
+test('providers without a public summary disclose only measured reasoning activity', async t => {
+  const api = new FixtureApi();
+  const chat = api.state.conversations[0]!;
+  Object.assign(chat.messages[1]!,{thinking:'private',thinkingMs:1250});
+  const {root} = await setup(t,api);
+  const actual = root.querySelector('[data-trace-key="processing"]')!;
+  assert.match(actual.textContent!,/1,25 s/);
+  assert.doesNotMatch(actual.textContent!,/private|Sintesi del ragionamento/);
+});
+
+test('selecting a diff range attaches the coordinator snapshot to the active chat draft', async t => {
+  const api=new FixtureApi(), run=runFixture('succeeded'), chat=api.state.conversations[0]!;
+  run.mode='chat';
+  for (const msg of chat.messages) msg.runId=run.id;
+  const task=run.tasks[0]!;
+  run.operations=[{id:'change',taskId:task.id,kind:'write',state:'succeeded',label:'write_file',digest:'digest',startedAt:now,
+    evidenceId:'proof-quote',fileChanges:[{path:'part.ts',kind:'modified'}]}];
+  api.state.runs.push(run);
+  const original=api.request.bind(api);
+  let request:unknown;
+  api.request=async function<T>(method:string,path:string,body?:unknown):Promise<T> {
+    if (path==='/api/evidence/proof-quote') return {id:'proof-quote',runId:run.id,taskId:task.id,details:{execution:[
+      {patch:{path:'part.ts',text:'--- a/part.ts\n+++ b/part.ts\n@@ -1 +1,2 @@\n-old\n+one\n+two\n'}}
+    ]}} as T;
+    if (method==='POST' && path===`/api/conversations/${chat.id}/diff-selection`) {
+      request=body;
+      return {id:'quote',name:'part.ts · 1–2.diff',projectId:chat.projectId,ownerId:chat.ownerId,kind:'attachment'} as T;
+    }
+    return original<T>(method,path,body);
+  };
+  const {root,dom,flush}=await setup(t,api);
+  const file=root.querySelector<HTMLDetailsElement>('.turn-file-diff')!;
+  file.open=true; await new Promise(resolve=>setTimeout(resolve,30));
+  const buttons=file.querySelectorAll<HTMLButtonElement>('.trace-line.add button');
+  const ask=file.querySelector<HTMLButtonElement>('.trace-diff-quote button')!;
+  assert.ok(ask.disabled);
+  buttons[0]!.click(); buttons[1]!.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,shiftKey:true}));
+  assert.equal(file.querySelectorAll('.diff-selected').length,2);
+  ask.click(); await flush();
+  assert.deepEqual(request,{evidenceId:'proof-quote',path:'part.ts',first:4,last:5});
+  assert.match(root.querySelector('#attachments-preview')!.textContent!,/part\.ts · 1–2.diff/u);
+  assert.equal(root.ownerDocument.activeElement,root.querySelector('#message-input'));
 });

@@ -110,3 +110,12 @@ test('research and delivery share the turn but give the public search only its s
   assert.equal(classifyRequest(inline).mode, 'chat');
   assert.equal(requestsSoftwareDelivery(inline), false);
 });
+
+test('project questions require a named file or an explicit location to open workspace tools', () => {
+  for (const prompt of ['Explain the project', 'Spiegami il progetto', 'How does a workspace work?']) {
+    assert.equal(classifyRequest(prompt, {mode:'chat'}).kind,'conversation',prompt);
+  }
+  for (const prompt of ['Explain package.json', 'Dove viene definita la funzione principale nel repo?', 'Where is the entry point in this project?']) {
+    assert.equal(classifyRequest(prompt, {mode:'chat'}).workspaceInspection,true,prompt);
+  }
+});

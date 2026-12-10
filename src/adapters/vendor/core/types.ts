@@ -86,8 +86,18 @@ export interface CompletionResult {
 }
 export interface HttpCompleter { complete(request: CompletionRequest): Promise<CompletionResult>; }
 
+export interface RuntimeAction {
+  title: string;
+  kind?: 'command' | 'tool' | 'file' | 'status';
+  detail?: string;
+  status?: string;
+  terminal?: import('../../../shared/turn-trace.ts').TerminalReceipt;
+}
 export interface RuntimeEvent {
-  type: 'text' | 'tool' | 'status' | 'usage' | 'quota' | 'summary';
+  type: 'text' | 'tool' | 'status' | 'usage' | 'quota' | 'summary' | 'reasoning';
+  summary?: import('../../../shared/turn-trace.ts').ProviderSummary;
+  actionId?: string;
+  action?: RuntimeAction;
   text?: string;
   name?: string;
   detail?: string;
@@ -104,6 +114,8 @@ export interface ExternalWorkspaceTools {
   execute: (tool: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<{ ok: boolean; output: string }>;
 }
 export interface ExternalRequest {
+  webSearch?: true;
+  webQuery?: string;
   profile: Profile;
   cwd: string;
   /** Complete instruction plus any context not yet seen by the saved runtime session. */
@@ -122,11 +134,12 @@ export interface ExternalRequest {
 }
 export interface ExternalResult {
   text: string;
+  webResearch?: import('../../../shared/web-research.ts').WebResearch;
   sessionId: string;
   usage?: Usage;
   reasoningSummary?: import('../../../shared/turn-trace.ts').ProviderSummary;
   thinkingMs?: number;
-  actions?: Array<{ title: string; kind?: 'command' | 'tool' | 'file' | 'status'; detail?: string; status?: string; terminal?: import('../../../shared/turn-trace.ts').TerminalReceipt }>;
+  actions?: RuntimeAction[];
 }
 export interface ExternalBackend { run(request: ExternalRequest): Promise<ExternalResult>; }
 

@@ -559,7 +559,7 @@ try {
             await reopened.getByRole('button', {name:'Cooper 1 cartella', exact:true}).waitFor();
             await reopened.getByRole('button', {name:'Modifica vista «Cooper»'}).click();
             await modify.getByRole('button', {name:'Elimina vista'}).click();
-            await reopened.getByText('Raggruppa le cartelle di lavoro che usi insieme.').waitFor();
+            await reopened.getByText('Raggruppa i progetti che usi insieme.').waitFor();
             return { width:320, savedFolders:2, persisted:true, updated:true, deleted:true, identityUnchanged:true };
         } finally { await ui.close(); }
     });
@@ -918,12 +918,12 @@ try {
         assert.equal(await input.inputValue(), conversation.messages[0]!.text);
         await input.press('ArrowDown');
         assert.equal(await input.inputValue(), '');
-        const globe = page.locator('#web-search');
+        assert.equal(await page.locator('#composer #web-search, #composer [data-icon="globe"]').count(), 0);
+        await page.locator('#attach-file').focus();
+        await page.keyboard.press('Tab');
+        assert.equal(await page.locator('#model-picker').evaluate((node: HTMLElement) => node === document.activeElement), true);
         await input.fill('Mi cerchi le docs ufficiali di OpenTelemetry?');
-        assert.equal(await globe.getAttribute('aria-pressed'),'true');
-        assert.match(await globe.getAttribute('aria-description') ?? '',/Ricerca|ricerca/u);
-        await input.fill('Cerca la documentazione nei file del progetto');
-        assert.equal(await globe.getAttribute('aria-pressed'),'false');
+        assert.equal(await page.locator('#send').isEnabled(), true);
         await input.fill('/');
         await options.waitFor({state:'visible'});
         assert.equal(await options.getByRole('option').count(), 4);
@@ -940,7 +940,7 @@ try {
         await page.keyboard.press('Escape');
         assert.equal(await input.inputValue(), '');
         assert.equal(modelCalls, callsBefore);
-        return {keyboard:true, options:4, editableRecall:true, automaticWebSearch:true, modelCalls:modelCalls-callsBefore};
+        return {keyboard:true, options:4, editableRecall:true, writtenSearchReady:true, modelCalls:modelCalls-callsBefore};
     });
     await check('composer-grows-to-three-times-then-scrolls-within-the-field', async () => {
         const chat = application!.store.put<Conversation>('conversation', {...conversation, id:'qa-composer-growth', messages:[]});
@@ -1160,6 +1160,66 @@ try {
             }
             return {sizes, fullWidth:true, equalActionHeights:true, checkpointRemainsAvailable:true};
         } finally { await page.setViewportSize(viewport); }
+    });
+    await check('in-chat-tool-results-and-file-diffs-before-mission-reply', async () => {
+        const runId = 'qa-inline-work', taskId = 'qa-inline-task', writeId = 'qa-inline-write', readId = 'qa-inline-read';
+        const chat = application!.store.put<Conversation>('conversation', {
+            id:'qa-inline-chat', ownerId:user.id, projectId:project.id, title:'Prova degli strumenti in chat',
+            createdAt:now(), updatedAt:now(), messages:[{id:'qa-inline-request',role:'user',text:'Aggiorna il file di prova.',runId,createdAt:now()}],
+        });
+        const run: Run = {...application!.store.require<Run>('run','qa-run-000'),
+            id:runId, conversationId:chat.id, sourceMessageId:'qa-inline-request', mode:'mission', intent:'work', status:'executing', phase:'Verifica',
+            createdAt:now(), updatedAt:now(),
+            webQuery:'versione pubblica', webResearch:{provider:'Codex',query:'versione pubblica',observedAt:now(),
+                sources:[],summary:'Sintesi della ricerca pubblica di prova.'},
+            tasks:[{id:taskId,runId,label:'Sviluppo',role:'coder',routeId:route.id,status:'running',instruction:'Modifica il file',dependencies:[],attempt:1,
+                evidenceIds:[writeId,readId],reasoningSummary:{source:'codex',text:'Sintesi pubblica di prova.',truncated:false},
+                actions:[{title:'read_file',status:'succeeded',evidenceId:readId},
+                    {title:'pwd',status:'completed',terminal:{command:'pwd',cwd:'/workspace',output:'/workspace',outputTruncated:false,exitCode:0}}]}],
+            operations:[{id:'qa-inline-op',taskId,kind:'write',state:'succeeded',label:'write_file',digest:'test',
+                startedAt:now(),evidenceId:writeId,fileChanges:[{path:'src/esempio.ts',kind:'modified'}]}],
+        };
+        application!.store.put('run',run);
+        const common = {ownerId:user.id, projectId:project.id,runId,taskId,kind:'tool',createdAt:now(),ok:true};
+        application!.store.put('evidence',{...common,id:writeId,title:'write_file',output:'Modificato',
+            details:{execution:[{patch:{path:'src/esempio.ts',text:'--- a/src/esempio.ts\n+++ b/src/esempio.ts\n@@ -1 +1 @@\n-prima\n+dopo\n',truncated:false}}]}});
+        application!.store.put('evidence',{...common,id:readId,title:'read_file',output:'Contenuto di prova.'});
+        const thread = await context.newPage(); observe(thread,'chat-work');
+        try {
+            for (const width of [320,1366]) {
+                await thread.setViewportSize({width,height:800});
+                await thread.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chat.id}`);
+                await thread.reload();
+                const work = thread.locator('[data-activity-run-id="qa-inline-work"]');
+                const file = work.locator('.turn-file-diff');
+                await file.getByText('src/esempio.ts',{exact:true}).waitFor();
+                assert.equal(await work.locator('.turn-file-kind').innerText(),'Modificato');
+                await file.locator('summary').click();
+                await file.locator('.trace-line.add code').waitFor();
+                assert.equal(await file.locator('.trace-line.remove code').innerText(),'-prima');
+                const tools = work.locator('.message-tool-activity');
+                await tools.locator(':scope > summary').click();
+                await tools.locator('.trace-tool-receipt > summary').click();
+                await tools.getByText('Contenuto di prova.').waitFor();
+                await work.locator('[data-trace-key="execution"] > summary').click();
+                assert.equal(await work.locator('.trace-shell').innerText(),'pwd');
+                await work.locator('[data-trace-key="summary-qa-inline-task"] > summary').click();
+                await work.getByText('Sintesi pubblica di prova.').waitFor();
+                const search = work.locator('.message-web-sources');
+                await search.locator('summary').click();
+                assert.equal(await search.locator('.web-source-provider').innerText(),'Codex');
+                await search.getByText('Sintesi della ricerca pubblica di prova.').waitFor();
+                assert.equal(await search.locator('a').count(),0);
+                assert.equal(await thread.locator('[data-activity-run-id]').count(),1);
+                assert.ok(await work.evaluate((element:HTMLElement)=>element.scrollWidth<=element.clientWidth+1));
+            }
+            return { widths:[320,1366], beforeFirstReply:true, readEvidence:true, terminal:true, publicSummary:true, providerSearchSummary:true, inlineDiff:true };
+        } finally {
+            await thread.close();
+            for (const id of [writeId,readId]) application!.store.remove('evidence',id);
+            application!.store.remove('run',runId);
+            application!.store.remove('conversation',chat.id);
+        }
     });
     await check('long-chat-opens-on-the-latest-reply', async () => {
         const chat = application!.store.put<Conversation>('conversation', {
@@ -1759,7 +1819,8 @@ try {
             await projectRow.waitFor({state:'visible'});
             const homeFolderNames = await ui.locator('#native-start .working-folder-choice-group h3').allTextContents();
             const sshGroup = choice('#native-start', sshProject.id).locator('xpath=ancestor::section[1]');
-            assert.equal(await sshGroup.locator(`[data-start-project="${aliasFolder.id}"]`).count(), 1);
+            assert.equal(await sshGroup.getAttribute('data-server-id'),'configured:qa-ssh');
+            assert.equal(await choice('#native-start',aliasFolder.id).locator('xpath=ancestor::section[1]').getAttribute('data-server-id'),'configured:qa-same-node-alias');
             const homeSshTitle = await choice('#native-start', sshProject.id).innerText();
             const sharedDetails = async (container: string) => {
                 const folder = choice(container, sharedFolder.id);
@@ -1970,6 +2031,8 @@ try {
         } finally {await ui.close();}
     });
     await check('shared-home-settings-and-panels-with-delayed-bootstrap', async () => {
+        const originalTeam=application!.config.workspaceTeamUserIds;
+        application!.config.workspaceTeamUserIds=[user.id];
         const web = await context.newPage(), editor = await context.newPage();
         observe(web, 'parity-web'); observe(editor, 'parity-editor-rpc');
         const sizes = { width: 480, height: 900 };
@@ -2008,9 +2071,9 @@ try {
                 await back.press('Enter');
                 assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli una conversazione');
                 await back.press('Enter');
-                assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli una cartella di lavoro');
-                assert.match(await surface.locator('.control-home-folder-hint').innerText(),/Gli agenti operano sui file della cartella collegata/);
-                assert.equal(await surface.locator('#home-new-project').innerText(),'Nuova cartella di lavoro');
+                assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli un server');
+                assert.match(await surface.locator('.control-home-folder-hint').innerText(),/Ogni chat parte dalla radice del progetto/);
+                assert.equal(await surface.locator('#home-new-project').innerText(),'Nuovo progetto');
                 assert.ok(await back.isDisabled());
                 assert.equal(await surface.locator('[data-boot]').isVisible(), false);
                 assert.equal(await surface.title(), 'YED1Z · Control Room');
@@ -2029,7 +2092,7 @@ try {
                 for (const id of ['explorer', 'git']) {
                     const activity = surface.locator(`#wb-activitybar [data-activity="${id}"]`);
                     assert.ok(await activity.isDisabled());
-                    assert.equal(await activity.getAttribute('title'), 'Apri prima una cartella di lavoro');
+                    assert.equal(await activity.getAttribute('title'), 'Apri prima un progetto');
                     assert.equal(await activity.evaluate((node: HTMLElement) => getComputedStyle(node).cursor), 'not-allowed');
                 }
                 assert.equal(await surface.locator('#wb-activitybar [data-activity="remote"], #wb-mobile-activities [data-activity="remote"]').count(), 0);
@@ -2042,36 +2105,21 @@ try {
                 assert.ok(aligned, 'the create button and working folder list share an edge');
                 await surface.locator('#home-new-project').click();
                 const creation = surface.locator('.project-create-dialog');
-                const settings = creation.locator('.project-create-settings');
-                const save = creation.getByRole('button', { name: 'Crea cartella di lavoro', exact: true });
-                assert.equal(await settings.getAttribute('open'), null);
-                assert.equal(await creation.getByLabel('Orchestratore primario (chat & pianificazione)', { exact: true }).isVisible(), false);
-                assert.equal(await save.isVisible(), true);
-                const formGeometry = await creation.locator('.project-create-form').evaluate((form: HTMLFormElement) => {
-                    const [name, visibility] = Array.from(form.querySelectorAll('.project-create-basics :is(input, select)'), field => field.getBoundingClientRect());
-                    const action = form.querySelector('button[type="submit"]')!.getBoundingClientRect();
-                    const ends = form.querySelector('.project-create-basics')!.getBoundingClientRect();
-                    const closeEnough = (a: number, b: number) => Math.abs(a - b) <= 1;
-                    return {
-                        aligned: !!name && (!visibility || closeEnough(name.top, visibility.top) &&
-                            closeEnough(name.width, visibility.width) && closeEnough(name.height, visibility.height)),
-                        fullWidth: !!name && closeEnough(name.left, action.left) &&
-                            closeEnough((visibility ?? name).right, action.right) && closeEnough(ends.right, action.right),
-                    };
-                });
-                assert.deepEqual(formGeometry, {aligned: true, fullWidth: true},
-                    `${label} creation fields share a baseline and match the footer edges`);
+                const save = creation.getByRole('button', { name: 'Crea progetto', exact: true });
+                const serverSelect=creation.getByLabel('Server',{exact:true});
+                assert.ok(await serverSelect.locator('option').count() > 0);
+                assert.ok((await creation.locator('.server-root-path').textContent())?.startsWith('/'));
+                assert.equal(await creation.getByLabel('Nome del progetto',{exact:true}).isVisible(),true);
+                assert.equal(await creation.getByLabel('Visibilità',{exact:true}).inputValue(),'private');
+                assert.equal(await creation.locator('input[placeholder*="percorso" i]').count(),0);
                 await layout(surface, `project-create-${label}`);
                 await surface.setViewportSize({ width: sizes.width, height: 410 });
-                await settings.locator('summary').first().click();
-                assert.equal(await creation.getByLabel('Orchestratore primario (chat & pianificazione)', { exact: true }).isVisible(), true);
-                const sticky = await save.evaluate((button: HTMLElement) => {
-                    const bounds = button.getBoundingClientRect();
-                    const body = button.closest('.dialog-body')!;
-                    return body.scrollHeight > body.clientHeight && bounds.bottom <= innerHeight &&
-                        button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+                await save.scrollIntoViewIfNeeded();
+                const reachable=await save.evaluate((button:HTMLElement)=>{
+                    const box=button.getBoundingClientRect();
+                    return box.bottom<=innerHeight && button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
                 });
-                assert.ok(sticky, 'the create button remains reachable while advanced settings scroll');
+                assert.ok(reachable,'the new project action is reachable at reduced height');
                 await surface.keyboard.press('Escape');
                 await creation.waitFor({ state: 'hidden' });
                 await surface.setViewportSize(sizes);
@@ -2129,7 +2177,7 @@ try {
             assert.equal(await web.locator('#settings-editor').count(), 0);
             assert.equal(await editor.locator('#settings-editor button').count(), 1);
             return { delayedBootstrap: true, homeControls: homeControls.length, settingsControls: await web.locator(controls).count(), hostTransport: 'Web HTTP and VS Code RPC fixture' };
-        } finally { await Promise.all([web.close(), editor.close()]); }
+        } finally { application!.config.workspaceTeamUserIds=originalTeam; await Promise.all([web.close(), editor.close()]); }
     });
     await check('shared-workbench-keeps-composer-visible-with-long-editor-path', async () => {
         const compact = await context.newPage(); observe(compact, 'compact-native-rpc');

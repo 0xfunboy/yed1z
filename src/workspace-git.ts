@@ -1,3 +1,4 @@
+import { WorkbenchServers } from './workbench-servers.ts';
 import { inspectRemoteGit, syncRemoteGit } from './remote-workspace-git.ts';
 import { git, checked, inspect, validBranch, endpoint, sha, type RunOptions } from './execution/git-workspace.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -41,7 +42,9 @@ export class WorkspaceGit {
     readonly store: Store;
     readonly config: Config;
     readonly assertWritable: (project: Project) => Promise<void>;
-    constructor(store: Store, config: Config, assertWritable: (project: Project) => Promise<void>) {
+    private readonly servers?: WorkbenchServers;
+    constructor(store: Store, config: Config, assertWritable: (project: Project) => Promise<void>, servers?: WorkbenchServers) {
+        this.servers = servers;
         this.store = store; this.config = config; this.assertWritable = assertWritable;
     }
     get origins() { return [...new Set(['https://github.com','https://gitlab.com',...(this.config.gitOrigins ?? [])])]; }
@@ -85,6 +88,7 @@ export class WorkspaceGit {
     }
     private selected(user: User,project: Project) { return this.store.get<GitSelection>('git-selection',selectionKey(user.id,project.id))?.profileId; }
     async state(user: User,project: Project,signal: AbortSignal): Promise<WorkspaceGitState> {
+        if (project.serverId) (this.servers ?? new WorkbenchServers(this.store,this.config)).assertProjectFiles(user,project);
         const target = this.config.targets.find(t => t.id === project.targetId);
         const canSync = trusted(user);
         let checkout: GitCheckout = {state:'unavailable',reason:target?.kind === 'ssh' ? 'ssh-target' : 'workspace-required'};
@@ -114,6 +118,8 @@ export class WorkspaceGit {
         return head;
     }
     async sync(user:User, project:Project,b:Record<string,unknown>,signal:AbortSignal) {
+        const servers = project.serverId ? this.servers ?? new WorkbenchServers(this.store,this.config) : undefined;
+        servers?.assertProjectFiles(user,project,true);
         assert(trusted(user),403,'FORBIDDEN','Ruolo operatore richiesto.');
         const target = this.config.targets.find(t=>t.id===project.targetId);
         assert(target,409,'GIT_TARGET','Seleziona un server di esecuzione configurato.');
@@ -122,6 +128,7 @@ export class WorkspaceGit {
             validate:()=>{
                 const identity=this.store.require<User>('user',user.id); assert(trusted(identity),403,'FORBIDDEN','Il ruolo operatore è cambiato.');
                 const current=this.store.projectFor(identity,project.id);
+                servers?.assertProjectFiles(identity,current,true);
                 assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'GIT_MOVED','Il workspace del progetto è cambiato.');
                 const profileId=str(b.profileId,'Profilo Git'); assert(this.selected(user,project)===profileId,409,'GIT_ACCOUNT_CHANGED','Il profilo personale selezionato è cambiato.');
                 return this.profile(user,profileId);
@@ -142,6 +149,7 @@ export class WorkspaceGit {
                 const identity = this.store.require<User>('user',user.id);
                 assert(trusted(identity),403,'FORBIDDEN','Il ruolo operatore è cambiato.');
                 const current = this.store.projectFor(identity,project.id);
+                servers?.assertProjectFiles(identity,current,true);
                 assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'GIT_MOVED','Il workspace del progetto è cambiato.');
                 return selected();
             };

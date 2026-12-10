@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AntigravityBackend } from '../src/adapters/vendor/backends/antigravity.ts';
 import { runNativeAgent } from '../src/adapters/native.ts';
+import type { RuntimeEvent } from '../src/adapters/types.ts';
 
 test('Antigravity read-only rejects a writer fixture before process creation, including direct backend callers', async t => {
     const cwd = await mkdtemp(path.join(tmpdir(), 'yed1z-agy-readonly-'));
@@ -17,6 +18,44 @@ test('Antigravity read-only rejects a writer fixture before process creation, in
     await assert.rejects(runNativeAgent({ ...common, connection: { id: 'agy', label: 'fixture', kind: 'antigravity', command: process.execPath, args }, model: { id: 'current' } }), { code: 'READ_ONLY_UNSUPPORTED' });
     await assert.rejects(access(marker));
     assert.equal(approvals, 0);
+});
+
+test('Antigravity merges incremental tool reports by ACP call ID and exposes only reasoning activity', async t => {
+    const cwd = await mkdtemp(path.join(tmpdir(), 'yed1z-agy-tools-'));
+    t.after(() => rm(cwd, { force: true, recursive: true }));
+    const updates = [
+        {sessionUpdate:'agent_thought_chunk',content:{type:'text',text:'PRIVATE-THOUGHT'}},
+        {sessionUpdate:'tool_call',toolCallId:'one',title:'Read main.ts',kind:'read',locations:[{path:'main.ts'}]},
+        {sessionUpdate:'tool_call_update',toolCallId:'one',status:'in_progress'},
+        {sessionUpdate:'tool_call_update',toolCallId:'one',status:'completed',rawOutput:'PRIVATE-OUTPUT'},
+        {sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Done'}},
+    ];
+    const script = `
+const input = require('node:readline').createInterface({input:process.stdin});
+const send = data => console.log(JSON.stringify({jsonrpc:'2.0',...data}));
+input.on('line', line => {
+    const {id,method} = JSON.parse(line);
+    if (method === 'initialize') send({id,result:{protocolVersion:1}});
+    if (method === 'session/new') send({id,result:{sessionId:'session'}});
+    if (method === 'session/prompt') {
+        for (const update of JSON.parse(process.argv[1])) send({method:'session/update',params:{sessionId:'session',update}});
+        send({id,result:{stopReason:'end_turn'}});
+    }
+});`;
+    const events: RuntimeEvent[] = [];
+    const result = await new AntigravityBackend().run({
+        cwd, prompt:'Read main.ts.', readOnly:false, signal:AbortSignal.timeout(3000), approve:async () => false,
+        profile:{id:'agy',name:'fixture',kind:'antigravity',model:'current',command:process.execPath,args:['-e',script,JSON.stringify(updates)]},
+        onEvent:event => events.push(event),
+    });
+    assert.deepEqual(events.filter(event => event.type === 'tool').map(event => [event.actionId, event.action?.status]),
+        [['one','pending'],['one','running'],['one','completed']]);
+    assert.equal(result.actions?.length, 1);
+    assert.equal(result.actions[0].title, 'Read main.ts');
+    assert.match(result.actions[0].detail ?? '', /main\.ts/);
+    assert.equal(result.actions[0].status, 'completed');
+    assert.equal(events.filter(event => event.type === 'reasoning').length, 1);
+    assert(!JSON.stringify({result,events}).includes('PRIVATE-'));
 });
 
 test('Antigravity handles a fragmented verification banner as an account gate while preserving ordinary text', async t => {

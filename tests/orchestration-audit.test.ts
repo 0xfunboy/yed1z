@@ -116,7 +116,7 @@ test('a verbose source read is excerpted with evidence provenance before the nex
         if (system.includes('Your role: primary.')) return answer('{"tasks":[{"id":"inspect","title":"Inspect logs","role":"researcher","instruction":"Inspect large.log; preserve RC4_ONLY intent","dependsOn":[]}]}');
         if (system.includes('Your role: reviewer.')) return answer('{"approved":true,"issues":[],"summary":"Inspection verified","methodCandidate":null}');
         researcherCalls++;
-        if (researcherCalls === 1) return { ...answer(''), finishReason: 'tool_calls', toolCalls: [{ id: 'read-large', name: 'read_file', arguments: JSON.stringify({ path: 'large.log' }) }] };
+        if (researcherCalls === 1) return { ...answer(''), reasoningSummary: { source: 'openai-responses', text: 'Reading the log.', truncated: false }, finishReason: 'tool_calls', toolCalls: [{ id: 'read-large', name: 'read_file', arguments: JSON.stringify({ path: 'large.log' }) }] };
         const tool = request.messages.find(message => message.role === 'tool')!;
         assert.equal(tool.toolCallId, 'read-large');
         const observation = JSON.parse(tool.content);
@@ -139,6 +139,7 @@ test('a verbose source read is excerpted with evidence provenance before the nex
     const final = f.app.store.require<Run>('run', run.id);
     assert.equal(final.status, 'succeeded', final.error);
     assert.equal(researcherCalls, 2);
+    assert.equal(final.tasks.find(task => task.role === 'researcher')?.reasoningSummary?.text, 'Reading the log.');
     const compacted = f.app.store.replay(f.owner.id).filter(event => event.runId === run.id && event.type === 'context.tools_compacted');
     assert.equal(compacted.length, 1);
     assert.equal((compacted[0].data?.reductions as Array<{toolCallId:string}>)[0].toolCallId, 'read-large');

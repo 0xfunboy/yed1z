@@ -1,7 +1,9 @@
-import { summaryDetails, executionDetails, type TraceAccess } from './turn-activity.ts';
-import type { Artifact, ChatMessage, ChatMessageAction, Run } from '../../src/contracts.ts';
+import { fileActivity } from './file-activity.ts';
+import { evidenceOnExpand, processingDetails, savedTerminalDetails, summaryDetails, terminalRow, executionDetails, type TraceAccess } from './turn-activity.ts';
+import type { Artifact, ChatMessage, ChatMessageAction, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
-import type { WebResearch } from '../../src/shared/web-research.ts';
+import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
+import { publicWebUrl } from '../../src/shared/web-source.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../src/shared/provider-status.ts';
@@ -14,13 +16,17 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   turnMetrics?: ChatMessage['metrics'];
   artifacts: readonly Artifact[];
   run?: Run;
+  evidence?: readonly Evidence[];
+  reasoningStartedAt?: string;
   labels: Record<string, string>;
   downloadArtifact(artifact: Artifact): Promise<void>;
   openArtifact(id: string, diff?: boolean): Promise<void>;
+  askAboutDiff?: TraceAccess['askAboutDiff'];
   readEvidence?: TraceAccess['readEvidence'];
   openRun(run: Run): void;
   turnContext?: () => void;
   manageRun?: () => void;
+  loadActivity?: () => Promise<void>;
   copyText(text: string): Promise<void>;
   share?: () => void;
   edit?: () => void;
@@ -89,7 +95,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     header.append(route);
   }
   article.append(header);
-  const actions = (message.actions ?? chatTask?.actions)?.filter(action => !action.terminal);
+  const actions = (message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions)?.filter(action => !action.terminal);
   const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
   const searching = ui.run?.phase === 'Ricerca sul web' || actions?.some(action => action.title === 'web_search' && action.status === 'running');
   const commandRunning = ui.run?.phase === 'Lettura del terminale' || ui.run?.phase === 'Esecuzione comando';
@@ -116,25 +122,28 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       frame.append(tools, pre);
     }
   }
-  if (actions?.length) article.append(toolActivity(actions, ui));
+  if (actions?.length) article.append(toolActivity(actions.map(action => ({action,taskId:chatTask?.id})), ui, message.runId));
   if (assistant) {
     const observed = message.webResearch;
     const requestedQuery = ui.run?.webQuery;
     const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : undefined;
     const research = observed && (!requestedQuery || observed.query === requestedQuery) ? observed : currentResearch;
     const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? undefined : research, ui);
-    if (sources) article.append(sources);
-    if (!service && message.status !== 'streaming') {
-      const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui);
-      if (summary) article.append(summary);
-      else if (ui.run?.mode === 'mission') for (const task of ui.run.tasks) {
-        const detail = summaryDetails(task.reasoningSummary, ui, (english ? 'Reasoning summary' : 'Sintesi del ragionamento') + ' · ' + task.label);
-        if (detail) article.append(detail);
-      }
+    if (sources && (ui.run?.mode !== 'mission' || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) article.append(sources);
+    if (!service) {
+      const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui)
+        ?? processingDetails(ui, ui.reasoningStartedAt, message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs);
+      if (summary) article.insertBefore(summary, body);
     }
-    if (ui.run && ui.readEvidence) {
-      const execution = executionDetails(ui.run, {readEvidence: ui.readEvidence, openArtifact: ui.openArtifact}, ui);
+    if (ui.run?.mode === 'chat' && ui.readEvidence) {
+      const access = {readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff};
+      const execution = executionDetails(ui.run, access, ui, undefined, true);
       if (execution) article.append(execution);
+      const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
+      if (files) article.append(files);
+    } else if (!ui.run) {
+      const terminal = savedTerminalDetails(message.actions,ui);
+      if (terminal) article.append(terminal);
     }
   }
   if (failed) {
@@ -191,7 +200,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
 function messageFooter(message: ChatMessage, ui: MessageViewContext): HTMLElement | undefined {
   const mission = message.runId && ui.run?.mode === 'mission' ? ui.run : undefined;
   const metrics = message.metrics ?? ui.turnMetrics;
-  if (!ui.share && !mission && !metrics && !ui.turnContext && !ui.manageRun) return;
+  if (!ui.share && !mission && !metrics && !ui.turnContext && !ui.manageRun && !ui.loadActivity) return;
   const footer = ui.el('footer', 'message-footer');
   const actions = ui.el('div', 'message-footer-actions');
   footer.append(actions);
@@ -203,6 +212,8 @@ function messageFooter(message: ChatMessage, ui: MessageViewContext): HTMLElemen
       className: 'message-footer-action message-activity', title: ui.labels[mission.status] ?? ui.t('Missione'), icon: 'activity',
     }));
   }
+  if (ui.loadActivity) actions.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Load turn activity' : 'Carica attività del turno',
+    ui.loadActivity, { className:'message-footer-action load-turn-activity', icon:'activity' }));
   if (ui.turnContext) actions.append(ui.button(ui.t('Contesto'), ui.turnContext, { className:'message-footer-action', icon:'layers' }));
   if (ui.manageRun) actions.append(ui.button(ui.t('Accesso all’attività'), ui.manageRun, { className:'message-footer-action', icon:'people' }));
   if (metrics) {
@@ -227,6 +238,7 @@ function messageFooter(message: ChatMessage, ui: MessageViewContext): HTMLElemen
 }
 
 const actionStates: Record<string, [string, string]> = {
+  pending: ['pending', 'In attesa'],
   running: ['pending', 'In corso'],
   inProgress: ['pending', 'In corso'],
   succeeded: ['ready', 'Completato'],
@@ -236,41 +248,93 @@ const actionStates: Record<string, [string, string]> = {
   uncertain: ['error', 'Esito incerto'],
 };
 
-function toolActivity(actions: ChatMessageAction[], ui: MessageViewContext): HTMLElement {
+type ActivityControls = Pick<MessageViewContext, 'document'|'el'|'button'|'t'|'time'|'pill'|'readEvidence'|'openArtifact'>;
+interface ToolEntry { action: ChatMessageAction; taskId?: string; taskLabel?: string; }
+
+function toolActivity(entries: ToolEntry[], ui: ActivityControls, runId?: string): HTMLElement {
   const panel = ui.el('details', 'turn-trace message-tool-activity');
   panel.dataset.traceKey = 'tools';
-  panel.append(ui.el('summary', '', ui.t`Attività degli strumenti · ${actions.length}`));
+  const summary = ui.el('summary', '', ui.t`Attività degli strumenti · ${entries.length}`);
+  const active = entries.findLast(entry => ['running','inProgress'].includes(entry.action.status ?? ''));
+  const toolTitle = (title: string) => title === 'web_search' ? ui.t('Ricerca sul web')
+    : title.replace(/^open_web_source(?=$| · )/u, ui.t('Lettura della fonte web'));
+  if (active) summary.append(ui.el('span','trace-current-tool', toolTitle(active.action.title)));
+  panel.append(summary);
   const list = ui.el('ul', 'trace-tools');
-  for (const action of actions) {
+  for (const {action,taskId,taskLabel} of entries) {
     const item = ui.el('li', 'trace-tool');
     const header = ui.el('div', 'trace-tool-header');
     const [state, label] = actionStates[action.status ?? ''] ?? ['unknown', 'Osservato'];
-    const title = action.title === 'web_search' ? ui.t('Ricerca sul web') : action.title;
+    const title = toolTitle(action.title);
     header.append(ui.el('span', '', title), ui.pill(state, ui.t(label)));
     item.append(header);
+    if (taskLabel) item.append(ui.el('small','fine-print',taskLabel));
     if (action.detail && action.detail !== action.title) item.append(ui.el('pre', 'trace-output', action.detail));
+    if (action.evidenceId && runId && ui.readEvidence) {
+      const details = ui.el('details','trace-tool-receipt');
+      details.dataset.traceKey = 'tool-' + action.evidenceId;
+      details.append(ui.el('summary','',ui.document.documentElement.lang === 'en' ? 'Tool result' : 'Risultato dello strumento'));
+      evidenceOnExpand(details,action.evidenceId,runId,taskId,ui.readEvidence,ui,(proof,body) => {
+        const terminal = Array.isArray(proof.details?.execution) && proof.details.execution.find(record => record?.terminal?.command);
+        if (terminal) {
+          body.append(terminalRow(terminal.terminal,ui,terminal.targetId));
+          return;
+        }
+        if (proof.output) body.append(ui.el('pre','trace-output',proof.output.slice(0,4096)));
+        else body.append(ui.el('small','fine-print',ui.document.documentElement.lang === 'en' ? 'No output' : 'Nessun output'));
+        if (proof.output.length > 4096 || proof.details?.storedOutputTruncated) body.append(ui.el('small','fine-print', ui.document.documentElement.lang === 'en' ? 'Recorded excerpt' : 'Estratto registrato'));
+      });
+      item.append(details);
+    }
     list.append(item);
   }
   panel.append(list);
   return panel;
 }
 
-function webSourceDetails(research: WebResearch | undefined, ui: MessageViewContext): HTMLElement | undefined {
-  if (!research?.sources.length) return;
+/** One live activity record per mission, including the interval before its first reply. */
+export function missionActivity(run: Run, evidence: readonly Evidence[], ui: ActivityControls & TraceAccess, reasoningStarts: ReadonlyMap<string,string>): HTMLElement {
+  const en = ui.document.documentElement.lang === 'en';
+  const section = ui.el('section','mission-turn-activity');
+  section.dataset.activityRunId = run.id;
+  section.setAttribute('aria-label',en ? 'Mission activity' : 'Attività della missione');
+  const heading = ui.el('div','mission-turn-heading');
+  heading.append(ui.el('strong','',en ? 'Mission activity' : 'Attività della missione'), ui.el('span','',run.phase));
+  section.append(heading);
+  const tools = run.tasks.flatMap(task => (task.actions ?? []).filter(action => !action.terminal)
+    .map(action => ({action,taskId:task.id,taskLabel:task.label})));
+  if (tools.length) section.append(toolActivity(tools,ui,run.id));
+  for (const task of run.tasks) {
+    const summary = summaryDetails(task.reasoningSummary,ui, (en ? 'Reasoning summary' : 'Sintesi del ragionamento') + ' · ' + task.label)
+      ?? processingDetails(ui, reasoningStarts.get(task.id),task.thinkingMs ?? task.metrics?.thinkingMs);
+    if (summary) { summary.dataset.traceKey = 'summary-' + task.id; section.append(summary); }
+  }
+  const sources = webSourceDetails(run.webResearch?.query === run.webQuery ? run.webResearch : undefined,ui);
+  if (sources) section.append(sources);
+  const execution = executionDetails(run,ui,ui,undefined,true);
+  if (execution) section.append(execution);
+  const files = fileActivity(run,evidence,ui,ui);
+  if (files) section.append(files);
+  return section;
+}
+
+function webSourceDetails(research: WebResearch | undefined, ui: Pick<MessageViewContext,'el'|'t'|'time'>): HTMLElement | undefined {
+  if (!research) return;
   const list = ui.el('ol');
   for (const source of research.sources) {
-    let url: URL;
-    try { url = new URL(source.url); } catch { continue; }
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) continue;
+    const url = publicWebUrl(source.url);
+    if (!url) continue;
     const item = ui.el('li'), link = ui.el('a', '', source.title || url.hostname);
     link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
     item.append(link, ui.el('small', '', url.hostname));
+    if (source.excerpt) item.append(ui.el('p','web-source-excerpt',source.excerpt));
     list.append(item);
   }
-  if (!list.childElementCount) return;
+  if (!list.childElementCount && !isNativeWebProvider(research.provider)) return;
   const panel = ui.el('details', 'turn-trace message-web-sources');
   panel.dataset.traceKey = 'web-sources';
-  const summary = ui.el('summary', '', ui.t`Risultati della ricerca web · ${list.childElementCount}`);
+  const summary = ui.el('summary', '', list.childElementCount
+    ? ui.t`Risultati della ricerca web · ${list.childElementCount}` : ui.t('Ricerca sul web'));
   summary.append(ui.el('span', 'web-source-provider', research.provider === 'Documentation' ? ui.t('Documentazione ufficiale') : research.provider));
   panel.append(summary);
   const observed = ui.el('time', '', ui.time(research.observedAt));
@@ -278,7 +342,14 @@ function webSourceDetails(research: WebResearch | undefined, ui: MessageViewCont
   const metadata = ui.el('div', 'web-source-heading');
   metadata.append(observed);
   if (research.query) metadata.append(ui.el('span', 'web-source-query', research.query));
-  panel.append(metadata, list);
+  panel.append(metadata);
+  if (research.summary?.trim()) {
+    const report = ui.el('div','web-provider-summary');
+    report.append(ui.el('strong','',ui.t('Sintesi della ricerca del provider')), ui.el('p','',research.summary));
+    panel.append(report);
+  }
+  if (list.childElementCount) panel.append(list);
+  else panel.append(ui.el('p','web-source-excerpt',ui.t('Il provider ha completato la ricerca senza restituire collegamenti.')));
   return panel;
 }
 

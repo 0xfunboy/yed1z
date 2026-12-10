@@ -90,10 +90,18 @@ function asksForDeliveryReceipt(value: string): boolean {
 function asksToInspectWorkspace(value: string): boolean {
   const request = value.replace(greetingPrefix, '').replace(requestPrefix, '');
   const inspect = /^(?:(?:mi )?(?:leggi|leggimi|apri|aprimi|analizza|ispeziona|esamina|elenca|mostra(?:mi)?|cerc(?:a|ami|hi)|controlla|review|read|open|inspect|analyze|list|show|find)\s+|(?:cosa (?:c['’]è|vedi|contiene)|qual[ei] file (?:ci sono|vedi|trovi)|what(?:'s| is) (?:in|inside)|what files (?:are|do you see))\s+)/u;
-  if (!inspect.test(request)) return false;
+  const question = /^(?:dove (?:viene|sono|si trova|è)|come (?:funziona|viene)|spiegami|where (?:is|are|does)|how (?:does|is)|explain)\b/u;
+  const isQuestion = !inspect.test(request);
+  if (isQuestion && !question.test(request)) return false;
   const object = request.replace(inspect, '');
   const scope = /\b(?:workspace|worktree|cartella di lavoro|(?:del|nel|dentro il|in questo|nel nostro) (?:progetto|repo(?:sitory)?)|(?:this|the|our) (?:repo(?:sitory)?|codebase|project)|(?:questa|this) (?:cartella|directory|folder))\b/u;
   const filename = /(?:^|[\s\x60"'\/])[-\w.]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h)\b/u;
+  if (isQuestion) {
+    // A project explanation can use the conversation alone. File questions name a
+    // concrete file or explicitly locate the subject inside the working copy.
+    const location = /\b(?:in (?:this|the|our) (?:workspace|worktree|folder|repository|repo|project|codebase)|(?:in quest[oa]|nel|nella|dentro (?:il|la)) (?:workspace|worktree|repo(?:sitory)?|progetto|cartella))\b/u;
+    return filename.test(object) || location.test(object);
+  }
   return scope.test(object) || filename.test(object) || /^(?:(?:il|the) )?(?:dockerfile|makefile|readme)\b/u.test(object);
 }
 
@@ -128,14 +136,15 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
       mode: 'chat', kind: 'work', terminal: followup.terminal, reason: 'Ricerca sul web e lavoro nel terminale della cartella associata.'
     };
     const steps = splitRequestSteps(value);
-    const asksForWorkspace = (search ? steps.slice(1) : steps).some(step => {
+    const workspaceSteps = search ? steps.filter(step => !webSearchQuery(step, undefined, options.webHistory)) : steps;
+    const asksForWorkspace = workspaceSteps.some(step => {
       const output = requestedOutput(step);
       return output === 'workspace' || output === 'directory' || workspaceTerminalRequest(step)?.kind === 'recipe';
     });
     if (asksForWorkspace && options.mode !== 'chat') return { mode: 'mission', kind: 'work', reason: options.webSearch === false
       ? 'Richiesta di lavorare nella cartella associata.' : 'Ricerca sul web e lavoro nella cartella associata.' };
     if (asksForWorkspace) return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
-    if (steps.slice(1).some(asksToInspectWorkspace)) return {
+    if (workspaceSteps.some(asksToInspectWorkspace)) return {
       mode:'chat', kind:'work', workspaceInspection:true, reason:'Ricerca e consultazione dei file della cartella associata.'
     };
     if (options.webSearch !== false) return { mode: 'chat', kind: 'conversation', reason: 'Ricerca sul web e risposta in chat.' };

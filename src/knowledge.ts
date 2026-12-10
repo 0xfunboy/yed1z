@@ -165,8 +165,17 @@ export class Knowledge {
             throw error;
         }
     }
+    addDiffSelection(user: User, projectId: string, name: string, content: string, origin: NonNullable<Artifact['diffSelection']>): Artifact {
+        this.store.projectFor(user, projectId);
+        const digest=hash(content);
+        const existing=this.artifacts(user,projectId).find(artifact=>artifact.sha256===digest && artifact.diffSelection?.conversationId===origin.conversationId);
+        if (existing) return existing;
+        const safeName=name.replace(/[\\/\r\n]/gu,'_');
+        return this.persistFiles(created => this.saveArtifact(user, projectId, safeName, Buffer.from(content), 'attachment', undefined, created,
+            {mime:'text/plain; charset=utf-8', diffSelection:origin}));
+    }
     private saveArtifact(user: User, projectId: string, name: string, bytes: Buffer, kind: Artifact['kind'], runId: string | undefined, created: Set<string>,
-        metadata?: Pick<Artifact, 'mime' | 'encoding' | 'path' | 'textAvailability'>, extractedText?: string): Artifact {
+        metadata?: Pick<Artifact, 'mime' | 'encoding' | 'path' | 'textAvailability' | 'diffSelection'>, extractedText?: string): Artifact {
         const owned = this.store.all<Artifact>('artifact').filter(a => a.ownerId === user.id);
         const extractedBytes = extractedText ? Buffer.byteLength(extractedText) : 0;
         const storedBytes = owned.reduce((n, a) => n + a.bytes + (a.extractedBytes ?? 0), 0);
@@ -186,7 +195,7 @@ export class Knowledge {
         }
         this.store.put('artifact', artifact);
         const text = artifact.encoding ? extractedText : bytes.toString('utf8');
-        if (text !== undefined) this.index(artifact.id, text);
+        if (text !== undefined && !artifact.diffSelection) this.index(artifact.id, text);
         return artifact;
     }
     removeArtifact(user: User, key: string): void { const a = this.ownSource<Artifact>(user, 'artifact', key); this.store.transaction(() => { this.store.remove('artifact', key); this.unindex(key); this.store.invalidateSourceCheckpoints(key); }); if (!this.store.all<Artifact>('artifact').some(other => other.sha256 === a.sha256))

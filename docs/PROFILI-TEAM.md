@@ -520,20 +520,14 @@ finestra senza attività e verificare su `/health` il digest ripristinato.
 
 ## Ricerca web in chat
 
-Seleziona Qwen4 e scrivi «Cerca sul web: OpenTelemetry JavaScript», oppure
-attiva la lente **Cerca sul web** accanto alla graffetta e scrivi la
-domanda. La lente vale per l’invio corrente. La sezione **Fonti web**
-mostra il motore, l’ora e i link dei risultati ricevuti. Se il motore di ricerca
-è indisponibile, **Recupera domanda** riporta il testo nel composer con la
-ricerca già attiva.
+Seleziona Qwen e scrivi «Cerca sul web la documentazione di OpenTelemetry JavaScript».
+Nella risposta apri **Risultati della ricerca web** per consultare il servizio,
+l’ora e i link registrati. Se il servizio è indisponibile, **Recupera domanda**
+riporta il testo nel composer.
 
-Il coordinator invia al motore di ricerca una query di massimo 240
-caratteri dal messaggio corrente. Qwen riceve fino a cinque estratti,
-con i relativi link. La ricerca usa Bing RSS per impostazione iniziale.
-Con `BRAVE_SEARCH_API_KEY` nell’ambiente privato del coordinator usa
-Brave Search. Cronologia, allegati e memorie restano nel normale flusso
-del contesto. La ricerca usa gli estratti dei risultati e segnala quando
-il motore restituisce zero fonti.
+Per le ricerche pubbliche tramite il coordinator, Qwen riceve gli estratti
+con i relativi link. Il coordinator può interrogare la documentazione ufficiale,
+GitHub, DuckDuckGo o Brave Search secondo la richiesta e la configurazione.
 
 I selettori **Modalità** e **Approvazioni** condividono altezza, bordo e
 stile del menu. Il composer mantiene gli stessi margini della cronologia

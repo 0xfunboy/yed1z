@@ -4,13 +4,13 @@ import { hostname } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import type { EditorMount, EditorJob } from '../../src/editor-workspace-protocol.ts';
-import { executeEditorJob, selectedDirectory } from '../../src/execution/editor-files.ts';
-import { directoryIdentity } from '../../src/execution/workbench-fs.ts';
+import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDirectory } from '../../src/execution/editor-files.ts';
+import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { sha256 } from '../../src/execution/workspace.ts';
 import type { Project } from '../../src/contracts.ts';
 import type { EditorProjectFolderChoice, EditorWorkspaceContext } from '../../src/workbench-types.ts';
 import { boundedJson, EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
-import { editorMachineIdentity, pickEditorWorkspaceFolder } from './workbench-host.ts';
+import { editorMachineIdentity, pickEditorWorkspaceFolder, supportsLocalProjectFolders, chooseLocalProjectFolder } from './workbench-host.ts';
 
 type Selection = { id: string; endpoint: string } & (
     { key: string; mount: EditorMount; recommendation?: undefined } |
@@ -32,14 +32,26 @@ export class EditorSessions {
     private readonly context: vscode.ExtensionContext;
     constructor(context: vscode.ExtensionContext) { this.context=context; }
 
-    async choose(client: GatewayClient, expectedCurrent?: string): Promise<EditorProjectFolderChoice | undefined> {
+    async desktop() {
+        if (!vscode.workspace.isTrusted || !supportsLocalProjectFolders()) return;
+        const root = await selectedDirectory(desktopWorkingRoot(),true);
+        return {localServerRoot:root.path,localDevice:await this.device()};
+    }
+
+    private async device() {
+        const machineId = process.platform === 'linux' ? await readFile('/etc/machine-id','utf8').then(value=>value.trim()).catch(()=>undefined) : undefined;
+        return sha256('yed1z-editor\0'+(machineId || vscode.env.machineId)+'\0'+process.platform);
+    }
+
+    async choose(client: GatewayClient, expectedCurrent?: string, deviceRoot = false): Promise<EditorProjectFolderChoice | undefined> {
         const endpoint = client.endpoint;
         secureEditorEndpoint(endpoint);
         const generation = this.generation;
         if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile la finestra di VS Code per collegare una cartella.');
         if (process.platform !== 'win32' && process.platform !== 'darwin' && process.platform !== 'linux')
             throw new Error('Questo host di VS Code non può eseguire gli strumenti sui file.');
-        const picked = await pickEditorWorkspaceFolder(expectedCurrent);
+        if (deviceRoot && !supportsLocalProjectFolders()) throw new Error('Apri una finestra desktop locale di VS Code.');
+        const picked = deviceRoot ? vscode.Uri.file(desktopWorkingRoot()) : await pickEditorWorkspaceFolder(expectedCurrent);
         if (!picked) return;
         const id = randomBytes(16).toString('hex');
         let selection: Selection;
@@ -52,11 +64,10 @@ export class EditorSessions {
                 throw new Error(context?.error ?? 'Questa cartella non è raggiungibile da un runner autorizzato sul server di VS Code. Scegli una cartella sotto una radice registrata.');
             selection = { id, endpoint, directoryIdentity:folder.directoryIdentity, recommendation:{ id, path:folder.path, editor, binding:context.binding } };
         } else {
-            const folder = await selectedDirectory(picked.fsPath);
+            const folder = await selectedDirectory(picked.fsPath,deviceRoot);
             const key = randomBytes(32).toString('hex');
-            const machineId = process.platform === 'linux' ? await readFile('/etc/machine-id','utf8').then(value=>value.trim()).catch(()=>undefined) : undefined;
-            const device = sha256('yed1z-editor\0'+(machineId || vscode.env.machineId)+'\0'+process.platform);
-            selection = { id, endpoint, key, mount:{...folder,host:hostname(),device,platform:process.platform,keyDigest:sha256(key)} };
+            selection = { id, endpoint, key, mount:{...folder,host:hostname(),device:await this.device(),platform:process.platform,
+                ...(deviceRoot ? {deviceRoot:true} : {}),keyDigest:sha256(key)} };
         }
         if (generation !== this.generation) throw new Error('L’accesso a YED1Z è cambiato. Scegli di nuovo la cartella.');
         this.selection = selection;
@@ -68,7 +79,7 @@ export class EditorSessions {
         if (!selected || selected.id !== selectionId || selected.endpoint !== client.endpoint || !vscode.workspace.isTrusted)
             throw new Error('La scelta della cartella è scaduta. Sceglila di nuovo.');
         const pinned = selected.recommendation ? {path:selected.recommendation.path,directoryIdentity:selected.directoryIdentity} : selected.mount;
-        const current = selected.recommendation ? await observeRegisteredDirectory(pinned.path) : await selectedDirectory(pinned.path);
+        const current = selected.recommendation ? await observeRegisteredDirectory(pinned.path) : await selectedDirectory(pinned.path,selected.mount.deviceRoot);
         if (current.path !== pinned.path || current.directoryIdentity !== pinned.directoryIdentity)
             throw new Error('La cartella è cambiata. Sceglila di nuovo.');
         return selected;
@@ -83,6 +94,29 @@ export class EditorSessions {
         if (!mount) return;
         await this.connect(client,projectId);
         return mount.path;
+    }
+
+    reconnectDesktop(client: GatewayClient, projects: Project[], userId: string): void {
+        if (!vscode.workspace.isTrusted || !supportsLocalProjectFolders()) return;
+        for (const project of projects) {
+            if (project.ownerId === userId && project.editorFolder?.deviceRoot && !this.connections.has(project.id) &&
+                this.context.globalState.get<EditorMount>(this.preference(client,project.id))?.deviceRoot)
+                void this.connect(client,project.id).catch(()=>{});
+        }
+    }
+
+    async selectChatFolder(client: GatewayClient, projectId: string, action: string) {
+        const proof = await this.connect(client,projectId);
+        const mount = this.context.globalState.get<EditorMount>(this.preference(client,projectId));
+        if (!mount?.deviceRoot) throw new Error('Progetto locale non disponibile.');
+        if (action === 'reset') return {proof,folder:null};
+        const picked = await chooseLocalProjectFolder(action==='create',{root:mount.path,validate:async(directory,name)=>{
+            if (name && workbenchProtectedPath(name)) throw new Error('Nome cartella riservato.');
+            await editorChatDirectory(mount,directory);
+        }});
+        if (!picked) return;
+        const folder = await editorChatDirectory(mount,picked);
+        return {proof,folder:folder.workspace === '.' ? null : folder};
     }
 
     async remember(client: GatewayClient, project: Project, selected: Extract<Selection, { mount: EditorMount }>): Promise<void> {
@@ -101,7 +135,8 @@ export class EditorSessions {
         const preference = this.preference(client,projectId);
         const mount = this.context.globalState.get<EditorMount>(preference), key = await this.context.secrets.get(preference);
         if (!mount || !key) throw new Error('Apri il progetto in VS Code sul computer che ha collegato la cartella, con la chiave del titolare.');
-        const current = await selectedDirectory(mount.path);
+        if (mount.deviceRoot && !supportsLocalProjectFolders()) throw new Error('Apri il progetto in una finestra desktop locale.');
+        const current = await selectedDirectory(mount.path,mount.deviceRoot);
         if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity) throw new Error('La cartella del progetto è cambiata.');
         const proof = { path: mount.path, directoryIdentity: mount.directoryIdentity };
         const started = this.connections.get(projectId);

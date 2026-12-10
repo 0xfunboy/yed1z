@@ -1,4 +1,4 @@
-export type TerminalInspection = 'directory' | 'disk-space';
+export type TerminalInspection = 'directory' | 'disk-space' | 'entries';
 export type WorkspaceTerminalRequest =
   | { kind: 'inspect'; inspection: TerminalInspection }
   | { kind: 'trash'; path: string; entryKind: 'file' | 'directory' }
@@ -25,6 +25,7 @@ export function workspaceTerminalRequest(text: string): WorkspaceTerminalRequest
   const supplied = (match?.[1] ?? prompt).trim()
     .replace(/\s+(?:da terminale|nel terminale|nel workspace|nel progetto|nella cartella del progetto|in the terminal|in the workspace|in the project)[?.!]*$/iu, '');
   const command = supplied.replace(/^\x60([^\x60]+)\x60[?.!]?$/u, '$1').trim();
+  if (/^(?:ls(?: -1)?|dir)(?: \.)?[?!]?$/iu.test(command)) return { kind:'inspect', inspection:'entries' };
   if (/^pwd[?!]?$/iu.test(command)) return { kind: 'inspect', inspection: 'directory' };
   if (/^df(?:\s+-h)?(?:\s+\.)?[?!]?$/iu.test(command)) return { kind: 'inspect', inspection: 'disk-space' };
   const bareDevelopmentCommand = /^(?:(?:npm|pnpm|yarn|bun) (?:test|run [\w:-]+)|cargo test|go test \.\/\.\.\.|pytest|make test)$/u.test(command);

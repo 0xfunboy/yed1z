@@ -88,7 +88,18 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
   let traceFocus: HTMLElement | null = null;
   for (const panel of replacement.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')) {
     const previous = previousTrace.get(panel.dataset.traceKey);
-    if (previous?.open) panel.open = true;
+    if (previous?.open) {
+      // The authorized run still references this immutable receipt. Preserve its
+      // paged diff and scrolling when an unrelated tool update rerenders the turn.
+      const source = previous.querySelector<HTMLElement>(':scope > .trace-receipt[data-loaded]');
+      const target = panel.querySelector<HTMLElement>(':scope > .trace-receipt');
+      if (source && target && source.lang === target.lang && source.dataset.receiptId === target.dataset.receiptId) {
+        if (source.contains(active)) traceFocus = active as HTMLElement;
+        target.replaceChildren(...Array.from(source.childNodes));
+        target.dataset.loaded = 'true';
+      }
+      panel.open = true;
+    }
     if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
   }
   const previousMeasures = current.querySelector('.message-measure-toggle');

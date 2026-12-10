@@ -1,3 +1,4 @@
+import type { WorkbenchServers } from './workbench-servers.ts';
 import type { Config } from './config.ts';
 import type { Project, Run, User } from './contracts.ts';
 import { acquireWorkspace, execute } from './execution/index.ts';
@@ -22,11 +23,13 @@ interface Receipt extends WorkspaceEffect {
 export class WorkbenchFileOperations {
     private readonly store: Store;
     private readonly config: Config;
-    constructor(store: Store, config: Config) { this.store=store;this.config=config; }
+    private readonly servers: WorkbenchServers;
+    constructor(servers: WorkbenchServers) { this.servers=servers;this.store=servers.store;this.config=servers.config; }
 
     private project(user: User, projectId: string): Project {
         const actor = this.store.require<User>('user', user.id);
         const project = this.store.projectFor(actor, projectId);
+        this.servers.assertProjectFiles(actor,project,true);
         assert(actor.role === 'admin' || (actor.role === 'operator' && project.ownerId === actor.id),
             403,'PROJECT_OWNER','Il cestino è disponibile al proprietario del progetto e agli amministratori.');
         return project;

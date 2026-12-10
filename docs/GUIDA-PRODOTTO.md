@@ -64,6 +64,11 @@ In **Account e connessioni → Gestisci utenti**, l’amministratore consulta no
 <a id="progetto"></a>
 ## Creare e configurare un progetto
 
+Apri **Home → Server e progetti**, scegli il server e premi **Nuovo progetto**. Il nome identifica il progetto in YED1Z. Per iniziare basta la radice proposta. Tutti vedono il catalogo dei server registrati. Per aprire file o creare un progetto su un server occorre il relativo accesso.
+
+La finestra desktop locale e attendibile di VS Code mostra anche **Questo PC**, con la home Linux o `C:\Users` su Windows. Una finestra remota mostra i server registrati. In una conversazione, **Cartella della chat** apre la scelta della destinazione. Puoi creare una sottocartella per quel lavoro e lasciare le altre chat nella radice. Per ripristinarla scegli **Usa la radice del progetto**.
+
+
 Per cambiare il nome, dalla Home premi la matita accanto al progetto. Se hai già aperto il progetto, scegli **Rinomina progetto** accanto al suo nome nella schermata delle conversazioni. Inserisci il nuovo nome e premi **Salva**. Il proprietario e gli amministratori possono farlo anche durante una missione. La cartella, le chat e i permessi restano associati allo stesso progetto.
 
 Per assegnare una cartella, apri prima il progetto. Accanto al suo nome, nella schermata delle conversazioni, scegli **Imposta cartella predefinita**. Sfoglia le cartelle del server, scegli il percorso e conferma l’associazione. Puoi farlo prima di creare una conversazione.
@@ -198,9 +203,11 @@ Per chiedere un programma da scaricare usa **Auto** o **Squadra**. Ad esempio, �
 
 ### Cercare sul web dalla chat
 
-Scrivi per esempio **«Cerca sul web Apollo 11»**. Con un modello locale che supporta gli strumenti, la chat mostra **Ricerca sul web…** quando parte la ricerca. Apri **Attività degli strumenti** per vedere lo stato e **Risultati della ricerca web** per leggere la query, il provider, l’orario e i collegamenti. Un modello senza strumenti può ricevere gli estratti direttamente dal coordinator.
+Nel Web e nel pannello VS Code basta scrivere **«Cerca sul web Apollo 11»**. Per consultare un repository pubblico puoi chiedere **«Leggi https://github.com/openai/codex»**. Apri **Attività degli strumenti** per seguire il lavoro e **Risultati della ricerca web** per consultare le fonti registrate nel turno.
 
-La ricerca usa la query autorizzata nel turno corrente. YED1Z interroga la documentazione ufficiale configurata oppure DuckDuckGo. Se il gateway dispone di una chiave Brave Search, interroga Brave per le ricerche generiche. Il provider osservato è visibile accanto al numero dei risultati. Puoi scrivere **«Cerca le docs di Robinhood Chain online»** e consultare titoli, estratti e collegamenti. Se manca una fonte pertinente, il messaggio mostra l’errore e permette di recuperare la domanda.
+Quando il modello usa la ricerca nativa, il pannello riporta il nome del provider e i collegamenti che ha restituito. Una **Sintesi della ricerca del provider** può comparire anche se il provider ha confermato l’esecuzione fornendo soltanto testo.
+
+Quando la ricerca passa dal coordinator, YED1Z usa la query pubblica del turno. Può consultare la documentazione ufficiale configurata, i repository pubblici su GitHub e, per le ricerche generiche, DuckDuckGo o Brave Search. Nella risposta trovi il servizio che ha restituito i risultati e i collegamenti disponibili. Se il servizio restituisce un errore, **Recupera domanda** riporta il testo nel composer.
 
 
 ### Scaricare tutti i documenti della conversazione

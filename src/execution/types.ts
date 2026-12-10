@@ -73,10 +73,11 @@ export type Operation =
   | { kind: 'list'; directory?: string }
   | { kind: 'read'; path: string; startLine?: number; endLine?: number }
   | { kind: 'search'; query: string; directory?: string }
+  | { kind: 'search-workbench-text'; query: string; path?: string }
   | { kind: 'inspect-terminal'; inspection: TerminalInspection }
-  | { kind: 'create-directory'; path: string }
-  | { kind: 'write'; path: string; content: string; expectedSha256?: string }
-  | { kind: 'command'; recipeId: string; captureOutputs?: boolean }
+  | { kind: 'create-directory'; path: string; boundedPath?: true }
+  | { kind: 'write'; boundedPath?: true; path: string; content: string; expectedSha256?: string }
+  | { kind: 'command'; recipeId: string; captureOutputs?: boolean; observeChanges?: boolean }
   | { kind: 'verify'; recipeId: string; expectedRecipeDigest?: string }
   | { kind: 'deploy'; recipeId: string; expectedWorkspaceDigest?: string; expectedRecipeDigest?: string; expectedArtifactDigest?: string }
   | { kind: 'receipt'; operationId: string }
@@ -138,6 +139,8 @@ export interface ExecutionResult {
 export interface ExecutionRequest {
   /** Set by the coordinator for a coder command whose output should be collected. */
   captureOutputs?: boolean;
+  /** Optional bounded terminal observation, independent of delivery verification. */
+  observeChanges?: boolean;
   target: ExecutionTarget;
   workspace?: string;
   operation: Operation;

@@ -57,6 +57,10 @@ export function readableConversation(store: Store, user: User, id: string): Conv
     return projectConversation(JSON.parse(String(row.data)),user,row);
 }
 
+export function isPrivateConversation(store: Store, conversationId: string): boolean {
+    return store.get<{ visibility: ConversationVisibility }>('conversation-visibility', grantPrefix + conversationId)?.visibility !== 'project';
+}
+
 export function setConversationVisibility(store: Store, user: User, id: string, value: unknown, expected: unknown): ConversationVisibility {
     assert(value === 'private' || value === 'project',400,'VISIBILITY','Scegli una visibilità valida.');
     assert(Number.isSafeInteger(expected) && Number(expected) >= 0,400,'VISIBILITY','Revisione della visibilità richiesta.');

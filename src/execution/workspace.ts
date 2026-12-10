@@ -25,7 +25,7 @@ export async function workspaceRoot(configuredRoot: string, workspace = '.'): Pr
   if (!path.isAbsolute(configuredRoot)) throw new Error('The operator must configure an absolute workspace root.');
   const root = await realpath(configuredRoot), target = path.resolve(root, workspace);
   if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace)) {
-    if (path.isAbsolute(workspace) || workspace.includes('\\') || workspace.split('/').includes('..') || !target.startsWith(root + path.sep)) throw new Error('Managed worktree is outside the configured root.');
+    if (path.isAbsolute(workspace) || workspace.includes('\\') || workspace.split('/').includes('..') || !target.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) throw new Error('Managed worktree is outside the configured root.');
     if ((await realpath(target)) !== target) throw new Error('Managed worktree must not use a symlink.');
   } else {
     relativePath(workspace, 'workspace');
@@ -42,7 +42,7 @@ export class Workspace {
   async resolve(relative: string, missing = false): Promise<string> {
     this.signal.throwIfAborted(); relativePath(relative);
     const root = await realpath(this.root), target = path.resolve(root, relative);
-    if (target !== root && !target.startsWith(root + path.sep)) throw new Error('Path escapes the workspace.');
+    if (target !== root && !target.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) throw new Error('Path escapes the workspace.');
     let cursor = root;
     for (const part of path.relative(root, target).split(path.sep).filter(Boolean)) {
       cursor = path.join(cursor, part);
@@ -81,7 +81,7 @@ export class Workspace {
     try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
     catch { throw new Error('Workspace text must be valid UTF-8.'); }
   }
-  async list(directory = '.'): Promise<{ files: string[]; truncated: boolean }> {
+  async list(directory = '.', exclude = protectedPath): Promise<{ files: string[]; truncated: boolean }> {
     const start = await this.resolve(directory), files: string[] = []; let directories = 0, truncated = false;
     const visit = async (folder: string, depth: number): Promise<void> => {
       this.signal.throwIfAborted();
@@ -89,7 +89,7 @@ export class Workspace {
       for (const entry of (await readdir(folder, { withFileTypes: true })).sort((a,b) => a.name.localeCompare(b.name))) {
         if (files.length >= 500) { truncated = true; break; }
         const absolute = path.join(folder, entry.name), relative = path.relative(this.root, absolute).split(path.sep).join('/');
-        if (entry.isSymbolicLink() || protectedPath(relative)) continue;
+        if (entry.isSymbolicLink() || exclude(relative)) continue;
         if (entry.isDirectory() && !entry.name.startsWith('.')) await visit(absolute, depth + 1);
         else if (entry.isFile()) files.push(relative);
       }
@@ -117,7 +117,12 @@ export class Workspace {
 }
 
 /** Digest source and project files without enumerating credentials, dependencies and build caches. */
-export async function workspaceDigest(workspace: Workspace, files?: Map<string, string>): Promise<string> {
+export async function workspaceDigest(workspace: Workspace, files?: Map<string, string>, options: {
+  exclude?: (relative: string) => boolean;
+  rememberText?: (relative: string, content: Buffer) => void;
+  canRememberText?: (relative: string, size: number) => boolean;
+} = {}): Promise<string> {
+  const exclude = options.exclude ?? protectedPath;
   const manifest = createHash('sha256');
   let entries = 0;
   let bytes = 0;
@@ -129,7 +134,7 @@ export async function workspaceDigest(workspace: Workspace, files?: Map<string, 
     for (const name of children) {
       const absolute = path.join(directory, name);
       const relative = path.relative(workspace.root, absolute).split(path.sep).join('/');
-      if (protectedPath(relative)) continue;
+      if (exclude(relative)) continue;
       workspace.signal.throwIfAborted();
       if (++entries > 30_000) throw new Error('Workspace exceeds the verification snapshot entry limit.');
       const info = await lstat(absolute);
@@ -150,9 +155,13 @@ export async function workspaceDigest(workspace: Workspace, files?: Map<string, 
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error('Workspace entry changed during verification.');
         const content = createHash('sha256');
+        const preview: Buffer[] | undefined = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? [] : undefined;
         if (info.size > 0) {
           const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
-          for await (const chunk of stream) content.update(chunk as Buffer);
+          for await (const chunk of stream) {
+            content.update(chunk as Buffer);
+            preview?.push(chunk as Buffer);
+          }
         }
         const after = await lstat(absolute);
         if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
@@ -160,6 +169,7 @@ export async function workspaceDigest(workspace: Workspace, files?: Map<string, 
         }
         const digest = content.digest('hex');
         files?.set(relative, digest);
+        if (preview) options.rememberText?.(relative, Buffer.concat(preview));
         manifest.update(JSON.stringify(['file', relative, info.mode & 0o777, digest]));
       } finally {
         await file.close();

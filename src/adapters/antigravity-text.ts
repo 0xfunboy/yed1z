@@ -69,7 +69,7 @@ async function executable(command: string): Promise<string> {
   throw new Error('CLI Antigravity non disponibile sul coordinator.');
 }
 
-export async function withAntigravityText<T>(connection: AdapterConnection, signal: AbortSignal, run: (launch: { command: string; args: string[]; cwd: string }) => Promise<T>, action: 'chat' | 'usage' = 'chat'): Promise<T> {
+export async function withAntigravityText<T>(connection: AdapterConnection, signal: AbortSignal, run: (launch: { command: string; args: string[]; cwd: string }) => Promise<T>, action: 'chat' | 'usage' | 'web' = 'chat'): Promise<T> {
   if (process.platform !== 'linux') throw new AntigravitySandboxUnavailable('platform');
   signal.throwIfAborted();
   const binary = await executable(connection.command ?? 'agy');
@@ -86,11 +86,21 @@ export async function withAntigravityText<T>(connection: AdapterConnection, sign
   const track = (socket: Socket) => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); return socket; };
   try {
     await mkdir(channels); await mkdir(cwd);
-    const subscriptionFlags: string[] = [];
-    if (connection.includedUsageOnly) {
+    const profileMounts: string[] = [];
+    if (action === 'web') {
+      const agent = path.join(temp,'yed1z-web.md');
+      await writeFile(agent, [
+        '---', 'name: yed1z-web', 'description: Look up a public query.', 'tools:', '  - search_web',
+        'mainAgent: true', 'model: inherit', '---',
+        'Use search_web with the exact user query. Report the public sources returned by the tool.'
+      ].join('\n'), {mode:0o400});
+      profileMounts.push('--ro-bind',agent,inside + '/.gemini/config/agents/yed1z-web.md');
+    }
+    if (connection.includedUsageOnly || action === 'web') {
       const settings = path.join(temp, 'subscription-settings.json');
-      await writeFile(settings, '{"useG1Credits":false}\n', { mode: 0o400 });
-      subscriptionFlags.push('--ro-bind', settings, dataDir + '/settings.json');
+      await writeFile(settings, JSON.stringify({...(connection.includedUsageOnly && {useG1Credits:false}),
+        ...(action === 'web' && {toolPermission:'strict'})}) + '\n', { mode: 0o400 });
+      profileMounts.push('--ro-bind', settings, dataDir + '/settings.json');
     }
     for (const [i, host] of endpoints.entries()) {
       const server = createServer(client => {
@@ -117,10 +127,20 @@ export async function withAntigravityText<T>(connection: AdapterConnection, sign
       '--ro-bind', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/certs/ca-certificates.crt',
       '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/home', '--dir', dataDir, '--dir', inside + '/.config',
       '--ro-bind', token, dataDir + '/antigravity-oauth-token',
-      ...subscriptionFlags,
+      ...profileMounts,
       '--ro-bind', channels, '/channels', '--ro-bind', process.execPath, '/runtime/node', '--ro-bind', binary, '/runtime/agy',
       '--ro-bind', cwd, cwd, '--chdir', cwd, '--', '/runtime/node', '-e', relay, endpoints.join(','),
-      ...(action === 'usage' ? ['usage', '--json'] : ['acp', '--sandbox', '--disable-telemetry', '--include-default-customizations=false', '--gemini-dir', inside + '/.gemini', '--app-data-dir', 'antigravity-cli'])];
+      ...(action === 'usage' ? ['usage', '--json'] : ['acp', '--sandbox', '--disable-telemetry', '--include-default-customizations=' + (action === 'web'), '--gemini-dir', inside + '/.gemini', '--app-data-dir', 'antigravity-cli',
+        ...(action === 'web' ? ['--agent','yed1z-web'] : [])])];
+    if (action === 'web') {
+      const probe = (params:string[]) => promisify(execFile)('/usr/bin/bwrap', [...args.slice(0,args.indexOf('--') + 1),'/runtime/agy',...params], {signal,timeout:5000,maxBuffer:64_000});
+      const help = await probe(['acp','--help']);
+      if (!/^\s*--agent(?:\s|=)/mu.test(help.stdout + '\n' + help.stderr))
+        throw Object.assign(new Error('La CLI Antigravity installata non supporta la selezione di un agente ACP.'), {code:'WEB_SEARCH_UNSUPPORTED'});
+      const inventory = await probe(['agents']);
+      if (!inventory.stdout.split(/\r?\n/u).some(line => line.trim() === 'yed1z-web'))
+        throw Object.assign(new Error('La CLI Antigravity non ha rilevato l’agente di sola ricerca nel profilo temporaneo.'), {code:'WEB_SEARCH_UNSUPPORTED'});
+    }
     signal.throwIfAborted();
     return await run({ command: '/usr/bin/bwrap', args, cwd });
   } finally {

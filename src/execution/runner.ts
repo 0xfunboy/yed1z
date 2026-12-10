@@ -45,7 +45,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
           try {
             if (frame.protocol !== 2 || frame.generation !== generation) throw Object.assign(new Error('Runner protocol or configured controller generation differs. Upgrade both ends before dispatch.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false });
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1'] });
+            send({ type: 'hello', protocol: 2, generation, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1'] });
           } catch (error) { fail(error); }
           return;
         }
@@ -81,7 +81,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               assertWritable: negotiated ? async () => {
                 getJournal().fence(generation);
                 const resource=await canonicalWorkspaceResource(target,workspace);
-                getJournal().assertWorkspaceScope(target,resource);
+                getJournal().assertWorkspaceScope(target,resource,operation);
                 if(admitted && operationId) {
                   const original=getJournal().get(operationId)?.resource;
                   if(!original || original.machineId!==resource.machineId || original.path!==resource.path) throw Object.assign(new Error('Workspace identity changed after node admission.'),{code:'WORKSPACE_CHANGED'});

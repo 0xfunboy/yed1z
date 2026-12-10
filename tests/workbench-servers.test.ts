@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile, rename } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.ts';
 import { defaultConfig, type Config } from '../src/config.ts';
@@ -181,8 +181,11 @@ test('repository discovery and name search use real paths; trash needs authoriza
 test('durable server import repairs the same alias, uses optimistic edits and keeps read and developer sharing distinct',async t=>{
     const f=await fixture(t),input={text:'Host dev\n HostName dev.example',aliases:['dev']};
     const first=await f.api<WorkbenchServersView>(f.owner.token,'/api/workbench/servers/import','POST',input),second=await f.api<WorkbenchServersView>(f.owner.token,'/api/workbench/servers/import','POST',input);
-    assert.equal(first.data.servers.length,1);assert.equal(second.data.servers.length,1);assert.equal(first.data.servers[0].id,second.data.servers[0].id);
-    assert.equal(first.data.servers[0].state,'pending');assert.equal(new WorkbenchServers(f.store,f.config).list(f.owner.user).servers[0].id,first.data.servers[0].id);
+    const imported = first.data.servers.filter(server => server.source === 'ssh-import');
+    assert.equal(imported.length,1);
+    assert.equal(imported[0].state,'pending');
+    assert.deepEqual(second.data.servers.map(server => server.id),first.data.servers.map(server => server.id));
+    assert.deepEqual(new WorkbenchServers(f.store,f.config).list(f.owner.user).servers.map(server => server.id),first.data.servers.map(server => server.id));
     await f.grant({memberIds:[f.other.user.id],developerIds:[f.owner.user.id]});
     const project=f.project(f.other.user);
     const preview=()=>f.api(f.other.token,`/api/projects/${project.id}/workspace/preview`,'POST',{serverId:'configured:local',path:path.join(f.root,'repo')});
@@ -270,4 +273,16 @@ test('binding applies recipes for the observed target atomically and rejects old
     const bound=await f.api<Project>(f.owner.token,route+'/bind','POST',{previewId:preview.data.id,verifyRecipeIds:['new-check'],deploymentRecipeId:'new-release',workspaceIsolation:'shared'});
     assert.equal(bound.status,200);assert.equal(bound.data.targetId,'local');assert.equal(bound.data.workspace,'repo');assert.deepEqual(bound.data.verifyRecipeIds,['new-check']);assert.equal(bound.data.deploymentRecipeId,'new-release');
     assert.equal(bound.data.workspaceIsolation,'shared');
+});
+
+test('the runner proposes its observed account home only when the registered root admits it',async t=>{
+    const f=await fixture(t), serverId='configured:local';
+    t.mock.method(os,'homedir',()=>path.join(f.root,'repo'));
+    const home=await f.workbench.projectDestination(f.admin.user,serverId);
+    assert.equal(home.path,path.join(f.root,'repo'));assert.equal(home.relativePath,'repo');
+    assert.equal(f.workbench.list(f.admin.user).servers[0].defaultPath,home.path);
+    await f.workbench.update(f.admin.user,serverId,{expectedVersion:1,rootPath:path.join(f.root,'empty')});
+    const restricted=await f.workbench.projectDestination(f.admin.user,serverId);
+    assert.equal(restricted.path,path.join(f.root,'empty'));assert.equal(restricted.relativePath,'empty');
+    await assert.rejects(f.workbench.projectDestination(f.admin.user,serverId,home.path),{code:'WORKSPACE_ROOT'});
 });

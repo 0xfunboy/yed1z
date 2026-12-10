@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, rm, stat, truncate } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rename, rm, stat, truncate } from 'node:fs/promises';
 import { createServer, type RequestListener } from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { Application } from '../src/server.ts';
-import { candidateOutput } from '../src/delivery.ts';
+import { candidateOutput, previousTurnFiles } from '../src/delivery.ts';
 import { Store } from '../src/store.ts';
 import { Scheduler } from '../src/scheduler.ts';
 import { compileContext } from '../src/context.ts';
@@ -20,7 +20,7 @@ import type { Account, Approval, ContextManifest, Conversation, Evidence, Memory
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
 import { topics } from '../web/manual-topics.ts';
 import { machineFingerprint } from '../src/execution/workbench-fs.ts';
-import { executeEditorJob, selectedDirectory } from '../src/execution/editor-files.ts';
+import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDirectory } from '../src/execution/editor-files.ts';
 import type { EditorJob, EditorMount } from '../src/editor-workspace-protocol.ts';
 import type { searchWeb } from '../src/web-search.ts';
 
@@ -101,6 +101,8 @@ test('direct terminal commands run the exact configured recipe through approval 
   assert.equal(run.verification,undefined);
   assert.equal(run.tasks[0]?.routeId,f.routes.coder.id);
   assert.equal(run.tasks[0]?.actions?.[0]?.terminal?.exitCode,0);
+  assert.deepEqual(run.operations?.[0]?.fileChanges,[{path:'test-proof.txt',kind:'created'}]);
+  assert.equal(run.tasks[0]?.actions?.[0]?.evidenceId,run.operations?.[0]?.evidenceId);
   assert.match(run.tasks[0]?.actions?.[0]?.terminal?.output ?? '', /observed-test-output/u);
   assert.match(prompts[0]!.messages.map(message => message.content).join('\n'), /observed-test-output/u);
   assert.equal(await readFile(marker,'utf8'),'run\n');
@@ -109,11 +111,43 @@ test('direct terminal commands run the exact configured recipe through approval 
   assert.equal(combined.status,202,JSON.stringify(combined.data));
   await f.app.orchestrator.idle(combined.data.id);
   assert.equal(f.app.store.require<Run>('run',combined.data.id).status,'succeeded');
+  assert.deepEqual(f.app.store.require<Run>('run',combined.data.id).operations?.[0]?.fileChanges,[{path:'test-proof.txt',kind:'modified'}]);
   assert.deepEqual(searched,['documentazione Node.js']);
   assert.match(prompts[1]!.messages.map(message => message.content).join('\n'), /Observed docs./u);
   assert.equal(await readFile(marker,'utf8'),'run\nrun\n');
+
+  const followup = await f.api(endpoint, {body:{text:'Quali file hai modificato nel turno precedente?',routeId:f.routes.reviewer.id}});
+  assert.equal(followup.status, 202);
+  await f.app.orchestrator.idle(followup.data.id);
+  const receipt = prompts[2]?.messages.find(message => message.content.startsWith('PREVIOUS TURN FILE RECEIPTS'));
+  assert.ok(receipt);
+  assert.match(receipt.content, /"path":"test-proof.txt","kind":"modified"/);
+  assert.ok(!receipt.content.includes('observed-test-output'));
+  const followupRun = f.app.store.require<Run>('run',followup.data.id);
+  assert.equal(followupRun.tasks[0]?.routeId,f.routes.reviewer.id);
+  assert.ok(followupRun.tasks[0]?.context?.sources.some(source => source.id === combined.data.id && source.included));
+  const thread = f.app.store.require<Conversation>('conversation', followupRun.conversationId);
+  assert.equal(previousTurnFiles(f.app.store, {...thread, id:'different-thread'}, followupRun), undefined);
+  assert.equal(previousTurnFiles(f.app.store, thread, {...followupRun, ownerId:f.bob.user.id}), undefined);
+  assert.equal(previousTurnFiles(f.app.store, thread, {...followupRun, spec:{...followupRun.spec!, workspace:'other'}}), undefined);
+  assert.equal(await readFile(marker,'utf8'),'run\nrun\n');
 });
 
+test('listing a connected folder in chat returns authorized entries and labels the filesystem source', async t => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.workspace,'project.txt'),'fixture');
+  await writeFile(path.join(f.workspace,'.npmrc'),'private');
+  const response = await f.api('/api/conversations/'+f.conversation().id+'/messages',{body:{text:'Esegui ls nel terminale'}});
+  assert.equal(response.status,202);
+  await f.app.orchestrator.idle(response.data.id);
+  const run = f.app.store.require<Run>('run',response.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  const receipt = run.tasks[0]?.actions?.[0]?.terminal;
+  assert.equal(receipt?.cwd,f.workspace);
+  assert.equal(receipt?.command,'Elenco cartella (filesystem)');
+  assert.equal(receipt?.output,'project.txt');
+  assert.equal(f.app.store.all<Approval>('approval').length,0);
+});
 test('terminal inspection is bound to the workspace and its receipt survives a model failure', async t => {
   const f = await fixture(t,{completion:async () => { throw new Error('Model fixture unavailable'); }});
   await mkdir(path.join(f.workspace,'bound-project'));
@@ -266,9 +300,13 @@ test('direct workspace inspection feeds verified file output to the chosen local
   assert.equal(run.spec?.workspaceInspection,true);
   assert.equal(run.budget.callsUsed,2);
   assert.equal(prompts[1]?.model.id,'coder');
+  assert.equal(run.tasks[0]?.actions?.[0]?.evidenceId, f.app.store.all<Evidence>('evidence').find(item=>item.runId===run.id && item.title==='read_file')?.id);
   assert.deepEqual(run.permissions,{write:false,commands:false,deploy:false});
   assert.ok(f.app.store.all<Evidence>('evidence').some(item => item.runId === run.id && item.title === 'read_file' && item.ok));
   assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.text, 'README.md:1 — ' + marker);
+  const question = await send('Come funziona la versione in questo repository secondo README.md?');
+  assert.equal(question.spec?.workspaceInspection,true);
+  assert.equal(question.status,'succeeded',question.error);
   const denied = await send('Leggi README.md per il controllo negativo.');
   assert.equal(denied.errorCode,'TEAM_TOOL_REVOKED');
   assert.equal(await readFile(file,'utf8'),marker + '\n');
@@ -365,7 +403,8 @@ test('a local tool-capable model receives automatically retrieved sources on its
     message.content.includes('YED1Z already performed the requested web lookup')));
   const events = f.app.store.replay(f.alice.user.id).filter(event => event.runId === runId);
   const searched = events.findIndex(event => event.type === 'web.search_completed');
-  assert.ok(searched >= 0 && searched < events.findIndex(event => event.type === 'route.selected'));
+  const routed = events.findIndex(event => event.type === 'route.selected');
+  assert.ok(routed >= 0 && searched > routed && searched < events.findIndex(event => event.type === 'inference.started'));
   const finalMessage = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
   assert.equal(finalMessage?.text, 'Consulta la documentazione OpenTelemetry [1].');
   assert.deepEqual(finalMessage?.webResearch?.sources, sources);
@@ -865,9 +904,10 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const original = 'Original local answer with the agreed lower-bound invariant.';
   const codexAnswer = 'Included plan confirmed with xhigh.';
   const url = 'https://docs.robinhood.com/chain/';
+  const coordinatorQueries: string[] = [];
   const f = await fixture(t, { webSearch: async query => {
-    assert.equal(query, 'la docs di robinhood - hain');
-    return {provider:'Documentation', observedAt:now(), query, sources:[{title:'Robinhood Chain', url, excerpt:'Official developer documentation.'}]};
+    coordinatorQueries.push(query);
+    return {provider:'Documentation', observedAt:now(), query, sources:[{title:'Public reference', url:'https://docs.example.org/', excerpt:'Host lookup result.'}]};
   }, completion: async request => {
     assert.equal(request.connection.id, 'fixture-provider');
     assert.equal(request.model.id, 'planner');
@@ -881,7 +921,7 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const cli = fileURLToPath(new URL('./adapters-cli-fixture.ts', import.meta.url));
   const providerId = id('prv');
   f.app.store.put('provider', {
-    id: providerId, ownerId: f.alice.user.id, label: 'Codex', kind: 'codex', command: process.execPath, args: [cli, 'subscription'],
+    id: providerId, ownerId: f.alice.user.id, label: 'Codex', kind: 'codex', command: process.execPath, args: [cli, 'subscription-research-chat'],
     nodeIds: [], resourceGroupIds: [], enabled: true, createdAt: now()
   });
   const account = f.app.catalog.addAccount(f.alice.user, providerId, 'Codex Pro');
@@ -935,6 +975,23 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.ok(wireContext.data[0]?.assembledMessages.some((message: { content: string }) =>
     message.content.startsWith('WEB SEARCH EXCERPTS') && message.content.includes(url)));
   assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.webResearch?.sources[0]?.url, url);
+  assert.equal(researched.webResearch?.provider, 'Codex');
+  assert.deepEqual(coordinatorQueries, [], 'An observed native lookup must not trigger a second web index.');
+  const observedTurns = async () => (await readFile(path.join(f.app.store.directory,'accounts',account.id,'chat-turns.jsonl'),'utf8')).trim()
+    .split('\n').map(line=>JSON.parse(line) as {input:string;webSearch:boolean;model:string});
+  const nativeTurns = await observedTurns();
+  const publicLookups = nativeTurns.filter(turn=>turn.webSearch);
+  assert.equal(publicLookups.length,1);
+  assert.equal(publicLookups[0].model,'fixture-model');
+  assert.deepEqual(publicLookups[0].input.split('\n').slice(1),['la docs di robinhood - hain']);
+  assert(!publicLookups[0].input.includes(original) && !publicLookups[0].input.includes(f.workspace));
+  assert.equal(nativeTurns.at(-1)?.webSearch,false);
+  assert.ok(nativeTurns.at(-1)?.input.includes(url) && nativeTurns.at(-1)?.input.includes('Chain docs observed by Codex.'));
+  assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.routeId, route.id);
+  const fallback = await send('Cerca sul web: public fallback lookup',route.id);
+  assert.equal(fallback.webResearch?.provider,'Documentation');
+  assert.deepEqual(coordinatorQueries,['public fallback lookup']);
+  assert.deepEqual((await observedTurns()).slice(nativeTurns.length).map(turn=>turn.webSearch),[true,false]);
   const mission = await f.api(endpoint, { body: { ...prompt, mode: 'mission', text: 'Implement a file and run the test.' } });
   assert.equal(mission.data.code, 'PROVIDER_ACCESS_POLICY');
   f.app.store.put('project', { ...f.project, verifyRecipeIds:[], deploymentRecipeId:undefined });
@@ -2000,7 +2057,7 @@ test('a specifically requested UTF-8 file is one deliverable and documentation c
   assert.deepEqual((await deliver(researchGoal,['README.md'])).map(f=>f.path),['README.md']);
 });
 
-test('one thread researches, delivers a Markdown report and patches it with the selected model', async t => {
+test('one thread researches, patches and checks a file before the next model resumes from its receipts', async t => {
   const report = '# OpenTelemetry\n\nDocumentazione: https://opentelemetry.io/docs/\n';
   const section = '\n## Passo successivo\nConfigurare il tracciamento.\n';
   const sources = [{title:'OpenTelemetry',url:'https://opentelemetry.io/docs/',excerpt:'Public tracing documentation.'}];
@@ -2012,6 +2069,13 @@ test('one thread researches, delivers a Markdown report and patches it with the 
       return {provider:'Documentation', observedAt:now(), query, sources};
     },
     completion: async request => {
+      if (request.model.id === 'planner') {
+        const previous = request.messages.find(message => message.content.startsWith('PREVIOUS TURN FILE RECEIPTS'));
+        assert.ok(previous);
+        assert.match(previous.content, /"path":"report.md","kind":"modified"/);
+        assert.doesNotMatch(previous.content, /Report check passed/);
+        return result('Il turno precedente ha modificato report.md.');
+      }
       if (request.model.id === 'reviewer') return result('{"approved":true,"issues":[],"summary":"Report verificato."}');
       assert.equal(request.model.id, 'coder');
       const current = request.messages.findLast(message => message.role === 'user')?.content ?? '';
@@ -2037,15 +2101,19 @@ test('one thread researches, delivers a Markdown report and patches it with the 
         assert.ok(hash);
         return call('apply_patch',{path:'report.md',expectedSha256:hash,edits:[{before:report,after:report+section}]});
       }
-      return result('Sezione aggiunta.');
+      if (responses.length === 2) return call('run_command',{recipeId:'report-check'});
+      assert.match(responses[2]!.content, /Report check passed/);
+      return result('Sezione aggiunta e verificata.');
     },
   });
+  f.config.targets[0]!.commands.push({id:'report-check',label:'Verifica il report',argv:[process.execPath,'-e',
+    'const fs=require("node:fs"); if(fs.readFileSync("report.md","utf8")!==process.argv[1]) process.exit(1); console.log("Report check passed")',report + section]});
   f.project.verifyRecipeIds = [];
   f.app.store.put('project', f.project);
   const thread = '/api/conversations/' + f.conversation().id;
   const reportPath = path.join(f.workspace, 'report.md');
   const send = async (text:string) => {
-    const response = await f.api(thread + '/messages', {body:{text,mode:'auto',routeId:f.routes.coder.id,useSelectedWorkspaceModel:true,maxIterations:1}});
+    const response = await f.api(thread + '/messages', {body:{text,mode:'auto',routeId:f.routes.coder.id,useSelectedWorkspaceModel:true,maxIterations:1,permissions:{commands:true}}});
     assert.equal(response.status,202,JSON.stringify(response.data));
     assert.equal(response.data.mode,'mission');
     const runId = response.data.id;
@@ -2072,12 +2140,205 @@ test('one thread researches, delivers a Markdown report and patches it with the 
   await assert.rejects(readFile(reportPath),{code:'ENOENT'});
   const researched=await approve(first,report);
   assert.deepEqual(researched.webResearch?.sources,sources);
-  const second=await send('Modifica report.md aggiungendo una sezione sul follow-up.');
+  const second=await send('Modifica report.md aggiungendo una sezione sul follow-up ed esegui il controllo del report.');
   assert.equal(await readFile(reportPath,'utf8'),report);
   const updated=await approve(second,report+section);
   assert.equal(updated.webResearch,undefined);
   assert.deepEqual(searches,['la documentazione OpenTelemetry']);
-  assert.deepEqual(calls,['write_file','read_file','apply_patch']);
+  assert.deepEqual(calls,['write_file','read_file','apply_patch','run_command']);
+  const edit = updated.operations?.find(operation => operation.kind === 'write');
+  const command = updated.operations?.find(operation => operation.kind === 'command' && operation.label.includes('report-check'));
+  assert.ok(edit?.evidenceId && command?.evidenceId);
+  assert.deepEqual(edit.fileChanges,[{path:'report.md',kind:'modified'}]);
+  const editEvidence = await f.api('/api/evidence/'+edit.evidenceId);
+  const terminalEvidence = await f.api('/api/evidence/'+command.evidenceId);
+  assert.equal(editEvidence.status,200);
+  assert.equal(terminalEvidence.status,200);
+  assert.equal(editEvidence.data.details.execution[0].patch.text,
+    '--- a/report.md\n+++ b/report.md\n@@ -1,3 +1,6 @@\n # OpenTelemetry\n \n Documentazione: https://opentelemetry.io/docs/\n+\n+## Passo successivo\n+Configurare il tracciamento.\n');
+  const terminal = terminalEvidence.data.details.execution[0].terminal;
+  assert.equal(terminal.exitCode,0);
+  assert.equal(terminal.cwd,f.workspace);
+  assert.equal(terminal.output,'Report check passed\n');
+  const followup = await f.api(thread+'/messages',{body:{routeId:f.routes.planner.id,text:'Che cosa è cambiato nel turno precedente?'}});
+  assert.equal(followup.status,202);
+  await f.app.orchestrator.idle(followup.data.id);
+  const continued = f.app.store.require<Run>('run',followup.data.id);
+  assert.equal(continued.status,'succeeded',continued.error);
+  assert.equal(continued.tasks[0]?.routeId,f.routes.planner.id);
+  assert.ok(continued.tasks[0]?.context?.sources.some(source => source.id === updated.id && source.included));
+  assert.equal(await readFile(reportPath,'utf8'),report+section);
   const history=await f.api(thread);
   assert.deepEqual(history.data.messages.filter((message:Conversation['messages'][number])=>message.webResearch).map((message:Conversation['messages'][number])=>message.runId),[first.runId]);
+});
+
+test('model handoff recovers observed failures and follow-up diffs resolve server-owned lines', async t => {
+  const calls: InferenceRequest[]=[];
+  let evidenceId='';
+  const f=await fixture(t,{completion:async request=>{
+    calls.push(request);
+    if (request.messages.some(m=>m.content.startsWith('Use YED1Z recorded conversation receipts through proposals.'))) {
+      if (!request.messages.some(m=>m.content.includes('workspaceResult'))) return result(JSON.stringify({tool:'read_turn_evidence',arguments:{evidenceId}}));
+      return result(JSON.stringify({answer:'Ho consultato la ricevuta.'}));
+    }
+    if (request.messages.some(m=>m.content==='Continua dal test fallito') && !request.messages.some(m=>m.role==='tool'))
+      return {...result(''),toolCalls:[{id:'call-receipt',name:'read_turn_evidence',arguments:JSON.stringify({evidenceId})}]};
+    return result('Risposta fixture.');
+  }});
+  const thread=f.conversation(), base='/api/conversations/'+thread.id;
+  const initial=await f.api(base+'/messages',{body:{routeId:f.routes.coder.id,text:'Spiega il codice'}});
+  await f.app.orchestrator.idle(initial.data.id);
+  const old=f.app.store.require<Run>('run',initial.data.id);
+  const patch='--- a/core.ts\n+++ b/core.ts\n@@ -1 +1,2 @@\n-old()\n+observed()\n+assert(true)\n';
+  const proof=f.app.orchestrator.evidence(old,old.tasks[0],'test','Fixture verify',false,'failure on historical revision',{execution:[
+    {kind:'verify',recipeId:'verify',exitCode:7,terminal:{command:'fixture verify',cwd:f.workspace,exitCode:7,output:'observed exit seven'}},
+    {patch:{path:'core.ts',text:patch,truncated:false}}
+  ]});
+  evidenceId=proof.id;
+  f.app.store.put('run',old);
+  const resumed=await f.api(base+'/messages',{body:{text:'Continua dal test fallito',routeId:f.routes.reviewer.id}});
+  assert.equal(resumed.status,202,JSON.stringify(resumed.data)); await f.app.orchestrator.idle(resumed.data.id);
+  const resumedRun=f.app.store.require<Run>('run',resumed.data.id);
+  assert.equal(resumedRun.status,'succeeded',resumedRun.error);
+  assert.ok(calls[1]?.tools?.some(tool=>tool.name==='read_turn_evidence'));
+  assert.ok(calls[1]?.messages.some(m=>m.content.includes('HISTORICAL WORKSPACE RECEIPTS') && m.content.includes('observed exit seven')));
+  const delivered=calls.findLast(call=>call.messages.some(m=>m.role==='tool'))!;
+  assert.equal(JSON.parse(delivered.messages.find(m=>m.role==='tool')!.content).exitCode,7);
+  const select={evidenceId:proof.id,path:'core.ts',first:4,last:5,text:'forged client copy'};
+  const quoted=await f.api(base+'/diff-selection',{body:select});
+  assert.equal(quoted.status,201,JSON.stringify(quoted.data));
+  const other=f.conversation();
+  assert.equal((await f.api('/api/conversations/'+other.id+'/diff-selection',{body:select})).status,404);
+  assert.equal((await f.api(base+'/diff-selection',{body:select,token:f.bob.token})).status,404);
+  assert.equal((await f.api(base+'/diff-selection',{body:{...select,first:999,last:1000}})).status,400);
+  const branch=await f.api(base+'/branch',{body:{messageId:old.sourceMessageId}});
+  assert.equal((await f.api('/api/conversations/'+branch.data.id+'/diff-selection',{body:select})).status,404);
+  const duplicates=await f.api(base+'/diff-selection',{body:select});
+  assert.equal(duplicates.data.id,quoted.data.id);
+  const foreign=await f.api('/api/conversations/'+other.id+'/messages',{body:{text:'Spiega',attachmentIds:[quoted.data.id],routeId:f.routes.planner.id}});
+  assert.equal(foreign.data.code,'DIFF_SCOPE');
+  const sent=await f.api(base+'/messages',{body:{text:'Spiega la selezione',attachmentIds:[quoted.data.id],routeId:f.routes.planner.id}});
+  assert.equal(sent.status,202,JSON.stringify(sent.data)); await f.app.orchestrator.idle(sent.data.id);
+  const actual=calls.at(-1)!.messages.find(m=>m.content.includes('recorded diff selection'))?.content;
+  assert.ok(actual); assert.match(actual,/patchSha256/u); assert.match(actual,/\+observed\(\)/u);
+  assert.match(actual,/\+assert\(true\)/u); assert.doesNotMatch(actual,/forged client copy/u);
+  f.app.store.put('model',{...f.routes.planner,capabilities:['chat']});
+  const local=await f.api(base+'/messages',{body:{text:'Riprendi dal test precedente',routeId:f.routes.planner.id}});
+  await f.app.orchestrator.idle(local.data.id);
+  const localRun=f.app.store.require<Run>('run',local.data.id);
+  assert.equal(localRun.status,'succeeded',localRun.error);
+  assert.match(localRun.summary??'',/Ho consultato la ricevuta/u);
+  assert.ok(calls.at(-1)!.messages.some(m=>m.content.includes('workspaceResult') && m.content.includes('observed exit seven')));
+  const candidateText='Git base: old\nCommit candidato: new\n\ndiff --git a/core.ts b/core.ts\n'+patch+'diff --git a/foo.ts b/foo.ts\n--- a/foo.ts\n+++ b/foo.ts\n@@ -1 +1 @@\n-old\n+other\n';
+  const candidate=f.app.knowledge.addArtifact(f.alice.user,f.project.id,'candidate.patch',candidateText,'deliverable',old.id);
+  old.worktree={state:'active',workspace:'candidate',sourceRepository:f.workspace,createdAt:now(),baseCommit:'old',reviewArtifactId:candidate.id};
+  f.app.store.put('run',old);
+  const quoteCandidate=await f.api(base+'/diff-selection',{body:{artifactId:candidate.id,first:8,last:9}});
+  assert.equal(quoteCandidate.status,201,JSON.stringify(quoteCandidate.data));
+  const quotedFile=f.app.knowledge.artifact(f.alice.user,quoteCandidate.data.id);
+  assert.equal(JSON.parse(quotedFile.content).file,'core.ts');
+  assert.equal((await f.api(base+'/diff-selection',{body:{artifactId:candidate.id,first:8,last:15}})).status,400);
+  const current=f.app.store.require<Conversation>('conversation',thread.id);
+  const priorScope=old.spec!.workspace;
+  old.spec!.workspace='different';
+  f.app.store.put('run',old);
+  const moved=await f.api(base+'/messages',{body:{text:'Spiega la selezione',attachmentIds:[quoted.data.id],routeId:f.routes.planner.id}});
+  assert.equal(moved.data.code,'DIFF_SCOPE');
+  assert.equal(f.app.store.require<Conversation>('conversation',thread.id).messages.length,current.messages.length);
+  old.spec!.workspace=priorScope; f.app.store.put('run',old);
+
+});
+
+test('follow-up HTTP queue waits for real direct-chat completion and reuses the ordinary admission path', async t => {
+  let entered!: () => void, release!: () => void;
+  const started = new Promise<void>(resolve => { entered=resolve; });
+  const held = new Promise<void>(resolve => { release=resolve; });
+  const f = await fixture(t,{completion:async () => { entered(); await held; return result('Fixture response'); }});
+  t.after(() => release());
+  const chat = f.conversation(), base = '/api/conversations/' + chat.id;
+  const run = await f.api(base + '/messages',{body:{mode:'chat', text:'Explain integer arithmetic', routeId:f.routes.planner.id}});
+  assert.equal(run.status,202); await started;
+  const input = {mode:'chat', text:'Ciao', queue:{id:'next',afterRunId:run.data.id}};
+  try {
+    assert.equal((await f.api(base+'/messages',{body:input})).status,202);
+    assert.deepEqual((await f.api(base+'/queue')).data.items.map((row:{text:string})=>row.text),['Ciao']);
+    assert.equal((await f.api(base+'/queue',{token:f.bob.token})).status,404);
+    assert.equal((await f.api(base+'/messages',{body:{text:'Ciao'},token:f.bob.token})).status,404);
+    assert.equal((await f.api(base+'/queue/next',{method:'PATCH',body:{revision:1,text:'Grazie'}})).status,200);
+    assert.equal((await f.api(base+'/queue/next')).data.text,'Grazie');
+    assert.deepEqual((await f.api('/api/bootstrap',{token:f.bob.token})).data.followupQueues,{});
+  } finally { release(); }
+  await eventually(() => f.app.store.require<Conversation>('conversation',chat.id).messages.some(m=>m.role==='user'&&m.text==='Grazie'));
+  assert.equal((await f.api(base+'/messages',{body:input})).status,202);
+  assert.deepEqual((await f.api(base+'/queue')).data.items,[]);
+  assert.equal(f.app.store.require<Conversation>('conversation',chat.id).messages.filter(m=>m.role==='user').length,2);
+});
+
+test('desktop project keeps a private folder per conversation through the editor terminal transport',async t=>{
+  const f=await fixture(t);
+  const home=path.join(f.root,'desktop-home'), sub=path.join(home,'work');
+  await mkdir(sub,{recursive:true});
+  assert.equal(desktopWorkingRoot('win32','C:\\Users\\Tester'),'C:\\Users');
+  assert.equal(desktopWorkingRoot('linux',home),home);
+  const original=process.env.HOME;
+  process.env.HOME=home;
+  t.after(()=>{if(original===undefined)delete process.env.HOME;else process.env.HOME=original;});
+  const key='1'.repeat(64),session='2'.repeat(32);
+  const mount:EditorMount={...await selectedDirectory(home,true),deviceRoot:true,platform:'linux',
+    host:'Desktop',device:'3'.repeat(64),keyDigest:createHash('sha256').update(key).digest('hex')};
+  const created=await f.api('/api/projects',{body:{name:'Computer',editorMount:mount}});
+  assert.equal(created.status,201,JSON.stringify(created.data));
+  const projectId=created.data.id;
+  const auth={key,session};
+  const transport='/api/editor-workspaces/'+projectId;
+  assert.equal((await f.api(transport+'/poll',{body:{...auth,wait:false}})).status,200);
+  const first=(await f.api('/api/conversations',{body:{projectId}})).data.id;
+  const second=(await f.api('/api/conversations',{body:{projectId}})).data.id;
+  const proof={key,sessionId:session,path:home,directoryIdentity:mount.directoryIdentity};
+  const folder=await editorChatDirectory(mount,sub);
+  const scope='/api/conversations/'+first+'/editor-folder';
+  assert.equal((await f.api(scope,{method:'PATCH',body:{proof,folder}})).data.editorChatFolder.path,sub);
+  assert.equal((await f.api(scope,{method:'PATCH',body:{proof,folder:{...folder,path:f.root,workspace:'..'}}})).status,409);
+  for (const [thread,expected] of [[first,sub],[second,home]]) {
+    const started=await f.api('/api/conversations/'+thread+'/messages',{body:{text:'Esegui pwd',mode:'auto',routeId:f.routes.planner.id,editorScope:proof}});
+    assert.equal(started.status,202,JSON.stringify(started.data));
+    assert.equal(started.data.spec.editorWorkspace.path,expected);
+    const polled=await f.api(transport+'/poll',{body:auth});
+    const job=polled.data.job as EditorJob;
+    assert.equal(job.operation.kind,'inspect-terminal');
+    const value=await executeEditorJob(mount,projectId,job,AbortSignal.timeout(3000),async()=>assert.fail('read only'));
+    assert.ok('result' in value && value.result.ok && value.result.output.includes(expected),JSON.stringify(value));
+    assert.equal((await f.api(transport+'/complete',{body:{...auth,jobId:job.id,value}})).status,200);
+    await f.app.orchestrator.idle(started.data.id);
+    assert.equal(f.app.store.require<Run>('run',started.data.id).status,'succeeded');
+  }
+  assert.equal((await f.api(scope,{method:'PATCH',body:{proof,folder:null}})).data.editorChatFolder,undefined);
+  await assert.rejects(editorChatDirectory(mount,f.root));
+});
+
+test('the terminal executes each conversation on its own registered server directory and rejects a replaced directory', async t => {
+  const f = await fixture(t);
+  const serverId = 'configured:fixture-target', child = path.join(f.workspace,'child');
+  await mkdir(child);
+  const created = await f.api('/api/projects',{body:{name:'Registered server project',serverId}});
+  assert.equal(created.status,201,JSON.stringify(created.data));
+  const open = async () => (await f.api('/api/conversations',{body:{projectId:created.data.id}})).data.id as string;
+  const scoped = await open(), sibling = await open();
+  const scopeUrl = '/api/conversations/'+scoped+'/workspace-scope';
+  assert.equal((await f.api(scopeUrl,{method:'PATCH',body:{serverId,path:child}})).status,200);
+  const send = async (chatId: string) => {
+    const accepted = await f.api('/api/conversations/'+chatId+'/messages',{body:{text:'Esegui pwd',mode:'chat',routeId:f.routes.planner.id,editorScope:null}});
+    assert.equal(accepted.status,202,JSON.stringify(accepted.data));
+    await f.app.orchestrator.idle(accepted.data.id);
+    return f.app.store.require<Run>('run',accepted.data.id);
+  };
+  const narrow = await send(scoped), root = await send(sibling);
+  assert.equal(narrow.status,'succeeded',narrow.error);assert.equal(root.status,'succeeded',root.error);
+  assert.equal(narrow.tasks[0]?.actions?.find(action=>action.terminal)?.terminal?.cwd,child);
+  assert.equal(root.tasks[0]?.actions?.find(action=>action.terminal)?.terminal?.cwd,f.workspace);
+  await rename(child,child+'-old');await mkdir(child);
+  const replaced = await send(scoped);
+  assert.equal(replaced.status,'failed');assert.equal(replaced.errorCode,'WORKSPACE_CHANGED');
+  assert.equal((await f.api(scopeUrl,{method:'PATCH',body:{path:null}})).status,200);
+  assert.equal((await send(scoped)).spec?.workspace,'.');
 });

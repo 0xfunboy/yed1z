@@ -1,3 +1,4 @@
+import { followupRequest, renderFollowups } from './chat/followup-queue.ts';
 import { diffView } from './chat/diff-view.ts';
 import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation } from '../src/contracts.ts';
 import { ApiError, createApi, type ClientApi, type HostContext } from './api.ts';
@@ -11,8 +12,8 @@ import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { canVerifyWorkspacePaths, classifyRequest, type RequestIntent } from '../src/intent.ts';
 import { localInferenceSource } from '../src/shared/inference-sources.ts';
-import { binaryAttachmentMime, MAX_BINARY_ATTACHMENT_BYTES, MAX_TEXT_ATTACHMENT_BYTES } from '../src/shared/attachment-formats.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
+import { binaryAttachmentMime, MAX_BINARY_ATTACHMENT_BYTES, MAX_TEXT_ATTACHMENT_BYTES } from '../src/shared/attachment-formats.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../src/shared/provider-status.ts';
 import { claudeModelVersion, claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { defaultReasoningEffort } from '../src/shared/reasoning.ts';
@@ -50,7 +51,7 @@ import { mountWorkbench, type Workbench, type WorkspaceSelection } from './workb
 import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
-import { renderMessage } from './chat/message-view.ts';
+import { missionActivity, renderMessage } from './chat/message-view.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls, type TaskDetailTab } from './agents/team-view.ts';
@@ -133,7 +134,6 @@ export class ControlRoom {
   private evidencePages = new Map<string, { nextCursor: string | null; total: number }>();
   private autonomy = { maxIterations: 3, maxParallel: 3 };
   private nextApproval?: { key: string; permissions: Run['permissions'] };
-  private nextWebSearch?: { key: string; enabled: boolean };
   private inlineApprovalKey = '';
   private nextWorkspaceIsolation?: 'shared' | 'git-worktree';
   private nextBackground?: { key: string; durationMinutes: number; acceptanceCriteria: string };
@@ -304,10 +304,10 @@ export class ControlRoom {
     this.appearance = createAppearance(this.win, enabled => this.applyMotion(enabled), api.native);
     this.disposers.push(() => this.appearance.dispose());
     if (api.onSelection) this.disposers.push(api.onSelection(selection => {
-      if (this.choosingHome) { this.toast(this.t('Scegli una cartella di lavoro e una conversazione.'), true); return; }
+      if (this.choosingHome) { this.toast(this.t('Scegli un server e una conversazione.'), true); return; }
       void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
     }));
-    if (api.onHost) this.disposers.push(api.onHost(host => { this.host = host; this.renderWorkspaceContext(); this.syncEditorWorkspace(); if (this.view === 'workspace') this.renderPage(); }));
+    if (api.onHost) this.disposers.push(api.onHost(host => { this.host = host; this.renderWorkspaceContext(); if (this.data) { this.renderHome(); this.renderWorkingFolderTrigger(); this.workingFolderPickerRender?.(); } this.syncEditorWorkspace(); if (this.view === 'workspace') this.renderPage(); }));
     if (api.onConfigured) this.disposers.push(api.onConfigured(() => { this.beginStartup(); this.clearPrivateView(); void this.refresh(true); }));
     void this.refresh(true);
   }
@@ -420,7 +420,7 @@ export class ControlRoom {
   private agentViewControls(): AgentViewControls { return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels }; }
 
   private installIcons(): void {
-    const ids: Record<string, IconName> = { 'open-home': 'home', 'chat-options': 'more', 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'folder-options-trigger': 'folder', 'project-settings': 'sliders', 'manage-workspace': 'folder', 'add-developer': 'people', 'folder-visibility': 'eye', 'folder-rename': 'edit', 'folder-delete': 'trash', 'close-banner': 'close', 'attach-file': 'paperclip', 'web-search': 'globe', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'login' };
+    const ids: Record<string, IconName> = { 'open-home': 'home', 'chat-options': 'more', 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'folder-options-trigger': 'folder', 'project-settings': 'sliders', 'manage-workspace': 'folder', 'add-developer': 'people', 'folder-visibility': 'eye', 'folder-rename': 'edit', 'folder-delete': 'trash', 'close-banner': 'close', 'attach-file': 'paperclip', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'login' };
     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
     this.q('#team-title').prepend(this.icon('people'));
     const navigation: Record<View, IconName> = { control: 'conversations', journey: 'git', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'git', servers: 'remote', manual: 'info', settings: 'settings' };
@@ -430,6 +430,7 @@ export class ControlRoom {
     previous.title = this.english ? 'Back' : 'Indietro';
     previous.setAttribute('aria-label', previous.title);
     this.q('#model-picker').append(this.icon('down'));
+    this.q('#chat-folder-scope').addEventListener('click',()=>this.chatFolderDialog());
     this.q('.workspace-context-folder').prepend(this.icon('folder'));
     for (const control of this.root.querySelectorAll<HTMLButtonElement>('button[aria-label]:not([title])')) {
       control.title = control.getAttribute('aria-label')!;
@@ -514,11 +515,6 @@ export class ControlRoom {
     this.q('#stop').addEventListener('click', () => { const run = this.activeChat ?? this.activeMission; if (run) void this.runAction(run, 'cancel'); });
     this.q('#add-developer').addEventListener('click', () => this.projectPeopleDialog());
     this.q('#attach-file').addEventListener('click', () => this.attachmentDialog());
-    this.q('#web-search').addEventListener('click', () => {
-      const text = this.q<HTMLTextAreaElement>('#message-input').value;
-      this.nextWebSearch = { key:this.routingKey, enabled:!(this.webSearchSelection ?? !!webSearchQuery(text, undefined, this.conversation?.messages)) };
-      this.updateComposer();
-    });
     this.q<HTMLInputElement>('#file-input').addEventListener('change', event => { const input = event.target as HTMLInputElement; const files = Array.from(input.files ?? []); input.value = ''; void this.uploadFiles(files); });
     this.q<HTMLSelectElement>('#approval-mode').addEventListener('change', event => {
       if (!this.operator || !this.project) return;
@@ -624,7 +620,19 @@ export class ControlRoom {
   get ready(): Promise<void> { return this.loading ?? Promise.resolve(); }
   private get project(): Project | undefined { return this.data?.projects.find(item => item.id === this.projectId); }
   private get editorWorkspaceEnabled(): boolean { return this.api.native && this.data?.workbenchFeatures?.editorWorkspace === true; }
-  private get usesEditorWorkspace(): boolean { return this.editorWorkspaceEnabled && !this.savedWorkspaceSelections.has(this.projectId); }
+  private get usesEditorWorkspace(): boolean {
+    return this.editorWorkspaceEnabled && !this.project?.serverId && !this.conversation?.serverScope &&
+      !this.linkedServer(this.project)?.canBind && !this.savedWorkspaceSelections.has(this.projectId);
+  }
+
+  private linkedServer(project?: Project) {
+    if (!project) return;
+    const servers=this.data?.registeredServers;
+    if (project.serverId) return servers?.find(server=>server.id===project.serverId);
+    if (!project.targetId) return;
+    return servers?.find(server=>server.id==='configured:'+project.targetId)
+      ?? servers?.find(server=>server.targetId===project.targetId);
+  }
   private get choosingHome(): boolean { return !!this.data && this.data.user.id !== 'guest' && this.homePhase !== 'done'; }
   private get editorProjectMatch(): boolean { return !!this.projectId && this.editorLookup?.projectId === this.projectId; }
   private get conversation(): Conversation | undefined { return this.data?.conversations.find(item => item.id === this.conversationId); }
@@ -741,7 +749,6 @@ export class ControlRoom {
     return this.english ? 'Choose a project with an authorized local workspace to use the CLI.' : 'Per usare la CLI scegli un progetto con una cartella locale autorizzata.';
   }
   private get routingKey(): string { return this.projectId + '/' + (this.conversationId || 'new'); }
-  private get webSearchSelection(): boolean | undefined { return this.nextWebSearch?.key === this.routingKey ? this.nextWebSearch.enabled : undefined; }
   private get routing(): RoutingDraft {
     const explicit = this.routingOverrides.get(this.routingKey);
     if (!this.automaticModel && this.fixedPersonalChat(this.route(this.routeId))) {
@@ -1645,12 +1652,12 @@ export class ControlRoom {
     const trigger = this.q<HTMLButtonElement>('#project-select');
     const info = this.q<HTMLButtonElement>('#working-folder-info');
     const project = this.project;
-    const hasChoices = this.visibleProjectChoices().length > 0;
+    const hasChoices = !!(this.visibleProjectChoices().length || this.serverChoices().length);
     const label = this.t(isGuest ? 'Modalità ospite' : !hasChoices && this.canWrite
-      ? 'Nuova cartella di lavoro' : 'Scegli una cartella di lavoro');
+      ? 'Nuovo progetto' : 'Scegli un server');
     trigger.dataset.projectId = project?.id ?? '';
     trigger.disabled = !hasChoices && !this.canWrite;
-    trigger.setAttribute('aria-label', project ? `${this.t('Cartella di lavoro attiva')} · ${project.name}` : label);
+    trigger.setAttribute('aria-label', project ? `${this.t('Progetto attivo')} · ${project.name}` : label);
     trigger.replaceChildren(this.el('span', 'truncate', project?.name ?? label), this.icon(hasChoices ? 'down' : 'plus'));
     info.hidden = !project;
     if (project) info.setAttribute('aria-label', this.workingFolderInfoLabel(project));
@@ -1669,7 +1676,7 @@ export class ControlRoom {
       else this.closeWorkingFolderPicker(true);
     });
     picker.addEventListener('keydown', event => {
-      const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button[data-start-project]')];
+      const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button[data-start-project],button[data-create-on-server]')];
       if (event.key === 'Escape' && !panel.hidden) {
         event.preventDefault();
         event.stopPropagation();
@@ -1682,7 +1689,7 @@ export class ControlRoom {
           return;
         }
         event.preventDefault();
-        const index = buttons.findIndex(button => button.parentElement?.contains(this.document.activeElement));
+        const index = buttons.findIndex(button => button===this.document.activeElement);
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
           : event.key === 'ArrowDown' ? Math.min(index + 1, buttons.length - 1) : index > 0 ? index - 1 : 0;
         buttons[next]?.focus();
@@ -1709,15 +1716,15 @@ export class ControlRoom {
   }
 
   private openWorkingFolderPicker(): void {
-    if (!this.visibleProjectChoices().length) { if (this.canWrite) this.projectDialog(); return; }
+    if (!this.visibleProjectChoices().length && !this.serverChoices().length) { if (this.canWrite) this.projectDialog(); return; }
     const panel = this.q('#working-folder-picker');
     panel.hidden = false;
     this.q('#project-select').setAttribute('aria-expanded', 'true');
     let lastKey = '';
     const render = () => {
       const projects = this.visibleProjectChoices();
-      if (!projects.length) { this.closeWorkingFolderPicker(true); return; }
-      const key = JSON.stringify([this.projectId, this.document.documentElement.lang, projects.map(project => this.workingFolderSnapshot(project))]);
+      if (!projects.length && !this.serverChoices().length) { this.closeWorkingFolderPicker(true); return; }
+      const key = JSON.stringify([this.projectId, this.document.documentElement.lang, this.serverChoices(), projects.map(project => this.workingFolderSnapshot(project))]);
       if (key === lastKey) return;
       const focused = this.document.activeElement as HTMLElement | null;
       const focusId = focused?.dataset.startProject;
@@ -1734,7 +1741,7 @@ export class ControlRoom {
         const details = detailsId ? [...choices.querySelectorAll<HTMLButtonElement>('[data-folder-details]')]
           .find(button => button.dataset.folderDetails === detailsId) : undefined;
         (details ?? buttons.find(button => button.dataset.startProject === focusId)
-          ?? buttons.find(button => button.hasAttribute('aria-current')) ?? buttons[0])?.focus();
+          ?? buttons.find(button => button.hasAttribute('aria-current')) ?? buttons[0] ?? choices.querySelector<HTMLButtonElement>('[data-create-on-server]'))?.focus();
       }
     };
     this.workingFolderPickerRender = render;
@@ -1743,15 +1750,40 @@ export class ControlRoom {
 
   private workingFolderSnapshot(project: Project): unknown[] {
     const location = this.workspaceLocation(project);
-    return [project.id, project.name, location.machine, location.server];
+    return [project.id, project.name, project.serverId, location.machine, location.server];
   }
 
   private workingFolderChoices(projects: readonly Project[], select: (id: string) => void, surface: 'home' | 'picker'): HTMLElement {
     const choices = this.el('div', 'working-folder-choices');
     const groups = new Map<string, HTMLUListElement>();
+    for (const server of this.serverChoices()) {
+      const group = this.el('section','working-folder-choice-group');
+      group.dataset.serverId = server.id;
+      const heading = this.el('h3');
+      heading.id = surface+'-server-'+groups.size;
+      heading.append(this.icon(server.id === 'desktop' ? 'remote' : 'server'),this.el('span','',server.label));
+      group.setAttribute('aria-labelledby',heading.id);
+      group.append(heading);
+      if (server.path) group.append(this.el('code','server-root-path',server.path));
+      if (server.canBind && this.canWrite) {
+        const add = this.button(this.t('Nuovo progetto'), () => {
+          if (surface === 'picker') this.closeWorkingFolderPicker();
+          this.createServerProject(server.id);
+        },{className:'text-button',icon:'plus'});
+        add.dataset.createOnServer = server.id;
+        add.setAttribute('aria-label',this.t('Nuovo progetto')+' · '+server.label);
+        group.append(add);
+      } else {
+        group.append(this.el('span','fine-print',server.status));
+      }
+      const list = this.el('ul','working-folder-choice-list');
+      group.append(list); groups.set(server.id,list); choices.append(group);
+    }
     for (const project of projects) {
       const location = this.workspaceLocation(project);
-      let list = groups.get(location.machine);
+      const selectedServer = project.serverId ?? (project.editorFolder?.device && project.editorFolder.device === this.host?.localDevice ? 'desktop' :
+        this.linkedServer(project)?.id);
+      let list = groups.get(selectedServer ?? location.machine);
       if (!list) {
         const group = this.el('section', 'working-folder-choice-group');
         const heading = this.el('h3');
@@ -1776,7 +1808,7 @@ export class ControlRoom {
   }
 
   private workingFolderInfoLabel(project: Project): string {
-    return `${this.t('Dettagli della cartella di lavoro')} · ${project.name}`;
+    return `${this.t('Dettagli del progetto')} · ${project.name}`;
   }
 
   private workingFolderInfo(project: Project): HTMLButtonElement {
@@ -1803,7 +1835,7 @@ export class ControlRoom {
 
   private workingFolderDetails(project: Project): void {
     const location = this.workspaceLocation(project);
-    const dialog = this.recordDetails(project.name, this.t('Dettagli della cartella di lavoro'), [
+    const dialog = this.recordDetails(project.name, this.t('Dettagli del progetto'), [
       [this.t('Macchina'), location.server, 'working-folder-server'],
       [this.english ? 'Path' : 'Percorso', location.path ? this.el('code', '', location.path) : '—', 'working-folder-path'],
       [this.t('Creatore'), this.workingFolderCreator(project) ?? '—', 'working-folder-creator'],
@@ -1814,21 +1846,24 @@ export class ControlRoom {
 
   private async openEditorProject(): Promise<void> {
     const epoch = this.identityEpoch;
-    const { dialog, body } = this.modal(this.t('Cartella di lavoro per questa finestra'), '');
+    const { dialog, body } = this.modal(this.t('Progetto per questa finestra'), '');
     const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
     try {
-      const waiting = this.el('p', 'fine-print', this.t('Cerco la cartella di lavoro associata…'));
+      const waiting = this.el('p', 'fine-print', this.t('Cerco il progetto associato…'));
       waiting.setAttribute('role', 'status'); body.append(waiting);
       const found = await this.api.request<EditorWorkspaceContext>('POST', '/api/workbench/editor', { editor: null, discover: true });
       if (!current()) return;
       if (found.projectId) { dialog.close(); this.selectProject(found.projectId, true); return; }
+      if (this.data?.registeredServers) {
+        dialog.close(); this.createServerProject(this.host?.localServerRoot ? 'desktop' : found.binding?.serverId); return;
+      }
       body.replaceChildren();
       const location = found.editor?.path ?? this.host?.activeFolder ?? this.host?.folders?.[0]?.path;
       if (location) body.append(this.el('code', 'native-binding-path', location));
       const form = this.el('form');
       const name = this.input('text', location?.split('/').filter(Boolean).at(-1)?.slice(0,100) ?? '');
       name.required = true; name.maxLength = 100;
-      const submit = this.el('button', 'button primary full', this.t('Crea cartella di lavoro')); submit.type = 'submit';
+      const submit = this.el('button', 'button primary full', this.t('Crea progetto')); submit.type = 'submit';
       const error = this.el('p','form-error'); error.hidden = true;
       let saved: Project | undefined;
       form.append(this.field(this.t('Nome in YED1Z'), name), error, submit);
@@ -1836,7 +1871,7 @@ export class ControlRoom {
       const observed = found.editor;
       const binding = this.operator && observed ? found.binding : undefined;
       form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
-        if (!name.value.trim()) throw new Error(this.t('Inserisci il nome della cartella di lavoro.'));
+        if (!name.value.trim()) throw new Error(this.t('Inserisci il nome del progetto.'));
         if (!current()) return;
         const checkFolder = async () => {
           const folder = await this.api.editorFolder?.(false);
@@ -1936,7 +1971,7 @@ export class ControlRoom {
     const renderViews = (items: PersonalView[]) => {
       if (!dialog.open) return;
       views = items;
-      status.textContent = views.length ? '' : this.t('Raggruppa le cartelle di lavoro che usi insieme.');
+      status.textContent = views.length ? '' : this.t('Raggruppa i progetti che usi insieme.');
       status.hidden = Boolean(views.length);
       list.replaceChildren();
       for (const view of views) {
@@ -2439,26 +2474,63 @@ export class ControlRoom {
       const measuresByRun = new Map<string, NonNullable<ChatMessage['metrics']>>();
       for (const message of conversation.messages)
         if (message.role === 'assistant' && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
-      for (const message of conversation.messages.slice(-this.messageLimit)) {
+      const visibleMessages = conversation.messages.slice(-this.messageLimit);
+      const lastTurnByRun = new Map(visibleMessages.flatMap(message => message.runId ? [[message.runId, message.id] as const] : []));
+      const reasoningStarts = new Map<string,string>();
+      for (const event of this.events) {
+        if (event.type === 'task.reasoning_started' && event.runId && event.taskId && lastTurnByRun.has(event.runId))
+          reasoningStarts.set(event.taskId,event.createdAt);
+      }
+      const evidenceByRun = new Map<string,Evidence[]>();
+      for (const evidence of this.data?.evidence ?? []) {
+        if (!lastTurnByRun.has(evidence.runId) || !Array.isArray(evidence.details?.fileChanges)) continue;
+        const records = evidenceByRun.get(evidence.runId);
+        if (records) records.push(evidence); else evidenceByRun.set(evidence.runId,[evidence]);
+      }
+      for (const message of visibleMessages) {
         const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
         const provider = this.provider(route?.providerId);
         const reauthAccountId = this.antigravityRecoveryAccount(message, run);
         const turnMetrics = message.role === 'user' && message.runId
           ? measuresByRun.get(message.runId) ?? (run?.mode === 'chat' ? run.tasks[0]?.metrics : undefined)
           : undefined;
-        const key = JSON.stringify([message, this.document.documentElement.lang, this.canWrite,
+        const fileReceipts = run && evidenceByRun.get(run.id);
+        const activityKey = run ? [
+          run.operations?.map(op => [op.id, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
+          run.worktree?.reviewArtifactId, run.worktree?.changedFiles,
+          run.tasks.map(task => [task.label, task.reasoningSummary, reasoningStarts.get(task.id), task.thinkingMs, task.worktree?.reviewArtifactId, task.worktree?.changedFiles, task.actions, !!task.context]),
+          run.webQuery, run.webResearch, run.phase, fileReceipts?.map(proof => proof.id)
+        ] : undefined;
+        const restoreTurn = !run && message.runId !== undefined && lastTurnByRun.get(message.runId) === message.id
+          && conversation.ownerId === this.data?.user.id;
+        const key = JSON.stringify([message, restoreTurn, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
-          run?.operations?.map(op => [op.id, op.state, op.evidenceId]), run?.worktree?.reviewArtifactId,
-          run?.tasks.map(task => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions, !!task.context]), run?.webQuery, run?.webResearch,
+          run?.mode === 'chat' ? activityKey : undefined,
           this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
-          const element = this.messageElement(message, turnMetrics, reauthAccountId);
+          const element = this.messageElement(message, turnMetrics, reauthAccountId, fileReceipts, run?.mode === 'chat' && run.tasks[0] ? reasoningStarts.get(run.tasks[0].id) : undefined, restoreTurn);
           if (rendered) replaceMessagePreservingTables(rendered.element, element);
           rendered = { key, element }; this.renderedMessages.set(message.id, rendered);
         }
         next.push(rendered.element);
+        if (run?.mode === 'mission' && lastTurnByRun.get(run.id) === message.id) {
+          const id = 'activity-' + run.id;
+          const activityRevision = JSON.stringify([this.document.documentElement.lang, activityKey]);
+          let previous = this.renderedMessages.get(id);
+          if (!previous || previous.key !== activityRevision) {
+            const element = missionActivity(run,fileReceipts ?? [], {
+              ...this.viewControls(), openArtifact:this.openArtifact.bind(this),
+              askAboutDiff:this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
+              readEvidence:key => this.api.request<Evidence>('GET','/api/evidence/' + encodeURIComponent(key))
+            },reasoningStarts);
+            if (previous) replaceMessagePreservingTables(previous.element,element);
+            previous = {key:activityRevision,element};
+            this.renderedMessages.set(id,previous);
+          }
+          next.push(previous.element);
+        }
       }
       const deliveries = !changed && messages.querySelector<HTMLElement>('.thread-deliveries');
       if (deliveries) next.push(deliveries);
@@ -2577,7 +2649,7 @@ export class ControlRoom {
       (!account.accessIssue || account.accessIssue.kind === 'authentication')) return account.id;
   }
 
-  private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string): HTMLElement {
+  private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string, evidence?: readonly Evidence[], reasoningStartedAt?: string, restoreTurn = false): HTMLElement {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
     const provider = this.provider(route?.providerId);
     const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : undefined);
@@ -2602,7 +2674,7 @@ export class ControlRoom {
       inferenceBadge: inference && message.role === 'assistant' && message.source !== 'service'
         ? this.inferenceBadge(inference.origin) : undefined,
       localInference: inference?.origin === 'local', turnMetrics,
-      artifacts: this.data?.artifacts ?? [], run, labels: this.labels,
+      artifacts: this.data?.artifacts ?? [], run, evidence, reasoningStartedAt, labels: this.labels,
       copyText: async text => {
         try {
           if (this.api.copyText) await this.api.copyText(text);
@@ -2613,14 +2685,34 @@ export class ControlRoom {
         this.toast(this.english ? 'Copied to clipboard' : 'Copiato negli appunti');
       },
       readEvidence: id => this.api.request<Evidence>('GET', '/api/evidence/' + encodeURIComponent(id)),
+      askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
       openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover, edit, verifyAccount,
+      loadActivity: restoreTurn && chat && message.runId ? () => this.restoreTurnActivity(chat,message) : undefined,
       turnContext: turnContext ? () => {
         const report = this.data?.runs.find(item => item.id === message.runId)?.tasks[0]?.context;
         if (report) this.contextDialog(report);
       } : undefined,
       manageRun: manageRun ? () => this.runAccessDialog(run) : undefined,
     });
+  }
+
+  private async restoreTurnActivity(chat: Conversation, message: ChatMessage): Promise<void> {
+    const epoch = this.identityEpoch;
+    const stillSelected = () => !this.disposed && this.identityEpoch === epoch && this.data?.user.id === chat.ownerId
+      && this.projectId === chat.projectId && this.conversation?.id === chat.id && this.conversation.ownerId === chat.ownerId
+      && this.conversation.messages.some(item => item.id === message.id && item.runId === message.runId);
+    if (!message.runId || !stillSelected()) return;
+    const run = await this.api.request<Run>('GET','/api/runs/' + encodeURIComponent(message.runId));
+    if (!stillSelected() || !this.data) return;
+    if (run.id !== message.runId || run.ownerId !== chat.ownerId || run.conversationId !== chat.id || run.projectId !== chat.projectId)
+      throw new Error(this.english ? 'Turn activity unavailable.' : 'Attività del turno non disponibile.');
+    this.historicRuns.set(run.id,run);
+    if (!this.data.runs.some(item => item.id === run.id)) this.data.runs.push(run);
+    this.renderMessages();
+    if (run.operations?.some(op => ['write','native','command'].includes(op.kind) && op.state === 'succeeded' && !op.fileChanges))
+      await this.loadEvidence(run.id);
+    if (stillSelected()) this.renderMessages();
   }
 
   private editMessage(messageId: string): void {
@@ -2656,7 +2748,7 @@ export class ControlRoom {
           ? 'Finish the open activity before replacing this part of the chat.' : 'Concludi le attività aperte prima di sostituire questa parte della chat.');
         const blocker = this.composerBlocker(intent, false, text.value);
         if (blocker) throw new Error(blocker.text);
-        const approval = this.nextApproval, webSearch = this.nextWebSearch;
+        const approval = this.nextApproval;
         text.readOnly = true; this.sending = true; this.updateComposer();
         try {
           const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
@@ -2665,7 +2757,6 @@ export class ControlRoom {
             messageId, expectedHistoryRevision: chat.historyRevision ?? 0, expectedLastMessageId: last.id
           });
           if ((run.mode === 'mission' || intent.terminal?.kind === 'recipe') && this.nextApproval === approval) this.nextApproval = undefined;
-          if (webSearch?.key === `${chat.projectId}/${chat.id}` && this.nextWebSearch === webSearch) this.nextWebSearch = undefined;
           if (!stillViewing()) return;
           if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined;
           this.customParallel = false;
@@ -2687,8 +2778,15 @@ export class ControlRoom {
     const input = this.q<HTMLTextAreaElement>('#message-input');
     const restore = () => {
       input.value = original.text;
+      // Older turns could request a search with a button. Keep its recorded query
+      // visible and editable when the recovered wording alone would lose it.
+      const query = run?.webQuery;
+      if (query && webSearchQuery(original.text, undefined, this.conversation?.messages) !== query) {
+        const directive = this.english ? `Search the web for ${query}` : `Cerca sul web: ${query}`;
+        const recovered = original.text.trim().replace(/[?!.]+$/u, '') === query ? directive : directive + '\n\n' + original.text;
+        if (webSearchQuery(recovered) === query) input.value = recovered;
+      }
       this.selectedAttachments = (original.attachmentIds ?? []).flatMap(id => this.data?.artifacts.find(a => a.id === id) ?? []);
-      if (run?.webQuery) this.nextWebSearch = { key:this.routingKey, enabled:true };
       input.dispatchEvent(new this.document.defaultView!.Event('input', { bubbles: true }));
       this.renderAttachments();
       if (run?.errorCode?.startsWith('WEB_SEARCH_') || run?.errorCode?.startsWith('TERMINAL_')) input.focus();
@@ -2770,7 +2868,45 @@ export class ControlRoom {
     select.value = this.reasoningPreference(route) ?? defaultEffort ?? '';
   }
 
+  private get queueAvailable(): boolean {
+    const chat = this.conversation;
+    return !!this.data?.followupQueues && !!chat && chat.ownerId === this.data.user.id && chat.visibility !== 'project';
+  }
+
+  private renderFollowupQueue(): void {
+    const chatId = this.conversationId, epoch = this.identityEpoch;
+    const queue = this.data?.followupQueues?.[chatId];
+    const path = '/api/conversations/' + encodeURIComponent(chatId) + '/queue';
+    const current = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === chatId;
+    renderFollowups(this.q('#followup-queue'), queue, this.queueAvailable && !!this.activeChat, this.english, chatId, {
+      button:(label, action) => this.button(label, action, {className:'button small subtle', disabled:!this.canWrite}),
+      edit: async id => {
+        const url = path + '/' + encodeURIComponent(id);
+        const item = await this.api.request<{revision:number;text:string}>('GET', url);
+        if (!current()) return;
+        const {dialog, body} = this.modal(this.english ? 'Edit queued message' : 'Modifica messaggio in coda');
+        const text = this.el('textarea');
+        text.value = item.text; text.rows = 7; text.setAttribute('aria-label', this.english ? 'Message' : 'Messaggio');
+        body.append(text, this.button(this.english ? 'Save' : 'Salva', async () => {
+          if (!current()) return;
+          await this.api.request('PATCH', url, {text:text.value, revision:item.revision});
+          dialog.close(); await this.refreshThreads();
+        }, {className:'button primary'}));
+        text.focus();
+      },
+      remove: async (id, revision) => {
+        if (!current()) return;
+        await this.api.request('DELETE', path + '/' + encodeURIComponent(id), {revision}); await this.refreshThreads();
+      },
+      resume: async () => {
+        if (!current()) return;
+        await this.api.request('POST', path + '/resume', {}); await this.refreshThreads();
+      }
+    });
+  }
+
   private updateComposer(): void {
+    this.renderFollowupQueue();
     const input = this.q<HTMLTextAreaElement>('#message-input');
     const mode = this.q<HTMLSelectElement>('#mode-select');
     const route = this.route(this.routeId), provider = this.provider(route?.providerId), account = this.account(route?.accountId);
@@ -2834,21 +2970,12 @@ export class ControlRoom {
     }
     this.q<HTMLButtonElement>('#send').hidden = false; this.q<HTMLButtonElement>('#stop').hidden = !active;
     const sendButton = this.q<HTMLButtonElement>('#send');
-    sendButton.title = guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio YED1Z') : this.t('Invia all’orchestratore');
+    const enqueue = this.queueAvailable && (!!this.activeChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
+    sendButton.title = enqueue ? (this.english ? 'Queue message' : 'Accoda messaggio') : guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio YED1Z') : this.t('Invia all’orchestratore');
     sendButton.setAttribute('aria-label', sendButton.title);
     this.q<HTMLButtonElement>('#send').disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
-    const web = this.q<HTMLButtonElement>('#web-search');
-    const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value, undefined, this.conversation?.messages));
-    web.disabled = !this.project || !this.canWrite || this.sending || guide || service;
-    web.setAttribute('aria-pressed', String(searching));
-    web.setAttribute('aria-label', this.t('Cerca sul web con YED1Z'));
-    const searchHint = searching
-      ? this.t(this.webSearchSelection ? 'Ricerca web attivata per questo messaggio. Premi per disattivarla.' : 'Richiesta di ricerca riconosciuta. Premi per escludere il web da questo messaggio.')
-      : this.t('Cerca sul web per questo messaggio. Puoi anche chiederlo nel testo.');
-    web.title = searchHint;
-    web.setAttribute('aria-description', searchHint);
     const next = this.q('#composer-next');
     next.hidden = !blocker || this.data?.user.id === 'guest';
     if (blocker && next.dataset.blocker !== blocker.text) {
@@ -2866,7 +2993,7 @@ export class ControlRoom {
     if (selected !== 'steer' && this.nextBackground?.key === this.routingKey && this.operator)
       return { mode:'mission' as const, intent:classifyRequest(text,{mode:'mission',attachmentCount}) };
     let mode: RequestedMode = selected === 'steer' ? 'auto' : selected as RequestedMode;
-    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webSearch: this.webSearchSelection, webHistory };
+    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webHistory };
     if (mode === 'chat' && this.operator && classifyRequest(text, {...options, mode: 'auto'}).mode === 'mission') mode = 'auto';
     return { mode, intent: classifyRequest(text, {...options, mode}) };
   }
@@ -2893,8 +3020,8 @@ export class ControlRoom {
   }
 
   private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean, text = this.q<HTMLTextAreaElement>('#message-input').value): { text: string; label: string; action?: () => void } | undefined {
-    if (this.choosingHome) return { text:this.t('Scegli una cartella di lavoro e una conversazione.'), label:'' };
-    if (!this.project) return { text: this.t('Crea una cartella di lavoro per iniziare.'), label: this.t('Crea cartella di lavoro'), action: this.canWrite ? () => this.projectDialog() : undefined };
+    if (this.choosingHome) return { text:this.t('Scegli un server e una conversazione.'), label:'' };
+    if (!this.project) return { text: this.t('Scegli un server e crea un progetto per iniziare.'), label: this.t('Crea progetto'), action: this.canWrite ? () => this.projectDialog() : undefined };
     const route = this.route(this.routeId);
     if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return {text: this.english ? 'This shared mission has a private conversation. Use task discussions or open your own conversation.' : 'La conversazione di questa missione condivisa è privata. Usa le discussioni delle attività o apri una tua conversazione.', label: this.t('Nuova conversazione'), action: () => { void this.newConversation(); }};
     const maxChars = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
@@ -2927,7 +3054,7 @@ export class ControlRoom {
     if (intent.terminal?.kind === 'trash') {
       if (!this.operator || this.data?.user.role !== 'admin' && this.project.ownerId !== this.data?.user.id)
         return {text:this.english ? 'The workspace owner or an administrator can move files to trash.' : 'Il titolare della cartella o un amministratore può spostare file nel cestino.',label:''};
-      if (this.activeChat) return {text:this.t('Una risposta è già in corso in questa conversazione.'),label:''};
+      if (!this.queueAvailable && this.activeChat) return {text:this.t('Una risposta è già in corso in questa conversazione.'),label:''};
       return;
     }
     if (intent.mode === 'mission' && !useEditor && this.project.editorFolder && !this.project.targetId)
@@ -2938,12 +3065,12 @@ export class ControlRoom {
       return { text: !this.project.targetId ? this.t('Scegli dove eseguire la missione.') : this.t('Scegli almeno una verifica per avviare la missione.'),
         label: this.t('Configura workspace e verifiche'), action: () => this.projectDialog(this.project, 'execution') };
     }
-    if (intent.mode === 'chat' && this.activeChat?.phase.startsWith('Attesa modello') && this.activeChat.tasks.some(task => task.status === 'queued')) {
+    if ((!this.queueAvailable || !text.trim()) && intent.mode === 'chat' && this.activeChat?.phase.startsWith('Attesa modello') && this.activeChat.tasks.some(task => task.status === 'queued')) {
       const active = this.activeChat;
       return {text: active.phase, label: this.t('Annulla attesa e scegli modello'), action: () => { void this.changeQueuedChatModel(active); }};
     }
     if (this.automaticModel && this.data?.models.some(model => !this.provider(model.providerId)?.claudeSubscription && this.usableRoute(model))) {
-      if (intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(this.activeChat!, 'control') };
+      if (!this.queueAvailable && intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(this.activeChat!, 'control') };
       if (intent.mode === 'mission' && this.activeMission) return { text: this.t('In questa conversazione c’è già una missione aperta.'), label: this.t('Apri missione'), action: () => this.openRun(this.activeMission!, 'control') };
       return;
     }
@@ -2966,7 +3093,7 @@ export class ControlRoom {
         this.root.querySelector<HTMLSelectElement>('#agent-pick-reviewer')?.focus();
       }};
     }
-    if (intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: '' };
+    if (!this.queueAvailable && intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: '' };
     const currentProvider = this.provider(route.providerId);
     const familyIsCompatible = this.routing.accountSelection === 'same-model' && currentProvider && this.data?.models.some(other => {
       const provider = this.provider(other.providerId);
@@ -3184,7 +3311,7 @@ export class ControlRoom {
     back.title = this.english ? 'Back' : 'Indietro'; back.setAttribute('aria-label', back.title);
     for (const item of this.q('#folder-options').querySelectorAll<HTMLButtonElement>('[data-view]')) {
       item.disabled = projectViews.has(item.dataset.view as View) && !this.project;
-      if (item.disabled) item.title = this.t('Apri prima una cartella di lavoro');
+      if (item.disabled) item.title = this.t('Apri prima un progetto');
       else item.removeAttribute('title');
       const selected = !home && item.dataset.view === this.view; item.classList.toggle('active', selected); if (selected) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current'); }
     this.renderHome();
@@ -3246,13 +3373,13 @@ export class ControlRoom {
     const { user } = this.data!;
     const projects = this.visibleProjectChoices();
     const key = JSON.stringify([this.document.documentElement.lang, user.id, this.canWrite, this.projectId, project
-      ? project.name : [projects.map(entry => this.workingFolderSnapshot(entry)), this.personalView?.name]]);
+      ? project.name : [this.serverChoices(),projects.map(entry => this.workingFolderSnapshot(entry)), this.personalView?.name]]);
     if (key === this.homeKey) return;
     const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
     const query = this.root.querySelector<HTMLInputElement>('#home-history-search')?.value ?? '';
     this.homeHistory?.clear(); this.homeHistory = undefined;
     this.homeKey = key;
-    const title = this.el('h2', '', this.t(project ? 'Scegli una conversazione' : 'Scegli una cartella di lavoro'));
+    const title = this.el('h2', '', this.t(project ? 'Scegli una conversazione' : 'Scegli un server'));
     title.id = 'native-start-title'; title.tabIndex = -1;
     const inner = this.el('div', 'control-home-inner');
     inner.append(title);
@@ -3262,7 +3389,7 @@ export class ControlRoom {
       inner.append(summary);
     } else if (this.personalView) {
       const header = this.el('div', 'control-home-project-heading');
-      header.append(this.el('strong', '', this.personalView.name), this.button(this.t('Tutte le cartelle'), () => {
+      header.append(this.el('strong', '', this.personalView.name), this.button(this.t('Tutti i progetti'), () => {
         this.personalView = undefined;
         this.render();
         this.q('#native-start-title').focus({ preventScroll: true });
@@ -3270,13 +3397,16 @@ export class ControlRoom {
       inner.append(header);
     } else {
       inner.append(this.el('p', 'control-home-folder-hint',
-        this.t('Ogni cartella di lavoro raccoglie le sue conversazioni. Gli agenti operano sui file della cartella collegata.')));
+        this.t('Scegli un progetto sul server dove vuoi lavorare. Ogni chat parte dalla radice del progetto.')));
     }
     if (this.canWrite) {
       const create = project ? this.button(this.t('Nuova conversazione'), async () => { await this.newConversation(); }, { className: 'button primary', icon: 'plus' })
-        : this.button(this.t('Nuova cartella di lavoro'), () => { this.q('#new-project').click(); }, { className: 'button primary', icon: 'plus' });
+        : this.button(this.t('Nuovo progetto'), () => { this.q('#new-project').click(); }, { className: 'button primary', icon: 'plus' });
       create.id = project ? 'home-new-conversation' : 'home-new-project';
       inner.append(create);
+      if (!project && this.operator && this.data?.registeredServers) inner.append(this.button(this.t('Gestisci server'),()=>{
+        this.setView('servers'); this.workbench.serverRegistry.open=true;
+      },{className:'text-button'}));
     }
     if (project) {
       const search = this.input('search', query, this.english ? 'Search conversations…' : 'Cerca conversazioni…');
@@ -3292,11 +3422,11 @@ export class ControlRoom {
         id => { const chat = find(id); if (chat) this.conversationDetails(chat); });
       this.renderHistory(false);
     } else {
-      if (projects.length) inner.append(this.workingFolderChoices(projects, id => this.selectProject(id, true), 'home'));
+      if (projects.length || this.serverChoices().length) inner.append(this.workingFolderChoices(projects, id => this.selectProject(id, true), 'home'));
       else if (this.personalView) {
-        inner.append(this.el('p', 'fine-print', this.t('Nessuna cartella disponibile in questa vista.')));
+        inner.append(this.el('p', 'fine-print', this.t('Nessun progetto disponibile in questa vista.')));
       } else if (!this.canWrite) {
-        inner.append(this.el('p', 'fine-print', this.t('Chiedi al titolare di condividere una cartella di lavoro con te.')));
+        inner.append(this.el('p', 'fine-print', this.t('Chiedi al titolare di condividere un progetto con te.')));
       }
       pane.replaceChildren(inner);
     }
@@ -3320,6 +3450,11 @@ export class ControlRoom {
     const workspace = this.data?.workspaces?.find(item => item.id === project.workspaceId);
     const execution = this.data?.executionContexts?.find(item => item.projectId === project.id);
     const target = execution ? execution.target : this.data?.targets.find(item => item.id === project.targetId);
+    if (project.serverId) {
+      const server=this.data?.registeredServers?.find(server=>server.id===project.serverId);
+      if (server) return {machine:server.id,server:server.label,kind:server.kind,path:project.serverDirectory?.path ?? execution?.directory,
+        configured:!!target && execution?.configured!==false && server.state!=='archived' && server.state!=='unavailable'};
+    }
     if (!target) {
       if (!project.targetId && project.editorFolder)
         return { machine: 'editor:' + project.editorFolder.host, server: project.editorFolder.host, path: project.editorFolder.path, kind: 'editor' };
@@ -3374,15 +3509,65 @@ export class ControlRoom {
     details.hidden = !text;
     if (details.textContent !== text) details.textContent = text;
     const path = this.q('#workspace-context-path');
-    const pathText = destination ? destination.path ?? '' : '';
+    const pathText = this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path ?? '';
     path.hidden = !pathText;
     if (path.textContent !== pathText) path.textContent = pathText;
+    const folderButton = this.q<HTMLButtonElement>('#chat-folder-scope');
+    folderButton.hidden = !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== 'control';
+    const folderLabel=this.t('Cartella della chat');
+    folderButton.setAttribute('aria-label',folderLabel+(pathText ? ' · '+pathText : ''));
+    if (!folderButton.firstChild) folderButton.append(this.icon('folder'));
+    folderButton.title = pathText;
     context.title = [nameText, text, pathText].filter(Boolean).join('\n');
+  }
+
+  private chatFolderDialog(): void {
+    const chat = this.conversation, project = this.project;
+    const linked=this.linkedServer(project);
+    if (!chat || !project || !(project.serverId || linked?.canBind || project.editorFolder?.deviceRoot)) return;
+    const base = this.workspaceLocation(project).path;
+    const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
+    const {dialog,body} = this.modal(this.t('Cartella della chat'),project.name);
+    const description = this.el('p','fine-print',this.t(scoped ? 'Questa chat lavora nella cartella selezionata.' : 'Questa chat lavora nella radice del progetto.'));
+    body.append(description,this.el('code','server-root-path',scoped ?? base));
+    if (!this.canWrite || chat.ownerId!==this.data?.user.id) return;
+    const local=!!project.editorFolder?.deviceRoot;
+    if (local && project.editorFolder?.device!==this.host?.localDevice) {
+      body.append(this.el('p','fine-print',this.t('Apri il progetto in VS Code su questo computer per scegliere una cartella.'))); return;
+    }
+    const serverId=project.serverId ?? linked?.id, epoch=this.identityEpoch;
+    if (!local && !linked?.canBind) {
+      body.append(this.el('p','fine-print',this.t('Accesso ai file riservato'))); return;
+    }
+    const save = async (choice: 'choose' | 'create' | 'reset', path?: string) => {
+      if (this.identityEpoch!==epoch || this.conversationId!==chat.id) throw new Error(this.t('La conversazione è cambiata.'));
+      const url='/api/conversations/'+encodeURIComponent(chat.id);
+      const result = await this.api.request<Conversation | {cancelled:true}>('PATCH',url+(local ? '/editor-folder' : '/workspace-scope'),
+        local ? {action:choice,projectId:project.id} : choice==='reset' ? {path:null} : {serverId,path});
+      if ('cancelled' in result || this.identityEpoch!==epoch) return;
+      await this.loading; await this.refresh(); dialog.close();
+    };
+    const error=this.el('p','form-error'); error.hidden=true;
+    const choose=this.button(this.t(local ? 'Scegli una cartella' : 'Scegli o crea una cartella'),()=>{
+      if (local) return this.formAction(choose,error,()=>save('choose'));
+      if (serverId && base) return this.workbench.openFolderPicker({serverId,initialPath:scoped ?? base,chatRoot:base,createForProjectId:project.id,
+        onSelect:async selected=>{await save('choose',selected.path);}});
+    },{className:'button primary',icon:'folder'});
+    body.append(choose);
+    if (local) {
+      const create=this.button(this.t('Nuova cartella'),()=>this.formAction(create,error,()=>save('create')),{className:'button subtle',icon:'folderPlus'});
+      body.append(create);
+    }
+    if (scoped) {
+      const reset=this.button(this.t('Usa la radice del progetto'),()=>this.formAction(reset,error,()=>save('reset')),{className:'button subtle'});
+      body.append(reset);
+    }
+    body.append(error);
   }
 
   private conversationWorkspace(): HTMLElement | undefined {
     const project = this.project;
-    if (!project?.targetId || !this.editorWorkspaceEnabled || !this.canWrite || this.readingSharedChat) return;
+    if (!project?.targetId || project.serverId || this.linkedServer(project)?.canBind || this.conversation?.serverScope || !this.editorWorkspaceEnabled || !this.canWrite || this.readingSharedChat) return;
     const key = this.routingKey, epoch = this.identityEpoch;
     const section = this.el('section', 'conversation-workspace');
     const heading = this.el('h3', '', this.t('Destinazione di lavoro'));
@@ -3499,7 +3684,7 @@ export class ControlRoom {
     const error = this.el('p','form-error'); error.hidden = true;
     const save = this.el('button','button primary full',this.t('Salva visibilità')); save.type = 'submit';
     form.append(this.field(this.t('Visibilità'),selection),
-      this.el('p','fine-print',this.t('Il team può aprire la cartella di lavoro e usare i file collegati. Le chat private restano visibili all’autore.')),
+      this.el('p','fine-print',this.t('Il team può aprire il progetto e usare i file collegati. Le chat private restano visibili all’autore.')),
       error, save);
     body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(save,error,async () => {
@@ -3516,7 +3701,7 @@ export class ControlRoom {
     if (!project || !this.canManageProject(project)) return;
     const epoch = this.identityEpoch;
     const { dialog, body } = this.modal(this.t`Rimuovere “${project.name}” da YED1Z?`,
-      this.t('Il team perderà chat, missioni, allegati e conoscenze di questa cartella di lavoro. I file e il repository Git restano nella loro posizione.'),
+      this.t('Il team perderà chat, missioni, allegati e conoscenze di questo progetto. I file e il repository Git restano nella loro posizione.'),
       'project-delete-dialog');
     dialog.dataset.deletingProject = projectId;
     const error = this.el('p', 'form-error'); error.hidden = true;
@@ -4682,9 +4867,9 @@ export class ControlRoom {
     const guest = this.data?.user.id === 'guest';
     const canChoose = !guest && !!this.data?.projects.length;
     const action = guest ? this.button(this.t('Accedi'), () => this.showLogin(), { icon: 'login' })
-      : canChoose ? this.button(this.t('Scegli una cartella di lavoro'), () => this.openHome(), { icon: 'folder' })
-        : this.button(this.t('Nuova cartella di lavoro'), () => this.projectDialog(), { icon: 'plus', disabled: !this.canWrite });
-    page.append(this.pageIntro(this.t('Scegli una cartella di lavoro'), guest ? this.t('Accedi per ritrovare le tue cartelle di lavoro e le conversazioni.')
+      : canChoose ? this.button(this.t('Scegli un server'), () => this.openHome(), { icon: 'folder' })
+        : this.button(this.t('Nuovo progetto'), () => this.projectDialog(), { icon: 'plus', disabled: !this.canWrite });
+    page.append(this.pageIntro(this.t('Scegli un server'), guest ? this.t('Accedi per ritrovare i tuoi progetti e le conversazioni.')
       : canChoose ? '' : this.t('Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo.'), '', action));
   }
 
@@ -4916,8 +5101,8 @@ export class ControlRoom {
               if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t('Sviluppatore assegnato') : this.t('Usa come sviluppatore'), () => this.assignRole('coder', model.id), {className:'button small',disabled:this.project.routes.coder===model.id}));
               if (!subscriptionReason && this.usableRoute(model)) actions.append(this.button(this.t('Usa in chat'), () => this.useCatalogChat(model), {className:'button small',icon:'arrow'}));
             } else if (this.canWrite && !this.project) actions.append(this.data!.projects.length
-              ? this.button(this.t('Scegli una cartella di lavoro'), () => this.openHome(), { className: 'text-button' })
-              : this.button(this.t('Crea una cartella di lavoro'), () => this.projectDialog(), { className: 'text-button' }));
+              ? this.button(this.t('Scegli un server'), () => this.openHome(), { className: 'text-button' })
+              : this.button(this.t('Crea un progetto'), () => this.projectDialog(), { className: 'text-button' }));
             else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t('Configura workspace locale'), () => this.setView('workspace'), {className:'text-button'}));
           }
           what.append(facts);
@@ -5012,7 +5197,7 @@ export class ControlRoom {
       actions.push(this.button(this.t('Modelli per task'), () => this.editTaskModelPool(project), {icon:'chip'}));
     }
     actions.push(this.button(this.t('Guida alla squadra'), () => this.openGuide('agents'), {icon:'book', className:'button subtle'}));
-    const page = this.projectPage(view, this.t('Agenti della cartella di lavoro'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), ...actions);
+    const page = this.projectPage(view, this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), ...actions);
     if (dynamicTeam) {
       const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang].join(':');
       if (this.teamProfileView?.key !== key) {
@@ -5594,7 +5779,7 @@ export class ControlRoom {
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
     this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.routingOverrides.clear();
     this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.sshPanel = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
-    this.autonomy = { maxIterations: 3, maxParallel: 3 }; this.nextApproval = undefined; this.nextWebSearch = undefined;
+    this.autonomy = { maxIterations: 3, maxParallel: 3 }; this.nextApproval = undefined;
     this.nextWorkspaceIsolation = undefined; this.nextBackground = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
     this.closeWorkingFolderPicker();
@@ -5615,9 +5800,67 @@ export class ControlRoom {
     catch (error) { this.showBanner(this.errorMessage(error), true); }
   }
 
-  private projectDialog(project?: Project, focus?: 'execution', suggestedTarget?: string): void {
+  private serverChoices() {
+    const servers = (this.data?.registeredServers ?? []).filter(server=>server.state !== 'archived').map(server=>({
+      id:server.id,label:server.label,path:server.defaultPath ?? server.rootPath,canBind:server.canBind,
+      status:this.t(server.canBrowse ? 'Sola lettura' : server.state === 'pending' ? 'In attesa di configurazione' : 'Accesso ai file riservato')
+    }));
+    if (this.api.native && this.host?.localServerRoot && !this.host.remoteName && this.host.trusted)
+      servers.unshift({id:'desktop',label:[this.t('Questo PC'),this.host.machine].filter(Boolean).join(' · '),path:this.host.localServerRoot,canBind:this.operator,status:this.t('Sola lettura')});
+    return servers;
+  }
+
+  private createServerProject(serverId?: string): void {
     if (!this.data || !this.canWrite) return;
-    const { dialog, body } = this.modal(project ? this.t('Impostazioni della cartella di lavoro') : this.t('Nuova cartella di lavoro'),
+    const servers = this.serverChoices().filter(server=>server.canBind);
+    const {dialog,body} = this.modal(this.t('Nuovo progetto'),undefined,'project-create-dialog');
+    if (!servers.length) {
+      body.append(this.el('p','fine-print',this.t('Nessun server con accesso allo sviluppo. Puoi creare un progetto solo chat.')));
+      if (this.operator) body.append(this.button(this.t('Gestisci server'),()=>{ dialog.close(); this.setView('servers'); this.workbench.serverRegistry.open=true; },{className:'button'}));
+    }
+    const server = this.select(servers.map(item=>({value:item.id,label:item.label})),servers.find(item=>item.id===serverId)?.id ?? servers[0]?.id ?? '');
+    const form = this.el('form','project-create-form'), name = this.input('text','');
+    name.required=true; name.maxLength=120; name.name='name';
+    const visibility = this.projectVisibilityField(), location = this.el('code','server-root-path');
+    let alternatePath: string | undefined;
+    const alternate=this.button(this.t('Scegli una sottocartella'),()=>{
+      const item=servers.find(item=>item.id===server.value);
+      if (!item?.path) return;
+      return this.workbench.openFolderPicker({serverId:item.id,chatRoot:item.path,initialPath:alternatePath ?? item.path,
+        onSelect:selected=>{ if (server.value===item.id) { alternatePath=selected.path; location.textContent=selected.path; } }});
+    },{className:'button subtle',icon:'folder'});
+    const sync = () => {
+      const item=servers.find(item=>item.id===server.value);
+      alternatePath=undefined; alternate.hidden=true; location.textContent=item?.path ?? '';
+      if (server.value==='desktop') visibility.value='private';
+      visibility.disabled=server.value==='desktop';
+    };
+    server.addEventListener('change',sync); sync();
+    const submit=this.el('button','button primary full',this.t(servers.length ? 'Crea progetto' : 'Crea progetto solo chat')); submit.type='submit';
+    const error=this.el('p','form-error'); error.hidden=true;
+    const fields=this.el('div','project-create-fields'), basics=this.el('div','project-create-basics'), actions=this.el('div','project-create-actions');
+    if (servers.length) fields.append(this.field(this.t('Server'),server),this.el('span','fine-print',this.t('Radice di partenza')),location);
+    basics.append(this.field(this.t('Nome del progetto'),name),this.field(this.t('Visibilità'),visibility));
+    fields.append(basics,error,alternate); actions.append(submit); form.append(fields,actions); body.append(form);
+    const epoch=this.identityEpoch;
+    form.addEventListener('submit',event=>{event.preventDefault(); if (!name.value.trim()) { name.focus(); return; }
+      void this.formAction(submit,error,async()=>{
+        const saved=await this.api.request<Project>('POST','/api/projects',{name:name.value.trim(),visibility:visibility.value,
+          ...(server.value==='desktop' ? {editorDeviceRoot:true} : server.value ? {serverId:server.value,...(alternatePath ? {serverPath:alternatePath} : {})} : {})}).catch(reason=>{
+            if (reason instanceof ApiError && reason.code==='WORKSPACE_OVERLAP' && server.value!=='desktop') alternate.hidden=false;
+            throw reason;
+          });
+        await this.loading; await this.refresh();
+        if (epoch===this.identityEpoch && dialog.open) { dialog.close(); this.selectProject(saved.id,true); }
+      });
+    });
+    name.focus();
+  }
+
+  private projectDialog(project?: Project, focus?: 'execution', suggestedTarget?: string): void {
+    if (!project && this.data?.registeredServers) { this.createServerProject(); return; }
+    if (!this.data || !this.canWrite) return;
+    const { dialog, body } = this.modal(project ? this.t('Impostazioni del progetto') : this.t('Nuovo progetto'),
       project?.name ?? '', project ? '' : 'project-create-dialog');
     const dialogEpoch=this.identityEpoch, dialogProjectId=this.projectId;
     const form = this.el('form', project ? '' : 'project-create-form');
@@ -5788,7 +6031,7 @@ export class ControlRoom {
       fields.append(settingsSection);
     } else if (focus === 'execution') form.prepend(server);
     else form.append(server);
-    const submit = this.el('button', 'button primary full', project ? this.t('Salva impostazioni') : this.t('Crea cartella di lavoro'));
+    const submit = this.el('button', 'button primary full', project ? this.t('Salva impostazioni') : this.t('Crea progetto'));
     submit.type = 'submit';
     const error = this.el('p', 'form-error'); error.hidden = true;
     const actions = project ? form : this.el('div', 'project-create-actions');
@@ -6811,7 +7054,6 @@ export class ControlRoom {
       routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
       permissions: mission ? this.approvalPermissions : { write:false, commands:intent.terminal?.kind === 'recipe' && this.approvalPermissions.commands, deploy:false },
       maxIterations: autonomy.maxIterations,
-      ...(this.webSearchSelection === undefined ? {} : { webSearch:this.webSearchSelection }),
       ...(!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}),
       ...(background ? {background:{durationMinutes:background.durationMinutes,acceptanceCriteria:background.acceptanceCriteria}} : {}),
       ...(this.usesEditorWorkspace && !background ? {
@@ -6837,7 +7079,7 @@ export class ControlRoom {
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const auto = this.automaticModel;
     const settings = this.turnSettings(intent);
-    const approval = this.nextApproval, webSearch = this.nextWebSearch, background = this.nextBackground;
+    const approval = this.nextApproval, background = this.nextBackground;
     const { routeId, routing } = settings;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
     const sentDraft = { text: input.value, attachmentIds, routeId:this.routeId, ...this.personalPickerDraft() };
@@ -6850,6 +7092,7 @@ export class ControlRoom {
     this.sending = true; this.updateComposer();
     try {
       let run: Run | undefined;
+      let submission: ReturnType<typeof followupRequest>;
       if (branch && !parentId && this.data?.chatArchive?.ids.includes(branch.conversationId)) {
         const origin=await this.api.request<Conversation>('GET','/api/conversations/'+encodeURIComponent(branch.conversationId));
         if(epoch!==this.identityEpoch || !viewing())return;
@@ -6864,15 +7107,19 @@ export class ControlRoom {
           if (viewing()) this.conversationId = conversation.id;
           thread = conversation.id;
           if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
-          if (webSearch?.key === `${projectId}/new` && this.nextWebSearch === webSearch) webSearch.key = `${projectId}/${thread}`;
         }
-        run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: requestMode, attachmentIds, ...(workspaceIsolation ? { workspaceIsolation } : {}), ...(parentRunId ? { parentRunId } : {}) });
+        const request = { ...settings, text, mode: requestMode, attachmentIds, ...(workspaceIsolation ? { workspaceIsolation } : {}), ...(parentRunId ? { parentRunId } : {}) };
+        const path = `/api/conversations/${encodeURIComponent(thread)}/messages`;
+        const waiting = !!this.activeChat || !!this.data?.followupQueues?.[thread]?.items.length;
+        if (this.queueAvailable && thread === originalThread)
+          submission = followupRequest(this.win, this.data!.user.id + '/' + thread, request, waiting, this.activeChat?.id);
+        if (submission) await this.api.request('POST', path, {...request, queue:submission.queue});
+        else run = await this.api.request<Run>('POST', path, request);
       }
       if (epoch !== this.identityEpoch) return;
-      if (run && (run.mode === 'mission' || intent.terminal?.kind === 'recipe') && this.nextApproval === approval) this.nextApproval = undefined;
-      if (run?.background && this.nextBackground === background) this.nextBackground = undefined;
+      if ((run || submission) && (run?.mode === 'mission' || intent.mode === 'mission' || intent.terminal?.kind === 'recipe') && this.nextApproval === approval) this.nextApproval = undefined;
+      if ((run?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = undefined;
       if (mode === 'mission' && viewing() && this.q<HTMLSelectElement>('#mode-select').value === 'mission') this.q<HTMLSelectElement>('#mode-select').value = 'auto';
-      if (run && webSearch?.key === `${projectId}/${thread}` && this.nextWebSearch === webSearch) this.nextWebSearch = undefined;
       if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined; this.customParallel = false;
       const draftKey = `${projectId}/${originalThread || 'new'}`;
       const draft = this.drafts.get(draftKey);
@@ -6883,6 +7130,7 @@ export class ControlRoom {
         this.drafts.set(projectId+'/'+thread, { ...sentDraft, text: '', attachmentIds: [] });
       }
       await this.draftSync?.consume(draftKey, sentDraft);
+      submission?.clear();
       if (this.disposed || epoch !== this.identityEpoch) return;
       if (viewing()) {
         if (input.value === sentDraft.text && this.routeId === sentDraft.routeId && this.selectedAttachments.map(item => item.id).join('/') === attachmentIds.join('/')) { input.value = ''; this.selectedAttachments = []; }
@@ -6997,10 +7245,10 @@ export class ControlRoom {
     body.append(actions, this.el('p', 'fine-print', this.t('Testo e Markdown fino a 1 MiB · PDF, DOCX e immagini fino a 5 MiB')),
       this.el('p', 'fine-print', this.t('Immagini supportate: PNG, JPEG, WebP e GIF.')));
     if (full) body.append(this.el('p', 'fine-print', this.t('Puoi allegare fino a 12 file a un messaggio.')));
-    const files = this.data!.artifacts.filter(item => item.projectId === this.projectId && item.kind === 'attachment');
+    const files = this.data!.artifacts.filter(item => item.projectId === this.projectId && item.kind === 'attachment' && (!item.diffSelection || item.diffSelection.conversationId===this.conversationId));
     if (!files.length) return;
     const existing = this.el('details', 'attachment-library');
-    existing.append(this.el('summary', '', this.t('File della cartella di lavoro')));
+    existing.append(this.el('summary', '', this.t('File del progetto')));
     const list = this.el('div', 'attachment-library-list');
     for (const file of files) {
       list.append(this.button(file.name, () => {
@@ -7082,6 +7330,25 @@ export class ControlRoom {
   }
 
   private renderAttachments(): void { const container = this.q('#attachments-preview'); container.replaceChildren(); container.hidden = !this.selectedAttachments.length; for (const artifact of this.selectedAttachments) { const chip = this.el('span', 'attachment-chip'); chip.append(this.icon('file'), this.el('span', 'truncate', artifact.name), this.button('', () => { this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id); this.saveDraft(); this.renderAttachments(); }, { className: 'icon-button', icon: 'close', title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` })); container.append(chip); } }
+  private async attachDiffSelection(selection: import('../src/shared/diff-lines.ts').DiffSelection, attached?:()=>void): Promise<void> {
+    const chat = this.conversation, epoch = this.identityEpoch;
+    if (!chat || this.readingSharedChat || !this.canWrite) return;
+    try {
+      if (this.selectedAttachments.length >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
+      const artifact = await this.api.request<Artifact>('POST',`/api/conversations/${encodeURIComponent(chat.id)}/diff-selection`,selection);
+      if (this.disposed || epoch !== this.identityEpoch || chat.id !== this.conversationId || !this.data) return;
+      if (!this.data.artifacts.some(item=>item.id===artifact.id)) this.data.artifacts.push(artifact);
+      if (!this.selectedAttachments.some(item=>item.id===artifact.id)) {
+        if (this.selectedAttachments.length >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
+        this.selectedAttachments.push(artifact);
+      }
+      this.saveDraft(); this.renderAttachments();
+      attached?.(); this.q('#message-input').focus();
+    } catch (error) {
+      if (epoch===this.identityEpoch && chat.id===this.conversationId) this.showBanner(this.errorMessage(error),true);
+    }
+  }
+
   private async openArtifact(id: string, diff = false): Promise<void> {
     const epoch = this.identityEpoch;
     const current = () => !this.disposed && epoch === this.identityEpoch;
@@ -7093,8 +7360,13 @@ export class ControlRoom {
     if (!current()) return;
     if (artifact.encoding === 'base64') { await this.downloadArtifact(artifact); return; }
     if (!diff) { this.textDialog(artifact.name, artifact.content); return; }
-    const { body } = this.modal(artifact.name);
-    body.append(diffView(this.document, artifact.content));
+    const { body, dialog } = this.modal(artifact.name);
+    const chat = this.conversation;
+    const canQuote = this.canWrite && !this.readingSharedChat && chat?.messages.some(message=>message.runId===artifact.runId && message.role==='assistant');
+    body.append(diffView(this.document,artifact.content,canQuote ? async (first,last)=>{
+      if (chat?.id !== this.conversationId) return;
+      await this.attachDiffSelection({artifactId:artifact.id,first,last},()=>dialog.close());
+    } : undefined));
     if (this.api.openDiff) body.append(this.button(this.english ? 'Open patch in editor' : 'Apri patch nell’editor',
       () => this.api.openDiff!(artifact.content), {className:'button small subtle',icon:'code'}));
   }

@@ -1,3 +1,4 @@
+import { boundedWritePath } from './workspace-scope.ts';
 import { gitIntent, isRemoteGit, type RemoteGitOperation } from './remote-git-types.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync, realpathSync } from 'node:fs';
@@ -41,7 +42,7 @@ export class RunnerJournal {
     this.directory = canonical;
     for (const configured of workspaceRoots) {
       const root = realpathSync(configured);
-      if (canonical === root || canonical.startsWith(root + path.sep)) throw new Error('Runner state must be outside every editable workspace root.');
+      if (canonical === root || canonical.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) throw new Error('Runner state must be outside every editable workspace root.');
     }
     chmodSync(canonical, 0o700);
     const filename = path.join(canonical, 'receipts.sqlite');
@@ -53,9 +54,11 @@ export class RunnerJournal {
   /** Every mutating operation is checked against the actual canonical resource,
    * including explicitly broad browsing namespaces. The journal is never a
    * project and cannot be moved inside one by selecting a parent or alias. */
-  assertWorkspaceScope(target: ExecutionTarget, resource: WorkspaceResource): void {
+  assertWorkspaceScope(target: ExecutionTarget, workspaceResource: WorkspaceResource, operation?: Operation): void {
+    const leaf = target.workspaceSubdirectoriesOnly && boundedWritePath(operation);
+    const resource = leaf ? {...workspaceResource,path:path.resolve(workspaceResource.path,leaf)} : workspaceResource;
     const root=realpathSync(target.workspaceRoot);
-    if (target.workspaceSubdirectoriesOnly === true && (resource.path === root || !resource.path.startsWith(root + path.sep))) {
+    if (target.workspaceSubdirectoriesOnly === true && (resource.path === root || !resource.path.startsWith(root.endsWith(path.sep) ? root : root + path.sep))) {
       throw error('WORKSPACE_SCOPE','Select a project subdirectory; the server browsing root is not an editable workspace.');
     }
     if (workspaceResourcesOverlap(resource,{machineId:resource.machineId,path:this.directory})) {
@@ -81,7 +84,7 @@ export class RunnerJournal {
   }
   admit(operationId: string, target: ExecutionTarget, workspace: string, operation: Operation, resource: WorkspaceResource, generation: number): { receipt: RunnerReceipt; replay: boolean } {
     if (!validOperationId(operationId)) throw error('RUNNER_REQUEST', 'Protocol 2 requires a durable operation ID.');
-    this.assertWorkspaceScope(target,resource);
+    this.assertWorkspaceScope(target,resource,operation);
     const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, isRemoteGit(operation.kind) ? gitIntent(operation as RemoteGitOperation) : operation, generation,...(target.workspaceSubdirectoriesOnly===true?['subdirectories-only']:[])]));
     return this.transaction(() => {
       this.fence(generation);

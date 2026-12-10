@@ -17,6 +17,13 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
     const parts=url.pathname.split('/').filter(Boolean).map(decodeURIComponent),method=req.method;
     const signal=AbortSignal.timeout(30000);
     if(parts[0]!=='api') return false;
+    if (parts[1] === 'conversations' && parts.length === 4 && parts[3] === 'workspace-scope' && method === 'PATCH') {
+        const input = await body(req);
+        const conversation = await context.serializeWorkspaceEdit(() => context.workbench.setConversationScope(user,parts[2],input,signal));
+        json(res,200,conversation);
+        context.changed(user,conversation.projectId);
+        return true;
+    }
     if(parts[1]==='projects' && parts.length>=4) {
         const projectId=parts[2];
         if(method==='GET' && parts.length===4 && parts[3]==='local-editor') {
@@ -26,7 +33,7 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
             json(res,200,{userId:actor.id,canChoose:actor.role!=='viewer'});return true;
         }
         if(parts[3]==='files' && parts[4]==='trash') {
-            const files=new WorkbenchFileOperations(context.workbench.store,context.workbench.config);
+            const files=new WorkbenchFileOperations(context.workbench);
             if(method==='GET' && parts.length===5) {json(res,200,await files.inspect(user,projectId,str(url.searchParams.get('path'),'Percorso',4096),signal));return true;}
             if(method==='GET' && parts.length===6) {json(res,200,await files.receipt(user,projectId,parts[5],signal));return true;}
             if(method==='POST' && parts.length===5) {json(res,200,await files.trash(user,projectId,await body(req),signal));context.changed(user,projectId);return true;}
@@ -66,18 +73,21 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         json(res,200,previewSshImport((await body(req)).text));return true;
     }
     if(parts[2]!=='servers') return false;
+    const registryChanged = () => {
+        for (const actor of context.workbench.store.all<User>('user')) context.changed(actor);
+    };
     if(parts.length===3) {
         if(method==='GET') {json(res,200,context.workbench.list(user));return true;}
-        if(method==='POST') {json(res,201,await context.workbench.create(user,await body(req)));context.changed(user);return true;}
+        if(method==='POST') {json(res,201,await context.workbench.create(user,await body(req)));registryChanged();return true;}
     }
-    if(parts.length===4 && parts[3]==='import' && method==='POST') {json(res,200,context.workbench.import(user,await body(req)));context.changed(user);return true;}
-    if(parts.length===4 && parts[3]==='import-coordinator' && method==='POST') {json(res,200,await context.workbench.importCoordinator(user,(await body(req)).aliases));context.changed(user);return true;}
+    if(parts.length===4 && parts[3]==='import' && method==='POST') {json(res,200,context.workbench.import(user,await body(req)));registryChanged();return true;}
+    if(parts.length===4 && parts[3]==='import-coordinator' && method==='POST') {json(res,200,await context.workbench.importCoordinator(user,(await body(req)).aliases));registryChanged();return true;}
     const serverId=parts[3];
     if(parts.length===6 && parts[4]==='provision' && parts[5]==='preview' && method==='POST') {const input=await body(req);assert(Object.keys(input).every(k=>k==='rootPath'),400,'PROVISION_INPUT','Specifica soltanto la root proposta.');json(res,200,await context.workbench.provisionPreview(user,serverId,input.rootPath===undefined?undefined:str(input.rootPath,'Root',4096),AbortSignal.timeout(90000)));return true;}
-    if(parts.length===4 && method==='PATCH') {json(res,200,await context.workbench.update(user,serverId,await body(req)));context.changed(user);return true;}
-    if(parts.length===4 && method==='DELETE') {json(res,200,context.workbench.archive(user,serverId,(await body(req)).expectedVersion));context.changed(user);return true;}
+    if(parts.length===4 && method==='PATCH') {json(res,200,await context.workbench.update(user,serverId,await body(req)));registryChanged();return true;}
+    if(parts.length===4 && method==='DELETE') {json(res,200,context.workbench.archive(user,serverId,(await body(req)).expectedVersion));registryChanged();return true;}
     if(parts.length===5) {
-        if(parts[4]==='provision' && method==='POST') {const input=await body(req);assert(Object.keys(input).every(k=>k==='previewId'),400,'PROVISION_INPUT','Conferma soltanto l’anteprima verificata.');const result=await context.serializeWorkspaceEdit(()=>context.workbench.provision(user,serverId,str(input.previewId,'Anteprima'),AbortSignal.timeout(90000)));context.changed(user);json(res,200,result);return true;}
+        if(parts[4]==='provision' && method==='POST') {const input=await body(req);assert(Object.keys(input).every(k=>k==='previewId'),400,'PROVISION_INPUT','Conferma soltanto l’anteprima verificata.');const result=await context.serializeWorkspaceEdit(()=>context.workbench.provision(user,serverId,str(input.previewId,'Anteprima'),AbortSignal.timeout(90000)));registryChanged();json(res,200,result);return true;}
         if(parts[4]==='tree' && method==='GET') {json(res,200,await context.workbench.tree(user,serverId,url.searchParams.get('path')||undefined,url.searchParams.get('cursor')||undefined,signal));return true;}
         if(parts[4]==='folders' && method==='POST') {const input=await body(req);json(res,201,await context.serializeWorkspaceEdit(()=>context.workbench.createFolder(user,serverId,input,signal)));return true;}
         if(parts[4]==='repositories' && method==='GET') {json(res,200,await context.workbench.repositories(user,serverId,signal));return true;}

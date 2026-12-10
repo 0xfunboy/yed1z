@@ -2,6 +2,7 @@ import { lstat, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { withAntigravityText } from './antigravity-text.ts';
+import { webSearchQueryLimit } from '../shared/web-research.ts';
 import { CodexBackend } from './vendor/backends/codex.ts';
 import { AntigravityBackend } from './vendor/backends/antigravity.ts';
 import { inspectCodex } from './vendor/inspect.ts';
@@ -75,6 +76,8 @@ export function normalizeNativeQuota(value: unknown): QuotaObservation {
   return result;
 }
 export async function runNativeAgent(request: NativeRequest): Promise<NativeResult> {
+  if (request.connection.kind === 'antigravity' && request.webSearch && !request.isolatedText)
+    throw new Error('La ricerca web Antigravity richiede una sessione isolata.');
   if (request.connection.includedUsageOnly && !request.isolatedText)
     throw Object.assign(new Error('Il runtime deve confermare il blocco degli extra a consumo.'), { code: 'INCLUDED_USAGE_ONLY' });
   if (request.connection.kind === 'antigravity' && request.readOnly && !request.isolatedText)
@@ -87,7 +90,7 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
           const backend = new CodexBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
           let quota = unknownQuota();
           const result = await backend.run({ profile: profile(request.connection, request.model), cwd, prompt: request.prompt,
-            readOnly: request.readOnly, includedUsageOnly: true, observedQuotaReservePercent: request.observedQuotaReservePercent, codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
+            readOnly: request.readOnly, includedUsageOnly: true, webSearch:request.webSearch, observedQuotaReservePercent: request.observedQuotaReservePercent, codexNoReloadIdentity: request.connection.codexNoReloadIdentity,
             codexExtraCreditsIdentity: request.connection.codexExtraCreditsIdentity,
             codexSharedIncludedOnly: request.connection.codexSharedIncludedOnly,
             workspaceTools: request.workspaceTools, resumeId: request.resumeId,
@@ -97,13 +100,16 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
         });
       }
       if (request.connection.kind !== 'antigravity' || !request.readOnly || request.workspaceTools || request.resumeId) throw new Error('Invalid isolated text request.');
+      const query = request.webSearch ? request.webQuery?.trim() : undefined;
+      if (request.webSearch && (!query || query.length > webSearchQueryLimit || /[\x00-\x1f\x7f]/u.test(query)))
+        throw new Error('Query pubblica Antigravity non valida.');
       return withAntigravityText(request.connection, request.signal, async launch => {
         const backend = new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
         const result = await backend.run({ profile: { ...profile(request.connection, request.model), command: launch.command, args: launch.args, env: {} },
-          cwd: launch.cwd, prompt: request.prompt, readOnly: false, approve: async () => false, signal: request.signal,
-          onEvent: event => { if (event.type === 'tool') throw new Error('Strumenti non disponibili nella sessione testuale isolata.'); request.onEvent(event); } });
+          cwd: launch.cwd, prompt: query ?? request.prompt, ...(query && {webSearch:true,webQuery:query}), readOnly: false, approve: async () => false, signal: request.signal,
+          onEvent: event => { if (event.type === 'tool' && !query) throw new Error('Strumenti non disponibili nella sessione testuale isolata.'); request.onEvent(event); } });
         return { ...result, quota: unknownQuota() };
-      });
+      }, query ? 'web' : 'chat');
     }
     const instance = request.connection.kind === 'codex' ? new CodexBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs }) : new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
     let quota = unknownQuota();

@@ -25,6 +25,26 @@ test('ordinary read_file and search_files cannot reveal an outside file through 
     assert(!search.output.includes('SYNTHETIC_OUTSIDE_MARKER'));
 });
 
+test('editor model search uses its attached host and excludes private files and paths', async t => {
+    const f = await fixture(t);
+    const {executeEditorJob, selectedDirectory} = await import('../src/execution/editor-files.ts');
+    const {editorOperation} = await import('../src/editor-workspace-protocol.ts');
+    const mount = {...await selectedDirectory(f.workspaceRoot),host:'test host',device:'test',platform:'linux' as const,keyDigest:'test'};
+    await writeFile(path.join(f.workspaceRoot,'.npmrc'),'marker: private value');
+    await writeFile(path.join(f.workspaceRoot,'source.ts'),'marker: public value');
+    const request = {...f.request, target:{...f.request.target, kind:'editor' as const, workspaceRoot:'/unrelated', editorPath:f.workspaceRoot,
+        editorExecute:async (job: import('../src/execution/types.ts').ExecutionRequest) => {
+            assert(editorOperation(job.operation));
+            const response = await executeEditorJob(mount,'project',{id:'job',operation:job.operation,expiresAt:Date.now()+5000},
+                job.signal,async()=>assert.fail('read-only search'));
+            if ('error' in response) throw new Error(response.error);
+            return response.result;
+        }}};
+    const result = await executeTool({name:'search_files',arguments:{query:'marker'}},request,true,true);
+    assert.equal(result.output,'source.ts:1: marker: public value');
+    await assert.rejects(executeTool({name:'search_files',arguments:{query:'marker',directory:'../'}},request,true,true), /outside/);
+});
+
 test('text reads reject invalid UTF-8 instead of hashing replacement characters as source bytes', async t => {
     const f = await fixture(t);
     await writeFile(path.join(f.workspaceRoot, 'broken.ts'), Buffer.from([0x61, 0xc3, 0x28]));
@@ -45,4 +65,11 @@ test('bounded text reads preserve BOM, CRLF and Unicode hashes and leave binary 
     await writeFile(path.join(f.workspaceRoot, 'binary.bin'), Buffer.from([0, 0xff, 0x42]));
     assert.deepEqual(await f.workspace.readOutput('binary.bin'), Buffer.from([0, 0xff, 0x42]));
     await assert.rejects(f.workspace.read('binary.bin'), /Binary|UTF-8/);
+});
+
+test('home scope treats protected Windows directory names case-insensitively',async()=>{
+    const {workbenchProtectedPath}=await import('../src/execution/workbench-fs.ts');
+    assert.equal(workbenchProtectedPath('Tester/.SSH/config'),true);
+    assert.equal(workbenchProtectedPath('Tester/.CODEX/sessions'),true);
+    assert.equal(workbenchProtectedPath('Tester/Documents/app.ts'),false);
 });

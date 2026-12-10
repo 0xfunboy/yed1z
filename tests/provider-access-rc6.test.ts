@@ -128,6 +128,25 @@ if (process.argv[2] === 'auth') {
     let input = '';
     for await (const chunk of process.stdin) input += chunk;
     const context = JSON.parse(input);
+    if (context.type === 'control_request') process.exit(0);
+    if (process.argv[process.argv.indexOf('--tools') + 1] === 'WebSearch') {
+        const query = context.at(-1)?.content;
+        if (context.length !== 2 || context[0].role !== 'system' || context[1].role !== 'user' ||
+            input.includes('marker-local') || input.includes(${JSON.stringify(profile)}) ||
+            !['la documentazione di Node.js','la docs ufficiale di robinhood chain'].includes(query)) process.exit(9);
+        if (query === 'la documentazione di Node.js') {
+            if (process.argv[process.argv.indexOf('--model') + 1] !== 'claude-haiku-5-5') process.exit(10);
+            console.log(JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',id:'s1',name:'WebSearch'}]}}));
+            console.log(JSON.stringify({type:'user',message:{content:[{type:'tool_result',tool_use_id:'s1'}]},
+                tool_use_result:{query,results:[{tool_use_id:'search',content:[{title:'Node.js documentation',url:'https://nodejs.org/api/'}]}]}}));
+            console.log(JSON.stringify({type:'result',is_error:false,result:'Native web context fixture'}));
+        } else {
+            // A completed research turn without an observed tool use exercises the coordinator fallback.
+            if (process.argv[process.argv.indexOf('--model') + 1] !== 'claude-opus-5-5') process.exit(11);
+            console.log(JSON.stringify({type:'result',is_error:false,result:'No source from this model.'}));
+        }
+        process.exit(0);
+    }
     if (!context.some(turn => turn.role === 'assistant' && turn.content.trim() === 'marker-local')) process.exit(2);
     if (context.at(-1).content.includes('documentazione di Node.js') &&
         !context.some(turn => turn.content.startsWith('WEB SEARCH EXCERPTS') && turn.content.includes('Native web context fixture'))) process.exit(4);
@@ -209,6 +228,11 @@ if (process.argv[2] === 'auth') {
             if (message?.status === 'complete') {
                 assert.equal(message.routeId, model.id);
                 assert.equal(message.text, expected);
+                if (model === route) {
+                    assert.equal(message.webResearch.provider,'Claude Code');
+                    assert.equal(message.webResearch.sources[0].url,'https://nodejs.org/api/');
+                    assert.equal(message.webResearch.summary,'Native web context fixture');
+                }
                 break;
             }
             assert.ok(Date.now() < until, JSON.stringify((await f.request(`/api/runs/${run.data.id}`)).data));
@@ -216,7 +240,7 @@ if (process.argv[2] === 'auth') {
         }
     }
     assert.equal(turns, 2);
-    assert.deepEqual(searches, ['la documentazione di Node.js']);
+    assert.deepEqual(searches, []);
 
     await t.test('Claude Opus receives public sources for a multiline request and refreshes them on a natural follow-up', async () => {
         const opus = discovered.models.find(model => model.model === 'opus')!;
@@ -236,6 +260,7 @@ if (process.argv[2] === 'auth') {
             return reply;
         };
         const initial = await send(chainInitial);
+        assert.equal(initial.webResearch?.provider,'Documentation');
         assert.deepEqual(initial.webResearch?.sources, [chainOverview]);
         assert.equal(initial.webResearch?.query, 'la docs ufficiale di robinhood chain');
         assert.equal(searches.at(-1), initial.webResearch.query);

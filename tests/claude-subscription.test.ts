@@ -16,7 +16,7 @@ async function fixture(t: TestContext) {
     await mkdir(isolatedProfilePath, { mode: 0o700 });
     const command = join(root, 'claude-fixture.mjs');
     await writeFile(command, `#!/usr/bin/env node
-import { readFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, appendFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2);
 const profile = process.env.CLAUDE_CONFIG_DIR;
@@ -35,7 +35,13 @@ if (args[0] === 'auth') {
         appendFileSync(join(profile, 'calls.jsonl'), JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME,
             paidAuth: Object.keys(process.env).some(key => key.startsWith('ANTHROPIC_') || key.startsWith('CLAUDE_CODE_USE_')),
             prompt }) + '\\n');
-        for (const event of JSON.parse(readFileSync(join(profile, 'turn.json'), 'utf8'))) console.log(JSON.stringify(event));
+        for (const event of JSON.parse(readFileSync(join(profile, 'turn.json'), 'utf8'))) {
+            if (event.type === 'fixture_wait_for_text') {
+                for (let i = 0; i < 200 && !existsSync(join(profile, 'first-text')); i++)
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                if (!existsSync(join(profile, 'first-text'))) process.exit(2);
+            } else console.log(JSON.stringify(event));
+        }
     }
 }`,
     { mode: 0o700 });
@@ -81,9 +87,37 @@ test('a pinned Claude subscription uses only the native profile and receives the
     assert.equal(call.args[call.args.indexOf('--output-format') + 1], 'stream-json');
     assert.equal(call.args[call.args.indexOf('--model') + 1], 'claude-sonnet-5-5');
     assert.equal(call.args.includes('--verbose'), true);
+    assert.equal(call.args.includes('--include-partial-messages'), true);
     assert.equal(call.args[call.args.indexOf('--tools') + 1], '');
     assert.equal(call.args[call.args.indexOf('--setting-sources') + 1], '');
     assert.equal(call.args[call.args.indexOf('--effort') + 1], 'high');
+});
+
+test('Claude streams top-level answer text once and reports reasoning activity without its contents', async t => {
+    const f = await fixture(t);
+    const event = (delta: unknown, parent_tool_use_id: string | null = null) => ({
+        type: 'stream_event', parent_tool_use_id, event: { type: 'content_block_delta', delta }
+    });
+    await writeFile(f.turnPath, JSON.stringify([
+        event({type:'thinking_delta', thinking:'PRIVATE_THOUGHT'}),
+        event({type:'signature_delta', signature:'PRIVATE_SIGNATURE'}),
+        event({type:'text_delta', text:'PRIVATE_SUBAGENT'}, 'other-agent'),
+        event({type:'text_delta', text:'native '}),
+        {type:'fixture_wait_for_text'},
+        reply,
+    ]));
+    let active = 0;
+    const result = await completeClaudeSubscription({...f.request, onReasoningActivity: () => active++, onText: text => {
+        f.request.onText(text);
+        if (text === 'native ') void writeFile(join(f.connection.isolatedProfilePath!, 'first-text'), 'received');
+    }});
+    assert.deepEqual(f.output, ['native ', 'reply']);
+    assert.equal(result.text, f.output.join(''));
+    assert.equal(active, 1);
+    assert(!JSON.stringify(result).includes('PRIVATE_'));
+    assert((result.metrics.ttftMs ?? -1) >= 0);
+    await writeFile(f.turnPath, JSON.stringify([event({type:'text_delta', text:'different'}), reply]));
+    await assert.rejects(completeClaudeSubscription(f.request), /diverso dal testo ricevuto/);
 });
 
 test('a pinned Claude subscription receives image bytes through the isolated stream-json user turn', async t => {
@@ -104,6 +138,34 @@ test('a pinned Claude subscription receives image bytes through the isolated str
         { type: 'image', source: { type: 'base64', media_type: 'image/png', data } },
         { type: 'text', text: JSON.stringify(f.request.messages.map(({ role, content }) => ({ role, content }))) },
     ] } });
+});
+
+test('Claude exposes only WebSearch for isolated research and retains only matched structured result URLs', async t => {
+    const f = await fixture(t);
+    const tool = {type:'assistant',message:{content:[{type:'tool_use',id:'lookup',name:'WebSearch'}]}};
+    const results = (id:string,url:string) => ({type:'user',message:{content:[{type:'tool_result',tool_use_id:id}]},
+        tool_use_result:{query:'docs', results:['generated text', {tool_use_id:'inner',content:[{title:'Published docs',url}]}]}});
+    const stream = (text:string) => ({type:'stream_event',event:{type:'content_block_delta',delta:{type:'text_delta',text}}});
+    await writeFile(f.turnPath,JSON.stringify([stream('Intermediate text.'), tool, results('other','https://unrelated.example.org'),
+        results('lookup','file:///private'), results('lookup','https://docs.example.org/ref'), reply]));
+    let active = 0;
+    const search = {...f.request,webSearch:true as const,onWebSearchActivity:()=>active++};
+    const result = await completeClaudeSubscription(search);
+    assert.equal(active,1);
+    assert.deepEqual(f.output,['native reply']);
+    assert.equal(result.webResearch?.provider,'Claude Code');
+    assert.deepEqual(result.webResearch.sources,[{title:'Published docs',url:'https://docs.example.org/ref',excerpt:''}]);
+    assert.equal(result.webResearch.summary,'native reply');
+    const {args} = JSON.parse(await readFile(f.logPath,'utf8'));
+    assert.equal(args[args.indexOf('--tools')+1],'WebSearch');
+    assert.equal(args[args.indexOf('--allowedTools')+1],'WebSearch');
+    assert.equal(args[args.indexOf('--permission-mode')+1],'dontAsk');
+    assert.equal(args[args.indexOf('--disallowedTools')+1],'mcp__*');
+    await writeFile(f.turnPath,JSON.stringify([tool, {...results('lookup','https://bad.example.org'),
+        message:{content:[{type:'tool_result',tool_use_id:'lookup',is_error:true}]}},reply]));
+    assert.equal((await completeClaudeSubscription(search)).webResearch,undefined);
+    await writeFile(f.turnPath,JSON.stringify([reply]));
+    assert.equal((await completeClaudeSubscription(search)).webResearch,undefined);
 });
 
 test('Claude refresh can introduce a versioned route and dispatch it with a supported low effort', async t => {
