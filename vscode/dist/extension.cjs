@@ -771,10 +771,18 @@ var import_node_util = require("node:util");
 
 // src/shared/team-models.ts
 var claudeSubscriptionModels = [
-  { id: "opus", label: "Claude Opus" },
-  { id: "sonnet", label: "Claude Sonnet" },
-  { id: "haiku", label: "Claude Haiku" }
-];
+  { id: "opus", familyLabel: "Claude Opus", version: "5.5" },
+  { id: "sonnet", familyLabel: "Claude Sonnet", version: "5.5" },
+  { id: "haiku", familyLabel: "Claude Haiku", version: "5.5" }
+].map(({ id, familyLabel, version }) => ({
+  id,
+  familyLabel,
+  label: familyLabel + " " + version,
+  upstreamId: "claude-" + id + "-" + version.replaceAll(".", "-")
+}));
+function claudeModelVersion(model) {
+  return claudeSubscriptionModels.find((item) => item.id === model);
+}
 
 // vscode/src/personal-cli.ts
 var exec = (0, import_node_util.promisify)(import_node_child_process.execFile);
@@ -852,7 +860,7 @@ async function openClaudeSignIn() {
 async function openPersonalCli(cli, modelId, remoteControl = false) {
   const claude = cli === "claude";
   const name = claude ? "Claude Code" : "Codex";
-  const model = claude ? claudeSubscriptionModels.find((item) => item.id === modelId)?.id : typeof modelId === "string" && /^[a-z0-9][a-z0-9._-]{0,119}$/u.test(modelId) ? modelId : void 0;
+  const model = claude ? typeof modelId === "string" ? claudeModelVersion(modelId)?.upstreamId : void 0 : typeof modelId === "string" && /^[a-z0-9][a-z0-9._-]{0,119}$/u.test(modelId) ? modelId : void 0;
   if (modelId !== void 0 && !model) throw new Error(`Modello ${name} non valido.`);
   if (!vscode3.workspace.isTrusted) throw new Error(`Rendi attendibile la cartella in VS Code per aprire ${name}.`);
   const folders = (vscode3.workspace.workspaceFolders ?? []).filter((folder2) => ["file", "vscode-remote"].includes(folder2.uri.scheme));

@@ -1508,8 +1508,93 @@ function addUsageMetrics(metrics, usage) {
   if (metrics.contextLimit !== void 0) metrics.contextRemaining = Math.max(0, metrics.contextLimit - metrics.contextUsed);
 }
 
+// src/shared/team-models.ts
+var claudeSubscriptionModels = [
+  { id: "opus", familyLabel: "Claude Opus", version: "5.5" },
+  { id: "sonnet", familyLabel: "Claude Sonnet", version: "5.5" },
+  { id: "haiku", familyLabel: "Claude Haiku", version: "5.5" }
+].map(({ id: id2, familyLabel, version }) => ({
+  id: id2,
+  familyLabel,
+  label: familyLabel + " " + version,
+  upstreamId: "claude-" + id2 + "-" + version.replaceAll(".", "-")
+}));
+function claudeModelVersion(model) {
+  return claudeSubscriptionModels.find((item) => item.id === model);
+}
+var slots = {
+  codex: {
+    light: ["gpt-6-luna", "gpt-5.6-luna"],
+    balanced: ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-sol", "gpt-5.6-sol"],
+    strong: ["gpt-6.2-astra", "gpt-6-astra"]
+  },
+  claude: {
+    light: ["haiku", "claude-haiku-5-5", "claude-haiku-4-5", "claude-3-5-haiku"],
+    balanced: ["sonnet", "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5"],
+    strong: ["opus", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6"]
+  },
+  antigravity: {
+    light: ["gemini-4-hydrogen", "gemini-3.8-flash"],
+    balanced: ["gemini-4-carbon", "gemini-4-argon"],
+    strong: ["gemini-4-neon"]
+  }
+};
+var efforts = { light: "low", balanced: "medium", strong: "high" };
+function teamProvider(provider, model) {
+  if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
+  if (provider?.kind === "claude-cli" || provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
+}
+function modelKey(model, provider) {
+  const key2 = model.toLowerCase();
+  return provider === "claude" ? key2.replace(/-\d{8}$/u, "") : provider === "antigravity" ? key2.replace(/-(?:low|medium|high|xhigh|max)$/u, "") : key2;
+}
+function teamReasoningEffort(provider, route) {
+  const family = teamProvider(provider, route.model);
+  if (!family || family === "claude" && provider.kind !== "anthropic" && provider.kind !== "claude-cli") return;
+  const key2 = modelKey(route.model, family);
+  const tier = Object.keys(slots[family]).find((level) => slots[family][level].includes(key2));
+  if (provider.kind === "anthropic" && /^(?:claude-haiku-4|claude-3)/u.test(key2)) return;
+  return tier && efforts[tier];
+}
+function teamModelProfiles(models, providers) {
+  const providerById = new Map(providers.filter((provider) => provider.enabled).map((provider) => [provider.id, provider]));
+  const profiles = {};
+  for (const [family, levels] of Object.entries(slots)) {
+    const candidates2 = models.filter((route) => route.discoveryStatus !== "missing" && teamProvider(providerById.get(route.providerId), route.model) === family);
+    for (const [tier, ids] of Object.entries(levels)) {
+      const enabled = candidates2.filter((route) => route.enabled && !route.archived);
+      const choice = ids.find((key2) => enabled.some((route) => modelKey(route.model, family) === key2)) ?? ids.find((key2) => candidates2.some((route) => route.discoveryStatus === "present" && modelKey(route.model, family) === key2));
+      const matching = candidates2.filter((route) => modelKey(route.model, family) === choice);
+      const live = matching.filter((route) => route.enabled && !route.archived);
+      const variants = live.length ? live : matching.filter((route) => route.discoveryStatus === "present");
+      const selected = variants.find((route) => family === "antigravity" && route.model.toLowerCase() === choice + "-" + efforts[tier]) ?? variants.find((route) => route.model.toLowerCase() === choice) ?? [...variants].sort((a, b) => b.model.localeCompare(a.model))[0];
+      for (const route of matching) if (route.model === selected?.model)
+        profiles[route.id] = { provider: family, tier, effort: efforts[tier] };
+    }
+  }
+  return profiles;
+}
+var teamWorkloads = ["quick", "frontend", "coding", "deep", "general"];
+function matchesConfiguredModel(route, configured) {
+  return !!route && !!configured && route.providerId === configured.providerId && route.model === configured.model;
+}
+function projectConversationIntentRouting(routing, teamDefault = false) {
+  if (routing?.strategy === "pinned") return false;
+  return routing?.intentRouting ?? (teamDefault ? true : void 0);
+}
+function conversationIntentRouting(conversation, projectDefault) {
+  return conversation?.intentRouting ?? (conversation?.routeId ? false : projectDefault);
+}
+function teamWorkload(text2, mission) {
+  const value2 = text2.normalize("NFKC").toLowerCase();
+  if (/\b(architettur\w*|architect\w*|migration|migrazion\w*|incident\w*|regression\w*|refactor\w*|multi[- ]?repo|concorren\w*|concurren\w*)\b/u.test(value2)) return "deep";
+  if (/\b(frontend|css|layout|ui|ux|landing|microcopy|copywriting|design system|interfaccia)\b/u.test(value2)) return "frontend";
+  if (mission || /\b(codice|code|debug\w*|patch|bug|test|typescript|python|implement\w*)\b/u.test(value2)) return "coding";
+  if (value2.length < 950 && /\b(riassum\w*|traduc\w*|riscriv\w*|estrai|format\w*|classific\w*|summari[sz]\w*|translat\w*|extract|rewrite)\b/u.test(value2)) return "quick";
+  return "general";
+}
+
 // src/adapters/claude-cli.ts
-var aliases = { haiku: "Claude Haiku", sonnet: "Claude Sonnet", opus: "Claude Opus" };
 var isClaudeConsoleKey = (secret) => !!secret && /^sk-ant-api[a-zA-Z0-9_-]+$/u.test(secret);
 function consoleKey(secret) {
   if (!isClaudeConsoleKey(secret))
@@ -1606,15 +1691,15 @@ function claudeSubscriptionTurn(stdout) {
     ...windows.size && { buckets: [{ id: "claude-subscription", label: "Claude", windows: [...windows.values()] }] }
   } };
 }
-function discoveredModels() {
-  const models = Object.entries(aliases).map(([id2, label2]) => ({
+function discoveredModels(subscription = false) {
+  const models = [...claudeSubscriptionModels].reverse().map(({ id: id2, familyLabel, label: label2 }) => ({
     id: id2,
-    label: label2,
+    label: subscription ? label2 : familyLabel,
     capabilities: ["chat"],
     capabilitySource: "unknown",
     ...id2 !== "haiku" && { supportedReasoningEfforts: ["low", "medium", "high"] }
   }));
-  return { models, quota: unknownQuota(), warnings: ["Alias ufficiali della CLI. Accesso ai singoli modelli da verificare con un turno di chat."], declaredOnly: true };
+  return { models, quota: unknownQuota(), warnings: [subscription ? "Versioni impostate per Claude Code. La disponibilit\xE0 dipende dall\u2019abbonamento." : "Alias ufficiali della CLI. Accesso ai singoli modelli da verificare con un turno di chat."], declaredOnly: true };
 }
 async function inspectClaudeCli(connection, secret, signal) {
   const auth2 = jsonResponse(await call(connection, { secret: consoleKey(secret) }, ["auth", "status"], signal));
@@ -1645,7 +1730,7 @@ async function inspectClaudeSubscription(connection, signal) {
   const { status } = await subscriptionProfile(connection, signal);
   const expiresAt = typeof status.loginExpiresAt === "string" ? Date.parse(status.loginExpiresAt) : NaN;
   const sessionExpiresAt = Number.isFinite(expiresAt) ? new Date(expiresAt).toISOString() : void 0;
-  return { ...discoveredModels(), authenticated: true, sessionExpiresAt };
+  return { ...discoveredModels(true), authenticated: true, sessionExpiresAt };
 }
 async function completeClaudeCli(request) {
   return completeClaude(request, false);
@@ -1655,7 +1740,8 @@ async function completeClaudeSubscription(request) {
 }
 async function completeClaude(request, subscription) {
   const { model, connection, messages } = request;
-  if (!Object.hasOwn(aliases, model.id) || request.tools?.length || messages.some((message) => message.contentParts?.some((part) => part.type !== "text")))
+  const version = claudeModelVersion(model.id);
+  if (!version || request.tools?.length || messages.some((message) => message.contentParts?.some((part) => part.type !== "text")))
     throw new AdapterError("Claude Code in YED1Z supporta chat testuale senza strumenti.");
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 12e4)]);
   const started = performance3.now();
@@ -1676,7 +1762,7 @@ async function completeClaude(request, subscription) {
     "--max-turns",
     "1",
     "--model",
-    model.id
+    subscription ? version.upstreamId : model.id
   ];
   if (subscription) {
     if (request.secret) throw new AdapterError("Il profilo personale Claude Code non accetta chiavi API.", 409);
@@ -5014,79 +5100,6 @@ var ConnectionHealth = class {
     return { routeId: route.id, accountId: route.accountId, providerId: route.providerId, checks, stage, checkedAt };
   }
 };
-
-// src/shared/team-models.ts
-var slots = {
-  codex: {
-    light: ["gpt-6-luna", "gpt-5.6-luna"],
-    balanced: ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-sol", "gpt-5.6-sol"],
-    strong: ["gpt-6.2-astra", "gpt-6-astra"]
-  },
-  claude: {
-    light: ["haiku", "claude-haiku-5-5", "claude-haiku-4-5", "claude-3-5-haiku"],
-    balanced: ["sonnet", "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5"],
-    strong: ["opus", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6"]
-  },
-  antigravity: {
-    light: ["gemini-4-hydrogen", "gemini-3.8-flash"],
-    balanced: ["gemini-4-carbon", "gemini-4-argon"],
-    strong: ["gemini-4-neon"]
-  }
-};
-var efforts = { light: "low", balanced: "medium", strong: "high" };
-function teamProvider(provider, model) {
-  if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
-  if (provider?.kind === "claude-cli" || provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
-}
-function modelKey(model, provider) {
-  const key2 = model.toLowerCase();
-  return provider === "claude" ? key2.replace(/-\d{8}$/u, "") : provider === "antigravity" ? key2.replace(/-(?:low|medium|high|xhigh|max)$/u, "") : key2;
-}
-function teamReasoningEffort(provider, route) {
-  const family = teamProvider(provider, route.model);
-  if (!family || family === "claude" && provider.kind !== "anthropic" && provider.kind !== "claude-cli") return;
-  const key2 = modelKey(route.model, family);
-  const tier = Object.keys(slots[family]).find((level) => slots[family][level].includes(key2));
-  if (provider.kind === "anthropic" && /^(?:claude-haiku-4|claude-3)/u.test(key2)) return;
-  return tier && efforts[tier];
-}
-function teamModelProfiles(models, providers) {
-  const providerById = new Map(providers.filter((provider) => provider.enabled).map((provider) => [provider.id, provider]));
-  const profiles = {};
-  for (const [family, levels] of Object.entries(slots)) {
-    const candidates2 = models.filter((route) => route.discoveryStatus !== "missing" && teamProvider(providerById.get(route.providerId), route.model) === family);
-    for (const [tier, ids] of Object.entries(levels)) {
-      const enabled = candidates2.filter((route) => route.enabled && !route.archived);
-      const choice = ids.find((key2) => enabled.some((route) => modelKey(route.model, family) === key2)) ?? ids.find((key2) => candidates2.some((route) => route.discoveryStatus === "present" && modelKey(route.model, family) === key2));
-      const matching = candidates2.filter((route) => modelKey(route.model, family) === choice);
-      const live = matching.filter((route) => route.enabled && !route.archived);
-      const variants = live.length ? live : matching.filter((route) => route.discoveryStatus === "present");
-      const selected = variants.find((route) => family === "antigravity" && route.model.toLowerCase() === choice + "-" + efforts[tier]) ?? variants.find((route) => route.model.toLowerCase() === choice) ?? [...variants].sort((a, b) => b.model.localeCompare(a.model))[0];
-      for (const route of matching) if (route.model === selected?.model)
-        profiles[route.id] = { provider: family, tier, effort: efforts[tier] };
-    }
-  }
-  return profiles;
-}
-var teamWorkloads = ["quick", "frontend", "coding", "deep", "general"];
-function matchesConfiguredModel(route, configured) {
-  return !!route && !!configured && route.providerId === configured.providerId && route.model === configured.model;
-}
-function projectConversationIntentRouting(routing, teamDefault = false) {
-  if (routing?.strategy === "pinned") return false;
-  return routing?.intentRouting ?? (teamDefault ? true : void 0);
-}
-function conversationIntentRouting(conversation, projectDefault) {
-  return conversation?.intentRouting ?? (conversation?.routeId ? false : projectDefault);
-}
-function teamWorkload(text2, mission) {
-  const value2 = text2.normalize("NFKC").toLowerCase();
-  if (/\b(architettur\w*|architect\w*|migration|migrazion\w*|incident\w*|regression\w*|refactor\w*|multi[- ]?repo|concorren\w*|concurren\w*)\b/u.test(value2)) return "deep";
-  if (/\b(frontend|css|layout|ui|ux|landing|microcopy|copywriting|design system|interfaccia)\b/u.test(value2)) return "frontend";
-  if (mission || /\b(codice|code|debug\w*|patch|bug|test|typescript|python|implement\w*)\b/u.test(value2)) return "coding";
-  if (value2.length < 950 && /\b(riassum\w*|traduc\w*|riscriv\w*|estrai|format\w*|classific\w*|summari[sz]\w*|translat\w*|extract|rewrite)\b/u.test(value2)) return "quick";
-  return "general";
-}
 
 // src/execution/git-lifecycle.ts
 var reservations = /* @__PURE__ */ new Set();
@@ -9412,6 +9425,9 @@ var Catalog = class {
   withObservedCapabilities(route) {
     const { effectiveCapabilities: _, ...stored } = route;
     const provider = this.store.get("provider", route.providerId);
+    const claude = provider?.claudeSubscription && claudeModelVersion(stored.model);
+    if (claude && (stored.label === claude.familyLabel || stored.label === claude.id || stored.label.startsWith(claude.familyLabel + " ") && /^\d+(?:\.\d+)+$/u.test(stored.label.slice(claude.familyLabel.length + 1))))
+      stored.label = claude.label;
     const configured = !stored.reasoningEffortsOverridden && provider && this.config.providers.find((candidate) => candidate.id === provider.id)?.models?.find((model) => model.model === route.model);
     const localReasoning = !stored.reasoningEffortsOverridden && provider && builtInLocalReasoning(provider, route.model);
     const reasoning = configured && configured.supportedReasoningEfforts !== void 0 ? { supportedReasoningEfforts: configured.supportedReasoningEfforts, reasoningEffortFormat: configured.reasoningEffortFormat } : localReasoning;
@@ -15428,13 +15444,13 @@ function previewSshImport(text2) {
       if (!current.values.has(keyword)) current.values.set(keyword, value2.replace(/^"(.*)"$/u, "$1"));
     }
   }
-  const aliases2 = [...new Set(blocks.flatMap((block) => block.patterns).filter((pattern) => identifier.test(pattern)))];
-  assert(aliases2.length <= 256, 400, "SSH_IMPORT", "Al massimo 256 alias per importazione.");
+  const aliases = [...new Set(blocks.flatMap((block) => block.patterns).filter((pattern) => identifier.test(pattern)))];
+  assert(aliases.length <= 256, 400, "SSH_IMPORT", "Al massimo 256 alias per importazione.");
   function applies(pattern, alias) {
     if (!/^[a-zA-Z0-9_.*?!-]+$/u.test(pattern)) return false;
     return new RegExp("^" + pattern.replace(/[.+^${}()|[\]\\]/gu, "\\$&").replace(/\*/gu, ".*").replace(/\?/gu, ".") + "$", "iu").test(alias);
   }
-  for (const alias of aliases2) {
+  for (const alias of aliases) {
     const values = /* @__PURE__ */ new Map(), diagnostics = [];
     for (const block of blocks) {
       if (block.patterns.some((pattern) => pattern.startsWith("!") && applies(pattern.slice(1), alias)) || !block.patterns.some((pattern) => !pattern.startsWith("!") && applies(pattern, alias))) continue;
@@ -15552,8 +15568,8 @@ var WorkbenchProvisioner = class {
   }
   async preview(user, server, rootPath, signal = AbortSignal.timeout(9e4)) {
     this.admin(user);
-    const aliases2 = await this.aliases(user), alias = server.sshAlias;
-    assert(alias && aliases2.aliases.some((a) => a.alias === alias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l\u2019accesso SSH; importare metadata dal PC non trasferisce credenziali.");
+    const aliases = await this.aliases(user), alias = server.sshAlias;
+    assert(alias && aliases.aliases.some((a) => a.alias === alias), 409, "SSH_ALIAS_NOT_CONFIGURED", "Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l\u2019accesso SSH; importare metadata dal PC non trasferisce credenziali.");
     const known = this.config.targets.find((t) => t.kind === "ssh" && t.sshHost === alias), launcher = known?.remoteNode || "node";
     const bundle = await this.bundle(), probe = await this.transport(alias, launcher, SERVER_PROBE_PROGRAM, { rootPath, journalDirectories: this.config.targets.map((t) => t.runnerStateDirectory).filter(Boolean), knownNodePaths: this.config.targets.map((t) => t.remoteNode).filter(Boolean) }, signal, known?.sshPort);
     assert(/^machine-sha256:[a-f0-9]{64}$/u.test(probe.machineIdentity) && path25.isAbsolute(probe.home) && path25.isAbsolute(probe.rootPath) && path25.isAbsolute(probe.nodePath) && /^v24\./u.test(probe.nodeVersion), 502, "PROVISION_PROBE", "Attestazione SSH non valida.");
@@ -15985,11 +16001,11 @@ var WorkbenchServers = class {
     });
     return this.list(actor);
   }
-  async importCoordinator(user, aliases2) {
+  async importCoordinator(user, aliases) {
     assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Import del coordinator riservato all\u2019amministratore.");
     const text2 = await this.provisioner.source();
     assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
-    return this.import(user, { text: text2, aliases: aliases2 });
+    return this.import(user, { text: text2, aliases });
   }
   async provisionPreview(user, serverId, rootPath, signal) {
     const record3 = this.record(user, serverId, true);
@@ -18692,7 +18708,7 @@ function isLegacyModelName(providerId, model) {
   return Object.hasOwn(legacy, providerId) && legacy[providerId].includes(name) || providerId === "cuda-glm" && mayaVariantAliases.includes(name);
 }
 function aliasRoutes(config2, models) {
-  const aliases2 = /* @__PURE__ */ new Map();
+  const aliases = /* @__PURE__ */ new Map();
   for (const provider of config2.providers) {
     const routes = models.filter((m) => m.providerId === provider.id && m.enabled);
     const definitions = provider.models ?? [];
@@ -18702,11 +18718,11 @@ function aliasRoutes(config2, models) {
       const configured = model.aliases ?? defaults;
       for (const alias of configured) {
         const available2 = routes.filter((m) => m.model === model.model);
-        if (available2.length) aliases2.set(alias, [...aliases2.get(alias) ?? [], ...available2]);
+        if (available2.length) aliases.set(alias, [...aliases.get(alias) ?? [], ...available2]);
       }
     }
   }
-  return aliases2;
+  return aliases;
 }
 var historicalCatalog = {
   "strix-qwen": { names: ["qwen38-uncensored-gufo"], outputBudget: 8192 },
@@ -18720,11 +18736,11 @@ function historicalOutputBudget(route) {
   if (!policy) return void 0;
   return Math.min(policy.outputBudget, route.maxOutputTokens ?? policy.outputBudget, route.contextWindow ?? policy.outputBudget);
 }
-function legacyCatalogEntries(aliases2) {
+function legacyCatalogEntries(aliases) {
   const entries = [];
   for (const [providerId, { names }] of Object.entries(historicalCatalog)) {
     for (const name of names) {
-      const routes = aliases2.get(name);
+      const routes = aliases.get(name);
       if (routes?.length !== 1 || routes[0].providerId !== providerId) continue;
       const route = routes[0];
       const output2 = historicalOutputBudget(route);
@@ -18741,11 +18757,11 @@ function legacyCatalogEntries(aliases2) {
 function matchApiModel(config2, available2, selected) {
   const route = available2.find((model) => model.id === selected);
   if (route) return [route];
-  const name = selected.trim(), aliases2 = aliasRoutes(config2, available2);
-  const exact = aliases2.get(name);
+  const name = selected.trim(), aliases = aliasRoutes(config2, available2);
+  const exact = aliases.get(name);
   if (exact) return exact;
   const folded = name.toLowerCase();
-  const historical = aliases2.get(folded);
+  const historical = aliases.get(folded);
   if (historical?.some((model) => isLegacyModelName(model.providerId, folded))) return historical;
   return available2.filter((model) => model.enabled && model.model === name);
 }
@@ -19019,7 +19035,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   if (pathname === "/v1/models" && (req.method === "GET" || req.method === "HEAD")) {
     const accounts = new Map(context.catalog.accounts(user).map((account) => [account.id, account]));
     const models = context.catalog.models(user).filter((model) => model.enabled && (!context.config.includedUsageOnly || accounts.get(model.accountId)?.accessPolicy?.permissions.interactive !== false));
-    const aliases2 = aliasRoutes(context.config, models);
+    const aliases = aliasRoutes(context.config, models);
     const health = new ConnectionHealth(context.catalog);
     const data = models.map((m) => {
       const provider = context.store.require("provider", m.providerId);
@@ -19037,12 +19053,12 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
           supported_reasoning_efforts: m.supportedReasoningEfforts,
           ...m.defaultReasoningEffort ? { default_reasoning_effort: m.defaultReasoningEffort } : {}
         } : {},
-        aliases: [...aliases2].filter(([, routes]) => routes.some((route2) => route2.id === m.id)).map(([name]) => name),
+        aliases: [...aliases].filter(([, routes]) => routes.some((route2) => route2.id === m.id)).map(([name]) => name),
         endpoints: ["codex", "antigravity", "claude-cli"].includes(provider.kind) ? ["conversation"] : ["conversation", "chat/completions", "responses"]
       };
     });
     const byId = new Map(data.map((record3) => [record3.id, record3]));
-    const stableIds = legacyCatalogEntries(aliases2).filter((entry) => !byId.has(entry.id)).map(({ id: id2, route: route2, max_input_tokens, max_output_tokens }) => ({
+    const stableIds = legacyCatalogEntries(aliases).filter((entry) => !byId.has(entry.id)).map(({ id: id2, route: route2, max_input_tokens, max_output_tokens }) => ({
       ...byId.get(route2.id),
       id: id2,
       route_id: route2.id,

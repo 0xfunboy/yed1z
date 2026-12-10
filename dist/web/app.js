@@ -2801,10 +2801,18 @@
 
   // src/shared/team-models.ts
   var claudeSubscriptionModels = [
-    { id: "opus", label: "Claude Opus" },
-    { id: "sonnet", label: "Claude Sonnet" },
-    { id: "haiku", label: "Claude Haiku" }
-  ];
+    { id: "opus", familyLabel: "Claude Opus", version: "5.5" },
+    { id: "sonnet", familyLabel: "Claude Sonnet", version: "5.5" },
+    { id: "haiku", familyLabel: "Claude Haiku", version: "5.5" }
+  ].map(({ id, familyLabel, version }) => ({
+    id,
+    familyLabel,
+    label: familyLabel + " " + version,
+    upstreamId: "claude-" + id + "-" + version.replaceAll(".", "-")
+  }));
+  function claudeModelVersion(model) {
+    return claudeSubscriptionModels.find((item) => item.id === model);
+  }
   function teamProvider(provider, model) {
     if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
     if (provider?.kind === "claude-cli" || provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
@@ -16677,7 +16685,7 @@
         { value: "", label: english ? "Claude default" : "Predefinito da Claude" },
         ...claudeSubscriptionModels.map((item) => ({ value: item.id, label: item.label }))
       ], "");
-      const chosen = () => claudeSubscriptionModels.find((item) => item.id === model.value)?.id;
+      const chosen = () => claudeModelVersion(model.value);
       const error = this.el("p", "form-error");
       error.hidden = true;
       const actions = this.el("div", "dialog-actions");
@@ -16717,7 +16725,7 @@
         }
         const start = (remoteControl, label) => {
           const button = this.button(label, () => this.formAction(button, error, async () => {
-            if (await this.api.openClaudeSubscription(chosen(), remoteControl)) dialog.close();
+            if (await this.api.openClaudeSubscription(chosen()?.id, remoteControl)) dialog.close();
           }), { className: remoteControl ? "button subtle" : "button primary", icon: "terminal" });
           return button;
         };
@@ -16728,7 +16736,10 @@
         );
       } else {
         const remote = this.input("checkbox");
-        const command = () => ["claude", ...remote.checked ? ["--remote-control"] : [], ...chosen() ? ["--model", chosen()] : []].join(" ");
+        const command = () => {
+          const version = chosen();
+          return ["claude", ...remote.checked ? ["--remote-control"] : [], ...version ? ["--model", version.upstreamId] : []].join(" ");
+        };
         const code = this.el("code", "provider-url", command());
         const syncCommand = () => {
           code.textContent = command();

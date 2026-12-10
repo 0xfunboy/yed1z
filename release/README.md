@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Versioni di Claude Code](evidence/yed1z-claude-versions-2026-12-10/validation.json) | Nomi completi dei tre modelli, rotte conservate e ID completi passati alla CLI. |
 | [Riquadro Modello automatico](evidence/yed1z-auto-card-2026-12-09/validation.json) | Altezza adattata al testo nel catalogo Web e nel pannello VS Code. |
 | [Cartella di lavoro in VS Code](evidence/yed1z-editor-session-2026-12-09/validation.json) | Scelta nativa, sessione legata all’operatore, scrittura approvata e scadenza della sessione. |
 | [Selettore modelli e regole di attesa](evidence/yed1z-picker-redesign-2026-12-09/validation.json) | Catalogo e regole in due schede. Ricerca e modifiche conservate durante il passaggio. |

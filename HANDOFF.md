@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Aggiornamento operativo del 10/12/2026 Europe/Rome.**
+
+Claude Code mostra **Opus 5.5**, **Sonnet 5.5** e **Haiku 5.5**. Il runtime dell’abbonamento invoca gli ID completi mentre le conversazioni salvate conservano la propria rotta. Il collaudo ha verificato l’argomento della CLI con una fixture, senza generare su Claude in produzione.
+
+Il sito serve il runtime `109486c84a80`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 945 test, 62 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Il sito pubblico è stato controllato a 320 e 1440 px. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-claude-versions-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 09/12/2026 alle 23:12 Europe/Rome.**
 
 Nel selettore modelli, le righe del catalogo tengono l’altezza del contenuto. **Modello automatico** ha più spazio sopra e sotto il testo. La verifica misura i margini con il catalogo scorrevole sul sito e in VS Code.
