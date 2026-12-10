@@ -32,6 +32,17 @@ export function controlRoomShell(messageLimit: number): string {
       </div>
     </nav>
   </details>`;
+  const workspaceContext = `<details id="workspace-context" class="workspace-context" hidden>
+        <summary id="workspace-context-trigger" class="workspace-context-trigger" aria-controls="workspace-context-panel">
+          <span class="sr-only">Cartella di lavoro</span><strong id="workspace-context-name"></strong><span id="workspace-context-machine" hidden></span>
+        </summary>
+        <div id="workspace-context-panel" class="workspace-context-panel">
+          <div class="workspace-context-details" aria-live="polite" aria-atomic="true"><strong id="workspace-context-full-name"></strong><span id="workspace-context-destination"></span><code id="workspace-context-path" hidden></code></div>
+          <select id="workspace-scope" aria-label="Destinazione di lavoro" title="Destinazione di lavoro" hidden>
+            <option value="editor">Editor VS Code</option><option value="project">Cartella salvata</option>
+          </select>
+        </div>
+      </details>`;
   return `<a class="skip-link" href="#message-input">All'orchestratore</a>
       <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"><span class="wb-connection-warning" id="connection-state" role="status" hidden></span></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attività"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Cartelle di lavoro e conversazioni">
       <div class="wb-context-heading"><span id="wb-context-title">Cartella di lavoro</span><div class="sidebar-heading-actions">${newProject}<button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div></div>
@@ -45,17 +56,7 @@ export function controlRoomShell(messageLimit: number): string {
       <div id="history-scopes"></div><label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni…" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
       </div></div><div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div></aside>
       <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-      <main class="workspace"><header class="topbar"><div class="row topbar-context"><button type="button" class="icon-button" id="view-back" disabled></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div class="topbar-heading"><h1 id="page-title" tabindex="-1">Conversazione</h1></div></div><div class="topbar-actions"><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button>${folderMenu}<button type="button" id="chat-options" aria-label="Impostazioni chat" title="Impostazioni chat" aria-haspopup="dialog" hidden></button></div></header>
-      <section id="workspace-context" class="workspace-context" aria-label="Cartella di lavoro" hidden>
-        <div class="workspace-context-copy" aria-live="polite" aria-atomic="true">
-          <div class="workspace-context-kicker">Cartella di lavoro</div>
-          <strong id="workspace-context-name"></strong>
-          <div class="workspace-context-details"><span id="workspace-context-destination"></span><code id="workspace-context-path" hidden></code></div>
-        </div>
-        <select id="workspace-scope" aria-label="Destinazione di lavoro" title="Destinazione di lavoro" hidden>
-          <option value="editor">Editor VS Code</option><option value="project">Cartella salvata</option>
-        </select>
-      </section>
+      <main class="workspace"><header class="topbar"><div class="row topbar-context"><button type="button" class="icon-button" id="view-back" disabled></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div class="topbar-heading">${workspaceContext}<span class="topbar-context-divider" aria-hidden="true"></span><h1 id="page-title" tabindex="-1">Conversazione</h1></div></div><div class="topbar-actions"><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button>${folderMenu}<button type="button" id="chat-options" aria-label="Impostazioni chat" title="Impostazioni chat" aria-haspopup="dialog" hidden></button></div></header>
       <div id="preview-location" class="preview-location" hidden></div><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
       <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi…" required></textarea><div class="composer-tools">

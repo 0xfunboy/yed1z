@@ -111,7 +111,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     renderActivity();
   };
   const navigate = (view: string) => { showFile(undefined); options.navigate(view); };
-  const toggleSidebar = () => setPanelOpen('sidebar', !shell.classList.contains('sidebar-open'), q('#wb-toggle-sidebar'));
+  const toggleSidebar = () => setPanelOpen('sidebar', !shell.classList.contains('sidebar-open'), sidebarToggle);
+  const sidebarToggle = iconButton(t('Mostra barra laterale', 'Show sidebar'), toggleSidebar, 'left');
+  sidebarToggle.id = 'wb-toggle-sidebar'; sidebarToggle.setAttribute('aria-controls', 'navigation-sidebar');
+  const statusBar = q('#wb-statusbar');
+  const navigationSidebar = q('#navigation-sidebar');
   const toggleInspector = () => setPanelOpen('team', !shell.classList.contains('team-open'), q('#wb-toggle-team'));
 
   function renderChrome() {
@@ -191,8 +195,6 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         summary.replaceChildren(svg(compactIcon), el('span', label));
       }
     }
-    const sidebar = iconButton(t('Mostra barra laterale', 'Show sidebar'), toggleSidebar, 'left');
-    sidebar.id = 'wb-toggle-sidebar'; sidebar.setAttribute('aria-controls', 'navigation-sidebar');
     const inspector = iconButton(t('Missione', 'Mission'), toggleInspector, 'people');
     inspector.id = 'wb-toggle-team'; inspector.setAttribute('aria-controls','agent-drawer');
     const engineRoom = api.native
@@ -212,7 +214,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     const settings = iconButton(t('Impostazioni app', 'App settings'), () => navigate('settings'), 'settings');
     settings.id = 'app-settings';
-    menu.append(sidebar, inspector, settings, connection);
+    menu.append(inspector, settings, connection);
     const profile = options.profile;
     if (user && user.id !== 'guest' && profile) {
       const { details, summary, list } = appendMenu(user.name, [
@@ -239,19 +241,26 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     lastChromeKey = chromeKey(); renderStatus();
   }
   function syncSidebarToggle(open: boolean) {
-    const sidebar = q<HTMLButtonElement>('#wb-toggle-sidebar');
+    const inDrawer = open && navigationSidebar.getAttribute('aria-modal') === 'true';
+    const destination = inDrawer ? navigationSidebar : statusBar;
+    if (sidebarToggle.parentElement !== destination) {
+      const focused = doc.activeElement === sidebarToggle;
+      if (inDrawer) destination.append(sidebarToggle);
+      else destination.prepend(sidebarToggle);
+      if (focused && !destination.inert) sidebarToggle.focus({preventScroll:true});
+    }
     const expanded = String(open);
-    if (!sidebar || sidebar.getAttribute('aria-expanded') === expanded) return;
     const label = open ? t('Nascondi barra laterale', 'Hide sidebar') : t('Mostra barra laterale', 'Show sidebar');
-    sidebar.setAttribute('aria-expanded', expanded);
-    sidebar.setAttribute('aria-label', label);
-    sidebar.title = label;
+    sidebarToggle.setAttribute('aria-label', label);
+    sidebarToggle.title = label;
+    if (sidebarToggle.getAttribute('aria-expanded') === expanded) return;
+    sidebarToggle.setAttribute('aria-expanded', expanded);
     const icon = svg('left');
     icon.setAttribute('data-icon', open ? 'collapseSidebar' : 'expandSidebar');
     const arrow = doc.createElementNS(icon.namespaceURI, 'path');
     arrow.setAttribute('d', open ? 'M17 8l-4 4 4 4' : 'M13 8l4 4-4 4');
     icon.append(arrow);
-    sidebar.replaceChildren(icon);
+    sidebarToggle.replaceChildren(icon);
   }
   function updatePanelToggles() {
     syncSidebarToggle(shell.classList.contains('sidebar-open'));
@@ -265,20 +274,20 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     team.disabled = shell.hasAttribute('data-awaiting-chat');
   }
   function renderStatus() {
-    const status = q('#wb-statusbar'); status.replaceChildren();
+    for (const child of [...statusBar.children]) if (child !== sidebarToggle) child.remove();
     const target = projectExecution()?.target ?? data?.targets.find(item => item.id === project?.targetId);
     const editorFolder = project?.targetId ? undefined : project?.editorFolder;
     const server = target ? `${target.kind === 'ssh' ? 'SSH' : target.kind === 'editor' ? 'VS Code' : t('Locale', 'Local')} · ${target.label}` : editorFolder ? 'VS Code' : t('Seleziona server', 'Select server');
     const remote = button(server, () => editorFolder ? navigate('workspace') : activate('remote'), 'remote');
-    remote.classList.add('wb-remote-status'); remote.title = server; status.append(remote);
+    remote.classList.add('wb-remote-status'); remote.title = server; statusBar.append(remote);
     if (project) {
       const location = projectPath() || editorFolder?.path || t('Nessuna cartella associata', 'No folder bound');
       const path = el('span', undefined, 'wb-path-status');
       path.append(svg('folder'), el('span', api.native ? `${t('Cartella salvata', 'Saved folder')} · ${location}` : location));
       path.title = location;
-      status.append(path);
+      statusBar.append(path);
     }
-    status.append(button(currentFile ? t('Anteprima · sola lettura', 'Preview · read only') : t('Chat', 'Chat'), () => showFile(undefined)));
+    statusBar.append(button(currentFile ? t('Anteprima · sola lettura', 'Preview · read only') : t('Chat', 'Chat'), () => showFile(undefined)));
   }
   function renderActivity() {
     ++paneRevision;

@@ -1100,19 +1100,26 @@ test('Escape mantiene l’accesso aperto per ospiti e sessioni scadute', async t
 
 test('la navigazione stretta esclude i controlli nascosti e ripristina il focus alla chiusura', async t => {
   const api = new FixtureApi(); api.state.runs.push(runFixture());
-  const { root, click, dom } = await setup(t, api);
+  const { root, click, dom, app } = await setup(t, api);
   Object.defineProperty(dom.window, 'innerWidth', { value: 320, configurable: true }); dom.window.dispatchEvent(new dom.window.Event('resize'));
   const sidebar = root.querySelector<HTMLElement>('.sidebar')!; const menu = root.querySelector<HTMLButtonElement>('#wb-toggle-sidebar')!;
+  const footer = root.querySelector<HTMLElement>('#wb-statusbar')!;
   assert.equal(sidebar.inert, true); assert.equal(sidebar.getAttribute('aria-hidden'), 'true'); assert.equal(menu.getAttribute('aria-expanded'), 'false');
+  assert.equal(footer.firstElementChild, menu);
   assert.equal(menu.title, 'Mostra barra laterale');
   assert.equal(menu.querySelector('svg')?.getAttribute('data-icon'), 'expandSidebar');
   click('#wb-toggle-sidebar'); assert.equal(sidebar.inert, false); assert.equal(menu.getAttribute('aria-expanded'), 'true'); assert.ok(sidebar.contains(dom.window.document.activeElement));
+  assert.equal(menu.parentElement, sidebar); assert.equal(footer.inert, true);
   assert.equal(menu.getAttribute('aria-label'), 'Nascondi barra laterale');
   assert.equal(menu.querySelector('svg')?.getAttribute('data-icon'), 'collapseSidebar');
   dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(sidebar.inert, true); assert.equal(dom.window.document.activeElement, menu);
+  assert.equal(footer.firstElementChild, menu); assert.equal(footer.inert, false);
   assert.equal(menu.getAttribute('aria-label'), 'Mostra barra laterale');
   assert.equal(menu.querySelector('svg')?.getAttribute('data-icon'), 'expandSidebar');
+  await app.refresh(); assert.equal(footer.firstElementChild, menu); assert.equal(dom.window.document.activeElement, menu);
+  click('#wb-toggle-sidebar'); click('#wb-toggle-sidebar');
+  assert.equal(sidebar.inert, true); assert.equal(dom.window.document.activeElement, menu);
   const area = root.querySelector<HTMLElement>('.workspace')!, team = root.querySelector<HTMLElement>('#agent-drawer')!;
   click('#wb-toggle-sidebar'); assert.equal(area.inert,true); assert.equal(sidebar.getAttribute('aria-modal'),'true');
   click('#close-navigation'); assert.equal(area.inert,false); assert.equal(dom.window.document.activeElement,menu);
@@ -1128,6 +1135,7 @@ test('la navigazione stretta esclude i controlli nascosti e ripristina il focus 
   const desktopToggle = root.querySelector<HTMLButtonElement>('#wb-toggle-sidebar')!;
   assert.equal(sidebar.inert, true); assert.equal(sidebar.getAttribute('aria-hidden'), 'true');
   desktopToggle.focus(); desktopToggle.click();
+  assert.equal(footer.firstElementChild,desktopToggle);
   assert.equal(sidebar.inert, false); assert.equal(sidebar.getAttribute('aria-hidden'), 'false');
   assert.equal(sidebar.hasAttribute('aria-modal'), false);
   click('#close-navigation'); assert.equal(sidebar.inert, true); assert.equal(dom.window.document.activeElement, desktopToggle);

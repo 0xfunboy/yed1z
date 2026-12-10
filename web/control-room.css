@@ -8,15 +8,15 @@ body:has(.control-room-interface) { padding: 0; }
 /* All disclosures use the same marker and retain native keyboard behavior. */
 #app details:not(.wb-menu) > summary { cursor: pointer; list-style: none; }
 #app details:not(.wb-menu) > summary::-webkit-details-marker { display: none; }
-#app details:not(.wb-menu, .activity-disclosure) > summary::before,
+#app details:not(.wb-menu, .activity-disclosure, .workspace-context) > summary::before,
 #app .activity-disclosure > summary::after {
   content: ""; display: inline-block; flex: 0 0 .4em; width: .4em; height: .4em;
   box-sizing: content-box; border-inline-end: 1.5px solid currentColor; border-block-end: 1.5px solid currentColor;
   vertical-align: .13em; transform: rotate(-45deg);
 }
-#app details:not(.wb-menu, .activity-disclosure) > summary::before { margin-inline-end: .75em; }
+#app details:not(.wb-menu, .activity-disclosure, .workspace-context) > summary::before { margin-inline-end: .75em; }
 #app .activity-disclosure > summary::after { margin-inline: auto 3px; }
-#app details[open]:not(.wb-menu, .activity-disclosure) > summary::before,
+#app details[open]:not(.wb-menu, .activity-disclosure, .workspace-context) > summary::before,
 #app .activity-disclosure[open] > summary::after { transform: rotate(45deg); }
 
 /* The workbench and the editor share a reading column and control sizes. */

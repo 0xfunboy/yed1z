@@ -422,6 +422,9 @@ export class ControlRoom {
     previous.title = this.english ? 'Back' : 'Indietro';
     previous.setAttribute('aria-label', previous.title);
     this.q('#model-picker').append(this.icon('down'));
+    const workspaceTrigger = this.q('#workspace-context-trigger');
+    workspaceTrigger.prepend(this.icon('folder'));
+    workspaceTrigger.append(this.icon('down'));
     for (const control of this.root.querySelectorAll<HTMLButtonElement>('button[aria-label]:not([title])')) {
       control.title = control.getAttribute('aria-label')!;
     }
@@ -430,6 +433,21 @@ export class ControlRoom {
   private bind(): void {
     this.q('#view-back').addEventListener('click', () => this.navigateBack());
     this.q('#chat-options').addEventListener('click', () => this.conversationOptions(this.conversation));
+    const workspaceContext = this.q<HTMLDetailsElement>('#workspace-context');
+    workspaceContext.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !workspaceContext.open) return;
+      event.preventDefault(); event.stopPropagation();
+      workspaceContext.open = false;
+      this.q('#workspace-context-trigger').focus();
+    });
+    workspaceContext.addEventListener('focusout', event => {
+      if (event.relatedTarget && !workspaceContext.contains(event.relatedTarget as Node)) workspaceContext.open = false;
+    });
+    const closeWorkspaceDetails = (event: PointerEvent) => {
+      if (workspaceContext.open && !event.composedPath().includes(workspaceContext)) workspaceContext.open = false;
+    };
+    this.document.addEventListener('pointerdown', closeWorkspaceDetails);
+    this.disposers.push(() => this.document.removeEventListener('pointerdown', closeWorkspaceDetails));
     const workspaceScope = this.q<HTMLSelectElement>('#workspace-scope');
     workspaceScope.addEventListener('change', () => {
       const project = this.project;
@@ -565,7 +583,10 @@ export class ControlRoom {
     const navOpen = shell.classList.contains('sidebar-open');
     const teamModal = teamOpen && this.win.innerWidth <= 1020;
     const navModal = navOpen && this.win.innerWidth <= 720 && !teamModal;
-    if (navModal || teamModal) this.q<HTMLDetailsElement>('#folder-options').open = false;
+    if (navModal || teamModal) {
+      this.q<HTMLDetailsElement>('#folder-options').open = false;
+      this.q<HTMLDetailsElement>('#workspace-context').open = false;
+    }
     this.q('.workspace').inert = navModal;
     this.q('.skip-link').inert = navModal || teamModal;
     for (const background of this.root.querySelectorAll<HTMLElement>('.topbar, #preview-location, #banner, .conversation')) background.inert = teamModal;
@@ -1748,7 +1769,9 @@ export class ControlRoom {
       let list = groups.get(location.machine);
       if (!list) {
         const group = this.el('section', 'working-folder-choice-group');
-        const heading = this.el('h3', '', location.server);
+        const heading = this.el('h3');
+        const icon = location.kind === 'editor' ? 'remote' : location.kind ? 'server' : 'folder';
+        heading.append(this.icon(icon), this.el('span', '', location.server));
         heading.id = `${surface}-folder-group-${groups.size}`;
         group.setAttribute('aria-labelledby', heading.id);
         list = this.el('ul', 'working-folder-choice-list');
@@ -3141,6 +3164,7 @@ export class ControlRoom {
     if (view !== 'settings') this.settingsPanel = undefined;
     this.view = view;
     this.q<HTMLDetailsElement>('#folder-options').open = false;
+    this.q<HTMLDetailsElement>('#workspace-context').open = false;
     const closeSidebar = this.win.innerWidth <= 720 && this.q('#shell').classList.contains('sidebar-open');
     this.syncView();
     if (closeSidebar) this.setPanelOpen('sidebar', false);
@@ -3159,8 +3183,10 @@ export class ControlRoom {
     this.q('#chat-options').hidden = !chat || (!this.conversation && !this.canWrite);
     this.renderWorkspaceContext();
     this.q('#shell').toggleAttribute('data-awaiting-chat', this.choosingHome);
-    this.q('#page-title').textContent = home ? this.t('Home') :
-      chat ? this.conversation?.title.trim() || this.t('Nuova conversazione') : titles[this.view];
+    const heading = this.q('#page-title');
+    const headingText = home ? this.t('Home') : chat ? this.conversation?.title.trim() || this.t('Nuova conversazione') : titles[this.view];
+    if (heading.textContent !== headingText) heading.textContent = headingText;
+    heading.title = headingText;
     this.q('#page-view').toggleAttribute('data-project-page', this.view !== 'control' && projectViews.has(this.view));
     for (const item of this.root.querySelectorAll('[data-open-home]')) {
       if (home) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');
@@ -3319,44 +3345,53 @@ export class ControlRoom {
     return { machine, server: target.label, path, kind: target.kind, configured: execution?.configured };
   }
 
-  private workspaceDestination(project: Project, editor: boolean): { kind: 'local' | 'ssh' | 'editor' | 'missing'; text: string; path?: string } {
+  private workspaceDestination(project: Project, editor: boolean): { kind: 'local' | 'ssh' | 'editor' | 'missing'; text: string; path?: string; machine?: string } {
     const location = this.workspaceLocation(project);
     if (editor) {
       if (this.host?.trusted === false) return { kind: 'missing', text: this.t('Editor in modalità con restrizioni') };
       if (this.host?.workspaceHost === false) return { kind: 'missing', text: this.t('Apri YED1Z nell’host remoto di VS Code') };
       if (project.editorFolder && !project.targetId)
-        return { kind: 'editor', text: this.t`Cartella VS Code collegata · ${project.editorFolder.host}`, path: project.editorFolder.path };
+        return { kind: 'editor', text: this.t`Cartella VS Code collegata · ${project.editorFolder.host}`, path: project.editorFolder.path, machine: project.editorFolder.host };
       const folder = this.editorHostFolder();
       const path = folder?.path ?? (!this.host?.folders ? this.host?.activeFolder : undefined);
       if (!path) return { kind: 'missing', text: this.t('Nessuna cartella aperta in VS Code') };
       const label = this.t(this.host?.remoteName || folder?.scheme === 'vscode-remote' ? 'Editor remoto' : 'Editor locale');
       const host = this.host?.machine ?? this.host?.host;
-      return { kind: 'editor', text: host ? `${label} · ${host}` : label, path };
+      return { kind: 'editor', text: host ? `${label} · ${host}` : label, path, machine: host };
     }
-    if (location.kind === 'editor') return { kind: 'missing', text: this.t`Apri in VS Code · ${location.server}`, path: location.path };
+    if (location.kind === 'editor') return { kind: 'missing', text: this.t`Apri in VS Code · ${location.server}`, path: location.path, machine: location.server };
     if (!location.kind) return { kind: 'missing', text: location.server };
-    if (location.configured === false) return { kind: 'missing', text: this.t`Cartella non disponibile · ${location.server}` };
+    if (location.configured === false) return { kind: 'missing', text: this.t`Cartella non disponibile · ${location.server}`, machine: location.server };
     const label = location.kind === 'ssh' ? (this.english ? 'SSH server' : 'Server SSH') : this.t('Locale sul coordinator');
-    return { kind: location.kind, text: `${label} · ${location.server}`, path: location.path };
+    return { kind: location.kind, text: `${label} · ${location.server}`, path: location.path, machine: location.server };
   }
 
   private renderWorkspaceContext(): void {
-    const context = this.q('#workspace-context');
+    const context = this.q<HTMLDetailsElement>('#workspace-context');
     const visible = !!this.data && this.data.user.id !== 'guest';
     const project = visible ? this.project : undefined;
     const background = this.operator && this.nextBackground?.key === this.routingKey;
     const editor = this.usesEditorWorkspace && !background;
     const destination = project && this.workspaceDestination(project, editor);
     const scope = this.q<HTMLSelectElement>('#workspace-scope');
-    context.hidden = !visible;
+    context.hidden = !project;
+    if (!project) context.open = false;
     context.dataset.kind = destination ? destination.kind : 'unbound';
     scope.hidden = !project || !this.canWrite || !this.editorWorkspaceEnabled || (!project.targetId && !this.savedWorkspaceSelections.has(project.id));
     scope.disabled = this.sending || background;
     scope.options[1]!.disabled = !project?.targetId;
     scope.value = editor ? 'editor' : 'project';
     const name = this.q('#workspace-context-name');
-    const nameText = visible ? project?.name ?? this.t('Nessuna cartella selezionata') : '';
-    if (name.textContent !== nameText) name.textContent = nameText;
+    const nameText = project?.name ?? '';
+    if (name.textContent !== nameText) {
+      name.textContent = nameText;
+      name.title = nameText;
+      this.q('#workspace-context-full-name').textContent = nameText;
+    }
+    const machine = this.q('#workspace-context-machine');
+    const machineText = destination ? [background ? this.t('Background') : '', destination.machine].filter(Boolean).join(' · ') : '';
+    machine.hidden = !machineText;
+    if (machine.textContent !== machineText) { machine.textContent = machineText; machine.title = machineText; }
     const details = this.q('#workspace-context-destination');
     const text = destination ? (background ? this.t`Background · ${destination.text}` : destination.text) : '';
     details.hidden = !text;

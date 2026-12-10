@@ -52,30 +52,47 @@ async function checkWorkspaceContext(page: any, kind: string, name: string, dest
     await context.and(page.locator(`[data-kind="${kind}"]`)).waitFor();
     assert.equal(await context.getAttribute('data-kind'), kind);
     assert.equal((await context.locator('#workspace-context-name').innerText()).trim(), name);
+    const result = await context.evaluate((element: HTMLElement) => {
+        const trigger = element.querySelector<HTMLElement>('summary')!;
+        const bounds = trigger.getBoundingClientRect();
+        const name = element.querySelector<HTMLElement>('#workspace-context-name')!;
+        const heading = element.parentElement!.querySelector<HTMLElement>('#page-title')!;
+        const title = heading.getBoundingClientRect();
+        const stripe = getComputedStyle(trigger), label = getComputedStyle(name);
+        return {
+            sameRow: bounds.right <= title.left + 1 && Math.abs((bounds.top + bounds.bottom) - (title.top + title.bottom)) <= 2,
+            fits: bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+            nameVisible: name.getBoundingClientRect().width > 0 && name.title === name.textContent,
+            titleVisible: title.width > 0 && heading.title === heading.textContent,
+            colorAccent: parseFloat(stripe.borderInlineStartWidth) >= 2 && stripe.borderInlineStartColor === label.color,
+            singleIndicator: trigger.querySelectorAll('[data-icon="down"]').length === 1 && getComputedStyle(trigger, '::before').content === 'none',
+        };
+    });
+    assert.deepEqual(result, { sameRow: true, fits: true, nameVisible: true, titleVisible: true, colorAccent: true, singleIndicator: true });
+    if (!destination && !path) return;
+    const trigger = context.locator('summary');
+    const wasOpen = await context.getAttribute('open') !== null;
+    if (!wasOpen) await trigger.press('Enter');
+    const panel = context.locator('#workspace-context-panel');
+    const box = await panel.boundingBox();
+    const viewport = page.viewportSize();
+    assert.ok(box && box.x >= 0 && box.x + box.width <= viewport.width + 1 && box.y + box.height <= viewport.height + 1,
+        `Workspace details fit inside the viewport: ${JSON.stringify({box,viewport})}`);
+    assert.equal((await panel.locator('#workspace-context-full-name').innerText()).trim(), name);
     if (destination) {
-        const label = await context.locator('#workspace-context-destination').innerText();
+        const label = await panel.locator('#workspace-context-destination').innerText();
         assert.ok(label.includes(destination), `Expected workspace destination ${destination}, got ${label}`);
     }
     if (path) {
-        const directory = context.locator('#workspace-context-path');
-        assert.equal((await directory.textContent()).trim(), path);
+        const directory = panel.locator('#workspace-context-path');
+        assert.equal((await directory.innerText()).trim(), path);
         assert.equal(await directory.getAttribute('title'), path);
     }
-    const result = await context.evaluate((element: HTMLElement) => {
-        const bounds = element.getBoundingClientRect();
-        const header = element.previousElementSibling;
-        const name = element.querySelector<HTMLElement>('#workspace-context-name')!;
-        const title = header?.querySelector('#page-title')?.getBoundingClientRect();
-        const stripe = getComputedStyle(element), label = getComputedStyle(name);
-        return {
-            followsHeader: !!title && bounds.top >= title.bottom - 1,
-            fits: bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
-            nameVisible: name.getBoundingClientRect().width > 0 && name.tagName === 'STRONG',
-            colorAccent: parseFloat(stripe.borderInlineStartWidth) >= 3 &&
-                stripe.borderInlineStartColor === label.color && parseFloat(label.fontSize) >= 16,
-        };
-    });
-    assert.deepEqual(result, { followsHeader: true, fits: true, nameVisible: true, colorAccent: true });
+    if (!wasOpen) {
+        await page.keyboard.press('Escape');
+        assert.ok(await panel.isHidden());
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'workspace-context-trigger');
+    }
 }
 async function checkChatSettingsControl(control: any) {
     const icon = control.locator('svg');
@@ -560,7 +577,7 @@ try {
             assert.equal(await ui.locator('#settings-project').count(), 0);
 
             await ui.locator('#open-home').click();
-            await checkWorkspaceContext(ui, 'unbound', 'Nessuna cartella selezionata');
+            await ui.locator('#workspace-context').waitFor({state:'hidden'});
             await ui.locator(`#native-start [data-start-project="${draftProject.id}"]`).click();
             await ui.locator(`#home-history [data-conversation-id="${lastChat.id}"]`).click();
             await ui.getByRole('heading', { name: lastChat.title, exact: true }).waitFor();
@@ -819,8 +836,6 @@ try {
             assert.ok(welcome && composer && Math.abs(welcome.x - composer.x) <= 1 && Math.abs(welcome.width - composer.width) <= 1,
                 `The empty chat and composer should share their edges: ${JSON.stringify({welcome,composer})}`);
             if (width <= 480) {
-                assert.ok(await page.locator('#page-title').evaluate((title: HTMLElement) => title.scrollWidth <= title.clientWidth + 1),
-                    'The compact header leaves the new conversation title legible');
                 assert.equal(await page.locator('.topbar #show-team').isVisible(),false);
                 assert.ok(await page.locator('#wb-toggle-team').isHidden());
             }
@@ -1201,13 +1216,21 @@ try {
             await page.locator('#quick-connect:focus').waitFor();
             await navigate(page, 'control');
             if (width <= 720) {
-                await page.locator('#wb-toggle-sidebar').click();
-                assert.equal(await page.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'), 'true');
+                const toggle = page.locator('#wb-toggle-sidebar');
+                assert.equal(await toggle.evaluate((button: HTMLElement) => button.parentElement?.id), 'wb-statusbar');
+                const closed = await toggle.boundingBox();
+                assert.ok(closed && closed.x <= 1 && Math.abs(closed.y + closed.height - page.viewportSize().height) <= 1);
+                await toggle.click();
+                assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+                assert.equal(await toggle.evaluate((button: HTMLElement) => button.parentElement?.id), 'navigation-sidebar');
+                const open = await toggle.boundingBox();
+                assert.ok(open && open.x <= 1 && Math.abs(open.y + open.height - page.viewportSize().height) <= 1);
                 assert.equal(await page.locator('.workspace').evaluate((area: HTMLElement) => area.inert), true);
                 await page.locator('#close-navigation').focus(); await page.keyboard.press('Shift+Tab');
                 assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.sidebar')), true);
                 await page.keyboard.press('Escape');
-                assert.equal(await page.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'), 'false');
+                assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+                assert.equal(await toggle.evaluate((button: HTMLElement) => button.parentElement?.id), 'wb-statusbar');
                 assert.equal(await page.evaluate(() => document.activeElement?.id), 'wb-toggle-sidebar');
             }
             return result;
@@ -1908,6 +1931,7 @@ try {
             assert.match(await path.innerText(), /^Cartella salvata\b/u);
             await checkWorkspaceContext(compact, 'editor', sshProject.name, 'Editor locale', editorPath);
             const scope = compact.locator('#workspace-scope');
+            await compact.locator('#workspace-context-trigger').press('Enter');
             assert.equal(await scope.inputValue(), 'editor');
             await scope.selectOption('project');
             await checkWorkspaceContext(compact, 'ssh', sshProject.name, 'Server SSH', '/projects/team/Eliza/nested-checkout');
