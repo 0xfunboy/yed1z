@@ -1,0 +1,87 @@
+{
+  "sourceRevision": "6f896c2509bb62f1397d3d50b20b928473328a50",
+  "sourceTree": "72f2ecb420296b5fab2ff33c741a7f5ab67afbc7",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "c1b73ef77ae38cbe9d69625e29c5710650effa8141a74f36324c13ed8b2909ce",
+  "runtimeFileCount": 41,
+  "sourceBuildReproduced": true,
+  "comparedBuildFiles": {
+    "dist": 42,
+    "vscode/dist": 1,
+    "vscode/web": 23
+  },
+  "vsixSha256": "0c43ebcc5ac8f0a9e43b33bfc38660d036bb93bd69d07fcb268206b43c824b3b",
+  "vsixBytes": 2245038,
+  "vsixContentEntriesCompared": 28,
+  "tests": {
+    "tests": 1032,
+    "pass": 1032,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "architecture": {
+    "modules": 260,
+    "dependencies": 985,
+    "cycles": 0,
+    "violations": 0
+  },
+  "typecheck": true,
+  "smoke": true,
+  "chromium": {
+    "version": "159.0.8154.6",
+    "checks": 69,
+    "passed": 69,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "webAssets": {
+      "app.js": "476beccb746d49a82e4c56623721ef39918f8a9e0579f1fc3767bdbdd6444558",
+      "style.css": "dbc74df9865e086a46f37830e220ccaa53afb4707cd10532203f94e51e5aac2e",
+      "index.html": "487a4b2dd7be1161f0174df4ef7b586219f3ef4d45de4e3b2e556c76a655b4fb"
+    },
+    "modelCalls": 0
+  },
+  "editor": {
+    "version": "1.146.0",
+    "hostSha256": "db445df07695a342f4759df0105f9d4e9c3532330954d591f6be2ba31dfeaf85",
+    "installedBundleByteForByte": true,
+    "headerAt297px": {
+      "height": 56,
+      "width": 267,
+      "scroll": 267
+    },
+    "width": 297,
+    "physicalMachineCards": 2,
+    "registrationCount": 3,
+    "realVsCodeWeb": true,
+    "defaultHomeOnSelectedMachine": true,
+    "legacyRootSelectable": true,
+    "selectedHostBound": true,
+    "legacyProjectRetained": true,
+    "identicalAbsoluteHomeAcrossMachines": true,
+    "folderPresentOnSelectedBackingHost": true,
+    "folderAbsentOnOtherBackingHost": true,
+    "persistedChatTarget": "host-b-home",
+    "overlappingRegistrationsOnSelectedHost": 2,
+    "transport": "Loopback with actual candidate runner and separate Linux mount and machine identity namespaces",
+    "modelCalls": 0
+  },
+  "beforeFix": {
+    "runtimeDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6",
+    "codeVersion": "1.146.0",
+    "registrationCards": 3,
+    "duplicatesOnB": 2,
+    "deployedCatalog": {
+      "registrations": 5,
+      "attestedMachines": 3,
+      "registrationsByMachine": [
+        1,
+        2,
+        2
+      ]
+    }
+  },
+  "production": {
+    "status": "pending"
+  }
+}

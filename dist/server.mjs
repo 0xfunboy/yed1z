@@ -19493,6 +19493,12 @@ var Orchestrator = class {
     }
     const editor = storedProject.serverId || conversation.serverScope ? void 0 : input.editorScope;
     const editorRoot = editor?.proof?.windowRoot === true;
+    if (editorRoot && storedProject.targetId) assert(
+      editor.targetId === storedProject.targetId,
+      409,
+      "WORKSPACE_CHANGED",
+      "La finestra di VS Code \xE8 collegata a un altro server."
+    );
     const restrictedCommands = editorRoot || !!conversation.serverScope;
     const boundedWorkspace = restrictedCommands || !!storedProject.serverId;
     const models = this.catalog.models(user).filter((model) => {
@@ -21757,9 +21763,11 @@ async function assertWorkspaceCompatibility(store, config2, project, actor) {
     const existing = await resource(bound, other.workspace);
     if (!workspaceResourcesOverlap(requested, { ...existing, machineId: requested.machineId })) continue;
     const otherAudience = /* @__PURE__ */ new Set([other.ownerId, ...other.memberIds]);
-    const sameTeam = project.visibility === "team" && other.visibility === "team" && audience.size === otherAudience.size && [...audience].every((id2) => otherAudience.has(id2));
+    const sameAudience = audience.size === otherAudience.size && [...audience].every((id2) => otherAudience.has(id2));
+    const sameTeam = project.visibility === "team" && other.visibility === "team" && sameAudience;
+    const sharedServerAccess = project.serverId && other.serverId && (project.serverId === other.serverId || sameAudience);
     const coveredLegacyFolder = project.serverId && !other.serverId && [...audience].every((id2) => otherAudience.has(id2));
-    if (project.serverId && project.serverId === other.serverId || coveredLegacyFolder || sameTeam) {
+    if (sharedServerAccess || coveredLegacyFolder || sameTeam) {
       const [writer, otherWriter] = await Promise.all([
         canonicalWorkspaceResource(target, project.workspace),
         canonicalWorkspaceResource(bound, other.workspace)
@@ -23638,6 +23646,15 @@ function validFolderName(value2) {
 var terminal2 = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
 var serverKind = "workbench-server";
 var previewKind = "workbench-binding";
+function configuredMachineKey(target, record3) {
+  if (target?.resourceMachineId) return hash("resource:" + target.resourceMachineId);
+  if (target?.kind === "local") return hash("coordinator");
+  return hash(target ? "target:" + target.id : "registration:" + record3.id);
+}
+function observedMachineKey(record3) {
+  const observed = record3.observation;
+  if (observed?.machineIdentity && observed.targetId === record3.targetId) return hash("attested:" + observed.machineIdentity);
+}
 function operator3(user) {
   assert(["admin", "operator"].includes(user.role), 403, "OPERATOR_REQUIRED", "Operazione riservata a un operatore.");
 }
@@ -23711,11 +23728,15 @@ var WorkbenchServers = class {
     if (manage) assert(this.manageable(actor, record3), 403, "SERVER_OWNER", "Modifica riservata al proprietario del server.");
     return record3;
   }
-  view(user, record3) {
+  view(user, record3, verified) {
     const target = this.config.targets.find((t) => t.id === record3.targetId);
+    const configured = configuredMachineKey(target, record3);
+    const inherited = verified?.get(configured);
+    const machineKey = observedMachineKey(record3) ?? (inherited === null ? hash("registration:" + record3.id) : inherited ?? configured);
     if (!this.visible(user, record3)) {
       return {
         id: record3.id,
+        machineKey,
         label: record3.label,
         kind: record3.kind,
         source: record3.source,
@@ -23732,6 +23753,8 @@ var WorkbenchServers = class {
     const home = record3.observation?.homePath;
     return {
       ...record3,
+      machineKey,
+      ...target?.kind === "ssh" && { sshAlias: target.sshHost },
       defaultPath: root && home && includesFolder(root, home) ? home : root,
       canManage: this.manageable(user, record3),
       canBrowse: !!target && record3.state !== "archived",
@@ -23741,7 +23764,15 @@ var WorkbenchServers = class {
   }
   list(user) {
     const actor = this.actor(user);
-    return { servers: this.records().filter((s) => s.state !== "archived" || this.manageable(actor, s)).map((s) => this.view(actor, s)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
+    const records2 = this.records().filter((s) => s.state !== "archived" || this.manageable(actor, s));
+    const verified = /* @__PURE__ */ new Map();
+    for (const record3 of records2) {
+      const observed = observedMachineKey(record3);
+      if (!observed || record3.state === "archived") continue;
+      const configured = configuredMachineKey(this.config.targets.find((t) => t.id === record3.targetId), record3);
+      verified.set(configured, verified.has(configured) && verified.get(configured) !== observed ? null : observed);
+    }
+    return { servers: records2.map((s) => this.view(actor, s, verified)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
   }
   /** Configured server sharing is a coordinator policy. A project grant
    * authorizes its own folder without authorizing new server bindings. */
@@ -23837,6 +23868,8 @@ var WorkbenchServers = class {
     if (input.sshAlias !== void 0) {
       const alias = str(input.sshAlias, "Alias SSH", 250);
       assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/u.test(alias), 400, "SSH_ALIAS", "Alias SSH non valido.");
+      const destination = this.config.targets.find((target) => target.id === (input.targetId ?? record3.targetId));
+      assert(!destination || destination.kind === "ssh" && destination.sshHost === alias, 409, "SSH_ALIAS", "L\u2019alias deve corrispondere al target SSH selezionato.");
       record3.sshAlias = alias;
     }
     const changingTarget = input.targetId !== void 0 && input.targetId !== record3.targetId || input.rootPath !== void 0 && input.rootPath !== record3.rootPath;
@@ -23943,12 +23976,20 @@ var WorkbenchServers = class {
     const record3 = this.record(user, serverId), target = this.target(record3), scope2 = this.root(record3, target);
     const selected = proposed || scope2.absolute;
     relative(scope2.absolute, selected);
-    const attestation = await this.run(target, relative(record3.observation?.rootPath || target.workspaceRoot, selected), { kind: "attest-workspace" }, () => {
+    const workspace = relative(record3.observation?.rootPath || target.workspaceRoot, selected);
+    const attestation = await this.run(target, workspace, { kind: "attest-workspace" }, () => {
       this.record(user, serverId);
       this.assertVisibleFolder(user, target, selected);
     }, signal);
     const current = this.record(user, serverId);
-    assert(current.version === record3.version, 409, "SERVER_CHANGED", "Configurazione server cambiata durante la verifica.");
+    assert(current.version === record3.version && this.target(current) === target, 409, "SERVER_CHANGED", "Configurazione server cambiata durante la verifica.");
+    assert(
+      attestation?.schema === "yed1z.workspace.v1" && attestation.targetId === target.id && /^machine-sha256:[a-f0-9]{64}$/u.test(attestation.machineIdentity) && attestation.relativePath === workspace && path29.posix.isAbsolute(attestation.rootPath) && attestation.path === path29.posix.resolve(attestation.rootPath, workspace) && (!target.resourceMachineId || !attestation.resourceMachineId || target.resourceMachineId === attestation.resourceMachineId),
+      409,
+      "WORKSPACE_CHANGED",
+      "Il runner ha risposto per una destinazione diversa da quella selezionata."
+    );
+    assert(!current.observation || current.observation.machineIdentity === attestation.machineIdentity && current.observation.rootPath === attestation.rootPath, 409, "SERVER_CHANGED", "La macchina o la radice registrata \xE8 cambiata. Verifica il target in Gestisci server.");
     if (!proposed || selected === scope2.absolute) this.store.put(serverKind, { ...current, rootPath: attestation.path, observation: attestation, state: "verified" });
     return attestation;
   }
@@ -23969,7 +24010,7 @@ var WorkbenchServers = class {
     assert(target.id === project.targetId, 409, "WORKSPACE_CHANGED", "Il server del progetto \xE8 cambiato.");
     const directory = path29.posix.resolve(record3.observation?.rootPath ?? target.workspaceRoot, project.workspace ?? ".");
     relative(this.root(record3, target).absolute, directory);
-    assert(!project.serverDirectory || project.serverDirectory.path === directory, 409, "WORKSPACE_CHANGED", "La root del progetto \xE8 cambiata.");
+    assert(!project.serverDirectory || project.serverDirectory.path === directory && (!record3.observation || project.serverDirectory.machineIdentity === record3.observation.machineIdentity), 409, "WORKSPACE_CHANGED", "La macchina o la radice del progetto \xE8 cambiata.");
     this.assertVisibleFolder(actor, target, directory, true);
   }
   async projectDestination(user, serverId, proposed, signal) {
@@ -23992,7 +24033,7 @@ var WorkbenchServers = class {
   }
   conversationProject(user, project, scope2) {
     if (!scope2) return project;
-    assert((!project.serverId || scope2.serverId === project.serverId) && scope2.targetId === project.targetId && scope2.projectWorkspace === (project.workspace ?? "."), 409, "WORKSPACE_CHANGED", "Il progetto ha cambiato destinazione. Riseleziona la cartella della chat.");
+    assert((!project.serverId || scope2.serverId === project.serverId) && scope2.targetId === project.targetId && (!project.serverDirectory || scope2.machineIdentity === project.serverDirectory.machineIdentity) && scope2.projectWorkspace === (project.workspace ?? "."), 409, "WORKSPACE_CHANGED", "Il progetto ha cambiato destinazione. Riseleziona la cartella della chat.");
     const record3 = this.record(user, scope2.serverId), target = this.target(record3);
     const root = record3.observation?.rootPath ?? target.workspaceRoot;
     assert(scope2.workspace === relative(root, scope2.path), 409, "WORKSPACE_CHANGED", "La root del server \xE8 cambiata.");
@@ -24059,7 +24100,7 @@ var WorkbenchServers = class {
     return { ...this.filterPrivateEntries(user, target, data), serverId };
   }
   async createFolder(user, serverId, input, signal) {
-    assert(Object.keys(input).every((key2) => ["parent", "name", "projectId"].includes(key2)), 400, "FOLDER_INPUT", "Indica la cartella superiore e il nome della nuova cartella.");
+    assert(Object.keys(input).every((key2) => ["parent", "name", "projectId", "rebind"].includes(key2)) && (input.rebind === void 0 || input.rebind === true && input.projectId !== void 0), 400, "FOLDER_INPUT", "Indica la cartella superiore e il nome della nuova cartella.");
     assert(validFolderName(input.name) && !workbenchProtectedPath(input.name), 400, "FOLDER_NAME", "Inserisci un nome di cartella valido, senza percorso.");
     const projectId = input.projectId === void 0 ? void 0 : str(input.projectId, "Progetto");
     const actor = this.actor(user), record3 = this.record(actor, serverId), target = this.target(record3);
@@ -24072,10 +24113,19 @@ var WorkbenchServers = class {
       assert(this.usable(actorNow, current), 403, "SERVER_USE", "Serve l\u2019accesso developer per creare una cartella.");
       if (projectId) {
         const project = this.store.projectFor(actorNow, projectId);
-        if (project.serverId) {
-          assert(project.serverId === serverId && project.targetId === target.id, 409, "WORKSPACE_CHANGED", "Il server del progetto \xE8 cambiato.");
-          relative(path29.posix.resolve(record3.observation?.rootPath ?? target.workspaceRoot, project.workspace ?? "."), destination);
-        } else this.projectOwner(actorNow, projectId);
+        if (input.rebind || !project.targetId) this.projectOwner(actorNow, projectId);
+        else {
+          if (!project.serverId) this.projectOwner(actorNow, projectId);
+          assert(!project.serverId || project.serverId === serverId && project.targetId === target.id, 409, "WORKSPACE_CHANGED", "Il server del progetto \xE8 cambiato.");
+          let projectRoot = current.observation?.rootPath ?? target.workspaceRoot;
+          if (project.targetId !== target.id) {
+            const observed = current.observation;
+            const bound = observed?.resourceMachineId && this.records().find((item) => item.targetId === project.targetId && item.observation && item.observation.targetId === project.targetId && item.observation.machineIdentity === observed.machineIdentity && item.observation.resourceMachineId === observed.resourceMachineId);
+            assert(bound && bound.observation, 409, "WORKSPACE_CHANGED", "Il server scelto \xE8 diverso dal server del progetto.");
+            projectRoot = bound.observation.rootPath;
+          }
+          relative(path29.posix.resolve(projectRoot, project.workspace ?? "."), destination);
+        }
       }
       this.assertVisibleFolder(actorNow, target, destination, true);
       assert(!workbenchProtectedPath(destination), 403, "PROTECTED_PATH", "Scegli una cartella di progetto.");
@@ -24092,7 +24142,12 @@ var WorkbenchServers = class {
         memberIds: team.filter((id2) => id2 !== currentActor2.id && this.store.get("user", id2)),
         visibility: team.includes(currentActor2.id) ? "team" : void 0
       };
-      await assertWorkspaceCompatibility(this.store, this.config, { ...project, targetId: target.id, workspace }, currentActor2);
+      await assertWorkspaceCompatibility(this.store, this.config, {
+        ...project,
+        targetId: target.id,
+        workspace,
+        ...input.rebind && "serverId" in project && project.serverId ? { serverId } : {}
+      }, currentActor2);
       await assertWorkspaceNotQuarantined(target, workspace, this.store.all("run"), (id2) => this.config.targets.find((t) => t.id === id2), workspaceEffects(this.store));
       check();
       signal.throwIfAborted();
@@ -24103,6 +24158,10 @@ var WorkbenchServers = class {
       await assertWritable();
       const parent = await this.verify(actor, serverId, parentPath, signal);
       assert(parent.path === parentPath, 409, "WORKSPACE_CHANGED", "La cartella superiore \xE8 cambiata. Aggiorna il selettore.");
+      if (projectId && !input.rebind) {
+        const expected2 = this.store.projectFor(this.actor(user), projectId).serverDirectory;
+        assert(!expected2 || expected2.machineIdentity === parent.machineIdentity, 409, "WORKSPACE_CHANGED", "Il runner raggiunge una macchina diversa dal server del progetto.");
+      }
       try {
         const result2 = await execute({
           target,
@@ -24206,7 +24265,8 @@ var WorkbenchServers = class {
     const check = () => {
       const actor = this.actor(user);
       operator3(actor);
-      this.store.projectFor(actor, projectId);
+      const project = this.store.projectFor(actor, projectId);
+      assert(!project.targetId || project.targetId === targetId, 409, "WORKSPACE_CHANGED", "La finestra di VS Code \xE8 collegata a un altro server.");
       this.assertCanUseTarget(actor, targetId);
       this.assertVisibleFolder(actor, target, editor.path, true);
       assert(this.config.targets.includes(target), 409, "WORKSPACE_CHANGED", "Il target dell\u2019editor \xE8 cambiato.");
@@ -24230,6 +24290,7 @@ var WorkbenchServers = class {
       if (bound) return { targetId: bound.targetId, workspace: project.workspace, proof: { ...editor, directoryIdentity: bound.directoryIdentity } };
     }
     const candidates2 = this.config.targets.flatMap((target) => {
+      if (project.targetId && target.id !== project.targetId) return [];
       const root = path29.posix.resolve(target.workspaceRoot);
       if (editor.path !== root && !editor.path.startsWith(root === "/" ? "/" : root + "/") || !this.canUseTarget(user, target.id)) return [];
       const workspace = relative(root, editor.path);
@@ -24523,7 +24584,7 @@ async function workbenchRoutes(context, req, res, user, url2) {
       const actor = context.workbench.store.require("user", user.id);
       const project = context.workbench.store.get("project", projectId);
       assert(project && canSeeProject(actor, project), 404, "NOT_FOUND", "Progetto non trovato.");
-      json(res, 200, { userId: actor.id, canChoose: actor.role !== "viewer" });
+      json(res, 200, { userId: actor.id, canChoose: actor.role !== "viewer" && !project.targetId && !project.serverId && !project.editorFolder });
       return true;
     }
     if (parts[3] === "files" && parts[4] === "trash") {
