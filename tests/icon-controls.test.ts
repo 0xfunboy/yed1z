@@ -28,6 +28,18 @@ for (const native of [false, true]) {
   });
 }
 
+test('closing a dialog restores focus to the same control after the underlying page is refreshed', async t => {
+  const { root, dom } = await setup(t);
+  const original = root.querySelector<HTMLButtonElement>('#app-settings')!;
+  original.focus();
+  const { dialog } = openDialog(root, { title:'Example', closeLabel:'Close' });
+  dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.focus();
+  const replacement = original.cloneNode(true) as HTMLButtonElement;
+  original.replaceWith(replacement);
+  dialog.close();
+  assert.equal(dom.window.document.activeElement, replacement);
+});
+
 test('guest entry exposes the sign-in action in the focused dialog', async t => {
   const api = new FixtureApi(); api.state.user.id='guest'; api.state.user.role='viewer';
   const {root,dom}=await setup(t,api);

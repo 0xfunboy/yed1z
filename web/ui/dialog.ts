@@ -45,7 +45,8 @@ export function openDialog(root: HTMLElement, options: DialogOptions): { dialog:
     const restore = !focused || focused === document.body || focused === document.documentElement || dialog.contains(focused);
     dialog.remove();
     const top = Array.from(root.querySelectorAll('dialog[open]')).at(-1);
-    if (restore && active?.isConnected && (!top || top.contains(active))) active.focus();
+    const invoker = active?.isConnected ? active : active?.id ? document.getElementById(active.id) : null;
+    if (restore && invoker && root.contains(invoker) && (!top || top.contains(invoker))) invoker.focus();
   });
   if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
   return { dialog, body, back };
