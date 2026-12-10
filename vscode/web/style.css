@@ -6010,15 +6010,19 @@ body:has(.control-room-interface) { padding: 0; }
   :root[data-theme] .control-room-shell .inline-approvals { max-height: 22dvh; }
 }
 
-.model-choice-group { display: grid; min-width: 0; gap: 2px; }
+.model-choice-group { min-width: 0; }
 .model-choice-group-heading, .catalog-coverage {
   display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem;
 }
 .model-choice-group-heading {
   min-height: 28px; margin-block-start: 4px; padding: 3px .7rem;
-  color: var(--text); background: var(--raised); border-block-end: 1px solid var(--room-divider);
+  color: var(--text); background: var(--raised); cursor: pointer; list-style: none;
 }
-.model-choice-group-heading h3 { margin: 0; color: inherit; font-size: .79rem; font-weight: 650; }
+.model-choice-group-heading::-webkit-details-marker { display: none; }
+.model-choice-group[open] > .model-choice-group-heading { border-block-end: 1px solid var(--room-divider); }
+.model-choice-group-heading h3 { margin: 0; color: inherit; font-size: .79rem; font-weight: 650; overflow-wrap: anywhere; }
+.model-group-chevron { display: grid; place-items: center; flex: none; }
+.model-choice-group[open] > summary .model-group-chevron { transform: rotate(90deg); }
 .model-group-nodes, .catalog-provenance { color: var(--muted); font-size: .73rem; overflow-wrap: anywhere; }
 .catalog-heading { flex-wrap: wrap; }
 .catalog-group:not([open]) .catalog-heading { border-block-end: 0; }
@@ -6088,11 +6092,12 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .model-choice-dialog .model-options { display: grid; align-content: start; grid-auto-rows: max-content; gap: 10px; }
 .model-choice-dialog .model-choice-group {
-  gap: 0; border: 1px solid var(--picker-divider); background: var(--panel);
+  border: 1px solid var(--picker-divider); background: var(--panel);
 }
 .model-choice-dialog .model-choice-group-heading {
-  min-height: 32px; margin: 0; padding: 6px 10px; background: var(--raised); border-color: var(--picker-divider);
+  min-height: 38px; margin: 0; padding: 7px 10px; background: var(--raised); border-color: var(--picker-divider);
 }
+.model-choice-dialog .model-choice-group-heading:hover { background: var(--hover); }
 .model-choice-dialog .model-option {
   display: flex; justify-content: space-between; min-width: 0; min-height: 44px;
   padding: 9px 10px; border: 1px solid transparent; border-inline-start-width: 2px; background: transparent;
