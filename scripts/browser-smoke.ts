@@ -708,7 +708,9 @@ try {
             assert.equal(position?.projectId, sshProject.id); assert.equal(position?.view, 'control');
             await page.waitForFunction((projectId:string)=>document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId===projectId,sshProject.id);
             await switchLanguage(page,language);
-            const welcome = await page.locator('#messages .welcome').boundingBox();
+            const welcomeCard = page.locator('#messages .welcome');
+            await welcomeCard.waitFor({state:'visible'});
+            const welcome = await welcomeCard.boundingBox();
             const composer = await page.locator('#composer').boundingBox();
             assert.ok(welcome && composer && Math.abs(welcome.x - composer.x) <= 1 && Math.abs(welcome.width - composer.width) <= 1,
                 `The empty chat and composer should share their edges: ${JSON.stringify({welcome,composer})}`);
