@@ -47,6 +47,18 @@ async function check(name: string, work: () => Promise<unknown>) {
 async function settled(page: any) {
     await page.evaluate(async () => { await document.fonts.ready; await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
 }
+async function checkInlineFields(row: any, names: [string, string]) {
+    const result = await row.evaluate((element: HTMLElement, selectors: [string, string]) => {
+        const [label, detail] = selectors.map(selector => element.querySelector<HTMLElement>(selector)!);
+        const a = label.getBoundingClientRect(), b = detail.getBoundingClientRect(), bounds = element.getBoundingClientRect();
+        return {
+            aligned: Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 1,
+            fits: a.width > 0 && b.width > 0 && a.right <= b.left + 1 && b.right <= bounds.right + 1,
+            separated: getComputedStyle(detail).borderInlineStartWidth === '1px',
+        };
+    }, names);
+    assert.deepEqual(result, { aligned: true, fits: true, separated: true });
+}
 function observe(page: any, label: string) {
     page.on('pageerror', (error: Error) => clientErrors.push({ page: label, kind: 'pageerror', message: error.message }));
     page.on('console', (message: any) => {
@@ -378,11 +390,14 @@ try {
                     assert.equal(await locator.locator('svg').getAttribute('data-icon'), icon);
                 assert.ok(await chat.isVisible());
                 assert.ok(await folder.isHidden());
+                await checkInlineFields(ui.locator('.topbar-heading'), ['#breadcrumb', '#page-title']);
                 await ui.locator('#view-back').click();
                 const summary = ui.locator('.control-home-location');
                 assert.equal(await summary.locator('.control-home-project-name').innerText(), project.name);
                 assert.equal(await summary.locator('.working-folder-server > span').innerText(), 'Nessuna cartella collegata');
                 assert.equal(await summary.locator('.working-folder-path').count(), 0);
+                await checkInlineFields(summary, ['.control-home-project-name', '.working-folder-location']);
+                await checkInlineFields(ui.locator('#home-history .history-row').first(), ['strong', 'small']);
                 const [card, create] = await Promise.all([summary.boundingBox(), ui.locator('#home-new-conversation').boundingBox()]);
                 assert.ok(card && create && Math.abs(card.x-create.x)<=1 && Math.abs(card.width-create.width)<=1);
                 assert.ok(await chat.isHidden());
@@ -432,7 +447,7 @@ try {
             const draftSettings = ui.getByRole('dialog', { name: 'Impostazioni della conversazione' });
             await draftSettings.getByRole('button', { name:'Scegli un modello' }).waitFor();
             assert.equal(await draftSettings.locator('#export-conversation, [data-view]').count(), 0);
-            return { widths, keyboardDismissal: true, exactScopes: true, draftSettingsAfterLastDeletion: true };
+            return { widths, keyboardDismissal: true, exactScopes: true, inlineTitleAndSummary: true, draftSettingsAfterLastDeletion: true };
         } finally { await ui.close(); }
     });
     await check('personal-and-team-chat-views-follow-sharing-in-real-time', async () => {
@@ -660,8 +675,9 @@ try {
             assert.ok(welcome && composer && Math.abs(welcome.x - composer.x) <= 1 && Math.abs(welcome.width - composer.width) <= 1,
                 `The empty chat and composer should share their edges: ${JSON.stringify({welcome,composer})}`);
             if (width <= 480) {
-                const title = await page.locator('#page-title').boundingBox();
-                assert.ok(title && title.width >= width / 2, 'The compact header leaves room for the page title');
+                await checkInlineFields(page.locator('.topbar-heading'), ['#breadcrumb', '#page-title']);
+                assert.ok(await page.locator('#page-title').evaluate((title: HTMLElement) => title.scrollWidth <= title.clientWidth + 1),
+                    'The compact header leaves the new conversation title legible');
                 assert.equal(await page.locator('.topbar #show-team').isVisible(),false);
                 assert.ok(await page.locator('#wb-toggle-team').isHidden());
             }
@@ -676,6 +692,7 @@ try {
             const location = page.locator('.control-home-location');
             assert.equal(await location.locator('.working-folder-server > span').innerText(), serverName);
             assert.equal(await location.locator('.working-folder-path code').innerText(), '/projects/team/Eliza/nested-checkout');
+            await checkInlineFields(location.locator('.working-folder-location'), ['.working-folder-server', '.working-folder-path']);
             await layout(page,`server-workspace-home-${language}-${width}`);
             await page.locator('#folder-options-trigger').press('Enter');
             await page.locator('#folder-options-panel [data-view="workspace"]').press('Enter');
@@ -1286,7 +1303,12 @@ try {
         try {
             await ui.setViewportSize({width:1440,height:1000});
             await ui.goto(origin + '/control', {waitUntil:'domcontentloaded'});
-            await ui.locator(`[data-start-project="${project.id}"]`).click();
+            const projectRow = ui.locator(`[data-start-project="${project.id}"]`);
+            for (const width of [320, 1440]) {
+                await ui.setViewportSize({width,height:900});
+                await checkInlineFields(projectRow, ['strong', '.working-folder-location']);
+            }
+            await projectRow.click();
             const checkPreview = async (list: string) => {
                 const row = ui.locator(list).locator('.history-row').filter({ has: ui.locator(`[data-conversation-id="${conversation.id}"]`) });
                 const open = row.locator('.history-item');
@@ -1295,6 +1317,7 @@ try {
                     const style = getComputedStyle(box);
                     return style.borderStyle === 'solid' && style.borderWidth === '1px' && style.borderRadius === '0px';
                 }), true);
+                await checkInlineFields(row, ['strong', 'small']);
                 await open.hover();
                 await open.focus();
                 assert.equal(await ui.locator('[role="tooltip"]:visible').count(), 0);
@@ -1323,6 +1346,7 @@ try {
             }
             await ui.locator('[data-activity="conversations"]:visible').click();
             const sidebarChat = await checkPreview('#history');
+            await checkInlineFields(ui.locator('.sidebar-project-context .working-folder-card'), ['#project-select', '#project-workspace']);
             assert.equal(await sidebarChat.locator('xpath=..').locator('button').count(), 1);
             await ui.locator('#close-navigation').click();
             for(const width of [320,480,1440]) {
@@ -1332,7 +1356,7 @@ try {
                     return b.left<card.left-1||b.right>card.right+1||b.right>innerWidth+1?[button.textContent]:[];
                 }));assert.deepEqual(broken,[]);await layout(ui,`rc6-account-actions-${width}`);
             }
-            return {inlinePreviewOnly:true,borderedChatRows:true,keyboardMenu:true,firstMessageCount:1,accountActionWidths:[320,480,1440]};
+            return {inlinePreviewOnly:true,borderedChatRows:true,compactRows:true,keyboardMenu:true,firstMessageCount:1,accountActionWidths:[320,480,1440]};
         } finally {await ui.close();}
     });
     await check('rc6-large-team-inspector-and-zoom', async () => {

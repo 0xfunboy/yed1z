@@ -3024,7 +3024,7 @@ export class ControlRoom {
     if (project) {
       const summary = this.el('div', 'working-folder-card control-home-location');
       const name = this.el('h3', 'control-home-project-name');
-      name.append(this.icon('folder'), this.el('span', '', project.name));
+      name.append(this.icon('folder'), this.el('span', 'truncate', project.name));
       const location = this.el('div', 'working-folder-location');
       this.renderWorkspaceLocation(location, this.workspaceLocation(project));
       summary.append(name, location); inner.append(summary);
@@ -3065,14 +3065,14 @@ export class ControlRoom {
           const item = this.el('li', 'control-home-project-row');
           const open = this.button('', () => this.selectProject(entry.id, true), { className: 'button control-home-project', icon: 'folder' });
           open.dataset.startProject = entry.id;
-          const copy = this.el('span');
+          const copy = this.el('span', 'control-home-project-copy');
           open.setAttribute('aria-label', entry.name);
-          copy.append(this.el('strong', '', entry.name));
+          copy.append(this.el('strong', 'truncate', entry.name));
           const visibility = entry.visibility && this.t(entry.visibility === 'team' ? 'Del team' : 'Privato');
           const detail = this.el('small', 'working-folder-location');
           this.renderWorkspaceLocation(detail, this.workspaceLocation(entry));
           const badges = [visibility, entry.id === this.editorLookup?.projectId ? this.t('Cartella aperta nell’editor') : undefined].filter(Boolean);
-          if (badges.length) detail.append(this.el('span', 'working-folder-tags', badges.join(' · ')));
+          if (badges.length) detail.append(this.el('span', 'working-folder-tags truncate', badges.join(' · ')));
           detail.id = 'home-location-' + entry.id;
           open.setAttribute('aria-describedby', detail.id);
           copy.append(detail);
@@ -3112,11 +3112,15 @@ export class ControlRoom {
 
   private renderWorkspaceLocation(element: HTMLElement, location: ReturnType<ControlRoom['workspaceLocation']>): void {
     const server = this.el('span', 'working-folder-server');
-    server.append(this.icon(location.icon), this.el('span', '', location.server));
+    const label = this.el('span', 'truncate', location.server);
+    label.title = location.server;
+    server.append(this.icon(location.icon), label);
     element.append(server);
     if (location.path) {
       const path = this.el('span', 'working-folder-path');
-      path.append(this.icon('folder'), this.el('code', '', location.path));
+      const code = this.el('code', 'truncate', location.path);
+      code.title = location.path;
+      path.append(code);
       element.append(path);
     }
   }

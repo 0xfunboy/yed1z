@@ -105,7 +105,25 @@ body:has(.control-room-interface) { padding: 0; }
   background: var(--room-selection);
 }
 :root[data-theme] .control-room-shell .history-row:has(.history-item:hover) { background: var(--hover); }
-.history-row .history-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme] .control-room-shell .history-row .history-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-block-size: var(--room-control);
+  padding: 5px 8px;
+  text-align: start;
+}
+.history-row .history-item strong { flex: 0 0 auto; min-inline-size: 0; max-inline-size: 64%; color: var(--text); }
+.history-row .history-item small {
+  display: block;
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid var(--room-divider);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .settings-groups, .editor-workspace-section {
   width: 100%; max-width: var(--room-width); margin-inline: auto;

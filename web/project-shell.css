@@ -6,25 +6,37 @@
   padding-block: 4px 10px;
   border-block-end: 1px solid var(--room-divider);
 }
+.working-folder-card, .control-home-project-copy {
+  display: flex; align-items: center; gap: 7px; min-inline-size: 0;
+}
 .working-folder-card {
-  display: grid; gap: 8px; min-inline-size: 0; padding: 10px 12px;
+  min-block-size: var(--room-control); padding: 6px 10px;
   border: 1px solid var(--room-divider); background: var(--panel);
 }
-.sidebar-project-context .working-folder-card { padding: 6px 8px 8px; }
-:root[data-theme] .control-room-shell .working-folder-card .project-switch { margin: 0; min-inline-size: 0; }
-.control-home-project-name { display: flex; align-items: flex-start; gap: 8px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
-.control-home-project-name > .icon { flex: 0 0 17px; inline-size: 17px; block-size: 17px; margin-block-start: 2px; color: var(--accent); }
+.sidebar-project-context .working-folder-card { padding: 3px 6px; }
+:root[data-theme] .control-room-shell .working-folder-card .project-switch {
+  flex: 0 0 auto; min-inline-size: 0; min-block-size: 28px; margin: 0; text-overflow: ellipsis;
+}
+.working-folder-card:has(.working-folder-location:not([hidden])) .project-switch { max-inline-size: 52%; }
+.control-home-project-name, .control-home-project-copy > strong {
+  flex: 0 0 auto; min-inline-size: 0; max-inline-size: 58%;
+}
+.control-home-project-name { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.45; }
+.control-home-project-name > .icon { flex: 0 0 15px; inline-size: 15px; block-size: 15px; color: var(--accent); }
 .working-folder-location, .control-home-project .working-folder-location {
-  display: grid; gap: 3px; min-inline-size: 0; color: var(--muted); font-size: 11px; line-height: 1.45;
+  display: flex; align-items: center; gap: 6px; min-inline-size: 0;
+  padding-inline-start: 7px; border-inline-start: 1px solid var(--room-divider);
+  color: var(--muted); font-size: 11px; line-height: 1.45; white-space: nowrap;
 }
 .working-folder-location > :is(.working-folder-server, .working-folder-path) {
-  display: flex; align-items: flex-start; gap: 6px; min-inline-size: 0; overflow-wrap: anywhere;
+  display: flex; align-items: center; gap: 4px; min-inline-size: 0;
 }
-.working-folder-location .icon { flex: 0 0 13px; inline-size: 13px; block-size: 13px; margin-block-start: 1px; }
-.working-folder-server > span { color: var(--text); font-weight: 550; }
-.working-folder-path > code { min-inline-size: 0; padding: 0; background: transparent; color: inherit; font: 11px/1.45 var(--mono); white-space: normal; }
-.control-home-project .working-folder-location { margin-block-start: 4px; }
-.working-folder-tags { overflow-wrap: anywhere; }
+.working-folder-location > .working-folder-server:not(:only-child) { flex-shrink: 0; max-inline-size: 52%; }
+.working-folder-location > * + * {
+  min-inline-size: 0; padding-inline-start: 6px; border-inline-start: 1px solid var(--room-divider);
+}
+.working-folder-location .icon { flex: 0 0 12px; inline-size: 12px; block-size: 12px; }
+.working-folder-path > code { min-inline-size: 0; padding: 0; background: transparent; color: inherit; font: 11px/1.45 var(--mono); }
 .sidebar-heading-actions { display: flex; align-items: center; gap: 4px; }
 .wb-conversations { padding-block-start: 10px; }
 :root[data-theme] .workbench-shell .wb-conversations .history-heading { padding-block-start: 0; }
@@ -34,6 +46,17 @@
 .topbar { position: relative; z-index: 4; }
 :root[data-theme] .workbench-shell .topbar .breadcrumb { margin: 0 0 2px; }
 :root[data-theme] .workbench-shell .topbar h1 { font-weight: 650; }
+:root[data-theme] .workbench-shell .topbar:has(#chat-options:not([hidden])) .topbar-heading {
+  display: flex; align-items: center; gap: 7px; min-inline-size: 0;
+}
+:root[data-theme] .workbench-shell .topbar:has(#chat-options:not([hidden])) .breadcrumb {
+  margin: 0; max-inline-size: 42%;
+}
+:root[data-theme] .workbench-shell .topbar:has(#chat-options:not([hidden])) h1 {
+  display: block; flex-shrink: 0; min-inline-size: 0; max-inline-size: 79%;
+  white-space: nowrap; text-overflow: ellipsis;
+  padding-inline-start: 7px; border-inline-start: 1px solid var(--room-divider);
+}
 #app-settings[aria-current="page"], .folder-options[open] > summary { background: var(--hover); color: var(--text); }
 .folder-options > summary { display: grid; place-items: center; }
 .folder-options > .folder-options-panel {
