@@ -123,7 +123,7 @@ body:has(.control-room-interface) { padding: 0; }
 @media (max-width: 300px) {
   .wb-menubar #wb-file-menu { display: none; }
 }
-:root[data-theme] .workbench-shell .topbar { padding: 8px var(--room-gutter); border-color: var(--room-divider); }
+:root[data-theme] .workbench-shell .topbar { padding: 0 var(--room-gutter); border-color: var(--room-divider); }
 :root[data-theme] .workbench-shell .topbar-actions { display: flex; align-items: center; gap: 4px; }
 :root[data-theme] .workbench-shell .topbar :is(.button, .language-switch, .icon-button) {
   min-height: 32px; align-items: center; justify-content: center; line-height: 1.25; margin-block: 0;
@@ -510,7 +510,30 @@ body:has(.control-room-interface) { padding: 0; }
   color: var(--text); overflow-wrap: anywhere;
 }
 .dialog .advanced > summary:hover { background-color: var(--hover); }
-.context-compaction { display: grid; gap: 8px; }
+#app .chat-context-dialog > .dialog-body { display: grid; align-content: start; gap: 8px; }
+#app .chat-context-dialog > .dialog-body > * { margin: 0; }
+.chat-context-summary {
+  display: grid; gap: 3px; padding: 10px 12px; overflow-wrap: anywhere;
+  border: 1px solid var(--line); border-inline-start: 2px solid var(--accent); background: var(--panel);
+}
+.chat-context-summary > strong { color: var(--text); font-variant-numeric: tabular-nums; }
+#app .chat-context-dialog .context-manifest { padding: 0; border: 1px solid var(--line); }
+#app .chat-context-dialog .context-manifest > summary {
+  display: flex; align-items: center; min-block-size: var(--dialog-control-size); padding: 6px 12px; margin: 0;
+}
+.chat-context-dialog .context-manifest > summary:hover { background: var(--hover); }
+.chat-context-dialog .context-manifest[open] > summary { border-block-end: 1px solid var(--line); }
+.chat-context-dialog .context-manifest > div { margin: 0; padding: 10px 12px; }
+#app .chat-context-dialog > .chat-context-actions {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 12px; border-block-start: 1px solid var(--line);
+}
+.context-compaction { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#app .chat-context-actions .button {
+  justify-content: center; min-block-size: var(--dialog-control-size); min-inline-size: 0;
+  padding: 6px 10px; margin: 0; line-height: 1.35; text-align: center; white-space: normal; overflow-wrap: anywhere;
+}
+.context-compaction > p { margin: 0; overflow-wrap: anywhere; }
+.context-compaction-feedback:empty { position: absolute; }
 .editor-project-folder { display: grid; gap: 6px; margin-block: 10px 12px; }
 .editor-project-folder > p { margin: 0; overflow-wrap: anywhere; }
 .editor-project-folder > p:empty { display: none; }
@@ -547,11 +570,15 @@ body:has(.control-room-interface) { padding: 0; }
   .knowledge-tabs button:not(.active) { border-bottom: 2px solid transparent; }
 }
 @media (max-width: 620px) {
-  :root[data-theme] .workbench-shell, :root[data-theme] .workbench-shell:not(.sidebar-open) { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme] .workbench-shell, :root[data-theme] .workbench-shell:not(.sidebar-open) {
+    --wb-rail-width: 32px;
+    --heading-height: 46px;
+    grid-template-columns: minmax(0, 1fr);
+  }
   :root[data-theme] .workbench-shell > .workspace { grid-column: 1; }
   :root[data-theme] .workbench-shell .wb-activitybar { display: none; }
   :root[data-theme] .workbench-shell.sidebar-open .sidebar { left: 0; width: min(320px, calc(100vw - 12px)); }
-  :root[data-theme] .workbench-shell .topbar { display: flex; gap: 4px; padding: 6px var(--room-gutter); }
+  :root[data-theme] .workbench-shell .topbar { display: flex; gap: 4px; }
   :root[data-theme] .workbench-shell .topbar-context .icon-button { flex: 0 0 30px; min-width: 30px; }
   :root[data-theme] .workbench-shell .wb-menu-compact > .wb-menu-items { inset-inline: 4px auto; }
   .wb-menu-items { max-block-size: calc(100dvh - 38px); overflow-y: auto; }

@@ -40,6 +40,7 @@ test('operator workspaces group only visible projects; creating, sharing and rev
     const first=await f.create(f.owner.token,{}), second=await f.create(f.owner.token,{workspace:'  '}), third=await f.create(f.collaborator.token,{});
     for(const entry of [first,second,third]) {
         assert.equal(entry.status,201,JSON.stringify(entry.data));
+        assert.equal(entry.data.visibility,'private');
         assert.ok((await stat(path.join(f.workspaceRoot,entry.data.workspace!))).isDirectory());
         assert.ok(entry.data.workspace?.includes('/'+entry.data.ownerId+'/'));
     }
@@ -47,6 +48,7 @@ test('operator workspaces group only visible projects; creating, sharing and rev
     assert.notEqual(first.data.workspace,second.data.workspace);
     assert.notEqual(first.data.workspaceId,third.data.workspaceId);
     const url='/api/projects/'+first.data.id;
+    assert.equal((await f.api(f.admin.token,url+'/execution-context')).status,404);
     assert.equal((await f.api(f.owner.token,url+'/developers','PATCH',{add:[f.collaborator.user.id]})).status,200);
     const state=(await f.api<Bootstrap>(f.collaborator.token,'/api/bootstrap')).data;
     const shared=state.workspaces!.find(a=>a.id===first.data.workspaceId)!;
@@ -68,6 +70,13 @@ test('operator workspaces group only visible projects; creating, sharing and rev
 test('team visibility shares the project and files while private chats and private project folders remain scoped',async t=>{
     const f=await fixture(t), {owner,collaborator,admin,stranger}=f;
     f.app.config.workspaceTeamUserIds=[owner.user.id,collaborator.user.id,admin.user.id];
+    const privateFolder=await f.create(owner.token,{memberIds:[stranger.user.id]});
+    assert.equal(privateFolder.status,201);
+    assert.equal(privateFolder.data.visibility,'private');
+    assert.deepEqual(privateFolder.data.memberIds,[stranger.user.id]);
+    const privateContext=`/api/projects/${privateFolder.data.id}/execution-context`;
+    assert.equal((await f.api(collaborator.token,privateContext)).status,404);
+    assert.equal((await f.api(stranger.token,privateContext)).status,200);
     const created=await f.create(owner.token,{visibility:'team',memberIds:[stranger.user.id]}); assert.equal(created.status,201);
     const project=created.data, url='/api/projects/'+project.id;
     assert.deepEqual(new Set(project.inheritedMemberIds),new Set([collaborator.user.id,admin.user.id]));
@@ -147,8 +156,8 @@ test('team members bind identical and nested folders across aliases without expo
 
 test('project removal respects owners and journals, erases scoped data, and preserves shared files across restart', async t => {
     const f = await fixture(t);
-    const project = (await f.create(f.owner.token, { memberIds:[f.collaborator.user.id] })).data;
-    const other = (await f.create(f.collaborator.token, {})).data;
+    const project = (await f.create(f.owner.token, { memberIds:[f.collaborator.user.id,f.admin.user.id] })).data;
+    const other = (await f.create(f.collaborator.token, { memberIds:[f.admin.user.id] })).data;
     const url = '/api/projects/' + project.id;
     const remove = (token: string) => f.api<{ code?:string }>(token, url, 'DELETE');
     const st = f.app.store;

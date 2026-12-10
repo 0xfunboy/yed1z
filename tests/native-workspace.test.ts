@@ -304,16 +304,20 @@ test('native harness can use the registered server instead of the open editor ro
 });
 
 test('native startup creates a named project and waits for an explicit new conversation', async t => {
-  const api = new FixtureApi(); api.native = true;
+  const api = new FixtureApi(); api.native = true; api.state.projectVisibility = true;
   api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,editorWorkspace:true};
   const f = await setup(t,api,undefined,'');
   f.click('#home-new-project');
   const form = f.root.querySelector<HTMLFormElement>('dialog[open] form')!;
   form.querySelector('input')!.value = 'Progetto nuovo';
+  const visibility = form.querySelector<HTMLSelectElement>('.project-create-basics select')!;
+  assert.equal(visibility.value, 'private');
+  visibility.value = 'team';
   form.dispatchEvent(new f.dom.window.Event('submit', {cancelable:true}));
   await f.flush();
   assert.match(f.root.querySelector('#native-start')!.textContent!, /Scegli una conversazione.*Progetto nuovo/su);
   assert.equal(api.calls.filter(call=>call.method==='POST'&&call.path==='/api/projects').length,1);
+  assert.equal(api.calls.find(call=>call.method==='POST'&&call.path==='/api/projects')?.body.visibility,'team');
   assert.equal(api.calls.some(call=>call.path==='/api/conversations'),false);
   assert.equal(f.root.querySelector('#home-history [data-conversation-id]'),null);
   f.click('#home-new-conversation'); await f.flush();

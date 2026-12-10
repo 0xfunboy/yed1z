@@ -777,15 +777,16 @@ export class Application {
             assert(this.store.all<Project>('project').filter(p => p.ownerId === user.id).length < 100, 413, 'LIMIT', 'Limite progetti raggiunto.');
             const project: Project = { id: id('prj'), ownerId: user.id, memberIds: [], name: str(b.name, 'Nome', 120), description: b.description === undefined ? '' : str(b.description, 'Descrizione', 12000, true), routes: this.catalog.initialProjectRoutes(user), verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
             const seed=structuredClone(project);
+            const visibility = b.visibility ?? 'private';
             this.configureProject(user, project, b);
-            if (b.visibility !== undefined || this.config.workspaceTeamUserIds) applyProjectVisibility(this.store, project, b.visibility ?? 'private', this.config.workspaceTeamUserIds);
+            applyProjectVisibility(this.store, project, visibility, this.config.workspaceTeamUserIds);
             bindProjectWorkspace(user,project,b);
             const targetDefinition=JSON.stringify(this.config.targets.find(t=>t.id===project.targetId));
             const authorize=()=>{
                 const actor=this.store.require<User>('user',user.id);
                 assert(mount ? ['admin','operator'].includes(actor.role) : actor.role!=='viewer',403,'FORBIDDEN','Il ruolo di scrittura è stato ritirato.');
                 const candidate=structuredClone(seed);this.configureProject(actor,candidate,b);
-                if (b.visibility !== undefined || this.config.workspaceTeamUserIds) applyProjectVisibility(this.store, candidate, b.visibility ?? 'private', this.config.workspaceTeamUserIds);
+                applyProjectVisibility(this.store, candidate, visibility, this.config.workspaceTeamUserIds);
                 assert(candidate.memberIds.length === project.memberIds.length && candidate.memberIds.every(id => project.memberIds.includes(id)),
                     409, 'MEMBERSHIP_CHANGED', 'La squadra è cambiata durante la creazione del progetto.');
                 bindProjectWorkspace(actor,candidate,b);

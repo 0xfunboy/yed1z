@@ -3475,7 +3475,7 @@ export class ControlRoom {
   }
 
   private projectVisibilityField(value: Project['visibility'] = 'private'): HTMLSelectElement {
-    return this.select([{value:'team',label:this.t('Team')},{value:'private',label:this.t('Privato')}],value);
+    return this.select([{value:'private',label:this.t('Privato')},{value:'team',label:this.t('Team')}],value);
   }
 
   private projectVisibilityDialog(project: Project): void {
@@ -3941,24 +3941,28 @@ export class ControlRoom {
     const chat = this.conversation;
     if (!chat) return;
     const current = this.contextStillVisible(chat.id), task = this.latestChatContext();
-    const { dialog, body } = this.modal(this.english ? 'Conversation context' : 'Contesto della chat', undefined, 'context-source');
+    const { dialog, body } = this.modal(this.english ? 'Conversation context' : 'Contesto della chat', undefined, 'context-source chat-context-dialog');
     if (task?.context) {
       const model = this.route(task.routeId)?.label ?? task.routeId;
       const { estimatedTokens, budgetTokens } = task.context;
-      body.append(this.el('p', 'context-summary', this.english
-        ? `Last assembled prompt · ${model} · ≈${this.formatNumber(estimatedTokens)} / ${this.formatNumber(budgetTokens)} input tokens`
-        : `Ultimo prompt assemblato · ${model} · ≈${this.formatNumber(estimatedTokens)} / ${this.formatNumber(budgetTokens)} token di input`));
+      const summary = this.el('p', 'chat-context-summary');
+      const tokens = `≈${this.formatNumber(estimatedTokens)} / ${this.formatNumber(budgetTokens)}`;
+      summary.append(this.el('span', 'fine-print', this.english ? 'Last assembled prompt' : 'Ultimo prompt assemblato'),
+        this.el('strong', '', this.english ? `${tokens} input tokens` : `${tokens} token di input`),
+        this.el('span', 'fine-print', model));
       const sources = this.el('details', 'context-manifest');
       sources.append(this.el('summary', '', this.english ? 'View budget and sources' : 'Vedi budget e fonti'), this.contextElement(task.context));
-      body.append(sources);
+      body.append(summary, sources);
     } else body.append(this.info(this.english ? 'The meter appears when the coordinator assembles a prompt for the orchestrator.' : 'La percentuale appare quando il coordinator assembla un prompt per l’orchestratore.'));
-    body.append(this.button(this.t('Stato del lavoro'), () => this.checkpointDialog(), { icon: 'layers' }));
+    const actions = this.el('footer', 'dialog-footer chat-context-actions');
+    actions.append(this.button(this.t('Stato del lavoro'), () => this.checkpointDialog(), { className: 'button subtle', icon: 'file' }));
+    dialog.append(actions);
     if (!this.data?.workbenchFeatures?.contextCompaction || !this.canWrite || chat.ownerId !== this.data.user.id) return;
     const controls = this.el('div', 'context-compaction');
     controls.append(this.el('p', 'fine-print', this.english
-      ? 'Compact long replies for future prompts. The model receives the beginning and end of each reply. Your requests and the original conversation remain available.'
-      : 'Compatta le risposte lunghe per i prossimi prompt. Il modello ne riceverà l’inizio e la fine. Le tue richieste e la conversazione originale restano disponibili.'));
-    const feedback = this.el('p', 'fine-print'); feedback.setAttribute('role','status');
+      ? 'Future prompts will include excerpts from long replies. The full conversation remains available.'
+      : 'I prossimi prompt useranno estratti delle risposte lunghe. La conversazione completa resta disponibile.'));
+    const feedback = this.el('p', 'fine-print context-compaction-feedback'); feedback.setAttribute('role','status');
     const lastId = chat.messages.at(-1)?.id;
     const compact = this.button(this.english ? 'Compact context' : 'Compatta contesto', async () => {
       if (!current() || !lastId) return;
@@ -3971,10 +3975,10 @@ export class ControlRoom {
         ? `${result.replyCount} replies compacted. Estimated history reduction: ${this.formatNumber(result.estimatedTokensSaved)} tokens. The meter updates with the next assembled prompt.`
         : `Risposte compattate: ${result.replyCount}. Riduzione stimata della cronologia: ${this.formatNumber(result.estimatedTokensSaved)} token. La percentuale si aggiorna al prossimo prompt assemblato.`)
         : (this.english ? 'The history is already compact. There are no additional long replies.' : 'La cronologia è già compatta. Non ci sono altre risposte lunghe.');
-    }, { className:'button primary full', icon:'layers', disabled:!lastId || !!this.activeChat || !!this.activeMission });
+    }, { className:'button primary', icon:'layers', disabled:!lastId || !!this.activeChat || !!this.activeMission });
     if (this.activeChat || this.activeMission) feedback.textContent = this.english ? 'Available when the current activity finishes.' : 'Disponibile al termine dell’attività in corso.';
-    controls.append(compact);
-    body.append(controls, feedback);
+    controls.append(compact, feedback);
+    actions.prepend(controls);
   }
   private async manifestsDialog(run: Run): Promise<void> {
     const current = this.runStillVisible(run);
@@ -5604,7 +5608,7 @@ export class ControlRoom {
     const options = [{ value: '', label: this.t('Scegli al primo messaggio') }, ...this.groupedOptions(primaryModels,project?.routes.primary)];
     const primary = this.select(options, project?.routes.primary ?? this.routeId);
     basics.append(this.field(this.t('Nome in YED1Z'), name));
-    const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField('team') : undefined;
+    const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField() : undefined;
     if (visibility) basics.append(this.field(this.t('Visibilità'), visibility));
     if (!project) fields.append(basics);
     settings.append(this.field(this.t('Orchestratore primario (chat & pianificazione)'), primary));

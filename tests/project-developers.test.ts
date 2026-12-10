@@ -49,10 +49,11 @@ test('project creator can find developers by name; members and viewers see only 
 
 test('concurrent additive edits persist; a bulk grant takes current developers and leaves later registrations private', async t => {
     const f=await fixture(t), fifth=f.app.store.createUser('Jun','operator');
+    assert.equal((await f.developers(f.owner.token,{add:[f.admin.user.id]})).status,200);
     const edits=await Promise.all([f.developers(f.owner.token,{add:[f.other.user.id]}),f.developers(f.admin.token,{add:[fifth.user.id]})]);
     assert.ok(edits.every(e=>e.status===200));
     const project=()=>f.app.store.require<Project>('project',f.key);
-    assert.deepEqual(new Set(project().memberIds),new Set([f.other.user.id,f.cooper.user.id,fifth.user.id]));
+    assert.deepEqual(new Set(project().memberIds),new Set([f.other.user.id,f.cooper.user.id,fifth.user.id,f.admin.user.id]));
     const revision=project().membershipRevision;
     assert.equal((await f.developers(f.owner.token,{add:[f.other.user.id,f.other.user.id]})).status,200);
     assert.equal(project().membershipRevision,revision);

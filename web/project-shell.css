@@ -1,7 +1,7 @@
 /* Keep navigation at the lower edge and inside its own modal focus scope. */
 #wb-toggle-sidebar {
   flex: none;
-  inline-size: 44px;
+  inline-size: var(--wb-rail-width);
   margin-inline-start: 0;
   border-radius: 0;
 }
@@ -10,7 +10,7 @@
 #wb-statusbar > #wb-toggle-sidebar {
   block-size: auto;
   min-block-size: 0;
-  border-inline-end: 1px solid var(--room-divider);
+  border-inline-end: 1px solid var(--room-record-divider);
 }
 #navigation-sidebar > #wb-toggle-sidebar {
   position: fixed;
@@ -18,19 +18,14 @@
   inset-block-end: 0;
   block-size: 24px;
   min-block-size: 24px;
-  border: 1px solid var(--room-divider);
+  border: 1px solid var(--room-record-divider);
   border-inline-start: 0;
   border-block-end: 0;
   background: var(--panel);
 }
 .wb-statusbar > .wb-button { min-inline-size: 0; white-space: nowrap; }
 @media (max-width: 720px) {
-  #wb-toggle-sidebar { inline-size: 40px; }
-  .sidebar-open #wb-statusbar:not(:has(> #wb-toggle-sidebar)) { padding-inline-start: 40px; }
-}
-@media (max-width: 620px) {
-  #wb-toggle-sidebar { inline-size: 32px; }
-  .sidebar-open #wb-statusbar:not(:has(> #wb-toggle-sidebar)) { padding-inline-start: 32px; }
+  .sidebar-open #wb-statusbar:not(:has(> #wb-toggle-sidebar)) { padding-inline-start: var(--wb-rail-width); }
 }
 
 /* Working folder and conversation controls are local to the selected scope. */

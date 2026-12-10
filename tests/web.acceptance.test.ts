@@ -504,14 +504,17 @@ test('viewer ispeziona infrastruttura ma non avvia agenti o crea connessioni', a
 });
 
 test('member crea un progetto senza campi esecutivi riservati e usa chat senza missioni', async t => {
-  const api = new FixtureApi(); api.state.user.role = 'member'; const { root, click, flush, dom } = await setup(t, api);
+  const api = new FixtureApi(); api.state.user.role = 'member'; api.state.projectVisibility = true;
+  const { root, click, flush, dom } = await setup(t, api);
   assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat'); assert.equal(root.querySelector<HTMLOptionElement>('#mode-select option[value="mission"]')!.disabled, true);
   click('#new-project'); const dialog = root.querySelector('dialog')!; const name = dialog.querySelector<HTMLInputElement>('input[type="text"]')!; name.value = 'Nuovo progetto personale';
   assert.equal(dialog.getAttribute('aria-label'), 'Nuova cartella di lavoro');
   assert.equal(dialog.querySelector('.dialog-header > p'), null);
   assert.equal(dialog.querySelector<HTMLDetailsElement>('.project-create-settings')?.open, false);
+  assert.equal(dialog.querySelector<HTMLSelectElement>('.project-create-basics select')?.value, 'private');
   dialog.querySelector('form')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   const payload = api.calls.find(item => item.path === '/api/projects')!.body;
+  assert.equal(payload.visibility, 'private');
   for (const key of ['targetId', 'workspace', 'verifyRecipeIds', 'deploymentRecipeId', 'memberIds']) assert.equal(key in payload, false, key);
 });
 

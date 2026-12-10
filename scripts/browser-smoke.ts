@@ -80,8 +80,9 @@ async function checkWorkspaceContext(page: any, kind: string, name: string, dest
         assert.equal((await context.getAttribute('title')).split('\n').at(-1), path);
     }
 }
-async function checkSeparatorContrast(separator: any, property: 'backgroundColor' | 'borderInlineStartColor', surface: 'self' | 'parent' = 'self') {
-    const contrasts = await separator.evaluate((element: HTMLElement, args: {property:'backgroundColor' | 'borderInlineStartColor'; surface:'self' | 'parent'}) => {
+type SeparatorColor = 'backgroundColor' | 'borderInlineStartColor' | 'borderInlineEndColor';
+async function checkSeparatorContrast(separator: any, property: SeparatorColor, surface: 'self' | 'parent' = 'self') {
+    const contrasts = await separator.evaluate((element: HTMLElement, args: {property:SeparatorColor; surface:'self' | 'parent'}) => {
         const canvas = document.createElement('canvas').getContext('2d')!;
         const luminance = () => {
             const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data, value => {
@@ -112,6 +113,7 @@ async function checkSeparatorContrast(separator: any, property: 'backgroundColor
         } finally { root.dataset.theme = theme; }
     }, {property,surface});
     assert.ok(contrasts.every((contrast: number) => contrast >= 3), `Separator contrast in light and dark themes: ${contrasts}`);
+    return contrasts;
 }
 async function checkChatSettingsControl(control: any) {
     const icon = control.locator('svg');
@@ -702,6 +704,42 @@ try {
         } finally { if (await dialog.isVisible()) await page.keyboard.press('Escape'); await page.setViewportSize(viewport); }
         return { sizes, publishedNotes: 0 };
     });
+    await check('activity-rail-aligns-with-secondary-header', async () => {
+        const ui = await context.newPage();
+        const sizes = [];
+        try {
+            await ui.goto(`${origin}/control#project=${project.id}&conversation=${conversation.id}&view=control`);
+            await ui.locator('#chat-options').waitFor({state:'visible'});
+            const rail = ui.locator('#wb-activitybar');
+            for (const width of [1440, 680, 620, 320]) {
+                await ui.setViewportSize({width,height:800});
+                await settled(ui);
+                if (width <= 620) {
+                    assert.equal(await rail.isVisible(), false);
+                    assert.equal(await ui.locator('#wb-toggle-sidebar').isVisible(), true);
+                    continue;
+                }
+                const metrics = await rail.evaluate((element: HTMLElement) => {
+                    const first = element.querySelector<HTMLElement>('[data-activity="conversations"]')!;
+                    const header = document.querySelector<HTMLElement>('.topbar')!;
+                    const footerToggle = document.querySelector<HTMLElement>('#wb-statusbar > #wb-toggle-sidebar')!;
+                    const button = first.getBoundingClientRect();
+                    const bar = header.getBoundingClientRect();
+                    return {
+                        startOffset: button.top - bar.top,
+                        endOffset: button.bottom - bar.bottom,
+                        border: getComputedStyle(element).borderInlineEndWidth,
+                        footerOffset: element.getBoundingClientRect().right - footerToggle.getBoundingClientRect().right,
+                    };
+                });
+                assert.deepEqual(metrics, {startOffset:0,endOffset:0,border:'1px',footerOffset:0}, `${width}px`);
+                const contrasts = await checkSeparatorContrast(rail, 'borderInlineEndColor');
+                sizes.push({width,...metrics,contrasts});
+                await layout(ui, `activity-rail-${width}`);
+            }
+            return {sizes};
+        } finally { await ui.close(); }
+    });
     await check('sidebar-account-stays-below-long-repository-list', async () => {
         const sidebarPage = await context.newPage();
         observe(sidebarPage, 'sidebar-scroll');
@@ -942,18 +980,31 @@ try {
             for (const width of sizes) {
                 await page.setViewportSize({width,height:700});
                 await page.locator('#composer-context').click();
-                const action = page.getByRole('button',{name:'Compatta contesto',exact:true});
+                const contextDialog = page.getByRole('dialog',{name:'Contesto della chat',exact:true});
+                const action = contextDialog.getByRole('button',{name:'Compatta contesto',exact:true});
+                const checkpoint = contextDialog.getByRole('button',{name:'Stato del lavoro',exact:true});
                 const geometry = await action.evaluate((button:HTMLElement) => {
-                    const row = button.parentElement!.getBoundingClientRect();
+                    const footer = button.closest('footer')!;
                     const description = button.previousElementSibling!.getBoundingClientRect();
-                    const control = button.getBoundingClientRect();
-                    return {start:control.left - row.left, end:row.right - control.right, gap:control.top - description.bottom};
+                    const primary = button.getBoundingClientRect();
+                    const secondary = footer.querySelector('button.subtle')!.getBoundingClientRect();
+                    return {start:primary.left - secondary.left, end:secondary.right - primary.right,
+                        heightDifference:primary.height - secondary.height, height:primary.height,
+                        descriptionGap:primary.top - description.bottom, actionGap:secondary.top - primary.bottom};
                 });
-                assert.ok(Math.abs(geometry.start) <= 1 && Math.abs(geometry.end) <= 1 && geometry.gap >= 7, JSON.stringify(geometry));
+                assert.ok(Math.abs(geometry.start) <= 1 && Math.abs(geometry.end) <= 1 && Math.abs(geometry.heightDifference) <= 1 &&
+                    geometry.height >= 34 && geometry.descriptionGap >= 7 && geometry.actionGap >= 7, JSON.stringify(geometry));
+                await checkpoint.press('Enter');
+                const checkpointDialog = page.getByRole('dialog',{name:'Stato del lavoro',exact:true});
+                await checkpointDialog.waitFor({state:'visible'});
+                await page.keyboard.press('Escape');
+                await checkpointDialog.waitFor({state:'detached'});
+                assert.ok(await contextDialog.isVisible());
                 await page.keyboard.press('Escape');
                 await action.waitFor({state:'detached'});
+                await page.locator('#composer-context:focus').waitFor({state:'visible'});
             }
-            return {sizes, fullWidth:true};
+            return {sizes, fullWidth:true, equalActionHeights:true, checkpointRemainsAvailable:true};
         } finally { await page.setViewportSize(viewport); }
     });
     await check('long-chat-opens-on-the-latest-reply', async () => {
