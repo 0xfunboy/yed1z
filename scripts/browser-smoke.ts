@@ -1085,7 +1085,7 @@ try {
                 assert.ok(await header.getByRole('button',{name:'Chiudi',exact:true}).isVisible());
             }
             await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
-            assert.ok(await trigger.evaluate((element: HTMLElement) => document.activeElement === element));
+            await page.locator('#quick-connect:focus').waitFor();
             await navigate(page, 'control');
             if (width <= 720) {
                 await page.locator('#wb-toggle-sidebar').click();
