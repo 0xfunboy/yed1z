@@ -237,6 +237,7 @@ export class ControlRoom {
       navigate: view => { if (views.includes(view as View)) this.goToView(view as View); },
       refresh: () => this.refresh(),
       setPanelOpen: (panel, open, trigger) => this.setPanelOpen(panel, open, trigger),
+      hasMission: () => !this.choosingHome && !!this.drawerMission,
       openEditorProject: () => this.openEditorProject(),
       importEditorSsh: api.importSshConfig,
       profile: {
@@ -545,7 +546,8 @@ export class ControlRoom {
 
   private syncNavigation(): void {
     const shell = this.q('#shell'), sidebar = this.q('.sidebar'), team = this.q('.team-panel');
-    if (this.view !== 'control' || this.q('#control-view').hidden) shell.classList.remove('team-open');
+    const showTeam = this.view === 'control' && !this.q('#control-view').hidden && !!this.drawerMission;
+    if (!showTeam) shell.classList.remove('team-open');
     const teamOpen = shell.classList.contains('team-open');
     if (teamOpen && this.win.innerWidth <= 720) shell.classList.remove('sidebar-open');
     const navOpen = shell.classList.contains('sidebar-open');
@@ -568,6 +570,7 @@ export class ControlRoom {
     this.root.querySelector('#wb-toggle-sidebar')?.setAttribute('aria-expanded', String(navOpen));
     for (const toggle of this.root.querySelectorAll<HTMLButtonElement>('#wb-toggle-team')) {
       toggle.setAttribute('aria-expanded', String(teamOpen));
+      toggle.hidden = !showTeam;
       toggle.disabled = this.choosingHome;
     }
   }
@@ -578,7 +581,7 @@ export class ControlRoom {
 
   private setPanelOpen(panel: 'sidebar' | 'team', open: boolean, trigger?: HTMLElement): void {
     if (panel === 'team' && open) {
-      if (this.choosingHome) return;
+      if (this.choosingHome || !this.drawerMission) return;
       if (this.view !== 'control') this.setView('control');
       if (this.q('#control-view').hidden) return;
     }
@@ -622,6 +625,11 @@ export class ControlRoom {
   private get activeMission(): Run | undefined { return this.conversationRuns.find(run => run.mode === 'mission' && !closedRunStatuses.has(run.status)); }
   private get activeChat(): Run | undefined { return this.conversationRuns.find(run => run.mode === 'chat' && !closedRunStatuses.has(run.status)); }
   private get currentRun(): Run | undefined { return this.data?.runs.find(item => item.id === this.runId && item.projectId === this.projectId) ?? this.activeMission ?? this.conversationRuns[0]; }
+  private get drawerMission(): Run | undefined {
+    const run = this.currentRun;
+    return this.conversationId && run?.conversationId === this.conversationId && run.mode === 'mission'
+      ? run : this.conversationRuns.find(item => item.mode === 'mission');
+  }
   private canControlRun(run: Run | undefined, capability: RunCapability = 'steer'): boolean {
     if (!run || !this.canWrite) return false;
     if ((capability === 'approve' || capability === 'release' || capability === 'steer' && run.mode === 'mission') && !this.operator) return false;
@@ -880,10 +888,8 @@ export class ControlRoom {
   private renderActivity(): void {
     if (!this.data) return;
     const host = this.q('#activity-strip'), focused = host.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
-    const runs = this.conversationRuns;
-    const openRuns = runs.filter(run => run.mode === 'mission' && !closedRunStatuses.has(run.status));
-    const latest = runs[0];
-    const run = openRuns.find(item => item.id === this.runId) ?? openRuns[0] ?? (latest?.status === 'failed' ? latest : undefined);
+    const mission = this.drawerMission;
+    const run = mission && (!closedRunStatuses.has(mission.status) || mission.status === 'failed') ? mission : undefined;
     host.hidden = !run;
     if (!run) {
       host.replaceChildren();
@@ -1410,7 +1416,7 @@ export class ControlRoom {
     void this.loadEvidence(run.id);
     this.setView(view);
     this.render();
-    if (view === 'control') this.setTeamDrawer(true);
+    if (view === 'control') this.setTeamDrawer(run.mode === 'mission');
     else focusJourney();
   }
 
@@ -2229,7 +2235,8 @@ export class ControlRoom {
         const key = JSON.stringify([message, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
           run?.operations?.map(op => [op.id, op.state, op.evidenceId]), run?.worktree?.reviewArtifactId,
-          run?.tasks.map(task => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions]), run?.webQuery, run?.webResearch,
+          run?.tasks.map(task => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions, !!task.context]), run?.webQuery, run?.webResearch,
+          this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase === 'Ricerca sul web', run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
@@ -2370,6 +2377,9 @@ export class ControlRoom {
     const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id &&
       message.role === 'user' && (!run?.sourceMessageId || run.sourceMessageId === message.id)
       ? () => this.editMessage(message.id) : undefined;
+    const turnContext = message.role === 'assistant' && run?.mode === 'chat' && !this.readingSharedChat && run.tasks[0]?.context;
+    const manageRun = message.role === 'user' && run?.mode === 'chat' && run.ownerId === this.data?.user.id &&
+      this.data?.workbenchFeatures?.runGrants && !closedRunStatuses.has(run.status);
     return renderMessage(message, {
       ...this.viewControls(),
       modelLabel: inference?.modelLabel ?? route?.label,
@@ -2391,6 +2401,11 @@ export class ControlRoom {
       readEvidence: id => this.api.request<Evidence>('GET', '/api/evidence/' + encodeURIComponent(id)),
       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
       openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover, edit, verifyAccount,
+      turnContext: turnContext ? () => {
+        const report = this.data?.runs.find(item => item.id === message.runId)?.tasks[0]?.context;
+        if (report) this.contextDialog(report);
+      } : undefined,
+      manageRun: manageRun ? () => this.runAccessDialog(run) : undefined,
     });
   }
 
@@ -2711,7 +2726,7 @@ export class ControlRoom {
         this.root.querySelector<HTMLSelectElement>('#agent-pick-reviewer')?.focus();
       }};
     }
-    if (intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(this.activeChat!, 'control') };
+    if (intent.mode === 'chat' && this.activeChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: '' };
     const currentProvider = this.provider(route.providerId);
     const familyIsCompatible = this.routing.accountSelection === 'same-model' && currentProvider && this.data?.models.some(other => {
       const provider = this.provider(other.providerId);
@@ -2721,8 +2736,7 @@ export class ControlRoom {
   }
 
   private renderTeam(): void {
-    const current = this.currentRun;
-    const run = this.conversationId && current?.conversationId === this.conversationId ? current : undefined;
+    const run = this.drawerMission;
     if (run && run.ownerId !== this.data?.user.id && this.data?.workbenchFeatures?.runGrants) void this.loadRunAccess(run);
     const approvals = this.data?.approvals.filter(item => item.status === 'pending' && item.projectId === this.projectId && item.runId === run?.id) ?? [];
     renderTeamPanel(this.q('#team-body'), this.agentViewControls(), {
@@ -2731,25 +2745,36 @@ export class ControlRoom {
       routeLabel: id => this.route(id)?.label, runAction: this.runAction.bind(this), steerDialog: this.steerDialog.bind(this),
       accessDialog: this.data?.workbenchFeatures?.runGrants ? this.runAccessDialog.bind(this) : undefined,
       openReleases: () => this.setView('releases'), renderRunOperations: this.renderRunOperations.bind(this),
-      selectTask: id => { this.taskId = id; this.taskTab = 'output'; this.renderTeam(); },
+      selectTask: id => {
+        this.taskId = id; this.taskTab = 'output'; this.renderTeam();
+        this.q('#task-detail').querySelector<HTMLElement>('.task-detail-back')?.focus({ preventScroll: true });
+      },
     });
     const detail = this.q('#task-detail');
     if (run) this.renderTaskDetail(detail, run);
     else { detail.replaceChildren(); detail.hidden = true; }
   }
 
-  private renderTaskDetail(target = this.q('#task-detail'), run = this.currentRun, historical = false): void {
+  private renderTaskDetail(target = this.q('#task-detail'), run = target.id === 'task-detail' ? this.drawerMission : this.currentRun, historical = false): void {
     const redraw = () => { if (this.view === 'journey') this.renderPage(); else this.renderTeam(); };
+    const drawer = target.id === 'task-detail';
     renderAgentDetail(target, this.agentViewControls(), {
-      selectedTaskId: this.taskId, tab: this.taskTab, historical, run, project: this.project, data: this.data, operator: this.canControlRun(run),
+      selectedTaskId: this.taskId, tab: this.taskTab, drawer, historical, run, project: this.project, data: this.data, operator: this.canControlRun(run),
       route: this.route.bind(this), account: this.account.bind(this), progress: this.taskProgress.get(this.taskId),
       events: [...(run ? this.runEvents(run.id) : []), ...this.events.filter(item => item.id === 0)], journeyEventId: this.journeyEventId,
-      close: () => { this.taskId = ''; redraw(); },
+      close: () => {
+        const previous = this.taskId;
+        this.taskId = ''; redraw();
+        if (drawer) {
+          const task = Array.from(this.q('#team-body').querySelectorAll<HTMLButtonElement>('[data-task-id]')).find(item => item.dataset.taskId === previous);
+          (task ?? this.q('#close-team')).focus();
+        }
+      },
       selectTab: tab => { this.taskTab = tab; this.renderTaskDetail(target, run, historical); },
       contextElement: this.contextElement.bind(this), modelDialog: this.modelDialog.bind(this), taskAction: this.taskAction.bind(this),
       readEvidence: id => this.api.request<Evidence>('GET', '/api/evidence/' + encodeURIComponent(id)),
       taskSteerDialog: this.taskSteerDialog.bind(this), textDialog: this.textDialog.bind(this), openArtifact: this.openArtifact.bind(this),
-      discussion: (parent, run, task) => this.renderTaskDiscussion(parent, run, task),
+      discussion: this.data?.workbenchFeatures?.taskMailbox ? (parent, run, task) => this.renderTaskDiscussion(parent, run, task) : undefined,
     });
   }
 

@@ -19,6 +19,8 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   openArtifact(id: string, diff?: boolean): Promise<void>;
   readEvidence?: TraceAccess['readEvidence'];
   openRun(run: Run): void;
+  turnContext?: () => void;
+  manageRun?: () => void;
   copyText(text: string): Promise<void>;
   share?: () => void;
   edit?: () => void;
@@ -182,23 +184,22 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
 }
 
 function messageFooter(message: ChatMessage, ui: MessageViewContext): HTMLElement | undefined {
-  const run = message.runId ? ui.run : undefined;
+  const mission = message.runId && ui.run?.mode === 'mission' ? ui.run : undefined;
   const metrics = message.metrics ?? ui.turnMetrics;
-  if (!ui.share && !run && !metrics) return;
+  if (!ui.share && !mission && !metrics && !ui.turnContext && !ui.manageRun) return;
   const footer = ui.el('footer', 'message-footer');
   const actions = ui.el('div', 'message-footer-actions');
   footer.append(actions);
   if (ui.share) actions.append(ui.button(ui.t('Condividi'), ui.share, {
     className: 'message-footer-action message-share', title: ui.t('Condividi nel progetto'), icon: 'share',
   }));
-  if (run) {
-    const finished = run.mode === 'chat' && run.status === 'succeeded';
-    const label = finished ? ui.t('Risposta') : run.mode === 'mission' ? ui.t('Squadra') : ui.t('Attività');
-    const title = finished ? ui.t('Dettagli della risposta') : ui.labels[run.status] ?? label;
-    actions.append(ui.button(label, () => ui.openRun(run), {
-      className: 'message-footer-action message-activity', title, icon: finished ? 'conversations' : 'activity',
+  if (mission) {
+    actions.append(ui.button(ui.t('Missione'), () => ui.openRun(mission), {
+      className: 'message-footer-action message-activity', title: ui.labels[mission.status] ?? ui.t('Missione'), icon: 'activity',
     }));
   }
+  if (ui.turnContext) actions.append(ui.button(ui.t('Contesto'), ui.turnContext, { className:'message-footer-action', icon:'layers' }));
+  if (ui.manageRun) actions.append(ui.button(ui.t('Accesso all’attività'), ui.manageRun, { className:'message-footer-action', icon:'people' }));
   if (metrics) {
     const panel = renderMetrics(metrics, ui);
     panel.id = 'message-measures-' + message.id;

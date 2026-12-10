@@ -106,13 +106,14 @@ class TaskBrowser {
     let previousRole = '';
     for (const task of visible) {
       const role = taskRoleLabel(task, ui.roleLabels), state = taskState(task);
-      if (role !== previousRole) { this.list.append(ui.el('h4', 'task-group-label', role)); previousRole = role; }
+      if (!this.counts.hidden && role !== previousRole) { this.list.append(ui.el('h4', 'task-group-label', role)); previousRole = role; }
       const item = ui.el('div'); item.setAttribute('role', 'listitem'); item.setAttribute('aria-posinset', String(tasks.indexOf(task) + 1)); item.setAttribute('aria-setsize', String(tasks.length));
       const button = ui.el('button', `task-card ${state}${task.id === this.selected ? ' selected' : ''}`); button.type = 'button'; button.dataset.taskId = task.id;
       button.setAttribute('aria-pressed', String(task.id === this.selected));
-      const heading = ui.el('div', 'task-role'); heading.append(ui.el('i', `status-dot ${statusTone(state)}`), ui.el('span', '', role), ui.el('span', 'task-number', String(run.tasks.indexOf(task) + 1).padStart(2, '0')));
-      const footer = ui.el('div', 'task-footer'); footer.append(ui.el('span', 'task-model', this.routeLabel(task.routeId) ?? (task.routeId === 'service' ? 'Coordinator' : task.routeId)), ui.el('span', '', ui.labels[state] ?? state));
-      button.append(heading, ui.el('p', 'task-title', task.label), footer);
+      const heading = ui.el('div', 'task-role'); heading.append(ui.el('i', `status-dot ${statusTone(state)}`), ui.el('span', 'task-title', task.label));
+      const model = this.routeLabel(task.routeId) ?? (task.routeId === 'service' ? 'Coordinator' : task.routeId);
+      const footer = ui.el('div', 'task-footer'); footer.append(ui.el('span', 'task-model', [this.counts.hidden && role !== task.label ? role : '', model].filter(Boolean).join(' · ')), ui.el('span', '', ui.labels[state] ?? state));
+      button.append(heading, footer);
       if (task.dependencies.length) button.append(ui.el('p', 'task-deps', (en ? 'After: ' : 'Dopo: ') + task.dependencies.map(id => run.tasks.find(t => t.id === id)?.label ?? id).join(' · ')));
       button.addEventListener('click', () => this.selectTask(task.id)); item.append(button); this.list.append(item);
     }

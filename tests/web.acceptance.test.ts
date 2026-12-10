@@ -475,13 +475,13 @@ test('request and response expose the metrics for their own turn only in the foo
   request!.runId = response!.runId = run.id;
   response!.metrics = { inputTokens: 184, outputTokens: 0, ttftMs: 200, source: 'provider' };
   api.state.conversations[0]!.messages.push({ ...request!, id: 'm3', runId: 'other-run', text: 'Una domanda diversa' });
-  const { root, click, flush } = await setup(t, api);
+  const { root, flush } = await setup(t, api);
   for (const id of ['m1', 'm2']) {
     const message = root.querySelector(`[data-message-id="${id}"]`)!;
     const footer = message.querySelector('footer.message-footer')!;
     const measurements = footer.querySelector<HTMLElement>('.measure-details')!;
     const toggle = footer.querySelector<HTMLButtonElement>('.message-measure-toggle')!;
-    assert.deepEqual(Array.from(footer.querySelectorAll('button'), button => button.textContent), ['Condividi', 'Risposta', 'Misure']);
+    assert.deepEqual(Array.from(footer.querySelectorAll('button'), button => button.textContent), ['Condividi', 'Misure']);
     assert.equal(message.querySelectorAll('.stat-chip').length, measurements.querySelectorAll('.stat-chip').length);
     assert.equal(measurements.hidden, true);
     assert.equal(toggle.getAttribute('aria-controls'), measurements.id);
@@ -495,8 +495,8 @@ test('request and response expose the metrics for their own turn only in the foo
   }
   assert.equal(root.querySelector('[data-message-id="m2"] .message-header .message-meta strong')?.textContent, 'YED1Z');
   assert.equal(root.querySelector('[data-message-id="m3"] .measure-details'), null);
-  click('[data-message-id="m1"] .message-activity'); await flush();
-  assert.equal(root.querySelector('#agent-drawer')?.getAttribute('aria-hidden'), 'false');
+  assert.equal(root.querySelector<HTMLButtonElement>('#wb-toggle-team')?.hidden, true);
+  assert.equal(root.querySelector('#agent-drawer')?.getAttribute('aria-hidden'), 'true');
 });
 
 test('grafo usa le dipendenze effettive e il dettaglio agente riceve output live', async t => {
@@ -652,7 +652,7 @@ test('il flusso HUD distingue attesa e attività, gli impulsi arrivano dagli eve
 test('la chat lascia la risposta conclusa nella cronologia e mostra soltanto il lavoro aperto o l’ultimo errore del thread', async t => {
   const api = new FixtureApi();
   const chat = api.state.conversations[0]!;
-  const { root, app, click, flush } = await setup(t, api);
+  const { root, app } = await setup(t, api);
   const strip = root.querySelector<HTMLElement>('#activity-strip')!;
   assert.equal(strip.hidden, true);
   const completed: Run = {...runFixture('succeeded'), mode:'chat'};
@@ -664,7 +664,8 @@ test('la chat lascia la risposta conclusa nella cronologia e mostra soltanto il 
   await app.refresh();
   assert.equal(root.querySelector('#agent-drawer [data-approval-id="unrelated-decision"]'), null);
   assert.equal(root.querySelector('#inline-approvals [data-approval-id="unrelated-decision"]'), null);
-  assert.equal(root.querySelector<HTMLElement>('#team-body .task-filter-bar')?.hidden, true);
+  assert.equal(root.querySelector('#team-body .task-browser'), null);
+  assert.equal(root.querySelector<HTMLButtonElement>('#wb-toggle-team')!.hidden, true);
   assert.equal(strip.hidden, true);
   assert.equal(strip.childElementCount, 0);
   const runningChat: Run = {...completed, id:'working', status:'executing', createdAt:'2098-01-01T00:00:00Z'};
@@ -675,12 +676,11 @@ test('la chat lascia la risposta conclusa nella cronologia e mostra soltanto il 
   assert.equal(strip.closest('#agent-drawer')?.id, 'agent-drawer');
   const reply = root.querySelector<HTMLElement>('#messages .message.assistant')!;
   assert.match(reply.textContent!, /Qwen/);
-  assert.equal(reply.querySelector('.message-activity')?.textContent, 'Risposta');
-  click('#messages .message.assistant .message-activity'); await flush();
-  assert.equal(strip.hidden, true, 'Inspecting earlier work keeps its receipt in the message');
+  assert.equal(reply.querySelector('.message-activity'), null);
   const current: Run = {...runFixture('queued'), id:'current', createdAt:'2099-01-01T00:00:00Z', phase:'Attesa modello · Strix'};
   api.state.runs.push(current);
   await app.refresh();
+  assert.equal(root.querySelector<HTMLButtonElement>('#wb-toggle-team')!.hidden, false);
   assert.equal(strip.hidden, false);
   assert.equal(strip.querySelector<HTMLElement>('[data-activity-key]')?.dataset.activityKey, current.id);
   assert.match(strip.textContent!, /Attesa modello · Strix/);
@@ -1019,7 +1019,8 @@ test('Escape mantiene l’accesso aperto per ospiti e sessioni scadute', async t
 });
 
 test('la navigazione stretta esclude i controlli nascosti e ripristina il focus alla chiusura', async t => {
-  const { root, click, dom } = await setup(t);
+  const api = new FixtureApi(); api.state.runs.push(runFixture());
+  const { root, click, dom } = await setup(t, api);
   Object.defineProperty(dom.window, 'innerWidth', { value: 320, configurable: true }); dom.window.dispatchEvent(new dom.window.Event('resize'));
   const sidebar = root.querySelector<HTMLElement>('.sidebar')!; const menu = root.querySelector<HTMLButtonElement>('#wb-toggle-sidebar')!;
   assert.equal(sidebar.inert, true); assert.equal(sidebar.getAttribute('aria-hidden'), 'true'); assert.equal(menu.getAttribute('aria-expanded'), 'false');

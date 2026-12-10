@@ -30,6 +30,7 @@ export type TaskDetailTab = 'output' | 'events' | 'context' | 'changes' | 'evide
 interface DetailOptions {
   selectedTaskId: string;
   tab: TaskDetailTab;
+  drawer?: boolean;
   historical: boolean;
   run?: Run;
   project?: Project;
@@ -60,28 +61,22 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
   const focusedTask = body.contains(ui.document.activeElement) ? ui.document.activeElement?.closest('[data-graph-task], [data-task-id]') : undefined;
   const focusKey = focusedTask?.getAttribute('data-graph-task') ?? focusedTask?.getAttribute('data-task-id');
   const run = options.run; body.replaceChildren(...options.approvals);
-  if (!run) {
-    body.append(ui.el('p', 'drawer-empty', ui.t('Nessuna attività in questa chat.')));
-    return;
-  }
-  const mission = run.mode === 'mission';
+  if (!run) return;
   const card = ui.el('div', 'run-card'); const header = ui.el('div', 'row spread');
-  header.append(ui.el('h3', '', mission ? ui.t('Missione') : ui.t('Risposta diretta')), ui.pill(run.status)); card.append(header);
-  if (mission && run.spec?.releaseProfile?.label) card.append(ui.el('p', 'fine-print', run.spec.releaseProfile.label));
+  header.append(ui.el('h3', '', ui.t('Avanzamento')), ui.pill(run.status)); card.append(header);
+  if (run.spec?.releaseProfile?.label) card.append(ui.el('p', 'fine-print', run.spec.releaseProfile.label));
   const complete = run.tasks.filter(item => item.status === 'succeeded').length;
-  if (mission && run.tasks.length) {
+  if (run.tasks.length) {
     const meter = ui.progress(complete / run.tasks.length * 100); meter.classList.add('progress-line');
     card.append(meter, ui.el('div', 'progress-copy', ui.t`${complete}/${run.tasks.length} attività`));
   }
   const controls = ui.el('div', 'run-controls');
-  if (run.mode === 'chat') {
-    if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t('Interrompi risposta'), () => options.runAction(run, 'cancel'), { className: 'button small danger', icon: 'stop', disabled: !options.canWrite }));
-  } else if (activeRunStatuses.has(run.status)) controls.append(ui.button(ui.t('Pausa'), () => options.runAction(run, 'pause'), { className: 'button small subtle', icon: 'pause', disabled: !options.canWrite }), ui.button(ui.t('Guida'), () => options.steerDialog(run), { className: 'button small subtle', icon: 'edit', disabled: !options.canWrite }), ui.button('Stop', () => options.runAction(run, 'cancel'), { className: 'button small danger', icon: 'stop', disabled: !options.canWrite }));
+  if (activeRunStatuses.has(run.status)) controls.append(ui.button(ui.t('Pausa'), () => options.runAction(run, 'pause'), { className: 'button small subtle', icon: 'pause', disabled: !options.canWrite }), ui.button(ui.t('Guida'), () => options.steerDialog(run), { className: 'button small subtle', icon: 'edit', disabled: !options.canWrite }), ui.button('Stop', () => options.runAction(run, 'cancel'), { className: 'button small danger', icon: 'stop', disabled: !options.canWrite }));
   else if (['paused', 'interrupted'].includes(run.status)) controls.append(ui.button(ui.t('Riprendi'), () => options.runAction(run, 'resume'), { className: 'button small primary', icon: 'play', disabled: !options.canWrite || !!run.operations?.some(operation => operation.state === 'uncertain') }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small danger', disabled: !options.canWrite }));
   else if (run.status === 'awaiting_release') controls.append(ui.button(ui.t('Esamina la consegna'), options.openReleases, { className: 'button small primary', icon: 'rocket' }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small subtle', disabled: !options.canWrite }));
   else if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t('Metti in pausa'), () => options.runAction(run, 'pause'), { className: 'button small', icon: 'pause', disabled: !options.canWrite }), ui.button(ui.t('Annulla'), () => options.runAction(run, 'cancel'), { className: 'button small danger', disabled: !options.canWrite }));
-  if (options.accessDialog && (mission || !closedRunStatuses.has(run.status))) {
-    controls.append(ui.button(ui.t(mission ? 'Accesso alla missione' : 'Accesso all’attività'), () => options.accessDialog!(run), { className: 'button small subtle', icon: 'people' }));
+  if (options.accessDialog) {
+    controls.append(ui.button(ui.t('Accesso alla missione'), () => options.accessDialog!(run), { className: 'button small subtle', icon: 'people' }));
   }
   if (run.phase && run.phase !== run.status && !closedRunStatuses.has(run.status)) card.append(ui.el('p', 'run-phase', run.phase));
   if (run.background && run.spec?.acceptanceCriteria) {
@@ -99,12 +94,10 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
   if (run.error) card.append(ui.el('p', 'fine-print', run.error)); if (controls.childElementCount) card.append(controls); body.append(card);
   options.renderRunOperations(body, run, true);
   if (run.tasks.length) {
-    if (mission) {
-      body.append(ui.el('h3', 'eyebrow drawer-task-heading', ui.t('AGENTI E DIPENDENZE')));
-      if (run.tasks.length > 1) body.append(renderTaskGraph(run, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
-    }
+    body.append(ui.el('h3', 'eyebrow drawer-task-heading', ui.t('AGENTI E DIPENDENZE')));
+    if (run.tasks.length > 1) body.append(renderTaskGraph(run, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
     body.append(taskBrowser(body, run, options.selectedTaskId, ui, options.selectTask, options.routeLabel));
-  } else if (mission && activeRunStatuses.has(run.status)) body.append(ui.el('p', 'drawer-empty', ui.t('L’orchestratore sta preparando il piano di lavoro.')));
+  } else if (activeRunStatuses.has(run.status)) body.append(ui.el('p', 'drawer-empty', ui.t('L’orchestratore sta preparando il piano di lavoro.')));
   body.scrollTop = scrollTop;
   if (focusedControl?.isConnected && body.contains(focusedControl)) focusedControl.focus({ preventScroll: true });
   if (focusKey) Array.from(body.querySelectorAll<HTMLElement>('[data-graph-task], [data-task-id]')).find(element => (focusedTask?.hasAttribute('data-graph-task') ? element.getAttribute('data-graph-task') : element.getAttribute('data-task-id')) === focusKey)?.focus({ preventScroll: true });
@@ -113,15 +106,23 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
 export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, options: DetailOptions): void {
   const { run, historical } = options;
   const sameTask = target.dataset.detailTask === options.selectedTaskId;
-  const routingOpened = options.tab === 'routing' && (!sameTask || target.dataset.detailTab !== options.tab);
+  const scrollTop = sameTask && target.dataset.detailTab === options.tab ? target.scrollTop : 0;
+  const routingOpened = !options.drawer && options.tab === 'routing' && (!sameTask || target.dataset.detailTab !== options.tab);
   const active = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement as HTMLElement : undefined;
   const focusTab = active?.dataset.taskTab;
+  const focusBack = active?.classList.contains('task-detail-back');
   const focusSection = active?.matches('summary') ? active.parentElement?.dataset.detailSection : undefined;
   const expanded = sameTask ? [...target.querySelectorAll<HTMLDetailsElement>('details[data-detail-section][open]')].map(item => item.dataset.detailSection) : [];
   target.dataset.detailTask = options.selectedTaskId;
   target.dataset.detailTab = options.tab;
   const task = run?.tasks.find(item => item.id === options.selectedTaskId); target.replaceChildren(); target.hidden = !task; if (!task || !run) return;
-  const heading = ui.el('div', 'row spread'); heading.append(ui.el('h3', '', task.label), ui.button('', options.close, { className: 'icon-button', icon: 'close', title: ui.t('Chiudi dettaglio agente') })); target.append(heading, ui.pill(taskState(task)));
+  const heading = ui.el('div', 'row task-detail-heading');
+  const back = ui.button('', options.close, options.drawer
+    ? { className: 'icon-button task-detail-back', icon: 'back', title: ui.t('Torna alle attività') }
+    : { className: 'icon-button', icon: 'close', title: ui.t('Chiudi dettaglio agente') });
+  if (options.drawer) heading.append(back, ui.el('h3', '', task.label));
+  else heading.append(ui.el('h3', '', task.label), back);
+  target.append(heading, ui.pill(taskState(task)));
   const route = options.route(task.routeId); const account = options.account(route?.accountId); const meta = ui.el('dl', 'detail-meta');
   const coordinatorPlan = task.routeId === 'service';
   const deterministic = coordinatorPlan || ['tester', 'release'].includes(task.role); const targetConfig = options.data?.targets.find(item => item.id === (run.spec?.targetId ?? options.project?.targetId));
@@ -166,45 +167,54 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
   if (task.roleDefinition) instruction.append(ui.el('p', 'fine-print', `${task.roleDefinition.name} · ${task.roleDefinition.authority} · ${en ? 'profile version' : 'profilo versione'} ${task.roleVersion ?? '—'}`));
   if (task.parentTaskId) instruction.append(ui.el('p', 'fine-print', (en ? 'Delegated by: ' : 'Delegato da: ') + (run.tasks.find(item => item.id === task.parentTaskId)?.label ?? task.parentTaskId)));
   target.append(instruction);
+  const evidence = options.data?.evidence.filter(item => task.evidenceIds.includes(item.id)) ?? [];
+  const available: Record<TaskDetailTab, boolean> = {
+    output: true, events: !closedRunStatuses.has(run.status) || options.events.some(item => item.taskId === task.id) ||
+      !!run.operations?.some(item => item.taskId === task.id), discussion: !!options.discussion, context: !!task.context,
+    changes: !!(taskWorktree?.reviewArtifactId || run.worktree?.reviewArtifactId || taskWorktree?.changedFiles?.length ||
+      run.integration?.some(item => item.taskId === task.id)),
+    evidence: evidence.length > 0, routing: false,
+  };
+  const tab = options.drawer && !available[options.tab] ? 'output' : options.tab;
   const tabs = ui.el('div', 'detail-tabs');
   tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', en ? 'Task details' : 'Dettagli attività');
   for (const [id, title] of [['output', ui.t('Risultato')], ['events', ui.t('Attività')], ['discussion', en ? 'Discussion' : 'Discussione'], ['context', ui.t('Contesto')], ['changes', 'Diff'], ['evidence', en ? 'Evidence' : 'Prove'], ['routing', 'Routing']] as const) {
-    const button = ui.button(title, () => options.selectTab(id), { className: options.tab === id ? 'active' : '' });
-    button.dataset.taskTab = id; button.setAttribute('aria-pressed', String(options.tab === id)); tabs.append(button);
+    if (options.drawer && !available[id]) continue;
+    const button = ui.button(title, () => options.selectTab(id), { className: tab === id ? 'active' : '' });
+    button.dataset.taskTab = id; button.setAttribute('aria-pressed', String(tab === id)); tabs.append(button);
   }
   target.append(tabs);
-  if (options.tab === 'output') { const progress = historical ? undefined : options.progress; const content = ui.el('div', 'message-body'); content.style.paddingLeft = '0'; content.append(renderMarkdown(ui.document, task.output ?? task.error ?? progress?.text ?? (historical ? ui.t('Consultazione storica. Apri le evidenze registrate.') : ui.t('Il risultato sarà disponibile al termine dell’attività.')))); target.append(content); if (!task.output && progress?.incomplete) target.append(ui.el('p', 'fine-print', ui.t('Flusso ripreso dopo una disconnessione. Il risultato completo sarà disponibile al termine.'))); }
-  else if (options.tab === 'events') {
+  if (tab === 'output') { const progress = historical ? undefined : options.progress; const content = ui.el('div', 'message-body'); content.style.paddingLeft = '0'; content.append(renderMarkdown(ui.document, task.output ?? task.error ?? progress?.text ?? (historical ? ui.t('Consultazione storica. Apri le evidenze registrate.') : ui.t('Il risultato sarà disponibile al termine dell’attività.')))); target.append(content); if (!task.output && progress?.incomplete) target.append(ui.el('p', 'fine-print', ui.t('Flusso ripreso dopo una disconnessione. Il risultato completo sarà disponibile al termine.'))); }
+  else if (tab === 'events') {
     const events = options.events.filter(item => item.taskId === task.id && (!historical || item.id > 0 && item.id <= (options.journeyEventId ?? 0))).slice(-40);
     for (const event of events) { const row = ui.el('div', 'event-line'); row.append(ui.el('time', '', ui.time(event.createdAt)), ui.el('strong', '', event.text ?? event.type)); target.append(row); }
     if (!events.length) target.append(ui.el('p', 'fine-print', ui.t('Nessun evento ricevuto per questo agente. Il flusso conserva solo gli eventi autorizzati.')));
-  } else if (options.tab === 'context') {
+  } else if (tab === 'context') {
     if (task.context) target.append(options.contextElement(task.context)); else target.append(ui.el('p', 'fine-print', ui.t('Il contesto viene compilato quando l’agente parte.')));
-  } else if (options.tab === 'routing') {
+  } else if (tab === 'routing') {
     if (!task.routing) target.append(ui.el('p', 'fine-print', en ? 'The coordinator records the effective route when dispatching this task.' : 'Il coordinator registra la rotta effettiva quando invia questa attività.'));
-  } else if (options.tab === 'discussion') {
+  } else if (tab === 'discussion') {
     if (!historical && options.discussion) options.discussion(target, run, task);
     else target.append(ui.el('p', 'fine-print', en ? 'Messages are available in the current mission. This is a historical snapshot.' : 'I messaggi sono consultabili nella missione corrente. Questa è una vista storica.'));
-  } else if (options.tab === 'changes') {
+  } else if (tab === 'changes') {
     const worktree = task.worktree ?? run.worktree;
-    target.append(ui.el('p', 'fine-print', task.worktree ? (en ? 'Changes in this task’s isolated checkout.' : 'Modifiche nel checkout isolato di questa attività.') : (en ? 'Changes in the mission candidate; they are not attributed to this task alone.' : 'Modifiche del candidato della missione, non attribuite soltanto a questa attività.')));
+    if (worktree) target.append(ui.el('p', 'fine-print', task.worktree ? (en ? 'Changes in this task’s isolated checkout.' : 'Modifiche nel checkout isolato di questa attività.') : (en ? 'Changes in the mission candidate; they are not attributed to this task alone.' : 'Modifiche del candidato della missione, non attribuite soltanto a questa attività.')));
     if (worktree?.changedFiles?.length) {
       const files = ui.el('ul', 'inspector-file-list'); for (const file of worktree.changedFiles) files.append(ui.el('li', '', file)); target.append(files);
     }
     if (worktree?.reviewArtifactId && options.openArtifact) target.append(ui.button(en ? 'Open recorded diff' : 'Apri diff registrato', () => options.openArtifact!(worktree.reviewArtifactId!, true), { className: 'button small subtle', icon: 'code' }));
-    else target.append(ui.el('p', 'fine-print', en ? 'No recorded diff is available yet.' : 'Non è ancora disponibile un diff registrato.'));
+    else if (!options.drawer) target.append(ui.el('p', 'fine-print', en ? 'No recorded diff is available yet.' : 'Non è ancora disponibile un diff registrato.'));
     for (const receipt of run.integration?.filter(item => item.taskId === task.id) ?? []) target.append(ui.el('p', 'fine-print', `${receipt.state} · ${receipt.detail}`));
   }
 
-  if (!historical && options.tab === 'output') {
+  if (!historical && tab === 'output') {
     const summary = summaryDetails(task.reasoningSummary, ui);
     if (summary) target.append(summary);
   }
-  if (!historical && ['events','changes'].includes(options.tab) && options.openArtifact && options.readEvidence) {
+  if (!historical && ['events','changes'].includes(tab) && options.openArtifact && options.readEvidence) {
     const panel = executionDetails(run, {openArtifact:options.openArtifact, readEvidence:options.readEvidence}, ui, task);
     if (panel) target.append(panel);
   }
-  const evidence = options.data?.evidence.filter(item => task.evidenceIds.includes(item.id)) ?? [];
   if (task.attempts?.length) {
     const history = ui.el('details', 'advanced'); history.dataset.detailSection = 'attempts'; history.append(ui.el('summary', '', ui.t('Tentativi')));
     for (const attempt of task.attempts) {
@@ -213,13 +223,15 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     }
     target.append(history);
   }
-  if (options.tab === 'evidence' && !evidence.length) target.append(ui.el('p', 'fine-print', en ? 'No evidence recorded for this task yet. A model response is not an executable check.' : 'Nessuna prova registrata per questa attività. La risposta del modello non è una verifica eseguibile.'));
-  if (options.tab === 'evidence' && evidence.length) { target.append(ui.el('div', 'eyebrow', ui.t('EVIDENZE'))); for (const item of evidence) target.append(ui.button(`${item.ok ? '✓' : '!'} ${item.title}`, () => options.textDialog(item.title, item.output), { className: 'text-button' })); }
+  if (tab === 'evidence' && !evidence.length) target.append(ui.el('p', 'fine-print', en ? 'No evidence recorded for this task yet. A model response is not an executable check.' : 'Nessuna prova registrata per questa attività. La risposta del modello non è una verifica eseguibile.'));
+  if (tab === 'evidence' && evidence.length) { target.append(ui.el('div', 'eyebrow', ui.t('EVIDENZE'))); for (const item of evidence) target.append(ui.button(`${item.ok ? '✓' : '!'} ${item.title}`, () => options.textDialog(item.title, item.output), { className: 'text-button' })); }
   for (const details of target.querySelectorAll<HTMLDetailsElement>('details[data-detail-section]')) {
     if (expanded.includes(details.dataset.detailSection)) details.open = true;
     if (focusSection && details.dataset.detailSection === focusSection) details.querySelector('summary')?.focus({ preventScroll: true });
   }
   if (focusTab) [...tabs.querySelectorAll<HTMLButtonElement>('[data-task-tab]')].find(button => button.dataset.taskTab === focusTab)?.focus({ preventScroll: true });
+  if (focusBack) back.focus({ preventScroll: true });
+  target.scrollTop = scrollTop;
 }
 
 export function renderTaskGraph(run: Run, ui: AgentViewControls, options: GraphOptions): HTMLElement {

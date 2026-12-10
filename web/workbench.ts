@@ -11,6 +11,7 @@ export interface WorkbenchOptions {
   navigate(view: string): void;
   refresh(): void | Promise<void>;
   setPanelOpen?(panel: 'sidebar' | 'team', open: boolean, trigger?: HTMLElement): void;
+  hasMission?(): boolean;
   bindEditor?(): void | Promise<void>;
   openEditorProject?(): void | Promise<void>;
   importEditorSsh?(): Promise<string | undefined>;
@@ -190,7 +191,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     const sidebar = iconButton(t('Pannello laterale', 'Sidebar'), toggleSidebar, 'left');
     sidebar.id = 'wb-toggle-sidebar'; sidebar.setAttribute('aria-controls', 'navigation-sidebar');
-    const inspector = iconButton(t('Squadra', 'Team'), toggleInspector, 'people');
+    const inspector = iconButton(t('Missione', 'Mission'), toggleInspector, 'people');
     inspector.id = 'wb-toggle-team'; inspector.setAttribute('aria-controls','agent-drawer');
     const engineRoom = api.native
       ? api.openCockpit && button('Engine Room', () => api.openCockpit?.('/'), 'server')
@@ -242,6 +243,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     else settings?.removeAttribute('aria-current');
     const team = q<HTMLButtonElement>('#wb-toggle-team');
     if (!team) return;
+    team.hidden = !!options.hasMission && (currentView !== 'control' || !options.hasMission());
     team.setAttribute('aria-expanded', String(shell.classList.contains('team-open')));
     team.disabled = shell.hasAttribute('data-awaiting-chat');
   }

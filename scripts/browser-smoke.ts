@@ -625,19 +625,15 @@ try {
                 const title = await page.locator('#page-title').boundingBox();
                 assert.ok(title && title.width >= width / 2, 'The compact header leaves room for the page title');
                 assert.equal(await page.locator('.topbar #show-team').isVisible(),false);
-                assert.ok(await page.locator('#wb-toggle-team').isVisible());
+                assert.ok(await page.locator('#wb-toggle-team').isHidden());
             }
             const path = page.locator('#wb-statusbar .wb-path-status');
             assert.equal(await path.getAttribute('title'), '/projects/team/Eliza/nested-checkout');
             const serverName=application!.config.nodes.find(node=>node.id==='strix02')!.label;
             assert.match(await page.locator('#wb-statusbar .wb-remote-status').innerText(),/SSH/);
             assert.ok((await page.locator('#wb-statusbar .wb-remote-status').innerText()).includes(serverName));
-            await page.locator('#wb-toggle-team').click();
-            const drawer = page.locator('#agent-drawer');
-            assert.equal(await drawer.locator('#execution-context, #fleet-ribbon, #mission-navigation').count(),0);
-            assert.ok(await drawer.locator('.drawer-empty').isVisible());
+            assert.ok(await page.locator('#agent-drawer').isHidden());
             await layout(page,`server-workspace-chat-${language}-${width}`);
-            await page.locator('#close-team').click();
             await page.locator('#folder-options-trigger').press('Enter');
             await page.locator('#folder-options-panel [data-view="workspace"]').press('Enter');
             const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
@@ -686,7 +682,10 @@ try {
         const response = await responsePromise, run = await response.json();
         assert.equal(response.status(), 202); assert.equal(run.intent, 'service'); assert.equal(run.status, 'succeeded'); assert.equal(run.budget.callsUsed, 0);
         await page.waitForFunction(() => document.querySelector('#messages')?.textContent?.includes('come stai?'));
-        await page.locator('#messages .message.assistant.service').last().getByRole('button', {name:/^(Risposta|Response)$/}).waitFor();
+        const reply = page.locator('#messages .message.assistant.service').last();
+        await reply.waitFor();
+        assert.equal(await reply.locator('.message-activity').count(), 0);
+        assert.ok(await page.locator('#wb-toggle-team').isHidden());
         await page.locator('#activity-strip').waitFor({state:'hidden'});
         assert.equal(await page.locator('#activity-strip > *').count(),0);
         assert.equal(modelCalls, 0);
@@ -985,10 +984,6 @@ try {
                 await page.keyboard.press('Escape');
                 assert.equal(await page.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'), 'false');
                 assert.equal(await page.evaluate(() => document.activeElement?.id), 'wb-toggle-sidebar');
-                await page.locator('#wb-toggle-team').click();
-                assert.equal(await page.evaluate(() => document.activeElement?.id), 'close-team');
-                await page.keyboard.press('Escape');
-                assert.equal(await page.evaluate(() => document.activeElement?.id), 'wb-toggle-team');
             }
             return result;
         });
@@ -1319,9 +1314,15 @@ try {
             await ui.locator('#team-body .task-filter-bar input').fill('Attività 127');
             assert.equal(await ui.locator('#team-body .task-card').count(),1);
             await ui.locator('#team-body [data-task-id="qa-task-127"]').click();
+            assert.ok(await ui.locator('#team-body').isHidden());
+            assert.ok(await ui.locator('#task-detail').isVisible());
+            assert.equal(await ui.locator('#task-detail [data-task-tab="changes"], #task-detail [data-task-tab="evidence"]').count(),0);
             await ui.locator('#task-detail [data-task-tab="discussion"]').click();
             await ui.locator('.task-message-list').waitFor();
             for(const theme of ['dark','light'] as const) {await appearance(ui,theme);await layout(ui,`rc6-team-${theme}-1440`);}
+            await ui.locator('.task-detail-back').click();
+            assert.ok(await ui.locator('#task-detail').isHidden());
+            assert.equal(await ui.evaluate(()=>document.activeElement?.getAttribute('data-task-id')), 'qa-task-127');
             await ui.locator('#close-team').click();
             for(const width of [320,480]) {
                 await ui.setViewportSize({width,height:width===320 ? 450 : 900});
@@ -1492,16 +1493,8 @@ try {
         try {
             await compact.goto(`${origin}/control#project=${sshProject.id}&conversation=${nativeConversation.id}&view=control`, {waitUntil:'domcontentloaded'});
             await compact.setViewportSize({width:300,height:340});
-            await compact.locator('#wb-toggle-team').click();
-            const drawer = compact.locator('#agent-drawer');
-            assert.equal(await drawer.locator('#execution-context, #host-context, #fleet-ribbon, #mission-navigation').count(),0);
-            assert.ok(await drawer.evaluate((panel: HTMLElement) =>
-                Math.abs(panel.clientHeight - innerHeight) <= 1 && panel.scrollWidth <= panel.clientWidth + 1));
-            assert.ok(await compact.locator('#close-team').evaluate((button: HTMLElement) => {
-                const { top, bottom } = button.getBoundingClientRect();
-                return top >= 0 && bottom <= innerHeight;
-            }));
-            await compact.locator('#close-team').click();
+            assert.ok(await compact.locator('#wb-toggle-team').isHidden());
+            assert.ok(await compact.locator('#agent-drawer').isHidden());
             const path = compact.locator('#wb-statusbar .wb-path-status');
             assert.equal(await path.getAttribute('title'),'/projects/team/Eliza/nested-checkout');
             await compact.locator('#folder-options-trigger').click();

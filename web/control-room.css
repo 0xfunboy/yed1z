@@ -397,6 +397,12 @@ body:has(.control-room-interface) { padding: 0; }
 .drawer-task-heading { margin-block: 12px 6px; }
 :root[data-theme] .control-room-shell .team-panel .run-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(106px, 100%), 1fr)); gap: 5px; }
 :root[data-theme] .control-room-shell .team-panel .run-controls .button { min-width: 0; max-width: 100%; margin: 0; padding: 5px 8px; overflow-wrap: anywhere; white-space: normal; }
+#agent-drawer:has(> #task-detail:not([hidden])) > :is(.activity-strip, .team-body) { display: none; }
+#agent-drawer > #task-detail { flex: 1; min-block-size: 0; max-block-size: none; border-block-start: 0; overflow-y: auto; overscroll-behavior: contain; }
+#agent-drawer .task-detail-heading { margin-block-end: 8px; }
+#agent-drawer .task-detail-heading h3 { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+#agent-drawer .task-detail-back { flex: none; }
+#agent-drawer .task-card .task-title { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
 @media (min-width: 1021px) {
   :root[data-theme] .workbench-shell .team-panel .approval-card[data-in-composer] { display: none; }
 }
