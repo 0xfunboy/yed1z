@@ -2,7 +2,7 @@
 
 **10 dicembre 2026 · Selezione del server e della cartella.**
 
-La Home raggruppa i progetti per macchina. Le registrazioni con radici diverse sullo stesso server restano selezionabili nel modulo del progetto. Nel collaudo con due ambienti aventi la stessa home, la cartella è stata creata sul server scelto. Dal commit `6f896c2509bb` si ricostruisce il runtime `c1b73ef77ae3`. Superati 1032 test e 69 controlli Chromium. Il VSIX è stato verificato in VS Code Server 1.146.0. La consegna è qualificata per il rollout. [Prove](release/evidence/yed1z-server-destination-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+La Home raggruppa i progetti per macchina. Le registrazioni con radici diverse sullo stesso server restano selezionabili nel modulo del progetto. Nel collaudo con due ambienti aventi la stessa home, la cartella è stata creata sul server scelto. Dal commit `6f896c2509bb` si ricostruisce il runtime `c1b73ef77ae3`. Superati 1032 test e 69 controlli Chromium. Il VSIX è stato verificato in VS Code Server 1.146.0. Il sito serve questa build. Su 01-evo-x3, VS Code 1.150.0 ha attivato il pacchetto alle 23:54:50 (ora italiana). Il collaudo operativo ha creato le due cartelle di prova del progetto e della chat su 02-EVO-X3 e ne ha verificato l’assenza sugli altri due nodi. Il CI del pacchetto riporta 4 test PDF/DOCX già falliti nella revisione precedente e 2 test saltati. [Prove](release/evidence/yed1z-server-destination-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 **10 dicembre 2026 · Consultazione della documentazione in chat.**
 

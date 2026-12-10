@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-10T23:53:45+01:00",
+  "generatedAt": "2026-12-10T23:56:58+01:00",
   "revision": "6f896c2509bb62f1397d3d50b20b928473328a50",
   "qualificationRevision": "6f896c2509bb62f1397d3d50b20b928473328a50",
   "sourceRevision": "6f896c2509bb62f1397d3d50b20b928473328a50",
@@ -40,12 +40,29 @@
     },
     "chromium": 69,
     "editorVersion": "1.146.0",
-    "productionVerified": false,
+    "productionVerified": true,
     "detail": "release/evidence/yed1z-server-destination-2026-12-10/validation.json"
   },
   "deployment": {
-    "status": "pending",
-    "detail": "release/evidence/yed1z-server-destination-2026-12-10/validation.json"
+    "deployedAt": "2026-12-10T23:54:42.808286+01:00",
+    "artifactDigest": "c1b73ef77ae38cbe9d69625e29c5710650effa8141a74f36324c13ed8b2909ce",
+    "previousDigest": "8fd3ab6e94d10a97dea17167e196a8e6e8ae7336ff08f4dc6f0ad5fca2708af6",
+    "publicAndLoopbackAssetsVerified": true,
+    "persistedKeysUnchanged": true,
+    "configurationUnchanged": true,
+    "backupDbQuickCheck": true,
+    "bootstrapMatchesRegistry": true,
+    "registeredServers": 5,
+    "modelsListed": 37,
+    "status": "running",
+    "vsixSha256": "0c43ebcc5ac8f0a9e43b33bfc38660d036bb93bd69d07fcb268206b43c824b3b",
+    "detail": "release/evidence/yed1z-server-destination-2026-12-10/validation.json",
+    "installedExtension": {
+      "host": "01-evo-x3",
+      "vsCodeServer": "1.150.0",
+      "vsixSha256": "0c43ebcc5ac8f0a9e43b33bfc38660d036bb93bd69d07fcb268206b43c824b3b",
+      "activatedAt": "2026-12-10T23:54:50.820+01:00"
+    }
   },
   "sourceHistory": {
     "kind": "git",
@@ -120,5 +137,11 @@
     "includedUsageOnly": true,
     "backupId": "team-cloud-settings-w5jk8np1",
     "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json"
+  },
+  "ci": {
+    "status": "completed",
+    "conclusion": "failure",
+    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48667104229",
+    "details": "release/evidence/yed1z-server-destination-2026-12-10/validation.json"
   }
 }
