@@ -1,11 +1,11 @@
 # Manuale d’uso di yed1z Control Room
 
-Versione di riferimento **1.0.0-rc.3**. Le misure sul cluster citate nel testo conservano data e provenienza originali: non sono un nuovo collaudo di questa release. Per verificare un lavoro parti dal progetto. Per controllare se una macchina è accesa, quanto sta consumando o quale motore è pronto, parti dalla dashboard hardware.
+Versione di riferimento **1.0.0-rc.3**. Le misure sul cluster citate nel testo conservano data e provenienza originali: non sono un nuovo collaudo di questa release. Per verificare un lavoro apri la conversazione sul suo server. Per controllare se una macchina è accesa, quanto sta consumando o quale motore è pronto, parti dalla dashboard hardware.
 
 | Voglio… | Dove andare |
 |---|---|
 | Vedere l’hardware e cambiare motore | [Dashboard storica](#hud) · [Fleet e cluster](#infrastruttura) |
-| Collegare un modello e usarlo nel progetto | [Progetti](#progetto) · [Wizard](#connessioni) · [Selettore e routing](#routing) |
+| Collegare un modello e usarlo in chat | [Server e conversazioni](#progetto) · [Wizard](#connessioni) · [Selettore e routing](#routing) |
 | Aggiungere altre identità o dividere le quote | [Codex](#login-codex) · [Antigravity](#login-antigravity) · [Account, deleghe e quote](#account) |
 | Conversare, allegare file o provare un’alternativa | [Chat](#chat) · [Rami](#rami) · [Conoscenza](#conoscenza) |
 | Affidare una modifica alla squadra | [Autonomia](#autonomia) · [Task e approvazioni](#squadra) · [Percorso visivo](#percorso) |
@@ -18,7 +18,7 @@ Versione di riferimento **1.0.0-rc.3**. Le misure sul cluster citate nel testo c
 
 | Indirizzo sul coordinator | Cosa trovi | Come proseguire |
 |---|---|---|
-| `/` | **Engine Room**, la dashboard hardware Quantum // Halo con chassis Strix, quadranti e pannello di commutazione | **Control Room** apre i progetti su `/control`. |
+| `/` | **Engine Room**, la dashboard hardware Quantum // Halo con chassis Strix, quadranti e pannello di commutazione | **Control Room** apre i server su `/control`. |
 | `/control` | Conversazioni, squadra, conoscenza, connessioni, consumi e rilasci | **Engine Room** nella barra superiore apre la sala macchine. |
 | `/cockpit` | Fleet monitor compatto di nodi, link e motori | **Attiva** o **Arresta** agisce sui motori configurati per quell’operazione. |
 | `/cockpit/classic` | Accesso diretto alla stessa dashboard storica presente alla radice | Utile per i segnalibri già salvati e i monitor dedicati. |
@@ -62,26 +62,15 @@ Apri **Accedi** e inserisci la chiave personale di yed1z. Sul Web il server crea
 In **Account e connessioni → Gestisci utenti**, l’amministratore consulta nomi, ruoli e ID. Per aggiungere una persona sceglie nome e ruolo e consegna al titolare la chiave restituita alla creazione. L’ID utente serve per la membership del progetto. La delega di un account di inferenza si gestisce separatamente dal pannello **Accesso** di quell’account.
 
 <a id="progetto"></a>
-## Creare e configurare un progetto
+## Aprire un server e lavorare in una conversazione
 
-Apri **Home → Server e progetti** e premi **Nuovo progetto** accanto alla macchina desiderata. Se la macchina offre più radici, nel modulo puoi scegliere il percorso prima di confermare. Il nome identifica il progetto in YED1Z. Tutti vedono il catalogo dei server registrati. Per aprire file o creare un progetto su un server occorre il relativo accesso.
+Dalla Home scegli il server. Trovi le tue conversazioni, la ricerca nella cronologia e le chat che il team ha condiviso con te. **Nuova conversazione** inizia una chat privata sulla macchina scelta. Apri **Esplora file** per navigare nella directory autorizzata, anche prima di avviare una chat.
 
-La finestra desktop locale e attendibile di VS Code mostra anche **Questo PC**, con la home Linux o `C:\Users` su Windows. Una finestra remota mostra i server registrati. In una conversazione, **Cartella della chat** apre la scelta della destinazione. Puoi creare una sottocartella per quel lavoro e lasciare le altre chat nella radice. Per ripristinarla scegli **Usa la radice del progetto**.
+All’inizio la destinazione è la home registrata o la radice più stretta assegnata all’account del server. Per limitare una conversazione a una sottocartella, apri **Cartella della chat**. Il percorso selezionato si applica ai successivi turni della chat. Per tornare alla directory iniziale scegli **Usa la radice del server**. I permessi sulle cartelle private continuano a valere.
 
+La finestra desktop locale e attendibile di VS Code mostra anche **Questo PC**, con la home Linux o `C:\Users` su Windows. Una finestra remota mostra i server registrati. Il selettore del modello cambia il motore che genera la risposta. La chat mantiene la propria destinazione dei file.
 
-Per cambiare il nome, dalla Home premi la matita accanto al progetto. Se hai già aperto il progetto, scegli **Rinomina progetto** accanto al suo nome nella schermata delle conversazioni. Inserisci il nuovo nome e premi **Salva**. Il proprietario e gli amministratori possono farlo anche durante una missione. La cartella, le chat e i permessi restano associati allo stesso progetto.
-
-Per assegnare una cartella, apri prima il progetto. Accanto al suo nome, nella schermata delle conversazioni, scegli **Imposta cartella predefinita**. Sfoglia le cartelle del server, scegli il percorso e conferma l’associazione. Puoi farlo prima di creare una conversazione.
-
-Per eliminare un progetto premi il cestino sulla sua riga nella Home, oppure **Elimina progetto** nella schermata delle conversazioni. La conferma riporta il nome del progetto. L’eliminazione riguarda tutti i membri e include conversazioni private e condivise, bozze, missioni, prove, conoscenze e allegati. I file del workspace e il repository Git restano sul server. L’azione è riservata al titolare o a un amministratore. Se sono presenti missioni aperte, operazioni Git o file in corso, oppure una commutazione del modello con esito incerto, la finestra mostra il motivo del blocco.
-
-1. Apri il pulsante **+** accanto ai progetti. Inserisci un nome. Puoi scegliere subito l’orchestratore primario oppure rimandare al primo messaggio.
-2. Nelle impostazioni assegna, se disponibili, i modelli **Sviluppatore**, **Revisore**, **Ricercatore** ed **Embedding memoria**. Le scelte includono l’account. Il modello embedding serve all’indice e alla ricerca.
-3. In **Workspace, verifiche e destinazione** scrivi obiettivo e convenzioni. Per una missione l’operatore sceglie un target e un workspace relativo alla radice autorizzata. Seleziona i comandi di verifica disponibili e, per distribuire il risultato, una ricetta di rilascio.
-4. Per Git sul target locale puoi scegliere un **checkout separato per missione**. Il progetto può anche lavorare nel workspace condiviso. Valuta quest’ultima scelta se altri processi hanno accesso agli stessi file.
-5. Configura le alternative di routing e, quando il ruolo lo consente, i membri del progetto. Salva. Dal selettore laterale puoi passare a un altro progetto. **Progetto** riapre le impostazioni per il responsabile autorizzato.
-
-La macchina che genera testo, quella che ospita il workspace e il target finale del rilascio possono avere funzioni diverse. Un modello che risponde in chat può quindi essere utilizzabile prima che il progetto sia configurato per eseguire test o scrivere file. Se il salvataggio segnala attività aperte, concludi o annulla la missione prima di modificare le impostazioni del progetto.
+Le conversazioni esistenti si ritrovano sotto il server originario, comprese quelle nate in cartelle diverse della stessa macchina. Se manca un server associabile, cerca la conversazione in **Conversazioni archiviate**. Restano validi gli accessi, i messaggi e i collegamenti salvati.
 
 <a id="connessioni"></a>
 ## Collegare un modello con il wizard

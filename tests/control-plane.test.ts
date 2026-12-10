@@ -2321,14 +2321,20 @@ test('desktop project keeps a private folder per conversation through the editor
   const original=process.env.HOME;
   process.env.HOME=home;
   t.after(()=>{if(original===undefined)delete process.env.HOME;else process.env.HOME=original;});
-  const key='1'.repeat(64),session='2'.repeat(32);
+  const keys=['1'.repeat(64),'4'.repeat(64)],session='2'.repeat(32);
   const mount:EditorMount={...await selectedDirectory(home,true),deviceRoot:true,platform:'linux',
-    host:'Desktop',device:'3'.repeat(64),keyDigest:createHash('sha256').update(key).digest('hex')};
-  const created=await f.api('/api/projects',{body:{name:'Computer',editorMount:mount}});
-  assert.equal(created.status,201,JSON.stringify(created.data));
-  const projectId=created.data.id;
+    host:'Desktop',device:'3'.repeat(64),keyDigest:createHash('sha256').update(keys[0]).digest('hex')};
+  const opens=await Promise.all(keys.map(key=>f.api('/api/projects',{body:{name:'Computer',editorMountReuse:true,
+    editorMount:{...mount,keyDigest:createHash('sha256').update(key).digest('hex')}}})));
+  assert.deepEqual(opens.map(item=>item.status).sort(),[200,201]);
+  const projectId=opens[0].data.id;assert.equal(opens[1].data.id,projectId);
+  const winner=opens.findIndex(item=>item.status===201),key=keys[winner];
   const auth={key,session};
   const transport='/api/editor-workspaces/'+projectId;
+  assert.equal((await f.api(transport+'/poll',{body:{key:keys[1-winner],session,wait:false}})).status,403);
+  const legacy=await f.api('/api/projects',{body:{name:'PC',editorMount:{...mount,keyDigest:'d'.repeat(64)}}});
+  assert.equal(legacy.status,409);
+  assert.equal(f.app.store.all<Project>('project').filter(project=>project.editorFolder?.deviceRoot).length,1);
   assert.equal((await f.api(transport+'/poll',{body:{...auth,wait:false}})).status,200);
   const first=(await f.api('/api/conversations',{body:{projectId}})).data.id;
   const second=(await f.api('/api/conversations',{body:{projectId}})).data.id;
@@ -2379,4 +2385,36 @@ test('the terminal executes each conversation on its own registered server direc
   assert.equal(replaced.status,'failed');assert.equal(replaced.errorCode,'WORKSPACE_CHANGED');
   assert.equal((await f.api(scopeUrl,{method:'PATCH',body:{path:null}})).status,200);
   assert.equal((await send(scoped)).spec?.workspace,'.');
+});
+
+test('a chat at the registered home lists the server and reads a public file beside a private legacy directory',async t=>{
+  const observed:string[]=[];
+  const f=await fixture(t,{completion:async request=>{
+    const replies=request.messages.filter(message=>message.role==='tool');
+    if (!request.tools?.length) return result('Terminale consultato.');
+    if (!replies.length) return {...result(''),finishReason:'tool_calls',toolCalls:[{id:'ls',name:'list_files',arguments:'{}'}]};
+    const output=replies.at(-1)!.content;observed.push(output);
+    assert.doesNotMatch(output,/closed-folder|secret-value/u);
+    if (replies.length===1) {
+      assert.match(output,/public\.txt/u);
+      return {...result(''),finishReason:'tool_calls',toolCalls:[{id:'read',name:'read_file',arguments:'{"path":"public.txt"}'}]};
+    }
+    assert.match(output,/visible-value/u);return result('public.txt contiene visible-value.');
+  }});
+  await mkdir(path.join(f.workspace,'closed-folder'));
+  await writeFile(path.join(f.workspace,'closed-folder','secret.txt'),'secret-value');
+  await writeFile(path.join(f.workspace,'public.txt'),'visible-value');
+  f.app.store.put('project',{...f.project,id:'closed-project',ownerId:f.bob.user.id,memberIds:[],visibility:'private',workspace:'closed-folder'});
+  const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  assert.equal(made.status,201,JSON.stringify(made.data));
+  const send=async (text:string)=>{
+    const accepted=await f.api('/api/conversations/'+made.data.conversation.id+'/messages',{body:{text,routeId:f.routes.coder.id}});
+    assert.equal(accepted.status,202,JSON.stringify(accepted.data));
+    await f.app.orchestrator.idle(accepted.data.id);
+    const run=f.app.store.require<Run>('run',accepted.data.id);assert.equal(run.status,'succeeded',run.error);return run;
+  };
+  const ls=await send('Esegui ls nel terminale');
+  assert.equal(ls.tasks[0].actions?.[0].terminal?.output,'public.txt');
+  await send('Leggi public.txt nella cartella e dimmi il contenuto.');
+  assert.equal(observed.length,2);
 });

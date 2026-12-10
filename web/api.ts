@@ -39,6 +39,7 @@ export interface ClientApi {
   editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
   chooseEditorProjectFolder?(expectedCurrent?: string): Promise<EditorProjectFolderChoice | undefined>;
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
+  openDesktopRoot?(): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
   localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
   importSshConfig?(): Promise<string | undefined>;
@@ -238,6 +239,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     editorFolder: (interactive = true) => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder', interactive }),
     chooseEditorProjectFolder: expectedCurrent => hostRequest<EditorProjectFolderChoice | undefined>({ type: 'chooseEditorProjectFolder', expectedCurrent }),
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
+    openDesktopRoot: () => hostRequest<EditorFolderHandoff>({ type: 'openDesktopRoot' }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
     localProjectFolder: (projectId, action) => hostRequest<string | undefined>({ type: 'localProjectFolder', projectId, action }),
     importSshConfig: () => hostRequest<string | undefined>({ type: 'importSshConfig' }),

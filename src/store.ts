@@ -19,6 +19,7 @@ interface TaskProgress extends Entity {
     runId: string; taskId: string; attempt: number; attemptId?: string; output: string;
 }
 export class Store {
+    conversationServerIds: (user: User) => string[] = () => [];
     db: DatabaseSync;
     private readonly deletedProject: StatementSync;
     directory: string;

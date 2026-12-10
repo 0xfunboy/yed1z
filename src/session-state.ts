@@ -63,7 +63,7 @@ export class SessionState {
   }
 
   private validatePosition(user: User, value: WorkspacePosition): void {
-    this.store.projectFor(user, value.projectId);
+    if (!value.conversationId) this.store.projectFor(user, value.projectId);
     assert(['control', 'journey', 'infrastructure', 'knowledge', 'connections', 'releases', 'models', 'agents', 'workspace', 'servers', 'manual', 'settings'].includes(value.view), 400, 'POSITION', 'Vista non valida.');
     if (value.conversationId) {
       const projectId = readableConversationProject(this.store,user,value.conversationId);

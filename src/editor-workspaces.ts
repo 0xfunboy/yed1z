@@ -74,10 +74,16 @@ export class EditorWorkspaces {
     }
 
     existing(user: User, mount: EditorMount): Project | undefined {
-        const binding = this.store.all<BoundMount>('editor-mount')
-            .find(item => item.ownerId === user.id && item.keyDigest === mount.keyDigest);
-        if (binding && binding.directoryIdentity === mount.directoryIdentity && binding.path === mount.path && binding.device === mount.device)
-            return this.store.get<Project>('project',binding.projectId);
+        const roots = this.store.all<BoundMount>('editor-mount').filter(item => item.ownerId === user.id &&
+            item.device === mount.device && item.platform === mount.platform && item.path === mount.path &&
+            item.directoryIdentity === mount.directoryIdentity && !!item.deviceRoot === !!mount.deviceRoot &&
+            this.store.get<Project>('project',item.projectId));
+        const binding = roots.find(item => item.keyDigest === mount.keyDigest) ?? (mount.deviceRoot ? roots[0] : undefined);
+        if (binding) return this.store.get<Project>('project',binding.projectId);
+    }
+
+    registeredKeyDigest(projectId: string): string {
+        return this.store.require<BoundMount>('editor-mount',mountId(projectId)).keyDigest;
     }
 
     private authorize(user: User, projectId: string, input: Record<string, unknown>): string {

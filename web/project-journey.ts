@@ -7,7 +7,8 @@ interface Actions {
   myChat(id:string):void;
   myRun(id:string):Promise<void>;
   continued(conversation:Conversation):Promise<void>;
-  people():void;
+  people?():void;
+  serverLabel?:string;
   copyLink(id:string):void;
   publish(thread:ProjectJourneyThread):void;
   ownerId:string;
@@ -47,8 +48,10 @@ export class ProjectJourney {
     const {el,say,button}=this.ui;
     this.root=el('section','project-journey');
     const head=el('header','project-journey-header'),copy=el('div','grow');
-    copy.append(el('h2','',say('Percorso del progetto','Project journey')),el('p','fine-print',project.name));
-    head.append(copy,button(actions.canManage?say('Aggiungi developer','Add developer'):say('Team del progetto','Project team'),actions.people));
+    copy.append(el('h2','',actions.serverLabel ? say('Percorso di lavoro','Work history') : say('Percorso del progetto','Project journey')),
+      el('p','fine-print',actions.serverLabel ?? project.name));
+    head.append(copy);
+    if (actions.people) head.append(button(actions.canManage?say('Aggiungi developer','Add developer'):say('Team del progetto','Project team'),actions.people));
     const layout=el('div','project-journey-layout');
     this.index=el('section','project-journey-index');this.index.setAttribute('aria-labelledby','project-journey-conversations');
     const conversations=el('h3','',say('Conversazioni','Conversations'));conversations.id='project-journey-conversations';

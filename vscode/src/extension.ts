@@ -72,6 +72,13 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   }
   private abortAll(){for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
   private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new GatewayNotConfigured('Collega il gateway con URL e chiave.');return new GatewayClient(endpoint,token);}
+  private async openDesktopRoot() {
+    const desktop = await this.editorSessions.desktop();
+    if (!desktop) throw new Error('Apri YED1Z in una finestra desktop locale e attendibile.');
+    const opened = await openVerifiedProjectFolder(desktop.localServerRoot);
+    if (opened === 'unchanged') await vscode.commands.executeCommand('workbench.view.explorer');
+    return opened;
+  }
   private async openProjectFolder(value: unknown) {
     if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(value)) throw new Error('Progetto non valido.');
     const client = await this.client();
@@ -173,8 +180,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
-    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
+    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='openDesktopRoot'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
       try { const data = message.type === 'localProjectFolder' ? await this.localProjectFolder(message.projectId,message.action)
+        : message.type === 'openDesktopRoot' ? await this.openDesktopRoot()
         : message.type === 'openProjectFolder' ? await this.openProjectFolder(message.projectId)
         : message.type === 'chooseEditorFolder' ? await chooseEditorFolder()
         : message.type === 'editorFolder' ? await editorFolder(message.interactive !== false) : await importSshConfig();
@@ -272,19 +280,16 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       if (method === 'POST' && body && typeof body === 'object' && !Array.isArray(body)) {
         const input = body as Record<string, unknown>;
         if (endpointPath === '/api/projects') {
-          const {editorFolderChoice,editorDeviceRoot,editorMount:_,...project} = input;
+          const {editorFolderChoice,editorDeviceRoot,editorMount:_,editorMountReuse:_reuse,...project} = input;
           if (editorDeviceRoot === true) {
-            const choice = await this.editorSessions.choose(client,undefined,true);
-            const selection = await this.editorSessions.prepare(client,choice?.id);
-            if (selection.recommendation || !selection.mount.deviceRoot) throw new Error('Radice locale non disponibile.');
-            editorSelection = selection;
+            editorSelection = await this.editorSessions.prepareDesktop(client);
           }
           else if (editorFolderChoice !== undefined) {
             const selection = await this.editorSessions.prepare(client,editorFolderChoice);
             if (selection.recommendation) throw new Error('Usa il collegamento al server verificato per questa cartella.');
             editorSelection = selection;
           }
-          body = {...project,...(editorSelection ? {editorMount:editorSelection.mount} : {})};
+          body = {...project,...(editorSelection ? {editorMount:editorSelection.mount} : {}),...(editorSelection?.mount.deviceRoot ? {editorMountReuse:true} : {})};
         }
         if (/^\/api\/projects\/[a-zA-Z0-9_-]+\/workspace\/preview$/.test(endpointPath) && input.editorFolderChoice !== undefined) {
           const selection = await this.editorSessions.prepare(client, input.editorFolderChoice);
@@ -342,7 +347,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         const bootstrap = data as {user?:{id:string};projects?:Project[]};
         if (bootstrap.user && Array.isArray(bootstrap.projects)) this.editorSessions.reconnectDesktop(client,bootstrap.projects,bootstrap.user.id);
       }
-      if (editorSelection && response.ok) await this.editorSessions.remember(client,data as Project,editorSelection);
+      if (editorSelection) {
+        if (response.ok) await this.editorSessions.remember(client,data as Project,editorSelection,response.status === 201,response.headers.get('X-Yed1z-Editor-Key-Digest'));
+        else if (response.status < 500) await this.editorSessions.discardDesktop(client,editorSelection.mount);
+      }
       await this.post({type:'api.result',id,ok:response.ok,status:response.status,data});
     }catch(error){
       const status = controller.signal.aborted ? 499 : error instanceof GatewayNotConfigured ? 401 : 502;

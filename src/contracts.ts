@@ -274,6 +274,8 @@ export interface ProjectWorkspace {
     projectIds: string[];
 }
 export interface Project {
+    /** Private execution context reused by conversations on a registered server. */
+    serverConversationHome?: true;
     /** Explicitly shared server filesystem, independent of transcript visibility. */
     serverId?: string;
     serverDirectory?: Pick<import('./workbench-types.ts').ServerAttestation, 'path' | 'machineIdentity' | 'directoryIdentity'>;
@@ -397,6 +399,8 @@ export interface ProjectJourneyDetail extends ProjectJourneyPage<ProjectJourneyR
 export type ConversationVisibility = 'private' | 'project';
 export type ConversationScope = 'mine' | 'team';
 export interface Conversation {
+    /** Coordinator archive projection for server navigation, including shared read-only transcripts. */
+    serverId?: string;
     editorChatFolder?: import('./editor-workspace-protocol.ts').EditorChatFolder;
     serverScope?: import('./workbench-types.ts').ConversationServerScope;
     /** Coordinator projection. Missing on legacy/private transcripts. */
@@ -871,7 +875,7 @@ export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { contextCompaction?: boolean; serverExplorer?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { contextCompaction?: boolean; serverExplorer?: boolean; serverConversations?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

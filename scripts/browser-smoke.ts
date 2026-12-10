@@ -361,7 +361,16 @@ async function switchLanguage(page: any, desired: string | null) {
 
 try {
     await stat(path.join(buildRoot, 'dist/web/app.js'));
-    application = new Application({ directory: path.join(directory, 'state'), staticDir: path.join(buildRoot, 'dist/web'), config: {
+    // Existing installations can update the extension before the coordinator.
+    // These scenarios exercise their project-based bootstrap and saved links.
+    class PreviousCoordinator extends Application {
+        override bootstrap(...args: Parameters<Application['bootstrap']>) {
+            const state = super.bootstrap(...args);
+            if (state.workbenchFeatures) delete state.workbenchFeatures.serverConversations;
+            return state;
+        }
+    }
+    application = new PreviousCoordinator({ directory: path.join(directory, 'state'), staticDir: path.join(buildRoot, 'dist/web'), config: {
         ...defaultConfig(), port: 0, telemetryIntervalMs: 300000, targets: [{id:'qa-ssh',nodeId:'strix02',kind:'ssh',sshHost:'unused-fixture',workspaceRoot:'/projects',commands:[]}], defaultEmbeddingProviderId: undefined,
         providers: [{ id: 'browser-fixture-provider', label: 'Fixture · Strix, CUDA e cloud', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', enabled: true,
             nodeIds: ['strix01', 'strix02'], resourceGroupIds: [], models: [{ model: 'fixture-only', label: 'Fixture · modello dichiarato, nessuna inferenza reale', contextWindow: 65536, capabilities: ['chat', 'tools'] }] }]
@@ -398,6 +407,61 @@ try {
     origin = `http://127.0.0.1:${await application.listen()}`;
     browser = await playwright.chromium.launch({ ...(process.env.YED1Z_BROWSER_EXECUTABLE ? { executablePath: process.env.YED1Z_BROWSER_EXECUTABLE } : {}), headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
     chromiumVersion = browser.version();
+    const serverRoot = path.join(directory,'machine');
+    await mkdir(path.join(serverRoot,'documents'), {recursive:true});
+    await writeFile(path.join(serverRoot,'documents','guide.txt'),'Selected server file');
+    const currentServer = new Application({directory:path.join(directory,'server-state'),staticDir:path.join(buildRoot,'dist/web'),
+        config:{...defaultConfig(), port:0, nodes:[], providers:[], targets:[{kind:'local',id:'studio',nodeId:'studio',
+            workspaceRoot:serverRoot,commands:[]}]},complete:async()=>{ modelCalls++; throw new Error('Unexpected model request'); }});
+    try {
+        const address = 'http://127.0.0.1:'+await currentServer.listen();
+        const owner = currentServer.store.createUser('Server QA','admin');
+        for (const width of [1366,360]) await check('server-conversations-'+width,async()=>{
+            const ctx=await browser.newContext({viewport:{width,height:860},locale:'it-IT'});
+            try {
+                assert.ok((await ctx.request.post(address+'/api/login',{data:{key:owner.token}})).ok());
+                const ui=await ctx.newPage(); observe(ui,'server-conversations-'+width);
+                await ui.goto(address+'/control');
+                const server=ui.locator('#native-start [data-start-server="configured:studio"]');
+                await server.click();
+                assert.equal(await ui.getByRole('button',{name:'Nuovo progetto',exact:true}).count(),0);
+                if (width>720) {
+                    await ui.locator('#wb-activitybar [data-activity="explorer"]').click();
+                    const folder=ui.locator('.wb-tree-row').filter({hasText:'documents'});
+                    await folder.click();
+                    await ui.locator('.wb-tree-row').filter({hasText:'guide.txt'}).click();
+                    await ui.getByRole('dialog').getByText('Selected server file').waitFor();
+                    await ui.keyboard.press('Escape');
+                }
+                const creation=ui.waitForResponse((response:any)=>response.url().endsWith('/conversations') && response.request().method()==='POST');
+                await ui.locator('#home-new-conversation').click();
+                const receipt=await creation;
+                assert.equal(receipt.status(),201);
+                const payload=await receipt.json();
+                assert.equal(payload.project.serverId,'configured:studio');
+                await ui.locator('#message-input').waitFor({state:'visible'});
+                const link=new URLSearchParams({view:'control',server:'configured:studio',conversation:payload.conversation.id});
+                await ui.goto(address+'/control#'+link);
+                await ui.locator('#message-input').waitFor({state:'visible'});
+                if (width > 720) {
+                    const draft=ui.locator('#message-input');
+                    await draft.fill('Bozza del server');
+                    await ui.locator('#wb-activitybar [data-activity="explorer"]').click();
+                    const search=ui.locator('.wb-explorer-list input[type="search"]');
+                    await search.fill('guide');
+                    const file=ui.locator('.wb-tree-row').filter({hasText:'guide.txt'});
+                    await file.click();
+                    await ui.locator('#wb-file-editor').getByText('Selected server file').waitFor();
+                    await ui.locator('#wb-document-tabs').getByRole('tab',{name:'Chat',exact:true}).click();
+                    assert.equal(await draft.inputValue(),'Bozza del server');
+                }
+                await ui.locator('#view-back').click();
+                await ui.locator('#home-history').waitFor({state:'visible'});
+                assert.equal(await ui.locator('#native-start [data-start-server]').count(),0);
+                return {width,server:payload.project.serverId,directConversation:true,treeBeforeChat:width>720};
+            } finally { await ctx.close(); }
+        });
+    } finally { await currentServer.close(); }
     const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'it-IT', reducedMotion: 'no-preference', colorScheme: 'dark' });
     context.setDefaultTimeout(12000);
     await context.route('**/*', async (requestRoute: any) => {
@@ -1822,7 +1886,7 @@ try {
             await projectRow.waitFor({state:'visible'});
             const homeFolderNames = await ui.locator('#native-start .working-folder-choice-group h3').allTextContents();
             const sshGroup = choice('#native-start', sshProject.id).locator('xpath=ancestor::section[1]');
-            assert.equal(await sshGroup.getAttribute('data-server-id'),'configured:qa-ssh');
+            assert.ok(['configured:qa-ssh','configured:qa-same-node-alias'].includes(await sshGroup.getAttribute('data-server-id')));
             assert.equal(await choice('#native-start',aliasFolder.id).locator('xpath=ancestor::section[1]').getAttribute('data-machine-key'),await sshGroup.getAttribute('data-machine-key'));
             assert.equal(await sshGroup.locator('[data-start-project="'+aliasFolder.id+'"]').count(),1);
             const homeSshTitle = await choice('#native-start', sshProject.id).innerText();

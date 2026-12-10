@@ -19,9 +19,11 @@ async function eventually(predicate: () => boolean, description: string): Promis
 }
 
 /** JSDOM supplies DOM; requests, cookies and SSE reach the real server on loopback. */
-async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', reply = 'Risposta dalla fixture HTTP') {
+async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', reply = 'Risposta dalla fixture HTTP',
+  catalog: 'current' | 'legacy-projects' = 'current') {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'yed1z-web-http-'));
   const config = defaultConfig(); config.port = 0; config.telemetryIntervalMs = 300000;
+  if (catalog === 'current') config.targets.push({id:'local',kind:'local',nodeId:'strix01',workspaceRoot:await mkdtemp(path.join(directory,'work-')),commands:[]});
   config.providers = [{ id: 'fixture', label: 'Inference fixture', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: [], enabled: true, models: [{ model: 'fixture-chat', label: 'Fixture chat', capabilities: ['chat'] }] }];
   const app = new Application({ directory, config, complete: async request => { request.onText(reply); return { text: reply, toolCalls: [], usage: { inputTokens: 5, outputTokens: 4 }, metrics: { totalMs: 12, sources: { usage: 'provider', ttft: 'gateway', prefill: 'unknown', decode: 'unknown', context: 'unknown' } }, quota: { state: 'unknown', source: 'unknown', observedAt: new Date().toISOString() } }; } });
   const administrator = app.store.createUser('Operatore', 'admin'); app.catalog.seed(administrator.user);
@@ -35,7 +37,13 @@ async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', 
   dom.window.fetch = async (relative: string, options: RequestInit = {}) => {
     const headers = new Headers(options.headers); if (cookie) headers.set('Cookie', cookie); if (options.method && options.method !== 'GET') headers.set('Origin', origin);
     const response = await fetch(origin + relative, { ...options, headers }); const session = response.headers.get('set-cookie'); if (session) cookie = session.split(';')[0]!;
-    requests.push({ method: options.method ?? 'GET', path: relative, status: response.status, body: options.body ? JSON.parse(String(options.body)) : undefined }); return response;
+    requests.push({ method: options.method ?? 'GET', path: relative, status: response.status, body: options.body ? JSON.parse(String(options.body)) : undefined });
+    if (catalog === 'legacy-projects' && relative.startsWith('/api/bootstrap') && response.ok) {
+      const state = await response.json() as Bootstrap;
+      if (state.workbenchFeatures) delete state.workbenchFeatures.serverConversations;
+      return Response.json(state);
+    }
+    return response;
   };
   dom.window.EventSource = class {
     onopen?: () => void; onerror?: () => void; onmessage?: (event: { data: string }) => void;
@@ -56,6 +64,76 @@ async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', 
   const login = root.querySelector<HTMLInputElement>('dialog input[type="password"]')!; assert.ok(login); login.value = identity.token; submit(root.querySelector('dialog form')!); await eventually(() => !root.querySelector('dialog'), 'Login UI failed'); await client.ready;
   return { app, root, dom, client, button, submit, identity, requests, origin };
 }
+
+test('server Home opens and creates conversations, including history across legacy project bindings', async t => {
+  const f = await realUi(t,'admin');
+  const start = () => f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!;
+  assert.ok(start()); assert.equal(f.root.querySelector('#native-start [data-start-project], #home-new-project'),null);
+  start().click(); f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
+  await eventually(() => f.dom.window.location.hash.includes('conversation='),'Server conversation did not open');
+  const chat = f.app.store.all<Conversation>('conversation')[0]!, context = f.app.store.require<Project>('project',chat.projectId);
+  assert.equal(context.serverId,'configured:local');
+  assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('server'),context.serverId);
+  f.root.querySelector<HTMLButtonElement>('#chat-options')!.click();
+  const options = f.root.querySelector<HTMLDialogElement>('.conversation-options-dialog[open]')!;
+  assert.ok(f.button('Istruzioni e memoria',options)); assert.ok(f.button('Modelli e squadra',options));
+  assert.doesNotMatch(options.textContent ?? '',/Configura workspace|Nuovo progetto|Impostazioni del progetto/u);
+  options.close();
+  assert.ok(f.requests.some(call => call.method === 'POST' && call.path === '/api/workbench/servers/configured%3Alocal/conversations' && call.status === 201));
+  assert.ok(!f.requests.some(call => call.method === 'POST' && call.path === '/api/projects'));
+  f.app.config.targets.push({...f.app.config.targets[0]!,id:'same-host'});
+  const historical = f.app.store.put<Project>('project',{...context,id:'historic-root',name:'Historical binding',serverId:'configured:same-host',targetId:'same-host'});
+  f.app.store.put<Conversation>('conversation',{...chat,id:'historic-chat',projectId:historical.id,title:'Cronologia precedente',serverId:historical.serverId});
+  const unbound = f.app.store.put<Project>('project',{...context,id:'old-chat-only',serverId:undefined,targetId:undefined,serverDirectory:undefined});
+  f.app.store.put<Conversation>('conversation',{...chat,id:'archive-chat',projectId:unbound.id,serverId:undefined,title:'Archivio precedente'});
+  await f.client.refresh();
+  f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
+  assert.equal(f.root.querySelectorAll('#native-start [data-start-server^="configured:"]').length,1);
+  start().click();
+  const previous = () => f.root.querySelector<HTMLButtonElement>('#home-history [data-conversation-id="historic-chat"]');
+  await eventually(() => !!previous(),'Historical conversation missing');
+  assert.ok(!f.root.querySelector('#home-history [data-conversation-id="archive-chat"]'));
+  previous()!.click();
+  assert.match(f.dom.window.location.hash,/server=configured%3Asame-host.*conversation=historic-chat/u);
+  f.root.querySelector<HTMLButtonElement>('#new-conversation')!.click();
+  await eventually(() => f.requests.some(call => call.method === 'POST' && call.path === '/api/workbench/servers/configured%3Asame-host/conversations' && call.status === 201),
+    'Creating from the historical conversation lost its registration');
+  f.root.querySelector<HTMLButtonElement>('#project-select')!.click();
+  f.root.querySelector<HTMLButtonElement>('#working-folder-picker [data-start-server="archive"]')!.click();
+  await eventually(() => !!f.root.querySelector('#home-history [data-conversation-id="archive-chat"]'),'Unbound history missing');
+  assert.equal(f.root.querySelector('#home-new-conversation'),null);
+});
+
+test('a shared transcript opens read-only from its server and disappears on revocation without exposing the private backing project', async t => {
+  const f = await realUi(t);
+  const owner = f.app.store.createUser('Server owner','admin');
+  const record = f.app.workbench.list(owner.user).servers[0]!;
+  f.app.store.put('workbench-server',{...record,memberIds:[f.identity.user.id]});
+  const create = async (visibility: 'private' | 'project') => {
+    const response = await fetch(f.origin + '/api/workbench/servers/configured%3Alocal/conversations',{method:'POST',
+      headers:{authorization:'Bearer ' + owner.token,'content-type':'application/json'},body:JSON.stringify({title:visibility,visibility})});
+    assert.equal(response.status,201); return (await response.json() as {conversation:Conversation}).conversation;
+  };
+  const shared = await create('project'), privateChat = await create('private');
+  assert.ok(!f.app.bootstrap(f.identity.user).projects.some(project => project.id === shared.projectId));
+  await f.client.refresh();
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  assert.equal(f.root.querySelector('#home-new-conversation'),null);
+  f.root.querySelector<HTMLButtonElement>('#home-history-scopes [data-history-scope="team"]')!.click();
+  const previous = () => f.root.querySelector<HTMLButtonElement>('#home-history [data-conversation-id="'+shared.id+'"]');
+  await eventually(() => !!previous(),'Shared transcript missing from server history');
+  assert.ok(!f.root.querySelector('[data-conversation-id="'+privateChat.id+'"]'));
+  previous()!.click(); await f.client.refresh();
+  assert.equal(f.root.querySelector('#page-title')?.textContent,'project');
+  assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,false);
+  assert.ok(f.root.querySelector<HTMLElement>('.composer-wrap')!.hidden);
+  assert.match(f.root.querySelector('#shared-chat-note')?.textContent ?? '',/Sola lettura/u);
+  assert.ok(!f.dom.window.location.hash.includes('project='));
+  f.app.store.put('workbench-server',{...record,memberIds:[]});
+  await f.client.refresh();
+  assert.ok(!f.root.querySelector('[data-conversation-id="'+shared.id+'"]'));
+  assert.notEqual(f.root.querySelector('#page-title')?.textContent,'project');
+});
 
 test('personal views belong to the authenticated actor and reflect folder access changes', async t => {
   const f = await realUi(t);
@@ -85,8 +163,8 @@ test('personal views belong to the authenticated actor and reflect folder access
   assert.equal((await request(f.identity.token, 'DELETE', endpoint + '/' + view.id)).status, 200);
 });
 
-test('unbound team and legacy folders attribute their creator to anyone granted access', async t => {
-  const f = await realUi(t);
+test('legacy catalog attributes unbound team folders to their creator for users with access', async t => {
+  const f = await realUi(t,'member',undefined,'legacy-projects');
   const creator = f.app.store.createUser('Cooper', 'operator');
   const viewer = f.app.store.createUser('Controllo', 'viewer');
   const outsider = f.app.store.createUser('Altra squadra', 'member');
@@ -123,9 +201,9 @@ test('unbound team and legacy folders attribute their creator to anyone granted 
   assert.equal(recordDetails(f.root, f.root.querySelector('#project-select')!).Creatore, creator.user.name);
 });
 
-test('web reale: login cookie, progetto member, memoria e conversazione attraversano API/SSE/SQLite', async t => {
+test('legacy coordinator: login cookie, progetto member, memoria e conversazione attraversano API/SSE/SQLite', async t => {
   const original = 'Risposta dalla fixture HTTP' + ' inizio'.repeat(100) + 'MIDDLE-ONLY' + ' fine'.repeat(100);
-  const f = await realUi(t, 'member', original);
+  const f = await realUi(t,'member',original,'legacy-projects');
   f.root.querySelector<HTMLButtonElement>('#new-project')!.click();
   const projectDialog = f.root.querySelector('dialog')!; projectDialog.querySelector<HTMLInputElement>('input[type="text"]')!.value = 'Progetto dall’interfaccia'; f.submit(projectDialog.querySelector('form')!);
   await eventually(() => !f.root.querySelector('dialog'), 'Project creation UI failed');
@@ -163,8 +241,8 @@ test('web reale: login cookie, progetto member, memoria e conversazione attraver
   assert.ok(f.requests.every(item => item.status < 400 || item.path === '/api/bootstrap'));
 });
 
-test('Home renames only the chosen project and honors project ownership across refreshes', async t => {
-  const f = await realUi(t);
+test('legacy Home renames only the chosen project and honors project ownership across refreshes', async t => {
+  const f = await realUi(t,'member',undefined,'legacy-projects');
   const teammate = f.app.store.createUser('Collega', 'member');
   const create = async (token: string, name: string, memberId: string): Promise<Project> => {
     const response = await fetch(f.origin + '/api/projects', { method: 'POST',
@@ -218,8 +296,8 @@ test('Home renames only the chosen project and honors project ownership across r
   assert.equal(f.app.store.require<Project>('project', shared.id).name, shared.name);
 });
 
-test('Home confirms project deletion by name and keeps an active project available after a declined request', async t => {
-  const f = await realUi(t);
+test('legacy Home confirms project deletion by name and keeps an active project available after a declined request', async t => {
+  const f = await realUi(t,'member',undefined,'legacy-projects');
   const created = await f.dom.window.fetch('/api/projects', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({name:'Test Cooper'}) });
   const project = await created.json() as Project;
   await f.client.refresh();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { request } from 'node:http';
 import path from 'node:path';
@@ -400,4 +400,111 @@ test('registered servers are discoverable while projects, startup roots and chat
     assert.equal(f.app.store.own<Conversation>(f.owner.user,'conversation',second.data.id).serverScope,undefined);
     const reset=await f.api<Conversation>(f.owner.token,endpoint,'PATCH',{path:null});
     assert.equal(reset.status,200);assert.equal(reset.data.serverScope,undefined);
+});
+
+test('server conversations reuse a verified personal root and keep legacy directories and transcripts private',async t=>{
+    const f=await fixture(t), {owner,collaborator,stranger}=f;
+    f.app.config.workspaceTeamUserIds=[owner.user.id,collaborator.user.id];
+    const server='configured:local', route='/api/workbench/servers/'+encodeURIComponent(server), chats=route+'/conversations';
+    const legacy=await f.create(collaborator.token,{}); assert.equal(legacy.status,201);
+    const secret=path.join(f.workspaceRoot,legacy.data.workspace!);
+    await writeFile(path.join(secret,'private-report.txt'),'private');
+    const oldChat=(await f.api<Conversation>(collaborator.token,'/api/conversations','POST',{projectId:legacy.data.id,title:'Historical chat'})).data;
+    const visible=path.join(f.workspaceRoot,'visible'); await mkdir(visible);
+    await writeFile(path.join(visible,'public-report.txt'),'public');
+    type Created={conversation:Conversation;project:Project};
+    const [a,b]=await Promise.all([f.api<Created>(owner.token,chats,'POST',{title:'Mine'}),f.api<Created>(owner.token,chats,'POST',{title:'Scoped',serverPath:visible})]);
+    assert.equal(a.status,201,JSON.stringify(a.data)); assert.equal(b.status,201,JSON.stringify(b.data));
+    assert.equal(a.data.project.id,b.data.project.id); assert.notEqual(a.data.conversation.id,b.data.conversation.id);
+    assert.equal(a.data.project.serverDirectory?.path,f.workspaceRoot); assert.equal(b.data.conversation.serverScope?.path,visible);
+    assert.equal(a.data.project.serverConversationHome,true);
+    const mine=a.data.project, chat=a.data.conversation, project='/api/projects/'+mine.id;
+    assert.equal((await f.api(owner.token,chats,'POST',{serverPath:secret})).status,404);
+    assert.equal((await f.api(owner.token,project+'/file?path='+encodeURIComponent(legacy.data.workspace+'/private-report.txt'))).status,404);
+    const parent=path.posix.dirname(secret);
+    const tree=await f.api<{entries:{path:string}[]}>(owner.token,route+'/tree?path='+encodeURIComponent(parent));
+    assert.equal(tree.status,200);assert.ok(!tree.data.entries.some(entry=>entry.path === secret));
+    const find=await f.api<{entries:{name:string}[]}>(owner.token,route+'/files/find?q=report');
+    assert.equal(find.status,200);assert.deepEqual(find.data.entries.map(entry=>entry.name),['public-report.txt']);
+    assert.equal((await f.api(owner.token,route+'/files/find?q=report&path='+encodeURIComponent(secret))).status,404);
+    assert.throws(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'read_file',{path:path.join(secret,'private-report.txt')}));
+    assert.throws(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'search_files',{directory:'.'}));
+    assert.doesNotThrow(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'read_file',{path:'visible/public-report.txt'}));
+    const list={ok:true,output:'',data:{path:parent,entries:[{name:'hidden',path:secret,kind:'directory'}]},evidence:[]};
+    f.app.workbench.inspectConversationTool(owner.user,mine,'list_files',{directory:parent},list);
+    assert.equal(list.output,'');assert.deepEqual(list.data.entries,[]);
+    const query=(token:string,qs='')=>f.api<{items:Conversation[];nextCursor?:string}>(token,chats+qs);
+    assert.deepEqual((await query(collaborator.token)).data.items.map(c=>c.id),[oldChat.id]);
+    assert.equal((await query(owner.token,'?q=Historical')).data.items.length,0);
+    const page=(await query(owner.token,'?limit=1')).data; assert.equal(page.items.length,1); assert.ok(page.nextCursor);
+    assert.notEqual((await query(owner.token,'?limit=1&cursor='+page.nextCursor)).data.items[0].id,page.items[0].id);
+    assert.equal((await f.api(owner.token,'/api/workbench/servers/archive/conversations?cursor='+page.nextCursor)).status,400);
+    const chatUrl='/api/conversations/'+chat.id;
+    assert.equal((await f.api(collaborator.token,chatUrl+'/window')).status,404);
+    assert.equal((await f.api(owner.token,chatUrl+'/visibility','PATCH',{visibility:'project',expectedRevision:0})).status,200);
+    const shared=(await query(collaborator.token,'?scope=team')).data.items;
+    assert.deepEqual(shared.map(c=>c.id),[chat.id]);assert.equal(shared[0].serverId,server);
+    assert.equal((await f.api(collaborator.token,chatUrl+'/window')).status,200);
+    assert.equal((await f.api(collaborator.token,project+'/file?path=public-report.txt')).status,404);
+    assert.equal((await f.api(collaborator.token,chatUrl,'PATCH',{title:'Edit other'})).status,404);
+    assert.equal((await f.api(stranger.token,chatUrl+'/window')).status,404);
+    assert.equal((await f.api(owner.token,project,'PATCH',{name:'rename'})).status,409);
+    assert.equal((await f.api(owner.token,project,'DELETE')).status,409);
+    f.app.config.workspaceTeamUserIds=[owner.user.id];
+    assert.equal((await f.api(collaborator.token,chatUrl+'/window')).status,404);
+    assert.equal((await query(collaborator.token)).status,404);
+    const archived=await f.api<{items:Conversation[]}>(collaborator.token,'/api/workbench/servers/archive/conversations');
+    assert.deepEqual(archived.data.items.map(c=>c.id),[oldChat.id]);
+    f.app.config.workspaceTeamUserIds=[collaborator.user.id];
+    assert.equal((await f.api(owner.token,chats,'POST',{})).status,404);
+    assert.throws(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'read_file',{path:'visible/public-report.txt'}));
+});
+
+test('server conversation creation rechecks authorization after runner attestation and rolls back invalid first requests',async t=>{
+    const f=await fixture(t);f.app.config.workspaceTeamUserIds=[f.owner.user.id];
+    const route='/api/workbench/servers/configured%3Alocal/conversations';
+    const invalid=await f.api(f.owner.token,route,'POST',{accountSelection:'invalid'});
+    assert.equal(invalid.status,400);assert.equal(f.app.store.all<Project>('project').length,0);
+    const original=f.app.workbench.verify.bind(f.app.workbench);
+    let probes=0;
+    f.app.workbench.verify=async(...args)=>{
+        const result=await original(...args);
+        if (++probes===2) f.app.config.workspaceTeamUserIds=[];
+        return result;
+    };
+    const revoked=await f.api(f.owner.token,route,'POST',{});
+    assert.ok([403,404].includes(revoked.status));assert.equal(probes,2);
+    assert.equal(f.app.store.all<Project>('project').length,0);assert.equal(f.app.store.all<Conversation>('conversation').length,0);
+});
+
+test('desktop and archive aggregate only readable history and retain disconnected device conversations',async t=>{
+    const f=await fixture(t), device='device:'+ '1'.repeat(64), other='device:'+ '2'.repeat(64);
+    async function add(id:string,device?:string) {
+        const created=await f.create(f.owner.token,{targetId:'',name:id});assert.equal(created.status,201);
+        if (device) f.app.store.put('project',{...created.data,editorFolder:{path:'/home/test',host:'test',device,deviceRoot:true}});
+        const chat=await f.api<Conversation>(f.owner.token,'/api/conversations','POST',{projectId:created.data.id,title:id});
+        assert.equal(chat.status,201);
+    }
+    await add('local A',device);await add('local B',device);await add('remote PC',other);await add('without server');
+    const page=(name:string,filter?:string,token=f.owner.token)=>f.api<{items:Conversation[]}>(
+        token,'/api/workbench/servers/'+name+'/conversations'+(filter?'?device='+encodeURIComponent(filter):''));
+    assert.equal((await page('desktop')).status,400);
+    assert.deepEqual((await page('desktop',device)).data.items.map(c=>c.title).sort(),['local A','local B']);
+    assert.deepEqual((await page('archive',device)).data.items.map(c=>c.title).sort(),['remote PC','without server']);
+    assert.equal((await page('archive')).data.items.length,4);
+    assert.equal((await page('desktop',device,f.collaborator.token)).data.items.length,0);
+});
+
+test('replacing a registered root preserves old chat history and gives new chats a fresh attested context',async t=>{
+    const f=await fixture(t);f.app.config.workspaceTeamUserIds=[f.owner.user.id];
+    const route='/api/workbench/servers/configured%3Alocal/conversations';
+    const create=()=>f.api<{project:Project;conversation:Conversation}>(f.owner.token,route,'POST',{});
+    const old=await create();assert.equal(old.status,201);
+    await rename(f.workspaceRoot,f.workspaceRoot+'-retired');await mkdir(f.workspaceRoot);
+    const fresh=await create();assert.equal(fresh.status,201);
+    assert.notEqual(fresh.data.project.id,old.data.project.id);
+    assert.equal((await f.api(f.owner.token,'/api/projects/'+old.data.project.id+'/files')).status,409);
+    assert.equal((await f.api(f.owner.token,'/api/projects/'+fresh.data.project.id+'/files')).status,200);
+    const history=await f.api<{items:Conversation[]}>(f.owner.token,route);
+    assert.deepEqual(new Set(history.data.items.map(c=>c.id)),new Set([old.data.conversation.id,fresh.data.conversation.id]));
 });

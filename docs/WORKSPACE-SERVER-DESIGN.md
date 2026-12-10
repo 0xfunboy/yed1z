@@ -1,5 +1,7 @@
 # Server, cartella e progetto: contratto di esecuzione e piano UX
 
+> Il flusso corrente apre le conversazioni e i file direttamente dal server. [Guida a server e conversazioni](GUIDA-PRODOTTO.md#progetto)
+
 > Documento storico del primo incremento. Il [workbench del 30 novembre](WORKBENCH-SERVER-2026-11-30.md) aggiunge registro server, provisioning SSH, explorer, binding verificato e Git remoto. Le lacune descritte sotto si riferiscono alla ricognizione precedente.
 
 Data: 29 novembre 2026. Ambito: checkout RC6, client Web/VS Code condiviso e configurazione locale del coordinator. Questo documento distingue quanto è implementato, quanto è stato letto nella configurazione e quanto richiede ancora sviluppo o una verifica sul server. L'inventario seguente non è un nuovo collaudo SSH: durante questa ricognizione non sono stati contattati i nodi né eseguiti comandi sui progetti.

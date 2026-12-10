@@ -741,11 +741,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 let resultTool: ExecutionResult;
                 try {
                     if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
-                    if (workspaceInspection) inspectionAttempted = true;
+                    if (workspaceInspection) {
+                        this.workbench.inspectConversationTool(user,project,call.name,args);
+                        inspectionAttempted = true;
+                    }
                     resultTool = completed
                         ? { ok: true, output: 'This operation was already performed. Inspect the workspace before taking further action.', evidence: [] }
                         : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !readOnly && task.role === 'coder', operationId: operation?.id,
-                            assertReadable:()=>{ assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run); },
+                            assertReadable:()=>{
+                                assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run);
+                                if (workspaceInspection) this.workbench.inspectConversationTool(user,project,call.name,args);
+                            },
                             assertWritable: async () => { assertRoundAuthorized(round); this.assertCurrentInputs(user, conversation, task.context!, run); const role = effectiveTaskRole(this.store, run, task); assert(!role || role.tools.includes(call.name), 403, 'TEAM_TOOL_REVOKED', 'Permesso strumento revocato.'); if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal); await this.assertWorkspaceWritable(project); },
                             approve: a => this.approveExecution(run, task, a, signal, operation, call), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly || workspaceInspection, editorRoot, registeredRecipes);
                 }
@@ -760,6 +766,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
                 if (workspaceInspection) {
                     if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
+                    if (resultTool.ok) this.workbench.inspectConversationTool(user,project,call.name,args,resultTool);
                     this.assertCurrentInputs(user, conversation, task.context!, run);
                 }
                 if (operation) mutatingToolCompleted = true;

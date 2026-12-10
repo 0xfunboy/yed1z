@@ -12,7 +12,7 @@ import type { EditorProjectFolderChoice, EditorWorkspaceContext } from '../../sr
 import { boundedJson, EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
 import { editorMachineIdentity, pickEditorWorkspaceFolder, supportsLocalProjectFolders, chooseLocalProjectFolder } from './workbench-host.ts';
 
-type Selection = { id: string; endpoint: string } & (
+type Selection = { id: string; endpoint: string; generation: number } & (
     { key: string; mount: EditorMount; recommendation?: undefined } |
     { directoryIdentity: string; recommendation: Extract<EditorProjectFolderChoice, { editor: object }> }
 );
@@ -43,15 +43,14 @@ export class EditorSessions {
         return sha256('yed1z-editor\0'+(machineId || vscode.env.machineId)+'\0'+process.platform);
     }
 
-    async choose(client: GatewayClient, expectedCurrent?: string, deviceRoot = false): Promise<EditorProjectFolderChoice | undefined> {
+    async choose(client: GatewayClient, expectedCurrent?: string): Promise<EditorProjectFolderChoice | undefined> {
         const endpoint = client.endpoint;
         secureEditorEndpoint(endpoint);
         const generation = this.generation;
         if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile la finestra di VS Code per collegare una cartella.');
         if (process.platform !== 'win32' && process.platform !== 'darwin' && process.platform !== 'linux')
             throw new Error('Questo host di VS Code non può eseguire gli strumenti sui file.');
-        if (deviceRoot && !supportsLocalProjectFolders()) throw new Error('Apri una finestra desktop locale di VS Code.');
-        const picked = deviceRoot ? vscode.Uri.file(desktopWorkingRoot()) : await pickEditorWorkspaceFolder(expectedCurrent);
+        const picked = await pickEditorWorkspaceFolder(expectedCurrent);
         if (!picked) return;
         const id = randomBytes(16).toString('hex');
         let selection: Selection;
@@ -62,16 +61,35 @@ export class EditorSessions {
             const context = await boundedJson(response) as EditorWorkspaceContext & { error?: string };
             if (!response.ok || context?.binding?.path !== folder.path)
                 throw new Error(context?.error ?? 'Questa cartella non è raggiungibile da un runner autorizzato sul server di VS Code. Scegli una cartella sotto una radice registrata.');
-            selection = { id, endpoint, directoryIdentity:folder.directoryIdentity, recommendation:{ id, path:folder.path, editor, binding:context.binding } };
+            selection = { id, endpoint, generation, directoryIdentity:folder.directoryIdentity, recommendation:{ id, path:folder.path, editor, binding:context.binding } };
         } else {
-            const folder = await selectedDirectory(picked.fsPath,deviceRoot);
+            const folder = await selectedDirectory(picked.fsPath);
             const key = randomBytes(32).toString('hex');
-            selection = { id, endpoint, key, mount:{...folder,host:hostname(),device:await this.device(),platform:process.platform,
-                ...(deviceRoot ? {deviceRoot:true} : {}),keyDigest:sha256(key)} };
+            selection = { id, endpoint, generation, key, mount:{...folder,host:hostname(),device:await this.device(),platform:process.platform,
+                keyDigest:sha256(key)} };
         }
         if (generation !== this.generation) throw new Error('L’accesso a YED1Z è cambiato. Scegli di nuovo la cartella.');
         this.selection = selection;
         return selection.recommendation ?? {id,path:selection.mount.path};
+    }
+
+    async prepareDesktop(client: GatewayClient): Promise<Extract<Selection,{mount:EditorMount}>> {
+        secureEditorEndpoint(client.endpoint);
+        if (!vscode.workspace.isTrusted || !supportsLocalProjectFolders() ||
+            !['linux','darwin','win32'].includes(process.platform))
+            throw new Error('Apri una finestra desktop locale e attendibile di VS Code.');
+        const generation = this.generation, folder = await selectedDirectory(desktopWorkingRoot(),true);
+        const key = randomBytes(32).toString('hex'), keyDigest = sha256(key);
+        const mount: EditorMount = {...folder,deviceRoot:true,host:hostname(),device:await this.device(),
+            platform:process.platform as EditorMount['platform'],keyDigest};
+        // Save before sending. A retry or another window can recover the credential picked by the coordinator.
+        const pending = this.preference(client,'pending-'+keyDigest);
+        await this.context.secrets.store(pending,key);
+        if (generation !== this.generation) {
+            await this.context.secrets.delete(pending);
+            throw new Error('L’accesso a YED1Z è cambiato. Apri di nuovo la conversazione.');
+        }
+        return {id:randomBytes(16).toString('hex'),generation,endpoint:client.endpoint,mount,key};
     }
 
     async prepare(client: GatewayClient, selectionId: unknown) {
@@ -119,15 +137,33 @@ export class EditorSessions {
         return {proof,folder:folder.workspace === '.' ? null : folder};
     }
 
-    async remember(client: GatewayClient, project: Project, selected: Extract<Selection, { mount: EditorMount }>): Promise<void> {
+    async discardDesktop(client: GatewayClient, mount: EditorMount): Promise<void> {
+        if (mount.deviceRoot) await this.context.secrets.delete(this.preference(client,'pending-'+mount.keyDigest));
+    }
+
+    async remember(client: GatewayClient, project: Project, selected: Extract<Selection, { mount: EditorMount }>, created: boolean, registeredDigest: string | null): Promise<void> {
         if (!project.editorFolder || project.editorFolder.path !== selected.mount.path) throw new Error('Il gateway non ha confermato la cartella di VS Code.');
         const preference = this.preference(client,project.id);
-        await this.context.secrets.store(preference,selected.key);
-        await this.context.globalState.update(preference,selected.mount);
-        if (this.selection === selected) {
-            this.selection = undefined;
-            void this.connect(client,project.id).catch(()=>{});
+        const digest = created ? selected.mount.keyDigest : registeredDigest ?? this.context.globalState.get<EditorMount>(preference)?.keyDigest;
+        let paired = false;
+        if (digest && /^[a-f0-9]{64}$/u.test(digest)) {
+            let key = await this.context.secrets.get(preference);
+            if (!key || sha256(key) !== digest) {
+                key = digest === selected.mount.keyDigest ? selected.key : await this.context.secrets.get(this.preference(client,'pending-'+digest));
+                // The creating window may have promoted the shared pending credential during our first lookup.
+                if (!key) key = await this.context.secrets.get(preference);
+            }
+            if (key && sha256(key) === digest) {
+                await this.context.secrets.store(preference,key);
+                await this.context.globalState.update(preference,{...selected.mount,keyDigest:digest});
+                paired = true;
+                if (this.generation === selected.generation && (selected.mount.deviceRoot || this.selection === selected))
+                    void this.connect(client,project.id).catch(()=>{});
+            }
         }
+        await this.discardDesktop(client,selected.mount);
+        if (this.selection === selected) this.selection = undefined;
+        if (!paired) throw new Error('Questa radice è già collegata. Riapri la conversazione nel profilo VS Code che conserva la chiave del dispositivo.');
     }
 
     async connect(client: GatewayClient, projectId: string): Promise<{sessionId:string;key:string;path:string;directoryIdentity:string}> {

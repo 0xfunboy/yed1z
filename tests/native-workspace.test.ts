@@ -32,6 +32,26 @@ test('a project can create a folder on the local PC and open the native Explorer
   assert.equal(api.calls.some(call=>call.path.endsWith('/folders') || call.path.endsWith('/workspace/bind')),false);
 });
 
+test('local desktop Explorer opens the trusted home before the first conversation',async t=>{
+  const api = new FixtureApi(); api.native = true;
+  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,serverConversations:true};
+  let opened = 0;
+  Object.assign(api,{
+    onHost(listener:(host:HostContext)=>void) {
+      listener({endpoint:'https://yed1z.ai',host:'Desktop',trusted:true,localServerRoot:'C:\\Users',localDevice:'a'.repeat(64)});
+      return ()=>{};
+    },
+    async openDesktopRoot() { opened++; return 'requested'; }
+  });
+  const f = await setup(t,api,undefined,'');
+  f.click('#native-start [data-start-server="desktop"]');
+  f.click('#wb-activitybar [data-activity="explorer"]');
+  f.buttonText('Apri in Explorer di VS Code',f.root.querySelector('#wb-context-panel')!).click();
+  assert.equal(opened,1);
+  assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,'C:\\Users');
+  assert.equal(api.calls.some(call=>call.method==='POST' && ['/api/projects','/api/conversations'].includes(call.path)),false);
+});
+
 test('opening a server project from desktop VS Code asks for its verified folder',async t=>{
   const api = new FixtureApi(); api.native=true;
   const project=api.state.projects[0]!;

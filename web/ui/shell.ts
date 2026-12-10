@@ -32,14 +32,14 @@ export function controlRoomShell(messageLimit: number): string {
       </div>
     </nav>
   </details>`;
-  const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Progetto" hidden>
+  const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Server" hidden>
         <strong id="workspace-context-machine" hidden></strong>
         <span class="workspace-context-folder"><span id="workspace-context-name"></span></span>
         <span id="workspace-context-destination" class="sr-only"></span><span id="workspace-context-path" class="sr-only"></span>
       </div>`;
   return `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"><span class="wb-connection-warning" id="connection-state" role="status" hidden></span></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attività"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Server, progetti e conversazioni">
-      <div class="wb-context-heading"><span id="wb-context-title">Server e progetti</span><div class="sidebar-heading-actions">${newProject}<button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div></div>
+      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"><span class="wb-connection-warning" id="connection-state" role="status" hidden></span></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attività"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Server e conversazioni">
+      <div class="wb-context-heading"><span id="wb-context-title">Server</span><div class="sidebar-heading-actions">${newProject}<button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div></div>
       <nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attività"></nav>
       <div class="sidebar-content">
         <div class="sidebar-project-context">

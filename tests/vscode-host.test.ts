@@ -94,13 +94,22 @@ test('local desktop advertises its host root, registers an attested device proje
   let mount:EditorMount|undefined;
   const handshakes:Array<{key:string;session:string}>=[];
   const creates:Array<Record<string,unknown>>=[];
+  let secondRequest!:()=>void;
+  const duplicateReceived=new Promise<void>(resolve=>{secondRequest=resolve;});
   const project=()=>({id:'mine',ownerId:'owner',editorFolder:{path:mount!.path,deviceRoot:true}});
   const endpoint=await server(t,async(req,res)=>{
     let raw='';
     for await (const chunk of req) raw+=chunk;
     const body=raw ? JSON.parse(raw) : {};
     if (req.url==='/api/projects' && req.method==='POST') {
-      creates.push(body); mount=body.editorMount;
+      creates.push(body);
+      if (!mount) {
+        mount=body.editorMount;res.statusCode=201;
+        await duplicateReceived;
+      } else {
+        res.statusCode=200;res.setHeader('X-Yed1z-Editor-Key-Digest',mount.keyDigest);
+        secondRequest();
+      }
       res.end(JSON.stringify(project())); return;
     }
     if (req.url==='/api/bootstrap') { res.end(JSON.stringify({user:{id:'owner'},projects:[project()]})); return; }
@@ -115,15 +124,21 @@ test('local desktop advertises its host root, registers an attested device proje
   const register=(h:typeof local,id:string)=>h.send({type:'api',id,method:'POST',path:'/api/projects',
     body:{name:'Desktop',editorDeviceRoot:true,editorMount:{path:'/browser-choice',device:'forged'}}});
   local.connect(endpoint);
-  const created=await register(local,'create');
-  assert.equal(created.ok,true,JSON.stringify(created.data));
-  await local.wait(()=>handshakes.length===1);
+  const responses=await Promise.all([register(local,'create'),register(local,'create-again')]);
+  assert.deepEqual(responses.map(item=>item.status).sort(),[200,201]);
+  assert.ok(responses.every(item=>item.ok));
+  assert.ok(creates.every(body=>body.editorMountReuse===true));
+  assert.notEqual((creates[0]!.editorMount as EditorMount).keyDigest,(creates[1]!.editorMount as EditorMount).keyDigest);
+  await local.wait(()=>handshakes.length>0);
   assert.equal(mount?.deviceRoot,true); assert.equal(mount?.path,expectedRoot);
   assert.equal(mount?.device,hostContext.localDevice);
   assert.ok(mount?.directoryIdentity);
   assert.equal(mount?.keyDigest,createHash('sha256').update(handshakes[0]!.key).digest('hex'));
   assert.ok(!JSON.stringify(local.posts).includes(handshakes[0]!.key));
   assert.ok(!('editorDeviceRoot' in creates[0]!));
+  assert.ok(handshakes.every(handshake=>createHash('sha256').update(handshake.key).digest('hex')===mount!.keyDigest));
+  const initialHandshakes=handshakes.length;
+  assert.ok(![...local.secrets.keys()].some(key=>key.includes('/pending-')));
   local.instance.dispose();
 
   const reopened=await host(t);
@@ -138,13 +153,13 @@ test('local desktop advertises its host root, registers an attested device proje
   assert.equal((await context(reopened)).localServerRoot,undefined);
   assert.equal((await register(reopened,'web-register')).ok,false);
   assert.equal((await bootstrap('web-bootstrap')).ok,true);
-  assert.equal(creates.length,1); assert.equal(handshakes.length,1);
+  assert.equal(creates.length,2); assert.equal(handshakes.length,initialHandshakes);
   Object.assign(reopened.vscode.env,{uiKind:reopened.vscode.UIKind.Desktop});
   assert.equal((await context(reopened)).localServerRoot,expectedRoot);
   assert.equal((await bootstrap('desktop-bootstrap')).ok,true);
-  await reopened.wait(()=>handshakes.length===2);
-  assert.equal(handshakes[1]!.key,handshakes[0]!.key);
-  assert.notEqual(handshakes[1]!.session,handshakes[0]!.session);
+  await reopened.wait(()=>handshakes.length>initialHandshakes);
+  assert.equal(handshakes.at(-1)!.key,handshakes[0]!.key);
+  assert.notEqual(handshakes.at(-1)!.session,handshakes[0]!.session);
   assert.ok(!JSON.stringify(reopened.posts).includes(handshakes[1]!.key));
 });
 test('editor context refreshes after folder changes and disposes its listener',async t=>{

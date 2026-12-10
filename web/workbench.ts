@@ -25,7 +25,7 @@ export interface WorkbenchOptions {
 }
 export interface Workbench {
   readonly serverRegistry: HTMLDetailsElement;
-  update(data: Bootstrap, project: Project | undefined, view: string, conversationId?: string): void;
+  update(data: Bootstrap, project: Project | undefined, view: string, conversationId?: string, server?: WorkbenchServer, desktopRoot?: string): void;
   clear(): void;
   dispose(): void;
   openFolderPicker(options?: FolderPickerOptions): Promise<void>;
@@ -61,6 +61,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   };
   const iconButton = (label: string, action: () => void, icon: IconName) => { const node = button(label, action, icon); node.classList.add('wb-icon-button'); return node; };
   let data: Bootstrap | undefined, project: Project | undefined, currentView = 'control', identity = '', epoch = 0, paneRevision = 0, fileRequest = 0, previewRequest = 0, serverRequest = 0, disposed = false;
+  let fileServer: WorkbenchServer | undefined, serverRoot: string | undefined;
+  let selectedDesktopRoot: string | undefined;
+  const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
+  const serverMode = () => data?.workbenchFeatures?.serverConversations === true;
+  const selectServerLabel = () => serverMode() ? t('Scegli prima un server', 'Choose a server first') : t('Apri prima un progetto', 'Open a project first');
   let resumeExplorerSearch: (() => void) | undefined;
   let directory: DirectoryListing | undefined;
   const expandedFolders = new Set<string>();
@@ -108,7 +113,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const activities: readonly Activity[] = ['conversations', 'explorer', 'git'];
   const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), git: 'Git', conversations: t('Conversazioni', 'Conversations') })[id];
   const activate = (activity: Activity) => {
-    if (!project && (activity === 'explorer' || activity === 'git')) return;
+    if (!project && !(activity === 'explorer' && canBrowseFiles()) && activity !== 'conversations') return;
     layout.activity = activity; saveLayout();
     if (activity === 'git') navigate('workspace');
     if (activity === 'conversations' && project) navigate('control');
@@ -146,8 +151,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const bar = q(selector); bar.replaceChildren();
       for (const id of activities) {
         const node = iconButton(activityLabel(id), () => activate(id), id);
-        if (!project && (id === 'explorer' || id === 'git')) {
-          node.disabled = true; node.title = t('Apri prima un progetto', 'Open a project first');
+        if (!project && !(id === 'explorer' && canBrowseFiles()) && id !== 'conversations') {
+          node.disabled = true; node.title = selectServerLabel();
         }
         node.dataset.activity = id; node.setAttribute('aria-pressed', String(!node.disabled && layout.activity === id)); bar.append(node);
       }
@@ -164,7 +169,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     menu.replaceChildren(brand);
     const user = data?.user;
     const menus: Array<[string, MenuEntry[], IconName?]> = [
-      ['File', [[t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project]], 'file'],
+      ['File', [[serverMode() ? t('Scegli un server','Choose a server') : t('Nuovo progetto', 'New project'), () => q(serverMode() ? '#open-home' : '#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), q<HTMLButtonElement>('#new-conversation').disabled]], 'file'],
       [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()]]],
       [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')],
         [t('Ripristina disposizione', 'Reset layout'), () => {
@@ -179,7 +184,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       for (const [text, action, disabled, icon] of entries) {
         const item = button(text, () => { details.open = false; summary.focus(); action(); }, icon);
         item.setAttribute('role', 'menuitem'); item.disabled = !!disabled;
-        if (disabled) item.title = t('Apri prima un progetto', 'Open a project first');
+        if (disabled) item.title = selectServerLabel();
         list.append(item);
       }
       details.append(summary, list);
@@ -246,7 +251,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           if (shell.hasAttribute('data-home')) q('#native-start-title').focus({ preventScroll: true });
           else activate('conversations');
         }, false, 'conversations'],
-        [t('Viste personali', 'Personal views'), () => { void profile.openPersonalViews(); }, false, 'layers'],
+        ...(serverMode() ? [] : [[t('Viste personali', 'Personal views'), () => { void profile.openPersonalViews(); }, false, 'layers'] as MenuEntry]),
         [t('Esci', 'Sign out'), profile.signOut, false, 'logout'],
       ]);
       details.id = 'wb-profile-menu';
@@ -300,11 +305,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     for (const child of [...statusBar.children]) if (child !== sidebarToggle) child.remove();
     const target = projectExecution()?.target ?? data?.targets.find(item => item.id === project?.targetId);
     const editorFolder = project?.targetId ? undefined : project?.editorFolder;
-    const server = target ? `${target.kind === 'ssh' ? 'SSH' : target.kind === 'editor' ? 'VS Code' : t('Locale', 'Local')} · ${target.label}` : editorFolder ? 'VS Code' : t('Seleziona server', 'Select server');
-    const remote = button(server, () => navigate(editorFolder ? 'workspace' : 'servers'), 'remote');
+    const server = fileServer ? fileServer.label : selectedDesktopRoot ? t('Questo PC','This computer') : target ? `${target.kind === 'ssh' ? 'SSH' : target.kind === 'editor' ? 'VS Code' : t('Locale', 'Local')} · ${target.label}` : editorFolder ? 'VS Code' : t('Seleziona server', 'Select server');
+    const remote = button(server, () => { if (serverMode()) q('#open-home').click(); else navigate(editorFolder ? 'workspace' : 'servers'); }, 'remote');
     remote.classList.add('wb-remote-status'); remote.title = server; statusBar.append(remote);
-    if (project) {
-      const location = projectPath() || editorFolder?.path || t('Nessuna cartella associata', 'No folder bound');
+    if (project || serverRoot || selectedDesktopRoot) {
+      const location = serverRoot || selectedDesktopRoot || projectPath() || editorFolder?.path || t('Nessuna cartella associata', 'No folder bound');
       const path = el('span', undefined, 'wb-path-status');
       path.append(svg('folder'), el('span', api.native ? `${t('Cartella salvata', 'Saved folder')} · ${location}` : location));
       path.title = location;
@@ -322,12 +327,35 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       node.setAttribute('aria-pressed', String(!node.disabled && node.dataset.activity === layout.activity));
     }
     const isNavigation = layout.activity === 'conversations';
-    q('#wb-context-title').textContent = isNavigation ? t('Server e progetti', 'Servers and projects') : activityLabel(layout.activity);
-    q('#new-project').hidden = !isNavigation;
+    q('#wb-context-title').textContent = isNavigation ? (serverMode() ? t('Server','Servers') : t('Server e progetti', 'Servers and projects')) : activityLabel(layout.activity);
+    q('#new-project').hidden = !isNavigation || serverMode();
     q('#wb-conversations').hidden = !isNavigation;
     panel.hidden = isNavigation; panel.replaceChildren();
     if (isNavigation || !shell.classList.contains('sidebar-open')) return;
     if (!data) { info(panel, t('Accedi per continuare.', 'Sign in to continue.')); return; }
+    if (layout.activity === 'explorer' && fileServer?.canBrowse) {
+      const toolbar = el('div', undefined, 'wb-panel-toolbar');
+      toolbar.append(el('code',serverRoot), iconButton(t('Aggiorna file','Refresh files'), () => {
+        directory = undefined; treePages.clear(); void renderProjectFiles();
+      }, 'refresh'));
+      panel.append(toolbar); void renderProjectFiles(); return;
+    }
+    if (layout.activity === 'explorer' && selectedDesktopRoot && api.openDesktopRoot) {
+      panel.append(el('code',selectedDesktopRoot),button(t('Apri in Explorer di VS Code','Open in VS Code Explorer'),() => {
+        void api.openDesktopRoot!().catch(reason=>error(panel,reason));
+      },'folder'));
+      return;
+    }
+    if (serverMode() && !project) { info(panel,selectServerLabel()); return; }
+    if (serverMode() && layout.activity === 'explorer' && !fileServer) {
+      if (project?.editorFolder && api.native && api.openProjectFolder) {
+        const id=project.id;
+        panel.append(button(t('Apri in Explorer di VS Code','Open in VS Code Explorer'),() => {
+          void api.openProjectFolder!(id).catch(reason => error(panel,reason));
+        },'folder'));
+      } else info(panel,t('La conversazione non dispone di un server accessibile.','This conversation has no accessible server.'));
+      return;
+    }
     if (!project) { info(panel, t('Scegli o crea un progetto.', 'Choose or create a project.')); panel.append(button(t('Nuovo progetto', 'New project'), () => q('#new-project').click())); return; }
     if (layout.activity === 'git') {
       void renderRepositories();
@@ -345,22 +373,27 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   async function renderProjectFiles() {
     const captured = epoch, revision = paneRevision, request = ++fileRequest, selected = project;
     resumeExplorerSearch = undefined;
-    if (!selected) return;
+    const server = fileServer, rootPath = serverRoot;
+    if (!selected && !server) return;
     const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
-    const base = `/api/projects/${encodeURIComponent(selected.id)}/files`;
+    const base = server ? `/api/workbench/servers/${encodeURIComponent(server.id)}` : `/api/projects/${encodeURIComponent(selected!.id)}/files`;
     const listing = el('div', undefined, 'wb-explorer-list');
     panel.querySelector('.wb-explorer-list')?.remove(); panel.append(listing);
     const search = el('input'); search.type='search'; search.placeholder=t('Cerca per nome…','Find by name…');
     search.setAttribute('aria-label',t('Cerca file per nome','Find files by name'));
     const tree = el('div',undefined,'wb-file-tree');
-    tree.setAttribute('role','tree'); tree.setAttribute('aria-label',t('File del progetto','Project files'));
+    tree.setAttribute('role','tree'); tree.setAttribute('aria-label',server ? t('File del server','Server files') : t('File del progetto','Project files'));
     listing.append(search,tree);
-    const fetchPage = (key = '', cursor?: string) => api.request<DirectoryListing>('GET',
-      base+'?'+new URLSearchParams({path:key,...(cursor?{cursor}:{})}));
+    const fetchPage = async (key = '', cursor?: string) => {
+      const path = server && rootPath ? (key ? rootPath.replace(/\/$/,'')+'/'+key : rootPath) : key;
+      const result = await api.request<DirectoryListing>('GET',base+(server ? '/tree?' : '?')+new URLSearchParams({path,...(cursor?{cursor}:{})}));
+      if (server && (result.serverId !== server.id || rootPath && result.path !== path)) throw new Error(t('La destinazione è cambiata. Riapri il server.','The destination changed. Reopen the server.'));
+      return rootPath && server ? {...result,rootPath} : result;
+    };
     const actions = (entry: WorkbenchDirectoryEntry) => {
       const result = [{label:t('Copia percorso','Copy path'),action:()=>{void copy(entry.path);}},
         {label:t('Copia percorso relativo','Copy relative path'),action:()=>{void copy(relativePath(entry.path,directory!.rootPath));}}];
-      if (data?.user.role==='admin' || (data?.user.role==='operator' && data.user.id===selected.ownerId)) {
+      if (selected && (!server || projectPath() === rootPath && selected.targetId === server.targetId) && (data?.user.role==='admin' || (data?.user.role==='operator' && data.user.id===selected.ownerId))) {
         result.push({label:t('Sposta nel cestino…','Move to trash…'),action:()=>{void trashFile(entry);}});
       }
       return result;
@@ -428,7 +461,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const searchFiles = async () => {
         if (!current()) return;
         try {
-          const result=await api.request<WorkbenchScan>('GET',base+'/find?'+new URLSearchParams({q:query}));
+          const result=await api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,...(server && rootPath ? {path:rootPath} : {})}));
           if(!current())return;
           renderTree(tree,{...result,path:result.rootPath,omitted:0},entry=>{
             if(entry.kind==='file')void openProjectFile(entry);
@@ -500,12 +533,19 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         const active=entry.path===projectPath() && list.servers.find(s=>s.id===select.value)?.targetId===project?.targetId;
         const open=button(entry.name,()=>{
           if(active){navigate('workspace');return;}
+          if (serverMode()) {
+            const chat=currentConversationId;
+            if (!chat || !fileServer) return;
+            void openFolderPicker({serverId:fileServer.id,initialPath:entry.path,chatRoot:projectPath(),createForProjectId:selectedProject.id,
+              onSelect:async choice=>{ await api.request('PATCH','/api/conversations/'+encodeURIComponent(chat)+'/workspace-scope',{serverId:choice.serverId,path:choice.path}); await options.refresh(); }});
+            return;
+          }
           if(!list.servers.find(s=>s.id===select.value)?.canBind)return;
           void openFolderPicker({serverId:select.value,initialPath:entry.path,projectId:selectedProject.id,repository:true});
         },'git');
         open.title=entry.path;
         if(!active && (!list.servers.find(s=>s.id===select.value)?.canBind || (data?.user.id!==selectedProject.ownerId && data?.user.role!=='admin')))open.disabled=true;
-        row.append(open,el('small',active?t('Repository del progetto','Project repository'):relativePath(entry.path,found.rootPath)||found.rootPath));tree.append(row);
+        row.append(open,el('small',active?(serverMode() ? t('Cartella in uso','Current folder') : t('Repository del progetto','Project repository')):relativePath(entry.path,found.rootPath)||found.rootPath));tree.append(row);
       }
       if(!results.length)info(tree,query?t('Nessun repository corrisponde alla ricerca.','No repositories match.'):t('Nessun repository trovato in questa root.','No repositories found in this root.'));
       if(found.truncated)info(tree,t('Elenco parziale. Apri una cartella dal server per trovare altri repository.','Partial listing. Open a folder on the server to find more repositories.'));
@@ -522,8 +562,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     try{
       list=await getServers(); if(!current())return;
-      const servers=list.servers.filter(server=>server.canBrowse);
+      const servers=list.servers.filter(server=>server.canBrowse && (!serverMode() || server.id === fileServer?.id));
       for(const host of servers){const option=el('option',host.label+(host.rootPath?' · '+host.rootPath:''));option.value=host.id;select.append(option);}
+      if (serverMode()) select.hidden = true;
       if (!servers.length) {info(tree,t('Nessun server accessibile.','No accessible servers.'));return;}
       const path=projectPath();
       const target = data?.targets.find(t=>t.id===selectedProject.targetId);
@@ -567,13 +608,20 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     (anchor.closest('dialog, .sidebar[aria-modal="true"]') ?? root).append(menu); menu.querySelector('button')?.focus(); doc.addEventListener('pointerdown', outside); contextMenuState = { anchor, close: remove };
   }
   async function openProjectFile(entry: WorkbenchDirectoryEntry) {
-    if (!project) return;
-    const captured = epoch, revision = paneRevision, projectId = project.id, request = ++previewRequest;
+    const selected = project, server = fileServer;
+    if (!selected && !server) return;
+    const captured = epoch, revision = paneRevision, request = ++previewRequest;
     const current = () => valid(captured) && revision === paneRevision && request === previewRequest;
     const path = relativePath(entry.path, directory?.rootPath ?? projectPath());
     try {
-      const file = await api.request<WorkspaceFile>('GET', `/api/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(path)}`);
+      const endpoint = server ? `/api/workbench/servers/${encodeURIComponent(server.id)}/file?path=${encodeURIComponent(entry.path)}`
+        : `/api/projects/${encodeURIComponent(selected!.id)}/file?path=${encodeURIComponent(path)}`;
+      const file = await api.request<WorkspaceFile>('GET', endpoint);
       if (!current()) return;
+      if (shell.hasAttribute('data-awaiting-chat')) {
+        const preview = dialog(entry.name,entry.path);
+        preview.body.append(el('pre',file.content,'wb-code')); return;
+      }
       files.set(entry.path, file); options.navigate('control'); showFile(entry.path);
     } catch (reason) { if (current()) error(panel, reason); }
   }
@@ -651,7 +699,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   async function shareServer(server: WorkbenchServer) {
     const captured = epoch;
-    const { dialog: modal, body } = dialog(t('Condividi server', 'Share server'), t('La lettura dei file e il diritto di associare progetti sono permessi distinti. I file riservati restano esclusi.', 'Reading files and binding projects are separate permissions. Sensitive files remain excluded.'));
+    const { dialog: modal, body } = dialog(t('Condividi server','Share server'),serverMode()
+      ? t('Scegli chi può leggere i file e chi può avviare conversazioni di sviluppo su questo server.','Choose who can read files and who can start development conversations on this server.')
+      : t('La lettura dei file e il diritto di associare progetti sono permessi distinti. I file riservati restano esclusi.', 'Reading files and binding projects are separate permissions. Sensitive files remain excluded.'));
     info(body, t('Lettura collaboratori…', 'Loading collaborators…'));
     try {
       const result = await api.request<{ users: Array<{id:string;name:string;role:string}> }>('GET', '/api/workbench/server-members');
@@ -659,7 +709,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const selected = new Map<string,string>([...server.memberIds.map(id => [id, 'read'] as [string,string]), ...(server.developerIds ?? []).map(id => [id, 'develop'] as [string,string])]);
       for (const user of result.users.filter(item => item.id !== server.ownerId && item.id !== data?.user.id)) {
         const row = el('label', undefined, 'wb-share-user'), select = el('select');
-        for (const [value, label] of [['none', t('Nessun accesso', 'No access')], ['read', t('Leggere file', 'Read files')], ...(['admin','operator'].includes(user.role) ? [['develop', t('Leggere e usare nei progetti', 'Read and use in projects')]] : [])]) { const option = el('option', label); option.value = value; select.append(option); }
+        for (const [value, label] of [['none', t('Nessun accesso', 'No access')], ['read', t('Leggere file', 'Read files')], ...(['admin','operator'].includes(user.role) ? [['develop', serverMode() ? t('Lavorare sul server', 'Work on the server') : t('Leggere e usare nei progetti', 'Read and use in projects')]] : [])]) { const option = el('option', label); option.value = value; select.append(option); }
         select.value = server.developerIds?.includes(user.id) ? 'develop' : server.memberIds.includes(user.id) ? 'read' : 'none'; selected.set(user.id, select.value); select.addEventListener('change', () => selected.set(user.id, select.value)); row.append(el('span', `${user.name} · ${user.role}`), select); body.append(row);
       }
       const owner = el('select');
@@ -998,13 +1048,22 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   applyLayout(); renderChrome();
   return {
     serverRegistry,
-    update(next, selected, view, conversationId) {
+    update(next, selected, view, conversationId, selectedServer, desktopRoot) {
       const execution = next.executionContexts?.find(item => item.projectId === selected?.id);
       const target = execution?.target ?? next.targets.find(item => item.id === selected?.targetId);
-      const nextIdentity = JSON.stringify([next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
+      const scope = conversationId ? next.conversations.find(chat=>chat.id===conversationId)?.serverScope : undefined;
+      let rootPath = selectedServer?.rootPath;
+      if (selectedServer) {
+        if (scope?.serverId === selectedServer.id) rootPath = scope.path;
+        else if (selected?.serverId === selectedServer.id && selected.serverDirectory) rootPath = selected.serverDirectory.path;
+        else if (selected?.targetId === selectedServer.targetId && execution?.directory) rootPath = execution.directory;
+      }
+      // Cached previews may have been readable through a grant that has since been withdrawn.
+      const grants = selectedServer && next.projects.filter(item=>item.targetId).map(item=>[item.id,item.targetId,item.workspace,item.membershipRevision]);
+      const nextIdentity = JSON.stringify([grants,desktopRoot,selectedServer?.id,selectedServer?.version,selectedServer?.canBrowse,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
       if (identity && identity !== nextIdentity) { this.clear(); }
       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt; identity = nextIdentity;
-      const previousView = currentView; data = next; project = selected; currentView = view;
+      const previousView = currentView; data = next; project = selected; currentView = view; fileServer = selectedServer; serverRoot = rootPath; selectedDesktopRoot = desktopRoot;
       if (previousView === 'servers' && view !== 'servers') { serverRegistry.open = false; clearServerList(); }
       const projectSection = ['agents','journey','knowledge','releases'].includes(view);
       const area = view === 'workspace' ? 'git' : projectSection ? 'conversations' : undefined;
@@ -1017,7 +1076,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       currentConversationId = conversationId;
       if (lastChromeKey !== chromeKey()) renderChrome(); else updatePanelToggles(); if (changed || areaChanged || !panel.childNodes.length) { directory = undefined; renderActivity(); }
     },
-    clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); serverRegistry.open = false; clearServerList(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; q('#wb-profile-menu')?.remove(); panel.replaceChildren(); showFile(undefined); renderStatus(); },
+    clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); serverRegistry.open = false; clearServerList(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; fileServer = undefined; serverRoot = undefined; selectedDesktopRoot = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; q('#wb-profile-menu')?.remove(); panel.replaceChildren(); showFile(undefined); renderStatus(); },
     dispose() { this.clear(); disposed = true; for (const cleanup of cleanups) cleanup(); sidebarObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
     openFolderPicker, openEditorFolderPicker, bindEditor, syncSidebarToggle,
     openRepositories: () => activate('git'),

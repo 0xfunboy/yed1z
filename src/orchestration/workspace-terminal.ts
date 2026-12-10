@@ -92,7 +92,8 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
             const listing = result.data as DirectoryListing | undefined;
             assert(listing && typeof listing.path === 'string' && Array.isArray(listing.entries),
                 502,'TERMINAL_RECEIPT_MISSING','Il runner non ha restituito le voci della cartella.');
-            const output = listing.entries.filter(item => !item.name.startsWith('.')).map(item =>
+            const visible = project.serverConversationHome ? this.workbench.filterPrivateEntries(user,target,listing) : listing;
+            const output = visible.entries.filter(item => !item.name.startsWith('.')).map(item =>
                 (/[\x00-\x1f\x7f]/u.test(item.name) ? JSON.stringify(item.name) : item.name) + (item.kind === 'directory' ? '/' : '')).join('\n');
             const receipt = terminalReceipt(label,listing.path,output,!!listing.nextCursor);
             const observation = result.evidence.find(entry => entry.kind === 'browse-directory');

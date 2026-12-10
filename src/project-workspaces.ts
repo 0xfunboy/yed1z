@@ -7,6 +7,7 @@ import type { ExecutionTarget } from './execution/types.ts';
 import { canonicalWorkspaceResource, workspaceResourcesOverlap } from './resource-quarantine.ts';
 import { relativePath } from './execution/workspace.ts';
 import type { Store } from './store.ts';
+import type { WorkbenchServer } from './workbench-types.ts';
 import { assert, hash } from './util.ts';
 import { canSeeProject } from './project-access.ts';
 
@@ -70,7 +71,7 @@ export function bindProjectWorkspace(user: User, project: Project, input: Record
 }
 
 // Node ID, explicit physical ID and local process identity can identify aliases of one machine.
-function physicalTargets(target: ExecutionTarget, config: Config): Set<ExecutionTarget> {
+function physicalTargets(target: ExecutionTarget, config: Config, observations: WorkbenchServer[] = []): Set<ExecutionTarget> {
     const identity = localHostIdentity();
     for (const local of config.targets.filter(item => item.kind === 'local')) {
         const host = config.nodes.find(node => node.id === local.nodeId)?.host;
@@ -85,6 +86,9 @@ function physicalTargets(target: ExecutionTarget, config: Config): Set<Execution
         503, 'TOPOLOGY_UNVERIFIED', 'Interfacce di rete non osservabili: configura resourceMachineId sugli alias SSH prima di assegnare un workspace.');
     function identities(item: ExecutionTarget): string[] {
         const keys = ['node:'+item.nodeId];
+        for (const record of observations)
+            if (record.targetId === item.id && record.observation?.targetId === item.id && record.observation.machineIdentity)
+                keys.push('attestation:'+record.observation.machineIdentity);
         if (item.resourceMachineId) keys.push('machine:'+item.resourceMachineId);
         const hosts = [item.sshHost?.split('@').at(-1),config.nodes.find(node=>node.id===item.nodeId)?.host]
             .filter((host): host is string => !!host).map(normalizeHost);
@@ -113,13 +117,15 @@ export function canonicalProjectPath(directory: string): string {
 
 export function privateProjectFolders(store: Store, config: Config, user: User, target: ExecutionTarget): string[] {
     const privateProjects = store.all<Project>('project').filter(project => project.targetId &&
-        !project.serverId && project.visibility === 'private' && !canSeeProject(user, project));
+        !project.serverId && !canSeeProject(user, project));
     if (!privateProjects.length) return [];
-    const family = physicalTargets(target, config);
+    const observations = store.all<WorkbenchServer>('workbench-server');
+    const family = physicalTargets(target, config, observations);
     return privateProjects.flatMap(project => {
         const bound = [...family].find(item => item.id === project.targetId);
         if (!bound) return [];
-        const directory = path.posix.resolve(bound.workspaceRoot, project.workspace ?? '.');
+        const canonical = observations.find(record => record.targetId === bound.id && record.observation?.targetId === bound.id)?.observation?.rootPath;
+        const directory = path.posix.resolve(canonical ?? bound.workspaceRoot, project.workspace ?? '.');
         return bound.kind === 'local' ? [canonicalProjectPath(directory)] : [directory];
     });
 }
@@ -140,7 +146,7 @@ export async function assertWorkspaceCompatibility(store: Store, config: Config,
     if (!project.targetId) return;
     const target = config.targets.find(target=>target.id === project.targetId);
     assert(target,400,'TARGET','Target di esecuzione sconosciuto.');
-    const family = physicalTargets(target,config);
+    const family = physicalTargets(target,config,store.all<WorkbenchServer>('workbench-server'));
     const local = [...family].some(alias=>alias.kind === 'local');
     const resource = (bound: ExecutionTarget, relative?: string) =>
         canonicalWorkspaceResource(local ? {...bound,kind:'local'} : bound,relative);
@@ -149,7 +155,7 @@ export async function assertWorkspaceCompatibility(store: Store, config: Config,
     // A past run can still be reconciled on a previous workspace. Uncertain effects
     // remain the responsibility of the separate durable quarantine checks.
     for (const other of store.all<Project>('project')) {
-        if (other.id === project.id || !other.targetId) continue;
+        if (other.id === project.id || !other.targetId || other.serverConversationHome) continue;
         const bound = config.targets.find(item=>item.id === other.targetId);
         if (!bound || !family.has(bound)) continue;
         const existing = await resource(bound,other.workspace);

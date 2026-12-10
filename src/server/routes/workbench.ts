@@ -83,6 +83,10 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
     if(parts.length===4 && parts[3]==='import' && method==='POST') {json(res,200,context.workbench.import(user,await body(req)));registryChanged();return true;}
     if(parts.length===4 && parts[3]==='import-coordinator' && method==='POST') {json(res,200,await context.workbench.importCoordinator(user,(await body(req)).aliases));registryChanged();return true;}
     const serverId=parts[3];
+    if(parts.length===6 && parts[4]==='files' && parts[5]==='find' && method==='GET') {
+        json(res,200,await context.workbench.findServerFiles(user,serverId,url.searchParams.get('path') || undefined,str(url.searchParams.get('q'),'Nome file',120),signal));
+        return true;
+    }
     if(parts.length===6 && parts[4]==='provision' && parts[5]==='preview' && method==='POST') {const input=await body(req);assert(Object.keys(input).every(k=>k==='rootPath'),400,'PROVISION_INPUT','Specifica soltanto la root proposta.');json(res,200,await context.workbench.provisionPreview(user,serverId,input.rootPath===undefined?undefined:str(input.rootPath,'Root',4096),AbortSignal.timeout(90000)));return true;}
     if(parts.length===4 && method==='PATCH') {json(res,200,await context.workbench.update(user,serverId,await body(req)));registryChanged();return true;}
     if(parts.length===4 && method==='DELETE') {json(res,200,context.workbench.archive(user,serverId,(await body(req)).expectedVersion));registryChanged();return true;}

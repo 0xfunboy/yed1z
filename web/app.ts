@@ -73,6 +73,7 @@ interface ServerChoice {
   id: string; label: string; machineKey: string; endpoint?: string; path?: string; home: boolean; canBind: boolean; status: string;
 }
 interface ServerChoiceGroup { key: string; label: string; roots: ServerChoice[]; }
+interface ServerEntry { id: string; key: string; label: string; path?: string; ids: string[]; canOpen: boolean; canCreate: boolean; status?: string; }
 interface DeliveryState { key: string; conversationId: string; manifest?: ConversationDeliveries; error?: string; }
 interface Delegates { eligible: Array<{ id: string; name: string; role: string }>; userIds: string[]; shared: boolean; }
 interface UsageRow { account?: string | null; route?: string | null; requests: number; measuredRequests: number; inputTokens?: number | null; outputTokens?: number | null; }
@@ -191,6 +192,7 @@ export class ControlRoom {
   private journalErrors = new Map<string, string>();
   private host?: HostContext;
   private homePhase: HomePhase = 'project';
+  private homeServerId = '';
   private personalView?: PersonalView;
   private homeKey = '';
   private homeHistory?: ConversationHistory;
@@ -624,6 +626,7 @@ export class ControlRoom {
   private get project(): Project | undefined { return this.data?.projects.find(item => item.id === this.projectId); }
   private get editorWorkspaceEnabled(): boolean { return this.api.native && this.data?.workbenchFeatures?.editorWorkspace === true; }
   private get usesEditorWorkspace(): boolean {
+    if (this.serverConversationMode()) return this.editorWorkspaceEnabled && this.serverIdForProject(this.project) === 'desktop';
     return this.editorWorkspaceEnabled && !this.project?.serverId && !this.conversation?.serverScope &&
       !this.linkedServer(this.project)?.canBind && !this.savedWorkspaceSelections.has(this.projectId);
   }
@@ -1081,6 +1084,16 @@ export class ControlRoom {
         // thread whose ownership/project permission disappeared from the index.
         if (data.chatArchive && previousUser === data.user.id) {
           const previousIds = new Set(this.data?.chatArchive?.ids ?? previousThreads.map(chat => chat.id));
+          // A project may move between registrations or its server grant may change
+          // while every conversation ID stays the same.
+          const membership = (state: Bootstrap) => JSON.stringify([
+            state.projects.map(project => [project.id,project.serverId,project.targetId,project.editorFolder?.device]),
+            state.registeredServers?.map(server => [server.id,server.machineKey,server.targetId,server.state,server.canBrowse])
+          ]);
+          if (data.workbenchFeatures?.serverConversations && this.data && this.conversationPages.size &&
+            (previousIds.size !== incomingIds.size || [...incomingIds].some(id => !previousIds.has(id)) || membership(data) !== membership(this.data))) {
+            for (const key of this.conversationPages.keys()) if (key.startsWith('server:')) this.conversationPages.delete(key);
+          }
           const previousShared = new Set(this.data?.chatArchive?.sharedIds);
           const incomingShared = data.chatArchive.sharedIds && new Set(data.chatArchive.sharedIds);
           if (incomingShared && (incomingShared.size !== previousShared.size || [...incomingShared].some(id => !previousShared.has(id)))) {
@@ -1133,9 +1146,13 @@ export class ControlRoom {
         for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-renaming-project][open], dialog[data-deleting-project][open]')) {
           if (!this.canManageProject(data.projects.find(project => project.id === (dialog.dataset.renamingProject ?? dialog.dataset.deletingProject)))) dialog.close();
         }
-        if (!data.projects.some(item => item.id === this.projectId)) {
-          if (this.choosingHome) this.homePhase = 'project';
-          this.clearTeamJourney(); this.projectId = this.choosingHome ? '' : data.projects[0]?.id ?? '';
+        const visibleTranscript = this.serverConversationMode() && this.conversation?.projectId === this.projectId && this.readingSharedChat;
+        if (!visibleTranscript && !data.projects.some(item => item.id === this.projectId)) {
+          const selectedServer = this.serverConversationMode() && this.homeServerId &&
+            this.serverEntry(this.homeServerId)?.canOpen;
+          if (this.choosingHome && !selectedServer) { this.homePhase = 'project'; this.homeServerId = ''; }
+          this.clearTeamJourney();
+          this.projectId = this.choosingHome || this.serverConversationMode() ? '' : data.projects[0]?.id ?? '';
         }
         if (this.conversationId && incomingIds.has(this.conversationId) && !data.conversations.some(c=>c.id===this.conversationId)) {
           const chat=await this.api.request<Conversation>('GET','/api/conversations/'+encodeURIComponent(this.conversationId)+'/window');
@@ -1192,7 +1209,7 @@ export class ControlRoom {
     try {
       this.win.localStorage.setItem(`yed1z.position.${this.host?.endpoint ?? 'web'}.${userId}`, JSON.stringify({ project: this.projectId, conversation: this.conversationId, run: this.runId, view: this.view }));
     } catch { /* Private browsers may deny storage. */ }
-    if (this.projectId) await this.api.request('PATCH', '/api/me/position', {
+    if (this.project) await this.api.request('PATCH', '/api/me/position', {
       projectId: this.projectId, conversationId: this.conversationId || undefined, runId: this.runId || undefined,
       taskId: this.runId ? this.taskId || undefined : undefined, view: this.view
     }).catch(() => { /* Navigation remains available locally while offline. */ });
@@ -1235,6 +1252,11 @@ export class ControlRoom {
     const view = hash.get('view'), provider = hash.get('provider') ?? '';
     if (view === 'home' || this.win.location.hash === '#home') {
       const projectId = hash.get('project');
+      if (this.serverConversationMode()) {
+        const requested = hash.get('server') || this.serverIdForProject(this.data?.projects.find(p=>p.id === projectId));
+        if (requested) this.selectHomeServer(requested,false); else this.openHome(false);
+        return;
+      }
       if (projectId && this.data?.projects.some(project => project.id === projectId)) {
         this.viewTrail = [];
         this.selectProject(projectId, true);
@@ -1242,6 +1264,30 @@ export class ControlRoom {
       return;
     }
     if (!provider && view === 'control' && this.data?.user.id === 'guest') return;
+    if (this.serverConversationMode() && view === 'control' && hash.has('server') && !hash.has('project') && !provider) {
+      const serverId = hash.get('server')!;
+      const dest = this.serverEntries().find(entry=>entry.ids.includes(serverId));
+      if (!dest?.canOpen) { this.openHome(false); return; }
+      const conversationId = hash.get('conversation');
+      if (!conversationId) { this.selectHomeServer(serverId,false); return; }
+      const thread = this.data?.conversations.find(chat=>chat.id === conversationId);
+      if (thread && dest.ids.includes(this.serverIdForConversation(thread))) {
+        this.selectConversation(thread);
+      } else if (!thread && this.data?.chatArchive?.ids.includes(conversationId)) {
+        const epoch = this.identityEpoch, link = this.win.location.hash;
+        const current = () => !this.disposed && epoch === this.identityEpoch && this.win.location.hash === link;
+        this.selectHomeServer(serverId,false);
+        void this.api.request<Conversation>('GET','/api/conversations/'+encodeURIComponent(conversationId)+'/window').then(saved=>{
+          if (!current()) return;
+          if (saved.id !== conversationId || !dest.ids.includes(this.serverIdForConversation(saved))) throw new Error();
+          this.selectConversation(saved);
+        }).catch(()=>{ if (current()) this.showBanner(this.t('Conversazione non disponibile.'), true); });
+      } else {
+        this.selectHomeServer(serverId,false);
+        this.showBanner(this.t('Conversazione non disponibile.'), true);
+      }
+      return;
+    }
     if (this.choosingHome && provider && !this.enterChatFromHome()) return;
     if(!provider && view==='journey' && !hash.has('project') && this.data?.workbenchFeatures?.projectJourney){
       this.openProjectJourney();return;
@@ -1382,12 +1428,14 @@ export class ControlRoom {
     this.homePhase = 'done';
     if (this.conversationId !== conversation.id) this.leaveModelShortcut();
     this.projectId = conversation.projectId;
+    if (this.serverConversationMode()) this.homeServerId = this.serverIdForConversation(conversation);
     this.conversationId = conversation.id;
     this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
     this.restoreDraft();
     this.setView('control');
-    if (fromStart || this.data?.workbenchFeatures?.projectJourney) {
-      this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:'control',project:conversation.projectId,conversation:conversation.id}));
+    if (fromStart || this.data?.workbenchFeatures?.projectJourney || this.serverConversationMode()) {
+      const location: Record<string,string> = this.serverConversationMode() ? {server:this.homeServerId} : {project:conversation.projectId};
+      this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:'control',...location,conversation:conversation.id}));
     }
     this.threadOpening = true;
     this.render();
@@ -1582,14 +1630,20 @@ export class ControlRoom {
       : !(this.localFolderPicker && this.canWrite) && !(needsFolder && this.canBindDefaultFolder(this.project)));
     manageWorkspace.querySelector('span')!.textContent = this.t(openInEditor ? 'Apri cartella in VS Code' : linkedFolder ? 'Configura workspace e verifiche'
       : needsFolder && (registeredPicker || !this.localFolderPicker) ? 'Collega una cartella' : 'Cartella in Explorer');
+    if (this.serverConversationMode()) {
+      const toolsLabel = this.english ? 'Server tools' : 'Strumenti del server';
+      for (const id of ['#folder-options-trigger','#folder-options-panel']) this.q(id).setAttribute('aria-label',toolsLabel);
+      this.q('#folder-options-trigger').title = toolsLabel;
+    }
     this.q<HTMLButtonElement>('#new-project').disabled = !this.canWrite;
-    this.q('#project-settings').hidden = !this.managesProject;
-    this.q('#folder-management').hidden = !this.managesProject;
-    this.q('#folder-visibility').hidden = !this.data.projectVisibility || this.project?.ownerId !== this.data.user.id;
+    if (this.serverConversationMode()) manageWorkspace.hidden = !openInEditor;
+    this.q('#project-settings').hidden = !this.managesProject || this.serverConversationMode();
+    this.q('#folder-management').hidden = !this.managesProject || this.serverConversationMode();
+    this.q('#folder-visibility').hidden = this.serverConversationMode() || !this.data.projectVisibility || this.project?.ownerId !== this.data.user.id;
     const people = this.q('#add-developer');
-    people.hidden = !this.project || !this.data.workbenchFeatures?.projectDevelopers;
+    people.hidden = this.serverConversationMode() || !this.project || !this.data.workbenchFeatures?.projectDevelopers;
     people.lastChild!.textContent = this.t(this.managesProject ? 'Gestisci sviluppatori' : 'Team della cartella');
-    this.q<HTMLButtonElement>('#new-conversation').disabled = !this.project || !this.canWrite;
+    this.q<HTMLButtonElement>('#new-conversation').disabled = this.serverConversationMode() ? !this.activeServerEntry()?.canCreate : !this.project || !this.canWrite;
     for (const view of ['knowledge', 'releases'] as const) {
       const nav = this.q(`[data-view="${view}"]`); nav.querySelector('.dot-badge')?.remove();
       const count = view === 'knowledge' ? this.data.memories.filter(item => item.projectId === this.projectId && item.status === 'candidate').length : this.data.runs.filter(item => item.projectId === this.projectId && item.status === 'awaiting_release').length;
@@ -1597,7 +1651,10 @@ export class ControlRoom {
     }
     this.syncView();
     this.renderConnection(); this.recordTelemetry(); this.renderHistory(); this.renderTeam(); this.renderActivity(); this.updateComposer(); this.renderAttachments(); this.renderMessages();
-    this.renderPage(); this.modelPickerRender?.(); this.workbench.update(this.data, this.project, this.view, this.conversationId);
+    this.renderPage(); this.modelPickerRender?.(); this.workbench.update(this.data, this.project, this.view, this.conversationId,
+      this.serverConversationMode() ? this.data.registeredServers?.find(server=>server.id ===
+        (this.choosingHome ? this.homeServerId : this.serverIdForConversation(this.conversation) || this.serverIdForProject(this.project)) && server.canBrowse && server.state !== 'archived') : undefined,
+      this.serverConversationMode() && this.activeServerEntry()?.id === 'desktop' ? this.host?.localServerRoot : undefined);
     this.scrollOpenedThread(this.q('#messages'));
     this.syncEditorWorkspace();
   }
@@ -1655,6 +1712,16 @@ export class ControlRoom {
   private renderWorkingFolderTrigger(isGuest = false): void {
     const trigger = this.q<HTMLButtonElement>('#project-select');
     const info = this.q<HTMLButtonElement>('#working-folder-info');
+    if (this.serverConversationMode() && !isGuest) {
+      const entries = this.serverEntries(), active = this.activeServerEntry(entries);
+      const label = active?.label ?? this.t('Scegli un server');
+      trigger.dataset.serverId = active?.id ?? ''; delete trigger.dataset.projectId;
+      trigger.disabled = !entries.some(entry => entry.canOpen);
+      trigger.setAttribute('aria-label', active ? this.t('Cambia server') + ' · ' + label : label);
+      trigger.replaceChildren(this.el('span','truncate',label),this.icon('down'));
+      info.hidden = true;
+      return;
+    }
     const project = this.project;
     const hasChoices = !!(this.visibleProjectChoices().length || this.serverChoices().length);
     const label = this.t(isGuest ? 'Modalità ospite' : !hasChoices && this.canWrite
@@ -1680,7 +1747,7 @@ export class ControlRoom {
       else this.closeWorkingFolderPicker(true);
     });
     picker.addEventListener('keydown', event => {
-      const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button[data-start-project],button[data-create-on-server]')];
+      const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button[data-start-server]:enabled,button[data-start-project],button[data-create-on-server]')];
       if (event.key === 'Escape' && !panel.hidden) {
         event.preventDefault();
         event.stopPropagation();
@@ -1720,6 +1787,27 @@ export class ControlRoom {
   }
 
   private openWorkingFolderPicker(): void {
+    if (this.serverConversationMode()) {
+      const panel = this.q('#working-folder-picker');
+      panel.hidden = false; this.q('#project-select').setAttribute('aria-expanded','true');
+      let lastKey = '';
+      this.workingFolderPickerRender = () => {
+        const entries = this.serverEntries(), active = this.activeServerEntry(entries);
+        const key = JSON.stringify([entries,active?.id,this.english]);
+        if (key === lastKey) return;
+        const focused = this.document.activeElement as HTMLElement | null;
+        const refocus = !lastKey || panel.contains(focused);
+        lastKey = key;
+        panel.replaceChildren(this.serverDirectory(entries));
+        if (refocus) {
+          const buttons = [...panel.querySelectorAll<HTMLButtonElement>('[data-start-server]:enabled')];
+          (buttons.find(button => button.dataset.startServer === focused?.dataset.startServer) ??
+            buttons.find(button => button.hasAttribute('aria-current')) ?? buttons[0])?.focus();
+        }
+      };
+      this.workingFolderPickerRender();
+      return;
+    }
     if (!this.visibleProjectChoices().length && !this.serverChoices().length) { if (this.canWrite) this.projectDialog(); return; }
     const panel = this.q('#working-folder-picker');
     panel.hidden = false;
@@ -1861,14 +1949,21 @@ export class ControlRoom {
   }
 
   private async openEditorProject(): Promise<void> {
+    if (this.serverConversationMode() && this.serverEntry('desktop')?.canOpen) { this.selectHomeServer('desktop'); return; }
     const epoch = this.identityEpoch;
-    const { dialog, body } = this.modal(this.t('Progetto per questa finestra'), '');
+    const { dialog, body } = this.modal(this.t(this.serverConversationMode() ? 'Server di questa finestra' : 'Progetto per questa finestra'), '');
     const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
     try {
-      const waiting = this.el('p', 'fine-print', this.t('Cerco il progetto associato…'));
+      const waiting = this.el('p','fine-print',this.t(this.serverConversationMode() ? 'Cerco il server associato…' : 'Cerco il progetto associato…'));
       waiting.setAttribute('role', 'status'); body.append(waiting);
       const found = await this.api.request<EditorWorkspaceContext>('POST', '/api/workbench/editor', { editor: null, discover: true });
       if (!current()) return;
+      if (this.serverConversationMode()) {
+        const id = found.binding?.serverId ?? this.serverIdForProject(this.data?.projects.find(project => project.id === found.projectId));
+        dialog.close();
+        if (id && id !== 'archive' && this.serverEntry(id)?.canOpen) this.selectHomeServer(id); else this.openHome();
+        return;
+      }
       if (found.projectId) { dialog.close(); this.selectProject(found.projectId, true); return; }
       if (this.data?.registeredServers) {
         const requested = this.serverChoices().some(root=>root.id==='desktop') ? 'desktop' : found.binding?.serverId;
@@ -1947,7 +2042,15 @@ export class ControlRoom {
     return this.root.querySelector<HTMLInputElement>('#home-history-search') ?? this.q('#history-search');
   }
 
-  private get threadPageKey(): string { return [this.projectId, this.conversationScope, this.historySearch.value.trim()].join('\0'); }
+  private get threadServerId(): string {
+    if (!this.serverConversationMode()) return '';
+    return this.choosingHome ? this.homeServerId : this.serverIdForConversation(this.conversation) || this.serverIdForProject(this.project);
+  }
+
+  private get threadPageKey(): string {
+    const serverId = this.threadServerId;
+    return [serverId ? 'server:' + serverId : this.projectId,this.conversationScope,this.historySearch.value.trim()].join('\0');
+  }
 
   private historyScopes(id: string): HTMLElement {
     const scopes = this.el('div', 'history-scopes');
@@ -1969,7 +2072,7 @@ export class ControlRoom {
 
   private showOwnConversations(): boolean {
     this.conversationScope = 'mine';
-    if (!this.project) { this.openHome(); return false; }
+    if (!this.project && !this.threadServerId) { this.openHome(); return false; }
     clearTimeout(this.threadSearchTimer);
     for (const search of this.root.querySelectorAll<HTMLInputElement>('#history-search, #home-history-search')) search.value = '';
     this.renderHistory();
@@ -1977,6 +2080,8 @@ export class ControlRoom {
   }
 
   private async personalViewsDialog(): Promise<void> {
+    if (this.serverConversationMode()) { this.openHome(); return; }
+    if (this.serverConversationMode()) { this.openHome(); return; }
     const { dialog, body } = this.modal(this.t('Viste personali'));
     const status = this.el('p', 'fine-print', this.t('Caricamento…'));
     status.setAttribute('role', 'status');
@@ -2084,11 +2189,12 @@ export class ControlRoom {
   }
 
   private conversationAuthor(chat: Conversation): string {
-    return chat.ownerLabel || (chat.ownerId === this.data?.user.id ? this.data.user.name : this.english ? 'Project member' : 'Membro del progetto');
+    return chat.ownerLabel || (chat.ownerId === this.data?.user.id ? this.data.user.name :
+      this.serverConversationMode() ? this.t('Membro del team') : this.english ? 'Project member' : 'Membro del progetto');
   }
 
   private conversationVisibilityLabel(chat: Conversation): string {
-    if (chat.visibility === 'project') return this.english ? 'Shared with the project' : 'Condivisa col progetto';
+    if (chat.visibility === 'project') return this.serverConversationMode() ? this.t('Condivisa con il team') : this.english ? 'Shared with the project' : 'Condivisa col progetto';
     return this.english ? 'Private' : 'Privata';
   }
 
@@ -2112,14 +2218,16 @@ export class ControlRoom {
   }
 
   private loadEarlierConversations(): void {
-    if (this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable) void this.loadConversationPage(true);
+    if (this.threadServerId || this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable) void this.loadConversationPage(true);
     else { this.threadLimit = Math.min(250, this.threadLimit + 24); void this.refreshThreads(); }
   }
 
   private updateThreadPagesForCreation(chat: Conversation, userId = this.data?.user.id): void {
     const projectKey = chat.projectId + '\0';
+    const serverId = this.serverIdForConversation(chat);
+    const serverIds = this.serverConversationMode() && this.serverEntries().find(entry => entry.ids.includes(serverId))?.ids;
     for (const [key, page] of this.conversationPages) {
-      if (!key.startsWith(projectKey)) continue;
+      if (!key.startsWith(projectKey) && !(serverIds && serverIds.some(id => key.startsWith('server:' + id + '\0')))) continue;
       const [, scope, search] = key.split('\0');
       if (scope === 'mine' ? chat.ownerId !== userId : chat.visibility !== 'project') continue;
       if (search || page.loading) {
@@ -2133,19 +2241,25 @@ export class ControlRoom {
   }
 
   private async loadConversationPage(append = false, refresh = false): Promise<void> {
-    if (!this.data || this.data.user.id === 'guest' || !this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable) return;
+    const serverId = this.threadServerId;
+    if (!this.data || this.data.user.id === 'guest' || !serverId && (!this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable)) return;
     const key = this.threadPageKey, projectId = this.projectId, query = this.historySearch.value.trim();
     let page = this.conversationPages.get(key);
     if (page?.loading || (!append && page && !refresh) || (append && page && !page.nextCursor && !page.error)) return;
     page ??= { items: [], nextCursor: null, total: 0, loading: false };
     this.conversationPages.set(key, page); page.loading = true; page.error = undefined;
-    const epoch = this.identityEpoch, params = new URLSearchParams({ projectId, limit: '24', scope: this.conversationScope });
+    const epoch = this.identityEpoch, params = new URLSearchParams({limit:'24',scope:this.conversationScope});
+    if (!serverId) params.set('projectId',projectId);
+    if ((serverId === 'desktop' || serverId === 'archive') && this.serverChoices().some(root => root.id === 'desktop') && this.host?.localDevice)
+      params.set('device',this.host.localDevice);
     if (query) params.set('q', query);
     if (append && page.nextCursor) params.set('cursor', page.nextCursor);
     this.renderHistory(false);
     try {
-      const result = await this.api.request<HistoryPage<Conversation>>('GET', '/api/conversations?' + params);
-      if (this.disposed || epoch !== this.identityEpoch || this.conversationPages.get(key) !== page || !this.data?.projects.some(item => item.id === projectId)) return;
+      const path = serverId ? '/api/workbench/servers/' + encodeURIComponent(serverId) + '/conversations' : '/api/conversations';
+      const result = await this.api.request<HistoryPage<Conversation>>('GET',path + '?' + params);
+      if (this.disposed || epoch !== this.identityEpoch || this.conversationPages.get(key) !== page || !this.data ||
+        (!serverId && !this.data.projects.some(item => item.id === projectId))) return;
       if (!Array.isArray(result.items)) throw new Error(this.english ? 'Invalid conversation page.' : 'Pagina conversazioni non valida.');
       const visibleIds = this.data.chatArchive && new Set(this.data.chatArchive.ids);
       const items = result.items.filter(chat => chat.ownerId === this.data!.user.id || !visibleIds || visibleIds.has(chat.id));
@@ -2161,7 +2275,7 @@ export class ControlRoom {
       }
     } catch (error) {
       if (epoch !== this.identityEpoch || this.conversationPages.get(key) !== page) return;
-      if (error instanceof ApiError && error.status === 404) this.conversationPagingAvailable = false;
+      if (!serverId && error instanceof ApiError && error.status === 404) this.conversationPagingAvailable = false;
       else page.error = this.errorMessage(error);
     } finally {
       page.loading = false;
@@ -2172,9 +2286,10 @@ export class ControlRoom {
   private renderHistory(load = true): void {
     const query = this.historySearch.value.trim().toLocaleLowerCase();
     const mine = this.conversationScope === 'mine';
+    const serverId = this.threadServerId;
     this.q<HTMLInputElement>('#history-search').placeholder = this.english ? 'Search conversations…' : 'Cerca conversazioni…';
     for (const group of this.root.querySelectorAll<HTMLElement>('.history-scopes')) {
-      group.setAttribute('aria-label', this.english ? 'Project conversations' : 'Conversazioni del progetto');
+      group.setAttribute('aria-label', this.serverConversationMode() ? this.t('Conversazioni') : this.english ? 'Project conversations' : 'Conversazioni del progetto');
       for (const choice of group.querySelectorAll<HTMLButtonElement>('[data-history-scope]')) {
         const personal = choice.dataset.historyScope === 'mine';
         choice.setAttribute('aria-pressed', String(mine === personal));
@@ -2182,13 +2297,13 @@ export class ControlRoom {
       }
     }
     const matchesScope = (chat: Conversation) => mine ? chat.ownerId === this.data?.user.id : chat.visibility === 'project';
-    const paged = this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== 'guest';
+    const paged = !!serverId || this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== 'guest';
     const page = paged ? this.conversationPages.get(this.threadPageKey) : undefined;
-    const local = this.data?.conversations.filter(item => item.projectId === this.projectId && matchesScope(item)
+    const local = this.data?.conversations.filter(item => !serverId && item.projectId === this.projectId && matchesScope(item)
       && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
     const conversations = page && (!page.loading || page.items.length)
       ? page.items.map(item => this.data?.conversations.find(chat => chat.id === item.id) ?? item).filter(matchesScope) : local;
-    const total = this.data?.chatArchive?.totals[this.projectId] ?? 0;
+    const total = serverId ? 0 : this.data?.chatArchive?.totals[this.projectId] ?? 0;
     for (const more of this.root.querySelectorAll<HTMLButtonElement>('#older-threads, #home-older-threads')) {
       more.hidden = page ? !page.nextCursor && !page.error && !page.loading : total <= this.threadLimit;
       more.disabled = !!page?.loading;
@@ -2197,10 +2312,11 @@ export class ControlRoom {
     }
     for (const history of [this.conversationHistory, this.homeHistory]) history?.update(conversations, this.conversationId,
       page?.loading ? (this.english ? 'Loading conversations…' : 'Caricamento delle conversazioni…') : query ? this.t('Nessuna conversazione trovata.')
+        : this.serverConversationMode() ? this.t(mine ? 'Nessuna conversazione personale.' : 'Nessuna conversazione condivisa.')
         : mine ? (this.english ? 'Your conversations in this project will appear here.' : 'Qui troverai le tue chat di questo progetto.')
           : (this.english ? 'No conversations shared with this project yet.' : 'Nessuna chat condivisa in questo progetto.'),
       this.t('Dettagli della conversazione'));
-    if (load && paged && !page && this.projectId && (!this.choosingHome || this.homePhase === 'conversation')) void this.loadConversationPage();
+    if (load && paged && !page && (serverId || this.projectId) && (!this.choosingHome || this.homePhase === 'conversation')) void this.loadConversationPage();
   }
 
   private forgetConversation(conversation: Conversation): void {
@@ -2236,16 +2352,16 @@ export class ControlRoom {
     dialog.dataset.managedConversation = chat.id;
     body.append(this.el('p', 'fine-print', this.english ? `Created by ${this.conversationAuthor(chat)}` : `Creata da ${this.conversationAuthor(chat)}`));
     body.append(this.el('p','',shared
-      ? (this.english ? 'Project members can read the entire conversation. Only the author can send messages or change visibility.' : 'I membri del progetto possono leggere tutta la conversazione. Solo l’autore può scrivere e cambiare la visibilità.')
+      ? (this.english ? 'Authorized people can read the entire conversation. Only the author can send messages or change visibility.' : 'Le persone autorizzate possono leggere tutta la conversazione. Solo l’autore può scrivere e cambiare la visibilità.')
       : (this.english ? 'Only you can read this conversation.' : 'Solo tu puoi leggere questa conversazione.')));
     if (!owner) return;
     if (!shared) body.append(this.el('p','fine-print',this.english
       ? 'Sharing includes the title and the text of earlier and future messages. Attachments, tools and mission access have separate permissions.'
-      : 'Condividendo la chat, i membri del progetto potranno leggere il titolo e il testo dei messaggi precedenti e futuri. Allegati, strumenti e accesso alle missioni hanno permessi separati.'));
+      : 'Le persone autorizzate potranno leggere il titolo e il testo dei messaggi precedenti e futuri. Allegati, strumenti e accesso alle missioni hanno permessi separati.'));
     const target = shared ? 'private' : 'project';
     const epoch = this.identityEpoch, error = this.el('p', 'form-error');
     error.setAttribute('role', 'alert'); error.hidden = true;
-    const change = this.button(shared ? (this.english ? 'Make private' : 'Rendi privata') : (this.english ? 'Share with project' : 'Condividi con il progetto'), () => this.formAction(change, error, async () => {
+    const change = this.button(shared ? (this.english ? 'Make private' : 'Rendi privata') : (this.serverConversationMode() ? (this.english ? 'Share with team' : 'Condividi con il team') : (this.english ? 'Share with project' : 'Condividi con il progetto')), () => this.formAction(change, error, async () => {
       const expectedRevision = chat.visibilityRevision ?? 0;
       await this.api.request('PATCH','/api/conversations/'+encodeURIComponent(chat.id)+'/visibility',{visibility:target, expectedRevision});
       if (this.disposed || epoch !== this.identityEpoch) return;
@@ -2341,6 +2457,10 @@ export class ControlRoom {
     if (!this.readingSharedChat && this.canWrite) {
       const model = this.route(this.routeId);
       const account = this.account(model?.accountId);
+      if (this.serverConversationMode() && this.project) {
+        tools.append(this.button(this.t('Istruzioni e memoria'),() => openAction(() => this.goToView('knowledge')),{icon:'layers'}));
+        if (this.operator) tools.append(this.button(this.t('Modelli e squadra'),() => openAction(() => this.goToView('agents')),{icon:'people'}));
+      }
       const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
       if (!usesColleagueSubscription && this.provider(model?.providerId)?.claudeSubscription) tools.append(this.button(this.english ? 'Open Claude Code' : 'Apri Claude Code',
         () => openAction(() => this.claudeSubscriptionDialog()), { icon: 'terminal' }));
@@ -2482,14 +2602,14 @@ export class ControlRoom {
       next.push(this.info(this.english ? 'No messages yet.' : 'Ancora nessun messaggio.'));
     } else if (!conversation?.messages.length) {
       const welcome = this.el('div', 'welcome');
-      if (!this.project) welcome.append(this.el('h2', '', this.t('Il tuo primo progetto')));
+      if (!this.project && !this.serverConversationMode()) welcome.append(this.el('h2', '', this.t('Il tuo primo progetto')));
       welcome.append(this.el('p', '', this.project ? this.t('Scrivi una domanda o descrivi il lavoro da fare.') : this.t('Riunisci conversazioni, fonti e missioni in un progetto.')));
       const starters = this.el('div', 'welcome-grid');
       for (const entry of [{ title: this.t('Costruiamo una funzionalità'), text: this.t('Definisci il risultato e i criteri di verifica.'), icon: 'code', prompt: this.t('Voglio realizzare una nuova funzionalità in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica.') }, { title: this.t('Analizziamo il progetto'), text: this.t('Comprendi il codice, trova ciò che manca.'), icon: 'layers', prompt: this.t('Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.') }, { title: this.t('Risolviamo un problema'), text: this.t('Diagnosi, correzione e test di regressione.'), icon: 'activity', prompt: this.t('Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.') }, { title: this.t('Prepariamo una consegna'), text: this.t('Revisione, evidenze e rilascio controllato.'), icon: 'rocket', prompt: this.t('Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ciò che blocca il rilascio.') }] as const) {
         if (!this.project || !this.routeId || !this.operator || !this.project.targetId || !this.project.verifyRecipeIds.length) break;
         const button = this.el('button', 'starter'); button.type = 'button'; const copy = this.el('span'); copy.append(this.el('strong', '', entry.title), this.el('small', '', entry.text)); button.append(this.icon(entry.icon), copy); button.addEventListener('click', () => { this.q<HTMLTextAreaElement>('#message-input').value = entry.prompt; this.q('#message-input').focus(); this.updateComposer(); }); starters.append(button);
       }
-      welcome.append(starters); if (!this.project) welcome.append(this.button(this.t('Crea il primo progetto'), () => this.projectDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })); next.push(welcome);
+      welcome.append(starters); if (!this.project) welcome.append(this.button(this.serverConversationMode() ? this.t('Scegli un server') : this.t('Crea il primo progetto'), () => this.projectDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })); next.push(welcome);
     } else {
       if (conversation.messageWindow?.before) next.push(this.button(this.english?'Load earlier messages':'Carica messaggi precedenti',()=>this.expandChat(conversation),{className:'history-more'}));
       if (conversation.messages.length > this.messageLimit) next.push(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => { this.messageLimit += 80; this.renderMessages(); }, { className: 'history-more' }));
@@ -3043,6 +3163,7 @@ export class ControlRoom {
 
   private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean, text = this.q<HTMLTextAreaElement>('#message-input').value): { text: string; label: string; action?: () => void } | undefined {
     if (this.choosingHome) return { text:this.t('Scegli un server e una conversazione.'), label:'' };
+    if (!this.project && this.serverConversationMode()) return { text:this.t('Scegli un server e una conversazione.'), label:this.t('Scegli un server'), action:()=>this.openHome() };
     if (!this.project) return { text: this.t('Scegli un server e crea un progetto per iniziare.'), label: this.t('Crea progetto'), action: this.canWrite ? () => this.projectDialog() : undefined };
     const route = this.route(this.routeId);
     if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return {text: this.english ? 'This shared mission has a private conversation. Use task discussions or open your own conversation.' : 'La conversazione di questa missione condivisa è privata. Usa le discussioni delle attività o apri una tua conversazione.', label: this.t('Nuova conversazione'), action: () => { void this.newConversation(); }};
@@ -3274,10 +3395,16 @@ export class ControlRoom {
       this.setView(previous.view, true, false);
       const home = this.choosingHome && previous.view === 'control';
       const hash = new URLSearchParams({view: home ? 'home' : previous.view});
-      if (this.projectId) hash.set('project', this.projectId);
+      if (home && this.serverConversationMode() && this.homeServerId) hash.set('server',this.homeServerId);
+      else if (this.projectId) hash.set('project', this.projectId);
       if (previous.view === 'control' && this.conversationId && !home) hash.set('conversation', this.conversationId);
       this.win.history.replaceState(this.win.history.state, '', '#' + hash);
       this.q(home ? '#native-start-title' : '#page-title').focus({preventScroll:true});
+      return;
+    }
+    if (this.serverConversationMode() && this.homePhase === 'done') {
+      const serverId = this.serverIdForConversation(this.conversation) || this.serverIdForProject(this.project) || this.homeServerId;
+      if (serverId) this.selectHomeServer(serverId); else this.openHome();
       return;
     }
     if (this.project && !(this.view === 'control' && this.choosingHome)) this.selectProject(this.projectId, true);
@@ -3312,7 +3439,7 @@ export class ControlRoom {
     const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
     const home = this.choosingHome && this.view === 'control';
     const folder = projectViews.has(this.view) ? this.project : undefined;
-    const chat = this.view === 'control' && !home && !!folder;
+    const chat = this.view === 'control' && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
     const folderMenu = this.q<HTMLDetailsElement>('#folder-options');
     folderMenu.hidden = !folder || chat;
     if (folderMenu.hidden) folderMenu.open = false;
@@ -3329,7 +3456,7 @@ export class ControlRoom {
     }
     this.viewTrail = this.viewTrail.filter(entry => entry.projectId === this.projectId);
     const back = this.q<HTMLButtonElement>('#view-back');
-    back.disabled = !this.data || this.data.user.id === 'guest' || (home && !this.project);
+    back.disabled = !this.data || this.data.user.id === 'guest' || (home && (this.serverConversationMode() ? !this.homeServerId : !this.project));
     back.title = this.english ? 'Back' : 'Indietro'; back.setAttribute('aria-label', back.title);
     for (const item of this.q('#folder-options').querySelectorAll<HTMLButtonElement>('[data-view]')) {
       item.disabled = projectViews.has(item.dataset.view as View) && !this.project;
@@ -3349,6 +3476,7 @@ export class ControlRoom {
       this.saveDraft();
     }
     this.viewTrail = [];
+    this.homeServerId = '';
     this.homePhase = 'project';
     this.projectId = '';
     this.clearTeamJourney(); this.leaveModelShortcut(); this.chooseConversation();
@@ -3362,6 +3490,7 @@ export class ControlRoom {
 
   private enterChatFromHome(): boolean {
     if (!this.choosingHome) return true;
+    if (this.serverConversationMode() && this.homeServerId && !this.project) return false;
     if (!this.project) { this.openHome(); return false; }
     this.homePhase = 'done';
     const remembered = this.projectSelections.get(this.projectId);
@@ -3392,6 +3521,7 @@ export class ControlRoom {
       this.homeHistory?.clear(); this.homeHistory = undefined;
       pane.replaceChildren(); this.homeKey = ''; return;
     }
+    if (this.serverConversationMode()) { this.renderServerHome(pane); return; }
     const { user } = this.data!;
     const projects = this.visibleProjectChoices();
     const key = JSON.stringify([this.document.documentElement.lang, user.id, this.canWrite, this.projectId, project
@@ -3433,18 +3563,7 @@ export class ControlRoom {
       inner.append(create);
     }
     if (project) {
-      const search = this.input('search', query, this.english ? 'Search conversations…' : 'Cerca conversazioni…');
-      search.id = 'home-history-search'; search.className = 'history-search'; search.autocomplete = 'off';
-      search.setAttribute('aria-label', this.t('Cerca una conversazione')); this.bindHistorySearch(search);
-      const history = this.el('div', 'history control-home-history'); history.id = 'home-history';
-      const more = this.button('', () => this.loadEarlierConversations(), { className: 'text-button' });
-      more.id = 'home-older-threads'; more.hidden = true;
-      inner.append(this.historyScopes('home-history-scopes'), search, history, more);
-      pane.replaceChildren(inner);
-      const find = (id: string) => this.data?.conversations.find(item => item.id === id && item.projectId === project.id);
-      this.homeHistory = new ConversationHistory(history, id => { const chat = find(id); if (chat) this.selectConversation(chat); },
-        id => { const chat = find(id); if (chat) this.conversationDetails(chat); });
-      this.renderHistory(false);
+      this.mountHomeHistory(pane,inner,query);
     } else {
       if (projects.length || this.serverChoices().length) inner.append(this.workingFolderChoices(projects, id => this.selectProject(id, true), 'home'));
       else if (this.personalView) {
@@ -3460,6 +3579,57 @@ export class ControlRoom {
           : !!focus.dataset.startProject && button.dataset.startProject === focus.dataset.startProject);
       (replacement ?? title).focus({preventScroll:true});
     }
+  }
+
+  private renderServerHome(pane: HTMLElement): void {
+    const entries = this.serverEntries(), active = this.homePhase === 'conversation' ? this.activeServerEntry(entries) : undefined;
+    const key = JSON.stringify(['servers',this.english,this.homeServerId,entries,this.operator]);
+    if (key === this.homeKey) return;
+    const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
+    const query = this.historySearch.value;
+    this.homeHistory?.clear(); this.homeHistory = undefined; this.homeKey = key;
+    const inner = this.el('div','control-home-inner'), head = this.el('div','server-directory-heading');
+    const title = this.el('h2','',active?.label ?? (this.english ? 'Servers' : 'Server'));
+    title.id = 'native-start-title'; title.tabIndex = -1;
+    head.append(title);
+    if (active?.canCreate) {
+      const create = this.button(this.t('Nuova conversazione'),async () => { await this.newConversation(); },{className:'button primary',icon:'plus'});
+      create.id = 'home-new-conversation'; head.append(create);
+    } else if (!active && this.operator) {
+      head.append(this.button(this.t('Gestisci server'),() => {
+        this.setView('servers'); this.workbench.serverRegistry.open = true;
+      },{className:'button subtle',icon:'settings'}));
+    }
+    if (active) {
+      const back = this.button(this.t('Tutti i server'),() => this.openHome(),{className:'text-button server-home-back',icon:'back'});
+      inner.append(back,head);
+      this.mountHomeHistory(pane,inner,query);
+    } else {
+      inner.append(head);
+      if (entries.length) inner.append(this.serverDirectory(entries));
+      else inner.append(this.el('p','empty',this.t('Nessun server registrato.')));
+      pane.replaceChildren(inner);
+    }
+    if (focus) {
+      const id = focus.dataset.startServer;
+      const replacement = focus.id ? this.document.getElementById(focus.id) :
+        id && [...inner.querySelectorAll<HTMLElement>('[data-start-server]')].find(item => item.dataset.startServer === id);
+      (replacement || title).focus({preventScroll:true});
+    }
+  }
+
+  private mountHomeHistory(pane: HTMLElement, inner: HTMLElement, query: string): void {
+    const search = this.input('search',query,this.english ? 'Search conversations…' : 'Cerca conversazioni…');
+    search.id = 'home-history-search'; search.className = 'history-search'; search.autocomplete = 'off';
+    search.setAttribute('aria-label',this.t('Cerca una conversazione')); this.bindHistorySearch(search);
+    const history = this.el('div','history control-home-history'); history.id = 'home-history';
+    const more = this.button('',() => this.loadEarlierConversations(),{className:'text-button'});
+    more.id = 'home-older-threads'; more.hidden = true;
+    inner.append(this.historyScopes('home-history-scopes'),search,history,more); pane.replaceChildren(inner);
+    const find = (id: string) => this.data?.conversations.find(item => item.id === id);
+    this.homeHistory = new ConversationHistory(history,id => { const chat = find(id); if (chat) this.selectConversation(chat); },
+      id => { const chat = find(id); if (chat) this.conversationDetails(chat); });
+    this.renderHistory(false);
   }
 
   private get english(): boolean { return this.document.documentElement.lang === 'en'; }
@@ -3519,13 +3689,13 @@ export class ControlRoom {
     const background = this.operator && this.nextBackground?.key === this.routingKey;
     const editor = this.usesEditorWorkspace && !background;
     const destination = project && this.workspaceDestination(project, editor);
-    context.hidden = !project;
+    context.hidden = !project && !(this.serverConversationMode() && this.readingSharedChat);
     context.dataset.kind = destination ? destination.kind : 'unbound';
     const name = this.q('#workspace-context-name');
-    const nameText = project?.name ?? '';
+    const nameText = this.serverConversationMode() ? this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path ?? '' : project?.name ?? '';
     if (name.textContent !== nameText) name.textContent = nameText;
     const machine = this.q('#workspace-context-machine');
-    const machineText = destination?.machine ?? '';
+    const machineText = this.serverConversationMode() ? this.activeServerEntry()?.label ?? destination?.machine ?? '' : destination?.machine ?? '';
     machine.hidden = !machineText;
     if (machine.textContent !== machineText) machine.textContent = machineText;
     const details = this.q('#workspace-context-destination');
@@ -3551,10 +3721,10 @@ export class ControlRoom {
     if (!chat || !project || !(project.serverId || linked?.canBind || project.editorFolder?.deviceRoot)) return;
     const base = this.workspaceLocation(project).path;
     const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
-    const {dialog,body} = this.modal(this.t('Cartella della chat'),project.name);
+    const {dialog,body} = this.modal(this.t('Cartella della chat'),this.serverConversationMode() ? this.activeServerEntry()?.label : project.name);
     const machine = this.workspaceLocation(project).server;
     body.append(this.el('strong','chat-folder-server',machine));
-    const description = this.el('p','fine-print',this.t(scoped ? 'Questa chat lavora nella cartella selezionata.' : 'Questa chat lavora nella radice del progetto.'));
+    const description = this.el('p','fine-print',scoped ? this.t('Questa chat lavora nella cartella selezionata.') : this.serverConversationMode() ? (this.english ? 'This conversation starts in the server directory.' : 'Questa conversazione parte dalla cartella del server.') : this.t('Questa chat lavora nella radice del progetto.'));
     body.append(description,this.el('code','server-root-path',scoped ?? base));
     if (!this.canWrite || chat.ownerId!==this.data?.user.id) return;
     const local=!!project.editorFolder?.deviceRoot;
@@ -3588,7 +3758,7 @@ export class ControlRoom {
       body.append(create);
     }
     if (scoped) {
-      const reset=this.button(this.t('Usa la radice del progetto'),()=>this.formAction(reset,error,()=>save('reset')),{className:'button subtle'});
+      const reset=this.button(this.serverConversationMode() ? (this.english ? 'Use the server root' : 'Usa la radice del server') : this.t('Usa la radice del progetto'),()=>this.formAction(reset,error,()=>save('reset')),{className:'button subtle'});
       body.append(reset);
     }
     body.append(error);
@@ -3596,6 +3766,7 @@ export class ControlRoom {
 
   private conversationWorkspace(): HTMLElement | undefined {
     const project = this.project;
+    if (this.serverConversationMode()) return;
     if (!project?.targetId || project.serverId || this.linkedServer(project)?.canBind || this.conversation?.serverScope || !this.editorWorkspaceEnabled || !this.canWrite || this.readingSharedChat) return;
     const key = this.routingKey, epoch = this.identityEpoch;
     const section = this.el('section', 'conversation-workspace');
@@ -3650,6 +3821,11 @@ export class ControlRoom {
   private setDefaultFolder(projectId: string): void {
     const project = this.data?.projects.find(entry => entry.id === projectId);
     if (!project || !this.canWrite) return;
+    if (this.serverConversationMode()) {
+      if (this.conversation && this.projectId === projectId && (project.serverId || this.linkedServer(project)?.canBind || project.editorFolder?.deviceRoot)) this.chatFolderDialog();
+      else this.openHome();
+      return;
+    }
     if (project.editorFolder || project.serverId || project.targetId) {
       if (this.api.native && this.api.openProjectFolder)
         void this.api.openProjectFolder(projectId).catch(error=>this.toast(this.errorMessage(error),true));
@@ -3812,7 +3988,8 @@ export class ControlRoom {
       const panel = new ProjectJourney(this.document,this.api,project,this.english,{
         ownerId:data.user.id,viewer:!this.canWrite,canManage:this.managesProject,
         labels:{...this.labels,...this.roleLabels},date:date=>this.dateTime(date),
-        thread:id=>this.openProjectJourney(id),people:()=>this.projectPeopleDialog(),
+        thread:id=>this.openProjectJourney(id),people:this.serverConversationMode() ? undefined : ()=>this.projectPeopleDialog(),
+        serverLabel:this.serverConversationMode() ? this.activeServerEntry()?.label : undefined,
         copyLink:id=>this.shareJourneyLink(new URLSearchParams({project:project.id,view:'journey',thread:id}),
           this.english?'Project thread link':'Collegamento al thread',this.english?'This link opens the discussion for people with project access.':'Questo link apre la discussione per chi ha accesso al progetto.'),
         publish:thread=>this.shareHandoffDialog(project,thread),
@@ -3935,7 +4112,7 @@ export class ControlRoom {
       if (this.sshPanel?.key !== key) {
         const element = sshTargetsPanel(this.document, this.api, {
           data, project, language, guide: () => this.openGuide('ssh'), signIn: () => this.showLogin(),
-          configure: this.operator && (!project || this.canConfigureTeam()) ? id => this.projectDialog(project, 'execution', id) : undefined
+          configure: !this.serverConversationMode() && this.operator && (!project || this.canConfigureTeam()) ? id => this.projectDialog(project, 'execution', id) : undefined
         });
         if (data.user.id !== 'guest') element.append(this.workbench.serverRegistry);
         this.sshPanel = {key, element};
@@ -4897,7 +5074,7 @@ export class ControlRoom {
 
   private projectRequired(page: HTMLElement): void {
     const guest = this.data?.user.id === 'guest';
-    const canChoose = !guest && !!this.data?.projects.length;
+    const canChoose = !guest && (this.serverConversationMode() || !!this.data?.projects.length);
     const action = guest ? this.button(this.t('Accedi'), () => this.showLogin(), { icon: 'login' })
       : canChoose ? this.button(this.t('Scegli un server'), () => this.openHome(), { icon: 'folder' })
         : this.button(this.t('Nuovo progetto'), () => this.projectDialog(), { icon: 'plus', disabled: !this.canWrite });
@@ -5132,7 +5309,7 @@ export class ControlRoom {
             if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
               if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t('Sviluppatore assegnato') : this.t('Usa come sviluppatore'), () => this.assignRole('coder', model.id), {className:'button small',disabled:this.project.routes.coder===model.id}));
               if (!subscriptionReason && this.usableRoute(model)) actions.append(this.button(this.t('Usa in chat'), () => this.useCatalogChat(model), {className:'button small',icon:'arrow'}));
-            } else if (this.canWrite && !this.project) actions.append(this.data!.projects.length
+            } else if (this.canWrite && !this.project) actions.append(this.serverConversationMode() || this.data!.projects.length
               ? this.button(this.t('Scegli un server'), () => this.openHome(), { className: 'text-button' })
               : this.button(this.t('Crea un progetto'), () => this.projectDialog(), { className: 'text-button' }));
             else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t('Configura workspace locale'), () => this.setView('workspace'), {className:'text-button'}));
@@ -5795,7 +5972,7 @@ export class ControlRoom {
     this.teamProfileView = undefined; this.taskMailboxes.clear(); this.runAccess.clear(); this.runAccessLoading.clear(); this.activityOpenRuns.clear();
     this.conversationPages.clear(); this.projectSelections.clear(); clearTimeout(this.threadSearchTimer); this.conversationPagingAvailable = true;
     this.conversationScope = 'mine';
-    this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.threadOpening = false;
+    this.homeServerId = ''; this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.threadOpening = false;
     this.editorLookup = undefined;
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];
     this.homePhase = 'project';
@@ -5845,6 +6022,92 @@ export class ControlRoom {
     return servers;
   }
 
+  private serverConversationMode(): boolean { return this.data?.workbenchFeatures?.serverConversations === true; }
+
+  private serverIdForProject(project?: Project): string {
+    if (!project) return '';
+    const registration = this.linkedServer(project);
+    if (registration?.canBrowse && registration.state !== 'archived') return registration.id;
+    if (!project.serverId && this.api.native && this.host?.trusted && !this.host.remoteName && this.host.localServerRoot &&
+        this.host.localDevice && project.editorFolder?.device === this.host.localDevice) return 'desktop';
+    return 'archive';
+  }
+
+  private serverIdForConversation(conversation?: Conversation): string {
+    if (!conversation) return '';
+    const id = conversation.serverId ?? conversation.serverScope?.serverId;
+    if (id && this.data?.registeredServers?.some(server => server.id === id && server.canBrowse && server.state !== 'archived')) return id;
+    return this.serverIdForProject(this.data?.projects.find(project => project.id === conversation.projectId));
+  }
+
+  private serverEntries(): ServerEntry[] {
+    const registrations = this.data?.registeredServers ?? [];
+    const entries: ServerEntry[] = this.serverGroups().map(group => {
+      const browsable = (root: ServerChoice) => root.id === 'desktop' || registrations.some(record => record.id === root.id && record.canBrowse);
+      const first = group.roots.find(root => root.canBind) ?? group.roots.find(browsable) ?? group.roots[0]!;
+      return {id:first.id,key:group.key,label:group.label,path:first.path,ids:group.roots.map(root => root.id),
+        canOpen:browsable(first),canCreate:this.canWrite && first.canBind,status:first.canBind ? undefined : first.status};
+    });
+    const archive = this.data?.projects.some(project => this.serverIdForProject(project) === 'archive' &&
+      ((this.data?.chatArchive?.totals[project.id] ?? 0) > 0 || this.data?.conversations.some(chat => chat.projectId === project.id)));
+    if (archive || this.homeServerId === 'archive') entries.push({id:'archive',key:'archive',label:this.t('Conversazioni archiviate'),
+      ids:['archive'],canOpen:true,canCreate:false});
+    return entries;
+  }
+
+  private activeServerEntry(entries = this.serverEntries()): ServerEntry | undefined {
+    const id = this.threadServerId || this.homeServerId;
+    return this.serverEntry(id,entries);
+  }
+
+  private serverEntry(id: string, entries = this.serverEntries()): ServerEntry | undefined {
+    const entry = entries.find(entry => entry.ids.includes(id));
+    if (!entry || entry.id === id) return entry;
+    const registration = this.data?.registeredServers?.find(server => server.id === id);
+    if (!registration || registration.state === 'archived') return;
+    return {...entry,id,path:registration.defaultPath ?? registration.rootPath,
+      canOpen:registration.canBrowse,canCreate:this.canWrite && registration.canBind};
+  }
+
+  private selectHomeServer(serverId: string, writeHash = true): void {
+    const entry = this.serverEntry(serverId);
+    if (!entry?.canOpen) { this.openHome(writeHash); return; }
+    if (!this.choosingHome) {
+      this.projectSelections.set(this.projectId,{conversationId:this.conversationId,runId:this.runId,taskId:this.taskId});
+      this.saveDraft();
+    }
+    this.closeWorkingFolderPicker(); this.clearTeamJourney(); this.leaveModelShortcut();
+    this.viewTrail = [];
+    this.homeServerId = serverId; this.homePhase = 'conversation';
+    this.projectId = ''; this.chooseConversation(); this.conversationScope = 'mine';
+    this.searchQuery = ''; this.searchResults = undefined;
+    clearTimeout(this.threadSearchTimer);
+    for (const search of this.root.querySelectorAll<HTMLInputElement>('#home-history-search,#history-search')) search.value = '';
+    this.restoreDraft(false); this.setView('control',false,false); this.render();
+    if (writeHash) this.win.history.replaceState(this.win.history.state,'','#' + new URLSearchParams({view:'home',server:serverId}));
+    this.q('#native-start-title').focus({preventScroll:true});
+  }
+
+  private serverDirectory(entries: ServerEntry[]): HTMLElement {
+    const list = this.el('ul','server-directory-list'), active = this.activeServerEntry(entries);
+    for (const entry of entries) {
+      const row = this.el('li'), open = this.button('',() => this.selectHomeServer(entry.id),{className:'button server-directory-entry'});
+      open.dataset.startServer = entry.id; open.dataset.machineKey = entry.key;
+      open.disabled = !entry.canOpen;
+      if (entry.key === active?.key) open.setAttribute('aria-current','true');
+      const identity = this.el('span','server-group-identity');
+      identity.append(this.el('strong','server-entry-name',entry.label));
+      if (entry.path) {
+        const path = this.el('code','server-root-path',entry.path); path.title = entry.path; identity.append(path);
+      }
+      if (entry.status) identity.append(this.el('span','fine-print',entry.status));
+      open.append(this.icon(entry.id === 'desktop' ? 'remote' : entry.id === 'archive' ? 'folder' : 'server'),identity);
+      if (entry.canOpen) open.append(this.icon('chevron'));
+      row.append(open); list.append(row);
+    }
+    return list;
+  }
+
   private serverGroups(): ServerChoiceGroup[] {
     const grouped = new Map<string,ServerChoiceGroup>();
     for (const root of this.serverChoices()) {
@@ -5854,7 +6117,7 @@ export class ControlRoom {
     }
     const machines = [...grouped.values()];
     for (const machine of machines) {
-      machine.roots.sort((a,b) => Number(b.home)-Number(a.home) || (a.path?.length ?? Infinity)-(b.path?.length ?? Infinity));
+      machine.roots.sort((a,b) => Number(b.home)-Number(a.home) || (a.path?.length ?? Infinity)-(b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
     }
     const labels = machines.map(machine => machine.label);
     return machines.map(machine => {
@@ -5933,6 +6196,7 @@ export class ControlRoom {
   }
 
   private projectDialog(project?: Project, focus?: 'execution', suggestedTarget?: string): void {
+    if (this.serverConversationMode()) { if (project && focus === 'execution') this.goToView('workspace'); else this.openHome(); return; }
     if (!project && this.data?.registeredServers) {
       const requested = suggestedTarget && (this.data.registeredServers.find(server=>server.id==='configured:'+suggestedTarget) ??
         this.data.registeredServers.find(server=>server.targetId===suggestedTarget))?.id;
@@ -6286,10 +6550,13 @@ export class ControlRoom {
     }
     const defaultCheck = this.input('checkbox'); defaultCheck.id = 'make-default-orchestrator';
     const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
-    if (!task && !scopedClaude && this.project && this.canWrite && (this.project.ownerId === this.data?.user.id || this.data?.user.role === 'admin')) {
+    const serverDefaults = this.project?.serverConversationHome || this.project?.editorFolder?.deviceRoot;
+    if (!task && !scopedClaude && this.project && this.canWrite && (!this.serverConversationMode() || serverDefaults) &&
+      (this.project.ownerId === this.data?.user.id || this.data?.user.role === 'admin')) {
       const label = this.el('label', 'default-checkbox-label');
       const copy = this.el('span', 'routing-choice-copy');
-      copy.append(this.el('strong', '', this.t('Usa come predefinito per il progetto')), this.el('small', '', this.project.name));
+      copy.append(this.el('strong','',this.t(this.serverConversationMode() ? 'Usa come predefinito per le mie chat su questo server' : 'Usa come predefinito per il progetto')),
+        this.el('small','',this.serverConversationMode() ? this.activeServerEntry()?.label : this.project.name));
       label.append(copy, defaultCheck);
       footer.append(label);
     }
@@ -7087,32 +7354,56 @@ export class ControlRoom {
   }
 
   private async newConversation(): Promise<Conversation | undefined> {
-    if (!this.projectId || !this.canWrite || this.creatingConversation) return;
+    const server = this.serverConversationMode() ? this.activeServerEntry() : undefined;
+    if (this.serverConversationMode() ? !server?.canCreate : !this.projectId) return;
+    if (!this.canWrite || this.creatingConversation) return;
     const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
+    const selectedServer = this.homeServerId;
     const previousView = this.view, homePhase = this.homePhase;
     const inheritsTeamDefault = !!this.data?.conversationDefaults && !this.shortcutProvider;
     const auto = inheritsTeamDefault ? projectConversationIntentRouting(this.project?.routing, true) === true : this.automaticModel ||
       (!!this.data?.teamModels && !this.shortcutProvider && !this.project?.routes.primary && this.project?.routing?.intentRouting !== false);
     const routeId = auto ? '' : inheritsTeamDefault ? this.project?.routes.primary : this.routeId;
     const routing = inheritsTeamDefault ? this.project?.routing : this.routing;
-    const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId && previousView === this.view && homePhase === this.homePhase;
+    const viewing = () => !this.disposed && epoch === this.identityEpoch && projectId === this.projectId && previousChat === this.conversationId && previousView === this.view && homePhase === this.homePhase && selectedServer === this.homeServerId;
     this.saveDraft(); this.creatingConversation = true;
     try {
-      const conversation = await this.api.request<Conversation>('POST', '/api/conversations', {
-        projectId, routeId: routeId || undefined,
+      const options = server && this.choosingHome ? {} : {routeId: routeId || undefined,
         ...(auto ? { intentRouting: true } : {}),
         ...(routeId ? { accountSelection: routing?.strategy === 'pinned' ? 'pinned' : routing?.accountSelection } : {}),
-      });
+      };
+      let context: Project | undefined, conversation: Conversation;
+      if (server && server.id !== 'desktop') {
+        const result = await this.api.request<{project:Project; conversation:Conversation}>('POST',
+          '/api/workbench/servers/' + encodeURIComponent(server.id) + '/conversations',options);
+        context = result.project; conversation = result.conversation;
+      } else {
+        if (server?.id === 'desktop') {
+          const device = this.host?.localDevice, root = this.host?.localServerRoot;
+          context = this.data?.projects.find(candidate => device && root && candidate.ownerId === this.data?.user.id &&
+            candidate.editorFolder?.deviceRoot && candidate.editorFolder.device === device && candidate.editorFolder.path === root)
+            ?? await this.api.request<Project>('POST','/api/projects',{name:server.label,editorDeviceRoot:true});
+          if (this.disposed || epoch !== this.identityEpoch) return;
+        }
+        conversation = await this.api.request<Conversation>('POST','/api/conversations',{projectId:context?.id ?? projectId,...options});
+      }
+      await this.loading;
       if (this.disposed || epoch !== this.identityEpoch) return;
       if (!viewing()) { await this.refresh(); return conversation; }
-      this.saveDraft(); this.conversationId = conversation.id; this.runId = ''; this.taskId = '';
+      this.saveDraft();
+      if (context && !this.data!.projects.some(project => project.id === context.id)) this.data!.projects.push(context);
+      this.projectId = conversation.projectId; this.conversationId = conversation.id; this.runId = ''; this.taskId = '';
+      if (server) this.homeServerId = server.id;
       this.conversationScope = 'mine';
       this.homePhase = 'done';
       this.updateThreadPagesForCreation(conversation);
       await this.refresh();
-      if (this.disposed || epoch !== this.identityEpoch || this.projectId !== projectId || this.conversationId !== conversation.id) return conversation;
+      if (this.disposed || epoch !== this.identityEpoch || this.projectId !== conversation.projectId || this.conversationId !== conversation.id) return conversation;
       this.restoreDraft(); this.setView('control'); this.updateComposer(); this.q('#message-input').focus();
-      if (homePhase !== 'done') this.win.history.replaceState(this.win.history.state, '', '#' + new URLSearchParams({ view: 'control', project: projectId, conversation: conversation.id }));
+      if (homePhase !== 'done' || server) {
+        const location: Record<string,string> = server ? {server:server.id} : {project:conversation.projectId};
+        this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:'control',...location,conversation:conversation.id}));
+      }
       return conversation;
     } catch (error) { if (epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true); return; }
     finally { if (epoch === this.identityEpoch) this.creatingConversation = false; }

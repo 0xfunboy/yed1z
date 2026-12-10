@@ -67,6 +67,23 @@
 .server-directory-heading, .server-group-header { display: flex; align-items: center; gap: 12px; min-inline-size: 0; }
 .server-directory-heading { justify-content: space-between; flex-wrap: wrap; }
 .server-directory-heading > h2 { margin: 0; }
+.server-directory-list {
+  display: grid; min-inline-size: 0; margin: 0; padding: 0; list-style: none;
+  border: 1px solid var(--room-divider); background: var(--panel);
+}
+.server-directory-list > li + li { border-block-start: 1px solid var(--room-divider); }
+#app .server-directory-entry {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px;
+  inline-size: 100%; margin: 0; padding: 12px; text-align: start; border: 0; background: transparent;
+}
+#app .server-directory-entry:is(:hover:enabled,[aria-current="true"]) { background: var(--room-selection); }
+#app .server-directory-entry:focus-visible { outline-offset: -2px; }
+.server-directory-entry > .icon { width: 17px; height: 17px; color: var(--muted); }
+.server-directory-entry > .icon:last-child { width: 13px; height: 13px; }
+.server-entry-name { overflow-wrap: anywhere; color: var(--text); font-size: 13px; }
+.working-folder-picker .server-directory-list { border: 0; }
+#app .working-folder-picker .server-directory-entry { gap: 8px; padding: 8px; }
+.server-home-back { justify-self: start; }
 #app .server-directory-heading > .button { width: auto; margin: 0; }
 .server-group { container: server-directory / inline-size; overflow: hidden; }
 .server-group-header { padding: 10px 12px; background: var(--raised); }

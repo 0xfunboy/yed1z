@@ -205,7 +205,7 @@ test('consuming a sent draft preserves a newer remote revision and edits made du
 test('sending the first message consumes the persisted new-conversation draft', async t => {
     const f = await fixture(t);
     f.app.store.remove('conversation', 'c');
-    const web = browser(t, f, f.owner.token, false, '#view=control'), root = web.win.document.getElementById('root'), ui = mountApp(root, web.api);
+    const web = browser(t, f, f.owner.token, false, '#view=control&project=p'), root = web.win.document.getElementById('root'), ui = mountApp(root, web.api);
     t.after(() => ui.dispose()); await ui.ready;
     const input = root.querySelector('#message-input') as HTMLTextAreaElement;
     input.value = 'ciao'; input.dispatchEvent(new web.win.Event('input', { bubbles: true }));
@@ -220,7 +220,7 @@ test('sending the first message consumes the persisted new-conversation draft', 
 test('an identity change discovered during refresh clears the previous user draft before remote state arrives', async t => {
     const f = await fixture(t);
     f.app.store.remove('conversation', 'c');
-    const web = browser(t, f, f.owner.token, false, '#view=control');
+    const web = browser(t, f, f.owner.token, false, '#view=control&project=p');
     let token = f.owner.token, release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     web.win.fetch = async (uri: string, init: RequestInit) => {

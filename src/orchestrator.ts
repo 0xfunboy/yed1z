@@ -78,7 +78,7 @@ export class Orchestrator {
     private readonly pendingResearch = new Map<string,Promise<WebResearch>>();
     private readonly engineReady: (providerId: string) => boolean;
     private readonly editorWorkspaces?: EditorWorkspaces;
-    private readonly workbench: WorkbenchServers;
+    readonly workbench: WorkbenchServers;
     active = new Map<string, Active>();
     approvalWaiters = new Map<string, (approved: boolean) => void>();
     outputReservations = new Map<string, number>();
@@ -239,8 +239,9 @@ export class Orchestrator {
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
         const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId,
             webSearch: input.webSearch, webHistory: conversation.messages });
-        if (storedProject.serverId && (intent.mode === 'mission' || intent.terminal || intent.workspaceInspection))
-            this.workbench.assertDestination(user,storedProject.serverId,project.targetId,conversation.serverScope?.path ?? project.serverDirectory?.path);
+        if (storedProject.serverId && (storedProject.serverConversationHome || intent.mode === 'mission' || intent.terminal || intent.workspaceInspection))
+            this.workbench.assertDestination(user,storedProject.serverId,project.targetId,conversation.serverScope?.path ?? project.serverDirectory?.path,
+                !storedProject.serverConversationHome || intent.mode === 'mission' || !!intent.terminal && intent.terminal.kind !== 'inspect');
         if (intent.terminal && intent.terminal.kind !== 'inspect') {
             const actor = currentActor(this.store, user.id, {projectId:project.id,trustedExecution:true});
             if (intent.terminal.kind === 'trash') assert(actor.role === 'admin' || storedProject.ownerId === actor.id,
@@ -1204,13 +1205,18 @@ export class Orchestrator {
             JSON.stringify(base.serverDirectory) === JSON.stringify(spec.serverDirectory),409,'WORKSPACE_CHANGED','La destinazione della chat è cambiata.');
         const servers = this.workbench;
         const effective = servers.conversationProject(user,base,spec.serverScope);
-        if (spec.serverId) servers.assertDestination(user,spec.serverId,effective.targetId,spec.serverScope?.path ?? base.serverDirectory?.path);
+        if (spec.serverId) servers.assertDestination(user,spec.serverId,effective.targetId,spec.serverScope?.path ?? base.serverDirectory?.path,
+            !base.serverConversationHome || run.mode === 'mission' || !!spec.terminal && spec.terminal.kind !== 'inspect');
         assert(effective.targetId === spec.targetId && effective.workspace === spec.workspace,409,'WORKSPACE_CHANGED','La cartella di lavoro è cambiata.');
         return effective;
     }
 
     assertCurrentInputs(user: User, conversation: Conversation, report: import('./contracts.ts').ContextReport, run?: Run): User {
         const current = currentActor(this.store, user.id, { projectId: conversation.projectId, trustedExecution: run?.mode === 'mission' });
+        if (run?.spec?.serverId && run.mode === 'chat' && !run.spec.workspaceInspection && !run.spec.terminal) {
+            const base = this.store.projectFor(current,run.projectId);
+            if (base.serverConversationHome) this.assertRunScope(current,base,run);
+        }
         if (run?.spec?.workspaceInspection && !run.spec.editorWorkspace) {
             const project = this.assertRunScope(current,this.store.projectFor(current,run.projectId),run);
             assert(project.targetId === run.spec.targetId && project.workspace === run.spec.workspace &&
@@ -1225,8 +1231,11 @@ export class Orchestrator {
     assertExecutionAuthority(run: Run): void {
         const current = assertRunAuthority(this.store, run);
         const conversation = this.store.own<Conversation>(current, 'conversation', run.conversationId);
-        if ((run.spec?.serverScope || run.spec?.serverId) && (run.mode === 'mission' || run.spec.terminal || run.spec.workspaceInspection))
-            this.assertRunScope(current,this.store.projectFor(current,run.projectId),run);
+        if (run.spec?.serverScope || run.spec?.serverId) {
+            const base = this.store.projectFor(current,run.projectId);
+            if (base.serverConversationHome || run.mode === 'mission' || run.spec.terminal || run.spec.workspaceInspection)
+                this.assertRunScope(current,base,run);
+        }
         const checkpoint = run.checkpoint;
         const ids = new Set([checkpoint?.plannerTaskId, ...(checkpoint?.taskIds ?? []), checkpoint?.reviewTaskId]);
         for (const task of run.tasks) if (ids.has(task.id)) {
