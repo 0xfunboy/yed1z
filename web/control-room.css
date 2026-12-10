@@ -644,22 +644,31 @@ body:has(.control-room-interface) { padding: 0; }
 }
 :root[data-theme] #app .form-field select:not([multiple], [size]) { padding-block: 6px; line-height: 1.4; }
 :root[data-theme] #settings-general .button { justify-content: center; }
-:is(.dialog, .composer-tools) select { color-scheme: dark; }
-:root[data-theme=light] :is(.dialog, .composer-tools) select { color-scheme: light; }
-:is(.dialog, .composer-tools) select option { background-color: var(--raised); color: var(--text); }
-:is(.dialog, .composer-tools) select option:disabled { color: var(--muted); }
-@supports (appearance: base-select) and selector(select::picker(select)) {
-  :is(.dialog, .composer-tools) select:not([multiple], [size]),
-  :is(.dialog, .composer-tools) select:not([multiple], [size])::picker(select) { appearance: base-select; }
-  :is(.dialog, .composer-tools) select:not([multiple], [size]) { align-items: center; justify-content: space-between; gap: 6px; }
-  :is(.dialog, .composer-tools) select:not([multiple], [size])::picker(select) {
-    max-inline-size: calc(100vw - 24px);
-    padding: 4px; border: 1px solid var(--line); border-radius: 0;
+#app select { min-inline-size: 0; max-inline-size: 100%; color-scheme: dark; }
+:root[data-theme=light] #app select { color-scheme: light; }
+#app select option { background: var(--raised); color: var(--text); }
+#app select option:disabled { color: var(--muted); }
+@supports (appearance: base-select) and selector(select::picker(select)) and (inline-size: anchor-size(self-inline)) {
+  #app select:where(:not([multiple], [size])),
+  #app select:where(:not([multiple], [size]))::picker(select) { appearance: base-select; }
+  #app select:where(:not([multiple], [size])) {
+    align-items: center; justify-content: space-between; gap: 6px;
+    overflow: hidden;
+  }
+  #app select > button:has(> selectedcontent) { display: contents; }
+  #app select selectedcontent {
+    min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #app select:where(:not([multiple], [size]))::picker(select) {
+    box-sizing: border-box; inline-size: anchor-size(self-inline); min-inline-size: 0;
+    max-block-size: min(320px, 42dvh); overflow: auto;
+    padding: 3px; border: 1px solid var(--line); border-radius: 0;
     background: var(--raised); color: var(--text); box-shadow: var(--surface-shadow); font: inherit;
   }
-  .composer-tools select:not([multiple], [size])::picker(select) { min-inline-size: max-content; }
-  :is(.dialog, .composer-tools) select:not([multiple], [size]) option { padding: 6px 9px; white-space: normal; overflow-wrap: anywhere; }
-  :is(.dialog, .composer-tools) select option:is(:hover, :focus-visible) { background-color: var(--hover); }
+  #app select:where(:not([multiple], [size])) option {
+    padding: 6px 8px; white-space: normal; overflow-wrap: anywhere;
+  }
+  #app select:where(:not([multiple], [size])) option:enabled:is(:hover, :focus-visible, :checked) { background: var(--hover); }
 }
 #app .model-choice-dialog[open] {
   --picker-divider: var(--room-divider, var(--line));

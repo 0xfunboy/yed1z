@@ -118,6 +118,8 @@ Su `/control`, senza una sessione, è visibile soltanto il dialogo di accesso co
 
 La barra principale mostra la riconnessione quando si interrompe lo stream degli aggiornamenti. I dialoghi condividono spaziature, controlli e indicazioni di focus sul Web e in VS Code.
 
+I menu dei campi di selezione seguono la larghezza del campo nei client che supportano il popup personalizzabile. Le opzioni lunghe vanno a capo. Escape chiude prima il menu e conserva il pannello in cui è aperto. Le schede affiancate di Cartella e Git e i riquadri del dossier missione condividono l’altezza della riga. Impilate, seguono l’altezza del contenuto.
+
 Dopo la scelta del progetto si può creare o riprendere una conversazione. La chat ripresa apre sull’ultimo scambio e conserva la posizione quando si leggono messaggi precedenti durante lo streaming. L’anteprima si legge nell’elenco e il titolo completo è disponibile dalle azioni della conversazione. Il primo messaggio si legge direttamente nella trascrizione. In VS Code viene suggerito il progetto associato alla cartella aperta quando il coordinator può verificarlo. I collegamenti diretti aprono la schermata richiesta. Sidebar, squadra, menu e sezioni richiudibili partono chiusi e si aprono con un’azione dell’utente.
 
 **Indietro** è nella testata, accanto a **Home**. Chiude l’anteprima di un file, risale dal dettaglio di una missione al percorso del progetto e permette di tornare dalla chat alle conversazioni e ai progetti. La scrittura in chat usa i controlli del composer e gli avvisi che richiedono un’azione compaiono sopra il campo.

@@ -47,6 +47,23 @@ async function check(name: string, work: () => Promise<unknown>) {
 async function settled(page: any) {
     await page.evaluate(async () => { await document.fonts.ready; await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
 }
+async function checkSelectMenu(select: any) {
+    await select.click();
+    const sizes = await select.evaluate((element: HTMLSelectElement) => {
+        const anchor = element.getBoundingClientRect();
+        const picker = getComputedStyle(element, '::picker(select)');
+        const frame = parseFloat(picker.paddingInlineStart) + parseFloat(picker.borderInlineStartWidth);
+        const choices = [...element.options].filter(option => !option.hidden).map(option => {
+            const box = option.getBoundingClientRect();
+            return { left: box.left, right: box.right, height: box.height };
+        });
+        return { open: element.matches(':open'), anchor: anchor.width, picker: parseFloat(picker.inlineSize),
+            aligned: choices.every(choice => Math.abs(choice.left - anchor.left - frame) <= 1 && choice.right <= anchor.right + 1),
+            heights: choices.map(choice => choice.height) };
+    });
+    assert.ok(sizes.open && sizes.aligned && Math.abs(sizes.anchor - sizes.picker) <= 1, JSON.stringify(sizes));
+    return sizes;
+}
 async function checkWorkspaceContext(page: any, kind: string, name: string, destination?: string, path?: string) {
     const context = page.locator('#workspace-context');
     await context.and(page.locator(`[data-kind="${kind}"]`)).waitFor();
@@ -267,6 +284,20 @@ async function layout(page: any, name: string) {
     assert.ok(result.documentWidth <= result.width + 1 && result.bodyWidth <= result.width + 1, `${name}: document overflow ${JSON.stringify(result)}`);
     for (const box of result.dialogs) assert.ok(box.left >= -1 && box.right <= result.width + 1 && box.top >= -1 && box.bottom <= box.height + 1, `${name}: dialog outside viewport ${JSON.stringify(box)}`);
     return result;
+}
+async function checkPanelPair(pair: any, sideBySide: boolean) {
+    const panels = await pair.locator(':scope > section').evaluateAll((sections: HTMLElement[]) =>
+        sections.map(section => section.getBoundingClientRect().toJSON()));
+    assert.equal(panels.length, 2);
+    const [first, second] = panels;
+    for (const panel of panels) assert.ok(panel.width > 0 && panel.height > 0, 'Both panels are visible');
+    if (sideBySide) {
+        assert.ok(first.right < second.left && Math.abs(first.top - second.top) <= 1 && Math.abs(first.bottom - second.bottom) <= 1,
+            `Side-by-side panels should stretch to the same row: ${JSON.stringify(panels)}`);
+    } else {
+        assert.ok(first.bottom < second.top && Math.abs(first.left - second.left) <= 1 && Math.abs(first.right - second.right) <= 1,
+            `Stacked panels should share their inline edges: ${JSON.stringify(panels)}`);
+    }
 }
 async function openSettings(page: any, section: string) {
     if (await page.locator('#navigation-sidebar[aria-modal=true]').isVisible()) await page.locator('#close-navigation').click();
@@ -792,6 +823,58 @@ try {
             return {sizes};
         } finally { await ui.close(); }
     });
+    await check('select-menus-follow-their-fields-and-wrap-long-options', async () => {
+        const ui = await context.newPage();
+        const label = 'aireward-llm · RTX 3090';
+        const longPath = '/home/funboy/yed1z-workspaces/' + 'a'.repeat(95);
+        const hosts = [
+            {id:'configured:qa-ssh', targetId:'qa-ssh', label:'02-EVO-X3', rootPath:'/projects', kind:'ssh', canBrowse:true, canBind:true},
+            {id:'configured:qa-long', targetId:'qa-long', label, rootPath:longPath, kind:'ssh', canBrowse:true, canBind:true},
+        ];
+        await ui.route('**/api/workbench/servers', (route: any) => route.fulfill({ json:{servers:hosts} }));
+        await ui.route('**/api/workbench/servers/*/repositories', (route: any) => route.fulfill({ json:{
+            entries:[{name:'Repository di prova', path:'/projects/repo', kind:'directory'}], rootPath:'/projects',
+        } }));
+        const layouts = [];
+        try {
+            for (const width of [320, 1366]) {
+                await ui.setViewportSize({width,height:720});
+                await ui.goto(`${origin}/control#project=${sshProject.id}&view=control`);
+                await ui.waitForFunction((id: string) => document.querySelector<HTMLElement>('#project-select')?.dataset.projectId === id, sshProject.id);
+                if (width <= 620 && !await ui.locator('#navigation-sidebar').isVisible()) await ui.locator('#wb-toggle-sidebar').click();
+                await ui.locator('[data-activity="git"]:visible').click();
+                const server = ui.locator('#wb-context-panel select[aria-label="Server dei repository"]');
+                const longOption = server.locator('option[value="configured:qa-long"]');
+                await longOption.waitFor({state:'attached'});
+                const git = await checkSelectMenu(server);
+                assert.ok(git.heights[1] > git.heights[0], JSON.stringify(git));
+                await layout(ui, `select-git-server-${width}`);
+                await ui.keyboard.press('Escape');
+                assert.equal(await server.evaluate((el: HTMLSelectElement) => el === document.activeElement && !el.matches(':open')), true);
+                assert.equal(await server.inputValue(), hosts[0]!.id);
+                await checkSelectMenu(server);
+                const requested = ui.waitForRequest((request: any) => request.url().endsWith('/configured%3Aqa-long/repositories'));
+                await longOption.click();
+                await requested;
+                assert.equal(await server.inputValue(), hosts[1]!.id);
+                assert.equal(await server.locator('selectedcontent').innerText(), `${label} · ${longPath}`);
+                assert.ok(await server.evaluate((el: HTMLSelectElement) => el.scrollWidth <= el.clientWidth + 1));
+
+                await openSettings(ui, 'general');
+                const language = ui.locator('#settings-language');
+                const settings = await checkSelectMenu(language);
+                await ui.keyboard.press('Escape');
+                await ui.locator('#appearance-settings').click();
+                const theme = ui.locator('#appearance-theme');
+                const dialog = await checkSelectMenu(theme);
+                await ui.keyboard.press('Escape');
+                assert.ok(await ui.locator('.appearance-dialog[open]').isVisible());
+                await ui.keyboard.press('Escape');
+                layouts.push({width,git,settings,dialog});
+            }
+            return {layouts, keyboardDismissal:true, serverSelection:true};
+        } finally { await ui.close(); }
+    });
     await check('sidebar-account-stays-below-long-repository-list', async () => {
         const sidebarPage = await context.newPage();
         observe(sidebarPage, 'sidebar-scroll');
@@ -989,6 +1072,25 @@ try {
             assert.ok(await page.locator('.workspace-git summary').filter({hasText:language==='en'?'Accounts for Git sync':'Account per la sincronizzazione'}).count());
             assert.equal(await page.locator('.workspace-git button:visible').filter({hasText:/Clona nella cartella|Clone into empty|Ricevi · fast-forward|Pubblica commit/}).count(),0);
             await layout(page,`server-workspace-panel-${language}-${width}`);
+            const gitOverview = page.locator('.workspace-git .git-overview');
+            await checkPanelPair(gitOverview, width === 1440);
+            if (width === 320) {
+                for (const header of await gitOverview.locator('.git-row').all()) {
+                    const title = await header.locator('h2').boundingBox();
+                    const actions = await header.locator('.git-actions').boundingBox();
+                    assert.ok(title && actions && actions.y >= title.y + title.height && Math.abs(actions.x - title.x) <= 1,
+                        'Both narrow panel headers place actions below their title at the same left inset');
+                }
+            }
+            if (width === 1440) {
+                const commands = execution.locator('summary');
+                const before = await execution.boundingBox();
+                await commands.click();
+                const after = await execution.boundingBox();
+                assert.ok(before && after && after.height > before.height, 'Expanding commands grows the paired row');
+                await checkPanelPair(gitOverview, true);
+                await commands.click();
+            }
             assert.equal(application!.store.require<Project>('project',sshProject.id).workspace,'team/Eliza/nested-checkout');
             assert.deepEqual(sshContextRequests,[]);
             assert.equal(application!.bootstrap(user).executionContexts?.find(item=>item.projectId===sshProject.id)?.inspection,undefined);assert.equal(modelCalls,0);
@@ -1518,12 +1620,12 @@ try {
         assert.ok(JSON.stringify(dossier).includes('qa-run-000'));
         assert.ok(JSON.stringify(dossier).includes('qa-evidence'));
         await layout(page, 'journey-1366');
-        const columns = () => page.locator('.journey-overview').evaluate((node: HTMLElement) => getComputedStyle(node).gridTemplateColumns.split(' ').length);
-        assert.equal(await columns(), 2);
+        const journeyOverview = page.locator('.journey-overview');
+        await checkPanelPair(journeyOverview, true);
         for (const width of [390, 320, 480]) {
             await page.setViewportSize({ width, height: 844 });
             await layout(page, `journey-${width}`);
-            assert.equal(await columns(), 1);
+            await checkPanelPair(journeyOverview, false);
         }
         return { oldestRunReached: true, historyRows, pages, dossierContainsRunAndEvidence: true };
     });

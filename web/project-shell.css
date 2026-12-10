@@ -248,10 +248,12 @@
   container: project-content / inline-size;
 }
 
+.workspace-git { gap: var(--project-section-gap, 1rem); }
 .workspace-git .git-overview {
   display: grid;
-  align-items: start;
-  gap: var(--project-section-gap);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: inherit;
 }
 .workspace-git .git-overview .git-section { padding: clamp(12px, 2vw, 18px); }
 .workspace-git .git-overview h2 { font-size: 15px; line-height: 1.4; }
@@ -283,6 +285,7 @@
   .workspace-git .git-overview { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 @container project-content (max-width: 390px) {
+  .control-room-shell .git-overview .git-row { display: grid; justify-items: start; }
   .workspace-git .git-commits li { grid-template-columns: auto minmax(0, 1fr); }
   .workspace-git .git-commits time { grid-column: 2; justify-self: start; margin-inline-start: 0; }
 }

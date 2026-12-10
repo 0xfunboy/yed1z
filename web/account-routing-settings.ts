@@ -4,6 +4,7 @@ import { observedQuotaReservePercent, quotaWindowLabel, routeQuotaSignal, usesSu
 import { modelDirectory, sectionModelLabel } from './catalog-source.ts';
 import type { ClientApi } from './api.ts';
 import { canEditInferenceAccount } from './connections.ts';
+import { prepareSelectLabel } from './ui/select.ts';
 
 export function renderAccountRoutingSettings(container: HTMLElement, api: ClientApi, state: () => Bootstrap, refresh: () => Promise<void>, language: 'it'|'en') {
     const doc = container.ownerDocument;
@@ -27,6 +28,7 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
         return n.toLocaleString(language) + (unit === 'percent' ? '%' : unit === 'requests' ? t(' richieste',' requests') : ' token');
     }
     const select = el('select');
+    prepareSelectLabel(select);
     select.id='quota-policy-model';
     const list = el('section','account-policy-routes');
     const feedback = el('p','fine-print'); feedback.setAttribute('role','status');

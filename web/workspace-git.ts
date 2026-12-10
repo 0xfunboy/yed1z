@@ -1,6 +1,7 @@
 import type { ClientApi } from './api.ts';
 import type { Project, GitProfile, WorkspaceGitState, ProjectExecutionContext } from '../src/contracts.ts';
 import type { Language } from './language.ts';
+import { prepareSelectLabel } from './ui/select.ts';
 
 type Options = {project?: Project; language: Language;
     execution?: ProjectExecutionContext; onOpenServers?: () => void; onBrowseRepositories?: () => void};
@@ -9,7 +10,11 @@ type Observation = {head: string; remoteHead: string; repository: string; branch
 export function workspaceGitPanel(doc: Document, api: ClientApi, options: Options): HTMLElement {
     const t = (it: string,en: string) => options.language === 'en' ? en : it;
     function el<K extends keyof HTMLElementTagNameMap>(tag:K, text?: string, cls?:string) {
-        const node=doc.createElement(tag); if (text!==undefined) node.textContent=text; if(cls)node.className=cls; return node;
+        const node = doc.createElement(tag);
+        if (text !== undefined) node.textContent = text;
+        if (cls) node.className = cls;
+        if (tag === 'select') prepareSelectLabel(node as HTMLSelectElement);
+        return node;
     }
     const panel=el('section',undefined,'workspace-git');
     const execution=el('section',undefined,'git-section workspace-execution'), info=el('section',undefined,'git-section git-repository'), accounts=el('section',undefined,'git-section git-accounts'), feedback=el('p','', 'git-note');

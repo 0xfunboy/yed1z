@@ -1,6 +1,7 @@
 import type { Project } from '../src/contracts.ts';
 import type { CandidateSummary, ReleaseProfile } from '../src/release-candidates.ts';
 import type { ClientApi } from './api.ts';
+import { prepareSelectLabel } from './ui/select.ts';
 
 export function releaseProfileEditor(doc:Document,en:boolean,project:Project|undefined,projects:Project[]){
     const t=(it:string,english:string)=>en?english:it;
@@ -19,6 +20,7 @@ export function releaseProfileEditor(doc:Document,en:boolean,project:Project|und
     const button=(text:string,act:()=>void)=>{const b=doc.createElement('button');b.type='button';b.className='button small subtle';b.textContent=text;b.onclick=act;return b;};
     function add(m?:ReleaseProfile['modules'][number]){
         const row=doc.createElement('fieldset'),name=doc.createElement('input'),path=doc.createElement('input'),origin=doc.createElement('select');
+        prepareSelectLabel(origin);
         const self=doc.createElement('option');self.textContent=t('Questo progetto','This project');self.value='';origin.append(self);
         for(const p of projects.filter(p=>p.id!==project?.id)){const o=doc.createElement('option');o.value=p.id;o.textContent=p.name;origin.append(o);}
         name.value=m?.name??'';path.value=m?.path??'';origin.value=m?.originProjectId===project?.id?'':m?.originProjectId??'';

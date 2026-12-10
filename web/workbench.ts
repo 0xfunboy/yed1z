@@ -3,6 +3,7 @@ import type { ClientApi } from './api.ts';
 import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
+import { prepareSelectLabel } from './ui/select.ts';
 import { validFolderName } from '../src/shared/folder-name.ts';
 
 export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
@@ -47,7 +48,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const shell = q('#shell'), panel = q('#wb-context-panel');
   const t = (it: string, en: string) => doc.documentElement.lang === 'en' ? en : it;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string): HTMLElementTagNameMap[K] => {
-    const element = doc.createElement(tag); if (text !== undefined) element.textContent = text; if (className) element.className = className; return element;
+    const element = doc.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    if (tag === 'select') prepareSelectLabel(element as HTMLSelectElement);
+    return element;
   };
   const svg = (name: IconName) => createIcon(doc, name);
   const button = (label: string, action: () => void, icon?: IconName) => {

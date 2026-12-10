@@ -49,6 +49,7 @@ import { controlRoomShell } from './ui/shell.ts';
 import { mountWorkbench, type Workbench, type WorkspaceSelection } from './workbench.ts';
 import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
+import { prepareSelectLabel } from './ui/select.ts';
 import { renderMessage } from './chat/message-view.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
@@ -221,6 +222,7 @@ export class ControlRoom {
     this.boot.setAttribute('data-boot', '');
     this.interface = this.el('div', 'control-room-interface');
     this.interface.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
+    for (const select of this.interface.querySelectorAll('select')) prepareSelectLabel(select);
     this.beginStartup();
     root.replaceChildren(this.boot, this.interface);
     const findConversation = (id: string) => this.data?.conversations.find(c => c.id === id);
@@ -354,7 +356,13 @@ export class ControlRoom {
   private relativeTime(date?: string): string { if (!date) return this.t('mai'); const timestamp = new Date(date).getTime(); if (!Number.isFinite(timestamp)) return '—'; const seconds = Math.round((timestamp - Date.now()) / 1000); const relative = new Intl.RelativeTimeFormat(this.document.documentElement.lang, { numeric: 'auto' }); if (Math.abs(seconds) < 60) return seconds > 0 ? this.t('tra poco') : this.t('ora'); if (Math.abs(seconds) < 3600) return relative.format(Math.round(seconds / 60), 'minute'); if (Math.abs(seconds) < 86400) return relative.format(Math.round(seconds / 3600), 'hour'); return relative.format(Math.round(seconds / 86400), 'day'); }
 
   private q<T extends HTMLElement = HTMLElement>(selector: string): T { const node = this.root.querySelector<T>(selector); if (!node) throw new Error(`UI node missing: ${selector}`); return node; }
-  private el<K extends ElementTag>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] { const node = this.document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
+  private el<K extends ElementTag>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
+    const node = this.document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    if (tag === 'select') prepareSelectLabel(node as HTMLSelectElement);
+    return node;
+  }
   private icon(name: IconName): SVGSVGElement { return createIcon(this.document, name); }
   private inferenceBadge(origin: InferenceOrigin, compact = false): HTMLElement {
     const badge = this.el('span', 'inference-origin' + (compact ? ' inference-origin-compact' : ''));
@@ -531,6 +539,7 @@ export class ControlRoom {
       const open = this.root.querySelector<HTMLElement>('.sidebar[aria-modal="true"], .team-panel[aria-modal="true"]');
       if (!open) return;
       if (event.key === 'Escape') {
+        if (this.document.defaultView?.CSS?.supports('selector(select:open)') && open.querySelector('select:open')) return;
         event.preventDefault();
         if (open.matches('.sidebar')) closeNavigation(); else this.setTeamDrawer(false);
       } else if (event.key === 'Tab') {
@@ -2755,6 +2764,7 @@ export class ControlRoom {
       };
       select.replaceChildren(...(defaultEffort ? [] : [option('', this.english ? 'Default' : 'Predefinito')]),
         ...levels.map(level => option(level, this.reasoningLabel(level))));
+      prepareSelectLabel(select);
       select.dataset.options = signature;
     }
     select.value = this.reasoningPreference(route) ?? defaultEffort ?? '';
@@ -4385,6 +4395,7 @@ export class ControlRoom {
         if (i >= 0 && i < start) append(snapshot.messages[i]!,i);
       }
       anchor.replaceChildren(...options);
+      prepareSelectLabel(anchor);
       if (selected) anchor.value = selected;
       earlier.hidden = start === 0 && !snapshot.messageWindow?.before;
       updatePreview();

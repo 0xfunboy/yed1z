@@ -4,6 +4,7 @@ import type { Account, Bootstrap, ModelRoute, Provider } from '../src/contracts.
 import type { ConnectionResult as ConnectResult, ConnectionDetection } from '../src/connection-types.ts';
 import type { ClientApi } from './api.ts';
 import { readinessElement } from './readiness.ts';
+import { prepareSelectLabel } from './ui/select.ts';
 import type { RouteReadiness } from '../src/connection-types.ts';
 
 interface WizardOptions {
@@ -73,6 +74,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   };
   const form = element('form', 'connection-wizard'); body.append(form);
   const choice = element('select', 'provider-select'); choice.setAttribute('aria-label', t('Servizio da collegare'));
+  prepareSelectLabel(choice);
   const configured = connectionInventory(data).filter(({ provider }) => !provider.claudeSubscription && (operator || !nativeConnectionKind(provider)));
   for (const { provider } of configured) {
     const option = element('option', '', t`${connectionLabel(provider)} · altro account`); option.value = `existing:${provider.id}`; choice.append(option);
