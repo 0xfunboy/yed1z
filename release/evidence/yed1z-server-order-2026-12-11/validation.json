@@ -127,6 +127,79 @@
     ]
   },
   "production": {
-    "status": "pending"
+    "status": "running",
+    "web": {
+      "deployedAt": "2026-12-11T00:41:24.390356+01:00",
+      "artifactDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821",
+      "previousDigest": "b3ea3a5096a96f995955c7c8ff9f29711f28f5ed98ded7d5d151b9136892ed6b",
+      "publicAndLoopbackAssetsVerified": true,
+      "persistedKeysUnchanged": true,
+      "configurationUnchanged": true,
+      "backupDbQuickCheck": true,
+      "bootstrapMatchesRegistry": true,
+      "registeredServers": 7,
+      "modelsListed": 37,
+      "serverConversationsEnabled": true
+    },
+    "extension": {
+      "artifactDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821",
+      "sourceRevision": "a2da119405b41b6a7e48e4956803f06f80334af7",
+      "host": "01-evo-x3",
+      "extension": "funboy.haloforge",
+      "vsCodeServer": "1.150.0",
+      "vsixSha256": "26dfe5b357d18f1ee9b9028dc3bd9362355c9e306bb80601713a66f5040d0d46",
+      "installedVerified": {
+        "web/style.css": "de2b1db218fd832505c2c53fdf7c359f282327bc695b37dc8b87b5d8b3fb3e2b",
+        "web/index.html": "6728babefa785aad018c2a462cf8db583fc4b4edeb4a7153e5077c453ba00751",
+        "web/app.js": "93257574a3abe694b78b0eafa5767b76bc995e3cafcf393adcffad7abd1a0784",
+        "dist/extension.cjs": "f14f72d1872430b35d081a9494b4096b64e8436ab82c1af16577ed9e8fe6f834"
+      },
+      "previousExecutionHostPid": 561216,
+      "executionHostPid": 591882,
+      "executionHostStarted": "2026-12-11T00:41:56.522+01:00",
+      "activationEvent": "onView:haloforge.chat",
+      "activated": "2026-12-11T00:41:56.638+01:00",
+      "serverParentPreserved": true,
+      "otherWindowHostPreserved": 104126
+    },
+    "ingressHealth": [
+      {
+        "url": "https://yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821"
+      },
+      {
+        "url": "https://inference.yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821"
+      },
+      {
+        "url": "http://127.0.0.1:8081/health",
+        "status": 200,
+        "artifactDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821"
+      }
+    ],
+    "serverOrderCheck": {
+      "artifactDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821",
+      "readOnlyAccount": "Funboy",
+      "activeRegistrations": 7,
+      "physicalServerRows": 5,
+      "homeAlphabetical": true,
+      "registryAlphabetical": true,
+      "workspaceMutations": 0,
+      "modelInvocations": 0,
+      "onboarding": [
+        {
+          "name": "ServerDevRPC",
+          "state": "verified",
+          "rootTreeHttpStatus": 200,
+          "defaultPathVerified": true
+        },
+        {
+          "name": "ServerVPS",
+          "state": "pending"
+        }
+      ]
+    }
   }
 }

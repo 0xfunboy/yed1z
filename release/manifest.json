@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T00:40:40+01:00",
+  "generatedAt": "2026-12-11T00:42:58+01:00",
   "revision": "a2da119405b41b6a7e48e4956803f06f80334af7",
   "qualificationRevision": "a2da119405b41b6a7e48e4956803f06f80334af7",
   "sourceRevision": "a2da119405b41b6a7e48e4956803f06f80334af7",
@@ -40,12 +40,30 @@
     },
     "chromium": 71,
     "editorVersion": "1.146.0",
-    "productionVerified": false,
+    "productionVerified": true,
     "detail": "release/evidence/yed1z-server-order-2026-12-11/validation.json"
   },
   "deployment": {
-    "status": "pending",
-    "detail": "release/evidence/yed1z-server-order-2026-12-11/validation.json"
+    "deployedAt": "2026-12-11T00:41:24.390356+01:00",
+    "artifactDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821",
+    "previousDigest": "b3ea3a5096a96f995955c7c8ff9f29711f28f5ed98ded7d5d151b9136892ed6b",
+    "publicAndLoopbackAssetsVerified": true,
+    "persistedKeysUnchanged": true,
+    "configurationUnchanged": true,
+    "backupDbQuickCheck": true,
+    "bootstrapMatchesRegistry": true,
+    "registeredServers": 7,
+    "modelsListed": 37,
+    "serverConversationsEnabled": true,
+    "status": "running",
+    "vsixSha256": "26dfe5b357d18f1ee9b9028dc3bd9362355c9e306bb80601713a66f5040d0d46",
+    "detail": "release/evidence/yed1z-server-order-2026-12-11/validation.json",
+    "installedExtension": {
+      "host": "01-evo-x3",
+      "vsCodeServer": "1.150.0",
+      "vsixSha256": "26dfe5b357d18f1ee9b9028dc3bd9362355c9e306bb80601713a66f5040d0d46",
+      "activatedAt": "2026-12-11T00:41:56.638+01:00"
+    }
   },
   "sourceHistory": {
     "kind": "git",
@@ -69,7 +87,9 @@
     "evidenceDirectory": "release/evidence/yed1z-server-root-access-2026-12-11",
     "vsixSha256": "7442d7b7554dbdd2a28daf8852214b7b52c258c07d512108be67e66869302bba"
   },
-  "limits": [],
+  "limits": [
+    "ServerVPS compare nel catalogo in attesa di autorizzazione SSH per il coordinator."
+  ],
   "priorArchive": {
     "historical": true,
     "export": "release/checkout.json",
