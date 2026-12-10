@@ -48,6 +48,7 @@ test('a pinned Claude subscription uses only the native profile and receives the
     const f = await fixture(t);
     const catalog = await inspectClaudeSubscription(f.connection, f.request.signal);
     assert.deepEqual(catalog.models.map(model => model.id), ['haiku', 'sonnet', 'opus']);
+    assert.deepEqual(catalog.models.map(model => model.label), ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'Claude Opus 5.5']);
     assert.equal(catalog.declaredOnly, true);
     assert.equal(catalog.authenticated, true);
     assert.equal(catalog.quota.state, 'unknown');
@@ -60,6 +61,7 @@ test('a pinned Claude subscription uses only the native profile and receives the
     assert.equal(call.paidAuth, false);
     assert.equal(call.args.includes('--bare'), false);
     assert.equal(call.args[call.args.indexOf('--output-format') + 1], 'stream-json');
+    assert.equal(call.args[call.args.indexOf('--model') + 1], 'claude-sonnet-5-5');
     assert.equal(call.args.includes('--verbose'), true);
     assert.equal(call.args[call.args.indexOf('--tools') + 1], '');
     assert.equal(call.args[call.args.indexOf('--setting-sources') + 1], '');

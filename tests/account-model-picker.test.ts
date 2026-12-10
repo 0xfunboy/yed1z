@@ -256,7 +256,7 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
     assert.equal(dialog.open, false);
   } else {
     dialog.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
-    assert.equal(dialog.querySelector('code')?.textContent, 'claude --remote-control --model sonnet');
+    assert.equal(dialog.querySelector('code')?.textContent, 'claude --remote-control --model claude-sonnet-5-5');
     assert.ok(ui.buttonText('Copia comando', dialog));
     dialog.close();
   }

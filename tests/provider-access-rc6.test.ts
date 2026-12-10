@@ -265,7 +265,7 @@ test('one connected account serves three team keys in direct chat, with isolated
     config.codexNoReloadProfiles = {[codex.id]:'a'.repeat(64)};
     config.codexExtraCreditsProfiles = {[codex.id]:'b'.repeat(64)};
     const routes = [...f.app.store.all<ModelRoute>('model'), {id:'claude-haiku', providerId:clause.id, accountId:claude.id,
-        model:'haiku', label:'Haiku', nodeIds:[], resourceGroupIds:[], capabilities:['chat'], enabled:true} satisfies ModelRoute];
+        model:'haiku', label:'Claude Haiku', nodeIds:[], resourceGroupIds:[], capabilities:['chat'], enabled:true} satisfies ModelRoute];
     for (const route of routes) {
         f.app.store.put('model', {...route, enabled:true, discoveryStatus:'present'});
         const ownerProfile = f.app.store.require<Account>('account', route.accountId);
@@ -280,6 +280,7 @@ test('one connected account serves three team keys in direct chat, with isolated
     for (const actor of team) {
         const state = (await f.request('/api/bootstrap', undefined, 'GET', actor.token)).data;
         assert.deepEqual(new Set(state.models.map((route: ModelRoute) => route.id)), new Set(routes.map(route => route.id)));
+        assert.equal(state.models.find((route:ModelRoute)=>route.id==='claude-haiku').label,'Claude Haiku 5.5');
         assert.ok(state.accounts.every((item: Account) => item.shared && item.teamSubscription && item.ownerId === f.owner.user.id));
         assert.ok(!JSON.stringify(state).includes(f.directory));
         for (const route of routes) {

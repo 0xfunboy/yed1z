@@ -13,7 +13,7 @@ import { canVerifyWorkspacePaths, classifyRequest } from '../src/intent.ts';
 import { localInferenceSource } from '../src/shared/inference-sources.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../src/shared/provider-status.ts';
-import { claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
+import { claudeModelVersion, claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, teamProvider, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { DraftSync, type DraftContent } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
 import type { ContextCheckpoint, ContextManifest, ConversationScope, HistoryPage } from '../src/contracts.ts';
@@ -6072,7 +6072,7 @@ export class ControlRoom {
     const {dialog, body} = this.modal(english ? 'Open Claude Code' : 'Apri Claude Code', english ? 'Official Claude session' : 'Sessione ufficiale Claude');
     const model = this.select([{value:'',label:english ? 'Claude default' : 'Predefinito da Claude'},
       ...claudeSubscriptionModels.map(item => ({value:item.id,label:item.label}))], '');
-    const chosen = () => claudeSubscriptionModels.find(item => item.id === model.value)?.id;
+    const chosen = () => claudeModelVersion(model.value);
     const error = this.el('p','form-error'); error.hidden = true;
     const actions = this.el('div','dialog-actions');
     const official = this.el('a','button subtle',english ? 'Open Claude Code on the web' : 'Apri Claude Code sul web');
@@ -6106,7 +6106,7 @@ export class ControlRoom {
       }
       const start = (remoteControl: boolean, label: string) => {
         const button = this.button(label, () => this.formAction(button,error,async () => {
-          if (await this.api.openClaudeSubscription!(chosen(), remoteControl)) dialog.close();
+          if (await this.api.openClaudeSubscription!(chosen()?.id, remoteControl)) dialog.close();
         }), {className:remoteControl ? 'button subtle' : 'button primary',icon:'terminal'});
         return button;
       };
@@ -6116,7 +6116,10 @@ export class ControlRoom {
         start(true, english ? 'Start Remote Control' : 'Avvia Controllo remoto'));
     } else {
       const remote = this.input('checkbox');
-      const command = () => ['claude', ...(remote.checked ? ['--remote-control'] : []), ...(chosen() ? ['--model',chosen()!] : [])].join(' ');
+      const command = () => {
+        const version = chosen();
+        return ['claude', ...(remote.checked ? ['--remote-control'] : []), ...(version ? ['--model',version.upstreamId] : [])].join(' ');
+      };
       const code = this.el('code','provider-url',command());
       const syncCommand = () => { code.textContent = command(); };
       remote.addEventListener('change',syncCommand); model.addEventListener('change',syncCommand);

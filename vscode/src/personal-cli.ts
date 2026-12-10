@@ -5,7 +5,7 @@ import { constants } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { claudeSubscriptionModels } from '../../src/shared/team-models.ts';
+import { claudeModelVersion } from '../../src/shared/team-models.ts';
 import type { ClaudeHostStatus } from '../../web/api.ts';
 
 const exec = promisify(execFile);
@@ -80,7 +80,7 @@ export async function openClaudeSignIn(): Promise<void> {
 export async function openPersonalCli(cli: PersonalCli, modelId?: unknown, remoteControl = false): Promise<boolean> {
   const claude = cli === 'claude';
   const name = claude ? 'Claude Code' : 'Codex';
-  const model = claude ? claudeSubscriptionModels.find(item => item.id === modelId)?.id
+  const model = claude ? typeof modelId === 'string' ? claudeModelVersion(modelId)?.upstreamId : undefined
     : typeof modelId === 'string' && /^[a-z0-9][a-z0-9._-]{0,119}$/u.test(modelId) ? modelId : undefined;
   if (modelId !== undefined && !model) throw new Error(`Modello ${name} non valido.`);
   if (!vscode.workspace.isTrusted) throw new Error(`Rendi attendibile la cartella in VS Code per aprire ${name}.`);

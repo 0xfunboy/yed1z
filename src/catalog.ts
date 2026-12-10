@@ -14,7 +14,7 @@ import type { AdapterConnection,InferenceResult,QuotaObservation } from './adapt
 import { type Config } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import type { Account,Bootstrap,Metrics,ModelRoute,NetworkLink,Project,Provider,Quota,Telemetry,User } from './contracts.ts';
-import { teamModelProfiles,type TeamProvider } from './shared/team-models.ts';
+import { claudeModelVersion,teamModelProfiles,type TeamProvider } from './shared/team-models.ts';
 import { acquireGitLifecycleFence } from './execution/git-lifecycle.ts';
 import { assertWorkspaceNotQuarantined,execute } from './execution/index.ts';
 import { combineObservation } from './hardware-observations.ts';
@@ -336,6 +336,10 @@ export class Catalog {
     withObservedCapabilities(route: ModelRoute): ModelRoute {
         const {effectiveCapabilities:_,...stored}=route;
         const provider = this.store.get<Provider>('provider', route.providerId);
+        const claude = provider?.claudeSubscription && claudeModelVersion(stored.model);
+        if (claude && (stored.label === claude.familyLabel || stored.label === claude.id ||
+            stored.label.startsWith(claude.familyLabel + ' ') && /^\d+(?:\.\d+)+$/u.test(stored.label.slice(claude.familyLabel.length + 1))))
+            stored.label = claude.label;
         const configured = !stored.reasoningEffortsOverridden && provider &&
             this.config.providers.find(candidate => candidate.id === provider.id)?.models?.find(model => model.model === route.model);
         const localReasoning = !stored.reasoningEffortsOverridden && provider && builtInLocalReasoning(provider, route.model);

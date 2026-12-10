@@ -149,7 +149,7 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
   assert.equal(shown, 1);
   assert.equal(terminals[0]?.shellPath, process.execPath);
   assert.equal(terminals[0]?.shellArgs[3], command);
-  assert.equal(terminals[0]?.shellArgs[4], 'sonnet');
+  assert.equal(terminals[0]?.shellArgs[4], 'claude-sonnet-5-5');
   assert.equal(terminals[0]?.cwd, folder.uri);
   assert.equal(terminals[0]?.strictEnv, true);
   assert.equal(terminals[0]?.env.ANTHROPIC_API_KEY, undefined);
@@ -157,7 +157,7 @@ printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty","email":"p
   assert.equal((await open('claude-remote-control', 'opus', true)).data, true);
   assert.equal(shown, 2);
   assert.match(confirmation, /claude\.ai/u);
-  assert.equal(terminals[1]?.shellArgs[4], 'opus');
+  assert.equal(terminals[1]?.shellArgs[4], 'claude-opus-5-5');
   assert.deepEqual(JSON.parse(terminals[1]!.shellArgs[5]!).args, ['--remote-control']);
   assert.equal(terminals[1]?.cwd, folder.uri);
   assert.doesNotMatch(JSON.stringify(h.posts), /private@example|billing-override/);

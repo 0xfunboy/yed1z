@@ -7,12 +7,20 @@ export interface TeamModelProfile {
     tier: TeamTier;
     effort: 'low' | 'medium' | 'high';
 }
-export const claudeSubscriptionModels = [
-    { id: 'opus', label: 'Claude Opus' },
-    { id: 'sonnet', label: 'Claude Sonnet' },
-    { id: 'haiku', label: 'Claude Haiku' }
-] as const;
+export const claudeSubscriptionModels = ([
+    { id: 'opus', familyLabel: 'Claude Opus', version: '5.5' },
+    { id: 'sonnet', familyLabel: 'Claude Sonnet', version: '5.5' },
+    { id: 'haiku', familyLabel: 'Claude Haiku', version: '5.5' }
+] as const).map(({ id, familyLabel, version }) => ({
+    id,
+    familyLabel,
+    label: familyLabel + ' ' + version,
+    upstreamId: 'claude-' + id + '-' + version.replaceAll('.', '-')
+}));
 export type ClaudeSubscriptionModel = typeof claudeSubscriptionModels[number]['id'];
+export function claudeModelVersion(model: string) {
+    return claudeSubscriptionModels.find(item => item.id === model);
+}
 
 const slots: Record<TeamProvider, Record<TeamTier, string[]>> = {
     codex: {

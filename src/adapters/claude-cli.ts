@@ -6,9 +6,8 @@ import { isAbsolute, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { AdapterError, count, integer, record, unknownQuota } from './http-utils.ts';
 import { addUsageMetrics, baseMetrics } from './metrics.ts';
+import { claudeModelVersion, claudeSubscriptionModels } from '../shared/team-models.ts';
 import type { AdapterConnection, DiscoveredModel, InferenceRequest, InferenceResult, QuotaObservation } from './types.ts';
-
-const aliases = { haiku: 'Claude Haiku', sonnet: 'Claude Sonnet', opus: 'Claude Opus' } as const;
 
 export const isClaudeConsoleKey = (secret: string | undefined): secret is string => !!secret && /^sk-ant-api[a-zA-Z0-9_-]+$/u.test(secret);
 
@@ -91,10 +90,14 @@ function claudeSubscriptionTurn(stdout: string): { response: Record<string, unkn
         ...(windows.size && { buckets: [{ id: 'claude-subscription', label: 'Claude', windows: [...windows.values()] }] }) } };
 }
 
-function discoveredModels() {
-    const models: DiscoveredModel[] = Object.entries(aliases).map(([id, label]) => ({ id, label, capabilities: ['chat'], capabilitySource: 'unknown',
-        ...(id !== 'haiku' && { supportedReasoningEfforts: ['low', 'medium', 'high'] }) }));
-    return { models, quota: unknownQuota(), warnings: ['Alias ufficiali della CLI. Accesso ai singoli modelli da verificare con un turno di chat.'], declaredOnly: true };
+function discoveredModels(subscription = false) {
+    const models: DiscoveredModel[] = [...claudeSubscriptionModels].reverse().map(({id, familyLabel, label}) => ({
+        id, label: subscription ? label : familyLabel, capabilities: ['chat'], capabilitySource: 'unknown',
+        ...(id !== 'haiku' && { supportedReasoningEfforts: ['low', 'medium', 'high'] })
+    }));
+    return { models, quota: unknownQuota(), warnings: [subscription
+        ? 'Versioni impostate per Claude Code. La disponibilità dipende dall’abbonamento.'
+        : 'Alias ufficiali della CLI. Accesso ai singoli modelli da verificare con un turno di chat.'], declaredOnly: true };
 }
 
 export async function inspectClaudeCli(connection: AdapterConnection, secret: string | undefined, signal: AbortSignal) {
@@ -131,7 +134,7 @@ export async function inspectClaudeSubscription(connection: AdapterConnection, s
     const { status } = await subscriptionProfile(connection, signal);
     const expiresAt = typeof status.loginExpiresAt === 'string' ? Date.parse(status.loginExpiresAt) : NaN;
     const sessionExpiresAt = Number.isFinite(expiresAt) ? new Date(expiresAt).toISOString() : undefined;
-    return { ...discoveredModels(), authenticated: true as const, sessionExpiresAt };
+    return { ...discoveredModels(true), authenticated: true as const, sessionExpiresAt };
 }
 
 export async function completeClaudeCli(request: InferenceRequest): Promise<InferenceResult> {
@@ -144,13 +147,14 @@ export async function completeClaudeSubscription(request: InferenceRequest): Pro
 
 async function completeClaude(request: InferenceRequest, subscription: boolean): Promise<InferenceResult> {
     const { model, connection, messages } = request;
-    if (!Object.hasOwn(aliases, model.id) || request.tools?.length || messages.some(message => message.contentParts?.some(part => part.type !== 'text')))
+    const version = claudeModelVersion(model.id);
+    if (!version || request.tools?.length || messages.some(message => message.contentParts?.some(part => part.type !== 'text')))
         throw new AdapterError('Claude Code in YED1Z supporta chat testuale senza strumenti.');
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 120000)]);
     const started = performance.now();
     const args = ['--print', '--output-format', subscription ? 'stream-json' : 'json', '--no-session-persistence', '--no-chrome',
         '--tools', '', '--disallowedTools', 'mcp__*', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
-        '--disable-slash-commands', '--max-turns', '1', '--model', model.id];
+        '--disable-slash-commands', '--max-turns', '1', '--model', subscription ? version.upstreamId : model.id];
     if (subscription) {
         if (request.secret) throw new AdapterError('Il profilo personale Claude Code non accetta chiavi API.', 409);
         const settings = { disableAllHooks: true, enabledPlugins: {}, autoMemoryEnabled: false, disableClaudeAiConnectors: true };
