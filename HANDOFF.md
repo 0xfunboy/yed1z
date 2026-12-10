@@ -2,6 +2,12 @@
 
 **Aggiornamento operativo del 10/12/2026 Europe/Rome.**
 
+L’interfaccia chiama **Cartella di lavoro** lo spazio che raccoglie conversazioni, squadra e impostazioni. La Home mostra il percorso dei file collegati o lo stato **Nessuna cartella collegata**. I comandi per rinominare e rimuovere indicano esplicitamente che si applicano in YED1Z.
+
+Il sito serve il runtime `68295a1c59ec`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 946 test, 62 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Il sito pubblico è stato controllato con le chiavi di Cooper e Math. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-working-folder-labels-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+**Aggiornamento operativo del 10/12/2026 Europe/Rome.**
+
 Il selettore mostra il catalogo delle connessioni autorizzate. I gruppi cloud e locali partono chiusi e la ricerca apre i risultati. In chat il ragionamento parte da **Basso** quando il modello offre `low`. Il coordinator aggiorna la disponibilità dai cataloghi e conserva l’ultimo elenco completo in caso di errore.
 
 Il sito serve il runtime `ba013c2fb9ee`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 946 test, 62 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Il catalogo Claude aggiornato in produzione include Fable 5.2, rilevato dalla CLI durante il controllo periodico. Il sito pubblico è stato controllato a 320 e 1440 px. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-provider-catalogues-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

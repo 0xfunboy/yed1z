@@ -131,7 +131,7 @@
     Membro: "Member",
     Osservatore: "Viewer",
     "Collega un modello": "Connect a model",
-    "Impostazioni del progetto": "Project settings",
+    "Impostazioni della cartella di lavoro": "Working folder settings",
     "Apri squadra": "Open team",
     "Configura connessione": "Configure connection",
     "Il contesto sar\xE0 visibile dopo la prima chiamata a un agente.": "Context will appear after the first agent call.",
@@ -172,7 +172,7 @@
     "Il progetto del collegamento non \xE8 disponibile per questo account.": "This account cannot access the linked project.",
     "{0}/{1} slot occupati nel coordinator. Le attivit\xE0 in eccesso attendono la disponibilit\xE0 delle risorse.": "{0}/{1} coordinator slots occupied. Other tasks wait for resources.",
     "Modalit\xE0 ospite": "Guest mode",
-    "Crea un progetto": "Create a project",
+    "Crea una cartella di lavoro": "Create a working folder",
     "Ospite (Cluster)": "Guest (Cluster)",
     "Sola lettura \xB7 v{0}": "Read only \xB7 v{0}",
     "Configura gateway VS Code": "Configure VS Code gateway",
@@ -249,8 +249,8 @@
     "Quota in attesa. Puoi scegliere un altro account o autorizzare un\u2019alternativa.": "Waiting for quota. Select another account or authorize an alternative.",
     "Squadra \xB7 Esecuzione su {0}": "Team \xB7 Running on {0}",
     "Chat diretta \xB7 la missione continua in parallelo.": "Direct chat \xB7 the mission continues in parallel.",
-    "Crea un progetto per iniziare.": "Create a project to get started.",
-    "Crea progetto": "Create project",
+    "Crea una cartella di lavoro per iniziare.": "Create a working folder to get started.",
+    "Crea cartella di lavoro": "Create working folder",
     "Il testo supera il limite di {0} caratteri per {1}.": "The text exceeds the {0}-character limit for {1}.",
     "questa istruzione": "this instruction",
     "il modello selezionato": "the selected model",
@@ -326,9 +326,9 @@
     Nega: "Deny",
     "Mappa delle dipendenze della squadra": "Team dependency map",
     "Chat e squadra": "Chat and team",
-    "Percorso del progetto": "Project journey",
+    "Percorso di lavoro": "Work journey",
     "Dashboard cluster": "Cluster dashboard",
-    "Conoscenza del progetto": "Project knowledge",
+    "Conoscenza condivisa": "Shared knowledge",
     "Account e connessioni": "Accounts and connections",
     "Consegne e rilasci": "Deliveries and releases",
     "Missioni, rami e risultati dello stesso progetto.": "Missions, branches and results for this project.",
@@ -640,7 +640,7 @@
     "Per esempio: AIR3, Portale clienti, Nuova API": "e.g. AIR3, Client portal, New API",
     "Scopo, convenzioni e criteri di riuscita del progetto": "Project scope, conventions and success criteria",
     "Scegli al primo messaggio": "Choose on first message",
-    "Nome del progetto": "Project name",
+    "Nome in YED1Z": "Name in YED1Z",
     "Orchestratore primario (chat & pianificazione)": "Primary orchestrator (chat and planning)",
     "Sviluppatore (scrittura codice)": "Developer (code changes)",
     "Revisore (ispezione verifiche)": "Reviewer (verification review)",
@@ -666,7 +666,7 @@
     "ID utenti separati da virgola": "Comma-separated user IDs",
     "Membri del progetto": "Project members",
     "I membri condividono risorse e memorie pubblicate del progetto. Le conversazioni personali restano separate.": "Members share project resources and published memories. Personal conversations are stored separately.",
-    "Salva progetto": "Save project",
+    "Salva impostazioni": "Save settings",
     "Modello per {0}": "Model for {0}",
     "Scegli modello e disponibilit\xE0": "Select model and availability",
     "Riassegna un\u2019attivit\xE0 in coda o in pausa.": "Reassign a queued or paused task.",
@@ -908,8 +908,8 @@
     "Controllo della CLI e dell\u2019accesso in corso\u2026": "Checking CLI and sign-in\u2026",
     "Verifica della connessione e ricerca dei modelli\u2026": "Verifying the connection and discovering models\u2026",
     "Collegamento non riuscito.": "Connection failed.",
-    "Progetti e conversazioni": "Projects and conversations",
-    "Nuovo progetto": "New project",
+    "Cartelle di lavoro e conversazioni": "Working folders and conversations",
+    "Nuova cartella di lavoro": "New working folder",
     Sezioni: "Sections",
     "Cerca nelle tue conversazioni\u2026": "Search your conversations\u2026",
     "Chiudi navigazione": "Close navigation",
@@ -921,7 +921,6 @@
     "Esporta conversazione": "Export conversation",
     "Contesto dell'ultima attivit\xE0": "Last activity context",
     "Dettagli del progetto": "Project details",
-    "Visibilit\xE0 progetto": "Project visibility",
     "Salva visibilit\xE0": "Save visibility",
     "Del team": "Team",
     Privato: "Private",
@@ -939,10 +938,10 @@
     "Chiudi squadra": "Close team",
     "All'orchestratore": "Skip to orchestrator",
     "IL TUO PROGETTO": "YOUR PROJECT",
-    "Progetto attivo": "Active project",
-    "Scegli un progetto": "Select a project",
+    "Cartella di lavoro attiva": "Active working folder",
+    "Scegli una cartella di lavoro": "Choose a working folder",
     "Scegli una conversazione": "Select a conversation",
-    "Scegli un progetto e una conversazione.": "Select a project and a conversation.",
+    "Scegli una cartella di lavoro e una conversazione.": "Select a working folder and a conversation.",
     "Conversazione non disponibile.": "Conversation unavailable.",
     Progetti: "Projects",
     "Tutte le impostazioni": "All settings",
@@ -1049,7 +1048,6 @@
     "Riconcilia commutazione": "Reconcile model switch",
     "Riconcilia esito": "Reconcile outcome",
     Ripristinata: "Restored",
-    "Salva impostazioni": "Save settings",
     "Salva stato del lavoro": "Save work state",
     "Scala del team, usata come soglia minima nelle preferenze.": "Team scale used as a minimum in routing preferences.",
     "Scarica manifest": "Download manifests",
@@ -1111,7 +1109,7 @@
     "Catalogo modelli": "Model catalog",
     Agenti: "Agents",
     "Manuale interattivo": "Interactive guide",
-    "Workspace e Git": "Workspace and Git",
+    "Cartella e Git": "Folder and Git",
     "Accedi per ritrovare i tuoi progetti e le tue conversazioni.": "Sign in to open your projects and conversations.",
     "Crea il progetto per assegnare ruoli, workspace e verifiche.": "Create a project to assign roles, a workspace and checks.",
     "Assegnazione del progetto salvata.": "Project assignment saved.",
@@ -1141,7 +1139,7 @@
     "Usa come sviluppatore": "Assign as developer",
     "Usa in chat": "Use in chat",
     "Configura workspace locale": "Set up local workspace",
-    "Agenti del progetto": "Project agents",
+    "Agenti della cartella di lavoro": "Working folder agents",
     "Assegna un modello e un account a ogni ruolo. Le modifiche valgono per le prossime missioni.": "Assign a model and an account to each role. Changes apply to future missions.",
     "Guida alla squadra": "Team guide",
     "Pianifica il lavoro e coordina la squadra.": "Plans work and coordinates the team.",
@@ -1173,19 +1171,19 @@
     "Eliminare questa conversazione?": "Delete this conversation?",
     "Eliminerai definitivamente i messaggi e la bozza di questo thread. Le missioni, i file, le prove e i rami gi\xE0 creati restano nel progetto.": "This permanently deletes the messages and draft in this thread. Missions, files, evidence and existing branches remain in the project.",
     Rinomina: "Rename",
-    "Rinomina progetto": "Rename project",
-    "Rinomina il progetto \u201C{0}\u201D": "Rename project \u201C{0}\u201D",
-    "Nome del progetto aggiornato.": "Project name updated.",
-    "Elimina il progetto \u201C{0}\u201D": "Delete project \u201C{0}\u201D",
-    "Eliminare il progetto \u201C{0}\u201D?": "Delete project \u201C{0}\u201D?",
-    "Elimina progetto": "Delete project",
-    "Progetto eliminato.": "Project deleted.",
+    "Rinomina in YED1Z": "Rename in YED1Z",
+    "Rinomina \u201C{0}\u201D in YED1Z": "Rename \u201C{0}\u201D in YED1Z",
+    "Nome in YED1Z aggiornato.": "Name updated in YED1Z.",
+    "Rimuovi \u201C{0}\u201D da YED1Z": "Remove \u201C{0}\u201D from YED1Z",
+    "Rimuovere \u201C{0}\u201D da YED1Z?": "Remove \u201C{0}\u201D from YED1Z?",
+    "Rimuovi da YED1Z": "Remove from YED1Z",
+    "Cartella rimossa da YED1Z.": "Working folder removed from YED1Z.",
     "Questo progetto \xE8 stato eliminato.": "This project has been deleted.",
     "Concludi le missioni aperte prima di eliminare questo progetto.": "Finish open missions before deleting this project.",
     "Concludi o riconcilia le operazioni aperte sul workspace del progetto.": "Finish or reconcile pending operations in the project workspace.",
     "Riconcilia la commutazione del modello prima di eliminare il progetto.": "Reconcile the model switch before deleting this project.",
     "Solo il titolare del progetto o un amministratore pu\xF2 eliminarlo.": "Only the project owner or an administrator can delete this project.",
-    "Tutti i membri perderanno chat, missioni, allegati e conoscenze di questo progetto. I file nella cartella di lavoro e il repository Git rimarranno sul server.": "All members will lose this project's chats, missions, attachments and knowledge. The workspace files and Git repository will stay on the server.",
+    "Il team perder\xE0 chat, missioni, allegati e conoscenze di questa cartella di lavoro. I file e il repository Git restano nella loro posizione.": "The team will lose this working folder\u2019s chats, missions, attachments and knowledge. Files and the Git repository stay in place.",
     "Elimina conversazione": "Delete conversation",
     "Concludi le attivit\xE0 aperte prima di eliminare il thread.": "Finish the open activities before deleting the thread.",
     "Missione archiviata": "Historical mission",
@@ -1210,8 +1208,8 @@
     "Nessun modello corrisponde alla ricerca.": "No models match your search.",
     "Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.": "Choose a model for each role. The coordinator assigns accounts during the mission.",
     "{0} con quota ignota": "{0} with unknown quota",
-    "Nessuna cartella predefinita": "No default folder",
-    "Imposta cartella predefinita": "Set default folder",
+    "Nessuna cartella collegata": "No linked folder",
+    "Collega una cartella": "Link a folder",
     "Imposta la cartella predefinita per \u201C{0}\u201D": "Set the default folder for \u201C{0}\u201D",
     "Server predefinito non disponibile": "Default server unavailable",
     "Consegna verificata": "Verified delivery",
@@ -1264,7 +1262,6 @@
     "La risposta si \xE8 interrotta": "The response was interrupted",
     "Puoi recuperare la domanda e riprovare.": "You can recover the question and try again.",
     "Scegli modello e recupera domanda": "Choose a model and recover the question",
-    "Impostazioni progetto": "Project settings",
     "Recupera domanda": "Recover question",
     "Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.": "You have an open draft. Keep it or replace it with the previous question.",
     "Mantieni bozza": "Keep draft",
@@ -1310,7 +1307,19 @@
     "Esito incerto": "Outcome uncertain",
     "Estratti dei risultati \xB7 {0}": "Search snippets \xB7 {0}",
     "La ricerca web non ha restituito fonti. Prova con una domanda pi\xF9 specifica.": "Web search returned no sources. Try a more specific query.",
-    "Il servizio di ricerca web non ha risposto. Riprova tra poco.": "Web search is unavailable. Try again shortly."
+    "Il servizio di ricerca web non ha risposto. Riprova tra poco.": "Web search is unavailable. Try again shortly.",
+    "Cartella di lavoro per questa finestra": "Working folder for this window",
+    "Cerco la cartella di lavoro associata\u2026": "Finding the linked working folder\u2026",
+    "Inserisci il nome della cartella di lavoro.": "Enter a name for the working folder.",
+    "Ogni cartella di lavoro raccoglie le sue conversazioni. Gli agenti operano sui file della cartella collegata.": "Each working folder contains its conversations. Agents work on files in the linked directory.",
+    "Chiedi al titolare di condividere una cartella di lavoro con te.": "Ask the owner to share a working folder with you.",
+    "Cartella da collegare": "Folder to link",
+    "Cambia il nome mostrato in YED1Z. Il percorso dei file resta lo stesso.": "Change the name shown in YED1Z. The file path stays the same.",
+    "Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo.": "Link a folder so agents can work on its files. You can also link it later.",
+    "Il team pu\xF2 aprire la cartella di lavoro e usare i file collegati. Le chat private restano visibili all\u2019autore.": "The team can open the working folder and use the linked files. Private chats remain visible to their authors.",
+    "Accedi per ritrovare le tue cartelle di lavoro e le conversazioni.": "Sign in to open your working folders and conversations.",
+    "Apri prima una cartella di lavoro": "Open a working folder first",
+    "Cambia cartella collegata": "Change linked folder"
   };
 
   // web/language.ts
@@ -2977,7 +2986,7 @@
   var groups = {
     start: c("Iniziare", "Getting started"),
     models: c("Account e connessioni", "Accounts and connections"),
-    workspace: c("Workspace e Git", "Workspaces and Git"),
+    workspace: c("Cartella e Git", "Folder and Git"),
     mission: c("Agenti e consegne", "Agents and deliveries"),
     admin: c("Conoscenza e operativit\xE0", "Knowledge and operations")
   };
@@ -3215,7 +3224,7 @@
       keywords: "rc modulo comune module manifest release candidate review critical worktree integration",
       summary: c("Traccia quali byte del modulo hanno superato le ricette di ciascun progetto. I membri del progetto possono consultare le distinte condivise.", "Track which module bytes passed the integration recipes of each project. Members can inspect shared manifests."),
       steps: [
-        c("In Workspace e Git apri \xABConfigura workspace\xBB. In \xABWorkspace, verifiche e destinazione\xBB scegli \xABCheckout Git separato per missione\xBB su un target locale e almeno una ricetta di verifica. Apri \xABVersioni candidate, moduli e revisione\xBB e attiva \xABCondividi la distinta verificata con i membri del progetto\xBB. Assegna un nome alla versione candidata al rilascio (RC). Per le missioni ordinarie puoi lasciare questa opzione disattivata.", "In Workspace and Git open \u201CConfigure workspace\u201D. Under \u201CWorkspace, checks and target\u201D, select a separate Git checkout per mission on a local target and at least one verification recipe. Open \u201CRelease candidates, modules and review\u201D, enable \u201CShare the verified manifest with project members\u201D and name the candidate."),
+        c("In Cartella e Git apri \xABConfigura workspace\xBB. In \xABWorkspace, verifiche e destinazione\xBB scegli \xABCheckout Git separato per missione\xBB su un target locale e almeno una ricetta di verifica. Apri \xABVersioni candidate, moduli e revisione\xBB e attiva \xABCondividi la distinta verificata con i membri del progetto\xBB. Assegna un nome alla versione candidata al rilascio (RC). Per le missioni ordinarie puoi lasciare questa opzione disattivata.", "In Folder and Git open \u201CConfigure workspace\u201D. Under \u201CWorkspace, checks and target\u201D, select a separate Git checkout per mission on a local target and at least one verification recipe. Open \u201CRelease candidates, modules and review\u201D, enable \u201CShare the verified manifest with project members\u201D and name the candidate."),
         c("Inserisci un percorso relativo per riga in \xABFile critici da leggere\xBB. Con \xABAggiungi modulo\xBB registra nome comune, percorso nel repository e progetto che pubblica il modulo. Nella RC che lo usa indica lo stesso nome e il progetto di origine.", "List one repository-relative path per line under \u201CCritical files to read\u201D. With \u201CAdd module\u201D, record its shared name, path in the repository and publisher project. In the consuming candidate choose the same name and publisher project."),
         c("Promuovi il worktree verificato dal dettaglio missione. Il proprietario operatore o un amministratore pu\xF2 pubblicare il modulo dal Workspace del progetto origine. Per integrare un aggiornamento esegui le prove nella RC dipendente.", "Promote the verified worktree from the mission details. Its operator owner or an administrator can publish the module from the publisher project Workspace. Run the dependent candidate\u2019s own tests to integrate the update.")
       ],
@@ -3432,7 +3441,7 @@
       steps: [
         c("Apri Journey nel progetto e scegli la missione. Nel task di revisione cerca le letture dei file critici mediante yed1z_read_file. Confronta percorsi e digest registrati con i file richiesti nel profilo RC.", "Open Journey in the project and select the mission. In the review task, inspect the critical-file reads made with yed1z_read_file. Compare the recorded paths and digests with the files requested in the candidate profile."),
         c("Nella vista dell\u2019intera missione apri \xABCandidato Git isolato\xBB. Controlla il commit base e il candidato, espandi \xABFile modificati\xBB e scegli \xABApri differenze verificate\xBB per leggere la patch registrata.", "In the full mission view, find \u201CIsolated Git candidate\u201D. Check the base and candidate commits, expand the changed files and choose \u201COpen verified diff\u201D to read the recorded patch."),
-        c("In \xABVerifiche ed evidenze\xBB apri il risultato di ogni ricetta. In Workspace e Git, espandi \xABDistinta, commit e prove\xBB della stessa RC. Abbina runId e candidateCommit alla missione, poi cerca gli ID in reviewEvidenceIds e nelle voci integrationTests.", "Under \u201CChecks and evidence\u201D, open each recipe result. In Workspace and Git expand \u201CManifest, commits and evidence\u201D for the same candidate. Match runId and candidateCommit to the mission, then locate the IDs under reviewEvidenceIds and integrationTests.")
+        c("In \xABVerifiche ed evidenze\xBB apri il risultato di ogni ricetta. In Cartella e Git, espandi \xABDistinta, commit e prove\xBB della stessa RC. Abbina runId e candidateCommit alla missione, poi cerca gli ID in reviewEvidenceIds e nelle voci integrationTests.", "Under \u201CChecks and evidence\u201D, open each recipe result. In Folder and Git expand \u201CManifest, commits and evidence\u201D for the same candidate. Match runId and candidateCommit to the mission, then locate the IDs under reviewEvidenceIds and integrationTests.")
       ],
       check: c("Prima di promuovere il candidato accerta che le ricette richieste abbiano esito positivo su quel commit. Il digest dell\u2019artefatto identifica i byte da approvare per il rilascio.", "Before promotion, confirm that all required recipes passed on that commit. The artifact digest identifies the bytes to approve for release.")
     },
@@ -3477,7 +3486,7 @@
       action: c("Apri il thread", "Open the thread"),
       keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
       summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
-      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, la Home permette di scegliere un progetto oppure aprire Tutte le impostazioni. Il pannello laterale e Squadra si aprono dalla barra. In tema Sistema, il pannello usa il tema di VS Code.", "On the website and in VS Code, Home lets you choose a project or open All settings. Open the sidebar and Team from the toolbar. With System appearance, the panel follows the VS Code theme."), c("In Workspace e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Workspace and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
+      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, la Home permette di scegliere un progetto oppure aprire Tutte le impostazioni. Il pannello laterale e Squadra si aprono dalla barra. In tema Sistema, il pannello usa il tema di VS Code.", "On the website and in VS Code, Home lets you choose a project or open All settings. Open the sidebar and Team from the toolbar. With System appearance, the panel follows the VS Code theme."), c("In Cartella e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Folder and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
       check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
     },
     {
@@ -5639,17 +5648,17 @@
 
   // web/ui/shell.ts
   function controlRoomShell(messageLimit) {
-    const projectPicker = `<label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select>`;
-    const newProject = `<button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button>`;
+    const projectPicker = `<label class="sr-only" for="project-select">Cartella di lavoro attiva</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli una cartella di lavoro</option></select>`;
+    const newProject = `<button id="new-project" class="icon-button" title="Nuova cartella di lavoro" aria-label="Nuova cartella di lavoro"></button>`;
     const appearance = `<button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button>`;
-    const workflows = `<button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button>`;
+    const workflows = `<button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Cartella di lavoro</span></button>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Progetti e conversazioni">
-      <div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
+      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Cartelle di lavoro e conversazioni">
+      <div class="wb-context-heading"><span id="wb-context-title">Cartella di lavoro</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
       <nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav>
       <div class="sidebar-content">
         <div class="sidebar-project-context">
-          <div class="project-label"><span class="eyebrow">Progetto attivo</span>${newProject}</div>
+          <div class="project-label"><span class="eyebrow">Cartella di lavoro attiva</span>${newProject}</div>
           ${projectPicker}<small id="project-workspace" class="project-workspace"></small>
           <button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button>
         </div>
@@ -5658,7 +5667,7 @@
           <nav class="nav sidebar-project-nav" aria-label="Sezioni" data-nav-area="chat">
             <button type="button" class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button>
             <button type="button" class="nav-item" data-view="agents">Agenti</button>
-            <button type="button" class="nav-item" data-view="journey">Percorso del progetto</button>
+            <button type="button" class="nav-item" data-view="journey">Percorso di lavoro</button>
             <button type="button" class="nav-item" data-view="knowledge">Conoscenza</button>
             <button type="button" class="nav-item" data-view="releases">Consegne e rilasci</button>
           </nav>
@@ -5667,9 +5676,9 @@
             <button type="button" class="nav-item" data-view="models">Catalogo modelli</button>
             <button type="button" class="nav-item" data-view="connections">Account e connessioni</button>
             <button type="button" class="nav-item" data-view="settings">Impostazioni</button>
-            <button type="button" class="nav-item" id="wb-project-setup">Impostazioni del progetto</button>
+            <button type="button" class="nav-item" id="wb-project-setup">Impostazioni della cartella di lavoro</button>
             <button type="button" class="nav-item" id="wb-workspace-setup">Server e cartella</button>
-            <button type="button" class="nav-item" data-view="workspace">Workspace e Git</button>
+            <button type="button" class="nav-item" data-view="workspace">Cartella e Git</button>
             <button type="button" class="nav-item" data-view="servers">Server SSH</button>
             <button type="button" class="nav-item" data-view="infrastructure">Dashboard cluster</button>
             <button type="button" class="nav-item guide-link" data-view="manual">Manuale interattivo</button>
@@ -5896,7 +5905,7 @@
           const node = iconButton(activityLabel(id), () => activate(id), id);
           if (!project && (id === "explorer" || id === "git")) {
             node.disabled = true;
-            node.title = t("Apri prima un progetto", "Open a project first");
+            node.title = t("Apri prima una cartella di lavoro", "Open a working folder first");
           }
           node.dataset.activity = id;
           node.setAttribute("aria-pressed", String(!node.disabled && layout.activity === id));
@@ -5919,10 +5928,10 @@
           [t("Apri cartella\u2026", "Open folder\u2026"), () => {
             void openFolderPicker({ projectId: project?.id });
           }],
-          [t("Nuovo progetto", "New project"), () => q("#new-project").click()],
+          [t("Nuova cartella di lavoro", "New working folder"), () => q("#new-project").click()],
           [t("Nuova conversazione", "New conversation"), () => q("#new-conversation").click(), !project],
           [t("Collega modello", "Connect model"), () => q("#quick-connect").click(), data?.user.role === "viewer", "plug"],
-          [t("Impostazioni del progetto", "Project settings"), options.configureProject, !canConfigureProject, "settings"]
+          [t("Impostazioni della cartella di lavoro", "Working folder settings"), options.configureProject, !canConfigureProject, "settings"]
         ], "file"],
         [t("Modifica", "Edit"), [[t("Copia percorso workspace", "Copy workspace path"), () => {
           if (projectPath()) void copy(projectPath());
@@ -5941,7 +5950,7 @@
           }],
           ...["explorer", "remote", "settings"].map((id) => [activityLabel(id), () => activate(id), id === "explorer" && !project])
         ], "grid"],
-        [t("Vai", "Go"), [[t("Chat", "Chat"), () => navigate("control"), !project], [t("Percorso del progetto", "Project Journey"), () => navigate("journey"), !project], [t("Consegne e rilasci", "Deliveries and releases"), () => navigate("releases"), !project]]],
+        [t("Vai", "Go"), [[t("Chat", "Chat"), () => navigate("control"), !project], [t("Percorso di lavoro", "Work journey"), () => navigate("journey"), !project], [t("Consegne e rilasci", "Deliveries and releases"), () => navigate("releases"), !project]]],
         [t("Aiuto", "Help"), [[t("Manuale interattivo", "Interactive manual"), () => navigate("manual")], [t("Account e connessioni", "Accounts and connections"), () => navigate("connections")]]]
       ];
       const appendMenu = (label, entries) => {
@@ -5956,7 +5965,7 @@
           }, icon);
           item.setAttribute("role", "menuitem");
           item.disabled = !!disabled;
-          if (disabled) item.title = t("Apri prima un progetto", "Open a project first");
+          if (disabled) item.title = t("Apri prima una cartella di lavoro", "Open a working folder first");
           list.append(item);
         }
         details.append(summary, list);
@@ -6092,8 +6101,8 @@
         return;
       }
       if (!project) {
-        info(panel, t("Scegli o crea un progetto.", "Choose or create a project."));
-        panel.append(button(t("Nuovo progetto", "New project"), () => q("#new-project").click()));
+        info(panel, t("Scegli o crea una cartella di lavoro.", "Choose or create a working folder."));
+        panel.append(button(t("Nuova cartella di lavoro", "New working folder"), () => q("#new-project").click()));
         return;
       }
       if (layout.activity === "git") {
@@ -6101,7 +6110,7 @@
         return;
       }
       if (!project.targetId || !data.executionContexts?.find((item) => item.projectId === project?.id)?.configured && !project.workspace) {
-        info(panel, t("Questo progetto non ha ancora una cartella di esecuzione. Associa un server e una cartella per esplorare i file.", "This project has no execution folder yet. Bind a server and folder to browse files."));
+        info(panel, t("Collega una cartella sul server per esplorarne i file.", "Link a server folder to browse its files."));
         panel.append(button(t("Scegli server e cartella", "Choose server and folder"), () => {
           void openFolderPicker({ projectId: project?.id });
         }, "folder"));
@@ -6949,7 +6958,7 @@
     async function openFolderPicker(picker = {}) {
       const captured = epoch;
       const destination = data?.projects.find((entry) => entry.id === picker.projectId);
-      const title = picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination ? destination.targetId ? t("Cambia cartella del progetto", "Change project folder") : t("Imposta cartella predefinita", "Set default folder") : t("Apri cartella sul server", "Open server folder");
+      const title = picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination ? destination.targetId ? t("Cambia cartella collegata", "Change linked folder") : t("Collega una cartella", "Link a folder") : t("Apri cartella sul server", "Open server folder");
       const { dialog: modal, body, back: dialogBack } = dialog(title, destination?.name);
       const openedFromDialog = !dialogBack.hidden;
       info(body, t("Lettura server\u2026", "Loading servers\u2026"));
@@ -7527,7 +7536,7 @@
       });
       return button;
     };
-    panel.append(el("h2", options.editorScoped ? t("Cartella dell\u2019editor", "Editor folder") : t("Progetto ed editor", "Project and editor")));
+    panel.append(el("h2", options.editorScoped ? t("Cartella dell\u2019editor", "Editor folder") : t("Cartella di lavoro ed editor", "Working folder and editor")));
     if (!options.editorScoped) panel.append(el("p", t("File, Git e connessioni remote si gestiscono in VS Code.", "Manage files, Git and remote connections in VS Code."), "fine-print"));
     const facts = el("dl", void 0, "git-details");
     const fact = (label, value) => {
@@ -7538,10 +7547,10 @@
     };
     const execution = options.execution, target = execution?.target;
     fact(t("Editor corrente", "Current editor"), [options.host?.machine || options.host?.host, options.host?.activeFolder || options.host?.folders?.map((folder) => folder.path).join(" \xB7 ") || options.host?.workspace].filter(Boolean).join(" \xB7 ") || t("Contesto editor non ancora ricevuto", "Editor context not received yet"));
-    fact(t("Progetto", "Project"), options.project?.name ?? t("Nessun progetto selezionato", "No project selected"));
+    fact(t("Cartella di lavoro", "Working folder"), options.project?.name ?? t("Nessuna cartella di lavoro selezionata", "No working folder selected"));
     if (!options.editorScoped) {
       fact(t("Esecuzione degli agenti", "Agent execution"), target ? [target.label, target.kind === "ssh" ? "SSH" : "coordinator", target.host].filter(Boolean).join(" \xB7 ") : t("Non configurata", "Not configured"));
-      fact(t("Cartella del progetto", "Project directory"), execution?.directory ?? options.project?.workspace ?? t("Non configurata", "Not configured"));
+      fact(t("Percorso collegato", "Linked path"), execution?.directory ?? options.project?.workspace ?? t("Non configurato", "Not configured"));
     }
     panel.append(facts);
     if (options.editorScoped) panel.append(el("p", options.editorMatch ? t("La squadra pu\xF2 lavorare in questa cartella con i permessi del progetto.", "The team can work here with project permissions.") : t("I lavori avviati qui usano la root aperta in VS Code.", "Work started here uses the open VS Code workspace root."), "fine-print"));
@@ -9507,7 +9516,7 @@
       this.disposers.push(() => this.appearance.dispose());
       if (api.onSelection) this.disposers.push(api.onSelection((selection) => {
         if (this.choosingHome) {
-          this.toast(this.t("Scegli un progetto e una conversazione."), true);
+          this.toast(this.t("Scegli una cartella di lavoro e una conversazione."), true);
           return;
         }
         void this.uploadText(selection.name, selection.content, true);
@@ -9710,7 +9719,7 @@
       previous.setAttribute("aria-label", previous.title);
       this.q("#model-picker").append(this.icon("down"));
       this.q("#quick-connect").setAttribute("aria-label", this.t("Collega modello"));
-      this.q("#project-settings").setAttribute("aria-label", this.t("Impostazioni del progetto"));
+      this.q("#project-settings").setAttribute("aria-label", this.t("Impostazioni della cartella di lavoro"));
       this.q("#show-team").setAttribute("aria-label", this.t("Squadra"));
       this.q("#show-team").setAttribute("aria-controls", "agent-drawer");
       this.q(".sidebar").id = "navigation-sidebar";
@@ -11084,7 +11093,7 @@
       const projectSelect = this.q("#project-select");
       projectSelect.replaceChildren();
       if (!this.project) {
-        const option = this.el("option", "", this.t(isGuest ? "Modalit\xE0 ospite" : this.data.projects.length ? "Scegli un progetto" : "Crea un progetto"));
+        const option = this.el("option", "", this.t(isGuest ? "Modalit\xE0 ospite" : this.data.projects.length ? "Scegli una cartella di lavoro" : "Crea una cartella di lavoro"));
         option.value = "";
         option.disabled = true;
         projectSelect.append(option);
@@ -11119,7 +11128,7 @@
       const needsFolder = !!this.project && !this.project.targetId;
       const editorFolder = needsFolder && this.project?.editorFolder;
       manageWorkspace.hidden = !this.project || (editorFolder ? !this.api.openProjectFolder || !this.canWrite : needsFolder && !this.canBindDefaultFolder(this.project) && !(this.localFolderPicker && this.canWrite));
-      manageWorkspace.textContent = this.t(editorFolder ? "Apri cartella in VS Code" : needsFolder ? "Imposta cartella predefinita" : "Gestisci server e cartella");
+      manageWorkspace.textContent = this.t(editorFolder ? "Apri cartella in VS Code" : needsFolder ? "Collega una cartella" : "Gestisci server e cartella");
       this.renderExecutionLocation();
       this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
       this.q("#user-role").textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
@@ -11227,10 +11236,10 @@
     }
     async openEditorProject() {
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(this.english ? "Project for this workspace" : "Progetto per questo workspace", "");
+      const { dialog, body } = this.modal(this.t("Cartella di lavoro per questa finestra"), "");
       const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
       try {
-        const waiting = this.el("p", "fine-print", this.english ? "Finding project\u2026" : "Ricerca del progetto\u2026");
+        const waiting = this.el("p", "fine-print", this.t("Cerco la cartella di lavoro associata\u2026"));
         waiting.setAttribute("role", "status");
         body.append(waiting);
         const found = await this.api.request("POST", "/api/workbench/editor", { editor: null, discover: true });
@@ -11247,12 +11256,12 @@
         const name = this.input("text", location?.split("/").filter(Boolean).at(-1)?.slice(0, 100) ?? "");
         name.required = true;
         name.maxLength = 100;
-        const submit = this.el("button", "button primary full", this.english ? "Create project" : "Crea progetto");
+        const submit = this.el("button", "button primary full", this.t("Crea cartella di lavoro"));
         submit.type = "submit";
         const error = this.el("p", "form-error");
         error.hidden = true;
         let saved;
-        form.append(this.field(this.english ? "Project name" : "Nome del progetto", name), error, submit);
+        form.append(this.field(this.t("Nome in YED1Z"), name), error, submit);
         body.append(form);
         name.focus();
         const observed = found.editor;
@@ -11260,7 +11269,7 @@
         form.addEventListener("submit", (event) => {
           event.preventDefault();
           void this.formAction(submit, error, async () => {
-            if (!name.value.trim()) throw new Error(this.english ? "Enter a project name." : "Inserisci il nome del progetto.");
+            if (!name.value.trim()) throw new Error(this.t("Inserisci il nome della cartella di lavoro."));
             if (!current()) return;
             const checkFolder = async () => {
               const folder = await this.api.editorFolder?.(false);
@@ -11326,8 +11335,8 @@
       copy.title = label + (context?.directory ? " \xB7 " + context.directory : "");
       copy.append(this.el("strong", "", label));
       if (context?.directory) copy.append(this.el("code", "", context.directory));
-      else if (context?.target) copy.append(this.el("span", "", this.t("Nessuna cartella predefinita")));
-      strip.append(copy, this.button(this.t("Workspace e Git"), () => this.setView("workspace"), { icon: "git" }));
+      else if (context?.target) copy.append(this.el("span", "", this.t("Nessuna cartella collegata")));
+      strip.append(copy, this.button(this.t("Cartella e Git"), () => this.setView("workspace"), { icon: "git" }));
     }
     renderConnection() {
       const target = this.q("#connection-state");
@@ -12403,8 +12412,8 @@
       });
     }
     composerBlocker(intent, guide, text = this.q("#message-input").value) {
-      if (this.choosingHome) return { text: this.english ? "Choose a project and conversation." : "Scegli un progetto e una conversazione.", label: "" };
-      if (!this.project) return { text: this.t("Crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
+      if (this.choosingHome) return { text: this.t("Scegli una cartella di lavoro e una conversazione."), label: "" };
+      if (!this.project) return { text: this.t("Crea una cartella di lavoro per iniziare."), label: this.t("Crea cartella di lavoro"), action: this.canWrite ? () => this.projectDialog() : void 0 };
       const route = this.route(this.routeId);
       if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return { text: this.english ? "This shared mission has a private conversation. Use task discussions or open your own conversation." : "La conversazione di questa missione condivisa \xE8 privata. Usa le discussioni delle attivit\xE0 o apri una tua conversazione.", label: this.t("Nuova conversazione"), action: () => {
         void this.newConversation();
@@ -12726,7 +12735,7 @@
       if (view === "control") this.scrollOpenedThread(this.q("#messages"));
     }
     syncView() {
-      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso del progetto"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza del progetto"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Workspace e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni") };
+      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Cartella e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni") };
       const home = this.choosingHome && this.view === "control";
       const sharing = this.q("#chat-sharing"), chat = this.conversation;
       sharing.hidden = this.view !== "control" || home || !chat || !this.data?.workbenchFeatures?.conversationVisibility;
@@ -12752,7 +12761,7 @@
       back.setAttribute("aria-label", back.title);
       for (const item of this.root.querySelectorAll("[data-view]")) {
         item.disabled = projectViews.has(item.dataset.view) && !this.project;
-        if (item.disabled) item.title = this.english ? "Open a project first" : "Apri prima un progetto";
+        if (item.disabled) item.title = this.t("Apri prima una cartella di lavoro");
         else item.removeAttribute("title");
         const selected = !home && item.dataset.view === this.view;
         item.classList.toggle("active", selected);
@@ -12834,7 +12843,7 @@
       this.homeHistory?.clear();
       this.homeHistory = void 0;
       this.homeKey = key;
-      const title = this.el("h2", "", this.t(project ? "Scegli una conversazione" : "Scegli un progetto"));
+      const title = this.el("h2", "", this.t(project ? "Scegli una conversazione" : "Scegli una cartella di lavoro"));
       title.id = "native-start-title";
       title.tabIndex = -1;
       const inner = this.el("div", "control-home-inner");
@@ -12848,17 +12857,28 @@
       inner.append(title, identity);
       if (project) {
         const heading = this.el("div", "control-home-project-heading");
-        heading.append(this.el("p", "control-home-project-name", project.name));
+        const location = this.el("div", "control-home-location");
+        location.append(
+          this.el("p", "control-home-project-name", project.name),
+          this.el("small", "fine-print", this.workspaceLabel(project, true))
+        );
+        heading.append(location);
         if (this.canManageProject(project) || this.localFolderPicker && this.canWrite) {
           const controls = this.el("div", "control-home-project-controls");
           if (project.editorFolder && !project.targetId ? this.api.openProjectFolder && this.data?.user.id === project.ownerId : this.operator && this.canManageProject(project) || this.localFolderPicker && this.canWrite)
             controls.append(this.defaultFolderButton(project));
           if (this.data?.projectVisibility && this.data.user.id === project.ownerId)
-            controls.append(this.button(this.t("Visibilit\xE0 progetto"), () => this.projectVisibilityDialog(project), { icon: "people", className: "button subtle" }));
+            controls.append(this.button(this.t("Visibilit\xE0"), () => this.projectVisibilityDialog(project), { icon: "people", className: "button subtle" }));
           if (this.canManageProject(project)) controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
           heading.append(controls);
         }
         inner.append(heading);
+      } else {
+        inner.append(this.el(
+          "p",
+          "control-home-folder-hint",
+          this.t("Ogni cartella di lavoro raccoglie le sue conversazioni. Gli agenti operano sui file della cartella collegata.")
+        ));
       }
       const actions = this.el("div", "control-home-actions");
       const settings = this.button(this.t("Tutte le impostazioni"), () => this.openSettings(), { className: "button subtle", icon: "settings" });
@@ -12866,7 +12886,7 @@
       if (this.canWrite) {
         const create = project ? this.button(this.t("Nuova conversazione"), async () => {
           await this.newConversation();
-        }, { className: "button primary", icon: "plus" }) : this.button(this.t("Nuovo progetto"), () => {
+        }, { className: "button primary", icon: "plus" }) : this.button(this.t("Nuova cartella di lavoro"), () => {
           this.q("#new-project").click();
         }, { className: "button primary", icon: "plus" });
         create.id = project ? "home-new-conversation" : "home-new-project";
@@ -12912,13 +12932,11 @@
             open.setAttribute("aria-label", entry.name);
             copy.append(this.el("span", "", entry.name));
             const visibility = entry.visibility && this.t(entry.visibility === "team" ? "Del team" : "Privato");
-            if (entry.targetId || entry.editorFolder) {
-              const location = this.workspaceLabel(entry, true);
-              const detail = this.el("small", "", [visibility, entry.id === this.editorLookup?.projectId ? this.t("Cartella aperta nell\u2019editor") + " \xB7 " + location : location].filter(Boolean).join(" \xB7 "));
-              detail.id = "home-location-" + entry.id;
-              open.setAttribute("aria-describedby", detail.id);
-              copy.append(detail);
-            } else if (visibility) copy.append(this.el("small", "", visibility));
+            const location = this.workspaceLabel(entry, true);
+            const detail = this.el("small", "", [visibility, entry.id === this.editorLookup?.projectId ? this.t("Cartella aperta nell\u2019editor") + " \xB7 " + location : location].filter(Boolean).join(" \xB7 "));
+            detail.id = "home-location-" + entry.id;
+            open.setAttribute("aria-describedby", detail.id);
+            copy.append(detail);
             open.append(copy, this.icon("chevron"));
             item.append(open);
             if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
@@ -12926,7 +12944,7 @@
           }
           inner.append(list);
         } else if (!this.canWrite) {
-          inner.append(this.el("p", "fine-print", this.t("Chiedi al titolare di un progetto di condividerlo con te.")));
+          inner.append(this.el("p", "fine-print", this.t("Chiedi al titolare di condividere una cartella di lavoro con te.")));
         }
         pane.replaceChildren(inner);
       }
@@ -12943,7 +12961,9 @@
       const execution = this.data?.executionContexts?.find((item) => item.projectId === project.id);
       const target = execution ? execution.target : this.data?.targets.find((item) => item.id === project.targetId);
       if (!target) {
-        const state = project.targetId ? this.t("Server predefinito non disponibile") : this.t("Nessuna cartella predefinita");
+        if (!project.targetId && project.editorFolder)
+          return [project.editorFolder.host, includeProject ? project.editorFolder.path : void 0].filter(Boolean).join(" \xB7 ");
+        const state = project.targetId ? this.t("Server predefinito non disponibile") : this.t("Nessuna cartella collegata");
         return [workspace?.ownerName, state].filter(Boolean).join(" \xB7 ");
       }
       if (execution) return [workspace?.ownerName, target.label, includeProject ? execution.directory : void 0].filter(Boolean).join(" \xB7 ");
@@ -12974,7 +12994,7 @@
       else if (this.operator && this.canManageProject(project)) void this.workbench.openFolderPicker({ projectId });
     }
     defaultFolderButton(project) {
-      const label = this.t(project.editorFolder && !project.targetId ? "Apri cartella in VS Code" : project.targetId ? "Cambia cartella del progetto" : "Imposta cartella predefinita");
+      const label = this.t(project.editorFolder && !project.targetId ? "Apri cartella in VS Code" : project.targetId ? "Cambia cartella collegata" : "Collega una cartella");
       const button = this.button(label, () => this.setDefaultFolder(project.id), {
         className: "button subtle project-default-folder",
         icon: "folder",
@@ -12987,7 +13007,7 @@
       const transfer = this.api.localProjectFolder;
       if (!transfer || !this.localFolderPicker) return;
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(this.english ? "Project folder" : "Cartella del progetto", project.name, "local-project-folder-dialog");
+      const { dialog, body } = this.modal(this.t("Cartella da collegare"), project.name, "local-project-folder-dialog");
       const status = this.el("code", "native-binding-path", this.english ? "Reading folder\u2026" : "Lettura cartella\u2026");
       const error = this.el("p", "form-error");
       error.hidden = true;
@@ -13042,15 +13062,15 @@
       return this.select([{ value: "team", label: this.t("Del team") }, { value: "private", label: this.t("Privato") }], value);
     }
     projectVisibilityDialog(project) {
-      const { dialog, body } = this.modal(this.t("Visibilit\xE0 progetto"), project.name);
+      const { dialog, body } = this.modal(this.t("Visibilit\xE0"), project.name);
       const form = this.el("form"), selection = this.projectVisibilityField(project.visibility);
       const error = this.el("p", "form-error");
       error.hidden = true;
       const save = this.el("button", "button primary full", this.t("Salva visibilit\xE0"));
       save.type = "submit";
       form.append(
-        this.field(this.t("Visibilit\xE0 progetto"), selection),
-        this.el("p", "fine-print", this.t("Il team pu\xF2 aprire il progetto e lavorare nella sua cartella. Le chat private restano visibili all\u2019autore.")),
+        this.field(this.t("Visibilit\xE0"), selection),
+        this.el("p", "fine-print", this.t("Il team pu\xF2 aprire la cartella di lavoro e usare i file collegati. Le chat private restano visibili all\u2019autore.")),
         error,
         save
       );
@@ -13070,8 +13090,8 @@
       });
     }
     renameProjectButton(project, showLabel) {
-      const title = this.t`Rinomina il progetto “${project.name}”`;
-      const button = this.button(showLabel ? this.t("Rinomina progetto") : "", () => this.renameProject(project.id), {
+      const title = this.t`Rinomina “${project.name}” in YED1Z`;
+      const button = this.button(showLabel ? this.t("Rinomina in YED1Z") : "", () => this.renameProject(project.id), {
         className: showLabel ? "button subtle" : "icon-button",
         icon: "edit",
         title
@@ -13081,8 +13101,8 @@
       return button;
     }
     deleteProjectButton(project, showLabel) {
-      const title = this.t`Elimina il progetto “${project.name}”`;
-      const button = this.button(showLabel ? this.t("Elimina progetto") : "", () => this.confirmProjectDeletion(project.id), {
+      const title = this.t`Rimuovi “${project.name}” da YED1Z`;
+      const button = this.button(showLabel ? this.t("Rimuovi da YED1Z") : "", () => this.confirmProjectDeletion(project.id), {
         className: showLabel ? "button subtle" : "icon-button",
         icon: "trash",
         title
@@ -13096,8 +13116,8 @@
       if (!project || !this.canManageProject(project)) return;
       const epoch = this.identityEpoch;
       const { dialog, body } = this.modal(
-        this.t`Eliminare il progetto “${project.name}”?`,
-        this.t("Tutti i membri perderanno chat, missioni, allegati e conoscenze di questo progetto. I file nella cartella di lavoro e il repository Git rimarranno sul server."),
+        this.t`Rimuovere “${project.name}” da YED1Z?`,
+        this.t("Il team perder\xE0 chat, missioni, allegati e conoscenze di questa cartella di lavoro. I file e il repository Git restano nella loro posizione."),
         "project-delete-dialog"
       );
       dialog.dataset.deletingProject = projectId;
@@ -13105,14 +13125,14 @@
       error.hidden = true;
       const actions = this.el("div", "dialog-actions");
       const cancel = this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" });
-      const confirm = this.button(this.t("Elimina progetto"), () => this.formAction(confirm, error, async () => {
+      const confirm = this.button(this.t("Rimuovi da YED1Z"), () => this.formAction(confirm, error, async () => {
         await this.api.request("DELETE", "/api/projects/" + encodeURIComponent(projectId));
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (dialog.open) dialog.close();
         this.projectSelections.delete(projectId);
         this.openHome();
         await this.refreshThreads();
-        if (epoch === this.identityEpoch) this.toast(this.t("Progetto eliminato."));
+        if (epoch === this.identityEpoch) this.toast(this.t("Cartella rimossa da YED1Z."));
       }), { className: "button danger", icon: "trash" });
       confirm.dataset.confirmProjectDeletion = projectId;
       actions.append(cancel, confirm);
@@ -13123,7 +13143,11 @@
       const project = this.data?.projects.find((entry) => entry.id === projectId);
       if (!project || !this.canManageProject(project)) return;
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(this.t("Rinomina progetto"), "", "project-rename-dialog");
+      const { dialog, body } = this.modal(
+        this.t("Rinomina in YED1Z"),
+        this.t("Cambia il nome mostrato in YED1Z. Il percorso dei file resta lo stesso."),
+        "project-rename-dialog"
+      );
       dialog.dataset.renamingProject = projectId;
       const form = this.el("form");
       const name = this.input("text", project.name);
@@ -13141,7 +13165,7 @@
       name.addEventListener("input", update);
       const actions = this.el("div", "dialog-actions");
       actions.append(this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }), save);
-      form.append(this.field(this.t("Nome del progetto"), name), error, actions);
+      form.append(this.field(this.t("Nome in YED1Z"), name), error, actions);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         if (!dialog.open || save.disabled || name.readOnly) return;
@@ -13153,7 +13177,7 @@
           if (current) current.name = saved.name;
           if (dialog.open) dialog.close();
           this.render();
-          this.toast(this.t("Nome del progetto aggiornato."));
+          this.toast(this.t("Nome in YED1Z aggiornato."));
           await this.loading;
           if (this.identityEpoch === epoch) await this.refresh();
         }).finally(() => {
@@ -13396,10 +13420,10 @@
         if (!this.data.workbenchFeatures?.workspaceGit) {
           page.replaceChildren(
             this.pageIntro(
-              this.t("Workspace e Git"),
+              this.t("Cartella e Git"),
               [project.name, project.workspace || project.targetId].filter(Boolean).join(" \xB7 "),
-              this.t("PROGETTO"),
-              this.button(this.t("Impostazioni del progetto"), () => this.projectDialog(project, "execution"), { icon: "settings", disabled: !this.canConfigureTeam() })
+              this.t("Cartella di lavoro"),
+              this.button(this.t("Impostazioni della cartella di lavoro"), () => this.projectDialog(project, "execution"), { icon: "settings", disabled: !this.canConfigureTeam() })
             ),
             this.info(this.t("Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello."))
           );
@@ -13527,10 +13551,10 @@
         this.button(this.t("Aspetto"), () => this.appearanceDialog(), { icon: "appearance" })
       );
       const projectActions = [
-        this.button(this.t("Impostazioni del progetto"), () => this.projectDialog(this.project), { icon: "settings", disabled: !this.managesProject }),
-        jump("workspace", "Workspace e Git", "git")
+        this.button(this.t("Impostazioni della cartella di lavoro"), () => this.projectDialog(this.project), { icon: "settings", disabled: !this.managesProject }),
+        jump("workspace", "Cartella e Git", "git")
       ];
-      if (!guest && !this.project) projectActions.unshift(this.button(this.t("Scegli un progetto"), () => this.openHome(), { icon: "folder" }));
+      if (!guest && !this.project) projectActions.unshift(this.button(this.t("Scegli una cartella di lavoro"), () => this.openHome(), { icon: "folder" }));
       if (features?.projectDevelopers) projectActions.push(this.button(this.t("Team del progetto"), () => this.projectPeopleDialog(), { icon: "people", disabled: !this.project }));
       if (features?.taskModelPool) projectActions.push(this.button(this.t("Modelli per task"), () => {
         if (this.project) this.editTaskModelPool(this.project);
@@ -13593,7 +13617,7 @@
         page.append(content2);
         return;
       }
-      page.append(this.pageIntro(project?.name ?? this.t("Percorso del progetto"), this.t("Missioni, rami e risultati dello stesso progetto."), this.t("PERCORSO")));
+      page.append(this.pageIntro(project?.name ?? this.t("Percorso di lavoro"), this.t("Missioni, rami e risultati dello stesso progetto."), this.t("PERCORSO")));
       if (!project || !this.data) return;
       const columns = this.el("div", "journey-layout");
       const index = this.el("aside", "journey-index");
@@ -14432,10 +14456,10 @@
         this.projectRequired(view);
         return;
       }
-      const page = this.projectPage(view, this.t("Conoscenza del progetto"), this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."));
+      const page = this.projectPage(view, this.t("Conoscenza condivisa"), this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."));
       const tabs = this.el("div", "knowledge-tabs");
       tabs.setAttribute("role", "group");
-      tabs.setAttribute("aria-label", this.t("Conoscenza del progetto"));
+      tabs.setAttribute("aria-label", this.t("Conoscenza condivisa"));
       for (const [id, text, icon] of [["memories", this.t("Metodi e decisioni"), "book"], ["files", this.t("Allegati e documenti"), "file"], ["search", this.t("Cerca nel contesto"), "search"]]) {
         const selected = this.knowledgeTab === id;
         const tab = this.button(text, () => {
@@ -14587,8 +14611,8 @@
     projectRequired(page) {
       const guest = this.data?.user.id === "guest";
       const canChoose = !guest && !!this.data?.projects.length;
-      const action = guest ? this.button(this.t("Accedi"), () => this.showLogin(), { icon: "login" }) : canChoose ? this.button(this.t("Scegli un progetto"), () => this.openHome(), { icon: "folder" }) : this.button(this.t("Nuovo progetto"), () => this.projectDialog(), { icon: "plus", disabled: !this.canWrite });
-      page.append(this.pageIntro(this.t("Scegli un progetto"), guest ? this.t("Accedi per ritrovare i tuoi progetti e le tue conversazioni.") : canChoose ? "" : this.t("Crea il progetto per assegnare ruoli, workspace e verifiche."), this.t("PROGETTO"), action));
+      const action = guest ? this.button(this.t("Accedi"), () => this.showLogin(), { icon: "login" }) : canChoose ? this.button(this.t("Scegli una cartella di lavoro"), () => this.openHome(), { icon: "folder" }) : this.button(this.t("Nuova cartella di lavoro"), () => this.projectDialog(), { icon: "plus", disabled: !this.canWrite });
+      page.append(this.pageIntro(this.t("Scegli una cartella di lavoro"), guest ? this.t("Accedi per ritrovare le tue cartelle di lavoro e le conversazioni.") : canChoose ? "" : this.t("Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo."), "", action));
     }
     openGuide(topic) {
       this.manualTopic = topic;
@@ -14849,7 +14873,7 @@
               if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
                 if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
                 if (!subscriptionReason && this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
-              } else if (this.canWrite && !this.project) actions.append(this.data.projects.length ? this.button(this.t("Scegli un progetto"), () => this.openHome(), { className: "text-button" }) : this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
+              } else if (this.canWrite && !this.project) actions.append(this.data.projects.length ? this.button(this.t("Scegli una cartella di lavoro"), () => this.openHome(), { className: "text-button" }) : this.button(this.t("Crea una cartella di lavoro"), () => this.projectDialog(), { className: "text-button" }));
               else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t("Configura workspace locale"), () => this.setView("workspace"), { className: "text-button" }));
             }
             what.append(facts);
@@ -14901,7 +14925,7 @@
       pool.root.open = true;
       pool.root.querySelector("summary").hidden = true;
       const form = this.el("form");
-      const save = this.el("button", "button primary full", this.t("Salva progetto"));
+      const save = this.el("button", "button primary full", this.t("Salva impostazioni"));
       save.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;
@@ -14947,7 +14971,7 @@
         actions.push(this.button(this.t("Modelli per task"), () => this.editTaskModelPool(project), { icon: "chip" }));
       }
       actions.push(this.button(this.t("Guida alla squadra"), () => this.openGuide("agents"), { icon: "book", className: "button subtle" }));
-      const page = this.projectPage(view, this.t("Agenti del progetto"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), ...actions);
+      const page = this.projectPage(view, this.t("Agenti della cartella di lavoro"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), ...actions);
       if (dynamicTeam) {
         const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang].join(":");
         if (this.teamProfileView?.key !== key) {
@@ -15786,7 +15810,10 @@
     }
     projectDialog(project, focus, suggestedTarget) {
       if (!this.data || !this.canWrite) return;
-      const { dialog, body } = this.modal(project ? this.t("Impostazioni del progetto") : this.t("Un posto per il tuo prossimo risultato."), project ? this.t("Obiettivo, squadra e destinazione restano legati al progetto.") : this.t("Inizia con un nome e un orchestratore. Le impostazioni avanzate possono aspettare."));
+      const { dialog, body } = this.modal(
+        project ? this.t("Impostazioni della cartella di lavoro") : this.t("Nuova cartella di lavoro"),
+        project?.name ?? this.t("Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo.")
+      );
       const dialogEpoch = this.identityEpoch, dialogProjectId = this.projectId;
       const form = this.el("form");
       const name = this.input("text", project?.name ?? "", this.t("Per esempio: AIR3, Portale clienti, Nuova API"));
@@ -15799,7 +15826,8 @@
       const primaryModels = this.data.models.filter((item) => this.usableRoute(item) && !this.provider(item.providerId)?.claudeSubscription);
       const options = [{ value: "", label: this.t("Scegli al primo messaggio") }, ...this.groupedOptions(primaryModels, project?.routes.primary)];
       const primary = this.select(options, project?.routes.primary ?? this.routeId);
-      form.append(this.field(this.t("Nome del progetto"), name), this.field(this.t("Orchestratore primario (chat & pianificazione)"), primary));
+      form.append(this.field(this.t("Nome in YED1Z"), name), this.field(this.t("Orchestratore primario (chat & pianificazione)"), primary));
+      const insertionBeforeOptions = form.lastElementChild;
       let editorChoice;
       const editorPath = this.el("p", "fine-print");
       let choosingFolder = false;
@@ -15828,13 +15856,13 @@
         folderError.hidden = true;
         folderError.setAttribute("role", "alert");
         const field = this.el("section", "editor-project-folder");
-        field.append(this.el("p", "field-label", this.t("Cartella di lavoro")), choose, editorPath, folderError);
+        field.append(this.el("p", "field-label", this.t("Cartella da collegare")), choose, editorPath, folderError);
         form.append(field);
       } else if (project?.editorFolder && !project.targetId) {
         form.append(this.info(project.editorFolder.host + " \xB7 " + project.editorFolder.path));
       }
       const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField("team") : void 0;
-      if (visibility) form.append(this.field(this.t("Visibilit\xE0 progetto"), visibility));
+      if (visibility) form.append(this.field(this.t("Visibilit\xE0"), visibility));
       const roleInputs = {};
       const roles = this.el("div", "form-grid");
       for (const [role, label] of [["coder", this.t("Sviluppatore (scrittura codice)")], ["reviewer", this.t("Revisore (ispezione verifiche)")], ["researcher", this.t("Ricercatore (analisi & doc)")], ["embedding", this.t("Embedding memoria")]]) {
@@ -15958,8 +15986,9 @@
         target.addEventListener("change", pool.refresh);
       }
       if (focus === "execution") form.prepend(advanced);
+      else if (!project) insertionBeforeOptions.after(advanced);
       else form.append(advanced);
-      const submit = this.el("button", "button primary full", project ? this.t("Salva progetto") : this.t("Crea progetto"));
+      const submit = this.el("button", "button primary full", project ? this.t("Salva impostazioni") : this.t("Crea cartella di lavoro"));
       submit.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;

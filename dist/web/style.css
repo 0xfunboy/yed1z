@@ -5253,9 +5253,12 @@ button.activity-compact-model:hover { color:var(--text); }
 .control-home-identity { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding-block-end: 8px; border-block-end: 1px solid var(--line); }
 .control-home-user { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; color: var(--muted); }
 .control-home-user strong { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.control-home-folder-hint { margin: 0; color: var(--muted); line-height: 1.5; }
 .control-home-project-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .control-home-project-heading { flex-wrap: wrap; }
 .control-home-project-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.control-home-location { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.control-home-location > small { margin: 0; }
 .control-home-project-name { margin: 0; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .control-home-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .control-home-actions > .button { min-width: 0; min-height: var(--room-control); margin: 0; justify-content: center; padding-inline: 8px; white-space: normal; text-align: center; }
