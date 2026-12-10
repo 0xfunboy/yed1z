@@ -1651,10 +1651,7 @@ export class ControlRoom {
     }
     this.syncView();
     this.renderConnection(); this.recordTelemetry(); this.renderHistory(); this.renderTeam(); this.renderActivity(); this.updateComposer(); this.renderAttachments(); this.renderMessages();
-    this.renderPage(); this.modelPickerRender?.(); this.workbench.update(this.data, this.project, this.view, this.conversationId,
-      this.serverConversationMode() ? this.data.registeredServers?.find(server=>server.id ===
-        (this.choosingHome ? this.homeServerId : this.serverIdForConversation(this.conversation) || this.serverIdForProject(this.project)) && server.canBrowse && server.state !== 'archived') : undefined,
-      this.serverConversationMode() && this.activeServerEntry()?.id === 'desktop' ? this.host?.localServerRoot : undefined);
+    this.renderPage(); this.modelPickerRender?.(); this.updateWorkbench();
     this.scrollOpenedThread(this.q('#messages'));
     this.syncEditorWorkspace();
   }
@@ -3366,13 +3363,14 @@ export class ControlRoom {
 
   private progress(percent?: number): HTMLElement { const meter = this.el('div', 'meter'); if (percent !== undefined && Number.isFinite(percent)) { const fill = this.el('div', `meter-fill ${percent >= 90 ? 'hot' : ''}`); fill.style.width = `${Math.max(0, Math.min(100, percent))}%`; meter.append(fill); } return meter; }
   private goToView(view: View): void {
-    if (projectViews.has(view) && !this.project) return;
+    if (projectViews.has(view) && !this.project && !(view === 'control' && this.readingSharedChat)) return;
     if (view === 'control' && !this.enterChatFromHome()) return;
     if (view === 'journey' && this.data?.workbenchFeatures?.projectJourney) {
       this.openProjectJourney();
     } else {
       const hash = new URLSearchParams({ view });
-      if (this.project) hash.set('project', this.project.id);
+      if (view === 'control' && this.threadServerId) hash.set('server',this.threadServerId);
+      else if (this.project) hash.set('project',this.project.id);
       if (view === 'control' && this.conversationId) hash.set('conversation', this.conversationId);
       this.win.history.replaceState(this.win.history.state, '', '#' + hash);
       this.setView(view);
@@ -3432,8 +3430,15 @@ export class ControlRoom {
     this.syncView();
     if (closeSidebar) this.setPanelOpen('sidebar', false);
     this.syncNavigation(); this.renderInlineApprovals(); if (savePosition) this.savePosition(); this.renderPage(); this.loadJournalIfVisible();
-    if (this.data) this.workbench?.update(this.data, this.project, this.view, this.conversationId);
+    this.updateWorkbench();
     if (view === 'control') this.scrollOpenedThread(this.q('#messages'));
+  }
+  private updateWorkbench(): void {
+    if (!this.data) return;
+    const id = this.threadServerId;
+    const server = id ? this.data.registeredServers?.find(server => server.id === id && server.canBrowse && server.state !== 'archived') : undefined;
+    this.workbench?.update(this.data,this.project,this.view,this.conversationId,server,
+      id === 'desktop' ? this.host?.localServerRoot : undefined);
   }
   private syncView(): void {
     const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
@@ -3505,7 +3510,8 @@ export class ControlRoom {
     this.setView('control');
     const hash = new URLSearchParams(this.shortcutProvider ? this.win.location.hash.slice(1) : '');
     hash.set('view', 'control');
-    if (this.projectId) hash.set('project', this.projectId);
+    if (this.threadServerId) { hash.delete('project'); hash.set('server',this.threadServerId); }
+    else if (this.projectId) hash.set('project',this.projectId);
     if (this.conversationId) hash.set('conversation', this.conversationId);
     this.win.history.replaceState(this.win.history.state, '', '#' + hash);
     return true;
