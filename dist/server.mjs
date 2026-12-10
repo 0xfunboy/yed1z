@@ -24049,15 +24049,25 @@ var WorkbenchServers = class {
     this.store.put(serverKind, record3);
     return this.view(this.actor(user), record3);
   }
-  import(user, input) {
+  registeredCoordinatorAliases(user) {
+    assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Gestione degli alias del coordinator riservata all\u2019amministratore.");
+    return new Set(this.records().filter((record3) => record3.targetId || record3.ownerId === user.id && record3.source === "ssh-import").flatMap((record3) => record3.sshAlias ? [record3.sshAlias.toLowerCase()] : []));
+  }
+  async coordinatorAliases(user) {
+    const preview2 = await this.provisioner.aliases(user);
+    const registered = this.registeredCoordinatorAliases(user);
+    return { ...preview2, aliases: preview2.aliases.map((alias) => ({ ...alias, registered: registered.has(alias.alias.toLowerCase()) })) };
+  }
+  import(user, input, registered) {
     const actor = this.actor(user);
     operator3(actor);
     const preview2 = previewSshImport(input.text), selected = textList(input.aliases, 256);
     assert(selected.length && selected.every((a) => preview2.aliases.some((p) => p.alias === a)), 400, "SSH_IMPORT", "Seleziona alias presenti nell\u2019anteprima.");
     this.store.transaction(() => {
       const owned = this.store.all(serverKind).filter((s) => s.ownerId === actor.id), existing = new Set(owned.filter((s) => s.source === "ssh-import").map((s) => s.sshAlias));
-      assert(owned.length + selected.filter((alias) => !existing.has(alias)).length <= 100, 413, "SERVER_LIMIT", "Limite di 100 server personali raggiunto.");
-      for (const alias of preview2.aliases.filter((p) => selected.includes(p.alias))) {
+      const additions = selected.filter((alias) => !existing.has(alias) && !registered?.has(alias.toLowerCase()));
+      assert(owned.length + additions.length <= 100, 413, "SERVER_LIMIT", "Limite di 100 server personali raggiunto.");
+      for (const alias of preview2.aliases.filter((p) => additions.includes(p.alias))) {
         const previous = this.store.all(serverKind).find((s) => s.ownerId === actor.id && s.source === "ssh-import" && s.sshAlias === alias.alias);
         if (previous) continue;
         const target = actor.role === "admin" ? this.config.targets.find((t) => t.kind === "ssh" && t.sshHost === alias.alias) : void 0;
@@ -24085,8 +24095,7 @@ var WorkbenchServers = class {
   async importCoordinator(user, aliases) {
     assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Import del coordinator riservato all\u2019amministratore.");
     const text2 = await this.provisioner.source();
-    assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
-    return this.import(user, { text: text2, aliases });
+    return this.import(user, { text: text2, aliases }, this.registeredCoordinatorAliases(user));
   }
   async provisionPreview(user, serverId, rootPath, signal) {
     const record3 = this.record(user, serverId, true);
@@ -24822,7 +24831,7 @@ async function workbenchRoutes(context, req, res, user, url2) {
     return true;
   }
   if (parts.join("/") === "api/workbench/ssh/aliases" && method === "GET") {
-    json(res, 200, await context.workbench.provisioner.aliases(user));
+    json(res, 200, await context.workbench.coordinatorAliases(user));
     return true;
   }
   if (parts.length === 3 && parts[2] === "server-members" && method === "GET") {

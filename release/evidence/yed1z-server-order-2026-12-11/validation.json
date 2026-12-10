@@ -1,0 +1,132 @@
+{
+  "sourceRevision": "a2da119405b41b6a7e48e4956803f06f80334af7",
+  "sourceTree": "015e8d3f1b9f885840e0fecb1954ef50e6f9809c",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821",
+  "runtimeFileCount": 41,
+  "sourceBuildReproduced": true,
+  "comparedBuildFiles": {
+    "dist": 42,
+    "vscode/dist": 1,
+    "vscode/web": 23
+  },
+  "vsixSha256": "26dfe5b357d18f1ee9b9028dc3bd9362355c9e306bb80601713a66f5040d0d46",
+  "vsixBytes": 2252726,
+  "vsixContentEntriesCompared": 28,
+  "tests": {
+    "tests": 1046,
+    "pass": 1046,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "architecture": {
+    "modules": 260,
+    "dependencies": 987,
+    "cycles": 0,
+    "violations": 0
+  },
+  "typecheck": true,
+  "smoke": true,
+  "chromium": {
+    "version": "159.0.8154.6",
+    "checks": 71,
+    "passed": 71,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "webAssets": {
+      "app.js": "93257574a3abe694b78b0eafa5767b76bc995e3cafcf393adcffad7abd1a0784",
+      "style.css": "de2b1db218fd832505c2c53fdf7c359f282327bc695b37dc8b87b5d8b3fb3e2b",
+      "index.html": "6728babefa785aad018c2a462cf8db583fc4b4edeb4a7153e5077c453ba00751"
+    },
+    "modelCalls": 0,
+    "currentCoordinatorServerConversations": {
+      "checks": 2,
+      "widths": [
+        1366,
+        360
+      ]
+    },
+    "previousCoordinatorBootstrapCompatibility": {
+      "checks": 69
+    }
+  },
+  "editor": {
+    "version": "1.146.0",
+    "hostSha256": "f14f72d1872430b35d081a9494b4096b64e8436ab82c1af16577ed9e8fe6f834",
+    "installedBundleByteForByte": true,
+    "realVsCodeWeb": true,
+    "width": 297,
+    "homeSorted": true,
+    "registrySorted": true,
+    "deduplicatedCards": true,
+    "selectionPreserved": true,
+    "modelCalls": 0,
+    "homeOrder": [
+      "Àlfa",
+      "servidor 2",
+      "Servidor 10",
+      "Zeta"
+    ],
+    "registryOrder": [
+      "Àlfa",
+      "servidor 2",
+      "servidor 2",
+      "Servidor 10",
+      "Zeta"
+    ],
+    "coordinatorAliasImport": {
+      "bulkSelection": 2,
+      "alreadyRegisteredDisabled": true,
+      "newRegistrationsPending": true
+    }
+  },
+  "desktopEditor": {
+    "version": "1.146.0",
+    "linuxElectron": true,
+    "sortedIncludingLocalPc": true,
+    "desktopHomeListed": true,
+    "beforeChatExplorerEnabled": true,
+    "realDesktopLocalTree": true,
+    "opensNativeExplorerWhenAlreadyAtHome": true,
+    "twoLocalConversationsShareSingleDeviceContext": true,
+    "runnerReadAfterSecondChat": true,
+    "localDeviceChatIdentityAndHistory": true,
+    "modelCalls": 0
+  },
+  "coordinatorBrowser": {
+    "test": "coordinator-add-server",
+    "browser": "159.0.8154.6",
+    "appJsSha256": "93257574a3abe694b78b0eafa5767b76bc995e3cafcf393adcffad7abd1a0784",
+    "source": "real loopback HTTP coordinator with isolated SSH config and SQLite; Chromium desktop 1366x840",
+    "optionsNaturalOrder": true,
+    "distinctPortsOnSameHost": true,
+    "previousImportDisabled": true,
+    "selectionStartsEmpty": true,
+    "onlySelectedAliasSubmitted": true,
+    "pendingAndPreparationShown": true,
+    "fallbackAvailableWithConfigMissing": true,
+    "existingRunnerLinkedWith201": true,
+    "modelCalls": 0,
+    "sshCalls": 0
+  },
+  "beforeFix": {
+    "runtimeDigest": "b3ea3a5096a96f995955c7c8ff9f29711f28f5ed98ded7d5d151b9136892ed6b",
+    "homeOrder": [
+      "servidor 2",
+      "Servidor 10",
+      "Àlfa",
+      "Zeta"
+    ],
+    "registryOrder": [
+      "servidor 2",
+      "servidor 2",
+      "Servidor 10",
+      "Àlfa",
+      "Zeta"
+    ]
+  },
+  "production": {
+    "status": "pending"
+  }
+}

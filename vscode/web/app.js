@@ -1594,6 +1594,15 @@
   // web/language.ts
   var LANGUAGE_KEY = "yed1z_lang";
   var messages = en_default;
+  var serverNameOptions = { numeric: true, sensitivity: "base" };
+  var serverNameCollators = {
+    it: new Intl.Collator("it", serverNameOptions),
+    en: new Intl.Collator("en", serverNameOptions)
+  };
+  function serversByName(items, language) {
+    const { compare } = serverNameCollators[language === "en" ? "en" : "it"];
+    return items.toSorted((a, b) => compare(a.label, b.label));
+  }
   function readLanguage(win) {
     try {
       return win.localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "it";
@@ -3726,7 +3735,8 @@
       keywords: "ssh config import include proxyjump windows remote explorer alias runner token private key chiave server condividi",
       summary: c("Importare un alias conserva la connessione desiderata; l\u2019esecuzione richiede un runner e una root autorizzati sul coordinator.", "Importing an alias preserves the intended connection; execution requires an authorized runner and root on the coordinator."),
       steps: [
-        c("In Server SSH apri Connessioni e alias. Dal menu Opzioni server scegli Importa SSH e carica il file config di OpenSSH oppure incolla gli alias.", "In SSH servers, open Connections and aliases. From Server options, choose Import SSH and upload your OpenSSH config file or paste the aliases."),
+        c("In Home apri Gestisci server. Come amministratore scegli Aggiungi server per vedere gli alias SSH del coordinator. Seleziona le nuove macchine e scegli Importa alias selezionati. Accanto a ogni alias trovi utente, host e porta, anche quando due host condividono lo stesso indirizzo IP.", "From Home open Manage servers. As an administrator, choose Add server to see the coordinator\u2019s SSH aliases. Select the new machines and choose Import selected aliases. The list shows each alias\u2019s user, host and port, including when machines share an IP address."),
+        c("Per importare gli alias da un file OpenSSH, scegli Opzioni server e Importa SSH, quindi carica il file o incolla gli alias.", "To import aliases from an OpenSSH file, choose Server options and Import SSH, then upload the file or paste the aliases."),
         c("Scegli Analizza alias. Controlla host, utente, porta e diagnostica. Include, wildcard e opzioni non supportate sono indicate. Importa solo gli alias che intendi usare.", "Choose Preview aliases. Review host, user, port and diagnostics. Include directives, wildcards and unsupported options are indicated. Import only the aliases you intend to use."),
         c("Un alias senza runner rimane in attesa. Se l\u2019alias \xE8 gi\xE0 disponibile al coordinator, l\u2019amministratore sceglie Prepara server, verifica l\u2019anteprima con identit\xE0, cartella e journal, quindi conferma Installa runner e registra server. Se mancano credenziali SSH o Node.js compatibile, il collegamento resta in attesa con un errore esplicito.", "An alias without a runner stays pending. If the alias is already available to the coordinator, the administrator chooses Prepare server, reviews the identity, folder and journal preview, then confirms Install runner and register server. If SSH credentials or compatible Node.js are missing, the connection stays pending with an explicit error."),
         c("Con Modifica aggiorni il nome e, se autorizzato, il target. Condividi server assegna permessi individuali; Archivia rimuove il collegamento operativo senza cancellare file remoti.", "Edit updates the name and, if authorized, the target. Share server grants individual permissions; Archive removes the operational connection without deleting remote files.")
@@ -4624,7 +4634,10 @@
       section.append(button(t("Accedi per vedere i target", "Sign in to see execution targets"), options.signIn, true));
       return section;
     }
-    const servers = data.targets.filter((target) => target.kind === "ssh");
+    const servers = data.targets.filter((target) => target.kind === "ssh").map((target) => {
+      const node = data.nodes.find((n) => n.id === target.nodeId);
+      return { target, node, label: node?.label || target.label };
+    });
     if (!servers.length) section.append(el("p", "info", t("Questo coordinator non ha target SSH registrati. Un amministratore pu\xF2 aggiungerli alla configurazione del nodo.", "This coordinator has no registered SSH targets. An administrator can add them to the node configuration.")));
     const grid = el("div", "cards-grid");
     const issues = {
@@ -4635,10 +4648,9 @@
       timeout: t("Il runner non ha risposto entro il termine. Controlla la rete e il servizio.", "The runner did not respond in time. Check the network and service."),
       runner: t("Controlla il runtime, il percorso del runner e la sua configurazione sul server.", "Check the runtime, runner path and node configuration on the server.")
     };
-    for (const target of servers) {
-      const node = data.nodes.find((n) => n.id === target.nodeId);
+    for (const { target, node, label } of serversByName(servers, options.language)) {
       const card = el("article", "card ssh-target");
-      const heading = el("h3", "", node?.label || target.label);
+      const heading = el("h3", "", label);
       const summary = el("p", "fine-print", [target.id, node?.host].filter(Boolean).join(" \xB7 "));
       const status = el("p", "ssh-status");
       status.setAttribute("role", "status");
@@ -7185,7 +7197,7 @@
         list = await getServers();
         if (!current()) return;
         const servers = list.servers.filter((server) => server.canBrowse && !restrictedServerPath(server, server.id === fileServer?.id ? serverRoot : void 0) && (!serverMode() || server.id === fileServer?.id));
-        for (const host of servers) {
+        for (const host of serversByName(servers, doc.documentElement.lang)) {
           const option = el("option", host.label + (host.rootPath ? " \xB7 " + host.rootPath : ""));
           option.value = host.id;
           select.append(option);
@@ -7199,7 +7211,7 @@
         const target = data?.targets.find((t2) => t2.id === selectedProject.targetId);
         const targetsOnNode = new Set(data?.targets.filter((t2) => t2.nodeId === target?.nodeId).map((t2) => t2.id));
         const preferred = servers.filter((s) => s.targetId && targetsOnNode.has(s.targetId)).sort((a, b) => (a.rootPath?.length ?? 0) - (b.rootPath?.length ?? 0)).find((s) => !s.rootPath || path === s.rootPath || path.startsWith(s.rootPath.replace(/\/$/, "") + "/"));
-        if (preferred) select.value = preferred.id;
+        select.value = (preferred ?? servers[0]).id;
         filter.addEventListener("input", render);
         select.addEventListener("change", () => {
           void load();
@@ -7383,16 +7395,17 @@
         if (!current()) return;
         serverList.replaceChildren();
         const toolbar = el("div", void 0, "wb-panel-toolbar");
-        if (result.canManage) toolbar.append(button(t("Aggiungi server", "Add server"), () => serverForm()));
+        if (result.canManage) toolbar.append(button(t("Aggiungi server", "Add server"), () => {
+          if (data?.user.role === "admin") void importCoordinatorAliases();
+          else void importSsh();
+        }));
         const tools = [{ label: t("Aggiorna elenco", "Refresh list"), action: () => {
           void renderServers();
         } }];
         if (result.canManage) tools.push({ label: t("Importa SSH", "Import SSH"), action: () => {
           void importSsh();
         } });
-        if (data?.user.role === "admin") tools.push({ label: t("Alias del coordinator", "Coordinator aliases"), action: () => {
-          void importCoordinatorAliases();
-        } });
+        if (result.canManage && data?.user.role !== "admin") tools.push({ label: t("Registrazione manuale", "Manual registration"), action: () => serverForm() });
         const listMenu = iconButton(t("Opzioni server", "Server options"), () => contextMenu(listMenu, tools), "more");
         listMenu.setAttribute("aria-haspopup", "menu");
         toolbar.append(listMenu);
@@ -7403,7 +7416,7 @@
         for (const server of result.servers) if (server.state !== "archived") {
           activeLabels.set(server.label, (activeLabels.get(server.label) ?? 0) + 1);
         }
-        for (const server of result.servers) {
+        for (const server of serversByName(result.servers, doc.documentElement.lang)) {
           const card = el("section", void 0, "wb-server-card");
           card.append(el("strong", server.label), el("small", server.kind === "ssh" ? `SSH \xB7 ${server.sshAlias ?? server.hostname ?? ""}` : t("Locale", "Local")));
           if (server.rootAccess === "restricted") card.append(restrictedRootNotice());
@@ -7459,7 +7472,7 @@
       const placeholder = el("option", t("Seleziona runner autorizzato", "Select authorized runner"));
       placeholder.value = "";
       target.append(placeholder);
-      for (const item of data?.targets ?? []) {
+      for (const item of serversByName(data?.targets ?? [], doc.documentElement.lang)) {
         const option = el("option", item.label);
         option.value = item.id;
         target.append(option);
@@ -7635,49 +7648,74 @@
     }
     async function importCoordinatorAliases() {
       const captured = epoch;
-      const { dialog: modal, body } = dialog(t("Alias SSH del coordinator", "Coordinator SSH aliases"), t("Questi alias provengono dalla configurazione OpenSSH del coordinator. Non vengono mostrate chiavi o direttive di comando.", "These aliases come from the coordinator OpenSSH configuration. Keys and command directives are not shown."));
-      info(body, t("Lettura alias\u2026", "Loading aliases\u2026"));
+      const { dialog: modal, body } = dialog(
+        t("Aggiungi server", "Add server"),
+        t(
+          "Seleziona uno o pi\xF9 alias SSH configurati sulla macchina che ospita YED1Z. Per attivare un nuovo collegamento, scegli Prepara server dopo l\u2019importazione.",
+          "Select one or more SSH aliases configured on the machine running YED1Z. After importing, choose Prepare server to activate a new connection."
+        )
+      );
+      const aliases = el("div");
+      info(aliases, t("Lettura alias\u2026", "Loading aliases\u2026"));
+      body.append(aliases, button(t("Collega un runner gi\xE0 configurato", "Link an existing runner"), () => {
+        modal.close();
+        serverForm();
+      }));
+      const current = () => valid(captured) && modal.isConnected;
       try {
         const result = await api.request("GET", "/api/workbench/ssh/aliases");
-        if (!valid(captured) || !modal.isConnected) return;
-        body.replaceChildren();
-        const selected = /* @__PURE__ */ new Set();
-        for (const diagnostic of result.diagnostics) info(body, diagnostic);
-        for (const alias of result.aliases) {
-          const row = el("label", void 0, "wb-alias"), check = el("input");
-          check.type = "checkbox";
-          check.addEventListener("change", () => {
-            check.checked ? selected.add(alias.alias) : selected.delete(alias.alias);
-            apply.disabled = !selected.size;
-          });
-          row.append(check, el("span", `${alias.alias} \u2192 ${alias.hostname ?? ""}`));
-          body.append(row);
-          for (const diagnostic of alias.diagnostics) info(body, diagnostic);
+        if (!current()) return;
+        aliases.replaceChildren();
+        for (const diagnostic of result.diagnostics) info(aliases, diagnostic);
+        if (!result.aliases.length) {
+          info(aliases, t(
+            "Configura un alias in ~/.ssh/config sul coordinator, poi riapri questo elenco.",
+            "Add an alias to ~/.ssh/config on the coordinator, then reopen this list."
+          ));
+          return;
         }
-        const apply = button(t("Importa alias selezionati", "Import selected aliases"), () => {
-          if (!selected.size) return;
-          void (async () => {
-            apply.disabled = true;
-            try {
-              await api.request("POST", "/api/workbench/servers/import-coordinator", { aliases: [...selected] });
-              if (valid(captured)) {
-                modal.close();
-                void renderServers();
-              }
-            } catch (reason) {
-              if (valid(captured) && modal.isConnected) error(body, reason);
-            } finally {
-              apply.disabled = false;
+        const selected = /* @__PURE__ */ new Set();
+        const apply = button(t("Importa alias selezionati", "Import selected aliases"), async () => {
+          if (!selected.size || apply.disabled) return;
+          apply.disabled = true;
+          try {
+            await api.request("POST", "/api/workbench/servers/import-coordinator", { aliases: [...selected] });
+            if (current()) {
+              modal.close();
+              await options.refresh();
+              void renderServers();
             }
-          })();
+          } catch (reason) {
+            if (current()) {
+              error(aliases, reason);
+              apply.disabled = !selected.size;
+            }
+          }
         });
         apply.classList.add("primary");
-        apply.disabled = !selected.size;
-        body.append(apply);
+        apply.disabled = true;
+        const entries = result.aliases.map((alias) => ({ ...alias, label: alias.alias }));
+        for (const alias of serversByName(entries, doc.documentElement.lang)) {
+          const row = el("label", void 0, "wb-alias"), check = el("input");
+          check.type = "checkbox";
+          check.disabled = !!alias.registered;
+          check.addEventListener("change", () => {
+            if (check.checked) selected.add(alias.alias);
+            else selected.delete(alias.alias);
+            apply.disabled = !selected.size;
+          });
+          const host = alias.hostname?.includes(":") ? "[" + alias.hostname + "]" : alias.hostname;
+          const endpoint = host && (alias.username ? alias.username + "@" : "") + host + ":" + (alias.port ?? 22);
+          const status = alias.registered ? t("Gi\xE0 registrato", "Already registered") : void 0;
+          row.append(check, el("span", [alias.alias, endpoint, status].filter(Boolean).join(" \xB7 ")));
+          aliases.append(row);
+          for (const diagnostic of alias.diagnostics) info(aliases, diagnostic);
+        }
+        aliases.append(apply);
       } catch (reason) {
-        if (valid(captured) && modal.isConnected) {
-          body.replaceChildren();
-          error(body, reason);
+        if (current()) {
+          aliases.replaceChildren();
+          error(aliases, reason);
         }
       }
     }
@@ -7833,7 +7871,8 @@
           return;
         }
         const usable = available.servers.filter((item) => item.canBrowse && (item.id === requestedId || !restrictedServerPath(item)));
-        for (const server of usable.filter((item) => !picker.chatRoot || item.id === picker.serverId)) {
+        const choices = usable.filter((item) => !picker.chatRoot || item.id === picker.serverId);
+        for (const server of serversByName(choices, doc.documentElement.lang)) {
           const kind = server.kind === "ssh" ? "SSH" : t("Locale sul coordinator", "Local on coordinator");
           const option = el("option", [server.label, kind, server.rootPath].filter(Boolean).join(" \xB7 "));
           option.value = server.id;
@@ -8081,7 +8120,7 @@
         const select = el("select");
         select.setAttribute("aria-label", t("Server autorizzato", "Authorized server"));
         const eligible = available.servers.filter((server) => server.canBind && server.canBrowse && !restrictedServerPath(server) && server.targetId);
-        for (const server of eligible) {
+        for (const server of serversByName(eligible, doc.documentElement.lang)) {
           const item = el("option", `${server.label} \xB7 ${server.rootPath ?? ""}`);
           item.value = server.id;
           select.append(item);
@@ -17643,12 +17682,13 @@
         machine.roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
       }
       const labels2 = machines.map((machine) => machine.label);
-      return machines.map((machine) => {
+      const namedMachines = machines.map((machine) => {
         if (labels2.indexOf(machine.label) === labels2.lastIndexOf(machine.label)) return machine;
         const root = machine.roots[0];
         const distinctEndpoint = root.endpoint && !machines.some((other) => other !== machine && other.label === machine.label && other.roots[0]?.endpoint === root.endpoint);
         return { ...machine, label: machine.label + " \xB7 " + (distinctEndpoint ? root.endpoint : root.id) };
       });
+      return serversByName(namedMachines, this.document.documentElement.lang);
     }
     createServerProject(serverId) {
       if (!this.data || !this.canWrite) return;

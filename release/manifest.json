@@ -17,79 +17,59 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T00:33:32+01:00",
-  "revision": "70a623c7ad7dc1f20a8169be52d36805fc4803b2",
-  "qualificationRevision": "70a623c7ad7dc1f20a8169be52d36805fc4803b2",
-  "sourceRevision": "70a623c7ad7dc1f20a8169be52d36805fc4803b2",
-  "sourceTree": "70b01fd388c1c2924e19ec0259d5d3d95bd7bafd",
+  "generatedAt": "2026-12-11T00:40:40+01:00",
+  "revision": "a2da119405b41b6a7e48e4956803f06f80334af7",
+  "qualificationRevision": "a2da119405b41b6a7e48e4956803f06f80334af7",
+  "sourceRevision": "a2da119405b41b6a7e48e4956803f06f80334af7",
+  "sourceTree": "015e8d3f1b9f885840e0fecb1954ef50e6f9809c",
   "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "b3ea3a5096a96f995955c7c8ff9f29711f28f5ed98ded7d5d151b9136892ed6b",
+  "runtimeArtifactDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 41,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "7442d7b7554dbdd2a28daf8852214b7b52c258c07d512108be67e66869302bba",
-  "vsixBytes": 2251930,
+  "vsixSha256": "26dfe5b357d18f1ee9b9028dc3bd9362355c9e306bb80601713a66f5040d0d46",
+  "vsixBytes": 2252726,
   "validation": {
     "tests": {
-      "tests": 1042,
-      "pass": 1042,
+      "tests": 1046,
+      "pass": 1046,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0
     },
     "chromium": 71,
     "editorVersion": "1.146.0",
-    "productionVerified": true,
-    "detail": "release/evidence/yed1z-server-root-access-2026-12-11/validation.json"
+    "productionVerified": false,
+    "detail": "release/evidence/yed1z-server-order-2026-12-11/validation.json"
   },
   "deployment": {
-    "deployedAt": "2026-12-11T00:30:56.560153+01:00",
-    "artifactDigest": "b3ea3a5096a96f995955c7c8ff9f29711f28f5ed98ded7d5d151b9136892ed6b",
-    "previousDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf",
-    "publicAndLoopbackAssetsVerified": true,
-    "persistedKeysUnchanged": true,
-    "configurationUnchanged": true,
-    "backupDbQuickCheck": true,
-    "bootstrapMatchesRegistry": true,
-    "registeredServers": 5,
-    "modelsListed": 37,
-    "serverConversationsEnabled": true,
-    "status": "running",
-    "vsixSha256": "7442d7b7554dbdd2a28daf8852214b7b52c258c07d512108be67e66869302bba",
-    "detail": "release/evidence/yed1z-server-root-access-2026-12-11/validation.json",
-    "installedExtension": {
-      "host": "01-evo-x3",
-      "vsCodeServer": "1.150.0",
-      "vsixSha256": "7442d7b7554dbdd2a28daf8852214b7b52c258c07d512108be67e66869302bba",
-      "activatedAt": "2026-12-11T00:31:15.098+01:00"
-    }
+    "status": "pending",
+    "detail": "release/evidence/yed1z-server-order-2026-12-11/validation.json"
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "70a623c7ad7dc1f20a8169be52d36805fc4803b2",
+    "head": "a2da119405b41b6a7e48e4956803f06f80334af7",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-server-root-access-2026-12-11/validation.json"
+    "release/evidence/yed1z-server-order-2026-12-11/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-server-root-access-2026-12-11",
+  "evidenceDirectory": "release/evidence/yed1z-server-order-2026-12-11",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-server-root-access-2026-12-11/validation.json",
+  "verification": "release/evidence/yed1z-server-order-2026-12-11/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA-RC6.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "9895097997e481ca8fb6b716d223f19f7cbd7881",
-    "runtimeArtifactDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf",
-    "evidenceDirectory": "release/evidence/yed1z-server-conversations-2026-12-10",
-    "vsixSha256": "4ffcc7b0f234b6ddbceb0e984ad3b99e207a5e5833f8df196a5d108dcd3b5bfc"
+    "revision": "70a623c7ad7dc1f20a8169be52d36805fc4803b2",
+    "runtimeArtifactDigest": "b3ea3a5096a96f995955c7c8ff9f29711f28f5ed98ded7d5d151b9136892ed6b",
+    "evidenceDirectory": "release/evidence/yed1z-server-root-access-2026-12-11",
+    "vsixSha256": "7442d7b7554dbdd2a28daf8852214b7b52c258c07d512108be67e66869302bba"
   },
-  "limits": [
-    "Su 01-EVO-X3 una cartella privata preesistente copre la home del server. Il catalogo espone rootAccess=restricted per Funboy. Albero e creazione restituiscono HTTP 403 SERVER_ROOT_ACCESS. Le conversazioni autorizzate restano consultabili."
-  ],
+  "limits": [],
   "priorArchive": {
     "historical": true,
     "export": "release/checkout.json",
@@ -140,11 +120,5 @@
     "includedUsageOnly": true,
     "backupId": "team-cloud-settings-w5jk8np1",
     "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json"
-  },
-  "ci": {
-    "status": "completed",
-    "conclusion": "failure",
-    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48673040653",
-    "details": "release/evidence/yed1z-server-root-access-2026-12-11/validation.json"
   }
 }

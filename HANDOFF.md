@@ -1,5 +1,9 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**11 dicembre 2026 · Catalogo server in ordine alfabetico.**
+
+La Home e il registro ordinano i nomi delle macchine con le regole della lingua attiva e i numeri in ordine naturale. La selezione conserva la registrazione e la relativa radice. Da Aggiungi server un amministratore può importare più alias SSH dal coordinator e vedere quali sono già registrati. Dal commit `a2da119405b4` si ricostruisce il runtime `04c610e59213`. Superati 1046 test locali e 71 controlli Chromium. Verificato il VSIX in VS Code Server e Desktop Linux 1.146.0. La consegna è qualificata per il rollout. [Prove](release/evidence/yed1z-server-order-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **11 dicembre 2026 · Accesso alla cartella iniziale del server.**
 
 Il catalogo, lo storico e l’Explorer segnalano quando l’utente può consultare le conversazioni ma una cartella privata preesistente protegge la radice iniziale del server. La creazione di chat su quella radice è disabilitata. Dal commit `70a623c7ad7d` si ricostruisce il runtime `b3ea3a5096a9`. Superati 1042 test. In Chromium sono passati due scenari del nuovo flusso a 1.366 e 360 px e 69 verifiche con il bootstrap del coordinator precedente. Il VSIX è stato verificato in VS Code Server e Desktop Linux 1.146.0. Il sito serve questa build. Su 01-evo-x3, VS Code 1.150.0 ha attivato il pacchetto alle 00:31:15 (ora italiana). Il coordinator ha restituito lo storico per 3 macchine e l’albero per 2. Una conversazione privata di prova risultava solo su 02-EVO-X3 ed è stata eliminata. Su 01-EVO-X3 il catalogo ha segnalato la cartella iniziale riservata e ha preservato l’accesso allo storico. Il CI del pacchetto riporta 4 test PDF/DOCX già falliti nella revisione precedente e 2 test saltati. [Prove](release/evidence/yed1z-server-root-access-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
