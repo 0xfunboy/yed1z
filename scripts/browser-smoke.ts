@@ -1960,6 +1960,10 @@ try {
             assert.equal(await editorChoice.getAttribute('aria-pressed'), 'true');
             await savedChoice.click();
             assert.equal(await savedChoice.getAttribute('aria-pressed'), 'true');
+            await compact.mouse.move(1, 1);
+            await editorChoice.focus();
+            const fills = await scope.getByRole('button').evaluateAll((buttons: HTMLElement[]) => buttons.map(button => getComputedStyle(button).backgroundColor));
+            assert.notEqual(fills[0], fills[1], 'The current destination remains distinct after the button focus changes');
             await checkWorkspaceContext(compact, 'ssh', sshProject.name, 'Server SSH', '/projects/team/Eliza/nested-checkout');
             await editorChoice.click();
             await compact.keyboard.press('Escape');
