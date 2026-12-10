@@ -46,10 +46,14 @@ test('active streams leave the toolbars quiet and only interruptions appear in t
   assert.equal(indicator.textContent, '');
 });
 
-test('conversation previews separate author, visibility and last update with vertical bars', async t => {
+test('conversation previews expose distinct author, visibility and last-update fields', async t => {
   const { root } = await setup(t);
-  const preview = root.querySelector('#history .history-item[data-conversation-id="c1"] small');
-  assert.match(preview?.textContent ?? '', /^Funboy \| Privata \| .+/u);
+  const preview = root.querySelector('#history .history-item[data-conversation-id="c1"] .record-fields > small.record-metadata');
+  const fields = Array.from(preview?.querySelectorAll(':scope > span') ?? [], field => field.textContent);
+  assert.equal(fields.length, 3);
+  assert.deepEqual(fields.slice(0, 2), ['Funboy', 'Privata']);
+  assert.match(fields[2] ?? '', /\S/u);
+  assert.doesNotMatch(preview?.textContent ?? '', /\|/u);
 });
 
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SSH execution location and workspace configuration available without Git sync`, async t => {

@@ -31,6 +31,19 @@ body:has(.control-room-interface) { padding: 0; }
   --room-selection: color-mix(in srgb, var(--accent) 10%, var(--panel));
   --room-reading-inset: max(var(--room-gutter), calc((100% - var(--room-width)) / 2));
 }
+.record-fields {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 14px;
+  min-inline-size: 0; max-inline-size: 100%; white-space: normal; overflow: clip;
+}
+.record-fields > .record-metadata { display: contents; }
+.record-fields > :not(.record-metadata), .record-metadata > * {
+  position: relative; min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere;
+}
+/* A field at the start of a wrapped line clips its leading rule. */
+.record-metadata > *::before, .record-fields > :not(:first-child, .record-metadata)::before {
+  content: ""; position: absolute; inset-inline-start: -7px; inset-block-start: .22em; block-size: 1em;
+  border-inline-start: 1px solid var(--room-meta-divider, var(--line)); pointer-events: none;
+}
 /* Navigation and document context use the same insets and hit targets. */
 :root[data-theme] .workbench-shell .wb-menubar { gap: 3px; padding-inline: 0 8px; }
 .wb-menu-items, .wb-context-menu {
@@ -113,24 +126,11 @@ body:has(.control-room-interface) { padding: 0; }
   border-color: var(--room-meta-divider);
 }
 :root[data-theme] .control-room-shell .history-row .history-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   min-block-size: var(--room-control);
   padding: 5px 8px;
   text-align: start;
 }
-.history-row .history-item strong { flex: 0 0 auto; min-inline-size: 0; max-inline-size: 64%; color: var(--text); }
-.history-row .history-item small {
-  display: block;
-  min-inline-size: 0;
-  margin: 0;
-  padding-inline-start: 7px;
-  border-inline-start: 1px solid var(--room-meta-divider);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.history-row .history-item strong { color: var(--text); }
 
 .settings-groups, .editor-workspace-section {
   width: 100%; max-width: var(--room-width); margin-inline: auto;

@@ -1749,7 +1749,7 @@ export class ControlRoom {
   }
 
   private workingFolderCopy(project: Project, showEditor = false): HTMLElement {
-    const copy = this.el('span', 'working-folder-choice-copy');
+    const copy = this.el('span', 'working-folder-choice-copy record-fields');
     const name = this.el('strong', '', project.name);
     name.title = project.name;
     copy.append(name, this.workingFolderMetadata(project, showEditor));
@@ -1765,14 +1765,10 @@ export class ControlRoom {
   }
 
   private workingFolderMetadata(project: Project, showEditor: boolean): HTMLElement {
-    const details = this.el('span', 'working-folder-location');
+    const details = this.el('span', 'working-folder-location record-metadata');
     this.renderWorkspaceLocation(details, this.workspaceLocation(project));
     const author = this.workingFolderCreator(project);
-    if (author) {
-      const label = this.english ? `Created by ${author}` : `Creata da ${author}`;
-      const creator = this.el('span', 'working-folder-creator', label);
-      details.append(creator);
-    }
+    if (author) details.append(this.el('span', 'working-folder-creator', author));
     if (project.visibility)
       details.append(this.el('span', 'working-folder-visibility', this.t(project.visibility === 'team' ? 'Team' : 'Privato')));
     if (showEditor && project.id === this.editorLookup?.projectId)
@@ -2099,7 +2095,7 @@ export class ControlRoom {
       page?.loading ? (this.english ? 'Loading conversations…' : 'Caricamento delle conversazioni…') : query ? this.t('Nessuna conversazione trovata.')
         : mine ? (this.english ? 'Your conversations in this project will appear here.' : 'Qui troverai le tue chat di questo progetto.')
           : (this.english ? 'No conversations shared with this project yet.' : 'Nessuna chat condivisa in questo progetto.'),
-      c => [this.conversationAuthor(c), this.conversationVisibilityLabel(c), this.relativeTime(c.updatedAt)].join(' | '));
+      c => [this.conversationAuthor(c), this.conversationVisibilityLabel(c), this.relativeTime(c.updatedAt)]);
     if (load && paged && !page && this.projectId && (!this.choosingHome || this.homePhase === 'conversation')) void this.loadConversationPage();
   }
 
@@ -2226,11 +2222,14 @@ export class ControlRoom {
     const tools = this.el('div', 'history-command-list');
     if (this.data?.workbenchFeatures?.conversationVisibility) {
       const label = this.conversationVisibilityLabel(conversation);
-      const visibility = this.button(this.t`Visibilità | ${label}`, () => openAction(() => {
+      const visibility = this.button('', () => openAction(() => {
         const chat = latest();
         if (chat) this.visibilityDialog(chat);
       }), { icon: conversation.visibility === 'project' ? 'people' : 'eyeOff' });
       visibility.id = 'conversation-visibility';
+      const fields = this.el('span', 'record-fields');
+      fields.append(this.el('span', '', this.t('Visibilità')), this.el('span', '', label));
+      visibility.append(fields);
       actions.append(visibility);
     }
     if (!this.readingSharedChat && this.canWrite) {
@@ -2356,9 +2355,15 @@ export class ControlRoom {
     const next: HTMLElement[] = [];
     this.q('.conversation').setAttribute('aria-label', conversation ? this.t`Conversazione · ${conversation.title}` : this.t('Conversazione'));
     const reader = this.readingSharedChat;
-    this.q('#shared-chat-note').hidden = !reader;
-    this.q('#shared-chat-note').textContent = reader && conversation
-      ? `${this.conversationAuthor(conversation)} | ${this.english ? 'Read only' : 'Sola lettura'}` : '';
+    const note = this.q('#shared-chat-note');
+    note.hidden = !reader;
+    note.replaceChildren();
+    if (reader && conversation) {
+      const fields = this.el('span', 'record-fields');
+      fields.append(this.el('span', '', this.conversationAuthor(conversation)),
+        this.el('span', '', this.english ? 'Read only' : 'Sola lettura'));
+      note.append(fields);
+    }
     this.q('.composer-wrap').hidden = reader;
     if(conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney)next.push(
       this.button(this.english?'Open shared project discussion':'Apri discussione condivisa del progetto',()=>this.openProjectJourney(conversation.journeySourceThreadId),{className:'text-button branch-origin',icon:'people'})
@@ -3192,9 +3197,11 @@ export class ControlRoom {
     inner.append(title);
     if (project) {
       const summary = this.el('div', 'working-folder-card control-home-location');
+      const fields = this.el('div', 'record-fields');
       const name = this.el('h3', 'control-home-project-name');
       name.append(this.icon('folder'), this.el('span', '', project.name));
-      summary.append(name, this.workingFolderMetadata(project, true)); inner.append(summary);
+      fields.append(name, this.workingFolderMetadata(project, true));
+      summary.append(fields); inner.append(summary);
     } else if (this.personalView) {
       const header = this.el('div', 'control-home-project-heading');
       header.append(this.el('strong', '', this.personalView.name), this.button(this.t('Tutte le cartelle'), () => {

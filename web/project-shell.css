@@ -7,11 +7,9 @@
   padding-block: 4px 10px;
   border-block-end: 1px solid var(--room-divider);
 }
-.working-folder-card, .working-folder-choice-copy {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px;
-  min-inline-size: 0; white-space: normal; overflow-wrap: anywhere;
-}
+.working-folder-choice-copy { min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
 .working-folder-card {
+  display: grid; align-content: center; min-inline-size: 0;
   min-block-size: var(--room-control); padding: 6px 10px;
   border: 1px solid var(--room-divider); background: var(--panel);
 }
@@ -23,7 +21,7 @@
 .working-folder-choice-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .working-folder-choice-list > li { min-inline-size: 0; }
 #app .working-folder-choice {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 7px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; align-content: center; gap: 7px;
   inline-size: 100%; min-inline-size: 0; min-block-size: 34px; margin: 0; padding: 6px 9px;
   border: 1px solid var(--room-divider, var(--line)); background: var(--panel);
   color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.4; text-align: start;
@@ -34,7 +32,7 @@
   background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-color: var(--accent);
 }
 #app .working-folder-choice:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
-#app .working-folder-choice > .icon { width: 15px; height: 15px; color: var(--muted); }
+#app .working-folder-choice > .icon { width: 15px; height: 15px; margin-block-start: 1px; color: var(--muted); }
 #app .working-folder-choice > :is(.icon[data-icon="folder"], .icon[data-icon="check"]) { color: var(--accent); }
 .working-folder-trigger[aria-expanded="true"] > .icon[data-icon="down"] { transform: rotate(180deg); }
 .working-folder-picker {
@@ -120,23 +118,11 @@
 }
 .project-create-actions > .button { justify-content: center; }
 .project-create-actions > .form-error { margin: 0; }
-.control-home-project-name, .working-folder-choice-copy > strong {
-  flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%;
-}
 .control-home-project-name { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.45; }
 .control-home-project-name > .icon { flex: 0 0 15px; inline-size: 15px; block-size: 15px; color: var(--accent); }
-.working-folder-location {
-  display: flex; flex: 1 1 15rem; flex-wrap: wrap; align-items: center; gap: 4px 6px;
-  min-inline-size: 0; max-inline-size: 100%;
-  padding-inline-start: 7px; border-inline-start: 1px solid var(--room-meta-divider, var(--line));
-  color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.45; white-space: normal;
-  overflow-wrap: anywhere;
-}
+.working-folder-location { color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.45; }
 .working-folder-location > * {
-  display: flex; align-items: center; gap: 4px; min-inline-size: 0; max-inline-size: 100%;
-}
-.working-folder-location > * + * {
-  padding-inline-start: 6px; border-inline-start: 1px solid var(--room-meta-divider, var(--line));
+  display: flex; align-items: center; gap: 4px;
 }
 .working-folder-location .icon { flex: 0 0 12px; inline-size: 12px; block-size: 12px; }
 .working-folder-path > code {

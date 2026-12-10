@@ -111,11 +111,11 @@ test('unbound team and legacy folders attribute their creator to anyone granted 
   }
   await f.client.refresh();
   for (const id of [team.id, legacy.id])
-    assert.equal(f.root.querySelector(`#native-start [data-start-project="${id}"] .working-folder-creator`)?.textContent, 'Creata da Cooper');
+    assert.equal(f.root.querySelector(`#native-start [data-start-project="${id}"] .working-folder-creator`)?.textContent, creator.user.name);
   f.root.querySelector<HTMLButtonElement>(`#native-start [data-start-project="${team.id}"]`)!.click();
-  assert.equal(f.root.querySelector('.control-home-location .working-folder-creator')?.textContent, 'Creata da Cooper');
+  assert.equal(f.root.querySelector('.control-home-location .working-folder-creator')?.textContent, creator.user.name);
   assert.equal(f.root.querySelector('.control-home-location .working-folder-visibility')?.textContent, 'Team');
-  assert.equal(f.root.querySelector('#project-workspace .working-folder-creator')?.textContent, 'Creata da Cooper');
+  assert.equal(f.root.querySelector('#project-workspace .working-folder-creator')?.textContent, creator.user.name);
 });
 
 test('web reale: login cookie, progetto member, memoria e conversazione attraversano API/SSE/SQLite', async t => {

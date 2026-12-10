@@ -4,7 +4,7 @@ interface Row {
   row: HTMLElement;
   open: HTMLButtonElement;
   title: HTMLElement;
-  detail: HTMLElement;
+  metadata: readonly HTMLElement[];
 }
 
 /** Keep focus and scroll position as live events refresh the sidebar. Buttons
@@ -25,14 +25,20 @@ export class ConversationHistory {
     const doc = this.list.ownerDocument;
     const row = doc.createElement('div'); row.className = 'history-row';
     const open = doc.createElement('button'); open.type = 'button'; open.className = 'history-item'; open.dataset.conversationId = id;
-    const title = doc.createElement('strong'); title.className = 'truncate';
-    const detail = doc.createElement('small'); open.append(title, detail);
+    const title = doc.createElement('strong');
+    const fields = doc.createElement('span'); fields.className = 'record-fields';
+    const detail = doc.createElement('small'); detail.className = 'record-metadata';
+    const metadata = [doc.createElement('span'), doc.createElement('span'), doc.createElement('span')];
+    detail.append(...metadata);
+    fields.append(title, detail);
+    open.append(fields);
     open.addEventListener('click', () => this.activate(id));
     row.append(open);
-    return { row, open, title, detail };
+    return { row, open, title, metadata };
   }
 
-  update(conversations: Conversation[], selectedId: string, emptyMessage: string, detail: (c: Conversation) => string): void {
+  update(conversations: Conversation[], selectedId: string, emptyMessage: string,
+    detail: (c: Conversation) => readonly [author: string, visibility: string, updated: string]): void {
     const visible = new Set(conversations.map(c => c.id));
     for (const [id, item] of this.rows) if (!visible.has(id)) {
       item.row.remove(); this.rows.delete(id);
@@ -48,10 +54,10 @@ export class ConversationHistory {
       const item = this.rows.get(c.id) ?? this.create(c.id);
       this.rows.set(c.id, item);
       if (item.title.textContent !== c.title) item.title.textContent = c.title;
-      const meta = detail(c);
-      if (item.detail.textContent !== meta) {
-        item.detail.textContent = meta;
-      }
+      detail(c).forEach((value, index) => {
+        const field = item.metadata[index];
+        if (field.textContent !== value) field.textContent = value;
+      });
       item.open.classList.toggle('active', c.id === selectedId);
       if (c.id === selectedId) item.open.setAttribute('aria-current', 'true');
       else item.open.removeAttribute('aria-current');

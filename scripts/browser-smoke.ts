@@ -59,20 +59,45 @@ async function checkInlineFields(row: any, names: [string, string]) {
     }, names);
     assert.deepEqual(result, { aligned: true, fits: true, separated: true });
 }
-async function checkFolderMetadataLayout(row: any) {
-    const clipped = await row.evaluate((element: HTMLElement) => {
-        const bounds = element.getBoundingClientRect();
-        return [...element.querySelectorAll<HTMLElement>('.working-folder-location > *, .working-folder-choice-copy > strong')]
-            .filter(field => {
-                const range = document.createRange();
-                range.selectNodeContents(field);
-                const rects = [...range.getClientRects()];
-                return !rects.length || rects.some(rect => rect.left < bounds.left - 1 || rect.right > bounds.right + 1 ||
-                    rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1) ||
-                    getComputedStyle(field).whiteSpace === 'nowrap' || getComputedStyle(field).textOverflow === 'ellipsis';
-            }).map(field => field.textContent);
+async function checkRecordMetadataLayout(row: any, expectWrap?: boolean) {
+    const result = await row.evaluate((element: HTMLElement) => {
+        const flow = element.matches('.record-fields') ? element : element.querySelector<HTMLElement>('.record-fields')!;
+        const bounds = flow.getBoundingClientRect();
+        const [title, metadata] = [...flow.children] as HTMLElement[];
+        const fields = [title!, ...[...metadata!.children] as HTMLElement[]];
+        const clipped: string[] = [], separators: string[] = [];
+        let previous: DOMRect | undefined, wrapped = false;
+        for (const [index, field] of fields.entries()) {
+            const range = document.createRange();
+            range.selectNodeContents(field);
+            const rects = [...range.getClientRects()];
+            const label = field.textContent ?? '';
+            if (!rects.length || rects.some(rect => rect.left < bounds.left - 1 || rect.right > bounds.right + 1 ||
+                rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1)) clipped.push(label);
+            const box = field.getBoundingClientRect();
+            if (index && previous) {
+                const divider = getComputedStyle(field, '::before');
+                const borderWidth = parseFloat(divider.borderInlineStartWidth);
+                const dividerLeft = box.left + parseFloat(divider.insetInlineStart);
+                const dividerRight = dividerLeft + parseFloat(divider.width) + (divider.boxSizing === 'border-box' ? 0 : borderWidth);
+                if (divider.content === 'none' || divider.borderInlineStartStyle !== 'solid' || !(borderWidth >= 1))
+                    separators.push(`Missing graphical divider before ${label}`);
+                if (box.top >= previous.bottom - 1) {
+                    wrapped = true;
+                    if (Math.abs(box.left - bounds.left) > 1 || !(dividerRight <= bounds.left) || getComputedStyle(flow).overflowX !== 'clip')
+                        separators.push(`Divider or indentation at the start of wrapped line ${label}`);
+                } else if (!(dividerLeft >= previous.right && dividerRight <= box.left)) {
+                    separators.push(`Divider outside the gap before ${label}`);
+                }
+            }
+            previous = box;
+        }
+        return { clipped, separators, wrapped };
     });
-    assert.deepEqual(clipped, [], 'all folder metadata remains visible when wrapped');
+    assert.deepEqual(result.clipped, [], 'all record text remains visible when wrapped');
+    assert.deepEqual(result.separators, [], 'graphical separators appear only between fields on the same line');
+    if (expectWrap !== undefined) assert.equal(result.wrapped, expectWrap, expectWrap
+        ? 'narrow fixture must exercise wrapping' : 'short fields stay on one line when there is enough space');
 }
 async function checkHoverDivider(row: any, detail: string) {
     await row.hover();
@@ -92,7 +117,7 @@ async function checkHoverDivider(row: any, detail: string) {
         try {
             return ['light', 'dark'].map(theme => {
                 root.dataset.theme = theme;
-                const divider = getComputedStyle(element.querySelector(selector)!).borderInlineStartColor;
+                const divider = getComputedStyle(element.querySelector(selector)!, '::before').borderInlineStartColor;
                 const fill = getComputedStyle(element).backgroundColor;
                 const colors = [luminance(divider), luminance(fill)];
                 return (Math.max(...colors) + 0.05) / (Math.min(...colors) + 0.05);
@@ -438,8 +463,8 @@ try {
                 assert.equal(await summary.locator('.control-home-project-name').innerText(), project.name);
                 assert.equal(await summary.locator('.working-folder-server > span').innerText(), 'Nessuna cartella collegata');
                 assert.equal(await summary.locator('.working-folder-path').count(), 0);
-                await checkFolderMetadataLayout(summary);
-                await checkInlineFields(ui.locator('#home-history .history-row').first(), ['strong', 'small']);
+                await checkRecordMetadataLayout(summary);
+                await checkRecordMetadataLayout(ui.locator('#home-history .history-row').first());
                 const [card, create] = await Promise.all([summary.boundingBox(), ui.locator('#home-new-conversation').boundingBox()]);
                 assert.ok(card && create && Math.abs(card.x-create.x)<=1 && Math.abs(card.width-create.width)<=1);
                 assert.ok(await chat.isHidden());
@@ -517,7 +542,8 @@ try {
             published = true;
             const sharedChat = matchingChat(home);
             await sharedChat.waitFor();
-            assert.match(await sharedChat.innerText(), /Operatore QA.*Condivisa col progetto/);
+            assert.deepEqual((await sharedChat.locator('small.record-metadata > span').allTextContents()).slice(0, 2),
+                [user.name, 'Condivisa col progetto']);
             await mine.click();
             await sharedChat.waitFor({ state: 'detached' });
             await team.click();
@@ -734,7 +760,7 @@ try {
             const location = page.locator('.control-home-location');
             assert.equal(await location.locator('.working-folder-server > span').innerText(), serverName);
             assert.equal(await location.locator('.working-folder-path code').innerText(), '/projects/team/Eliza/nested-checkout');
-            await checkFolderMetadataLayout(location);
+            await checkRecordMetadataLayout(location);
             await layout(page,`server-workspace-home-${language}-${width}`);
             await page.locator('#folder-options-trigger').press('Enter');
             await page.locator('#folder-options-panel [data-view="workspace"]').press('Enter');
@@ -1388,36 +1414,46 @@ try {
             await projectRow.waitFor({state:'visible'});
             const homeFolderNames = await ui.locator('#native-start .working-folder-choice-group h3').allTextContents();
             const homeSshCopy = await choice('#native-start', sshProject.id).locator('.working-folder-choice-copy').textContent();
-            const sharedMetadata = async (container: string) => {
+            const sharedMetadata = async (container: string, expectWrap?: boolean) => {
                 const folder = choice(container, sharedFolder.id);
                 assert.equal(await folder.locator('.working-folder-server > span').innerText(), longMachine);
                 assert.equal(await folder.locator('.working-folder-path code').innerText(), longPath);
-                assert.equal(await folder.locator('.working-folder-creator').innerText(), 'Creata da ' + colleague.user.name);
+                assert.equal(await folder.locator('.working-folder-creator').innerText(), colleague.user.name);
                 assert.equal(await folder.locator('.working-folder-visibility').innerText(), 'Team');
-                await checkFolderMetadataLayout(folder);
+                await checkRecordMetadataLayout(folder, expectWrap);
             };
             for (const width of [320, 1440]) {
                 await ui.setViewportSize({width,height:900});
-                await checkFolderMetadataLayout(projectRow);
-                await sharedMetadata('#native-start');
+                await checkRecordMetadataLayout(projectRow);
+                await sharedMetadata('#native-start', width === 320 ? true : undefined);
             }
             await projectRow.click();
-            const checkPreview = async (list: string) => {
+            const checkPreview = async (list: string, expectWrap?: boolean) => {
                 const row = ui.locator(list).locator('.history-row').filter({ has: ui.locator(`[data-conversation-id="${conversation.id}"]`) });
                 const open = row.locator('.history-item');
                 assert.equal(await open.locator('strong').innerText(), conversation.title);
+                const metadata = await open.locator('small.record-metadata > span').allTextContents();
+                assert.deepEqual(metadata.slice(0, 2), [user.name, 'Privata']);
+                assert.equal(metadata.length, 3);
+                assert.match(metadata[2] ?? '', /\S/u);
+                assert.doesNotMatch(metadata.join(''), /\|/u);
                 assert.equal(await row.evaluate((box: HTMLElement) => {
                     const style = getComputedStyle(box);
                     return style.borderStyle === 'solid' && style.borderWidth === '1px' && style.borderRadius === '0px';
                 }), true);
-                await checkInlineFields(row, ['strong', 'small']);
-                await checkHoverDivider(row, 'small');
+                await checkRecordMetadataLayout(row, expectWrap);
+                await checkHoverDivider(row, 'small.record-metadata > span:first-child');
                 await open.focus();
                 assert.equal(await ui.locator('[role="tooltip"]:visible').count(), 0);
                 assert.equal(await row.locator('[title]').count(), 0);
                 return open;
             };
-            const homeChat = await checkPreview('#home-history');
+            await ui.setViewportSize({width:320,height:900});
+            await checkPreview('#home-history', true);
+            await layout(ui, 'record-history-home-320');
+            await ui.setViewportSize({width:1440,height:900});
+            const homeChat = await checkPreview('#home-history', false);
+            await layout(ui, 'record-history-home-1440');
             await homeChat.press('Enter');
             const chat = ui.locator('.conversation');
             await chat.locator('[data-message-id="qa-user-message"]').waitFor({state:'visible'});
@@ -1439,12 +1475,13 @@ try {
             }
             await ui.locator('[data-activity="conversations"]:visible').click();
             const sidebarChat = await checkPreview('#history');
+            await layout(ui, 'record-history-sidebar-1440');
             assert.equal(await sidebarChat.locator('xpath=..').locator('button').count(), 1);
             const pickerTrigger = ui.locator('#project-select');
             for (const width of [1440, 320]) {
                 await ui.setViewportSize({width,height:900});
                 if (!await pickerTrigger.isVisible()) await ui.locator('#wb-toggle-sidebar').click();
-                await checkFolderMetadataLayout(pickerTrigger);
+                await checkRecordMetadataLayout(pickerTrigger);
                 await pickerTrigger.press('Enter');
                 const picker = ui.locator('.working-folder-picker');
                 await picker.waitFor({state:'visible'});
@@ -1460,9 +1497,9 @@ try {
                 assert.equal(await current.locator('.working-folder-server').isVisible(), true);
                 const remote = choice('.working-folder-picker', sshProject.id);
                 assert.equal(await remote.locator('.working-folder-choice-copy').textContent(), homeSshCopy);
-                await sharedMetadata('.working-folder-picker');
-                await checkFolderMetadataLayout(remote);
-                await checkHoverDivider(remote, '.working-folder-location');
+                await sharedMetadata('.working-folder-picker', width === 320 ? true : undefined);
+                await checkRecordMetadataLayout(remote);
+                await checkHoverDivider(remote, '.working-folder-location > span:first-child');
                 await layout(ui, `working-folder-picker-${width}`);
                 await ui.keyboard.press('End');
                 assert.equal(await picker.locator('button').last().evaluate((button: HTMLElement) => button === document.activeElement), true);
