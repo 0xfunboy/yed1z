@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T00:30:06+01:00",
+  "generatedAt": "2026-12-11T00:33:32+01:00",
   "revision": "70a623c7ad7dc1f20a8169be52d36805fc4803b2",
   "qualificationRevision": "70a623c7ad7dc1f20a8169be52d36805fc4803b2",
   "sourceRevision": "70a623c7ad7dc1f20a8169be52d36805fc4803b2",
@@ -40,12 +40,30 @@
     },
     "chromium": 71,
     "editorVersion": "1.146.0",
-    "productionVerified": false,
+    "productionVerified": true,
     "detail": "release/evidence/yed1z-server-root-access-2026-12-11/validation.json"
   },
   "deployment": {
-    "status": "pending",
-    "detail": "release/evidence/yed1z-server-root-access-2026-12-11/validation.json"
+    "deployedAt": "2026-12-11T00:30:56.560153+01:00",
+    "artifactDigest": "b3ea3a5096a96f995955c7c8ff9f29711f28f5ed98ded7d5d151b9136892ed6b",
+    "previousDigest": "e8814370fa13ceef8b2724aeb0b598e4f3401c09f9ef8d9251c2f35a60ce50bf",
+    "publicAndLoopbackAssetsVerified": true,
+    "persistedKeysUnchanged": true,
+    "configurationUnchanged": true,
+    "backupDbQuickCheck": true,
+    "bootstrapMatchesRegistry": true,
+    "registeredServers": 5,
+    "modelsListed": 37,
+    "serverConversationsEnabled": true,
+    "status": "running",
+    "vsixSha256": "7442d7b7554dbdd2a28daf8852214b7b52c258c07d512108be67e66869302bba",
+    "detail": "release/evidence/yed1z-server-root-access-2026-12-11/validation.json",
+    "installedExtension": {
+      "host": "01-evo-x3",
+      "vsCodeServer": "1.150.0",
+      "vsixSha256": "7442d7b7554dbdd2a28daf8852214b7b52c258c07d512108be67e66869302bba",
+      "activatedAt": "2026-12-11T00:31:15.098+01:00"
+    }
   },
   "sourceHistory": {
     "kind": "git",
@@ -69,7 +87,9 @@
     "evidenceDirectory": "release/evidence/yed1z-server-conversations-2026-12-10",
     "vsixSha256": "4ffcc7b0f234b6ddbceb0e984ad3b99e207a5e5833f8df196a5d108dcd3b5bfc"
   },
-  "limits": [],
+  "limits": [
+    "Su 01-EVO-X3 una cartella privata preesistente copre la home del server. Il catalogo espone rootAccess=restricted per Funboy. Albero e creazione restituiscono HTTP 403 SERVER_ROOT_ACCESS. Le conversazioni autorizzate restano consultabili."
+  ],
   "priorArchive": {
     "historical": true,
     "export": "release/checkout.json",
@@ -120,5 +140,11 @@
     "includedUsageOnly": true,
     "backupId": "team-cloud-settings-w5jk8np1",
     "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json"
+  },
+  "ci": {
+    "status": "completed",
+    "conclusion": "failure",
+    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48673040653",
+    "details": "release/evidence/yed1z-server-root-access-2026-12-11/validation.json"
   }
 }
