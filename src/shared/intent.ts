@@ -77,7 +77,7 @@ function asksForDeliveryReceipt(value: string): boolean {
 
 /** Conservative, deterministic dispatch. This module is shared with the UI.
  * It selects a workflow, never grants tool or deployment permissions. */
-export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean } = {}): RequestIntent {
+export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean } = {}): RequestIntent {
   if (options.mode === 'mission') return { mode: 'mission', kind: 'work', reason: 'Squadra selezionata esplicitamente.' };
   const value = normalized(text);
   if (!options.attachmentCount && value.length < 160) {
@@ -97,9 +97,14 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
       return { mode: 'chat', kind: 'service', service, reason: 'Risposta diretta del servizio: nessuna inferenza o esecuzione.' };
     }
   }
-  if (webSearchQuery(value)) {
-    const asksForWorkspace = value.split(/\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+/u).slice(1).some(requestsWorkspaceChange);
-    if (!asksForWorkspace) return { mode: 'chat', kind: 'conversation', reason: 'Ricerca sul web e risposta in chat.' };
+  const search = webSearchQuery(value);
+  if (search || options.webSearch === true) {
+    const parts = value.split(/(?:[.!?;]\s+|\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+)/u);
+    const asksForWorkspace = (search ? parts.slice(1) : parts).some(requestsWorkspaceChange);
+    if (asksForWorkspace && options.mode !== 'chat') return { mode: 'mission', kind: 'work', reason: options.webSearch === false
+      ? 'Richiesta di lavorare nella cartella associata.' : 'Ricerca sul web e lavoro nella cartella associata.' };
+    if (asksForWorkspace) return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
+    if (options.webSearch !== false) return { mode: 'chat', kind: 'conversation', reason: 'Ricerca sul web e risposta in chat.' };
   }
   const output = requestedOutput(value);
   if (options.mode === 'chat') {

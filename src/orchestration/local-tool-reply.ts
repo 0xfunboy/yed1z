@@ -27,7 +27,7 @@ function readEnvelope(block: string, offered: ToolDefinition[]) {
     // Text compatibility cannot authorize side effects. Write, command and
     // collaboration actions require real structured calls from the adapter.
     const tool = offered.find(candidate => candidate.name === name);
-    if (!tool || (tool.name !== 'web_search' && !READ_TOOLS.includes(tool.name))) return;
+    if (!tool || !READ_TOOLS.includes(tool.name)) return;
     const fields = (tool.parameters.properties ?? {}) as Record<string, Field>;
     if (xml) {
         const parameters = new Map<string, unknown>();

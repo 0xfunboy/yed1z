@@ -147,7 +147,7 @@ test('direct chat searches with the current query, attributes observed excerpts,
   assert.equal(prompts[0]?.tools?.length??0,0);
   assert.equal(prompts[1]?.tools?.length??0,0);
   assert.equal(request.tools?.length??0,0);
-  assert.match(request.messages.find(message=>message.content?.includes('WEB SEARCH EXCERPTS'))?.content??'',/Observed JavaScript introduction/);
+  assert.match(request.messages.find(message=>message.content?.startsWith('WEB SEARCH EXCERPTS'))?.content??'',/Observed JavaScript introduction/);
   assert.equal(request.messages.at(-1)?.content,'Cerca sul web: OpenTelemetry JavaScript');
   assert.ok(run.tasks[0]?.context?.sources.some(item=>item.kind==='web'&&item.included&&item.sha256));
   assert.ok(f.app.store.all<Evidence>('evidence').some(item=>item.runId===run.id&&item.kind==='tool'));
@@ -157,88 +157,87 @@ test('direct chat searches with the current query, attributes observed excerpts,
   assert.equal(research?.query,'OpenTelemetry JavaScript');
 });
 
-test('local chat closes a structured web search round with the one authorized result batch', async t => {
-  const query = 'OpenTelemetry JavaScript SDK';
+test('a local tool-capable model receives automatically retrieved sources on its first and only request', async t => {
   const sources = [{ title: 'OpenTelemetry JavaScript', url: 'https://opentelemetry.io/docs/languages/js/', excerpt: 'OpenTelemetry JavaScript SDK documentation' }];
   const searches: string[] = [], requests: InferenceRequest[] = [];
   const f = await fixture(t, {
-    webSearch: async input => { searches.push(input); return { provider: 'Bing', observedAt: now(), query: input, sources }; },
-    completion: async request => {
-      requests.push(request);
-      if (requests.length === 1) return { ...result(''), finishReason: 'tool_calls', toolCalls: [{ id: 'web_call', name: 'web_search', arguments: '{}' }] };
-      return result('Consulta la documentazione OpenTelemetry [1].');
-    }
-  });
-  const conversation = f.conversation();
-  const response = await f.api(`/api/conversations/${conversation.id}/messages`, { body: { text: 'Cerca sul web: ' + query, mode: 'chat', routeId: f.routes.planner.id } });
-  assert.equal(response.status, 202, JSON.stringify(response.data));
-  const runId = response.data.id;
-  await f.app.orchestrator.idle(runId);
-  const actual = f.app.store.require<Run>('run', runId);
-  assert.equal(actual.status, 'succeeded', actual.error);
-  assert.deepEqual(searches, [query]);
-  assert.equal(requests.length, 2);
-  assert.equal(actual.budget.callsUsed, 2);
-  assert.deepEqual(requests[0]?.tools?.map(tool => tool.name), ['web_search']);
-  assert.equal(requests[1]?.tools?.length ?? 0, 0);
-  const toolResponse = requests[1]?.messages.find(message => message.role === 'tool');
-  assert.equal(toolResponse?.toolCallId, 'web_call');
-  assert.match(toolResponse?.content ?? '', /https:\/\/opentelemetry\.io\/docs\/languages\/js\//u);
-  const finalMessage = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
-  assert.equal(finalMessage?.text, 'Consulta la documentazione OpenTelemetry [1].');
-  assert.deepEqual(finalMessage?.webResearch?.sources, sources);
-});
-
-test('local chat repairs a split text envelope before issuing the authorized web search', async t => {
-  const query = 'OpenTelemetry JavaScript';
-  const searches: string[] = [], requests: InferenceRequest[] = [];
-  const f = await fixture(t, {
     webSearch: async input => {
+      assert.equal(requests.length, 0);
       searches.push(input);
-      return { provider:'Bing', observedAt:now(), query:input, sources:[{title:query,url:'https://opentelemetry.io/docs/languages/js/',excerpt:'JavaScript documentation'}] };
+      return { provider: 'DuckDuckGo', observedAt: now(), query: input, sources };
     },
-    completion: async request => {
-      requests.push(request);
-      if (requests.length === 3) return result('Vedi la documentazione OpenTelemetry [1].');
-      const fragments = ['<to', 'ol_call>\n<function=web_search>\n',
-        ...(requests.length === 1 ? ['<parameter=query>Model-generated search</parameter>\n'] : []), '</function>\n</tool_', 'call>'];
-      for (const fragment of fragments) request.onText(fragment);
-      return result(fragments.join(''));
-    }
+    completion: async request => { requests.push(request); return result('Consulta la documentazione OpenTelemetry [1].'); }
   });
   const conversation = f.conversation();
-  const response = await f.api(`/api/conversations/${conversation.id}/messages`, { body:{text:'Esegui una ricerca sul web: ' + query,mode:'auto',routeId:f.routes.planner.id} });
+  const response = await f.api(`/api/conversations/${conversation.id}/messages`, { body: {
+    text: 'Mi cerchi le docs ufficiali di OpenTelemetry JavaScript? Poi spiegami da dove cominciare.',
+    mode: 'auto', routeId: f.routes.planner.id
+  } });
   assert.equal(response.status, 202, JSON.stringify(response.data));
   const runId = response.data.id;
   await f.app.orchestrator.idle(runId);
   const actual = f.app.store.require<Run>('run', runId);
   assert.equal(actual.status, 'succeeded', actual.error);
   assert.equal(actual.mode, 'chat');
-  assert.equal(actual.budget.callsUsed, 3);
-  assert.deepEqual(searches, [query]);
-  assert.ok(requests[1]?.messages.some(message => message.role === 'system' && message.content.includes('invalid tool markup')));
-  assert.ok(requests[2]?.messages.some(message => message.role === 'tool' && message.content.includes('opentelemetry.io')));
-  const answer = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
-  assert.equal(answer?.text, 'Vedi la documentazione OpenTelemetry [1].');
+  assert.equal(actual.routeId, f.routes.planner.id);
+  assert.deepEqual(searches, ['le docs ufficiali di OpenTelemetry JavaScript']);
+  assert.equal(requests.length, 1);
+  assert.equal(actual.budget.callsUsed, 1);
+  assert.equal(requests[0]?.tools?.length ?? 0, 0);
+  assert.ok(requests[0]?.messages.some(message =>
+    message.content.includes('WEB SEARCH EXCERPTS') && message.content.includes('opentelemetry.io')));
+  assert.ok(requests[0]?.messages.some(message => message.role === 'system' &&
+    message.content.includes('YED1Z already performed the requested web lookup')));
   const events = f.app.store.replay(f.alice.user.id).filter(event => event.runId === runId);
-  assert.equal(events.filter(event => event.type === 'tool.started').length, 1);
-  assert.ok(!JSON.stringify(events).includes('Model-generated search'));
+  const searched = events.findIndex(event => event.type === 'web.search_completed');
+  assert.ok(searched >= 0 && searched < events.findIndex(event => event.type === 'route.selected'));
+  const finalMessage = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
+  assert.equal(finalMessage?.text, 'Consulta la documentazione OpenTelemetry [1].');
+  assert.deepEqual(finalMessage?.webResearch?.sources, sources);
 });
 
-test('local chat rejects structured web search arguments supplied by the model before egress', async t => {
+test('a model cannot initiate its own web query through the chat tool protocol', async t => {
   const searches: string[] = [];
   const f = await fixture(t, {
     webSearch: async input => { searches.push(input); throw new Error('Unexpected search'); },
     completion: async () => ({...result(''),finishReason:'tool_calls',toolCalls:[{id:'mismatched_tool',name:'web_search',arguments:JSON.stringify({query:'Model-selected query'})}]})
   });
   const conversation = f.conversation();
-  const response = await f.api(`/api/conversations/${conversation.id}/messages`, {body:{text:'Search the web for OpenTelemetry',mode:'chat',routeId:f.routes.planner.id}});
-  assert.equal(response.status, 202, JSON.stringify(response.data));
-  const runId = response.data.id;
-  await f.app.orchestrator.idle(runId);
-  assert.equal(f.app.store.require<Run>('run', runId).errorCode, 'WEB_SEARCH_ARGUMENTS');
+  const response = await f.api(`/api/conversations/${conversation.id}/messages`, {
+    body:{text:'Spiegami cos’è OpenTelemetry.',mode:'chat',routeId:f.routes.planner.id}
+  });
+  assert.equal(response.status,202);
+  await f.app.orchestrator.idle(response.data.id);
+  assert.equal(f.app.store.require<Run>('run',response.data.id).errorCode,'TOOLS');
   assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.webResearch, undefined);
   assert.deepEqual(searches, []);
+});
+
+test('an authorized fallback receives the same search evidence without repeating the web request', async t => {
+  const searches: string[] = [], requests: InferenceRequest[] = [];
+  const sources = [{title:'OpenTelemetry',url:'https://opentelemetry.io/docs/',excerpt:'Public documentation'}];
+  const f = await fixture(t, {
+    webSearch: async query => { searches.push(query); return {provider:'DuckDuckGo',observedAt:now(),query,sources}; },
+    completion: async request => {
+      requests.push(request);
+      if (request.model.id === 'planner') throw Object.assign(new Error('This model is currently experiencing high demand.'), {status:503});
+      return result('Consulta https://opentelemetry.io/docs/.');
+    }
+  });
+  const conversation = f.conversation();
+  const response = await f.api(`/api/conversations/${conversation.id}/messages`, {body:{
+    text:'Trovami la documentazione di OpenTelemetry', mode:'chat', routeId:f.routes.planner.id,
+    routing:{strategy:'auto',fallbackRouteIds:[f.routes.reviewer.id]}
+  }});
+  assert.equal(response.status,202);
+  await f.app.orchestrator.idle(response.data.id);
+  const run = f.app.store.require<Run>('run',response.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.deepEqual(requests.map(request => request.model.id),['planner','reviewer']);
+  assert.deepEqual(searches,['la documentazione di OpenTelemetry']);
+  const excerpt = (request:InferenceRequest) => request.messages.find(message => message.content.startsWith('WEB SEARCH EXCERPTS'))?.content;
+  assert.match(excerpt(requests[0]!) ?? '',/Public documentation/);
+  assert.equal(excerpt(requests[0]!),excerpt(requests[1]!));
 });
 
 test('unavailable web search reports a terminal error before inference',async t=>{

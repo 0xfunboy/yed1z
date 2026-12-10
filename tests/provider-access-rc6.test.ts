@@ -14,6 +14,7 @@ import { VERSION } from '../src/version.ts';
 import { claudeSubscriptionIdentity } from '../src/adapters/claude-cli.ts';
 import { antigravityUsageResult } from '../src/adapters/antigravity-usage.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL } from '../src/shared/provider-status.ts';
+import type { searchWeb } from '../src/web-search.ts';
 
 async function upstream(t:test.TestContext, handler:RequestListener) {
     const server=createServer(handler);
@@ -21,10 +22,10 @@ async function upstream(t:test.TestContext, handler:RequestListener) {
     t.after(()=>new Promise<void>(resolve=>{server.closeAllConnections();server.close(()=>resolve());}));
     return 'http://127.0.0.1:'+(server.address() as {port:number}).port+'/v1';
 }
-async function fixture(t:test.TestContext, providers:SeedProvider[]) {
+async function fixture(t:test.TestContext, providers:SeedProvider[], webSearch?:typeof searchWeb) {
     const directory=await mkdtemp(path.join(tmpdir(),'yed1z-access-rc6-'));
     const config={...defaultConfig(),port:0,nodes:[],links:[],resourceGroups:[],targets:[],providers,isolatedAntigravityText:true};
-    const app=new Application({directory,config});
+    const app=new Application({directory,config,webSearch});
     const owner=app.store.createUser('Owner','admin'),peer=app.store.createUser('Peer','operator');
     app.catalog.seed(owner.user);
     const url='http://127.0.0.1:'+await app.listen();
@@ -99,7 +100,12 @@ test('owner changes Claude model in the same chat and can keep it selected acros
             res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: ++turns === 1 ? 'marker-local' : 'marker-return' }, finish_reason: 'stop' }] }));
         });
     });
-    const f = await fixture(t, [{ ...seed(endpoint), tag: 'local', models: [{model:'m',label:'M'}, {model:'backup',label:'Explicit backup'}] }]);
+    const searches: string[] = [];
+    const f = await fixture(t, [{ ...seed(endpoint), tag: 'local', models: [{model:'m',label:'M'}, {model:'backup',label:'Explicit backup'}] }], async query => {
+        searches.push(query);
+        return {provider:'Documentation', observedAt:new Date().toISOString(), query,
+            sources:[{title:'Node.js documentation',url:'https://nodejs.org/api/',excerpt:'Native web context fixture'}]};
+    });
     const profile = path.join(f.directory, 'claude-profile');
     const binary = path.join(f.directory, 'fixture-claude');
     await mkdir(profile, { mode: 0o700 });
@@ -113,6 +119,8 @@ if (process.argv[2] === 'auth') {
     for await (const chunk of process.stdin) input += chunk;
     const context = JSON.parse(input);
     if (!context.some(turn => turn.role === 'assistant' && turn.content.trim() === 'marker-local')) process.exit(2);
+    if (context.at(-1).content.includes('documentazione di Node.js') &&
+        !context.some(turn => turn.content.startsWith('WEB SEARCH EXCERPTS') && turn.content.includes('Native web context fixture'))) process.exit(4);
     if (context.at(-1).content.includes('fixture-runtime-limit')) {
         console.log(JSON.stringify({ type: 'result', is_error: true, api_error_status: 429 }));
         process.exit(0);
@@ -156,7 +164,9 @@ if (process.argv[2] === 'auth') {
     const convo = (await f.request('/api/conversations', { projectId: project.id, visibility: 'private' })).data;
     const thread = `/api/conversations/${convo.id}`;
     for (const [model, expected] of [[local, 'marker-local'], [route, 'marker-claude'], [local, 'marker-return']] as const) {
-        const run = await f.request(thread + '/messages', { mode: 'chat', routeId: model.id, text: 'Write the verification marker for this turn.', routing: { strategy: 'pinned', fallbackRouteIds: [] } });
+        const run = await f.request(thread + '/messages', { mode: 'chat', routeId: model.id,
+            text: model === route ? 'Mi cerchi la documentazione di Node.js?' : 'Write the verification marker for this turn.',
+            routing: { strategy: 'pinned', fallbackRouteIds: [] } });
         assert.ok(run.status < 300, JSON.stringify(run.data));
         const until = Date.now() + 10000;
         while (true) {
@@ -171,6 +181,7 @@ if (process.argv[2] === 'auth') {
         }
     }
     assert.equal(turns, 2);
+    assert.deepEqual(searches, ['la documentazione di Node.js']);
     const workspace = path.join(f.directory, 'workspace');
     await mkdir(workspace);
     f.app.config.targets.push({id:'fixture',kind:'local',nodeId:'fixture',workspaceRoot:workspace,commands:[]});

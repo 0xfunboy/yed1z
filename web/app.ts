@@ -2649,11 +2649,14 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
     const web = this.q<HTMLButtonElement>('#web-search');
     const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value));
-    web.disabled = !this.project || !this.canWrite || this.sending || guide;
+    web.disabled = !this.project || !this.canWrite || this.sending || guide || service;
     web.setAttribute('aria-pressed', String(searching));
-    const searchProvider = this.data?.webSearchProvider;
     web.setAttribute('aria-label', this.t('Cerca sul web con YED1Z'));
-    web.title = searchProvider ? this.t`YED1Z cerca con ${searchProvider} o nella documentazione ufficiale` : this.t('Cerca sul web con YED1Z');
+    const searchHint = searching
+      ? this.t(this.webSearchSelection ? 'Ricerca web attivata per questo messaggio. Premi per disattivarla.' : 'Richiesta di ricerca riconosciuta. Premi per escludere il web da questo messaggio.')
+      : this.t('Cerca sul web per questo messaggio. Puoi anche chiederlo nel testo.');
+    web.title = searchHint;
+    web.setAttribute('aria-description', searchHint);
     const next = this.q('#composer-next');
     next.hidden = !blocker || this.data?.user.id === 'guest';
     if (blocker && next.dataset.blocker !== blocker.text) {
@@ -2670,7 +2673,7 @@ export class ControlRoom {
     if (selected !== 'steer' && this.nextBackground?.key === this.routingKey && this.operator)
       return { mode:'mission' as const, intent:classifyRequest(text,{mode:'mission',attachmentCount}) };
     let mode: RequestedMode = selected === 'steer' ? 'auto' : selected as RequestedMode;
-    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId };
+    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webSearch: this.webSearchSelection };
     if (mode === 'chat' && this.operator && classifyRequest(text, {...options, mode: 'auto'}).mode === 'mission') mode = 'auto';
     return { mode, intent: classifyRequest(text, {...options, mode}) };
   }

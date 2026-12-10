@@ -2,8 +2,6 @@ import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { completeWorkspaceText, workspaceTextReply } from './text-workspace-tools.ts';
 import { localToolAnswerStream } from '../shared/local-tool-answer.ts';
-import type { WebResearch } from '../shared/web-research.ts';
-import { assertWebSearchArguments, formatWebToolResult, webSearchTool } from '../web-search.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { Account, AgentTask, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
 import { availableTaskModels, offeredTaskModels, plannedTaskRequirements, resolveTaskModel } from '../task-model-pool.ts';
@@ -47,7 +45,7 @@ function localToolProtocol(provider: Provider): boolean {
 const capacityWait = new Set(['QUEUE_TIMEOUT','MODEL_CAPACITY','EXTERNAL_BUSY','LOAD_UNAVAILABLE','LIFECYCLE_BUSY','RESIDENCY_WAIT']);
 const quotaWait = new Set(['QUOTA','QUOTA_RESERVE']);
 
-export async function executeAgent(this: Orchestrator, user: User, project: Project, run: Run, task: AgentTask, readOnly: boolean, signal: AbortSignal, onText?: (delta: string) => void, options?: { researchWeb?: () => Promise<WebResearch> }): Promise<{
+export async function executeAgent(this: Orchestrator, user: User, project: Project, run: Run, task: AgentTask, readOnly: boolean, signal: AbortSignal, onText?: (delta: string) => void): Promise<{
     text: string;
     metrics?: Metrics;
 }> {
@@ -194,9 +192,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
         }
         let { route, provider, account, connection, secret } = reservation;
-        const usesWebTool = (chosen: ModelRoute) => !!options?.researchWeb && localToolProtocol(provider) &&
-            (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools');
-        if (options?.researchWeb && !usesWebTool(route)) await options.researchWeb();
         const isolatedChat = (readOnly && run.mode === 'chat' || interactiveWorkspace) && this.catalog.isolatedConversationRoute(provider, account);
         const isolatedText = isolatedChat || (this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary'));
         if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
@@ -218,8 +213,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
             if (run.mode === 'chat') instructions.push('Answer as a direct conversation without planning a team or claiming execution. Be brief for simple questions and expand when requested.');
             if (!workspaceTextTools && localToolProtocol(provider)) instructions.push('Send tool calls through the structured interface when tools are offered. Keep serialized calls out of prose and reasoning. Put any requested examples of tool markup in Markdown code fences.');
-            if (usesWebTool(chosen))
-                instructions.push('The current user turn authorizes web_search. Call it once with {} for the search excerpts, then answer and cite relevant results. Do not invent parameters or change the search query.');
+            if (run.webResearch)
+                instructions.push('YED1Z already performed the requested web lookup. Use the WEB SEARCH EXCERPTS below to answer and cite the relevant source URLs. Do not claim to have opened full pages or say that the requested search still needs to be performed.');
             if (isolatedText && !workspaceTextTools) instructions.push('Your only input is the supplied conversation, documents and reports. You have no project tools. Answer using text only.');
             if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
@@ -393,12 +388,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         }
         const target = project.targetId ? this.target(project) : undefined;
         const isChat = run.mode === 'chat';
-        let usedWebTool = false;
-        const canSearchWeb = () => isChat && usesWebTool(route) && !usedWebTool;
         const scopedTools = () => {
             const role = effectiveTaskRole(this.store, run, task);
             const workspace = target && !isChat ? toolDefinitions(target, readOnly, editorRoot).filter(tool => !role || role.tools.includes(tool.name)) : [];
-            if (canSearchWeb()) return [webSearchTool];
             return role && !isChat && !workspaceTextTools ? [...workspace, ...teamToolDefinitions(role.mayDelegate)] : workspace;
         };
         const workspaceTools = scopedTools();
@@ -438,9 +430,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 ? {text:'',toolCalls:[approved.call]} : undefined;
             let startedHttp = false;
             let fallbackRouteIds: string[] = [];
-            const gufoSearch = canSearchWeb() && route.providerId === 'strix-qwen' && route.model === 'qwen38-uncensored-gufo';
-            const searchChoice = gufoSearch ? { type: 'function' as const, function: { name: webSearchTool.name } } : undefined;
-            const maximum = approved ? 0 : this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, gufoSearch ? 512 : isChat ? 4096 : Number.MAX_SAFE_INTEGER), task);
+            const maximum = approved ? 0 : this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, isChat ? 4096 : Number.MAX_SAFE_INTEGER), task);
             try {
                 if (!approved) {
                     const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum);
@@ -458,7 +448,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const deliver = (delta: string) => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                     const display = visibleAnswerStream(wire?.write ?? deliver);
-                    const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route), toolChoice: searchChoice, ...(gufoSearch ? { reasoningBudgetTokens: 0 } : {}) },
+                    const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
                         secret, messages: packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
                         onReasoning: () => { sawNonTextOutput = true; }, onToolDelta: () => { sawNonTextOutput = true; },
                         onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
@@ -497,7 +487,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const from = route.id;
                 reservation = await selectRoute(fallbackRouteIds[0]!, true, fallbackRouteIds.slice(1));
                 ({ route, provider, account, connection, secret } = reservation);
-                if (options?.researchWeb && !usesWebTool(route)) await options.researchWeb();
                 const repack = Date.now();
                 const nextContext = compileForRoute(route);
                 contextMs += Date.now() - repack;
@@ -537,8 +526,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (repairRound < 0 && tools.length && !partialOutput.trim() && !output.trim() && !reply.text.trim() &&
                     (!mutatingToolCompleted || workspaceTextTools) && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
                     repairRound = round + 1;
-                    messages.push({ role: 'system', content: workspaceTextTools ? 'The last response did not match the requested JSON protocol. Use the existing tool results. Do not repeat applied changes or executed commands. Return a single new allowed proposal, or the requested final object.' : canSearchWeb()
-                        ? 'The last response used invalid tool markup. Call web_search through the structured interface with exactly {}.'
+                    messages.push({ role: 'system', content: workspaceTextTools ? 'The last response did not match the requested JSON protocol. Use the existing tool results. Do not repeat applied changes or executed commands. Return a single new allowed proposal, or the requested final object.'
                         : 'The last response used invalid tool markup. Use only a structured call to an offered tool with the declared arguments, or provide a final answer if no tool is needed.' });
                     this.emit(run, 'tool.format_retry', 'Il modello sta correggendo il formato della chiamata allo strumento.', { routeId: route.id }, task.id);
                     continue;
@@ -548,12 +536,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             messages.push({ role: 'assistant', content: reply.text, toolCalls: reply.calls.length ? reply.calls : undefined, providerMetadata: result.providerMetadata });
             output += reply.text;
             if (!reply.calls.length) {
-                if (canSearchWeb()) throw new AppError(422, 'WEB_SEARCH_NOT_USED', 'Il modello non ha avviato la ricerca richiesta. Riprova con un altro modello.');
                 if (!output.trim()) throw new AppError(502, 'EMPTY_ANSWER', 'Il modello non ha fornito una risposta. Riprova o scegli un altro modello.');
                 return finishReply(output, result, round, last);
             }
             assert(tools.length, 409, 'TOOLS', 'Il modello ha richiesto tool per un passaggio senza strumenti autorizzati.');
-            if (canSearchWeb()) assert(reply.calls.length === 1 && reply.calls[0]?.name === webSearchTool.name, 422, 'TOOL_FORMAT', 'Il modello deve inviare una sola chiamata di ricerca per la domanda corrente.');
             task.actions = task.actions ?? [];
             for (const call of reply.calls) {
                 signal.throwIfAborted();
@@ -563,28 +549,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 this.assertCurrentInputs(user, conversation, task.context!, run);
                 if (selectedWriter) checkAssignment(route.id);
                 assert(tools.some(tool => tool.name === call.name) && scopedTools().some(tool => tool.name === call.name), 403, 'TEAM_TOOL_REVOKED', 'Lo strumento non è più autorizzato per il ruolo.');
-                if (call.name === webSearchTool.name && options?.researchWeb && run.webQuery) {
-                    assertWebSearchArguments(call.arguments);
-                    usedWebTool = true;
-                    const action = { title: call.name, kind: 'tool' as const, status: 'running' };
-                    task.actions.push(action);
-                    this.store.put('run', run);
-                    this.emit(run, 'tool.started', call.name, { query: run.webQuery }, task.id);
-                    try {
-                        const research = await options.researchWeb();
-                        const content = JSON.stringify({ ok: true, output: formatWebToolResult(research), evidenceId: research.evidenceId });
-                        action.status = 'succeeded';
-                        this.store.put('run', run);
-                        this.emit(run, 'tool.status', call.name, { status: action.status, query: research.query, sources: research.sources.length }, task.id);
-                        messages.push({ role: 'tool', content, toolCallId: call.id });
-                    } catch (error) {
-                        action.status = 'failed';
-                        this.store.put('run', run);
-                        this.emit(run, 'tool.status', call.name, { status: action.status }, task.id);
-                        throw error;
-                    }
-                    continue;
-                }
                 assert(target, 409, 'TOOLS', 'Lo strumento richiede un workspace autorizzato.');
                 if (TEAM_TOOLS.includes(call.name)) {
                     const argumentsObject = canonicalToolArguments(call.arguments);

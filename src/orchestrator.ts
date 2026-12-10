@@ -7,7 +7,7 @@ import { presentRun } from './run-presentation.ts';
 import { executeAgent } from './orchestration/agent-execution.ts';
 import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
-import { uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS } from './orchestration/policy.ts';
+import { uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIONS } from './orchestration/policy.ts';
 import { assertRunAuthority, currentActor } from './orchestration/authority.ts';
 import { availableTaskModels, offeredTaskModels } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
@@ -48,7 +48,6 @@ import type { EditorExecutionScope, WorkbenchEntryIdentity } from './workbench-t
 const terminal = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
 const requestTitle = (text: string) => text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
 // Request the search, optionally repair its format, then answer with the result.
-const webChatCalls = 3;
 interface Active {
     run: Run;
     controller: AbortController;
@@ -222,7 +221,7 @@ export class Orchestrator {
             (input.routing?.intentRouting ?? conversationIntentRouting(conversation,
                 projectConversationIntentRouting(resolvedRouting, Boolean(this.config.defaultConversationModel))) ?? false);
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
-        const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId });
+        const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId, webSearch: input.webSearch });
         const parentRun = input.parentRunId ? this.store.own<Run>(user, 'run', input.parentRunId) : undefined;
         assert(!parentRun || parentRun.projectId === project.id, 400, 'PROJECT', 'La missione di origine appartiene a un altro progetto.');
         for (const key of input.attachmentIds ?? []) {
@@ -325,7 +324,7 @@ export class Orchestrator {
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
-            budget: { maxModelCalls: intent.mode === 'chat' ? (webQuery ? webChatCalls : 1) + Math.max(0, chatReselections) : team.limits.maxModelCalls, maxOutputTokens: intent.mode === 'chat' ? 4096 : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
+            budget: { maxModelCalls: intent.mode === 'chat' ? 1 + Math.max(0, chatReselections) : team.limits.maxModelCalls, maxOutputTokens: intent.mode === 'chat' ? 4096 : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
             permissions: { write: input.permissions?.write === true, commands: !editorRoot && input.permissions?.commands === true, deploy: !editorRoot && input.permissions?.deploy === true },
             webQuery,
             createdAt: now(), updatedAt: now()
@@ -524,7 +523,7 @@ export class Orchestrator {
         const usesTeamChatBudget = run.mode === 'chat' && teamDefault && (run.routing?.intentRouting === true ||
             matchesConfiguredModel(this.store.get<ModelRoute>('model',run.routeId),teamDefault));
         const chatBudget = usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS)
-            : run.webQuery ? SHORT_CHAT_HTTP_MS * webChatCalls + 30_000 : 120_000;
+            : 120_000 + (run.webQuery ? 15_000 : 0);
         const remaining = run.background ? Date.parse(run.background.deadlineAt)-started : runTeamProfile(this.store, run).limits.maxDurationMs;
         assert(!run.background || remaining > 0, 409, 'MISSION_DEADLINE', 'Durata della missione terminata.');
         let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : remaining).unref();
@@ -602,6 +601,7 @@ export class Orchestrator {
         conversation.messages.push(message);
         conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();
         this.store.put('conversation', conversation);
+        if (run.webQuery) await this.researchWeb(run, signal);
         let lastSave = 0;
         const respond = () => this.agent(user, project, run, task, true, signal, delta => {
             const first = !message.text;
@@ -1069,9 +1069,7 @@ export class Orchestrator {
     }
     /** Provider/tool execution lives in its own module; all authority remains on this coordinator. */
     async agentInternal(user: User, project: Project, run: Run, task: AgentTask, readOnly: boolean, signal: AbortSignal, onText?: (delta: string) => void): Promise<{ text: string; metrics?: Metrics }> {
-        return executeAgent.call(this, user, project, run, task, readOnly, signal, onText, {
-            researchWeb: run.mode === 'chat' && task.role === 'primary' && run.webQuery ? () => this.researchWeb(run, signal) : undefined
-        });
+        return executeAgent.call(this, user, project, run, task, readOnly, signal, onText);
     }
     assertCurrentInputs(user: User, conversation: Conversation, report: import('./contracts.ts').ContextReport, run?: Run): User {
         const current = currentActor(this.store, user.id, { projectId: conversation.projectId, trustedExecution: run?.mode === 'mission' });
@@ -1613,7 +1611,7 @@ export class Orchestrator {
         if (run.mode === 'chat' && run.budget.callsUsed === 0) {
             const selected = this.store.require<ModelRoute>('model', routeId);
             const siblings = accountSelection === 'same-model' ? accountsForModel(this.catalog, selected, this.catalog.models(user)).length - 1 : 0;
-            run.budget.maxModelCalls = (run.webQuery ? webChatCalls : 1) + Math.max(0, Math.min(MAX_QUOTA_RESELECTIONS, siblings));
+            run.budget.maxModelCalls = 1 + Math.max(0, Math.min(MAX_QUOTA_RESELECTIONS, siblings));
         }
         control?.initialAdmission?.abort();
         this.emit(run, 'task.model_changed', 'L’operatore ha selezionato il modello del task.', {routeId, accountSelection:task.accountSelection, actorId}, task.id);

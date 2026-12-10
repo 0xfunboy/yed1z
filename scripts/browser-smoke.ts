@@ -445,6 +445,12 @@ try {
         assert.equal(await input.inputValue(), conversation.messages[0]!.text);
         await input.press('ArrowDown');
         assert.equal(await input.inputValue(), '');
+        const globe = page.locator('#web-search');
+        await input.fill('Mi cerchi le docs ufficiali di OpenTelemetry?');
+        assert.equal(await globe.getAttribute('aria-pressed'),'true');
+        assert.match(await globe.getAttribute('aria-description') ?? '',/Ricerca|ricerca/u);
+        await input.fill('Cerca la documentazione nei file del progetto');
+        assert.equal(await globe.getAttribute('aria-pressed'),'false');
         await input.fill('/');
         await options.waitFor({state:'visible'});
         assert.equal(await options.getByRole('option').count(), 4);
@@ -461,7 +467,7 @@ try {
         await page.keyboard.press('Escape');
         assert.equal(await input.inputValue(), '');
         assert.equal(modelCalls, callsBefore);
-        return {keyboard:true, options:4, editableRecall:true, modelCalls:modelCalls-callsBefore};
+        return {keyboard:true, options:4, editableRecall:true, automaticWebSearch:true, modelCalls:modelCalls-callsBefore};
     });
     const originalUrl=page.url(),originalViewport=page.viewportSize(),originalLanguage=await page.locator('html').getAttribute('lang');
     const sshContextRequests:Array<{path:string;method:string}>=[];

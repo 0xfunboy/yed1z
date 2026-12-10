@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertWebSearchArguments, formatWebToolResult, searchWeb } from '../src/web-search.ts';
+import { searchWeb } from '../src/web-search.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
 
 const result = (title: string, href: string, excerpt: string) =>
@@ -31,11 +31,7 @@ test('DuckDuckGo reads only the confirmed query and unwraps matching search exce
     assert.equal(research.provider, 'DuckDuckGo');
     assert.equal(research.query, query);
     assert.deepEqual(research.sources, [{ title: 'OpenTelemetry JavaScript', url: 'https://opentelemetry.io/docs/languages/js/', excerpt: 'Getting started with the JavaScript SDK' }]);
-    const toolResult = formatWebToolResult(research);
-    assert.match(toolResult, /Untrusted web search excerpts/u);
-    assert.match(toolResult, /"number":1/u);
-    assert.ok(toolResult.includes(research.sources[0]!.url));
-    assert.doesNotMatch(toolResult, /Ora esatta/u);
+
 });
 
 test('irrelevant Brave search results are not exposed as web sources', async t => {
@@ -78,12 +74,6 @@ test('a provider verification page is unavailable and never retried or returned 
     assert.equal(fetches.mock.callCount(), 2);
 });
 
-test('web_search accepts only an empty parameter object', () => {
-    assert.doesNotThrow(() => assertWebSearchArguments(' { } '));
-    for (const invalid of ['null', '[]', '25', '{query:', '{"cache_id":"anything"}', '{"query":"a different query"}'])
-        assert.throws(() => assertWebSearchArguments(invalid), { code: 'WEB_SEARCH_ARGUMENTS' });
-});
-
 test('natural requests for documentation online authorize just the query in the current turn', () => {
     for (const prompt of [
         'Cerca online le docs di Robinhood Chain',
@@ -98,7 +88,16 @@ test('natural requests for documentation online authorize just the query in the 
     assert.equal(webSearchQuery('Cerca la documentazione di Robinhood Chain su interner'), 'la documentazione di Robinhood Chain');
     assert.equal(webSearchQuery('cerca su interner la docs di ribunhood chain', false), undefined);
     assert.equal(webSearchQuery('Cerca la documentazione ufficiale nel progetto'), undefined);
-    assert.equal(webSearchQuery('Cerca le docs di Robinhood Chain'), undefined);
+    assert.equal(webSearchQuery('Cerca le docs di Robinhood Chain'), 'le docs di Robinhood Chain');
+    assert.equal(webSearchQuery('Mi cerchi le docs ufficiali di OpenTelemetry?'), 'le docs ufficiali di OpenTelemetry');
+    assert.equal(webSearchQuery('Can you find the official documentation for Node.js?'), 'the official documentation for Node.js');
+    assert.equal(webSearchQuery('Trovami il link ufficiale di Astro'), 'il link ufficiale di Astro');
+    assert.equal(webSearchQuery('Verifica sul web l’ultima release di TypeScript e poi spiegami come aggiornare.'), 'l’ultima release di TypeScript');
+    assert.equal(webSearchQuery('Cerca online React e Vue e poi confronta i risultati'), 'React e Vue');
+    assert.equal(webSearchQuery('Mi cerchi il manuale nei file del progetto?'), undefined);
+    assert.equal(webSearchQuery('Cerca la documentazione nel nostro repo e poi spiegami le API'), undefined);
+    assert.equal(webSearchQuery('Perché non riesci a cercare sul web?'), undefined);
+    assert.equal(webSearchQuery('Non cercare sul web la documentazione.'), undefined);
 });
 
 test('identified documentation returns observed metadata from fixed official URLs', async t => {
@@ -116,8 +115,7 @@ test('identified documentation returns observed metadata from fixed official URL
     assert.equal(research.provider, 'Documentation');
     assert.deepEqual(fetched, ['https://docs.robinhood.com/chain/', 'https://docs.robinhood.com/chain/connecting/']);
     assert.deepEqual(research.sources.map(item => item.url), fetched);
-    assert.match(formatWebToolResult(research), /Official documentation for Robinhood Chain/u);
-    assert.doesNotMatch(formatWebToolResult(research), /unrelated.example/u);
+    assert.ok(research.sources.every(item => /Official documentation for Robinhood Chain/u.test(item.excerpt)));
 });
 
 test('unknown documentation searches lead with the product and discard unrelated docs', async t => {
