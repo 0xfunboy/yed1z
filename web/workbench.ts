@@ -191,7 +191,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         summary.replaceChildren(svg(compactIcon), el('span', label));
       }
     }
-    const sidebar = iconButton(t('Mostra barra laterale', 'Show sidebar'), toggleSidebar, 'expandSidebar');
+    const sidebar = iconButton(t('Mostra barra laterale', 'Show sidebar'), toggleSidebar, 'left');
     sidebar.id = 'wb-toggle-sidebar'; sidebar.setAttribute('aria-controls', 'navigation-sidebar');
     const inspector = iconButton(t('Missione', 'Mission'), toggleInspector, 'people');
     inspector.id = 'wb-toggle-team'; inspector.setAttribute('aria-controls','agent-drawer');
@@ -246,7 +246,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     sidebar.setAttribute('aria-expanded', expanded);
     sidebar.setAttribute('aria-label', label);
     sidebar.title = label;
-    sidebar.replaceChildren(svg(open ? 'collapseSidebar' : 'expandSidebar'));
+    const icon = svg('left');
+    icon.setAttribute('data-icon', open ? 'collapseSidebar' : 'expandSidebar');
+    const arrow = doc.createElementNS(icon.namespaceURI, 'path');
+    arrow.setAttribute('d', open ? 'M17 8l-4 4 4 4' : 'M13 8l4 4-4 4');
+    icon.append(arrow);
+    sidebar.replaceChildren(icon);
   }
   function updatePanelToggles() {
     syncSidebarToggle(shell.classList.contains('sidebar-open'));
