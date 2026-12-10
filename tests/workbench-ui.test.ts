@@ -134,10 +134,17 @@ test('workbench clear drops file content and rejects late directory data from pr
   const f=setup(t,()=>pending);f.view.clear();resolve(listing);await tick();assert.equal(f.root.querySelector('#wb-context-panel')?.textContent,'');assert.equal(f.root.querySelector('#wb-file-editor')?.textContent,'');assert.equal(f.root.querySelector('#wb-statusbar')?.textContent?.includes('/home/dev'),false);
 });
 test('workbench folder binding requires server preview and separate confirmation; viewer grant cannot bind',async t=>{
-  const f=setup(t,(method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/workspace/preview')?{id:'preview',absolutePath:'/home/dev/app',relativePath:'app',machineIdentity:'machine-sha256:abc'}:path.endsWith('/workspace/bind')?{}:listing);
+  const child = '/home/dev/app/subfolder';
+  const f=setup(t,(method,path)=>path==='/api/workbench/servers'?servers:path.endsWith('/workspace/preview')?{id:'preview',absolutePath:child,relativePath:'app/subfolder',machineIdentity:'machine-sha256:abc'}:path.endsWith('/workspace/bind')?{}:
+    new URL(path,'http://fixture').searchParams.get('path')===child?{...listing,path:child,parent:listing.path}:listing);
   await tick();await f.view.openFolderPicker({serverId:'srv',projectId:'p1'});
+  const field=f.root.querySelector<HTMLInputElement>('.wb-dialog input[aria-label="Percorso assoluto"]')!;
+  field.value=child;
   f.button('Usa questa cartella per il progetto').click();await tick();
-  assert.equal(f.calls.filter(c=>c.path.endsWith('/workspace/bind')).length,0); assert.deepEqual(f.calls.find(c=>c.path.endsWith('/workspace/preview'))?.body,{serverId:'srv',path:'/home/dev/app'});
+  assert.equal(f.calls.some(c=>c.path.endsWith('/workspace/preview')),false);
+  assert.equal(field.value,child);
+  f.button('Usa questa cartella per il progetto').click();await tick();
+  assert.equal(f.calls.filter(c=>c.path.endsWith('/workspace/bind')).length,0); assert.deepEqual(f.calls.find(c=>c.path.endsWith('/workspace/preview'))?.body,{serverId:'srv',path:child});
   f.button('Conferma associazione').click();await tick();assert.deepEqual(f.calls.find(c=>c.path.endsWith('/workspace/bind'))?.body,{previewId:'preview'});
   servers.servers[0].canBind=false;
   await f.view.openFolderPicker({serverId:'srv',projectId:'p1'});assert.equal(f.button('Usa questa cartella per il progetto').disabled,true);servers.servers[0].canBind=true;

@@ -258,7 +258,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (project) {
       const location = projectPath() || editorFolder?.path || t('Nessuna cartella associata', 'No folder bound');
       const path = el('span', undefined, 'wb-path-status');
-      path.append(svg('folder'), el('span', location));
+      path.append(svg('folder'), el('span', api.native ? `${t('Cartella salvata', 'Saved folder')} · ${location}` : location));
       path.title = location;
       status.append(path);
     }
@@ -670,7 +670,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     try {
       const available = await getServers(); if (!valid(captured) || !modal.isConnected) return; body.replaceChildren();
       const select = el('select'), path = el('input'), explorer = el('div', undefined, 'wb-folder-browser'), feedback = el('div'); select.setAttribute('aria-label', t('Server', 'Server')); path.setAttribute('aria-label', t('Percorso assoluto', 'Absolute path'));
-      for (const server of available.servers.filter(item => item.canBrowse)) { const option = el('option', `${server.label} · ${server.rootPath ?? ''}`); option.value = server.id; select.append(option); }
+      for (const server of available.servers.filter(item => item.canBrowse)) {
+        const kind = server.kind === 'ssh' ? 'SSH' : t('Locale sul coordinator', 'Local on coordinator');
+        const option = el('option', [server.label, kind, server.rootPath].filter(Boolean).join(' · '));
+        option.value = server.id;
+        select.append(option);
+      }
       const requested = available.servers.find(item => item.id === picker.serverId && item.canBrowse);
       const initial = picker.connect || picker.repository ? requested : requested ?? available.servers.find(item => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find(item => item.canBrowse);
       if (!initial) { info(body, t('Non ci sono server esplorabili. Configura un runner nella sezione Server remoti.', 'No browsable servers. Configure a runner in Remote explorer.')); body.append(button(t('Apri server remoti', 'Open Remote explorer'), () => { modal.close(); activate('remote'); })); return; }
@@ -684,7 +689,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const choose = button(picker.projectId ? t('Usa questa cartella per il progetto', 'Use this folder for project') : t('Seleziona cartella', 'Select folder'), () => { void selectFolder(); }); choose.classList.add('primary'); choose.disabled = true;
       const createFolder = iconButton(t('Nuova cartella', 'New folder'), showFolderForm, 'folderPlus');
       createFolder.disabled = true; createFolder.hidden = picker.repository === true;
-      const controls = el('div', undefined, 'wb-picker-path'); controls.append(path, iconButton(t('Vai alla cartella', 'Go to folder'), () => { void load(path.value); }, 'folder'), createFolder, iconButton(t('Copia percorso', 'Copy path'), () => { if (listing) void copy(listing.path); }, 'copy'));
+      const go = iconButton(t('Vai alla cartella', 'Go to folder'), () => { void load(path.value); }, 'folder');
+      const controls = el('div', undefined, 'wb-picker-path'); controls.append(path, go, createFolder, iconButton(t('Copia percorso', 'Copy path'), () => { if (listing) void copy(listing.path); }, 'copy'));
       const footer = el('div', undefined, 'wb-binding-footer');
       body.append(select, controls, explorer, feedback); modal.append(footer);
       footer.append(choose);
@@ -692,6 +698,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       function showFolderForm(): void {
         const parent = listing, server = selectedServer(), sequence = request;
         if (!parent || !server.canBind) return;
+        if (path.value.trim() !== parent.path) { void load(path.value.trim()); return; }
         const current = () => valid(captured) && modal.isConnected && modal.open && sequence===request;
         const form = el('form', undefined, 'wb-folder-create'), name = el('input');
         const label = el('label',t('Nome della nuova cartella','New folder name'),'wb-field');
@@ -723,7 +730,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       async function load(absolutePath?: string, append = false) {
         const sequence = ++request, server = selectedServer(), base = `/api/workbench/servers/${encodeURIComponent(server.id)}`;
         const connecting = picker.connect && server.kind === 'ssh' && connected !== server.id;
-        choose.disabled = createFolder.disabled = true; feedback.replaceChildren();
+        path.disabled = go.disabled = choose.disabled = createFolder.disabled = true; feedback.replaceChildren();
         if (!append) listing = undefined;
         if (!append) explorer.replaceChildren(el('p', connecting ? t('Connessione SSH in corso…','Connecting over SSH…') : t('Lettura cartella…', 'Reading folder…'), 'wb-help'));
         try {
@@ -745,7 +752,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         } catch (reason) { if (valid(captured) && modal.isConnected && sequence === request) {
           connected = ''; explorer.replaceChildren(); error(explorer, reason);
           if (picker.connect) explorer.append(button(t('Riconnetti','Reconnect'),()=>{void load(absolutePath);}));
-        } }
+        } } finally {
+          if (valid(captured) && modal.isConnected && sequence === request) path.disabled = go.disabled = false;
+        }
       }
       async function previewFile(base: string, entry: WorkbenchDirectoryEntry, current: DirectoryListing) {
         const sequence = ++request; choose.disabled = createFolder.disabled = true;
@@ -759,6 +768,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }
       async function selectFolder() {
         if (!listing) return;
+        if (path.value.trim() !== listing.path) { await load(path.value.trim()); return; }
         const sequence = ++request;
         choose.disabled = true; feedback.replaceChildren();
         const server = selectedServer();

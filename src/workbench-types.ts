@@ -43,6 +43,10 @@ export interface EditorWorkspaceContext {
     projectId?: string;
     binding?: { serverId: string; targetId: string; path: string; relativePath: string };
 }
+export type EditorProjectFolderChoice = { id: string; path: string } & (
+    { editor?: undefined; binding?: undefined } |
+    { editor: WorkspaceEditorProposal; binding: NonNullable<EditorWorkspaceContext['binding']> }
+);
 export interface WorkspaceBindingPreview {
     id: string; projectId: string; serverId: string; targetId: string;
     absolutePath: string; relativePath: string; machineIdentity: string;

@@ -1,6 +1,7 @@
 export type TerminalInspection = 'directory' | 'disk-space';
 export type WorkspaceTerminalRequest =
   | { kind: 'inspect'; inspection: TerminalInspection }
+  | { kind: 'trash'; path: string; entryKind: 'file' | 'directory' }
   | { kind: 'recipe'; command: string; tests?: boolean };
 
 /** Match explicit requests for the workspace terminal. The result is a lookup
@@ -9,6 +10,10 @@ export function workspaceTerminalRequest(text: string): WorkspaceTerminalRequest
   const prompt = text.trim();
   if (!prompt || prompt.length > 1000) return;
   const simple = prompt.replace(/[?.!]+$/u, '').trim();
+  const trash = /^(?:(?:per favore|please)[, ]+)?(?:(?:puoi|potresti|can you|could you)\s+)?(?:elimina|cancella|rimuovi|delete|remove)\s+(?:(?:il|la|the)\s+)?(file|cartella|directory|folder)\s+(?:\x60([^\x60]+)\x60|"([^"]+)"|'([^']+)'|([^\s]+))(?:\s+(?:qui|here|nel workspace|in the workspace))?$/iu.exec(simple);
+  const entry = trash && (trash[2] ?? trash[3] ?? trash[4] ?? trash[5]);
+  if (trash && entry && !/[\x00-\x1f\x7f*?<>|]/u.test(entry))
+    return {kind:'trash',path:entry,entryKind:trash[1]?.toLowerCase() === 'file' ? 'file' : 'directory'};
   if (/^(?:quale (?:cartella|directory|workspace) (?:stai usando|è attiv[ao])|in che (?:cartella|directory) (?:sei|stai lavorando)|what is (?:the |your )?(?:current|working) (?:directory|folder)|which (?:directory|folder) are you (?:in|working in))$/iu.test(simple))
     return { kind: 'inspect', inspection: 'directory' };
   if (/^(?:(?:dimmi|mostrami|controlla|verifica|tell me|show me|check)\s+)?(?:(?:quanto |lo )?spazio (?:libero|disponibile) (?:su disco|sul disco)(?: (?:resta|c['’]è|ha la macchina|ho))?|(?:how much |the )?(?:free|available) disk space(?: (?:is left|is available))?)(?: (?:sulla macchina|sul server|del workspace|nel workspace|in the workspace|on this machine|on this server))?$/iu.test(simple))
@@ -39,5 +44,5 @@ export function terminalFollowup(text: string): { prefix: string; terminal: Work
   const parts = /^(.*?)\s+(?:e poi|poi|quindi|and then|then)\s+(.+)$/isu.exec(text.trim());
   if (!parts) return;
   const terminal = workspaceTerminalRequest(parts[2]!);
-  if (terminal) return { prefix: parts[1]!, terminal };
+  if (terminal && terminal.kind !== 'trash') return { prefix: parts[1]!, terminal };
 }

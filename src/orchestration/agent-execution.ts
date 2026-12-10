@@ -223,7 +223,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             return provider.kind === 'claude-cli' || !(route.effectiveCapabilities ?? route.capabilities).includes('tools');
         };
         let workspaceTextTools = useWorkspaceText();
-        const executionTarget = workspaceInspection ? this.target(project) : localTarget;
+        const executionTarget = run.mode === 'mission' || workspaceInspection ? this.target(project) : localTarget;
         const isolatedChat = (readOnly && run.mode === 'chat' || interactiveWorkspace) && this.catalog.isolatedConversationRoute(provider, account);
         const isolatedText = isolatedChat || (this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary'));
         if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
@@ -257,6 +257,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
             if (editorRoot && (!isolatedText || workspaceTextTools)) instructions.push(`The open VS Code workspace root is ${JSON.stringify(run.spec?.editorWorkspace?.path)}. Use paths relative to it. Inspect the requested file or folder directly, and use create_directory to create a folder. Shell commands and deployment recipes are unavailable for this workspace.`);
+            if (!editorRoot && executionTarget && (run.mode === 'mission' || workspaceInspection) && (!isolatedText || workspaceTextTools)) {
+                const directory = path.posix.resolve(executionTarget.workspaceRoot, project.workspace ?? '.');
+                instructions.push(`YED1Z workspace tools operate on target ${JSON.stringify(executionTarget.id)} at ${JSON.stringify(directory)}. Use paths relative to this directory. If the requested destination is outside it, report the mismatch and request the correct workspace before changing any files.`);
+            }
             if (run.mode === 'mission' && provider.kind === 'codex' && !workspaceTextTools) instructions.push('For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.');
             if (run.mode === 'mission' && readOnly && !workspaceTextTools && !(chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools') && !['codex', 'antigravity'].includes(provider.kind)) {
                 instructions.push('This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.');
@@ -433,7 +437,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 releaseReservation();
             }
         }
-        const target = project.targetId ? this.target(project) : undefined;
+        const target = executionTarget;
         const isChat = run.mode === 'chat';
         const scopedTools = () => {
             const role = effectiveTaskRole(this.store, run, task);

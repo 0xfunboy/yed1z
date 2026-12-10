@@ -7,20 +7,61 @@ import type { EditorFolderHandoff, WorkspaceEditorProposal } from '../../src/wor
 import { previewSshImport } from '../../src/workbench-server-import.ts';
 import { validFolderName } from '../../src/shared/folder-name.ts';
 
+export function runsOnEditorHost(): boolean {
+  return !vscode.env.remoteName || vscode.extensions?.getExtension('funboy.haloforge')?.extensionKind !== vscode.ExtensionKind.UI;
+}
+
+function hostFolders() {
+  if (!runsOnEditorHost()) return [];
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  const remote = vscode.env.remoteName ? folders.filter(folder => folder.uri.scheme === 'vscode-remote') : [];
+  return remote.length ? remote : folders.filter(folder => folder.uri.scheme === 'file');
+}
+
+function activeEditorFolder(folders: readonly vscode.WorkspaceFolder[]) {
+  const uri = vscode.window.activeTextEditor?.document.uri;
+  const active = uri && vscode.workspace.getWorkspaceFolder(uri);
+  return folders.find(folder => active && folder.uri.toString() === active.uri.toString());
+}
+
+export function currentEditorFolder(folders = hostFolders()): vscode.WorkspaceFolder | undefined {
+  return activeEditorFolder(folders) ?? folders[0];
+}
+
 /** Observes the extension host, never a path or identity supplied by the webview. */
 export async function editorFolder(interactive = true): Promise<WorkspaceEditorProposal | undefined> {
   if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile il workspace prima di associarlo al progetto.');
-  const folders = (vscode.workspace.workspaceFolders ?? []).filter(folder => ['file', 'vscode-remote'].includes(folder.uri.scheme));
-  if (!folders.length) throw new Error('Apri una cartella sul server in VS Code prima di associarla al progetto.');
-  const uri = vscode.window.activeTextEditor?.document.uri;
-  const active = uri && vscode.workspace.getWorkspaceFolder(uri);
-  const chosen = folders.length === 1 ? folders[0] : active && folders.includes(active) ? active : !interactive ? folders[0] : (await vscode.window.showQuickPick(folders.map(folder => ({
+  const folders = hostFolders();
+  if (!folders.length) throw new Error('Apri una cartella in questa finestra di VS Code prima di associarla.');
+  const chosen = !interactive || folders.length === 1 ? currentEditorFolder(folders) : activeEditorFolder(folders) ?? (await vscode.window.showQuickPick(folders.map(folder => ({
     label: folder.name, description: folder.uri.fsPath, folder,
-  })), { title: 'YED1Z · Cartella dell’editor da verificare sul server' }))?.folder;
+  })), { title: 'YED1Z · Cartella dell’editor' }))?.folder;
   if (!chosen) return;
   const canonical = await realpath(chosen.uri.fsPath);
   if (!(await stat(canonical)).isDirectory()) throw new Error('La cartella dell’editor non è disponibile.');
   return { path: canonical, machineIdentity: await editorMachineIdentity() };
+}
+
+export async function pickEditorWorkspaceFolder(expectedCurrent?: string): Promise<vscode.Uri | undefined> {
+  if (!runsOnEditorHost()) throw new Error('Apri YED1Z nell’host remoto di questa finestra di VS Code.');
+  const remote = !!vscode.env.remoteName;
+  const current = currentEditorFolder()?.uri;
+  if (expectedCurrent !== undefined) {
+    if (!current || current.fsPath !== expectedCurrent)
+      throw new Error('La cartella aperta in VS Code è cambiata. Sceglila di nuovo.');
+    return current;
+  }
+  const [picked] = await vscode.window.showOpenDialog({
+    title: remote ? 'YED1Z · Cartella sul server di VS Code' : 'YED1Z · Cartella su questo computer',
+    openLabel: 'Usa questa cartella', canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+    defaultUri: current ?? (remote ? undefined : vscode.Uri.file(homedir())),
+  }) ?? [];
+  if (!picked) return;
+  const onHost = picked.scheme === 'file' ? current?.scheme !== 'vscode-remote'
+    : remote && picked.scheme === 'vscode-remote' && !!picked.authority && (current?.scheme !== 'vscode-remote' || picked.authority === current.authority);
+  if (!onHost)
+    throw new Error('Scegli una cartella del computer che ospita questa finestra di VS Code.');
+  return picked;
 }
 
 export async function editorMachineIdentity(): Promise<string> {
@@ -41,6 +82,7 @@ async function openFolder(uri: vscode.Uri): Promise<EditorFolderHandoff> {
 }
 
 export async function openVerifiedProjectFolder(directory: string): Promise<EditorFolderHandoff> {
+  if (!runsOnEditorHost()) throw new Error('Apri YED1Z nell’host remoto di questa finestra di VS Code.');
   const canonical = await realpath(directory);
   if (canonical !== directory || !(await stat(canonical)).isDirectory()) throw new Error('La cartella del progetto è cambiata. Riapri la destinazione dalla chat.');
   const remote = vscode.workspace.workspaceFolders?.find(folder => folder.uri.scheme === 'vscode-remote')?.uri;
@@ -48,14 +90,8 @@ export async function openVerifiedProjectFolder(directory: string): Promise<Edit
 }
 
 export async function chooseEditorFolder(): Promise<EditorFolderHandoff> {
-  const folders = await vscode.window.showOpenDialog({
-    title: 'YED1Z · Scegli la cartella del progetto', openLabel: 'Apri cartella',
-    canSelectMany: false, canSelectFiles: false, canSelectFolders: true,
-    defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri,
-  });
-  const chosen = folders?.[0];
+  const chosen = await pickEditorWorkspaceFolder();
   if (!chosen) return 'cancelled';
-  if (!['file', 'vscode-remote'].includes(chosen.scheme)) throw new Error('Scegli una cartella del filesystem locale o remoto di VS Code.');
   return openFolder(chosen);
 }
 

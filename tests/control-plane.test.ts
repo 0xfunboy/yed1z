@@ -1172,6 +1172,46 @@ test('a VS Code request writes from the verified open root independently of its 
   await assert.rejects(stat(path.join(f.workspace,'configured-project/test')), {code:'ENOENT'});
 });
 
+test('trash uses the verified workspace on its runner and records a recoverable move without inference', async t => {
+  let modelCalls = 0;
+  const f = await fixture(t,{completion:async()=>{modelCalls++;throw new Error('Trash must not call a model.');}});
+  const actual = path.join(f.workspace,'working-editor'), saved = path.join(f.workspace,'registered');
+  await mkdir(path.join(actual,'test'),{recursive:true});
+  await mkdir(path.join(saved,'test'),{recursive:true});
+  await writeFile(path.join(actual,'test','only-here.txt'),'verified bytes');
+  f.project.workspace = 'registered';
+  f.app.store.put('project',f.project);
+  const conversation = f.conversation();
+  const endpoint = `/api/conversations/${conversation.id}/messages`;
+  const editorScope = {path:actual,machineIdentity:await machineFingerprint()};
+  const base = {routeId:f.routes.planner.id,editorScope,permissions:{write:true}};
+  const outside = await f.api(endpoint,{body:{...base,text:`Elimina la cartella \`${saved}/test\``}});
+  assert.equal(outside.status,403);
+  assert.equal(outside.data.code,'WORKSPACE_PATH');
+  const started = await f.api(endpoint,{body:{...base,text:`Elimina la cartella \`${actual}/test\``}});
+  assert.equal(started.status,202,JSON.stringify(started.data));
+  const pending = () => f.app.store.all<Approval>('approval').find(approval => approval.runId === started.data.id && approval.status === 'pending');
+  await eventually(()=>Boolean(pending()));
+  assert.equal(pending()!.detail,`Destinazione fixture-target\n${actual}/test`);
+  assert.equal((await stat(path.join(actual,'test'))).isDirectory(),true);
+  f.app.orchestrator.decide(f.alice.user,pending()!.id,true);
+  await f.app.orchestrator.idle(started.data.id);
+  const run = f.app.store.require<Run>('run',started.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(run.spec?.targetId,'fixture-target');
+  assert.equal(run.spec?.workspace,'working-editor');
+  assert.equal(run.spec?.editorWorkspace?.path,actual);
+  assert.equal(run.operations?.[0]?.state,'succeeded');
+  await assert.rejects(stat(path.join(actual,'test')),{code:'ENOENT'});
+  assert.equal((await stat(path.join(saved,'test'))).isDirectory(),true);
+  const operationId = run.operations![0]!.id;
+  assert.equal(await readFile(path.join(actual,'.yed1z-trash',operationId,'test/only-here.txt'),'utf8'),'verified bytes');
+  const reply = f.app.store.require<Conversation>('conversation',conversation.id).messages.at(-1);
+  assert.equal(reply?.source,'service');
+  assert.equal(reply?.text,`Spostato nel cestino su fixture-target: ${actual}/test`);
+  assert.equal(modelCalls,0);
+});
+
 test('an operator uses the linked editor project over HTTP with a private runner key and a fresh write approval', {timeout:15_000}, async t => {
   const f = await fixture(t,{completion:async request=>{
     if (request.messages.some(message=>message.content?.includes('YED1Z handled the requested workspace terminal step'))) return result('Cartella confermata.');
@@ -1276,6 +1316,31 @@ test('an operator uses the linked editor project over HTTP with a private runner
   assert.equal(inspectionRun.status,'succeeded',inspectionRun.error);
   assert.equal(inspectionRun.tasks[0]?.actions?.[0]?.terminal?.cwd,pc);
   assert.equal((await api(messages,{...command,text:'Esegui npm test',editorScope:{sessionId:session,key}})).data.code,'TERMINAL_COMMAND_UNAVAILABLE');
+  const trash = {text:'Elimina la cartella test',editorScope:{sessionId:session,key,path:pc,directoryIdentity:mount.directoryIdentity}};
+  const mismatched = await api(messages,{...trash,editorScope:{...trash.editorScope,path:f.workspace}});
+  assert.equal(mismatched.status,409);
+  assert.equal(mismatched.data.code,'WORKSPACE_CHANGED');
+  const moved = await api(messages,trash);
+  assert.equal(moved.status,202,JSON.stringify(moved.data));
+  const inspectEntry = await take();
+  assert.deepEqual(inspectEntry.operation,{kind:'inspect-workbench-entry',path:'test'});
+  await apply(inspectEntry);
+  const prepareTrash = await take();
+  assert.equal(prepareTrash.operation.kind,'trash-workbench-entry');
+  assert.equal(prepareTrash.approvalDigest,undefined);
+  await apply(prepareTrash);
+  const trashApproval = () => f.app.store.all<Approval>('approval').find(approval => approval.runId === moved.data.id && approval.status === 'pending');
+  await eventually(()=>Boolean(trashApproval()));
+  assert.equal((await stat(path.join(pc,'test'))).isDirectory(),true);
+  f.app.orchestrator.decide(operator.user,trashApproval()!.id,true);
+  const approveTrash = await take();
+  assert.ok(approveTrash.approvalDigest);
+  await apply(approveTrash);
+  await f.app.orchestrator.idle(moved.data.id);
+  const trashRun = f.app.store.require<Run>('run',moved.data.id);
+  assert.equal(trashRun.status,'succeeded',trashRun.error);
+  await assert.rejects(stat(path.join(pc,'test')),{code:'ENOENT'});
+  assert.equal((await stat(path.join(pc,'.yed1z-trash',trashRun.operations![0]!.id,'test'))).isDirectory(),true);
   assert.equal((await api(base+'/disconnect',auth)).status,200);
   assert.equal((await api(messages,{...body,editorScope:{sessionId:session,key}})).data.code,'EDITOR_OFFLINE');
 });

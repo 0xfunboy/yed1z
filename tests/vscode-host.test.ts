@@ -20,7 +20,7 @@ async function host(t:test.TestContext){
   let receive:(value:unknown)=>void=()=>{},disposeView:()=>void=()=>{};
   const folderListeners=new Set<()=>void>();
   const uri=(value:string)=>({path:value,fsPath:value,scheme:'file',toString:()=>value});
-  const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},UIKind:{Desktop:1,Web:2},
+  const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},UIKind:{Desktop:1,Web:2},ExtensionKind:{UI:1,Workspace:2},
     workspace:{isTrusted:true,workspaceFolders:[] as Array<{name:string;uri:ReturnType<typeof uri>}>,onDidChangeWorkspaceFolders:(callback:()=>void)=>{folderListeners.add(callback);return{dispose:()=>{folderListeners.delete(callback);}};},asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/assets/logo.png?v=123456789abcdef0"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writtenBytes.push(Buffer.from(bytes));writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
     window:{showInputBox:async()=>inputs.shift(),showSaveDialog:async(_options:unknown)=>uri('/chosen/export.md'),showErrorMessage:(message:string)=>{errors.push(message);},showInformationMessage:()=>{},activeTextEditor:undefined as unknown},
     commands:{getCommands:async()=>[...availableCommands],executeCommand:async(command:string,...args:unknown[])=>{commands.push(command);commandCalls.push({command,args});}},env:{remoteName:undefined as string|undefined,openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
@@ -67,7 +67,7 @@ test('editor context reports the actual extension host and all opened folders wi
   await h.wait(()=>h.posts.some(p=>p.type==='host-context'));
   assert.deepEqual(h.posts.at(-1),{
     type:'host-context',endpoint,host:'Host remoto (ssh-remote)',workspace:'Gateway, Gateway, Virtual',scope:'editor',
-    machine:os.hostname(),remoteName:'ssh-remote',trusted:true,folders:[
+    machine:os.hostname(),remoteName:'ssh-remote',trusted:true,workspaceHost:true,activeFolder:'/home/funboy/Gateway',folders:[
       {name:'Gateway',path:'/home/funboy/Gateway',scheme:'file'},
       {name:'Gateway',path:'/srv/team/Gateway',scheme:'file'},
       {name:'Virtual',path:'/repo/project',scheme:'github'},
@@ -101,6 +101,48 @@ test('editor folder proposal observes the real host and ignores forged webview p
   assert.equal((await h.send({type:'editorFolder',id:'untrusted'})).ok,false);
   h.vscode.workspace.isTrusted=true;h.vscode.workspace.workspaceFolders=[{name:'Virtual',uri:{...h.uri('/virtual'),scheme:'github'}}];
   assert.equal((await h.send({type:'editorFolder',id:'virtual'})).ok,false);
+});
+test('new workspace uses the current host and only a verified Remote SSH binding', async t => {
+  const h = await host(t);
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'yed1z-editor-choice-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const root = await realpath(directory);
+  const endpoint = await server(t, async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    if (req.url === '/api/workbench/editor') {
+      assert.equal(body.discover, true);
+      assert.equal(body.editor.path, root);
+      assert.match(body.editor.machineIdentity, /^machine-sha256:[a-f0-9]{64}$/);
+      res.end(JSON.stringify({binding:{serverId:'registered',targetId:'runner',path:root,relativePath:'project'}}));
+    } else {
+      assert.equal(req.url, '/api/projects/project/workspace/preview');
+      assert.equal(body.path, root);
+      assert.equal(body.serverId, 'registered');
+      res.end('{"id":"preview"}');
+    }
+  });
+  h.connect(endpoint);
+  const local = h.uri(root);
+  const remote = { ...local, scheme: 'vscode-remote', authority: 'ssh-remote+runner' };
+  h.vscode.workspace.workspaceFolders = [{name:'Actual',uri:local}];
+  const choose = (id: string, expectedCurrent?: string) => h.send({type:'chooseEditorProjectFolder',id,expectedCurrent});
+  const laptop = await choose('choose-local', root);
+  assert.equal(laptop.ok, true);
+  assert.deepEqual(Object.keys(laptop.data as object).sort(), ['id','path']);
+  assert.equal((await choose('choose-stale', '/other/path')).ok, false);
+
+  h.vscode.env.remoteName = 'ssh-remote';
+  h.vscode.workspace.workspaceFolders = [{name:'Actual',uri:remote}];
+  const registered = await choose('choose-remote', root);
+  assert.equal(registered.ok, true);
+  const selected = registered.data as { id: string; binding: { targetId: string } };
+  assert.equal(selected.binding.targetId, 'runner');
+  const preview = await h.send({type:'api',id:'bound-preview',method:'POST',path:'/api/projects/project/workspace/preview',body:{editorFolderChoice:selected.id,serverId:'wrong-server',path:'/wrong-path'}});
+  assert.equal(preview.ok, true);
+  Object.assign(h.vscode.window, {showOpenDialog:async()=>[local]});
+  assert.equal((await choose('reject-local-uri-in-remote')).ok, false);
 });
 test('Extensions uses a fixed native command and cannot accept a webview command override',async t=>{
   const h=await host(t);h.receive({type:'openExtensions',command:'workbench.action.terminal.new'});

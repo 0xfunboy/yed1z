@@ -8,7 +8,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {Application} from '../src/server.ts';
 import {defaultConfig, type Config} from '../src/config.ts';
 import type {Completion} from '../src/orchestrator.ts';
-import type {Project} from '../src/contracts.ts';
+import type {Project, Run} from '../src/contracts.ts';
 import {hash, id, now} from '../src/util.ts';
 import {machineFingerprint} from '../src/execution/workbench-fs.ts';
 
@@ -115,6 +115,35 @@ test('editor turns cannot start work on another host, and text chat retains the 
     assert.equal(run.spec.editorWorkspace.path,editor.path);
     assert.match(run.spec.editorWorkspace.directoryIdentity,/^[a-f0-9]{64}$/);
     assert.equal(f.app.store.require<Project>('project',f.project.id).workspace,'checkout');
+});
+
+test('a matching editor folder retains its configured terminal recipe even without mission verification', async t => {
+    const f = await fixture(t, async () => ({text:'Done',toolCalls:[],
+        metrics:{totalMs:1,sources:{usage:'unknown',ttft:'unknown',prefill:'unknown',decode:'unknown',context:'unknown'}}}));
+    const target = f.app.config.targets[0];
+    const checkout = path.join(target.workspaceRoot, 'checkout');
+    await mkdir(checkout);
+    target.commands.push({id:'location-fixture',label:'Read fixture workdir',argv:[process.execPath,'-e','console.log(process.cwd())']});
+    f.project.workspace = 'checkout';
+    f.app.store.put('project', f.project);
+    const post = (route:string, body:unknown) => fetch(f.url + route, {method:'POST',headers:f.headers,body:JSON.stringify(body)});
+    const conversation = await (await post('/api/conversations',{projectId:f.project.id})).json();
+    const response = await post(`/api/conversations/${conversation.id}/messages`, {
+        text:'Esegui il comando location-fixture', editorScope:{path:checkout,machineIdentity:await machineFingerprint()}, permissions:{commands:true},
+    });
+    const run = await response.json() as Run;
+    assert.equal(response.status,202,JSON.stringify(run));
+    assert.deepEqual(run.spec?.terminal,{kind:'recipe',recipeId:'location-fixture',timeoutMs:90_000});
+    assert.equal(run.spec?.editorWorkspace?.path,checkout);
+    assert.equal(run.spec?.editorWorkspace?.windowRoot,undefined);
+    assert.equal(run.spec?.workspace,'checkout');
+    let completed = f.app.store.require<Run>('run',run.id);
+    for (let attempt=0; attempt<100 && !['succeeded','failed'].includes(completed.status); attempt++) {
+        await delay(10);
+        completed = f.app.store.require<Run>('run',run.id);
+    }
+    assert.equal(completed.status,'succeeded',completed.phase);
+    assert.equal(completed.tasks[0]?.actions?.[0]?.terminal?.output.trim(),checkout);
 });
 
 test('revoking an API key while queued prevents activation and inference', {timeout:6000}, async t => {

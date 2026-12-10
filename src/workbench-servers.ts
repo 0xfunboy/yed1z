@@ -390,15 +390,16 @@ export class WorkbenchServers {
 
     async editorContext(user: User, editor: WorkspaceEditorProposal, discover: boolean, signal: AbortSignal): Promise<EditorWorkspaceContext> {
         const actor = this.actor(user);
+        const result: EditorWorkspaceContext = {};
         const projects = this.store.all<Project>('project').filter(project =>
             canSeeProject(actor, project) &&
             projectExecutionContext(this.config, project).directory === editor.path);
         for (const project of projects) {
             const probe = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
             const attestation = await this.attestEditorProject(actor, project, editor, probe).catch(() => undefined);
-            if (attestation) return { projectId: project.id };
+            if (attestation) { result.projectId = project.id; break; }
         }
-        if (!discover || actor.role === 'viewer') return {};
+        if (!discover || actor.role === 'viewer') return result;
         const candidates = this.records().filter(record => this.visible(actor, record) && this.usable(actor, record) &&
             record.state !== 'archived' && this.config.targets.some(target => target.id === record.targetId));
         // Prefer a previously observed identity and narrower roots. A filesystem
@@ -408,16 +409,16 @@ export class WorkbenchServers {
         for (const record of candidates) {
             signal.throwIfAborted();
             const target = this.target(record), root = this.root(record, target).absolute;
-            if (editor.path === root || !editor.path.startsWith(root === '/' ? '/' : root + '/')) continue;
+            if (!includesFolder(root, editor.path) || (editor.path === root && target.workspaceSubdirectoriesOnly)) continue;
             const probe = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
             const proof = await this.verify(actor, record.id, editor.path, probe).catch(() => undefined);
             if (proof?.machineIdentity !== editor.machineIdentity || proof.path !== editor.path) continue;
             await assertNarrowWorkspace(target, proof.relativePath);
             const current = this.record(actor, record.id);
             assert(this.usable(this.actor(actor), current), 403, 'SERVER_USE', 'L’accesso developer al server è stato ritirato.');
-            return { binding: { serverId: record.id, targetId: target.id, path: proof.path, relativePath: proof.relativePath } };
+            return { ...result, binding: { serverId: record.id, targetId: target.id, path: proof.path, relativePath: proof.relativePath } };
         }
-        return {};
+        return result;
     }
     private projectOwner(user:User,projectId:string):Project {
         const actor=this.actor(user); operator(actor); const project=this.store.projectFor(actor,projectId);

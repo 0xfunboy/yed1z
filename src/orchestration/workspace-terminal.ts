@@ -1,17 +1,29 @@
+import path from 'node:path';
 import type { AgentTask, Project, Run, RunSpec, User } from '../contracts.ts';
 import { acquireWorkspace, agentCommandRecipes, execute, executeTool } from '../execution/index.ts';
 import type { ExecutionResult, ExecutionTarget } from '../execution/types.ts';
 import { sha256 } from '../execution/workspace.ts';
+import { workbenchProtectedPath } from '../execution/workbench-fs.ts';
 import type { WorkspaceTerminalRequest } from '../shared/terminal-request.ts';
 import { AppError, assert } from '../util.ts';
 import { currentActor } from './authority.ts';
 import type { Orchestrator } from '../orchestrator.ts';
+import type { WorkbenchEntryIdentity, WorkbenchTrashResult } from '../workbench-types.ts';
 import { uncertainCodes } from './policy.ts';
 
 type TerminalSpec = NonNullable<RunSpec['terminal']>;
 
 export function resolveTerminalRequest(request: WorkspaceTerminalRequest, target: ExecutionTarget, project: Project, editorRoot: boolean): TerminalSpec {
     if (request.kind === 'inspect') return request;
+    if (request.kind === 'trash') {
+        const directory = target.editorPath ?? path.posix.resolve(target.workspaceRoot, project.workspace ?? '.');
+        const paths = /^[a-z]:\\/iu.test(directory) ? path.win32 : path.posix;
+        const relative = paths.relative(directory, paths.resolve(directory, request.path)).split(paths.sep).join('/');
+        assert(relative && relative !== '..' && !relative.startsWith('../') && !paths.isAbsolute(relative) &&
+            !request.path.split(/[\\/]/u).includes('..') && !workbenchProtectedPath(relative),
+            403,'WORKSPACE_PATH','Scegli un file o una sottocartella nella destinazione di lavoro corrente.');
+        return {...request,path:relative};
+    }
     const recipes = editorRoot || target.kind === 'editor' ? [] : agentCommandRecipes(target);
     const isTest = /(?:^|[-_ \t])(?:test|tests|pytest|vitest|jest)(?=$|[-_ \t])/iu;
     let matches = request.tests
@@ -36,12 +48,14 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
     const workspace = project.workspace ?? '.';
     const authorize = async () => {
         signal.throwIfAborted();
-        const actor = currentActor(this.store, user.id, { projectId: run.projectId, trustedExecution: terminal.kind === 'recipe' });
+        const actor = currentActor(this.store, user.id, { projectId: run.projectId, trustedExecution: terminal.kind !== 'inspect' });
         const liveProject = this.store.projectFor(actor, run.projectId);
+        if (terminal.kind === 'trash') assert(actor.role === 'admin' || liveProject.ownerId === actor.id,
+            403,'PROJECT_OWNER','Il cestino è disponibile al proprietario del progetto e agli amministratori.');
         if (!run.spec?.editorWorkspace?.windowRoot) assert(liveProject.targetId === project.targetId && liveProject.workspace === project.workspace,
             409,'WORKSPACE_CHANGED','La cartella del progetto è cambiata dopo l’invio.');
         await this.assertEditorWorkspace(actor, project, run, signal);
-        if (terminal.kind === 'recipe') {
+        if (terminal.kind !== 'inspect') {
             assert(run.spec?.definitionDigest === this.definitionDigest(project), 409,'CONFIG_CHANGED','La configurazione del terminale è cambiata. Invia di nuovo il comando.');
             await this.assertWorkspaceWritable(project);
         }
@@ -58,7 +72,7 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         });
         return {ok:result.ok, denied:result.denied, output, proof};
     };
-    run.phase = terminal.kind === 'inspect' ? 'Lettura del terminale' : 'Esecuzione comando';
+    run.phase = terminal.kind === 'inspect' ? 'Lettura del terminale' : terminal.kind === 'trash' ? 'Sposta nel cestino' : 'Esecuzione comando';
     this.save(run);
     await authorize();
     if (terminal.kind === 'inspect') {
@@ -72,6 +86,39 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
     try {
         await authorize();
         await this.captureResource(project, run);
+        if (terminal.kind === 'trash') {
+            const observed = await execute({target,workspace,signal,operation:{kind:'inspect-workbench-entry',path:terminal.path},
+                assertReadable:authorize,approve:async()=>false});
+            const item = observed.data as WorkbenchEntryIdentity | undefined;
+            assert(observed.ok && item?.kind === terminal.entryKind && /^[a-f0-9]{64}$/u.test(item.identity),
+                409,'WORKSPACE_ENTRY','Il runner non ha trovato una voce del tipo richiesto nella cartella di lavoro.');
+            await authorize();
+            const label = 'Sposta nel cestino';
+            const operation = this.beginOperation(run,task,'write',label,sha256(JSON.stringify([run.spec?.definitionDigest,item.identity])),undefined,'trash');
+            try {
+                const result = await execute({target,workspace,signal,operation:{kind:'trash-workbench-entry',path:terminal.path,identity:item.identity},
+                    operationId:operation.id,assertWritable:authorize,approve:async proposed=>{
+                        assert(proposed.kind === 'write' && proposed.targetId === target.id && proposed.workspace === workspace &&
+                            proposed.digest === item.identity && proposed.detail === item.path,
+                            409,'WORKSPACE_CHANGED','La voce da spostare nel cestino è cambiata.');
+                        return this.approval(run,task,'write',label,`Destinazione ${target.id}\n${item.path}`,signal,operation,item.identity);
+                    }});
+                const receipt = result.data as WorkbenchTrashResult | undefined;
+                if (result.ok) assert(receipt?.path === item.path && typeof receipt.trashPath === 'string',
+                    502,'TERMINAL_RECEIPT_MISSING','Il runner non ha restituito una ricevuta verificabile.');
+                const output = result.ok ? `Spostato nel cestino su ${target.id}: ${item.path}` : result.output;
+                (task.actions ??= []).push({title:label,kind:'file',detail:item.path,status:result.denied?'denied':result.ok?'succeeded':'failed'});
+                const proof = this.evidence(run,task,'tool',label,result.ok,output,{execution:result.evidence,operationId:operation.id,trash:receipt});
+                this.finishOperation(run,operation,result.denied?'denied':result.ok?'succeeded':'failed',proof.id);
+                return {ok:result.ok,denied:result.denied,output,proof};
+            } catch (error) {
+                const uncertain = operation.state === 'running' || uncertainCodes.has(String((error as {code?:string})?.code));
+                this.finishOperation(run,operation,uncertain?'uncertain':'failed');
+                if (uncertain && !uncertainCodes.has(String((error as {code?:string})?.code)))
+                    throw new AppError(409,'EXECUTION_UNCERTAIN','Verifica se la voce è stata spostata nel cestino prima di riprovare.');
+                throw error;
+            }
+        }
         const recipe = agentCommandRecipes(target).find(item => item.id === terminal.recipeId);
         assert(recipe, 409, 'TERMINAL_COMMAND_UNAVAILABLE', 'Il comando configurato è stato rimosso.');
         const label = recipe.label;

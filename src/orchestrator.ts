@@ -225,10 +225,14 @@ export class Orchestrator {
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
         const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId,
             webSearch: input.webSearch, webHistory: conversation.messages });
-        if (intent.terminal?.kind === 'recipe')
-            currentActor(this.store, user.id, {projectId:project.id,trustedExecution:true});
+        if (intent.terminal && intent.terminal.kind !== 'inspect') {
+            const actor = currentActor(this.store, user.id, {projectId:project.id,trustedExecution:true});
+            if (intent.terminal.kind === 'trash') assert(actor.role === 'admin' || storedProject.ownerId === actor.id,
+                403,'PROJECT_OWNER','Il cestino è disponibile al proprietario del progetto e agli amministratori.');
+        }
         if (intent.terminal) assert(project.targetId, 409, 'TERMINAL_WORKSPACE', 'Collega la cartella di lavoro prima di usare il terminale.');
         const terminalRequest = intent.terminal && resolveTerminalRequest(intent.terminal, this.target(project), project, editorRoot);
+        const trash = terminalRequest?.kind === 'trash';
         const workspaceInspection = intent.workspaceInspection;
         if (workspaceInspection) {
             assert(project.targetId, 409, 'WORKSPACE_INSPECTION', 'Collega la cartella di lavoro per consultare i suoi file.');
@@ -240,12 +244,12 @@ export class Orchestrator {
             const artifact = this.store.own<{ id: string; ownerId: string; projectId: string }>(user, 'artifact', key);
             assert(artifact.projectId === project.id, 400, 'PROJECT', 'Allegato di un altro progetto.');
         }
-        const workload = intentRouting && !intent.service ? input.classifierWorkload ?? teamWorkload(text, intent.mode === 'mission') : undefined;
+        const workload = intentRouting && !intent.service && !trash ? input.classifierWorkload ?? teamWorkload(text, intent.mode === 'mission') : undefined;
         const selection = workload && chooseTeamRoute(this.catalog, user, project, models, text, workload, intent.mode === 'mission', resolvedRouting, this.engineReady);
         const chosen = selection ? selection.route : undefined;
         assert(!workload || chosen, 409, 'MODEL_REQUIRED', 'Nessun modello autorizzato è disponibile per questa richiesta. Scegli un modello o collega un account.');
         const route = chosen || manualRoute;
-        const routeId = route?.id ?? manualRouteId;
+        const routeId = trash ? '' : route?.id ?? manualRouteId;
         let workspaceWriter: RunSpec['workspaceWriter'];
         if (intent.mode === 'mission' && (input.mode !== 'mission' || input.background && input.useSelectedWorkspaceModel) && !chosen && route) {
             const provider = this.store.require<Provider>('provider', route.providerId);
@@ -257,12 +261,12 @@ export class Orchestrator {
                 permitted) workspaceWriter = 'text';
             else if (input.useSelectedWorkspaceModel && capabilities.includes('tools') && permitted) workspaceWriter = 'tools';
         }
-        let routing = intent.service ? undefined : workspaceWriter
+        let routing = intent.service || trash ? undefined : workspaceWriter
             ? { ...resolvedRouting, strategy:'pinned' as const, accountSelection:undefined, intentRouting:false, fallbackRouteIds:[] } : selection
             ? { ...resolvedRouting, intentRouting: true, strategy: 'auto' as const, accountSelection: selection.fallbackRouteIds.length ? undefined : 'same-model' as const, fallbackRouteIds: selection.fallbackRouteIds }
             : resolvedRouting;
         let reasoningEffort: string | undefined;
-        if (input.reasoningEffort !== undefined) {
+        if (input.reasoningEffort !== undefined && !trash) {
             assert(input.routeId, 400, 'REASONING', 'Scegli un modello per impostarne il livello di ragionamento.');
             assert(route, 404, 'NOT_FOUND', 'Modello non disponibile.');
             const effort = validateReasoningSelection(route, input.reasoningEffort);
@@ -278,10 +282,12 @@ export class Orchestrator {
         if (!intent.service) {
             assert(this.active.size < 32 && [...this.active.values()].filter(a => a.run.ownerId === user.id).length < 4, 429, 'CONCURRENCY', 'Sono già attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.');
             assert(!this.store.all<Run>('run').some(r => r.conversationId === conversationId && r.mode === intent.mode && !terminal.has(r.status)), 409, 'ACTIVE_RUN', 'La conversazione ha già una richiesta aperta di questo tipo.');
-            assert(routeId, 409, 'MODEL_REQUIRED', 'Collega un modello per questa domanda. Saluti e stato del servizio sono già disponibili.');
-            assert(route, 404, 'NOT_FOUND', editorRoot ? 'Scegli un modello HTTP per lavorare nella root aperta in VS Code.' : 'Modello non disponibile.');
-            if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length))
-                validateModelSelection(this.catalog, user, routeId, undefined, intent.mode === 'chat');
+            if (!trash) {
+                assert(routeId, 409, 'MODEL_REQUIRED', 'Collega un modello per questa domanda. Saluti e stato del servizio sono già disponibili.');
+                assert(route, 404, 'NOT_FOUND', editorRoot ? 'Scegli un modello HTTP per lavorare nella root aperta in VS Code.' : 'Modello non disponibile.');
+                if (!routing?.accountSelection && (routing?.strategy === 'pinned' || !routing?.fallbackRouteIds.length))
+                    validateModelSelection(this.catalog, user, routeId, undefined, intent.mode === 'chat');
+            }
         }
         if (intent.mode === 'mission') {
             const provider = route && this.store.require<Provider>('provider', route.providerId);
@@ -324,7 +330,7 @@ export class Orchestrator {
         assert(Number.isSafeInteger(parallel) && parallel >= 1 && parallel <= team.limits.maxParallel, 400, 'TEAM_LIMIT', 'Il parallelismo supera il limite del profilo squadra.');
         assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
         const sourceMessageId = id('msg');
-        const research = !intent.service ? webSearchRequest(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
+        const research = !intent.service && !trash ? webSearchRequest(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
         const chatReselections = routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS,
             routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0;
         const run: Run = {
@@ -540,7 +546,7 @@ export class Orchestrator {
         const usesTeamChatBudget = run.mode === 'chat' && teamDefault && (run.routing?.intentRouting === true ||
             matchesConfiguredModel(this.store.get<ModelRoute>('model',run.routeId),teamDefault));
         const terminal = run.spec?.terminal;
-        const terminalBudget = terminal?.kind === 'recipe' ? 600_000 + Math.min(1_800_000, terminal.timeoutMs) : 0;
+        const terminalBudget = terminal?.kind === 'recipe' ? 600_000 + Math.min(1_800_000, terminal.timeoutMs) : terminal?.kind === 'trash' ? 600_000 : 0;
         const chatBudget = terminalBudget + (usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS)
             : 120_000 + (run.webQuery ? 15_000 : 0));
         const remaining = run.background ? Date.parse(run.background.deadlineAt)-started : runTeamProfile(this.store, run).limits.maxDurationMs;
@@ -622,7 +628,14 @@ export class Orchestrator {
         this.store.put('conversation', conversation);
         if (run.webQuery) await this.researchWeb(run, signal);
         const terminal = run.spec?.terminal ? await executeWorkspaceTerminal.call(this, user, project, run, task, signal) : undefined;
-        if (terminal) {
+        const trash = run.spec?.terminal?.kind === 'trash' ? terminal : undefined;
+        if (trash) {
+            message.source = 'service';
+            message.routeId = undefined;
+            task.status = trash.ok ? 'succeeded' : 'failed';
+            task.output = trash.output;
+            task.endedAt = now();
+        } else if (terminal) {
             run.phase = 'Risposta del modello sul risultato del terminale';
             message.actions = task.actions;
             const thread = this.store.require<Conversation>('conversation', run.conversationId);
@@ -647,7 +660,7 @@ export class Orchestrator {
                 this.store.put('conversation', current);
             }
         });
-        const result = await respond().catch(async (error: unknown) => {
+        const result = trash ? {text:trash.output,metrics:undefined} : await respond().catch(async (error: unknown) => {
             if (signal.aborted || message.text || !terminal && (task.actions?.length || run.operations?.length)) throw error;
             const attempted = this.store.get<ModelRoute>('model', task.routeId);
             const provider = attempted && this.store.get<Provider>('provider', attempted.providerId);
@@ -717,7 +730,8 @@ export class Orchestrator {
         final.updatedAt = new Date(Math.max(Date.now(), Date.parse(final.updatedAt) + 1)).toISOString();
         this.store.put('conversation', final);
         run.status = terminal && !terminal.ok ? 'failed' : 'succeeded';
-        run.phase = !terminal || terminal.ok ? 'Risposta completata' : terminal.denied ? 'Comando non approvato' : 'Comando non riuscito';
+        run.phase = trash ? (trash.ok ? 'Spostato nel cestino' : trash.denied ? 'Spostamento non approvato' : 'Spostamento non riuscito')
+            : !terminal || terminal.ok ? 'Risposta completata' : terminal.denied ? 'Comando non approvato' : 'Comando non riuscito';
         if (terminal && !terminal.ok) run.errorCode = terminal.denied ? 'TERMINAL_COMMAND_DENIED' : 'TERMINAL_COMMAND_FAILED';
         run.summary = result.text;
         this.save(run);
@@ -1231,8 +1245,8 @@ export class Orchestrator {
             if (attempt?.status === 'running') this.finishAttempt(run, task, attempt, status, reason);
         }
     }
-    beginOperation(run: Run, task: AgentTask, kind: RunOperation['kind'], label: string, digest: string, workspaceDigest?: string): RunOperation {
-        const operation: RunOperation = { id: id('op'), taskId: task.id, attemptId: task.attempts?.at(-1)?.id, kind, label, digest, workspaceDigest, resource: task.worktree?.resource ? structuredClone(task.worktree.resource) : run.spec?.resource ? structuredClone(run.spec.resource) : undefined, state: 'dispatched', startedAt: now() };
+    beginOperation(run: Run, task: AgentTask, kind: RunOperation['kind'], label: string, digest: string, workspaceDigest?: string, prefix: 'op' | 'trash' = 'op'): RunOperation {
+        const operation: RunOperation = { id: id(prefix), taskId: task.id, attemptId: task.attempts?.at(-1)?.id, kind, label, digest, workspaceDigest, resource: task.worktree?.resource ? structuredClone(task.worktree.resource) : run.spec?.resource ? structuredClone(run.spec.resource) : undefined, state: 'dispatched', startedAt: now() };
         const targetId = run.spec?.targetId ?? this.store.get<Project>('project', run.projectId)?.targetId;
         if (['write', 'command', 'verify', 'deploy','promotion','cleanup'].includes(kind) && this.config.targets.some(target => target.id === targetId && target.kind === 'ssh')) operation.remoteOperationId = operation.id;
         (run.operations ??= []).push(operation);
@@ -1522,8 +1536,8 @@ export class Orchestrator {
         if (action === 'resume') {
             assert(!active && ['paused', 'interrupted'].includes(run.status), 409, 'STATE', 'Il task non è riprendibile.');
             assert(!run.operations?.some(op => op.state === 'uncertain'), 409, 'RECONCILIATION_REQUIRED', 'Riconcilia le operazioni incerte prima di riprendere.');
-            assert(run.spec?.terminal?.kind !== 'recipe' || !run.operations?.length, 409, 'TERMINAL_ALREADY_DISPATCHED',
-                'Il comando precedente è già registrato. Consulta il suo esito prima di richiederlo di nuovo.');
+            assert(!run.spec?.terminal || run.spec.terminal.kind === 'inspect' || !run.operations?.length, 409, 'TERMINAL_ALREADY_DISPATCHED',
+                'L’operazione precedente è già registrata. Consulta il suo esito prima di richiederla di nuovo.');
             if (run.mode === 'mission') assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'La ripresa richiede un operatore.');
             assert(run.iteration < run.maxIterations, 409, 'BUDGET', 'Budget di iterazioni esaurito.');
             run.status = 'queued';

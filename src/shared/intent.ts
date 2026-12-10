@@ -100,6 +100,8 @@ function asksToInspectWorkspace(value: string): boolean {
 /** Conservative, deterministic dispatch. This module is shared with the UI.
  * It selects a workflow, never grants tool or deployment permissions. */
 export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean; webHistory?: WebSearchHistory } = {}): RequestIntent {
+  const terminal = workspaceTerminalRequest(text);
+  if (terminal?.kind === 'trash') return {mode:'chat',kind:'work',terminal,reason:'Richiesta di spostare una voce nel cestino della cartella di lavoro.'};
   if (options.mode === 'mission') return { mode: 'mission', kind: 'work', reason: 'Squadra selezionata esplicitamente.' };
   const value = normalized(text);
   if (!options.attachmentCount && value.length < 160) {
@@ -138,7 +140,6 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
     };
     if (options.webSearch !== false) return { mode: 'chat', kind: 'conversation', reason: 'Ricerca sul web e risposta in chat.' };
   }
-  const terminal = workspaceTerminalRequest(text);
   if (terminal) return { mode: 'chat', kind: 'work', terminal, reason: 'Richiesta di lavorare nel terminale della cartella associata.' };
   const output = requestedTurnOutput(value);
   if (output !== 'workspace' && output !== 'directory' && asksToInspectWorkspace(splitRequestSteps(value)[0]!))

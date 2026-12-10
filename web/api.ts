@@ -1,6 +1,6 @@
 import { gatewayTimeoutMs } from './transport-limits.ts';
 import type { ControlRoomLink, IdeSurface, IdeSurfaceAvailability, RunEvent } from '../src/contracts.ts';
-import type { EditorFolderHandoff, LocalProjectFolderAction, WorkspaceEditorProposal } from '../src/workbench-types.ts';
+import type { EditorFolderHandoff, EditorProjectFolderChoice, LocalProjectFolderAction, WorkspaceEditorProposal } from '../src/workbench-types.ts';
 import { translator, type Language } from './language.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
 import type { ClaudeSubscriptionModel } from '../src/shared/team-models.ts';
@@ -37,7 +37,7 @@ export interface ClientApi {
   openCodexSubscription?(model: string): Promise<boolean>;
   openControlRoom?(context: ControlRoomLink): Promise<void>;
   editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
-  chooseEditorProjectFolder?(): Promise<{ id: string; path: string } | undefined>;
+  chooseEditorProjectFolder?(expectedCurrent?: string): Promise<EditorProjectFolderChoice | undefined>;
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
   localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
@@ -59,6 +59,7 @@ export interface HostContext {
   remoteName?: string;
   activeFolder?: string;
   trusted?: boolean;
+  workspaceHost?: boolean;
   localFolderPicker?: boolean;
   folders?: Array<{ name: string; path: string; scheme: string }>;
 }
@@ -72,6 +73,7 @@ function editorHostContext(value: Record<string, unknown>): HostContext | undefi
   if (text(value.remoteName, 128)) result.remoteName = value.remoteName;
   if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
   if (typeof value.trusted === 'boolean') result.trusted = value.trusted;
+  if (typeof value.workspaceHost === 'boolean') result.workspaceHost = value.workspaceHost;
   if (value.localFolderPicker === true) result.localFolderPicker = true;
   if (Array.isArray(value.folders) && value.folders.length <= 256) {
     result.folders = value.folders.flatMap(folder => {
@@ -229,7 +231,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     openCodexSubscription: model => hostRequest<boolean>({ type: 'openCodexSubscription', model }),
     openControlRoom: context => hostRequest<void>({ type: 'openControlRoom', context }),
     editorFolder: (interactive = true) => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder', interactive }),
-    chooseEditorProjectFolder: () => hostRequest<{ id: string; path: string } | undefined>({ type: 'chooseEditorProjectFolder' }),
+    chooseEditorProjectFolder: expectedCurrent => hostRequest<EditorProjectFolderChoice | undefined>({ type: 'chooseEditorProjectFolder', expectedCurrent }),
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
     localProjectFolder: (projectId, action) => hostRequest<string | undefined>({ type: 'localProjectFolder', projectId, action }),

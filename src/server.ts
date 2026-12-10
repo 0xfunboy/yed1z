@@ -1149,7 +1149,7 @@ export class Application {
                     const editor = b.editorScope === null ? undefined : editorProposal(b.editorScope);
                     editorScope = {};
                     if (editor) {
-                        const destination = await this.workbench.editorExecution(user, project, editor, AbortSignal.timeout(12000), needsExecution)
+                        const destination = await this.workbench.editorExecution(user, project, editor, AbortSignal.timeout(12000), intent.mode === 'mission')
                             .catch(error => { if (needsExecution) throw error; });
                         if (destination) editorScope = destination;
                     }
@@ -1165,7 +1165,7 @@ export class Application {
                 const auto = routing?.strategy !== 'pinned' && (routing?.intentRouting ?? conversationIntentRouting(conversation,
                     projectConversationIntentRouting(project.routing, Boolean(this.config.defaultConversationModel))));
                 const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
-                if (auto && !intent.service && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
+                if (auto && !intent.service && intent.terminal?.kind !== 'trash' && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
                     const disconnected = new AbortController();
                     const onClose = () => disconnected.abort();
                     res.once('close', onClose);

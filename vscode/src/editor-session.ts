@@ -1,16 +1,29 @@
 import { randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile, realpath } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import type { EditorMount, EditorJob } from '../../src/editor-workspace-protocol.ts';
 import { executeEditorJob, selectedDirectory } from '../../src/execution/editor-files.ts';
+import { directoryIdentity } from '../../src/execution/workbench-fs.ts';
 import { sha256 } from '../../src/execution/workspace.ts';
 import type { Project } from '../../src/contracts.ts';
-import { EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
+import type { EditorProjectFolderChoice, EditorWorkspaceContext } from '../../src/workbench-types.ts';
+import { boundedJson, EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
+import { editorMachineIdentity, pickEditorWorkspaceFolder } from './workbench-host.ts';
 
-interface Selection { id: string; key: string; mount: EditorMount; endpoint: string }
+type Selection = { id: string; endpoint: string } & (
+    { key: string; mount: EditorMount; recommendation?: undefined } |
+    { directoryIdentity: string; recommendation: Extract<EditorProjectFolderChoice, { editor: object }> }
+);
 type Connection = { id: string; key: string; stop: AbortController; ready: Promise<void> };
+
+async function observeRegisteredDirectory(selectedPath: string) {
+    const path = await realpath(selectedPath);
+    const entry = await lstat(path);
+    if (!entry.isDirectory()) throw new Error('La cartella del server non è disponibile.');
+    return {path,directoryIdentity:directoryIdentity(entry)};
+}
 
 export class EditorSessions {
     private selection?: Selection;
@@ -19,34 +32,44 @@ export class EditorSessions {
     private readonly context: vscode.ExtensionContext;
     constructor(context: vscode.ExtensionContext) { this.context=context; }
 
-    async choose(endpoint: string): Promise<{ id: string; path: string } | undefined> {
+    async choose(client: GatewayClient, expectedCurrent?: string): Promise<EditorProjectFolderChoice | undefined> {
+        const endpoint = client.endpoint;
         secureEditorEndpoint(endpoint);
         const generation = this.generation;
         if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile la finestra di VS Code per collegare una cartella.');
         if (process.platform !== 'win32' && process.platform !== 'darwin' && process.platform !== 'linux')
             throw new Error('Questo host di VS Code non può eseguire gli strumenti sui file.');
-        const [picked] = await vscode.window.showOpenDialog({
-            title:'YED1Z · Cartella di lavoro su questo computer',openLabel:'Collega cartella',
-            canSelectFiles:false,canSelectFolders:true,canSelectMany:false,defaultUri:vscode.workspace.workspaceFolders?.[0]?.uri,
-        }) ?? [];
+        const picked = await pickEditorWorkspaceFolder(expectedCurrent);
         if (!picked) return;
-        if (picked.scheme !== 'file' && (picked.scheme !== 'vscode-remote' || !vscode.env.remoteName))
-            throw new Error('Scegli una cartella del computer che ospita questa finestra di VS Code.');
-        const folder = await selectedDirectory(picked.fsPath);
-        const key = randomBytes(32).toString('hex'), id = randomBytes(16).toString('hex');
-        const machineId = process.platform === 'linux' ? await readFile('/etc/machine-id','utf8').then(value=>value.trim()).catch(()=>undefined) : undefined;
-        const device = sha256('yed1z-editor\0'+(machineId || vscode.env.machineId)+'\0'+process.platform);
+        const id = randomBytes(16).toString('hex');
+        let selection: Selection;
+        if (vscode.env.remoteName === 'ssh-remote') {
+            const folder = await observeRegisteredDirectory(picked.fsPath);
+            const editor = { path: folder.path, machineIdentity: await editorMachineIdentity() };
+            const response = await client.request('POST', '/api/workbench/editor', { editor, discover: true }, AbortSignal.timeout(16000));
+            const context = await boundedJson(response) as EditorWorkspaceContext & { error?: string };
+            if (!response.ok || context?.binding?.path !== folder.path)
+                throw new Error(context?.error ?? 'Questa cartella non è raggiungibile da un runner autorizzato sul server di VS Code. Scegli una cartella sotto una radice registrata.');
+            selection = { id, endpoint, directoryIdentity:folder.directoryIdentity, recommendation:{ id, path:folder.path, editor, binding:context.binding } };
+        } else {
+            const folder = await selectedDirectory(picked.fsPath);
+            const key = randomBytes(32).toString('hex');
+            const machineId = process.platform === 'linux' ? await readFile('/etc/machine-id','utf8').then(value=>value.trim()).catch(()=>undefined) : undefined;
+            const device = sha256('yed1z-editor\0'+(machineId || vscode.env.machineId)+'\0'+process.platform);
+            selection = { id, endpoint, key, mount:{...folder,host:hostname(),device,platform:process.platform,keyDigest:sha256(key)} };
+        }
         if (generation !== this.generation) throw new Error('L’accesso a YED1Z è cambiato. Scegli di nuovo la cartella.');
-        this.selection = {id,endpoint,key,mount:{...folder,host:hostname(),device,platform:process.platform,keyDigest:sha256(key)}};
-        return {id,path:folder.path};
+        this.selection = selection;
+        return selection.recommendation ?? {id,path:selection.mount.path};
     }
 
     async prepare(client: GatewayClient, selectionId: unknown) {
         const selected = this.selection;
         if (!selected || selected.id !== selectionId || selected.endpoint !== client.endpoint || !vscode.workspace.isTrusted)
             throw new Error('La scelta della cartella è scaduta. Sceglila di nuovo.');
-        const current = await selectedDirectory(selected.mount.path);
-        if (current.path !== selected.mount.path || current.directoryIdentity !== selected.mount.directoryIdentity)
+        const pinned = selected.recommendation ? {path:selected.recommendation.path,directoryIdentity:selected.directoryIdentity} : selected.mount;
+        const current = selected.recommendation ? await observeRegisteredDirectory(pinned.path) : await selectedDirectory(pinned.path);
+        if (current.path !== pinned.path || current.directoryIdentity !== pinned.directoryIdentity)
             throw new Error('La cartella è cambiata. Sceglila di nuovo.');
         return selected;
     }
@@ -62,7 +85,7 @@ export class EditorSessions {
         return mount.path;
     }
 
-    async remember(client: GatewayClient, project: Project, selected: Selection): Promise<void> {
+    async remember(client: GatewayClient, project: Project, selected: Extract<Selection, { mount: EditorMount }>): Promise<void> {
         if (!project.editorFolder || project.editorFolder.path !== selected.mount.path) throw new Error('Il gateway non ha confermato la cartella di VS Code.');
         const preference = this.preference(client,project.id);
         await this.context.secrets.store(preference,selected.key);
@@ -73,17 +96,16 @@ export class EditorSessions {
         }
     }
 
-    async connect(client: GatewayClient, projectId: string): Promise<{sessionId:string;key:string}> {
+    async connect(client: GatewayClient, projectId: string): Promise<{sessionId:string;key:string;path:string;directoryIdentity:string}> {
         if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile la finestra di VS Code per lavorare sui file.');
-        const existing = this.connections.get(projectId);
-        if (existing) { await existing.ready;return {sessionId:existing.id,key:existing.key}; }
         const preference = this.preference(client,projectId);
         const mount = this.context.globalState.get<EditorMount>(preference), key = await this.context.secrets.get(preference);
         if (!mount || !key) throw new Error('Apri il progetto in VS Code sul computer che ha collegato la cartella, con la chiave del titolare.');
         const current = await selectedDirectory(mount.path);
         if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity) throw new Error('La cartella del progetto è cambiata.');
+        const proof = { path: mount.path, directoryIdentity: mount.directoryIdentity };
         const started = this.connections.get(projectId);
-        if (started) { await started.ready;return {sessionId:started.id,key:started.key}; }
+        if (started) { await started.ready;return {sessionId:started.id,key:started.key,...proof}; }
         const id = randomBytes(16).toString('hex'), stop = new AbortController();
         const auth = {key,session:id};
         const ready = client.editorRequest(projectId,'poll',{...auth,wait:false},stop.signal).then(()=>{});
@@ -109,7 +131,7 @@ export class EditorSessions {
             void client.editorRequest(projectId,'disconnect',auth,AbortSignal.timeout(4000)).catch(()=>{});
         });
         await ready;
-        return {sessionId:id,key};
+        return {sessionId:id,key,...proof};
     }
 
     dispose() {

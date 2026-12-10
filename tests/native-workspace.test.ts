@@ -199,7 +199,100 @@ test('native harness can send a mission from the open root without reopening the
   f.root.querySelector('#composer')!.dispatchEvent(new f.dom.window.Event('submit', {cancelable:true}));
   await f.flush();
   assert.equal(api.calls.find(call=>call.path.endsWith('/messages'))?.body.editorScope, null);
+  assert.equal(api.calls.find(call=>call.path.endsWith('/messages'))?.body.editorRootHint, '/home/operator/checkout');
   assert.equal(f.root.querySelector('dialog[open]'), null);
+  assert.equal(api.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
+});
+
+test('new VS Code project recommends the active remote root and opens on the explicitly chosen workspace', async t => {
+  const api = new FixtureApi(); api.native = true;
+  api.state.workbenchFeatures = {workspaceGit:true,editorWorkspace:true,editorSessions:true};
+  const openPath = '/srv/team/active';
+  const binding = {serverId:'registered',targetId:'ssh-project',path:'/srv/team/selected',relativePath:'selected'};
+  const target = {id:binding.targetId,label:'Registered SSH',kind:'ssh' as const,nodeId:'runner'};
+  api.state.targets.push({...target,commands:[],deployments:[]});
+  const choices: Array<string | undefined> = [];
+  Object.assign(api, {
+    onHost(listener: (host: HostContext) => void) {
+      listener({endpoint:'https://yed1z.ai',host:'editor',machine:'Server One',remoteName:'ssh-remote',trusted:true,activeFolder:openPath,
+        folders:[{name:'first',path:'/srv/team/first',scheme:'vscode-remote'},{name:'active',path:openPath,scheme:'vscode-remote'}]});
+      return () => {};
+    },
+    async chooseEditorProjectFolder(expected?: string) {
+      choices.push(expected);
+      const selected = expected ? {...binding,path:expected,relativePath:'active'} : binding;
+      return {id:expected ? 'active-choice' : 'picked-choice',path:selected.path,binding:selected,editor:{path:selected.path,machineIdentity:'machine-sha256:observed'}};
+    },
+  });
+  const fallback = api.request.bind(api);
+  const previews: unknown[] = [];
+  api.request = async <T>(method: string, path: string, body?: any) => {
+    if (path.endsWith('/workspace/preview')) { previews.push(body); return {id:'preview-selected'} as T; }
+    if (path.endsWith('/workspace/bind')) {
+      assert.equal(body.previewId, 'preview-selected');
+      const created = api.state.projects.find(project => project.id === 'p2')!;
+      Object.assign(created,{targetId:binding.targetId,workspace:binding.relativePath});
+      api.state.executionContexts = [{projectId:created.id,configured:true,target,directory:binding.path,commands:[],deployments:[]}];
+      return created as T;
+    }
+    return fallback<T>(method,path,body);
+  };
+  const f = await setup(t,api,undefined,'');
+  f.click('#home-new-project');
+  const dialog = f.root.querySelector<HTMLDialogElement>('.project-create-dialog[open]')!;
+  assert.match(dialog.querySelector('.editor-project-folder')!.textContent!, /Cartella consigliata.*Server One · \/srv\/team\/active/su);
+  f.buttonText('Usa cartella aperta',dialog).click(); await f.flush();
+  assert.match(dialog.querySelector('.editor-project-folder')!.textContent!, /Cartella da collegare/u);
+  f.buttonText('Sfoglia questo server…',dialog).click(); await f.flush();
+  assert.deepEqual(choices,[openPath,undefined]);
+  const form = dialog.querySelector('form')!;
+  form.querySelector('input')!.value = 'Workspace SSH';
+  form.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
+  await f.flush();
+  assert.deepEqual(previews,[{serverId:binding.serverId,path:binding.path,editorFolderChoice:'picked-choice'}]);
+  assert.equal(f.root.querySelector<HTMLSelectElement>('#workspace-scope')!.value,'project');
+  assert.equal(f.root.querySelector('#workspace-context-path')!.textContent,binding.path);
+});
+
+test('native harness can use the registered server instead of the open editor root', async t => {
+  const api = new FixtureApi(); api.native = true;
+  const host: HostContext = {endpoint:'https://yed1z.ai',host:'PC',machine:'Laptop',trusted:true,
+    folders:[{name:'Editor checkout',path:'/home/operator/editor',scheme:'file'}]};
+  let reportHost: ((context: HostContext) => void) | undefined;
+  Object.assign(api,{onHost(handler: (context: HostContext) => void) {
+    reportHost = handler; handler(host); return () => { reportHost = undefined; };
+  }});
+  api.state.workbenchFeatures = {workspaceGit:true,editorWorkspace:true};
+  const target = {id:'qa-workspace-server',label:'Server del progetto',nodeId:'cuda',kind:'ssh' as const,host:'remote-server'};
+  api.state.targets.push({...target,commands:[],deployments:[]});
+  Object.assign(api.state.projects[0],{targetId:target.id,workspace:'checkout',verifyRecipeIds:[],deploymentRecipeId:undefined});
+  api.state.executionContexts = [{projectId:'p1',configured:true,target,directory:'/srv/project/checkout',commands:[],deployments:[]}];
+  const f = await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  await f.flush();
+  const scope = f.root.querySelector<HTMLSelectElement>('#workspace-scope')!;
+  assert.ok(scope);
+  assert.equal(scope.value,'editor');
+  reportHost!({...host,folders:[]});
+  await f.flush();
+
+  const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Leggi package.json';
+  input.dispatchEvent(new f.dom.window.Event('input'));
+  assert.equal(f.root.querySelector<HTMLButtonElement>('#send')!.disabled,true);
+  assert.match(f.root.querySelector('#composer-next')?.textContent ?? '', /Apri un workspace/u);
+
+  scope.value = 'project';
+  scope.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
+  assert.equal(f.root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
+  assert.equal(f.root.querySelector<HTMLElement>('#composer-next')!.hidden,true);
+  f.root.querySelector('#composer')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
+  await f.flush();
+  const message = api.calls.find(call => call.path.endsWith('/messages'))?.body;
+  assert.ok(message);
+  assert.equal(message.routeId,'qwen','the model still runs on Strix while the tool destination is on another registered node');
+  assert.equal('editorScope' in message,false);
+  assert.equal('editorProjectId' in message,false);
+  assert.equal(api.state.projects[0].targetId,target.id);
   assert.equal(api.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
 });
 

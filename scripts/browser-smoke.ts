@@ -47,33 +47,56 @@ async function check(name: string, work: () => Promise<unknown>) {
 async function settled(page: any) {
     await page.evaluate(async () => { await document.fonts.ready; await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
 }
-async function checkInlineFields(row: any, names: [string, string]) {
-    const result = await row.evaluate((element: HTMLElement, selectors: [string, string]) => {
-        const [label, detail] = selectors.map(selector => element.querySelector<HTMLElement>(selector)!);
-        const a = label.getBoundingClientRect(), b = detail.getBoundingClientRect(), bounds = element.getBoundingClientRect();
+async function checkWorkspaceContext(page: any, kind: string, name: string, destination?: string, path?: string) {
+    const context = page.locator('#workspace-context');
+    await context.and(page.locator(`[data-kind="${kind}"]`)).waitFor();
+    assert.equal(await context.getAttribute('data-kind'), kind);
+    assert.equal((await context.locator('#workspace-context-name').innerText()).trim(), name);
+    if (destination) {
+        const label = await context.locator('#workspace-context-destination').innerText();
+        assert.ok(label.includes(destination), `Expected workspace destination ${destination}, got ${label}`);
+    }
+    if (path) {
+        const directory = context.locator('#workspace-context-path');
+        assert.equal((await directory.textContent()).trim(), path);
+        assert.equal(await directory.getAttribute('title'), path);
+    }
+    const result = await context.evaluate((element: HTMLElement) => {
+        const bounds = element.getBoundingClientRect();
+        const header = element.previousElementSibling;
+        const name = element.querySelector<HTMLElement>('#workspace-context-name')!;
+        const title = header?.querySelector('#page-title')?.getBoundingClientRect();
+        const stripe = getComputedStyle(element), label = getComputedStyle(name);
         return {
-            aligned: Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 1,
-            fits: a.width > 0 && b.width > 0 && a.right <= b.left + 1 && b.right <= bounds.right + 1,
-            separated: getComputedStyle(detail).borderInlineStartWidth === '1px',
+            followsHeader: !!title && bounds.top >= title.bottom - 1,
+            fits: bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+            nameVisible: name.getBoundingClientRect().width > 0 && name.tagName === 'STRONG',
+            colorAccent: parseFloat(stripe.borderInlineStartWidth) >= 3 &&
+                stripe.borderInlineStartColor === label.color && parseFloat(label.fontSize) >= 16,
         };
-    }, names);
-    assert.deepEqual(result, { aligned: true, fits: true, separated: true });
+    });
+    assert.deepEqual(result, { followsHeader: true, fits: true, nameVisible: true, colorAccent: true });
 }
 async function checkChatSettingsControl(control: any) {
     const icon = control.locator('svg');
     assert.equal(await icon.getAttribute('data-icon'), 'more');
     assert.equal(await icon.isVisible(), true);
     assert.equal((await control.innerText()).trim(), '');
+    assert.equal(await control.getAttribute('aria-current'), null);
+    assert.equal(await control.getAttribute('aria-pressed'), null);
     const bounds = await control.evaluate((button: HTMLButtonElement) => {
         const box = button.getBoundingClientRect();
         const header = button.closest('.topbar')!.getBoundingClientRect();
         const title = button.closest('.topbar')!.querySelector('.topbar-heading')!.getBoundingClientRect();
-        return { width:box.width, height:box.height, bordered:getComputedStyle(button).borderTopStyle === 'solid',
+        const style = getComputedStyle(button);
+        return { width:box.width, height:box.height, plain:button.matches(':hover') ||
+                (style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+                    (style.borderTopWidth === '0px' || style.borderTopColor === 'rgba(0, 0, 0, 0)')),
             inside:box.left >= Math.max(header.left, title.right) - 1 && box.right <= header.right + 1 &&
                 box.top >= header.top - 1 && box.bottom <= header.bottom + 1 };
     });
     assert.ok(Math.abs(bounds.width - 34) <= 1 && Math.abs(bounds.height - 34) <= 1 &&
-        bounds.bordered && bounds.inside, JSON.stringify(bounds));
+        bounds.plain && bounds.inside, JSON.stringify(bounds));
 }
 async function checkChatSettingsContrast(control: any) {
     const contrasts = await control.evaluate((button: HTMLButtonElement) => {
@@ -465,7 +488,11 @@ try {
         const ui = await context.newPage();
         observe(ui, 'scoped-settings');
         const widths = [1440, 320, 297];
-        const draftProject = application!.store.put<Project>('project', { ...project, id: 'qa-chat-removal', name: 'Verifica eliminazione chat' });
+        const localTarget = { id:'qa-workspace-local', kind:'local' as const, nodeId:'strix01', workspaceRoot:directory, commands:[] };
+        application!.config.targets.push(localTarget);
+        const draftProject = application!.store.put<Project>('project', {
+            ...project, id:'qa-chat-removal', name:'Verifica eliminazione chat', targetId:localTarget.id, workspace:'checkout',
+        });
         const lastChat = application!.store.put<Conversation>('conversation', {
             id: 'qa-chat-removal-last', ownerId: user.id, projectId: draftProject.id, title: 'Ultima conversazione',
             createdAt: now(), updatedAt: now(), messages: [],
@@ -484,8 +511,9 @@ try {
                 await checkChatSettingsContrast(chat);
                 await layout(ui, `conversation-settings-button-${width}`);
                 assert.ok(await folder.isHidden());
-                await checkInlineFields(ui.locator('.topbar-heading'), ['#breadcrumb', '#page-title']);
+                await checkWorkspaceContext(ui, 'missing', project.name, 'Nessuna cartella collegata');
                 await ui.locator('#view-back').click();
+                await checkWorkspaceContext(ui, 'missing', project.name, 'Nessuna cartella collegata');
                 const summary = ui.locator('.control-home-location');
                 assert.equal(await summary.locator('.control-home-project-name').innerText(), project.name);
                 await checkRecordLayout(summary);
@@ -522,6 +550,8 @@ try {
                 await ui.locator('#chat-options:focus-visible').waitFor();
             }
             await openSettings(ui, 'models');
+            await checkWorkspaceContext(ui, 'missing', project.name, 'Nessuna cartella collegata');
+            await layout(ui, 'workspace-context-app-settings-297');
             assert.equal(await folder.isVisible(), false);
             assert.equal(await chat.isVisible(), false);
             assert.equal(await ui.locator('#settings-models').getByRole('button', {name:'Quote e priorità',exact:true}).count(), 0);
@@ -530,6 +560,7 @@ try {
             assert.equal(await ui.locator('#settings-project').count(), 0);
 
             await ui.locator('#open-home').click();
+            await checkWorkspaceContext(ui, 'unbound', 'Nessuna cartella selezionata');
             await ui.locator(`#native-start [data-start-project="${draftProject.id}"]`).click();
             await ui.locator(`#home-history [data-conversation-id="${lastChat.id}"]`).click();
             await ui.getByRole('heading', { name: lastChat.title, exact: true }).waitFor();
@@ -539,15 +570,20 @@ try {
             await ui.getByRole('button', {name:'Conferma eliminazione', exact:true}).click();
             assert.ok((await deleted).ok());
             await ui.getByRole('heading', { name: 'Nuova conversazione', exact: true }).waitFor();
+            await checkWorkspaceContext(ui, 'local', draftProject.name, 'Locale sul coordinator', path.join(directory, 'checkout'));
             assert.ok(await chat.isVisible());
             assert.ok(await folder.isHidden());
             await chat.press('Enter');
             const draftSettings = ui.getByRole('dialog', { name: 'Impostazioni della conversazione' });
             await draftSettings.getByRole('button', { name:'Scegli un modello' }).waitFor();
             assert.equal(await draftSettings.locator('#export-conversation, [data-view]').count(), 0);
-            return { widths, keyboardDismissal: true, exactScopes: true, inlineTitleAndSummary: true,
+            return { widths, keyboardDismissal: true, exactScopes: true, persistentProjectAndLocation: true,
                 iconOnly: true, iconContrastInBothThemes: true, draftSettingsAfterLastDeletion: true };
-        } finally { await ui.close(); }
+        } finally {
+            await ui.close();
+            application!.store.remove('project', draftProject.id);
+            application!.config.targets.splice(application!.config.targets.indexOf(localTarget), 1);
+        }
     });
     await check('personal-and-team-chat-views-follow-sharing-in-real-time', async () => {
         const readerContext = await browser.newContext({ viewport: { width: 320, height: 900 }, locale: 'it-IT' });
@@ -774,14 +810,15 @@ try {
             assert.equal(position?.projectId, sshProject.id); assert.equal(position?.view, 'control');
             await page.waitForFunction((projectId:string)=>document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId===projectId,sshProject.id);
             await switchLanguage(page,language);
+            await checkWorkspaceContext(page, 'ssh', sshProject.name, 'SSH', '/projects/team/Eliza/nested-checkout');
             const welcomeCard = page.locator('#messages .welcome');
             await welcomeCard.waitFor({state:'visible'});
+            assert.equal((await welcomeCard.innerText()).includes(sshProject.name), false);
             const welcome = await welcomeCard.boundingBox();
             const composer = await page.locator('#composer').boundingBox();
             assert.ok(welcome && composer && Math.abs(welcome.x - composer.x) <= 1 && Math.abs(welcome.width - composer.width) <= 1,
                 `The empty chat and composer should share their edges: ${JSON.stringify({welcome,composer})}`);
             if (width <= 480) {
-                await checkInlineFields(page.locator('.topbar-heading'), ['#breadcrumb', '#page-title']);
                 assert.ok(await page.locator('#page-title').evaluate((title: HTMLElement) => title.scrollWidth <= title.clientWidth + 1),
                     'The compact header leaves the new conversation title legible');
                 assert.equal(await page.locator('.topbar #show-team').isVisible(),false);
@@ -795,6 +832,7 @@ try {
             assert.ok(await page.locator('#agent-drawer').isHidden());
             await layout(page,`server-workspace-chat-${language}-${width}`);
             await page.locator('#view-back').click();
+            await checkWorkspaceContext(page, 'ssh', sshProject.name, 'SSH', '/projects/team/Eliza/nested-checkout');
             const location = page.locator('.control-home-location');
             await checkRecordLayout(location);
             const details = await openRecordDetails(page, location);
@@ -807,6 +845,7 @@ try {
             await page.locator('#folder-options-trigger').press('Enter');
             await page.locator('#folder-options-panel [data-view="workspace"]').press('Enter');
             const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
+            await checkWorkspaceContext(page, 'ssh', sshProject.name, 'SSH', '/projects/team/Eliza/nested-checkout');
             assert.equal(await page.locator('#wb-toggle-team').getAttribute('aria-expanded'), 'false');
             assert.equal(await execution.getByRole('button',{name:language==='en'?'Configure workspace':'Configura workspace',exact:true}).count(),0);
             const workspaceMenu=page.locator('#folder-options-trigger');
@@ -1866,6 +1905,19 @@ try {
             assert.ok(await compact.locator('#agent-drawer').isHidden());
             const path = compact.locator('#wb-statusbar .wb-path-status');
             assert.equal(await path.getAttribute('title'),'/projects/team/Eliza/nested-checkout');
+            assert.match(await path.innerText(), /^Cartella salvata\b/u);
+            await checkWorkspaceContext(compact, 'editor', sshProject.name, 'Editor locale', editorPath);
+            const scope = compact.locator('#workspace-scope');
+            assert.equal(await scope.inputValue(), 'editor');
+            await scope.selectOption('project');
+            await checkWorkspaceContext(compact, 'ssh', sshProject.name, 'Server SSH', '/projects/team/Eliza/nested-checkout');
+            await scope.selectOption('editor');
+            await compact.evaluate(({ endpoint, path }: { endpoint:string;path:string }) => {
+                window.postMessage({type:'host-context',endpoint,host:'fixture-editor',machine:'fixture-editor-machine',scope:'editor',
+                    remoteName:'ssh-remote',folders:[{name:'Shared project',path,scheme:'vscode-remote'}]}, '*');
+            }, { endpoint:origin, path:editorPath });
+            await compact.locator('#workspace-context-destination').filter({hasText:'Editor remoto'}).waitFor();
+            await checkWorkspaceContext(compact, 'editor', sshProject.name, 'Editor remoto', editorPath);
             assert.ok(await compact.locator('#folder-options-trigger').isHidden());
             await compact.locator('#view-back').click();
             await compact.locator('#folder-options-trigger').click();
@@ -1885,9 +1937,21 @@ try {
                     const box=await compact.locator(selector).boundingBox();
                     assert.ok(box && box.y>=0 && box.y+box.height<=height+1 && box.x>=0 && box.x+box.width<=width, `Narrow editor hides ${selector}: ${JSON.stringify({width,height,box})}`);
                 }
+                const composerClip = await compact.locator('#send').evaluate((button: HTMLElement) => {
+                    const send = button.getBoundingClientRect();
+                    const conversation = button.closest('.conversation')!.getBoundingClientRect();
+                    const content = button.closest('#content')!.getBoundingClientRect();
+                    const footer = document.querySelector('#wb-statusbar')!.getBoundingClientRect();
+                    return { sendTop:send.top, sendBottom:send.bottom, visibleTop:Math.max(conversation.top, content.top),
+                        visibleBottom:Math.min(conversation.bottom, content.bottom, footer.top) };
+                });
+                assert.ok(composerClip.sendTop >= composerClip.visibleTop - 1 &&
+                    composerClip.sendBottom <= composerClip.visibleBottom + 1,
+                    `Editor clips send: ${JSON.stringify({width,height,...composerClip})}`);
                 assert.ok(await compact.locator('.wb-product-name').evaluate((name: HTMLElement) => name.scrollWidth <= name.clientWidth + 1), 'YED1Z wordmark is clipped');
                 assert.equal(await compact.locator('.conversation .execution-context, .conversation #activity-strip').count(),0);
                 await checkChatSettingsControl(compact.locator('#chat-options'));
+                await checkWorkspaceContext(compact, 'editor', sshProject.name, 'Editor remoto', editorPath);
                 sizes.push({width,height,drawerClosed:true,composerAndSendVisible:true});
             }
             return {surface:'Chromium with native RPC fixture over real HTTP',sizes,nativeExtensionHost:false,styleOverrides:false,modelCalls};
@@ -1901,6 +1965,7 @@ try {
             await ui.waitForFunction((projectId:string)=>document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId===projectId,sshProject.id);
             const path = ui.locator('#wb-statusbar .wb-path-status');
             assert.equal(await path.getAttribute('title'),'/projects/team/Eliza/nested-checkout');
+            await checkWorkspaceContext(ui, 'ssh', sshProject.name, 'Server SSH', '/projects/team/Eliza/nested-checkout');
             if (await ui.locator('#folder-options-trigger').isHidden()) await ui.locator('#view-back').click();
             const details = await openRecordDetails(ui, ui.locator('.control-home-location'));
             assert.equal((await readRecordDetails(details)).Percorso, '/projects/team/Eliza/nested-checkout');
@@ -1915,6 +1980,7 @@ try {
             await profile.getByRole('menuitem',{name:'Esci'}).click();assert.equal((await loggedOut).status(),200);
             await ui.locator('.login-dialog').waitFor({state:'visible'});
             assert.equal(await profile.count(),0);
+            assert.equal(await ui.locator('#workspace-context').isVisible(), false);
             const cleared=await ui.evaluate(()=>{
                 const info = document.querySelector<HTMLButtonElement>('#working-folder-info')!;
                 return {statusPathRemoved:!document.querySelector('#wb-statusbar .wb-path-status'),detailsRemoved:!document.querySelector('.record-details-dialog'),

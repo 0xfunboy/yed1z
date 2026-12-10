@@ -173,7 +173,11 @@ export class EditorWorkspaces {
 
     launch(user: User, project: Project, proof?: Record<string, unknown>): EditorExecutionScope {
         assert(proof,409,'EDITOR_OFFLINE','Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata.');
-        return this.scope(user,project,this.authorize(user,project.id,{key:proof.key,session:proof.sessionId}));
+        const scope = this.scope(user,project,this.authorize(user,project.id,{key:proof.key,session:proof.sessionId}));
+        if (proof.path !== undefined || proof.directoryIdentity !== undefined)
+            assert(scope.proof?.path === proof.path && scope.proof?.directoryIdentity === proof.directoryIdentity,
+                409,'WORKSPACE_CHANGED','La cartella scelta in VS Code è diversa dalla cartella collegata.');
+        return scope;
     }
 
     target(project: Project, session?: string): ExecutionTarget | undefined {

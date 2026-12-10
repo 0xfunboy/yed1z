@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { HostContext } from '../../web/api.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/download.ts';
 import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from './client.ts';
-import { chooseEditorFolder, chooseLocalProjectFolder, editorFolder, editorMachineIdentity, importSshConfig, openLocalProjectFolder, openVerifiedProjectFolder, supportsLocalProjectFolders } from './workbench-host.ts';
+import { chooseEditorFolder, chooseLocalProjectFolder, currentEditorFolder, editorFolder, editorMachineIdentity, importSshConfig, openLocalProjectFolder, openVerifiedProjectFolder, runsOnEditorHost, supportsLocalProjectFolders } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-cli.ts';
 import { EditorSessions } from './editor-session.ts';
@@ -50,9 +50,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     // This is the extension host, not a trusted SSH alias or an execution target.
     let machine: string | undefined;
     try { machine = hostname(); } catch { /* Display metadata must not block the panel. */ }
-    const uri = vscode.window.activeTextEditor?.document.uri;
-    const activeFolder = uri && vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath;
-    const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,trusted:vscode.workspace.isTrusted,
+    const activeFolder = currentEditorFolder()?.uri.fsPath;
+    const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,trusted:vscode.workspace.isTrusted,workspaceHost:runsOnEditorHost(),
       ...(supportsLocalProjectFolders() ? {localFolderPicker:true} : {}),
       ...(activeFolder ? { activeFolder } : {}),
       ...(machine ? { machine } : {}), ...(vscode.env.remoteName ? { remoteName:vscode.env.remoteName } : {}) };
@@ -118,8 +117,11 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(message.type==='host-context'){await this.postHost();return;}
     if (message.type === 'chooseEditorProjectFolder' && typeof message.id === 'string' && message.id.length <= 120) {
       try {
+        const expected = message.expectedCurrent;
+        if (expected !== undefined && (typeof expected !== 'string' || expected.length > 8192 || expected.includes('\0')))
+          throw new Error('Percorso della cartella aperta non valido.');
         const client = await this.client();
-        const data = await this.editorSessions.choose(client.endpoint);
+        const data = await this.editorSessions.choose(client, expected);
         await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
       } catch (error) {
         await this.post({type:'api.result',id:message.id,ok:false,status:400,data:{error:error instanceof Error ? error.message : 'Scelta cartella non riuscita.'}});
@@ -257,22 +259,34 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         || method === 'DELETE' && /^\/api\/me\/views\/view_[a-f0-9]{32}$/.test(endpointPath);
       if(method!=='GET'&&!vscode.workspace.isTrusted&&!personalPreference)throw new Error('Rendi attendibile il workspace prima di inviare attività o file al gateway.');
       let body=message.body;
-      let editorSelection: Awaited<ReturnType<EditorSessions['prepare']>> | undefined;
+      let editorSelection: Parameters<EditorSessions['remember']>[2] | undefined;
       const client = await this.client();
       if (method === 'POST' && body && typeof body === 'object' && !Array.isArray(body)) {
         const input = body as Record<string, unknown>;
         if (endpointPath === '/api/projects') {
           const {editorFolderChoice,editorMount:_,...project} = input;
-          if (editorFolderChoice !== undefined) editorSelection = await this.editorSessions.prepare(client,editorFolderChoice);
+          if (editorFolderChoice !== undefined) {
+            const selection = await this.editorSessions.prepare(client,editorFolderChoice);
+            if (selection.recommendation) throw new Error('Usa il collegamento al server verificato per questa cartella.');
+            editorSelection = selection;
+          }
           body = {...project,...(editorSelection ? {editorMount:editorSelection.mount} : {})};
+        }
+        if (/^\/api\/projects\/[a-zA-Z0-9_-]+\/workspace\/preview$/.test(endpointPath) && input.editorFolderChoice !== undefined) {
+          const selection = await this.editorSessions.prepare(client, input.editorFolderChoice);
+          if (!selection.recommendation) throw new Error('Il server della cartella deve essere verificato di nuovo.');
+          const {binding,editor} = selection.recommendation;
+          body = { serverId: binding.serverId, path: editor.path, editor };
         }
         if (endpointPath === '/api/workbench/editor') body = { ...input, editor: await editorFolder(false).catch(() => undefined) ?? null };
         if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(endpointPath) && 'editorScope' in input) {
-          const {editorProjectId,...message} = input;
+          const {editorProjectId,editorRootHint,...message} = input;
           const intent = typeof message.text === 'string' ? classifyRequest(message.text, {
             webSearch: typeof message.webSearch === 'boolean' ? message.webSearch : undefined
           }) : undefined;
           const needsExecution = typeof editorProjectId === 'string' || message.mode === 'mission' || !!intent?.terminal || !!intent?.workspaceInspection;
+          if (editorRootHint !== undefined && (typeof editorRootHint !== 'string' || editorRootHint !== currentEditorFolder()?.uri.fsPath))
+            throw new Error('La cartella aperta in VS Code è cambiata. Controlla la destinazione prima di inviare di nuovo.');
           const execution = typeof editorProjectId === 'string'
             ? await this.editorSessions.connect(client,editorProjectId).catch(error=>{
                 if (needsExecution) throw error;

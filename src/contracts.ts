@@ -452,7 +452,7 @@ export interface RunOperation {
 }
 export interface RunSpec {
     acceptanceCriteria?: string;
-    terminal?: {kind:'inspect';inspection:import('./shared/terminal-request.ts').TerminalInspection}
+    terminal?: Exclude<import('./shared/terminal-request.ts').WorkspaceTerminalRequest,{kind:'recipe'}>
         | {kind:'recipe';recipeId:string;timeoutMs:number};
     /** Explicit foreground request that uses the selected model through the coordinator's tools. */
     workspaceWriter?: 'text' | 'tools';
