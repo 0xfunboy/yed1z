@@ -17,10 +17,12 @@ for (const native of [false, true]) {
     const chatSettings = root.querySelector('#chat-options')!;
     assert.equal(chatSettings.getAttribute('aria-haspopup'), 'dialog');
     assert.equal(chatSettings.getAttribute('aria-label'), 'Impostazioni chat');
-    assert.equal(chatSettings.textContent?.trim(), 'Impostazioni chat');
+    assert.equal(chatSettings.getAttribute('title'), 'Impostazioni chat');
+    assert.equal(chatSettings.textContent?.trim(), '');
     setLanguage('en');
     assert.equal(chatSettings.getAttribute('aria-label'), 'Chat settings');
-    assert.equal(chatSettings.textContent?.trim(), 'Chat settings');
+    assert.equal(chatSettings.getAttribute('title'), 'Chat settings');
+    assert.equal(chatSettings.textContent?.trim(), '');
     click('#chat-options');
     assert.equal(root.querySelector('#mission-settings')?.textContent,'Autonomy and limits');
     root.querySelector<HTMLDialogElement>('dialog')!.close();

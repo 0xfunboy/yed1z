@@ -110,20 +110,14 @@
 
 .topbar-context { flex: 1 1 auto; }
 .topbar-heading { flex: 1 1 auto; }
-.topbar { position: relative; z-index: 4; container: room-header / inline-size; }
+.topbar { position: relative; z-index: 4; }
 #chat-options {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px;
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
   min-inline-size: 34px; min-block-size: 34px; padding: 0;
   border: 1px solid var(--room-meta-divider); background: var(--raised); color: var(--text);
-  font-size: 11px; font-weight: 600; line-height: 1.25; white-space: nowrap;
 }
 #chat-options:hover { border-color: var(--accent); background: var(--hover); }
 #chat-options > .icon { inline-size: 18px; block-size: 18px; stroke-width: 2.4; }
-.chat-settings-label { display: none; }
-@container room-header (min-width: 480px) {
-  #chat-options { padding-inline: 9px; }
-  .chat-settings-label { display: inline; }
-}
 :root[data-theme] .workbench-shell .topbar .breadcrumb { margin: 0 0 2px; }
 :root[data-theme] .workbench-shell .topbar h1 { font-weight: 650; }
 :root[data-theme] .workbench-shell .topbar:has(#chat-options:not([hidden])) .topbar-heading {

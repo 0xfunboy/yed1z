@@ -573,13 +573,10 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .model-choice-group-heading {
   min-height: 28px; margin-block-start: 4px; padding: 3px .7rem;
-  color: var(--text); background: var(--raised); cursor: pointer; list-style: none;
+  color: var(--text); background: var(--raised);
 }
-.model-choice-group-heading::-webkit-details-marker { display: none; }
 .model-choice-group[open] > .model-choice-group-heading { border-block-end: 1px solid var(--room-divider); }
 .model-choice-group-heading h3 { margin: 0; color: inherit; font-size: .79rem; font-weight: 650; overflow-wrap: anywhere; }
-.model-group-chevron { display: grid; place-items: center; flex: none; }
-.model-choice-group[open] > summary .model-group-chevron { transform: rotate(90deg); }
 .model-group-nodes, .catalog-provenance { color: var(--muted); font-size: .73rem; overflow-wrap: anywhere; }
 .catalog-heading { flex-wrap: wrap; }
 .catalog-group:not([open]) .catalog-heading { border-block-end: 0; }

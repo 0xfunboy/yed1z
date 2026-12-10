@@ -4598,11 +4598,6 @@ export class ControlRoom {
 
   private modelSectionHeading(section: ModelSection, catalog = false): HTMLElement {
     const header = this.el('summary', catalog ? 'catalog-heading' : 'model-choice-group-heading');
-    if (!catalog) {
-      const arrow = this.el('span', 'model-group-chevron');
-      arrow.append(this.icon('chevron'));
-      header.append(arrow);
-    }
     header.append(this.el(catalog ? 'h2' : 'h3','',section.title));
     if (section.detail) header.append(this.el('span','model-group-nodes',section.detail));
     return header;

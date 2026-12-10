@@ -59,13 +59,11 @@ async function checkInlineFields(row: any, names: [string, string]) {
     }, names);
     assert.deepEqual(result, { aligned: true, fits: true, separated: true });
 }
-async function checkChatSettingsControl(control: any, showLabel: boolean) {
+async function checkChatSettingsControl(control: any) {
     const icon = control.locator('svg');
-    const label = control.locator('.chat-settings-label');
     assert.equal(await icon.getAttribute('data-icon'), 'more');
     assert.equal(await icon.isVisible(), true);
-    assert.equal(await label.textContent(), 'Impostazioni chat');
-    assert.equal(await label.isVisible(), showLabel);
+    assert.equal((await control.innerText()).trim(), '');
     const bounds = await control.evaluate((button: HTMLButtonElement) => {
         const box = button.getBoundingClientRect();
         const header = button.closest('.topbar')!.getBoundingClientRect();
@@ -74,7 +72,8 @@ async function checkChatSettingsControl(control: any, showLabel: boolean) {
             inside:box.left >= Math.max(header.left, title.right) - 1 && box.right <= header.right + 1 &&
                 box.top >= header.top - 1 && box.bottom <= header.bottom + 1 };
     });
-    assert.ok(bounds.width >= 34 && bounds.height >= 34 && bounds.bordered && bounds.inside, JSON.stringify(bounds));
+    assert.ok(Math.abs(bounds.width - 34) <= 1 && Math.abs(bounds.height - 34) <= 1 &&
+        bounds.bordered && bounds.inside, JSON.stringify(bounds));
 }
 async function checkChatSettingsContrast(control: any) {
     const contrasts = await control.evaluate((button: HTMLButtonElement) => {
@@ -108,6 +107,18 @@ async function checkChatSettingsContrast(control: any) {
         } finally { root.dataset.theme = currentTheme; }
     });
     assert.ok(contrasts.every((contrast: number) => contrast >= 3), `Icon contrast in light and dark themes: ${contrasts}`);
+}
+function modelGroupMarker(summary: HTMLElement) {
+    const before = getComputedStyle(summary, '::before'), after = getComputedStyle(summary, '::after');
+    const rotation = new DOMMatrixReadOnly(before.transform === 'none' ? undefined : before.transform);
+    return {
+        drawn: before.content === '""' && before.display !== 'none' && parseFloat(before.width) > 0 &&
+            before.borderInlineEndStyle === 'solid' && before.borderBlockEndStyle === 'solid',
+        nativeMarkerHidden: getComputedStyle(summary).listStyleType === 'none',
+        redundantMarker: !!summary.querySelector('.model-group-chevron, [data-icon="chevron"]') ||
+            !['none', 'normal'].includes(after.content),
+        angle: Math.round(Math.atan2(rotation.b, rotation.a) * 180 / Math.PI),
+    };
 }
 const recordRow = (primary: any) => primary.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " record-row ")][1]');
 async function checkRecordLayout(row: any) {
@@ -469,7 +480,7 @@ try {
                 assert.equal(await ui.locator('.topbar #quick-connect, .sidebar [data-view], .composer #mission-settings').count(), 0);
                 for (const [locator, icon] of [[settings, 'settings'], [folder, 'folder']] as const)
                     assert.equal(await locator.locator('svg').getAttribute('data-icon'), icon);
-                await checkChatSettingsControl(chat, width === 1440);
+                await checkChatSettingsControl(chat);
                 await checkChatSettingsContrast(chat);
                 await layout(ui, `conversation-settings-button-${width}`);
                 assert.ok(await folder.isHidden());
@@ -535,7 +546,7 @@ try {
             await draftSettings.getByRole('button', { name:'Scegli un modello' }).waitFor();
             assert.equal(await draftSettings.locator('#export-conversation, [data-view]').count(), 0);
             return { widths, keyboardDismissal: true, exactScopes: true, inlineTitleAndSummary: true,
-                visibleLabelOnWideHeader: true, iconContrastInBothThemes: true, draftSettingsAfterLastDeletion: true };
+                iconOnly: true, iconContrastInBothThemes: true, draftSettingsAfterLastDeletion: true };
         } finally { await ui.close(); }
     });
     await check('personal-and-team-chat-views-follow-sharing-in-real-time', async () => {
@@ -1040,11 +1051,19 @@ try {
             const groups = dialog.locator('details[data-model-section]');
             assert.ok(await groups.count() > 0);
             assert.equal(await dialog.locator('details[data-model-section][open]').count(),0);
+            const closedMarker = { drawn:true, nativeMarkerHidden:true, redundantMarker:false, angle:-45 };
+            const openMarker = { ...closedMarker, angle:45 };
             const firstGroup = groups.first();
-            await firstGroup.locator('summary').press('Enter');
+            const summary = firstGroup.locator('summary');
+            for (const header of await groups.locator('summary').all())
+                assert.deepEqual(await header.evaluate(modelGroupMarker), closedMarker);
+            await summary.press('Enter');
             assert.equal(await firstGroup.getAttribute('open'),'');
-            await firstGroup.locator('summary').press('Enter');
+            assert.deepEqual(await summary.evaluate(modelGroupMarker), openMarker);
+            await layout(page, `picker-model-group-open-${width}`);
+            await summary.click();
             assert.equal(await firstGroup.getAttribute('open'),null);
+            assert.deepEqual(await summary.evaluate(modelGroupMarker), closedMarker);
             assert.ok(await dialog.locator('.team-auto-option').evaluate((card:HTMLElement)=>{
                 const box=card.getBoundingClientRect();
                 const text=card.querySelector('.model-choice-text')!.getBoundingClientRect();
@@ -1116,7 +1135,7 @@ try {
             assert.ok(await routing.getByRole('radio',{name:'Costo stimato minore',exact:true}).isChecked());
             await dialog.getByRole('button',{name:'Applica alla chat',exact:true}).click();
             await dialog.waitFor({state:'detached'});
-            return {dedicatedRoutingSection:true,automaticOptionFits:true,collapsedProviderGroups:true,searchExpandsMatches:true,keyboardTabs:true,draftAcrossTabs:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
+            return {dedicatedRoutingSection:true,automaticOptionFits:true,collapsedProviderGroups:true,singleGroupChevron:true,searchExpandsMatches:true,keyboardTabs:true,draftAcrossTabs:true,fixedAccountExplicit:true,authorizedPoolExplicit:true,leastCostSelectable:true,projectDefaultRow:true,equalWidthOriginFilters:true,modelCalls};
         });
         await check(`wizard-${width}-keyboard-and-presets`, async () => {
             await navigate(page, 'connections');
@@ -1868,7 +1887,7 @@ try {
                 }
                 assert.ok(await compact.locator('.wb-product-name').evaluate((name: HTMLElement) => name.scrollWidth <= name.clientWidth + 1), 'YED1Z wordmark is clipped');
                 assert.equal(await compact.locator('.conversation .execution-context, .conversation #activity-strip').count(),0);
-                await checkChatSettingsControl(compact.locator('#chat-options'), width === 1440);
+                await checkChatSettingsControl(compact.locator('#chat-options'));
                 sizes.push({width,height,drawerClosed:true,composerAndSendVisible:true});
             }
             return {surface:'Chromium with native RPC fixture over real HTTP',sizes,nativeExtensionHost:false,styleOverrides:false,modelCalls};
