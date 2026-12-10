@@ -1,0 +1,55 @@
+{
+  "sourceRevision": "783035aabe049204e97e207d33d51cdcf2c3db43",
+  "sourceTree": "1bc6cfb1a2105b8f8588053cef058ea498e16968",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "7d9c0b73c880285d2d66f66e08b1dfdc7a81d8bdd35fa7dfbf784db97d63a506",
+  "runtimeFileCount": 41,
+  "sourceBuildReproduced": true,
+  "extensionAssetsReproduced": true,
+  "vsixSha256": "0d4c30ad74d2133749f25a803f8a58ddca848059d841f87801fc919f993043c4",
+  "vsixBytes": 2241130,
+  "vsixContentsCompared": true,
+  "tests": {
+    "tests": 1023,
+    "pass": 1023,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "architecture": {
+    "modules": 260,
+    "dependencies": 983,
+    "cycles": 0,
+    "violations": 0
+  },
+  "typecheck": true,
+  "smoke": true,
+  "chromium": {
+    "version": "159.0.8154.6",
+    "checks": 69,
+    "passed": 69,
+    "modelCalls": 0,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "webAssets": {
+      "app.js": "fbeab4df39152eabec9be4616006d34c98d60c6196ddccebe22df68a74687d32",
+      "style.css": "13f9077098bc701137d65339c56d380457dbd285cbd0d0d61a2dcfa573f92ed4",
+      "index.html": "3de0c9f35ec784234b45446b207ff7f59a6381e6c53460577013d05b96a3c3b0"
+    }
+  },
+  "editor": {
+    "version": "1.146.0",
+    "hostSha256": "01d711fcedc0f875f55a54f8070c2902933ce8aca05bb3e6716a84534d2e5b70",
+    "installedBundleByteForByte": true,
+    "sidebarWidth": 297,
+    "testedOn": "VS Code Server, isolated loopback fixture",
+    "modelCalls": 0,
+    "independentChatCount": 2,
+    "restoredRoot": true,
+    "legacyProjectScopeRestored": true,
+    "desktopBridge": "VS Code API fixture, including Windows path handling"
+  },
+  "production": {
+    "status": "candidate"
+  }
+}

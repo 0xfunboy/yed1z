@@ -3,8 +3,102 @@
   // <define:__YED1Z_MANUAL_API__>
   var define_YED1Z_MANUAL_API_default = { "GET /api/conversations": { description: "Cerca nello storico personale e carica pagine di metadati oltre le prime 250 chat, con projectId, q, cursor, limit.", rc2: false }, "GET /api/projects/{projectId}/team-profile": { description: "Legge ruoli e budget della squadra, con revisione e proiezione dei progetti precedenti.", rc2: false }, "PUT /api/projects/{projectId}/team-profile": { description: "Salva ruoli, strumenti e limiti mediante expectedVersion; non pu\xF2 concedere strumenti oltre la classe di autorit\xE0.", rc2: false }, "GET /api/runs/{runId}/tasks": { description: "Consulta i task persistenti a pagine, separando numero logico e agenti attivi.", rc2: false }, "GET /api/runs/{runId}/tasks/{taskId}/messages": { description: "Consulta la discussione e le conferme di lettura del task.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/messages": { description: "Invia un messaggio attribuito all\u2019operatore con idempotencyKey, testo e prove della missione.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/delegate": { description: "Ammette un figlio nei limiti del padre, senza creare autorit\xE0 o credito aggiuntivi.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/cancel-branch": { description: "Annulla il ramo selezionato e conserva prove ed eventuali effetti incerti.", rc2: false }, "GET /api/runs/{runId}/grants": { description: "Legge accessi espliciti, capacit\xE0 effettive e revisione della condivisione.", rc2: false }, "PUT /api/runs/{runId}/grants": { description: "Il titolare concede o revoca view/steer/approve/release ai membri, usando expectedRevision.", rc2: false }, "POST /api/accounts/{accountId}/access-review": { description: "Prova mirata di un accesso HTTP ripristinato sullo stesso account, con nota e confronto dell\u2019incidente. Nessun cambio di policy o rotazione.", rc2: false }, "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Il login con token, key o admin_key restituisce {ok,user} e un cookie di sessione per 12 ore. Su /api/auth/verify, Authorization: Bearer verifica la chiave della Engine Room e restituisce {ok,user} senza emettere un cookie. I tentativi con chiavi errate sono limitati per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "POST /api/me/deliveries/{runId}/read": { description: "Il proprietario segna come letto l\u2019avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "GET /api/projects/developer-candidates": { description: "Per chi pu\xF2 creare progetti, restituisce i developer selezionabili al momento della creazione. Ogni persona espone ID, nome e ruolo.", rc2: false }, "GET /api/projects/{id}/developers": { description: "Mostra titolare e membri del progetto. Titolare e admin ricevono anche la lista dei candidati.", rc2: false }, "DELETE /api/projects/{id}": { description: "Titolare o admin. Elimina progetto e record collegati da tutti i client. Restituisce 200 anche al retry autorizzato. In presenza di missioni o effetti aperti risponde 409. Cartelle, checkout Git, credenziali condivise, registri operativi dei nodi e backup restano separati.", rc2: false }, "PATCH /api/projects/{id}/developers": { description: "Titolare e admin aggiungono o rimuovono gli ID indicati da add o remove. Con addAll:true si aggiungono i developer registrati in quel momento. La risposta contiene la squadra aggiornata.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto. Rimuove anche bozza, checkpoint e copie private del prompt assemblato.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "Copia i messaggi fino a messageId incluso e registra conversazione di origine, ID e numero del messaggio. Accetta title e expectedHistoryRevision facoltativi. Una riscrittura successiva alla revisione indicata o un turno ancora in streaming nel prefisso impediscono la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations e maxParallel da 1 a 6, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, fetch, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/workbench/servers": { description: "Registro visibile con grant, stato configurato/osservato e diagnostica.", rc2: false }, "POST /api/workbench/servers": { description: "Crea metadata di un server personale; non concede autorit\xE0 SSH dal browser.", rc2: false }, "PATCH /api/workbench/servers/:id": { description: "Modifica nome, root, deleghe e stato con expectedVersion. Target e propriet\xE0 richiedono autorit\xE0 specifica.", rc2: false }, "DELETE /api/workbench/servers/:id": { description: "Archivia il server con expectedVersion; non elimina file o journal.", rc2: false }, "GET /api/workbench/server-members": { description: "Utenti selezionabili per deleghe; visibile agli operatori.", rc2: false }, "POST /api/workbench/ssh/import/preview": { description: "Analizza text del config SSH in metadati; non esegue Include, Match o ProxyCommand.", rc2: false }, "POST /api/workbench/servers/import": { description: "Importa gli aliases selezionati da text senza duplicare quelli esistenti.", rc2: false }, "GET /api/workbench/ssh/aliases": { description: "Anteprima degli alias nel config del coordinator, riservata agli amministratori.", rc2: false }, "POST /api/workbench/servers/import-coordinator": { description: "Importa gli aliases scelti dal config fidato del coordinator.", rc2: false }, "POST /api/workbench/servers/:id/provision/preview": { description: "Osserva nodo e topologia, rootPath facoltativa; restituisce anteprima privata a scadenza.", rc2: false }, "POST /api/workbench/servers/:id/provision": { description: "Conferma previewId, installa byte identificati e attesta prima di attivare il target.", rc2: false }, "GET /api/workbench/servers/:id/tree": { description: "Directory paginata sotto la root autorizzata; parametri path e cursor.", rc2: false }, "GET /api/workbench/servers/:id/file": { description: "Anteprima limitata del file indicato da path, con digest.", rc2: false }, "POST /api/workbench/servers/:id/verify": { description: "Attesta macchina, cartella, journal e generazione; path facoltativo.", rc2: false }, "GET /api/projects/:id/files": { description: "Albero paginato della cartella del progetto, path relativo e cursor facoltativi.", rc2: false }, "GET /api/projects/:id/file": { description: "File del progetto indicato da path relativo; applica ACL e protezioni filesystem.", rc2: false }, "POST /api/projects/:id/workspace/preview": { description: "Verifica serverId e path; proposta editor facoltativa confrontata con il nodo.", rc2: false }, "POST /api/projects/:id/workspace/bind": { description: "Consuma previewId, ricontrolla autorit\xE0/cartella e salva binding con impostazioni di verifica opzionali.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true }, "GET /": { description: "Elenco delle conversazioni del progetto dalle pi\xF9 recenti per data di creazione, con conteggio delle esecuzioni e ultima esecuzione.", rc2: true }, "GET /:threadId": { description: "Scheda della conversazione e pagina delle sue esecuzioni. I dettagli privati delle singole run restano sugli endpoint personali.", rc2: true }, "PUT /:threadId/share": { description: 'L\u2019autore pubblica o aggiorna {"title":"Verifica terreno","handoff":"Riprodurre la regressione nel chunk nord"}. I limiti sono 200 e 12.000 caratteri. Due stringhe vuote ritirano la pubblicazione.', rc2: true }, "GET /:threadId/notes": { description: "Pagina delle note condivise, dalle pi\xF9 recenti, con identit\xE0 dell\u2019autore e data.", rc2: true }, "POST /:threadId/notes": { description: 'Un developer pubblica {"text":"La fixture del chunk nord fallisce","clientId":"invio-123"}. Il testo ammette 8.000 caratteri. Con lo stesso clientId e testo, un retry restituisce la stessa nota. Il riuso con testo differente restituisce 409, il retry dopo il ritiro restituisce 410.', rc2: true }, "DELETE /:threadId/notes/:noteId": { description: "Ritira una nota. Possono ritirarla l\u2019autore, il proprietario del progetto o un amministratore abilitato.", rc2: true }, "POST /:threadId/continue": { description: `Con il corpo {} apre o ritrova il ramo personale del developer e restituisce {"conversation": \u2026}. L'operatore sceglie quando inviare il prossimo prompt.`, rc2: true } };
 
+  // web/chat/followup-queue.ts
+  function followupRequest(win, key, input, enqueue, afterRunId) {
+    const storageKey = "yed1z.followup." + key;
+    const value = JSON.stringify(input);
+    let digest = 2166136261;
+    for (let i = 0; i < value.length; i++) digest = Math.imul(digest ^ value.charCodeAt(i), 16777619);
+    const fingerprint = value.length + "/" + (digest >>> 0);
+    let pending;
+    try {
+      pending = JSON.parse(win.sessionStorage.getItem(storageKey) ?? "null") ?? void 0;
+    } catch {
+    }
+    if (!pending || pending.fingerprint !== fingerprint) {
+      if (!enqueue) return;
+      const id2 = Array.from(win.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      pending = { id: id2, fingerprint, afterRunId };
+      try {
+        win.sessionStorage.setItem(storageKey, JSON.stringify(pending));
+      } catch {
+      }
+    }
+    const { id } = pending;
+    return { queue: { id, afterRunId: pending.afterRunId }, clear() {
+      try {
+        if (JSON.parse(win.sessionStorage.getItem(storageKey) ?? "null")?.id === id) win.sessionStorage.removeItem(storageKey);
+      } catch {
+      }
+    } };
+  }
+  function renderFollowups(panel, state, waiting, english, thread, ui) {
+    const items = state?.items ?? [];
+    panel.hidden = !waiting && !items.length;
+    const key = JSON.stringify([english, thread, state, waiting]);
+    if (key === panel.dataset.render) return;
+    panel.dataset.render = key;
+    panel.replaceChildren();
+    if (panel.hidden) return;
+    const doc = panel.ownerDocument;
+    const title = doc.createElement("span");
+    title.textContent = items.length ? (english ? "Queued messages" : "Messaggi in coda") + " \xB7 " + items.length : english ? "Your next message will be queued." : "Il prossimo messaggio verr\xE0 messo in coda.";
+    panel.append(title);
+    if (state?.paused) {
+      const reason = doc.createElement("p");
+      reason.textContent = (english ? "Queue paused \xB7 " : "Coda in pausa \xB7 ") + state.paused;
+      panel.append(reason, ui.button(english ? "Resume queue" : "Riprendi coda", ui.resume));
+    }
+    if (!items.length) return;
+    const list = doc.createElement("ol");
+    for (const item of items) {
+      const row = doc.createElement("li"), preview = doc.createElement("span");
+      preview.textContent = item.text;
+      row.append(
+        preview,
+        ui.button(english ? "Edit" : "Modifica", () => ui.edit(item.id)),
+        ui.button(english ? "Remove" : "Rimuovi", () => ui.remove(item.id, item.revision))
+      );
+      list.append(row);
+    }
+    panel.append(list);
+  }
+
+  // src/shared/diff-lines.ts
+  function* parseDiffLines(lines) {
+    let old = 0, next = 0, oldLeft = 0, newLeft = 0;
+    for (const text of lines) {
+      const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
+      if (hunk) {
+        old = Number(hunk[1]);
+        next = Number(hunk[3]);
+        oldLeft = Number(hunk[2] ?? 1);
+        newLeft = Number(hunk[4] ?? 1);
+        yield { text, kind: "hunk" };
+        continue;
+      }
+      if (oldLeft && text.startsWith("-")) {
+        oldLeft--;
+        yield { text, kind: "remove", old: old++ };
+        continue;
+      }
+      if (newLeft && text.startsWith("+")) {
+        newLeft--;
+        yield { text, kind: "add", next: next++ };
+        continue;
+      }
+      if (newLeft && oldLeft && text.startsWith(" ")) {
+        oldLeft--;
+        newLeft--;
+        yield { text, kind: "context", old: old++, next: next++ };
+        continue;
+      }
+      yield { text, kind: "meta" };
+    }
+  }
+
   // web/chat/diff-view.ts
-  function diffView(document2, patch) {
+  function diffView(document2, patch, ask) {
     const en = document2.documentElement.lang === "en";
     const panel = document2.createElement("section");
     panel.className = "trace-diff";
@@ -15,44 +109,53 @@
     viewport.setAttribute("aria-label", en ? "Unified diff, old and new line numbers" : "Diff unificato, numeri di riga prima e dopo");
     const lines = patch.split("\n");
     if (lines.at(-1) === "") lines.pop();
+    const reader = parseDiffLines(lines);
     const more = document2.createElement("button");
     more.type = "button";
     more.className = "button small subtle";
-    let index = 0, old = 0, next = 0, oldLeft = 0, newLeft = 0;
+    const quote = document2.createElement("button");
+    quote.type = "button";
+    quote.className = "button small subtle";
+    quote.disabled = true;
+    quote.textContent = en ? "Ask in chat" : "Chiedi in chat";
+    const description = document2.createElement("small");
+    description.setAttribute("aria-live", "polite");
+    let index = 0, anchor = -1, first = -1, last = -1, busy = false;
+    function select(start, end) {
+      anchor = start;
+      first = Math.min(start, end);
+      last = Math.max(start, end);
+      const count = last - first + 1;
+      quote.disabled = busy || count > 80;
+      description.textContent = count > 80 ? en ? "Select up to 80 lines" : "Seleziona fino a 80 righe" : (en ? "Selected lines \xB7 " : "Righe selezionate \xB7 ") + count;
+      for (const row of viewport.querySelectorAll("[data-diff-index]")) {
+        const selected = Number(row.dataset.diffIndex) >= first && Number(row.dataset.diffIndex) <= last;
+        row.classList.toggle("diff-selected", selected);
+        row.querySelector("button")?.setAttribute("aria-pressed", String(selected));
+      }
+    }
     function page() {
       const batch = document2.createDocumentFragment(), end = Math.min(lines.length, index + 350);
       for (; index < end; index++) {
-        const line = lines[index];
-        const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-        let kind = "meta", left = "", right = "";
-        if (hunk) {
-          old = Number(hunk[1]);
-          next = Number(hunk[3]);
-          oldLeft = Number(hunk[2] ?? 1);
-          newLeft = Number(hunk[4] ?? 1);
-          kind = "hunk";
-        } else if (oldLeft > 0 && line.startsWith("-")) {
-          left = String(old++);
-          oldLeft--;
-          kind = "remove";
-        } else if (newLeft > 0 && line.startsWith("+")) {
-          right = String(next++);
-          newLeft--;
-          kind = "add";
-        } else if (newLeft > 0 && oldLeft > 0 && line.startsWith(" ")) {
-          left = String(old++);
-          right = String(next++);
-          oldLeft--;
-          newLeft--;
-          kind = "context";
-        }
+        const { text, kind, old, next } = reader.next().value;
         const row = document2.createElement("div");
         row.className = "trace-line " + kind;
         const a = document2.createElement("span"), b = document2.createElement("span"), code = document2.createElement("code");
-        a.textContent = left;
-        b.textContent = right;
-        code.textContent = line;
+        a.textContent = String(old ?? "");
+        b.textContent = String(next ?? "");
+        code.textContent = text;
         row.append(a, b, code);
+        if (ask && (old !== void 0 || next !== void 0)) {
+          const at = index, gutter = next !== void 0 ? b : a;
+          row.dataset.diffIndex = String(index);
+          const button = document2.createElement("button");
+          button.type = "button";
+          button.setAttribute("aria-label", (en ? "Select line " : "Seleziona riga ") + (next ?? old));
+          button.setAttribute("aria-pressed", "false");
+          button.textContent = gutter.textContent;
+          gutter.replaceChildren(button);
+          button.addEventListener("click", (event) => select(event.shiftKey && anchor >= 0 ? anchor : at, at));
+        }
         batch.append(row);
       }
       viewport.append(batch);
@@ -60,6 +163,37 @@
       more.textContent = en ? `Show more lines (${index}/${lines.length})` : `Altre righe (${index}/${lines.length})`;
     }
     more.addEventListener("click", page);
+    if (ask) {
+      const selectionRow = (node) => {
+        const element = node?.nodeType === 1 ? node : node?.parentElement;
+        const row = element?.closest("[data-diff-index]");
+        return row && viewport.contains(row) ? Number(row.dataset.diffIndex) : void 0;
+      };
+      const selectText = () => {
+        const selection = document2.defaultView?.getSelection?.();
+        if (!selection || selection.isCollapsed) return;
+        const start = selectionRow(selection.anchorNode), end = selectionRow(selection.focusNode);
+        if (start !== void 0 && end !== void 0) select(start, end);
+      };
+      viewport.addEventListener("mouseup", selectText);
+      viewport.addEventListener("keyup", selectText);
+      quote.addEventListener("click", async () => {
+        if (quote.disabled || first < 0) return;
+        busy = true;
+        quote.disabled = true;
+        try {
+          await ask(first, last);
+        } finally {
+          busy = false;
+          quote.disabled = last - first >= 80;
+        }
+      });
+      description.textContent = en ? "Select code or Shift-click line numbers" : "Seleziona il codice o usa Maiusc sui numeri di riga";
+      const bar = document2.createElement("div");
+      bar.className = "trace-diff-quote";
+      bar.append(description, quote);
+      panel.append(bar);
+    }
     panel.append(viewport, more);
     page();
     return panel;
@@ -68,7 +202,7 @@
   // web/transport-limits.ts
   function isConversationTransfer(method, path) {
     if (typeof path !== "string") return false;
-    return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path);
+    return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path) || (method === "PATCH" || method === "GET") && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/queue\/[a-zA-Z0-9_-]+$/.test(path) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path);
   }
   function gatewayTimeoutMs(method, path) {
     return isConversationTransfer(method, path) ? 3e5 : 12e4;
@@ -76,13 +210,101 @@
 
   // web/en.json
   var en_default = {
+    "File del progetto": "Project files",
+    "Agenti del progetto": "Project agents",
+    "Accedi per ritrovare i tuoi progetti e le conversazioni.": "Sign in to find your projects and conversations.",
+    "Il team perder\xE0 chat, missioni, allegati e conoscenze di questo progetto. I file e il repository Git restano nella loro posizione.": "The team will lose access to this project\u2019s chats, missions, attachments and knowledge. Its files and Git repository stay in place.",
+    "Il team pu\xF2 aprire il progetto e usare i file collegati. Le chat private restano visibili all\u2019autore.": "The team can open the project and use its linked files. Private chats stay visible to their author.",
+    "Raggruppa i progetti che usi insieme.": "Group the projects you use together.",
+    "Inserisci il nome del progetto.": "Enter a project name.",
+    "Cerco il progetto associato\u2026": "Finding the associated project\u2026",
+    "Progetto per questa finestra": "Project for this window",
+    "Scegli o crea un progetto.": "Choose or create a project.",
+    "Apri prima un progetto": "Open a project first",
+    "Nessun server con accesso allo sviluppo. Puoi creare un progetto solo chat.": "No servers with development access. You can create a chat-only project.",
+    "Crea progetto solo chat": "Create chat-only project",
+    "Server, progetti e conversazioni": "Servers, projects and conversations",
+    "Server e progetti": "Servers and projects",
+    "Usa la radice del progetto": "Use project root",
+    "Scegli o crea una cartella": "Choose or create a folder",
+    "La conversazione \xE8 cambiata.": "The conversation has changed.",
+    "Apri il progetto in VS Code su questo computer per scegliere una cartella.": "Open the project in VS Code on this computer to choose a folder.",
+    "Questa chat lavora nella radice del progetto.": "This chat works in the project root.",
+    "Questa chat lavora nella cartella selezionata.": "This chat works in the selected folder.",
+    "Cartella della chat": "Chat folder",
+    "Nome del progetto": "Project name",
+    "Radice di partenza": "Starting directory",
+    "Gestisci server": "Manage servers",
+    "Per creare un progetto serve un server con accesso allo sviluppo.": "Creating a project requires development access on a server.",
+    "In attesa di configurazione": "Awaiting setup",
+    "Accesso ai file riservato": "File access restricted",
+    "Questo PC": "This PC",
+    "Tutti i progetti": "All projects",
+    "Impostazioni del progetto": "Project settings",
+    "Chiedi al titolare di condividere un progetto con te.": "Ask the owner to share a project with you.",
+    "Nessun progetto disponibile in questa vista.": "No projects in this view.",
+    "Scegli un progetto sul server dove vuoi lavorare. Ogni chat parte dalla radice del progetto.": "Choose a project on the server where you want to work. Each chat starts at the project root.",
+    "Crea un progetto": "Create a project",
+    "Crea progetto": "Create project",
+    "Scegli un server e crea un progetto per iniziare.": "Choose a server and create a project to get started.",
+    "Scegli un server": "Choose a server",
+    "Nuovo progetto": "New project",
+    "Progetto attivo": "Active project",
+    "Accesso non disponibile": "Access unavailable",
+    "Al momento non disponibile": "Currently unavailable",
+    "Viste personali": "Personal views",
+    "Raggruppa le cartelle di lavoro che usi insieme.": "Group the working folders you use together.",
+    "1 cartella": "1 folder",
+    "{0} cartelle": "{0} folders",
+    "Modifica vista \xAB{0}\xBB": "Edit view \u201C{0}\u201D",
+    "Nuova vista": "New view",
+    "Modifica vista": "Edit view",
+    "Cartelle incluse": "Included folders",
+    "Nome della vista": "View name",
+    "Salva vista": "Save view",
+    "Elimina vista": "Delete view",
+    "Tutte le cartelle": "All folders",
+    "Nessuna cartella disponibile in questa vista.": "No folders are available in this view.",
+    Aiuto: "Help",
+    "Cartella di VS Code": "VS Code folder",
+    "Gestisci sviluppatori": "Manage developers",
+    "Impostazioni app": "App settings",
+    "Configurazione e accesso": "Configuration and access",
+    "Strumenti della cartella": "Folder tools",
+    "Dettagli e accesso": "Details and access",
+    "Dettagli della cartella di lavoro": "Working folder details",
+    "Dettagli della conversazione": "Conversation details",
+    Macchina: "Machine",
+    Creatore: "Creator",
+    Autore: "Author",
+    "Ultimo aggiornamento": "Last updated",
+    "Prossima attivit\xE0": "Next activity",
+    "Connessione al gateway di VS Code": "VS Code gateway connection",
+    "Impostazioni della conversazione": "Conversation settings",
+    "Impostazioni chat": "Chat settings",
+    "Destinazione di lavoro": "Execution workspace",
+    "Cartella in Explorer": "Folder in Explorer",
+    "Scegli cartella su questo server\u2026": "Choose a folder on this server\u2026",
+    "Editor VS Code": "VS Code editor",
+    "Cartella salvata": "Saved folder",
+    "Nessuna cartella selezionata": "No folder selected",
+    "Nessuna cartella aperta in VS Code": "No folder open in VS Code",
+    "Editor in modalit\xE0 con restrizioni": "Editor in Restricted Mode",
+    "Editor locale": "Local editor",
+    "Editor remoto": "Remote editor",
+    "Locale sul coordinator": "Local on coordinator",
+    "Cartella VS Code collegata \xB7 {0}": "Linked VS Code folder \xB7 {0}",
+    "Apri in VS Code \xB7 {0}": "Open in VS Code \xB7 {0}",
+    "Cartella non disponibile \xB7 {0}": "Folder unavailable \xB7 {0}",
+    "Background \xB7 {0}": "Background \xB7 {0}",
+    Lavoro: "Work",
+    "Team della cartella": "Folder team",
     Impostazioni: "Settings",
     Lingua: "Language",
     Generali: "General",
     "Team del progetto": "Project team",
     "Account e modelli": "Accounts and models",
     Infrastruttura: "Infrastructure",
-    "Contesto di esecuzione": "Execution context",
     "Integrazione con VS Code": "VS Code integration",
     "Sfoglia cartelle del server\u2026": "Browse server folders\u2026",
     "Usa una cartella aperta in VS Code\u2026": "Use a folder open in VS Code\u2026",
@@ -170,7 +392,7 @@
     "Usa in questa sessione": "Use for this session",
     "MODALIT\xC0 DEMO \xB7 Dati di esempio dichiarati. Nessuna connessione ai nodi reali.": "DEMO MODE \xB7 Sample data. No live node connections.",
     "Il progetto del collegamento non \xE8 disponibile per questo account.": "This account cannot access the linked project.",
-    "{0}/{1} slot occupati nel coordinator. Le attivit\xE0 in eccesso attendono la disponibilit\xE0 delle risorse.": "{0}/{1} coordinator slots occupied. Other tasks wait for resources.",
+    "{0}/{1} slot occupati": "{0}/{1} slots occupied",
     "Modalit\xE0 ospite": "Guest mode",
     "Crea una cartella di lavoro": "Create a working folder",
     "Ospite (Cluster)": "Guest (Cluster)",
@@ -182,7 +404,7 @@
     "infrastruttura cluster": "cluster infrastructure",
     "il tuo workspace": "your workspace",
     "{0} elementi in attesa": "{0} pending items",
-    RICONNESSIONE: "RECONNECTING",
+    "Riconnessione\u2026": "Reconnecting\u2026",
     "Apri infrastruttura: {0}": "Open infrastructure: {0}",
     "{0} \xB7 ultimo dato {1}": "{0} \xB7 last sample {1}",
     "missione attiva": "active mission",
@@ -271,6 +493,7 @@
     "Dai una direzione alla squadra.": "Give your team a goal.",
     "Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attivit\xE0 e cosa ha prodotto.": "When you start a mission, see who is working, which model is in use, what each task depends on and what it produced.",
     "Nessuna attivit\xE0 in corso": "No activity in progress",
+    "Nessuna attivit\xE0 in questa chat.": "No activity in this chat.",
     MISSIONE: "MISSION",
     CONVERSAZIONE: "CONVERSATION",
     "{0}/{1} attivit\xE0": "{0}/{1} tasks",
@@ -346,6 +569,10 @@
     Missione: "Mission",
     "Altre azioni": "More actions",
     "Accesso alla missione": "Mission access",
+    "Accesso all\u2019attivit\xE0": "Activity access",
+    Avanzamento: "Progress",
+    "Chiudi pannello missione": "Close mission panel",
+    "Torna alle attivit\xE0": "Back to tasks",
     "Copia collegamento": "Copy link",
     "Crea ramo dalla richiesta": "Branch from request",
     "Leggi la richiesta e gli allegati": "Read request and attachments",
@@ -495,6 +722,9 @@
     "Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.": "Add a procedure, decision or project brief. New entries start as candidates and become available to agents when you approve them.",
     "Testo e Markdown \xB7 massimo 1 MiB per documento": "Text and Markdown \xB7 up to 1 MiB per document",
     "Carica documenti": "Upload documents",
+    "Carica file": "Upload files",
+    "Testo e Markdown fino a 1 MiB \xB7 PDF, DOCX e immagini fino a 5 MiB": "Text and Markdown up to 1 MiB \xB7 PDF, DOCX and images up to 5 MiB",
+    "Nessun file caricato.": "No files uploaded.",
     Documento: "Document",
     Evidenza: "Evidence",
     Consegna: "Delivery",
@@ -628,8 +858,6 @@
     "Accedi alla Control Room": "Sign in to the Control Room",
     "Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.": "Set the gateway address and key in the secure VS Code window.",
     "Chiave personale del gateway": "Personal gateway key",
-    "Connesso come": "Signed in as",
-    "Cambia utente": "Switch user",
     "La sessione non corrisponde alla chiave inserita. Accedi di nuovo.": "The session does not match the key you entered. Sign in again.",
     "Chiave di accesso": "Access key",
     "Il tuo spazio": "Your workspace",
@@ -750,12 +978,21 @@
     "Aggiungi contesto al messaggio": "Add context to message",
     "Carica un documento o riutilizza un allegato del progetto.": "Upload a document or reuse a project attachment.",
     "Carica file di testo o Markdown": "Upload text or Markdown",
+    "Allega file": "Attach files",
+    "Scegli file\u2026": "Choose files\u2026",
+    "Immagini supportate: PNG, JPEG, WebP e GIF.": "Supported images: PNG, JPEG, WebP and GIF.",
+    "File della cartella di lavoro": "Working folder files",
+    "Puoi allegare fino a 12 file a un messaggio.": "You can attach up to 12 files to a message.",
     "Allega la selezione di VS Code": "Attach VS Code selection",
     "Massimo 1 MiB per documento. I documenti restano associati al progetto e sono accessibili solo agli utenti autorizzati.": "Up to 1 MiB per document. Documents stay with the project and are accessible only to authorized users.",
     "{0}: supera il limite di 1 MiB.": "{0}: exceeds the 1 MiB limit.",
+    "{0}: supera il limite di 5 MiB.": "{0}: exceeds the 5 MiB limit.",
+    "{0}: formato non supportato. Usa testo UTF-8, PDF, DOCX, PNG, JPEG, WebP o GIF.": "{0}: unsupported format. Use UTF-8 text, PDF, DOCX, PNG, JPEG, WebP or GIF.",
     "{0}: usa un file di testo UTF-8.": "{0}: use a UTF-8 text file.",
     "Scegli prima un progetto.": "Select a project first.",
     "Documento aggiunto: {0}": "Document added: {0}",
+    "File aggiunto: {0}": "File added: {0}",
+    "Testo non disponibile. Puoi scaricare l\u2019originale.": "Text unavailable. You can download the original file.",
     "Rimuovi {0} dal prossimo messaggio": "Remove {0} from the next message",
     "{0} token stimati / {1} disponibili \xB7 {2} riservati alla risposta.": "{0} estimated tokens / {1} available \xB7 {2} reserved for reply.",
     "{0} Alcune fonti sono state escluse o ridotte.": "{0} Some sources were excluded or shortened.",
@@ -922,7 +1159,6 @@
     "Contesto dell'ultima attivit\xE0": "Last activity context",
     "Dettagli del progetto": "Project details",
     "Salva visibilit\xE0": "Save visibility",
-    "Del team": "Team",
     Privato: "Private",
     "Il team pu\xF2 aprire il progetto e lavorare nella sua cartella. Le chat private restano visibili all\u2019autore.": "The team can open the project and work in its folder. Private chats remain visible to their authors.",
     Messaggi: "Messages",
@@ -940,6 +1176,8 @@
     "IL TUO PROGETTO": "YOUR PROJECT",
     "Cartella di lavoro attiva": "Active working folder",
     "Scegli una cartella di lavoro": "Choose a working folder",
+    "Impostazioni avanzate": "Advanced settings",
+    "Verifiche e rilascio": "Checks and release",
     "Scegli una conversazione": "Select a conversation",
     "Scegli una cartella di lavoro e una conversazione.": "Select a working folder and a conversation.",
     "Conversazione non disponibile.": "Conversation unavailable.",
@@ -948,10 +1186,10 @@
     "Cartella aperta nell\u2019editor": "Open editor folder",
     "Chiedi al titolare di un progetto di condividerlo con te.": "Ask a project owner to share a project with you.",
     Conoscenza: "Knowledge",
+    "Collega la cartella di lavoro per consultare i suoi file.": "Connect the working folder to inspect its files.",
     CONVERSAZIONI: "CONVERSATIONS",
     "Cerca una conversazione": "Find a conversation",
     "Connessione\u2026": "Connecting\u2026",
-    COLLEGAMENTO: "CONNECTING",
     "Un obiettivo. Una squadra. Tutto sotto controllo.": "One goal. One team. You\u2019re in control.",
     Percorso: "Journey",
     "Parla con il tuo orchestratore": "Talk to your orchestrator",
@@ -1289,21 +1527,14 @@
     "Rilascio dopo le verifiche": "Release after verification",
     "Cluster \xB7 {0} online": "Cluster \xB7 {0} online",
     "Decisioni in attesa": "Pending decisions",
-    "Cerca sul web": "Search the web",
-    "Cerca sul web con YED1Z": "Search the web through YED1Z",
-    "Ricerca web attivata per questo messaggio. Premi per disattivarla.": "Web search enabled for this message. Press to turn it off.",
-    "Richiesta di ricerca riconosciuta. Premi per escludere il web da questo messaggio.": "Search request recognized. Press to exclude the web from this message.",
-    "Cerca sul web per questo messaggio. Puoi anche chiederlo nel testo.": "Search the web for this message. You can also ask directly in the message.",
-    "YED1Z cerca con {0} o nella documentazione ufficiale": "YED1Z searches {0} or official documentation",
-    "Ricerca web YED1Z \xB7 {0} o documentazione ufficiale. Il gateway usa la query di questo turno.": "YED1Z web search \xB7 {0} or official documentation. The gateway uses this turn\u2019s query.",
-    "Ricerca web YED1Z \xB7 il gateway usa la query di questo turno.": "YED1Z web search \xB7 the gateway uses this turn\u2019s query.",
-    "Cerca sul web \xB7 invia il testo della richiesta al motore di ricerca": "Search the web \xB7 send request text to the search engine",
-    "Ricerca web attiva \xB7 il testo della richiesta viene inviato al motore di ricerca.": "Web search enabled \xB7 the search engine receives the request text.",
     "Fonti web": "Web sources",
     "Documentazione ufficiale": "Official documentation",
     "Ricerca sul web\u2026": "Searching the web\u2026",
     "Ricerca sul web": "Web search",
+    "Lettura della fonte web": "Read web source",
     "Risultati della ricerca web \xB7 {0}": "Web search results \xB7 {0}",
+    "Sintesi della ricerca del provider": "Provider search summary",
+    "Il provider ha completato la ricerca senza restituire collegamenti.": "The provider completed the search without returning links.",
     "Attivit\xE0 degli strumenti \xB7 {0}": "Tool activity \xB7 {0}",
     "Il modello ha restituito una chiamata in formato testuale.": "The model returned a tool call as text.",
     Rifiutato: "Denied",
@@ -1317,6 +1548,13 @@
     "Ogni cartella di lavoro raccoglie le sue conversazioni. Gli agenti operano sui file della cartella collegata.": "Each working folder contains its conversations. Agents work on files in the linked directory.",
     "Chiedi al titolare di condividere una cartella di lavoro con te.": "Ask the owner to share a working folder with you.",
     "Cartella da collegare": "Folder to link",
+    "Cartella consigliata": "Recommended folder",
+    "Apri YED1Z nell\u2019host remoto di VS Code": "Open YED1Z on the remote VS Code host",
+    "Usa cartella aperta": "Use open folder",
+    "Sfoglia questo server\u2026": "Browse this server\u2026",
+    "Sfoglia questo computer\u2026": "Browse this computer\u2026",
+    "Questo computer": "This computer",
+    "Rimuovi selezione": "Clear selection",
     "Cambia il nome mostrato in YED1Z. Il percorso dei file resta lo stesso.": "Change the name shown in YED1Z. The file path stays the same.",
     "Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo.": "Link a folder so agents can work on its files. You can also link it later.",
     "Il team pu\xF2 aprire la cartella di lavoro e usare i file collegati. Le chat private restano visibili all\u2019autore.": "The team can open the working folder and use the linked files. Private chats remain visible to their authors.",
@@ -1428,6 +1666,11 @@
     if (text(value.remoteName, 128)) result.remoteName = value.remoteName;
     if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
     if (typeof value.trusted === "boolean") result.trusted = value.trusted;
+    if (typeof value.workspaceHost === "boolean") result.workspaceHost = value.workspaceHost;
+    if (text(value.localServerRoot, 4096) && text(value.localDevice, 64) && /^[a-f0-9]{64}$/.test(value.localDevice)) {
+      result.localServerRoot = value.localServerRoot;
+      result.localDevice = value.localDevice;
+    }
     if (value.localFolderPicker === true) result.localFolderPicker = true;
     if (Array.isArray(value.folders) && value.folders.length <= 256) {
       result.folders = value.folders.flatMap((folder) => {
@@ -1605,7 +1848,7 @@
       openCodexSubscription: (model) => hostRequest({ type: "openCodexSubscription", model }),
       openControlRoom: (context) => hostRequest({ type: "openControlRoom", context }),
       editorFolder: (interactive = true) => hostRequest({ type: "editorFolder", interactive }),
-      chooseEditorProjectFolder: () => hostRequest({ type: "chooseEditorProjectFolder" }),
+      chooseEditorProjectFolder: (expectedCurrent) => hostRequest({ type: "chooseEditorProjectFolder", expectedCurrent }),
       chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
       openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
       localProjectFolder: (projectId, action) => hostRequest({ type: "localProjectFolder", projectId, action }),
@@ -1822,7 +2065,16 @@
     let traceFocus = null;
     for (const panel of replacement.querySelectorAll("details[data-trace-key]")) {
       const previous = previousTrace.get(panel.dataset.traceKey);
-      if (previous?.open) panel.open = true;
+      if (previous?.open) {
+        const source = previous.querySelector(":scope > .trace-receipt[data-loaded]");
+        const target = panel.querySelector(":scope > .trace-receipt");
+        if (source && target && source.lang === target.lang && source.dataset.receiptId === target.dataset.receiptId) {
+          if (source.contains(active)) traceFocus = active;
+          target.replaceChildren(...Array.from(source.childNodes));
+          target.dataset.loaded = "true";
+        }
+        panel.open = true;
+      }
       if (previous?.firstElementChild === active) traceFocus = panel.querySelector("summary");
     }
     const previousMeasures = current.querySelector(".message-measure-toggle");
@@ -1931,7 +2183,6 @@
     folder: "M3 5h6l2 2h10v13H3z",
     folderPlus: "M3 5h6l2 2h10v13H3z M12 10v7m-3.5-3.5h7",
     git: "M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
-    globe: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M2 12h20 M12 2c5 5 5 15 0 20-5-5-5-15 0-20z",
     grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     home: "m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7",
     info: "M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
@@ -2142,14 +2393,26 @@
     return details;
   }
 
+  // web/ui/select.ts
+  function prepareSelectLabel(select) {
+    const document2 = select.ownerDocument;
+    const css = document2.defaultView?.CSS;
+    if (!css?.supports("appearance", "base-select") || !css.supports("selector(select::picker(select))") || !css.supports("inline-size", "anchor-size(self-inline)") || select.multiple || select.hasAttribute("size") || select.firstElementChild?.localName === "button") return;
+    const button = document2.createElement("button");
+    button.type = "button";
+    button.append(document2.createElement("selectedcontent"));
+    select.prepend(button);
+  }
+
   // web/connections.ts
   function nativeConnectionKind(provider) {
     if (provider.kind === "codex" || provider.kind === "antigravity") return provider.kind;
   }
   function connectionLabel(provider) {
-    const kind = nativeConnectionKind(provider);
-    if (!kind || provider.label.trim().toLowerCase() !== `${kind} ufficiale`) return provider.label;
-    return kind === "codex" ? "Codex" : "Antigravity";
+    if (provider.kind === "claude-cli" && /^Claude Code CLI$/iu.test(provider.label.trim())) return "Claude Code";
+    if (provider.kind !== "codex" && provider.kind !== "antigravity") return provider.label;
+    if (provider.label.trim().toLowerCase() !== `${provider.kind} ufficiale`) return provider.label;
+    return provider.kind === "codex" ? "Codex" : "Antigravity";
   }
   function connectionInventory(data) {
     const entries = data.providers.map((provider) => ({
@@ -2174,7 +2437,7 @@
     const presets = [
       { id: "codex", label: "Codex CLI", detail: t("Accedi con il tuo account"), mark: ">_", url: "" },
       { id: "antigravity", label: "Antigravity CLI", detail: t("Collega la CLI ufficiale"), mark: "A", url: "" },
-      { id: "claude-cli", label: "Claude Code CLI", detail: english ? "Subscription or Console" : "Abbonamento o Console", mark: "CL", url: "" },
+      { id: "claude-cli", label: "Claude Code", detail: english ? "Subscription or Console" : "Abbonamento o Console", mark: "CL", url: "" },
       { id: "openai", label: "OpenAI API", detail: t("Basta la tua API key"), mark: "OAI", url: "https://api.openai.com/v1" },
       { id: "gemini", label: "Gemini API", detail: t("Basta la tua API key"), mark: "\u2726", url: "https://generativelanguage.googleapis.com/v1beta" },
       { id: "anthropic", label: "Claude API", detail: t("Chiave Claude Console"), mark: "CL", url: "https://api.anthropic.com/v1" },
@@ -2207,6 +2470,7 @@
     body.append(form);
     const choice = element("select", "provider-select");
     choice.setAttribute("aria-label", t("Servizio da collegare"));
+    prepareSelectLabel(choice);
     const configured = connectionInventory(data).filter(({ provider }) => !provider.claudeSubscription && (operator || !nativeConnectionKind(provider)));
     for (const { provider } of configured) {
       const option = element("option", "", t`${connectionLabel(provider)} · altro account`);
@@ -2225,7 +2489,7 @@
     const tiles = operator ? [...presets] : [];
     if (personalClaude) tiles.push({
       id: "claude-subscription",
-      label: "Claude Code CLI",
+      label: "Claude Code",
       detail: managedClaude ? english ? "Open the model catalogue" : "Apri il catalogo dei modelli" : english ? "Open the official Claude session" : "Apri la sessione ufficiale Claude",
       mark: "CL",
       url: ""
@@ -2683,36 +2947,262 @@
     return Math.min(contextWindow * 3, MAX_MESSAGE_CHARS);
   }
 
+  // src/shared/request-steps.ts
+  var nextInstruction = /(?:[.!?;,]\s+(?:(?:e|and)\s+)?(?:(?:poi|then|quindi)\s+)?|\s+(?:(?:e|and)(?:\s+(?:poi|then))?|poi|quindi|then)\s+)(?=(?:cerca|cercami|trova|consulta|vedi|guarda|migliora|implementa|correggi|sistema|dimmi|spiegami|riassumi|confronta|leggi|apri|ispeziona|elenca|scrivi|salva|crea|prepara|redigi|genera|aggiungi|aggiorna|modifica|esegui|lancia|avvia|testa|search|find|look up|check|fix|implement|tell me|explain|summarize|compare|read|open|inspect|list|write|save|create|prepare|draft|generate|add|update|edit|run|execute|test)\b)/iu;
+  function splitRequestSteps(text) {
+    return text.split(nextInstruction);
+  }
+
   // src/shared/web-research.ts
+  function isNativeWebProvider(provider) {
+    return provider === "Codex" || provider === "Claude Code" || provider === "Antigravity";
+  }
   var webSearchQueryLimit = 240;
-  var leadIn = /^(?:(?:ciao|salve|hello|hi)[,!:.]\s*)?(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you|would you)\s+)?(?:mi\s+)?/iu;
-  var lookupPrefix = /^(?:cerc(?:a|ami|are|hi)|trov(?:a|ami|are|i)|verific(?:a|ami|are|hi)|controll(?:a|ami|are|i)|consult(?:a|are|i)|(?:fai|fare|fammi|esegui|eseguire)\s+(?:una\s+)?(?:ricerca|ricerche)|search(?: for)?|find|look up|check|verify)\s+/iu;
-  var online = "(?:online|sul web|nel web|su web|su interne[tr]|in interne[tr]|in rete|sulla rete|on the web|on the internet|the web|the internet)";
-  var onlinePrefix = new RegExp(`^${online}\\b[\\s:\u2013\u2014,-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\\s+)?`, "iu");
+  var leadIn = /^(?:(?:ciao|salve|hello|hi)[,!:.]\s*)?(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:mi\s+)?(?:potresti|puoi|riesci a|can you|could you|would you)\s+)?(?:(?:per favore|per piacere|please)[, ]+)?(?:mi\s+)?/iu;
+  var lookupPrefix = /^(?:cerc(?:a|ami|are|hi)|trov(?:a|ami|are|i)|recuper(?:a|ami|are|i)|raccogli(?:mi|ere)?|verific(?:a|ami|are|hi)|controll(?:a|ami|are|i)|consult(?:a|are|i)|(?:fai|fare|fammi|esegui|eseguire)\s+(?:(?:una|qualche)\s+)?(?:ricerca|ricerche)|search(?: for)?|find|look up|check|verify|retrieve|gather|collect)\s+/iu;
+  var online = "(?:online|sul web|nel web|su web|via web|su interne[tr]|in interne[tr]|in rete|sulla rete|on the web|on the internet|the web|the internet|(?:su|on) (?:google|bing|duckduckgo))";
+  var onlinePrefix = new RegExp(`^${online}\\b[\\s:\u2013\u2014,-]*(?:(?:su|sul|sulla|sui|sulle|per|di|riguardo(?:\\s+(?:a|al|alla))?|about|for|on)\\s+)?`, "iu");
   var onlineSuffix = new RegExp(`\\s+${online}$`, "iu");
+  var browserLead = new RegExp(`^(?:(?:vai|naviga|go)\\s+${online}\\s+(?:e(?: poi)?|and(?: then)?)|(?:usa|utilizza|use)\\s+(?:il web|internet|the web|the internet)\\s+(?:per|to))\\s+`, "iu");
+  var explicitWebSearch = /^(?:(?:fai|fare|fammi|esegui|eseguire)\s+(?:(?:una|qualche)\s+)?(?:ricerca|ricerche)\s+web|(?:do\s+(?:a\s+)?)?web search)\b[\s:–—,-]*(?:(?:su|sul|sulla|sui|sulle|per|di|riguardo(?:\s+(?:a|al|alla))?|about|for|on)\s+)?/iu;
+  var trailingLookup = new RegExp(`[.!?;,:]\\s*(?:(?:e|poi|and|then)\\s+)?(?:cerc(?:a|alo|ala)|verific(?:a|alo|ala)|controll(?:a|alo|ala)|look (?:it )?up|check|verify)\\s+${online}[.!?]*$`, "iu");
   var documentation = "(?:docs?|documentazione|documentation|manuale|manual|reference)";
-  var documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official))?\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, "iu");
+  var documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official|online))*\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, "iu");
   var documentationSuffix = new RegExp(`\\s+(?:(?:ufficiale|official)\\s+)?${documentation}$`, "iu");
   var publicSources = /^(?:(?:il|i|la|le|the|an?|un(?:a)?)\s+)?(?:link ufficial[ei]|official links?|fonti pubbliche|public sources|fonti ufficiali|official sources)\b/iu;
+  var publicRepository = /^(?:(?:il|i|un|the|an?)\s+)?(?:(?:repo|repos|repository)\s+(?:ufficial[ei]|pubblic[oi])|(?:official|public)\s+(?:repos?|repositor(?:y|ies)))\b/iu;
+  var githubLookup = /^(?:(?:su|on)\s+GitHub\s+(?:(?:for|per)\s+)?|GitHub\s+for\s+)/iu;
+  var readRepository = /^(?:leggi|apri|consulta|analizza|ispeziona|read|open|inspect|review)\s+(?:(?:il|the)\s+)?(?:(?:repo(?:sitory)?|readme)\s+(?:(?:di|of|at)\s+)?)?/iu;
+  var githubAddress = /\bgithub\.com\b/iu;
+  var repositoryReference = /\bgithub\.com\b|\b(?:su|on|search|find)\s+github\b|\bgithub\s+for\b|\b(?:repo|repos|repository)\s+(?:pubblic[oi]|ufficial[ei])\b|\b(?:public|official)\s+(?:repos?|repositor(?:y|ies))\b/iu;
+  var privateRepositoryTopic = /(?:^|\s)(?:~?\/|\.\.?\/|[a-z]:[\\/])|[a-z][a-z\d+.-]*:\/\/|(?:api[_-]?key|token|password|secret|authorization)\s*[:=]/iu;
+  function githubRepository(query) {
+    return /^https:\/\/github\.com\/([a-z0-9][a-z0-9-]{0,38}\/(?!\.{1,2}\/?$)[a-z0-9_.-]{1,100})\/?$/iu.exec(query)?.[1];
+  }
+  function githubSearchTopic(query) {
+    return /^site:github\.com\s+([\s\S]+)$/u.exec(query)?.[1];
+  }
+  var documentationQuestionLead = /^(?:qual\s+[èe]\s+(?:(?:il\s+)?(?:sito|link|url)\s+(?:dell['’]|(?:della|del|per)\s+))?|(?:dov['’]è|dove\s+(?:trovo|posso\s+trovare)|where\s+(?:is|can i find))\s+)/iu;
+  var currentPublicTopic = /^(?:(?:le|la|il|i|the)\s+)?(?:(?:ultim[aei]|latest|recent)\s+(?:notizi[ae]|news|release|version[ei]?|annunci|announcements?)|(?:notizie|news|prezzi|prices|meteo|weather)\s+(?:su|di|per|a|del|delle|for|in|about|of))\b/iu;
+  var publicQuestion = /^(?:dove (?:si trova(?:no)?|si può comprare)|quando (?:esce|è uscito|si tiene)|where (?:is|are)|when (?:is|was|will))\s+/iu;
   var localScope = /\b(?:(?:nel|nello|nella|nei|nelle)\s+(?:(?:mio|nostro|questa|questo)\s+)?(?:repo(?:sitory)?|workspace|progetto|cartell[ae]|file|codice)|(?:in|from|inside)\s+(?:(?:the|my|our|this)\s+)?(?:repo(?:sitory)?|workspace|project|folder|files|codebase)|(?:in questa|in this)\s+chat|localmente|locally)\b/iu;
-  var nextInstruction = /(?:[.!?;]\s+|\s+(?:e(?:\s+poi)?|poi|quindi|and(?:\s+then)?|then)\s+)(?:dimmi|spiegami|riassumi|confronta|scrivi|salva|crea|aggiorna|modifica|tell me|explain|summarize|compare|write|save|create|update|edit)\b/iu;
+  var privateScope = /\b(?:mio|mia|nostr[oaie]|my|our)\s+(?:repo(?:sitory)?|workspace|progetto|project|cartell[ae]|folders?|director(?:y|ies)|file(?:s)?|codice|codebase|server|computer)\b/iu;
+  var continuation = /^(?:(?:e|and)(?:\s+(?:poi|then))?|ora|adesso|now)\s+/iu;
+  var purpose = /\s+(?:perch[eé]|since i|because|so (?:that )?i can)\s+/iu;
+  var noWeb = /\b(?:senza (?:usare )?(?:il web|internet|cercare online|ricerca web)|non (?:usare (?:il web|internet)|cercare (?:online|sul web|su github))|without (?:(?:using|searching) )?(?:the web|(?:the )?internet|online)|(?:do not|don['’]t) (?:use|search) (?:the web|(?:the )?internet|github|online))\b/iu;
+  var information = /^(?:(?:tutt[ei] |all )?(?:le|i|la|the) |all )?(?:info(?:rmazioni|rmation)?|dettagli(?: tecnici)?|(?:technical )?details|parametri(?: tecnici)?|(?:specifiche|specifications)|docs?|documentazione|documentation)\s+/iu;
+  var relatedSubject = /^(?:(?:del|della|delle|dei|sul|sulla|sulle|sui|su (?:quest[oaie]|quell[oaie]))|(?:about|for|of|on) (?:this|that|the))\s+([\p{L}\p{N}.-]+(?:\s+[\p{L}\p{N}.-]+)?)$/iu;
+  var pronoun = /^(?:su (?:quest[oa]|quell[oa])|(?:about|for|of|on) (?:this|that|it))$/iu;
+  var documentationBasis = new RegExp(
+    `\\s+(?:usando|utilizzando|consultando|in base|basandoti|secondo|con|dalla|using|based on|according to|from)\\s+(?:(?:la|le|il|sua|sue|a|alla|alle|su|sulla|sulle|the|its|their)\\s+)*(?:(?:ufficiale|ufficiali|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|ufficiali|official|online))?[.!?]*$`,
+    "iu"
+  );
+  var documentationExplanation = /^(?:approfondisci|spieg(?:a|ami|hi)|descriv(?:i|imi)|illustr(?:a|ami)|analizz(?:a|ami)|dig into|go deeper into|explain|describe|tell me more about)\s+(?:(?:come funziona(?:no)?|how)\s+)?/iu;
+  var subjectWords = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  var referenceWords = /* @__PURE__ */ new Set(["il", "lo", "la", "i", "gli", "le", "questo", "questa", "quello", "quella", "the", "this", "that", "it", "works", "operates"]);
+  function namesLocalScope(text) {
+    return localScope.test(text) || privateScope.test(text);
+  }
+  function oneTypo(word, expected) {
+    let first = 0;
+    while (first < expected.length && word[first] === expected[first]) first++;
+    const tail = word.slice(first), correct = expected.slice(first);
+    if (tail.length + 1 === correct.length) return tail === correct.slice(1);
+    if (tail.length === correct.length + 1) return tail.slice(1) === correct;
+    return tail.slice(1) === correct.slice(1) || tail.length >= 2 && tail[0] === correct[1] && tail[1] === correct[0] && tail.slice(2) === correct.slice(2);
+  }
   function documentationTopic(query) {
     const text = query.trim().replace(/[?!.]+$/u, "").replace(onlineSuffix, "");
     const topic = text.replace(documentationPrefix, "").replace(documentationSuffix, "");
     return topic && topic !== text ? topic.trim() : void 0;
   }
-  function webSearchQuery(text, selected) {
-    if (selected === false) return;
-    const request = text.normalize("NFKC").trim().replace(/\s+/gu, " ");
-    const body = request.replace(leadIn, "");
-    const lookup = body.replace(lookupPrefix, "");
-    const isLookup = lookup !== body;
-    const subject = (isLookup ? lookup : request).split(nextInstruction, 1)[0].replace(/[?!.]+$/u, "").trim();
-    const query = subject.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
-    const refersToWeb = query !== subject;
-    const publicLookup = !localScope.test(query) && (!!documentationTopic(query) || publicSources.test(query));
-    if (!selected && (!isLookup || !refersToWeb && !publicLookup)) return;
-    return [...query].slice(0, webSearchQueryLimit).join("").trim() || void 0;
+  function previousPublicQuery(words, history) {
+    let turns = 0;
+    for (const message of history.slice(-12).reverse()) {
+      if (message.role === "user" && ++turns >= (words.length ? 3 : 1)) return;
+      const research = message.webResearch;
+      if (message.role !== "assistant" || message.status && message.status !== "complete" || !research?.query || !research.sources.length && !isNativeWebProvider(research.provider)) continue;
+      const prior = research.query.trim().replace(leadIn, "").replace(continuation, "").replace(lookupPrefix, "").trim();
+      if (!prior || namesLocalScope(prior)) return;
+      if (words.length) {
+        const vocabulary = new Set(subjectWords([prior, ...research.sources.map((source) => source.title)].join(" ")));
+        if (!words.every((word) => vocabulary.has(word))) return;
+      }
+      return prior;
+    }
+  }
+  function referencedWebQuery(query, history) {
+    const request = query.split(purpose, 1)[0].replace(/[?!.]+$/u, "").trim();
+    const reference = request.replace(information, "");
+    if (reference === request || namesLocalScope(request)) return;
+    const named = relatedSubject.exec(reference)?.[1];
+    if (!named && !pronoun.test(reference)) return;
+    const prior = previousPublicQuery(named ? subjectWords(named) : [], history);
+    return prior && (documentationTopic(prior) || !documentationTopic(request) ? prior : `documentation for ${prior}`);
+  }
+  function documentationFollowup(request, history) {
+    if (namesLocalScope(request)) return;
+    const basis = documentationBasis.exec(request);
+    if (!basis) return;
+    const explanation = request.slice(0, basis.index);
+    const subject = explanation.replace(documentationExplanation, "").trim();
+    if (subject === explanation || !subject) return;
+    const words = subjectWords(subject).filter((word) => !referenceWords.has(word));
+    const prior = previousPublicQuery(words, history);
+    return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
+  }
+  function searchParagraphs(text) {
+    const paragraphs = [];
+    let paragraph;
+    let fence;
+    let quoted = false;
+    let closingQuote;
+    for (const line of text.split(/\r\n?|\n/u)) {
+      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+      if (fence) {
+        if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = void 0;
+        continue;
+      }
+      if (!line.trim()) {
+        paragraph = void 0;
+        quoted = false;
+        continue;
+      }
+      if (/^\s*>/u.test(line)) quoted = true;
+      if (quoted || marker || /^(?: {4}|\t)/u.test(line)) {
+        if (!quoted) fence = marker?.[1];
+        paragraph = void 0;
+        continue;
+      }
+      const insideQuotation = !!closingQuote;
+      for (const match of line.matchAll(/[`"'“”«»‘’]/gu)) {
+        const mark = match[0], index = match.index;
+        if ((mark === "'" || mark === "\u2019") && /\p{L}/u.test(line[index - 1] ?? "") && /\p{L}/u.test(line[index + 1] ?? "")) continue;
+        if (closingQuote === mark) {
+          closingQuote = void 0;
+          continue;
+        }
+        if (closingQuote || index && !/[\s([{:=>]/u.test(line[index - 1])) continue;
+        closingQuote = { "\u201C": "\u201D", "\xAB": "\xBB", "\u2018": "\u2019", '"': '"', "'": "'", "`": "`" }[mark];
+      }
+      if (insideQuotation || closingQuote) {
+        paragraph = void 0;
+        continue;
+      }
+      if (!paragraph) paragraphs.push(paragraph = []);
+      paragraph.push(line.trim().replace(/\s+/gu, " "));
+    }
+    return paragraphs;
+  }
+  function webSearchRequest(text, selected, history = []) {
+    const normalized2 = text.normalize("NFKC");
+    if (selected === false || selected === void 0 && noWeb.test(normalized2.replace(/\s+/gu, " "))) return;
+    const paragraphs = searchParagraphs(normalized2).map((lines) => lines.join("\n"));
+    for (const paragraph of paragraphs) {
+      const followup = documentationFollowup(paragraph.replace(/\s+/gu, " ").replace(leadIn, "").replace(continuation, ""), history);
+      if (followup) return { query: [...followup].slice(0, webSearchQueryLimit).join("").trim(), expandDocumentation: true };
+      const query2 = requestQuery(paragraph, history);
+      if (query2) return { query: query2 };
+      if (!/[`"“”«»]|(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])/u.test(paragraph)) {
+        const secondary = [
+          ...splitRequestSteps(paragraph).slice(1),
+          ...paragraph.split("\n").slice(1).filter((line) => repositoryReference.test(line))
+        ];
+        for (const step of secondary) {
+          const lookup = requestQuery(step, history);
+          if (lookup) return { query: lookup };
+        }
+      }
+    }
+    const selectedText = paragraphs.join("\n");
+    if (selectedText.includes("\n") && repositoryReference.test(selectedText)) return;
+    const query = selected ? requestQuery(selectedText, history, true) : void 0;
+    if (query) return { query };
+  }
+  function webSearchQuery(text, selected, history = []) {
+    return webSearchRequest(text, selected, history)?.query;
+  }
+  function requestQuery(request, history, selected = false) {
+    const userText = request.replace(leadIn, "").replace(continuation, "");
+    const firstStep = splitRequestSteps(userText)[0].trim().replace(/[!?]$/u, "");
+    const linkSubject = firstStep.replace(readRepository, "");
+    if (githubAddress.test(linkSubject) && (linkSubject !== firstStep || selected && /^https?:\/\//iu.test(linkSubject))) {
+      const link = linkSubject.split("\n", 1)[0].replace(/\.$/u, "").replace(/#readme$/iu, "");
+      return githubRepository(link) ? link : void 0;
+    }
+    const body = userText.replace(browserLead, "");
+    const direct = body.replace(explicitWebSearch, "");
+    const question = body.replace(trailingLookup, "");
+    const docs = body.replace(documentationQuestionLead, "");
+    const asksForDocs = docs !== body && !!documentationTopic(docs) && !namesLocalScope(docs);
+    let lookup = direct !== body ? direct : question !== body ? question : asksForDocs ? docs : body.replace(lookupPrefix, "");
+    if (lookup === body) {
+      const [word] = body.split(" ", 1);
+      const tail = body.slice(word.length + 1);
+      if (onlinePrefix.test(tail) && ["cerca", "cercami", "cercare", "trova", "search"].some((verb) => oneTypo(word.toLowerCase(), verb))) lookup = tail;
+    }
+    const isLookup = lookup !== body || body !== userText;
+    const subject = splitRequestSteps(isLookup ? lookup : request)[0].replace(/[?!.]+$/u, "").trim();
+    let query = subject.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
+    if (githubLookup.test(query) || publicRepository.test(query) || githubSearchTopic(query)) {
+      const scoped = githubSearchTopic(query) ?? query.replace(githubLookup, "");
+      const topic = scoped.trimStart().split(/\n|[.!?;]\s+|\s+[—–]\s+/u, 1)[0].split(purpose, 1)[0].trim();
+      if (namesLocalScope(topic) || /\b(?:current|local)\s+(?:repo(?:sitory)?|workspace|files?|folder|project)\b/iu.test(topic)) return;
+      if (githubRepository(topic) && (selected || isLookup)) return topic;
+      if (!topic || privateRepositoryTopic.test(topic) || githubAddress.test(topic)) return;
+      if (isLookup && githubLookup.test(query))
+        return ("site:github.com " + topic).slice(0, webSearchQueryLimit).trim();
+      if (githubSearchTopic(query)) return selected || isLookup ? ("site:github.com " + topic).slice(0, webSearchQueryLimit).trim() : void 0;
+      query = topic;
+    }
+    if (githubAddress.test(query) && /(?:@github\.com\b|[?&#][\w.-]+=[^\s]*)/iu.test(query)) return;
+    const refersToWeb = query !== subject || body !== userText || direct !== body || question !== body;
+    const currentTopic = currentPublicTopic.test(query);
+    if (currentTopic) {
+      query = query.split(/\n|[.!?;]\s+/u, 1)[0].split(purpose, 1)[0].trim();
+      if (namesLocalScope(subject) || privateRepositoryTopic.test(query)) return;
+    }
+    const publicLookup = !namesLocalScope(query) && (!!documentationTopic(query) || publicSources.test(query) || publicRepository.test(query) || publicQuestion.test(query) || currentTopic);
+    const related = isLookup ? referencedWebQuery(query, history) : void 0;
+    if (!related && !selected && (!isLookup || !refersToWeb && !publicLookup)) return;
+    return [...(related ?? query).replace(/\s+/gu, " ")].slice(0, webSearchQueryLimit).join("").trim() || void 0;
+  }
+
+  // src/shared/terminal-request.ts
+  function workspaceTerminalRequest(text) {
+    const prompt = text.trim();
+    if (!prompt || prompt.length > 1e3) return;
+    const simple = prompt.replace(/[?.!]+$/u, "").trim();
+    const trash = /^(?:(?:per favore|please)[, ]+)?(?:(?:puoi|potresti|can you|could you)\s+)?(?:elimina|cancella|rimuovi|delete|remove)\s+(?:(?:il|la|the)\s+)?(file|cartella|directory|folder)\s+(?:\x60([^\x60]+)\x60|"([^"]+)"|'([^']+)'|([^\s]+))(?:\s+(?:qui|here|nel workspace|in the workspace))?$/iu.exec(simple);
+    const entry = trash && (trash[2] ?? trash[3] ?? trash[4] ?? trash[5]);
+    if (trash && entry && !/[\x00-\x1f\x7f*?<>|]/u.test(entry))
+      return { kind: "trash", path: entry, entryKind: trash[1]?.toLowerCase() === "file" ? "file" : "directory" };
+    if (/^(?:quale (?:cartella|directory|workspace) (?:stai usando|è attiv[ao])|in che (?:cartella|directory) (?:sei|stai lavorando)|what is (?:the |your )?(?:current|working) (?:directory|folder)|which (?:directory|folder) are you (?:in|working in))$/iu.test(simple))
+      return { kind: "inspect", inspection: "directory" };
+    if (/^(?:(?:dimmi|mostrami|controlla|verifica|tell me|show me|check)\s+)?(?:(?:quanto |lo )?spazio (?:libero|disponibile) (?:su disco|sul disco)(?: (?:resta|c['’]è|ha la macchina|ho))?|(?:how much |the )?(?:free|available) disk space(?: (?:is left|is available))?)(?: (?:sulla macchina|sul server|del workspace|nel workspace|in the workspace|on this machine|on this server))?$/iu.test(simple))
+      return { kind: "inspect", inspection: "disk-space" };
+    if (/^(?:quanto spazio (?:su )?disco (?:libero|disponibile) (?:ha la macchina|c['’]è|rimane)|how much disk space is (?:free|available))$/iu.test(simple))
+      return { kind: "inspect", inspection: "disk-space" };
+    const match = /^(?:(?:per favore|please)[, ]+)?(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:(?:esegui(?:re)?|lancia(?:re)?|run|execute)(?:\s+(?:da terminale|nel terminale|in the terminal))?\s+(?:(?:il comando|the command)\s+)?|(?:terminal|terminale)\s*:\s*)(.+)$/isu.exec(prompt);
+    const supplied = (match?.[1] ?? prompt).trim().replace(/\s+(?:da terminale|nel terminale|nel workspace|nel progetto|nella cartella del progetto|in the terminal|in the workspace|in the project)[?.!]*$/iu, "");
+    const command = supplied.replace(/^\x60([^\x60]+)\x60[?.!]?$/u, "$1").trim();
+    if (/^(?:ls(?: -1)?|dir)(?: \.)?[?!]?$/iu.test(command)) return { kind: "inspect", inspection: "entries" };
+    if (/^pwd[?!]?$/iu.test(command)) return { kind: "inspect", inspection: "directory" };
+    if (/^df(?:\s+-h)?(?:\s+\.)?[?!]?$/iu.test(command)) return { kind: "inspect", inspection: "disk-space" };
+    const bareDevelopmentCommand = /^(?:(?:npm|pnpm|yarn|bun) (?:test|run [\w:-]+)|cargo test|go test \.\/\.\.\.|pytest|make test)$/u.test(command);
+    if (!match && !bareDevelopmentCommand || /[\r\n\x00]/u.test(command) || /^(?:(?:una?|the|a|an) (?:ricerca|search|check)|un controllo|a test)\b/iu.test(command)) return;
+    if (/^(?:i test|the tests|tests)(?: (?:del progetto|del workspace|for this project|for this workspace))?[?.!]*$/iu.test(command))
+      return { kind: "recipe", command, tests: true };
+    const explicitTerminal = /^(?:terminal|terminale)\s*:|\b(?:il comando|the command|da terminale|nel terminale|in the terminal)\b/iu.test(prompt) || supplied.startsWith("`");
+    const commandSyntax = /^[\w./-]+$/u.test(command) || /^(?:(?:git|npm|pnpm|yarn|bun|cargo|go|pytest|python3?|node|make|docker|kubectl|curl|wget|df|du|ls|cat|stat|echo|printf|rm|mkdir|touch|uname|systemctl)\s|[\w./-]+\s+[-|&;])/u.test(command);
+    if (!explicitTerminal && !commandSyntax) return;
+    return { kind: "recipe", command };
+  }
+  function terminalFollowup(text) {
+    const parts = /^(.*?)\s+(?:e poi|poi|quindi|and then|then)\s+(.+)$/isu.exec(text.trim());
+    if (!parts) return;
+    const terminal = workspaceTerminalRequest(parts[2]);
+    if (terminal && terminal.kind !== "trash") return { prefix: parts[1], terminal };
   }
 
   // src/shared/intent.ts
@@ -2743,8 +3233,15 @@
     if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return "inline";
     if (artifact.test(object) || destination.test(object) || filename.test(object)) return "workspace";
   }
+  function requestedTurnOutput(value) {
+    if (asksForChatOnly(value)) return "inline";
+    const outputs = splitRequestSteps(value).map(requestedOutput);
+    if (outputs.includes("workspace")) return "workspace";
+    if (outputs.includes("directory")) return "directory";
+    return outputs[0];
+  }
   function requestsWorkspaceChange(text) {
-    const output = requestedOutput(normalized(text));
+    const output = requestedTurnOutput(normalized(text));
     return output === "workspace" || output === "directory";
   }
   function canVerifyWorkspacePaths(text, project, isolation = project.workspaceIsolation) {
@@ -2761,7 +3258,24 @@
     if (!location.test(value)) return false;
     return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value) || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|documenti|documento|document|documents|guida|relazione|report|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value.replace(location, ""));
   }
+  function asksToInspectWorkspace(value) {
+    const request = value.replace(greetingPrefix, "").replace(requestPrefix, "");
+    const inspect = /^(?:(?:mi )?(?:leggi|leggimi|apri|aprimi|analizza|ispeziona|esamina|elenca|mostra(?:mi)?|cerc(?:a|ami|hi)|controlla|review|read|open|inspect|analyze|list|show|find)\s+|(?:cosa (?:c['’]è|vedi|contiene)|qual[ei] file (?:ci sono|vedi|trovi)|what(?:'s| is) (?:in|inside)|what files (?:are|do you see))\s+)/u;
+    const question = /^(?:dove (?:viene|sono|si trova|è)|come (?:funziona|viene)|spiegami|where (?:is|are|does)|how (?:does|is)|explain)\b/u;
+    const isQuestion = !inspect.test(request);
+    if (isQuestion && !question.test(request)) return false;
+    const object = request.replace(inspect, "");
+    const scope = /\b(?:workspace|worktree|cartella di lavoro|(?:del|nel|dentro il|in questo|nel nostro) (?:progetto|repo(?:sitory)?)|(?:this|the|our) (?:repo(?:sitory)?|codebase|project)|(?:questa|this) (?:cartella|directory|folder))\b/u;
+    const filename = /(?:^|[\s\x60"'\/])[-\w.]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h)\b/u;
+    if (isQuestion) {
+      const location = /\b(?:in (?:this|the|our) (?:workspace|worktree|folder|repository|repo|project|codebase)|(?:in quest[oa]|nel|nella|dentro (?:il|la)) (?:workspace|worktree|repo(?:sitory)?|progetto|cartella))\b/u;
+      return filename.test(object) || location.test(object);
+    }
+    return scope.test(object) || filename.test(object) || /^(?:(?:il|the) )?(?:dockerfile|makefile|readme)\b/u.test(object);
+  }
   function classifyRequest(text, options = {}) {
+    const terminal = workspaceTerminalRequest(text);
+    if (terminal?.kind === "trash") return { mode: "chat", kind: "work", terminal, reason: "Richiesta di spostare una voce nel cestino della cartella di lavoro." };
     if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
     const value = normalized(text);
     if (!options.attachmentCount && value.length < 160) {
@@ -2781,15 +3295,35 @@
         return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
       }
     }
-    const search = webSearchQuery(value);
+    const search = webSearchQuery(text, void 0, options.webHistory);
     if (search || options.webSearch === true) {
-      const parts = value.split(/(?:[.!?;]\s+|\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+)/u);
-      const asksForWorkspace = (search ? parts.slice(1) : parts).some(requestsWorkspaceChange);
+      const followup = terminalFollowup(text);
+      if (followup && (webSearchQuery(followup.prefix, void 0, options.webHistory) || options.webSearch === true)) return {
+        mode: "chat",
+        kind: "work",
+        terminal: followup.terminal,
+        reason: "Ricerca sul web e lavoro nel terminale della cartella associata."
+      };
+      const steps = splitRequestSteps(value);
+      const workspaceSteps = search ? steps.filter((step) => !webSearchQuery(step, void 0, options.webHistory)) : steps;
+      const asksForWorkspace = workspaceSteps.some((step) => {
+        const output2 = requestedOutput(step);
+        return output2 === "workspace" || output2 === "directory" || workspaceTerminalRequest(step)?.kind === "recipe";
+      });
       if (asksForWorkspace && options.mode !== "chat") return { mode: "mission", kind: "work", reason: options.webSearch === false ? "Richiesta di lavorare nella cartella associata." : "Ricerca sul web e lavoro nella cartella associata." };
       if (asksForWorkspace) return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
+      if (workspaceSteps.some(asksToInspectWorkspace)) return {
+        mode: "chat",
+        kind: "work",
+        workspaceInspection: true,
+        reason: "Ricerca e consultazione dei file della cartella associata."
+      };
       if (options.webSearch !== false) return { mode: "chat", kind: "conversation", reason: "Ricerca sul web e risposta in chat." };
     }
-    const output = requestedOutput(value);
+    if (terminal) return { mode: "chat", kind: "work", terminal, reason: "Richiesta di lavorare nel terminale della cartella associata." };
+    const output = requestedTurnOutput(value);
+    if (output !== "workspace" && output !== "directory" && asksToInspectWorkspace(splitRequestSteps(value)[0]))
+      return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file della cartella associata." };
     if (options.mode === "chat") {
       if (output === "workspace" || output === "directory") return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
       return { mode: "chat", kind: "conversation", reason: "Conversazione selezionata esplicitamente." };
@@ -2822,6 +3356,60 @@
   function localInferenceSource(provider) {
     return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
   }
+
+  // src/shared/attachment-formats.ts
+  var MAX_TEXT_ATTACHMENT_BYTES = 1024 * 1024;
+  var MAX_BINARY_ATTACHMENT_BYTES = 5 * MAX_TEXT_ATTACHMENT_BYTES;
+  var MAX_ATTACHMENT_REQUEST_BYTES = 7 * MAX_TEXT_ATTACHMENT_BYTES;
+  var ATTACHMENT_BINARY_MIME = {
+    pdf: "application/pdf",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif"
+  };
+  function attachmentExtension(name) {
+    const dot = name.lastIndexOf(".");
+    return dot < 0 ? "" : name.slice(dot + 1).toLowerCase();
+  }
+  function binaryAttachmentMime(name) {
+    const extension = attachmentExtension(name);
+    if (Object.hasOwn(ATTACHMENT_BINARY_MIME, extension))
+      return ATTACHMENT_BINARY_MIME[extension];
+  }
+  var ATTACHMENT_ACCEPT = [
+    ".txt",
+    ".md",
+    ".markdown",
+    ".mdx",
+    ".rst",
+    ".json",
+    ".jsonl",
+    ".csv",
+    ".tsv",
+    ".xml",
+    ".html",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".css",
+    ".py",
+    ".go",
+    ".rs",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".log",
+    "text/*",
+    "application/json",
+    "application/xml",
+    ...Object.keys(ATTACHMENT_BINARY_MIME).map((extension) => "." + extension),
+    ...new Set(Object.values(ATTACHMENT_BINARY_MIME))
+  ].join(",");
 
   // src/shared/team-models.ts
   var claudeSubscriptionModels = [
@@ -3016,7 +3604,7 @@
       keywords: "vscode explorer menu sidebar activitybar colonne pannelli tasti filesystem percorso file tabs editor",
       summary: c("Nel Web, quattro aree coordinate: attivit\xE0 a icone, dettaglio contestuale, chat o file e squadra. Progetto e cartella di esecuzione restano visibili nella barra di stato.", "On the Web, four coordinated areas: activity icons, contextual detail, chat or files, and team. The project and execution folder remain visible in the status bar."),
       steps: [
-        c("La barra a sinistra apre Esplora file con ricerca per nome, Controllo sorgente, Server remoti ed Estensioni. In basso trovi Impostazioni e Conversazioni.", "The left activity bar opens Explorer with filename search, Source control, Remote explorer and Extensions. Settings and Conversations are at the bottom."),
+        c("La barra a sinistra apre Conversazioni, Esplora file e Controllo sorgente. In alto trovi il menu utente e l\u2019ingranaggio delle impostazioni globali.", "The left activity bar opens Conversations, Explorer and Source Control. The user menu and app settings are in the top bar."),
         c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce; Home ripristina la larghezza. Visualizza permette di nascondere i pannelli o ripristinare la disposizione.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys; Home restores its width. View lets you hide panels or reset the layout."),
         c("Un file si apre in una scheda di anteprima in sola lettura accanto a Chat. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.", "A file opens in a read-only preview tab next to Chat. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path."),
         c("Su schermi stretti il dettaglio e la squadra diventano pannelli richiudibili. Il menu superiore e le icone restano disponibili; Ctrl+Maiusc+E apre Esplora file e Ctrl+B alterna la barra laterale.", "On narrow screens the detail and team become dismissible panels. The top menu and activity icons remain available; Ctrl+Shift+E opens Explorer and Ctrl+B toggles the sidebar.")
@@ -3034,7 +3622,7 @@
       keywords: "ssh directory folder path explorer workspace filesystem root copy path editor bind fingerprint cartelle server remoti",
       summary: c("Un workspace \xE8 una cartella su un server di esecuzione autorizzato. Il modello pu\xF2 girare altrove: selezionare una GPU non seleziona il filesystem del progetto.", "A workspace is a folder on an authorized execution server. The model may run elsewhere: selecting a GPU does not select the project filesystem."),
       steps: [
-        c("Sul Web apri Server remoti e scegli Connetti. Sfoglia le cartelle e apri le anteprime entro la root autorizzata. Usa il menu contestuale per copiare un percorso e Usa questa cartella per associarla al progetto. In VS Code connettiti con Remote Explorer.", "On the web, open Remote explorer and choose Connect. Browse folders and open previews within the authorized root. Use the context menu to copy a path and Use this folder to link it to the project. In VS Code, connect from the native Remote Explorer."),
+        c("In Impostazioni app \u2192 Infrastruttura \u2192 Server SSH apri Connessioni e alias e scegli Connetti. Sfoglia le cartelle e apri le anteprime entro la root autorizzata. Usa questa cartella la associa al progetto. In VS Code puoi anche aprire il server con Remote Explorer.", "In App settings \u2192 Infrastructure \u2192 SSH servers, open Connections and aliases and choose Connect. Browse folders and previews within the authorized root. Use this folder links it to your project. In VS Code you can also open a server with Remote Explorer."),
         c("Seleziona la cartella del progetto e scegli Usa questa cartella per il progetto. Controlla il percorso e l\u2019identit\xE0 della macchina restituiti dal coordinator, quindi Conferma associazione.", "Select the project folder and choose Use this folder for project. Review the path and machine identity returned by the coordinator, then Confirm binding."),
         c("In VS Code apri la cartella specifica del progetto. Il pannello usa macchina e percorso dell\u2019editor per trovare un progetto gi\xE0 associato. Usa la cartella aperta permette anche di creare un progetto su un runner autorizzato.", "In VS Code, open the project folder. The panel uses the editor host and path to find a linked project. Use open folder also lets you create a project on an authorized runner."),
         c("Per condividere un server scegli Condividi server: Leggere file consente ispezione; Leggere e usare nei progetti permette agli operatori di associare le proprie cartelle. La condivisione del progetto e gli account Git restano separati.", "To share a server choose Share server: Read files allows inspection; Read and use in projects lets operators bind their own folders. Project sharing and Git accounts remain separate.")
@@ -3051,7 +3639,7 @@
       keywords: "ssh config import include proxyjump windows remote explorer alias runner token private key chiave server condividi",
       summary: c("Importare un alias conserva la connessione desiderata; l\u2019esecuzione richiede un runner e una root autorizzati sul coordinator.", "Importing an alias preserves the intended connection; execution requires an authorized runner and root on the coordinator."),
       steps: [
-        c("Apri Server remoti sul sito o in VS Code. Dal menu Opzioni server scegli Importa SSH e carica il file config di OpenSSH oppure incolla gli alias.", "Open Remote explorer on the website or in VS Code. From Server options, choose Import SSH and upload your OpenSSH config file or paste the aliases."),
+        c("In Server SSH apri Connessioni e alias. Dal menu Opzioni server scegli Importa SSH e carica il file config di OpenSSH oppure incolla gli alias.", "In SSH servers, open Connections and aliases. From Server options, choose Import SSH and upload your OpenSSH config file or paste the aliases."),
         c("Scegli Analizza alias. Controlla host, utente, porta e diagnostica. Include, wildcard e opzioni non supportate sono indicate. Importa solo gli alias che intendi usare.", "Choose Preview aliases. Review host, user, port and diagnostics. Include directives, wildcards and unsupported options are indicated. Import only the aliases you intend to use."),
         c("Un alias senza runner rimane in attesa. Se l\u2019alias \xE8 gi\xE0 disponibile al coordinator, l\u2019amministratore sceglie Prepara server, verifica l\u2019anteprima con identit\xE0, cartella e journal, quindi conferma Installa runner e registra server. Se mancano credenziali SSH o Node.js compatibile, il collegamento resta in attesa con un errore esplicito.", "An alias without a runner stays pending. If the alias is already available to the coordinator, the administrator chooses Prepare server, reviews the identity, folder and journal preview, then confirms Install runner and register server. If SSH credentials or compatible Node.js are missing, the connection stays pending with an explicit error."),
         c("Con Modifica aggiorni il nome e, se autorizzato, il target. Condividi server assegna permessi individuali; Archivia rimuove il collegamento operativo senza cancellare file remoti.", "Edit updates the name and, if authorized, the target. Share server grants individual permissions; Archive removes the operational connection without deleting remote files.")
@@ -3209,7 +3797,7 @@
       steps: [
         c("Dalla chat apri Server e cartella, poi Configura workspace per scegliere il target registrato e il percorso relativo. Controlla la cartella completa mostrata nella scheda. Da Server SSH puoi anche usare Usa nel progetto; il salvataggio prepara il workspace sul target selezionato.", "From chat open Server and directory, then Configure workspace to choose the registered target and relative path. Review the full directory shown in the card. Under SSH servers you can also choose Use in project; saving prepares the workspace on that target."),
         c("Apri Server SSH. Con un profilo operatore premi Verifica SSH: data e durata indicano quando il runner ha risposto alla richiesta di telemetria. Leggere la cartella configurata non avvia questo controllo; una risposta del runner non prova ancora lettura dei file o permessi di scrittura.", "Open SSH servers. As an operator, choose Check SSH: the timestamp and duration identify the runner telemetry response. Reading the configured directory does not start this check; a runner response does not yet prove file access or write permissions."),
-        c("Controlla i Comandi autorizzati nella scheda del workspace prima di chiedere build o test. Avvia una missione dalla chat e segui task e approvazioni in Agenti. Per un terminale interattivo o un explorer completo usa il tuo editor o client SSH con un account abilitato sul server.", "Check Authorized commands in the workspace card before requesting builds or tests. Start a mission from chat and follow tasks and approvals under Agents. For an interactive terminal or full file explorer, use your editor or SSH client with an account authorized on the server.")
+        c("Chiedi in chat il percorso corrente, lo spazio libero o un comando presente in Comandi autorizzati. Con l\u2019approvazione manuale, conferma il comando nella chat. Apri Terminale nella risposta per leggere l\u2019output.", "Ask in chat for the current directory, free disk space or a command listed in Authorized commands. With manual approvals, confirm the command in chat. Open Terminal in the reply to read the output.")
       ],
       check: c("Il coordinator usa il proprio collegamento SSH con verifica della chiave host. Configura nuovi server e deleghe nel Web. Per attivit\xE0 fuori dal progetto, usa il terminale del tuo editor o una ricetta amministrativa autorizzata.", "The coordinator uses its own SSH connection with host key verification. Configure new servers and grants in the browser. Use your editor terminal or an authorized administrative recipe for work outside the project.")
     },
@@ -3297,7 +3885,7 @@
     {
       id: "conversation",
       image: "picker",
-      caption: c("Ogni riga \xE8 un modello. Il contatore indica gli account e la provenienza della quota disponibile.", "Each row is a model. The counters identify eligible accounts and the source of their available quota."),
+      caption: c("I modelli locali sono raggruppati per macchina. Se un modello \xE8 occupato, la riga mostra lo stato e le richieste in coda.", "Local models are grouped by machine. When a model is busy, its row shows its status and queued requests."),
       group: "start",
       title: c("Parlare con l\u2019orchestratore", "Talk to the orchestrator"),
       destination: "control",
@@ -3501,7 +4089,7 @@
       action: c("Apri il thread", "Open the thread"),
       keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
       summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
-      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, la Home permette di scegliere un progetto oppure aprire Tutte le impostazioni. Il pannello laterale e Squadra si aprono dalla barra. In tema Sistema, il pannello usa il tema di VS Code.", "On the website and in VS Code, Home lets you choose a project or open All settings. Open the sidebar and Team from the toolbar. With System appearance, the panel follows the VS Code theme."), c("In Cartella e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Folder and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
+      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, l\u2019ingranaggio apre le Impostazioni app. L\u2019icona della cartella apre il suo menu. I tre puntini nella testata aprono le impostazioni della conversazione. In tema Sistema, il pannello segue il tema di VS Code.", "On the website and in VS Code, the gear opens App settings. The folder icon opens the working folder menu. The three dots in the header open conversation settings. With System appearance, the panel follows the VS Code theme."), c("In Cartella e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Folder and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
       check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
     },
     {
@@ -3586,6 +4174,62 @@
       check: c("Un saluto di servizio pu\xF2 rispondere senza inferenza. Le quote stimate e i campi mancanti vanno interpretati con la loro fonte.", "A service greeting can reply without inference. Interpret estimated quotas and missing metrics using their stated source.")
     }
   ];
+
+  // web/ui/dialog.ts
+  var sequence = 0;
+  function openDialog(root, options) {
+    const document2 = root.ownerDocument;
+    const active = document2.activeElement;
+    const dialog = document2.createElement("dialog");
+    dialog.className = `dialog ${options.className ?? ""}`;
+    const header = document2.createElement("header");
+    header.className = "dialog-header";
+    const title = document2.createElement("h2");
+    title.id = `yed1z-dialog-${++sequence}`;
+    title.textContent = options.title;
+    dialog.setAttribute("aria-label", options.title);
+    const close = document2.createElement("button");
+    close.type = "button";
+    close.className = "icon-button";
+    close.title = options.closeLabel;
+    close.setAttribute("aria-label", options.closeLabel);
+    close.append(createIcon(document2, "close"));
+    close.addEventListener("click", () => dialog.close());
+    const back = document2.createElement("button");
+    back.type = "button";
+    back.className = "icon-button dialog-back";
+    back.hidden = !root.querySelector("dialog[open]");
+    back.title = document2.documentElement.lang === "en" ? "Back" : "Indietro";
+    back.setAttribute("aria-label", back.title);
+    back.append(createIcon(document2, "back"));
+    back.addEventListener("click", () => {
+      const event = new document2.defaultView.Event("omnirein-back", { cancelable: true });
+      if (dialog.dispatchEvent(event)) dialog.close();
+    });
+    header.append(back, title, close);
+    if (options.description) {
+      const description = document2.createElement("p");
+      description.id = title.id + "-description";
+      description.textContent = options.description;
+      header.append(description);
+      dialog.setAttribute("aria-describedby", description.id);
+    }
+    const body = document2.createElement("div");
+    body.className = "dialog-body";
+    dialog.append(header, body);
+    root.append(dialog);
+    dialog.addEventListener("close", () => {
+      const focused = document2.activeElement;
+      const restore = !focused || focused === document2.body || focused === document2.documentElement || dialog.contains(focused);
+      dialog.remove();
+      const top = Array.from(root.querySelectorAll("dialog[open]")).at(-1);
+      const invoker = active?.isConnected ? active : active?.id ? document2.getElementById(active.id) : null;
+      if (restore && invoker && root.contains(invoker) && (!top || top.contains(invoker))) invoker.focus();
+    });
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    return { dialog, body, back };
+  }
 
   // web/manual.ts
   var callouts = {
@@ -3697,7 +4341,8 @@
       article.replaceChildren();
       article.hidden = !matches.length;
       if (!matches.length) return;
-      const heading = el("h3", "", active.title[lang]);
+      const title = active.title[lang];
+      const heading = el("h3", "", title);
       heading.tabIndex = -1;
       const lead = el("div", "guide-lead");
       lead.append(el("span", "guide-section-name", groups[active.group][lang]), heading, el("p", "", active.summary[lang]));
@@ -3720,33 +4365,30 @@
       for (const step of active.steps) steps.append(el("li", "", step[lang]));
       article.append(steps);
       if (active.image && active.caption) {
+        const description = active.caption[lang];
         const figure = el("figure", "guide-example");
         const img = el("img");
         img.loading = "lazy";
         img.decoding = "async";
         const filename = `guide-${active.image}.${active.image.endsWith("-rc6") ? "png" : "webp"}${assetVersion}`;
         img.src = mediaBase ? new URL(filename, mediaBase).href : `/assets/${filename}`;
-        img.alt = t("Schermata di esempio. ", "Example screen. ") + active.caption[lang];
+        img.alt = t("Schermata di esempio. ", "Example screen. ") + description;
         const enlarge = button(t("Ingrandisci la schermata", "Enlarge screenshot"), "guide-zoom", () => {
-          const dialog = el("dialog", "guide-image-dialog");
-          dialog.setAttribute("aria-label", active.title[lang]);
-          const close = button(t("Chiudi", "Close"), "button subtle", () => dialog.close());
+          const { body } = openDialog(root.closest("#app") ?? root, {
+            title,
+            description,
+            className: "guide-image-dialog",
+            closeLabel: t("Chiudi", "Close")
+          });
           const image = el("img");
           image.src = img.src;
           image.alt = img.alt;
-          dialog.append(close, image, el("p", "", img.alt));
-          root.append(dialog);
-          dialog.addEventListener("close", () => {
-            dialog.remove();
-            if (enlarge.isConnected) enlarge.focus();
-          }, { once: true });
-          dialog.showModal();
-          close.focus();
+          body.append(image);
         });
         enlarge.setAttribute("aria-label", t("Ingrandisci la schermata", "Enlarge screenshot"));
         enlarge.replaceChildren(img, el("span", "", t("Ingrandisci", "Enlarge")));
         const caption = el("figcaption");
-        caption.append(el("strong", "", t("Progetto di esempio \xB7 interfaccia italiana", "Sample project \xB7 Italian interface")), doc.createTextNode(active.caption[lang]));
+        caption.append(el("strong", "", t("Progetto di esempio \xB7 interfaccia italiana", "Sample project \xB7 Italian interface")), doc.createTextNode(description));
         const frame = el("div", "guide-frame");
         frame.append(enlarge);
         const guideMarks = el("div", "guide-marks");
@@ -3849,12 +4491,13 @@
     if (!page.querySelector(".cluster-actions")) return () => {
     };
     const active = page.ownerDocument.activeElement;
-    const key = (node) => [node.closest(".node-card")?.id || "", node.getAttribute("aria-label") || ""].join("/");
+    const key = (node) => [node.closest(".node-card, .cluster-diagnostic, #route-availability")?.id || "", node.getAttribute("aria-label") || ""].join("/");
     const tables = new Map(Array.from(page.querySelectorAll(".table-wrap"), (node) => [key(node), { left: node.scrollLeft, focused: node === active }]));
-    const networks = new Map(Array.from(page.querySelectorAll(".network-details"), (node) => [node.closest(".node-card")?.id, { open: node.open, focused: node.querySelector("summary") === active }]));
+    const disclosures = ".network-details, .cluster-diagnostic";
+    const diagnostics = new Map(Array.from(page.querySelectorAll(disclosures), (node) => [key(node), { open: node.open, focused: node.querySelector("summary") === active }]));
     return () => {
-      for (const node of page.querySelectorAll(".network-details")) {
-        const state = networks.get(node.closest(".node-card")?.id);
+      for (const node of page.querySelectorAll(disclosures)) {
+        const state = diagnostics.get(key(node));
         if (!state) continue;
         node.open = state.open;
         if (state.focused) node.querySelector("summary")?.focus({ preventScroll: true });
@@ -3924,7 +4567,14 @@
       };
       show(target.sshInspection);
       card.append(heading, summary, status);
-      if (project?.targetId === target.id) card.append(el("p", "fine-print", t("Workspace del progetto", "Project workspace") + " \xB7 " + (project.workspace || ".")));
+      if (project?.targetId === target.id) {
+        const workspace = el("dl", "ssh-project-workspace");
+        const directory = data.executionContexts?.find((context) => context.projectId === project.id)?.directory ?? project.workspace ?? ".";
+        const value = el("dd", "");
+        value.append(el("code", "ssh-workspace-path", directory));
+        workspace.append(el("dt", "fine-print", t("Workspace del progetto", "Project workspace")), value);
+        card.append(workspace);
+      }
       const actions = el("div", "row ssh-actions");
       if (data.workbenchFeatures?.sshInspection) {
         const probe = button(t("Verifica SSH", "Check SSH"), async () => {
@@ -4037,7 +4687,7 @@
     if (!provider) return "";
     if (provider.kind === "antigravity") return "Antigravity";
     if (provider.kind === "codex") return "Codex";
-    if (provider.kind === "claude-cli") return "Claude Code CLI";
+    if (provider.kind === "claude-cli") return "Claude Code";
     if (provider.tag === "gemrouter") return "GemRouter";
     const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
     if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
@@ -4083,7 +4733,13 @@
         if (hosts.length && hosts.every((host) => !!host)) {
           const names = hosts.map((host) => host.label).join(" + ");
           const dualStrix = hosts.length === 2 && hosts.every((host) => host.kind === "strix");
-          section = { id: "machine:" + ids.map(encodeURIComponent).join("+"), order: 1, title: dualStrix ? "Dual Strix" : names, detail: dualStrix ? names : void 0 };
+          const [machine, ...hardware] = hosts.length === 1 && hosts[0].kind === "cuda" ? names.split(" \xB7 ") : [names];
+          section = {
+            id: "machine:" + ids.map(encodeURIComponent).join("+"),
+            order: 1,
+            title: dualStrix ? "Dual Strix" : machine,
+            detail: dualStrix ? names : hardware.join(" \xB7 ") || void 0
+          };
         } else {
           section = { id: "provider:" + provider.id, order: 1, title: provider.label, detail: english ? "Unassigned machine" : "Macchina non indicata" };
         }
@@ -4185,6 +4841,7 @@
       return n.toLocaleString(language) + (unit === "percent" ? "%" : unit === "requests" ? t(" richieste", " requests") : " token");
     }
     const select = el("select");
+    prepareSelectLabel(select);
     select.id = "quota-policy-model";
     const list = el("section", "account-policy-routes");
     const feedback = el("p", "fine-print");
@@ -4369,6 +5026,7 @@
       const node = doc.createElement(tag);
       if (text !== void 0) node.textContent = text;
       if (cls) node.className = cls;
+      if (tag === "select") prepareSelectLabel(node);
       return node;
     }
     const panel = el("section", void 0, "workspace-git");
@@ -4413,9 +5071,8 @@
       if (!project) return;
       const context = options.execution?.projectId === project.id ? options.execution : void 0, target = context?.target;
       const heading = el("div", void 0, "git-row"), toolbar = el("div", void 0, "git-actions");
-      if (options.canConfigureWorkspace === true) toolbar.append(button(t("Configura workspace", "Configure workspace"), options.onConfigureWorkspace));
       if (options.onOpenServers) toolbar.append(button(t("Apri server", "Open servers"), options.onOpenServers));
-      heading.append(el("h2", t("Server e cartella del progetto", "Project server and directory")), toolbar);
+      heading.append(el("h2", t("Server e cartella di lavoro", "Execution server and working folder")), toolbar);
       const list = el("dl", void 0, "git-details");
       function metric(label, value) {
         const box = el("div"), valueNode = el("dd", value);
@@ -4727,6 +5384,7 @@
     };
     function add(m) {
       const row = doc.createElement("fieldset"), name = doc.createElement("input"), path = doc.createElement("input"), origin = doc.createElement("select");
+      prepareSelectLabel(origin);
       const self = doc.createElement("option");
       self.textContent = t("Questo progetto", "This project");
       self.value = "";
@@ -4856,11 +5514,11 @@
     empty;
     list;
     activate;
-    manage;
-    constructor(list, activate, manage) {
+    inspect;
+    constructor(list, activate, inspect) {
       this.list = list;
       this.activate = activate;
-      this.manage = manage;
+      this.inspect = inspect;
       const doc = list.ownerDocument;
       this.empty = doc.createElement("p");
       this.empty.className = "empty";
@@ -4868,27 +5526,24 @@
     create(id) {
       const doc = this.list.ownerDocument;
       const row = doc.createElement("div");
-      row.className = "history-row";
+      row.className = "history-row record-row";
       const open = doc.createElement("button");
       open.type = "button";
       open.className = "history-item";
       open.dataset.conversationId = id;
       const title = doc.createElement("strong");
-      title.className = "truncate";
-      const detail = doc.createElement("small");
-      open.append(title, detail);
-      const options = doc.createElement("button");
-      options.type = "button";
-      options.className = "history-options";
-      options.dataset.conversationOptions = id;
-      options.append(createIcon(doc, "more"));
-      options.setAttribute("aria-haspopup", "dialog");
+      open.append(title);
       open.addEventListener("click", () => this.activate(id));
-      options.addEventListener("click", () => this.manage(id));
-      row.append(open, options);
-      return { row, open, title, detail, options };
+      const info = doc.createElement("button");
+      info.type = "button";
+      info.className = "record-info-button";
+      info.setAttribute("aria-haspopup", "dialog");
+      info.append(createIcon(doc, "info"));
+      info.addEventListener("click", () => this.inspect(id));
+      row.append(open, info);
+      return { row, open, title, info };
     }
-    update(conversations, selectedId, emptyMessage, detail, optionsLabel) {
+    update(conversations, selectedId, emptyMessage, infoLabel) {
       const visible = new Set(conversations.map((c2) => c2.id));
       for (const [id, item] of this.rows) if (!visible.has(id)) {
         item.row.remove();
@@ -4905,11 +5560,8 @@
         const item = this.rows.get(c2.id) ?? this.create(c2.id);
         this.rows.set(c2.id, item);
         if (item.title.textContent !== c2.title) item.title.textContent = c2.title;
-        const meta = detail(c2);
-        if (item.detail.textContent !== meta) {
-          item.detail.textContent = meta;
-        }
-        item.options.setAttribute("aria-label", optionsLabel(c2.title));
+        const label = `${infoLabel} \xB7 ${c2.title}`;
+        if (item.info.getAttribute("aria-label") !== label) item.info.setAttribute("aria-label", label);
         item.open.classList.toggle("active", c2.id === selectedId);
         if (c2.id === selectedId) item.open.setAttribute("aria-current", "true");
         else item.open.removeAttribute("aria-current");
@@ -4920,12 +5572,6 @@
         }
         cursor = item.row.nextElementSibling;
       }
-    }
-    focus(id, options = false) {
-      const item = this.rows.get(id);
-      if (!item?.row.isConnected) return false;
-      (options ? item.options : item.open).focus();
-      return true;
     }
     clear() {
       this.rows.clear();
@@ -5249,7 +5895,7 @@
     });
     return { root, ids: () => ids };
   }
-  function editProjectDevelopers(container, api, id, english, onChange, share) {
+  function editProjectDevelopers(container, api, id, english, onChange) {
     const doc = container.ownerDocument, { el, say, button } = peopleControls(doc, english);
     const url = "/api/projects/" + encodeURIComponent(id) + "/developers";
     const error = el("p", "form-error");
@@ -5334,7 +5980,6 @@
           add.disabled = !ids.length;
         }), add);
       }
-      if (share) state.append(button(say("Condividi il contesto della chat corrente", "Share the current chat context"), share, "text-button"));
     }
     state.textContent = say("Caricamento del team\u2026", "Loading team\u2026");
     void get();
@@ -5540,8 +6185,8 @@
       head.append(controls);
       if (mine) controls.append(button(say("Apri la mia chat", "Open my chat"), () => this.actions.myChat(thread.id), "button small primary"));
       if (!this.actions.viewer) {
-        const continuation = mine ? say("Usa discussione con l\u2019orchestratore", "Use discussion with orchestrator") : say("Continua nella mia chat", "Continue in my chat");
-        const c2 = button(continuation, () => action(c2, async () => {
+        const continuation2 = mine ? say("Usa discussione con l\u2019orchestratore", "Use discussion with orchestrator") : say("Continua nella mia chat", "Continue in my chat");
+        const c2 = button(continuation2, () => action(c2, async () => {
           const { conversation } = await this.api.request("POST", this.threadUrl + "/continue", {});
           if (this.active && this.selected === selected) await this.actions.continued(conversation);
         }), mine ? "button small subtle" : "button small primary");
@@ -5663,125 +6308,64 @@
 
   // web/ui/shell.ts
   function controlRoomShell(messageLimit) {
-    const projectPicker = `<label class="sr-only" for="project-select">Cartella di lavoro attiva</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli una cartella di lavoro</option></select>`;
-    const newProject = `<button id="new-project" class="icon-button" title="Nuova cartella di lavoro" aria-label="Nuova cartella di lavoro"></button>`;
-    const appearance = `<button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button>`;
-    const workflows = `<button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Cartella di lavoro</span></button>`;
+    const projectPicker = `<div class="record-row working-folder-active">
+            <button type="button" id="project-select" class="button working-folder-choice working-folder-trigger" aria-controls="working-folder-picker" aria-expanded="false" disabled>Scegli un server</button>
+            <button type="button" id="working-folder-info" class="record-info-button" aria-haspopup="dialog" hidden></button>
+          </div>
+          <div id="working-folder-picker" class="working-folder-picker" hidden></div>`;
+    const newProject = `<button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button>`;
+    const folderMenu = `<details id="folder-options" class="wb-menu folder-options" hidden>
+    <summary class="icon-button" id="folder-options-trigger" aria-controls="folder-options-panel" aria-label="Impostazioni del progetto" title="Impostazioni del progetto"></summary>
+    <nav id="folder-options-panel" class="wb-menu-items folder-options-panel" aria-label="Impostazioni del progetto">
+      <div class="folder-menu-group">
+        <p>Configurazione e accesso</p>
+        <button type="button" class="wb-button" id="project-settings">Configurazione</button>
+        <button type="button" class="wb-button" id="manage-workspace" hidden><span></span></button>
+        <button type="button" class="wb-button" data-view="workspace">Cartella e Git</button>
+        <button type="button" class="wb-button" id="add-developer" hidden>Team della cartella</button>
+        <button type="button" class="wb-button" id="folder-visibility" hidden>Visibilit\xE0</button>
+      </div>
+      <div class="folder-menu-group">
+        <p>Strumenti della cartella</p>
+        <button type="button" class="wb-button" data-view="agents">Agenti</button>
+        <button type="button" class="wb-button" id="open-journey" data-view="journey">Percorso di lavoro</button>
+        <button type="button" class="wb-button" data-view="knowledge">Conoscenza</button>
+        <button type="button" class="wb-button" data-view="releases">Consegne e rilasci</button>
+      </div>
+      <div class="folder-menu-group" id="folder-management" hidden>
+        <button type="button" class="wb-button" id="folder-rename">Rinomina in YED1Z</button>
+        <button type="button" class="wb-button" id="folder-delete">Rimuovi da YED1Z</button>
+      </div>
+    </nav>
+  </details>`;
+    const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Progetto" hidden>
+        <strong id="workspace-context-machine" hidden></strong>
+        <span class="workspace-context-folder"><span id="workspace-context-name"></span></span>
+        <span id="workspace-context-destination" class="sr-only"></span><span id="workspace-context-path" class="sr-only"></span>
+      </div>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Cartelle di lavoro e conversazioni">
-      <div class="wb-context-heading"><span id="wb-context-title">Cartella di lavoro</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
+      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"><span class="wb-connection-warning" id="connection-state" role="status" hidden></span></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Server, progetti e conversazioni">
+      <div class="wb-context-heading"><span id="wb-context-title">Server e progetti</span><div class="sidebar-heading-actions">${newProject}<button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div></div>
       <nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav>
       <div class="sidebar-content">
         <div class="sidebar-project-context">
-          <div class="project-label"><span class="eyebrow">Cartella di lavoro attiva</span>${newProject}</div>
-          ${projectPicker}<small id="project-workspace" class="project-workspace"></small>
-          <button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button>
+          ${projectPicker}
         </div>
         <section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attivit\xE0" hidden></section>
-        <div id="wb-legacy-nav">
-          <nav class="nav sidebar-project-nav" aria-label="Sezioni" data-nav-area="chat">
-            <button type="button" class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button>
-            <button type="button" class="nav-item" data-view="agents">Agenti</button>
-            <button type="button" class="nav-item" data-view="journey">Percorso di lavoro</button>
-            <button type="button" class="nav-item" data-view="knowledge">Conoscenza</button>
-            <button type="button" class="nav-item" data-view="releases">Consegne e rilasci</button>
-          </nav>
-          <nav class="nav sidebar-project-nav" aria-label="Configurazione" data-nav-area="settings">
-            <span class="nav-group">CONFIGURAZIONE</span>
-            <button type="button" class="nav-item" data-view="models">Catalogo modelli</button>
-            <button type="button" class="nav-item" data-view="connections">Account e connessioni</button>
-            <button type="button" class="nav-item" data-view="settings">Impostazioni</button>
-            <button type="button" class="nav-item" id="wb-project-setup">Impostazioni della cartella di lavoro</button>
-            <button type="button" class="nav-item" id="wb-workspace-setup">Server e cartella</button>
-            <button type="button" class="nav-item" data-view="workspace">Cartella e Git</button>
-            <button type="button" class="nav-item" data-view="servers">Server SSH</button>
-            <button type="button" class="nav-item" data-view="infrastructure">Dashboard cluster</button>
-            <button type="button" class="nav-item guide-link" data-view="manual">Manuale interattivo</button>
-          </nav>
-        </div>
       <div id="wb-conversations" class="wb-conversations"><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>
       <div id="history-scopes"></div><label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
-      <section id="mission-navigation" class="mission-navigation" aria-label="Missioni recenti" hidden></section></div></div><div class="sidebar-footer"><div class="avatar" id="user-avatar" aria-hidden="true"></div><div class="user-copy"><strong id="user-name">Il tuo spazio</strong><small id="user-role">Connessione\u2026</small></div><button class="icon-button appearance-button" id="appearance-settings" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto"></button><button class="icon-button" id="user-action" aria-label="Esci" title="Esci"></button></div><div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div></aside>
+      </div></div><div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div></aside>
       <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-      <main class="workspace"><header class="topbar"><div class="row topbar-context"><button class="icon-button mobile-menu" id="mobile-menu" aria-label="Apri navigazione"></button><button type="button" class="icon-button" id="view-back" disabled></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div class="topbar-heading"><div class="breadcrumb" id="breadcrumb">SPAZIO DI LAVORO</div><h1 id="page-title" tabindex="-1">Chat e squadra</h1></div></div><div class="topbar-actions">${appearance}<div class="topbar-workflows">${workflows}<button type="button" class="icon-button" id="chat-sharing" aria-haspopup="dialog" hidden></button><button type="button" class="icon-button" id="chat-options" aria-label="Opzioni conversazione" title="Opzioni conversazione" aria-haspopup="dialog" hidden></button><button class="button subtle mobile-team-button" id="show-team"><span>Squadra</span></button></div></div></header>
+      <main class="workspace"><header class="topbar"><div class="row topbar-context"><button type="button" class="icon-button" id="view-back" disabled></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div class="topbar-heading">${workspaceContext}<span class="topbar-context-divider" aria-hidden="true"></span><h1 id="page-title" tabindex="-1">Conversazione</h1></div></div><div class="topbar-actions"><button type="button" class="text-button chat-folder-scope" id="chat-folder-scope" hidden></button><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button>${folderMenu}<button type="button" id="chat-options" aria-label="Impostazioni chat" title="Impostazioni chat" aria-haspopup="dialog" hidden></button></div></header>
       <div id="preview-location" class="preview-location" hidden></div><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
-      <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
-      <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega un documento" title="Allega un documento"></button><button id="web-search" class="icon-button" type="button" aria-label="Cerca sul web" aria-pressed="false"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><button type="button" class="composer-context-meter" id="composer-context" aria-haspopup="dialog"><span id="context-meter-label">Contesto</span> <span id="context-meter-value">\u2014</span></button></div>
+      <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><aside id="followup-queue" class="followup-queue" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
+      <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega file" title="Allega file"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><button type="button" class="composer-context-meter" id="composer-context" aria-haspopup="dialog"><span id="context-meter-label">Contesto</span> <span id="context-meter-value">\u2014</span></button></div>
       <div class="composer-options"><select id="mode-select" hidden aria-label="Modalit\xE0"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div><div class="composer-choice" id="effort-control" hidden><label for="reasoning-effort">Ragionamento</label><select id="reasoning-effort"></select></div></div>
-      <div class="composer-submit"><button id="mission-settings" class="icon-button" type="button" aria-label="Autonomia e limiti" title="Autonomia e limiti"></button><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
+      <div class="composer-submit"><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
       </div></form></div></section>
-      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Squadra di agenti"><div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">La tua squadra</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi squadra"></button></div></header>
-      <details class="execution-context team-execution-tools" id="execution-context">
-          <summary id="execution-context-label">Contesto di esecuzione</summary>
-          <div class="execution-context-body">
-            <div class="team-project-actions" role="group" aria-label="Dettagli del progetto">
-              <button class="text-button" id="open-journey" type="button">Percorso</button>
-              <button class="text-button" id="add-developer" type="button" hidden></button>
-              <button class="text-button" id="open-cluster" type="button">Cluster</button>
-            </div>
-            <p class="host-context" id="host-context" hidden></p>
-            <div id="execution-location" class="execution-location" aria-label="Server di esecuzione" hidden></div>
-            <div id="project-trail" class="project-trail" aria-label="Progetto e release candidate" hidden></div>
-            <section class="fleet-ribbon" id="fleet-ribbon" aria-label="Stato dell\u2019infrastruttura"></section>
-          </div>
-        </details>
-      <div id="activity-strip" class="activity-strip" hidden></div><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div><footer class="team-footer"><span id="team-footer-left">Nessuna attivit\xE0 in corso</span><span id="team-footer-right"></span></footer></aside></section><section id="page-view" class="page" hidden></section></div></main><footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept=".md,.txt,.json,.csv,.ts,.tsx,.js,.py,.go,.rs,.yaml,.yml,.toml,.log,text/*,application/json" multiple hidden>`;
-  }
-
-  // web/ui/dialog.ts
-  var sequence = 0;
-  function openDialog(root, options) {
-    const document2 = root.ownerDocument;
-    const active = document2.activeElement;
-    const dialog = document2.createElement("dialog");
-    dialog.className = `dialog ${options.className ?? ""}`;
-    const header = document2.createElement("header");
-    header.className = "dialog-header";
-    const title = document2.createElement("h2");
-    title.id = `yed1z-dialog-${++sequence}`;
-    title.textContent = options.title;
-    dialog.setAttribute("aria-label", options.title);
-    const close = document2.createElement("button");
-    close.type = "button";
-    close.className = "icon-button";
-    close.title = options.closeLabel;
-    close.setAttribute("aria-label", options.closeLabel);
-    close.append(createIcon(document2, "close"));
-    close.addEventListener("click", () => dialog.close());
-    const back = document2.createElement("button");
-    back.type = "button";
-    back.className = "icon-button dialog-back";
-    back.hidden = !root.querySelector("dialog[open]");
-    back.title = document2.documentElement.lang === "en" ? "Back" : "Indietro";
-    back.setAttribute("aria-label", back.title);
-    back.append(createIcon(document2, "back"));
-    back.addEventListener("click", () => {
-      const event = new document2.defaultView.Event("omnirein-back", { cancelable: true });
-      if (dialog.dispatchEvent(event)) dialog.close();
-    });
-    header.append(back, title, close);
-    if (options.description) {
-      const description = document2.createElement("p");
-      description.id = title.id + "-description";
-      description.textContent = options.description;
-      header.append(description);
-      dialog.setAttribute("aria-describedby", description.id);
-    }
-    const body = document2.createElement("div");
-    body.className = "dialog-body";
-    dialog.append(header, body);
-    root.append(dialog);
-    dialog.addEventListener("close", () => {
-      const focused = document2.activeElement;
-      const restore = !focused || focused === document2.body || focused === document2.documentElement || dialog.contains(focused);
-      dialog.remove();
-      const top = Array.from(root.querySelectorAll("dialog[open]")).at(-1);
-      if (restore && active?.isConnected && (!top || top.contains(active))) active.focus();
-    });
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
-    return { dialog, body, back };
+      <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Missione"><div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">Missione</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi pannello missione"></button></div></header>
+      <div id="activity-strip" class="activity-strip" hidden></div><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div></aside></section><section id="page-view" class="page" hidden></section></div></main><footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept="${ATTACHMENT_ACCEPT}" multiple hidden>`;
   }
 
   // src/shared/folder-name.ts
@@ -5800,6 +6384,7 @@
       const element = doc.createElement(tag);
       if (text !== void 0) element.textContent = text;
       if (className) element.className = className;
+      if (tag === "select") prepareSelectLabel(element);
       return element;
     };
     const svg = (name) => createIcon(doc, name);
@@ -5839,7 +6424,7 @@
       const saved = JSON.parse(win.localStorage.getItem(layoutKey) ?? "{}");
       if (Number.isFinite(saved.sidebar)) layout.sidebar = Math.min(480, Math.max(200, saved.sidebar));
       if (Number.isFinite(saved.inspector)) layout.inspector = Math.min(480, Math.max(240, saved.inspector));
-      if (["explorer", "git", "remote", "settings", "conversations"].includes(saved.activity)) layout.activity = saved.activity;
+      if (["explorer", "git", "conversations"].includes(saved.activity)) layout.activity = saved.activity;
       if (saved.activity === "search") layout.activity = "explorer";
     } catch {
     }
@@ -5889,20 +6474,16 @@
     };
     const valid = (captured) => !disposed && captured === epoch;
     const relativePath = (path, base) => path === base ? "" : path.startsWith(base.replace(/\/$/, "") + "/") ? path.slice(base.replace(/\/$/, "").length + 1) : path;
-    const projectPath = () => data?.executionContexts?.find((item) => item.projectId === project?.id)?.directory ?? project?.workspace ?? "";
-    const activities = ["conversations", "explorer", "git", "remote", "settings"];
-    const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", remote: t("Server remoti", "Remote explorer"), settings: t("Impostazioni", "Settings"), conversations: t("Conversazioni", "Conversations") })[id];
+    const projectExecution = () => data?.executionContexts?.find((item) => item.projectId === project?.id);
+    const projectPath = () => projectExecution()?.directory ?? project?.workspace ?? "";
+    const activities = ["conversations", "explorer", "git"];
+    const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", conversations: t("Conversazioni", "Conversations") })[id];
     const activate = (activity) => {
       if (!project && (activity === "explorer" || activity === "git")) return;
       layout.activity = activity;
       saveLayout();
-      if (activity === "settings") {
-        navigate("settings");
-        return;
-      }
       if (activity === "git") navigate("workspace");
-      if (activity === "remote") navigate("servers");
-      if (activity === "conversations" && !["control", "agents", "journey", "knowledge", "releases"].includes(currentView)) navigate("control");
+      if (activity === "conversations" && project) navigate("control");
       setPanelOpen("sidebar", true);
       renderActivity();
     };
@@ -5910,9 +6491,32 @@
       showFile(void 0);
       options.navigate(view);
     };
-    const toggleSidebar = () => setPanelOpen("sidebar", !shell.classList.contains("sidebar-open"));
-    const toggleInspector = () => setPanelOpen("team", !shell.classList.contains("team-open"));
+    const serverRegistry = el("details", void 0, "ssh-registry");
+    const serverSummary = el("summary");
+    const serverList = el("div", void 0, "ssh-registry-list");
+    serverRegistry.append(serverSummary, serverList);
+    const clearServerList = () => {
+      ++serverRequest;
+      if (contextMenuState && serverRegistry.contains(contextMenuState.anchor)) contextMenuState.close();
+      serverList.replaceChildren();
+    };
+    serverRegistry.addEventListener("toggle", () => {
+      if (serverRegistry.open) void renderServers();
+      else clearServerList();
+    });
+    const openServerRegistry = () => {
+      if (currentView !== "servers") navigate("servers");
+      serverRegistry.open = true;
+    };
+    const toggleSidebar = () => setPanelOpen("sidebar", !shell.classList.contains("sidebar-open"), sidebarToggle);
+    const sidebarToggle = iconButton(t("Mostra barra laterale", "Show sidebar"), toggleSidebar, "left");
+    sidebarToggle.id = "wb-toggle-sidebar";
+    sidebarToggle.setAttribute("aria-controls", "navigation-sidebar");
+    const statusBar = q("#wb-statusbar");
+    const navigationSidebar = q("#navigation-sidebar");
+    const toggleInspector = () => setPanelOpen("team", !shell.classList.contains("team-open"), q("#wb-toggle-team"));
     function renderChrome() {
+      serverSummary.textContent = t("Connessioni e alias", "Connections and aliases");
       for (const selector of ["#wb-activitybar", "#wb-mobile-activities"]) {
         const bar = q(selector);
         bar.replaceChildren();
@@ -5920,7 +6524,7 @@
           const node = iconButton(activityLabel(id), () => activate(id), id);
           if (!project && (id === "explorer" || id === "git")) {
             node.disabled = true;
-            node.title = t("Apri prima una cartella di lavoro", "Open a working folder first");
+            node.title = t("Apri prima un progetto", "Open a project first");
           }
           node.dataset.activity = id;
           node.setAttribute("aria-pressed", String(!node.disabled && layout.activity === id));
@@ -5928,6 +6532,7 @@
         }
       }
       const menu = q("#wb-menubar");
+      const connection = q("#connection-state");
       const focusedMenu = Array.from(menu.querySelectorAll(".wb-menu > summary")).indexOf(doc.activeElement);
       const brand = el("div", void 0, "wb-brand");
       const mark = el("span", void 0, "wb-mark");
@@ -5937,36 +6542,22 @@
       brand.append(mark, el("span", "YED1Z", "wb-product-name"));
       menu.replaceChildren(brand);
       const user = data?.user;
-      const canConfigureProject = project && user?.role !== "viewer" && (user?.role === "admin" || user?.id === project.ownerId);
       const menus = [
-        ["File", [
-          [t("Apri cartella\u2026", "Open folder\u2026"), () => {
-            void openFolderPicker({ projectId: project?.id });
-          }],
-          [t("Nuova cartella di lavoro", "New working folder"), () => q("#new-project").click()],
-          [t("Nuova conversazione", "New conversation"), () => q("#new-conversation").click(), !project],
-          [t("Collega modello", "Connect model"), () => q("#quick-connect").click(), data?.user.role === "viewer", "plug"],
-          [t("Impostazioni della cartella di lavoro", "Working folder settings"), options.configureProject, !canConfigureProject, "settings"]
-        ], "file"],
+        ["File", [[t("Nuovo progetto", "New project"), () => q("#new-project").click()], [t("Nuova conversazione", "New conversation"), () => q("#new-conversation").click(), !project]], "file"],
         [t("Modifica", "Edit"), [[t("Copia percorso workspace", "Copy workspace path"), () => {
           if (projectPath()) void copy(projectPath());
         }, !projectPath()]]],
         [t("Visualizza", "View"), [
           [t("Mostra/nascondi barra laterale", "Toggle primary sidebar"), toggleSidebar],
           [t("Mostra/nascondi squadra", "Toggle team inspector"), toggleInspector, shell.hasAttribute("data-awaiting-chat")],
-          [t("Passa all\u2019inglese", "Switch to Italian"), () => q("#language-switch").click()],
-          [t("Cambia tema", "Switch theme"), () => q("#theme-switch").click(), false, "appearance"],
           [t("Ripristina disposizione", "Reset layout"), () => {
             Object.assign(layout, { sidebar: 260, inspector: 300 });
             applyLayout();
             saveLayout();
             setPanelOpen("sidebar", false);
             setPanelOpen("team", false);
-          }],
-          ...["explorer", "remote", "settings"].map((id) => [activityLabel(id), () => activate(id), id === "explorer" && !project])
-        ], "grid"],
-        [t("Vai", "Go"), [[t("Chat", "Chat"), () => navigate("control"), !project], [t("Percorso di lavoro", "Work journey"), () => navigate("journey"), !project], [t("Consegne e rilasci", "Deliveries and releases"), () => navigate("releases"), !project]]],
-        [t("Aiuto", "Help"), [[t("Manuale interattivo", "Interactive manual"), () => navigate("manual")], [t("Account e connessioni", "Accounts and connections"), () => navigate("connections")]]]
+          }]
+        ], "grid"]
       ];
       const appendMenu = (label, entries) => {
         const details = el("details", void 0, "wb-menu"), summary = el("summary", label), list = el("div", void 0, "wb-menu-items");
@@ -5980,13 +6571,13 @@
           }, icon);
           item.setAttribute("role", "menuitem");
           item.disabled = !!disabled;
-          if (disabled) item.title = t("Apri prima una cartella di lavoro", "Open a working folder first");
+          if (disabled) item.title = t("Apri prima un progetto", "Open a project first");
           list.append(item);
         }
         details.append(summary, list);
         details.addEventListener("toggle", () => {
           if (details.open) {
-            for (const other of menu.querySelectorAll(".wb-menu[open]")) if (other !== details) other.open = false;
+            for (const other of shell.querySelectorAll(".wb-menu[open]")) if (other !== details) other.open = false;
           }
         });
         details.addEventListener("keydown", (event) => {
@@ -6013,6 +6604,7 @@
       };
       for (const [label, entries, compactIcon] of menus) {
         const { details, summary } = appendMenu(label, entries);
+        if (label === "File") details.id = "wb-file-menu";
         if (compactIcon) {
           details.classList.add("wb-menu-compact");
           summary.title = label;
@@ -6020,10 +6612,7 @@
           summary.replaceChildren(svg(compactIcon), el("span", label));
         }
       }
-      const sidebar = iconButton(t("Pannello laterale", "Sidebar"), toggleSidebar, "left");
-      sidebar.id = "wb-toggle-sidebar";
-      sidebar.setAttribute("aria-controls", "navigation-sidebar");
-      const inspector = iconButton(t("Squadra", "Team"), toggleInspector, "people");
+      const inspector = iconButton(t("Missione", "Mission"), toggleInspector, "people");
       inspector.id = "wb-toggle-team";
       inspector.setAttribute("aria-controls", "agent-drawer");
       const engineRoom = api.native ? api.openCockpit && button("Engine Room", () => api.openCockpit?.("/"), "server") : el("a", void 0, "wb-button");
@@ -6039,7 +6628,9 @@
         engineRoom.title = t("Engine Room \xB7 Sala macchine", "Engine Room \xB7 Hardware dashboard");
         menu.append(engineRoom);
       }
-      menu.append(sidebar, inspector);
+      const settings = iconButton(t("Impostazioni app", "App settings"), () => navigate("settings"), "settings");
+      settings.id = "app-settings";
+      menu.append(inspector, settings, connection);
       const profile = options.profile;
       if (user && user.id !== "guest" && profile) {
         const { details, summary, list } = appendMenu(user.name, [
@@ -6048,14 +6639,16 @@
             if (shell.hasAttribute("data-home")) q("#native-start-title").focus({ preventScroll: true });
             else activate("conversations");
           }, false, "conversations"],
-          [t("Impostazioni", "Settings"), () => navigate("settings"), false, "settings"],
-          [t("Aspetto", "Appearance"), profile.openAppearance, false, "appearance"],
+          [t("Viste personali", "Personal views"), () => {
+            void profile.openPersonalViews();
+          }, false, "layers"],
           [t("Esci", "Sign out"), profile.signOut, false, "logout"]
         ]);
         details.id = "wb-profile-menu";
         summary.title = user.name;
         summary.setAttribute("aria-label", t(`Menu utente \xB7 ${user.name}`, `User menu \xB7 ${user.name}`));
         summary.replaceChildren(svg("person"), el("span", user.name, "wb-profile-name"), svg("down"));
+        list.querySelector("button:last-child").id = "user-action";
         const header = el("div", void 0, "wb-profile-header");
         header.append(el("strong", user.name), el("small", profile.roleLabel(user.role)));
         header.setAttribute("role", "presentation");
@@ -6066,27 +6659,56 @@
       lastChromeKey = chromeKey();
       renderStatus();
     }
+    function syncSidebarToggle(open) {
+      const inDrawer = open && navigationSidebar.getAttribute("aria-modal") === "true";
+      const destination = inDrawer ? navigationSidebar : statusBar;
+      if (sidebarToggle.parentElement !== destination) {
+        const focused = doc.activeElement === sidebarToggle;
+        if (inDrawer) destination.append(sidebarToggle);
+        else destination.prepend(sidebarToggle);
+        if (focused && !destination.inert) sidebarToggle.focus({ preventScroll: true });
+      }
+      const expanded = String(open);
+      const label = open ? t("Nascondi barra laterale", "Hide sidebar") : t("Mostra barra laterale", "Show sidebar");
+      sidebarToggle.setAttribute("aria-label", label);
+      sidebarToggle.title = label;
+      if (sidebarToggle.getAttribute("aria-expanded") === expanded) return;
+      sidebarToggle.setAttribute("aria-expanded", expanded);
+      const icon = svg("left");
+      icon.setAttribute("data-icon", open ? "collapseSidebar" : "expandSidebar");
+      const arrow = doc.createElementNS(icon.namespaceURI, "path");
+      arrow.setAttribute("d", open ? "M17 8l-4 4 4 4" : "M13 8l4 4-4 4");
+      icon.append(arrow);
+      sidebarToggle.replaceChildren(icon);
+    }
     function updatePanelToggles() {
-      q("#wb-toggle-sidebar")?.setAttribute("aria-expanded", String(shell.classList.contains("sidebar-open")));
+      syncSidebarToggle(shell.classList.contains("sidebar-open"));
+      const settings = q("#app-settings");
+      if (currentView === "settings") settings?.setAttribute("aria-current", "page");
+      else settings?.removeAttribute("aria-current");
       const team = q("#wb-toggle-team");
       if (!team) return;
+      team.hidden = !!options.hasMission && (currentView !== "control" || !options.hasMission());
       team.setAttribute("aria-expanded", String(shell.classList.contains("team-open")));
       team.disabled = shell.hasAttribute("data-awaiting-chat");
     }
     function renderStatus() {
-      const status = q("#wb-statusbar");
-      status.replaceChildren();
-      const target = data?.targets.find((item) => item.id === project?.targetId);
-      const remote = button(target ? `${target.kind === "ssh" ? "SSH" : t("Locale", "Local")} \xB7 ${target.label}` : t("Seleziona server", "Select server"), () => activate("remote"), "remote");
+      for (const child of [...statusBar.children]) if (child !== sidebarToggle) child.remove();
+      const target = projectExecution()?.target ?? data?.targets.find((item) => item.id === project?.targetId);
+      const editorFolder = project?.targetId ? void 0 : project?.editorFolder;
+      const server = target ? `${target.kind === "ssh" ? "SSH" : target.kind === "editor" ? "VS Code" : t("Locale", "Local")} \xB7 ${target.label}` : editorFolder ? "VS Code" : t("Seleziona server", "Select server");
+      const remote = button(server, () => navigate(editorFolder ? "workspace" : "servers"), "remote");
       remote.classList.add("wb-remote-status");
-      status.append(remote);
-      const path = button(projectPath() || t("Nessuna cartella associata", "No folder bound"), () => {
-        void openFolderPicker({ projectId: project?.id });
-      }, "folder");
-      path.classList.add("wb-path-status");
-      path.title = projectPath() || path.title;
-      status.append(path);
-      status.append(button(currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : t("Chat", "Chat"), () => showFile(void 0)));
+      remote.title = server;
+      statusBar.append(remote);
+      if (project) {
+        const location = projectPath() || editorFolder?.path || t("Nessuna cartella associata", "No folder bound");
+        const path = el("span", void 0, "wb-path-status");
+        path.append(svg("folder"), el("span", api.native ? `${t("Cartella salvata", "Saved folder")} \xB7 ${location}` : location));
+        path.title = location;
+        statusBar.append(path);
+      }
+      statusBar.append(button(currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : t("Chat", "Chat"), () => showFile(void 0)));
     }
     function renderActivity() {
       ++paneRevision;
@@ -6097,13 +6719,10 @@
       for (const node of root.querySelectorAll("button[data-activity]")) {
         node.setAttribute("aria-pressed", String(!node.disabled && node.dataset.activity === layout.activity));
       }
-      q("#wb-context-title").textContent = activityLabel(layout.activity);
-      const isNavigation = ["settings", "conversations"].includes(layout.activity);
-      q("#wb-legacy-nav").hidden = !isNavigation;
-      for (const item of q("#wb-legacy-nav").querySelectorAll("[data-nav-area]")) {
-        item.hidden = item.dataset.navArea !== (layout.activity === "settings" ? "settings" : "chat");
-      }
-      q("#wb-conversations").hidden = layout.activity !== "conversations";
+      const isNavigation = layout.activity === "conversations";
+      q("#wb-context-title").textContent = isNavigation ? t("Server e progetti", "Servers and projects") : activityLabel(layout.activity);
+      q("#new-project").hidden = !isNavigation;
+      q("#wb-conversations").hidden = !isNavigation;
       panel.hidden = isNavigation;
       panel.replaceChildren();
       if (isNavigation || !shell.classList.contains("sidebar-open")) return;
@@ -6111,13 +6730,9 @@
         info(panel, t("Accedi per continuare.", "Sign in to continue."));
         return;
       }
-      if (layout.activity === "remote") {
-        void renderServers();
-        return;
-      }
       if (!project) {
-        info(panel, t("Scegli o crea una cartella di lavoro.", "Choose or create a working folder."));
-        panel.append(button(t("Nuova cartella di lavoro", "New working folder"), () => q("#new-project").click()));
+        info(panel, t("Scegli o crea un progetto.", "Choose or create a project."));
+        panel.append(button(t("Nuovo progetto", "New project"), () => q("#new-project").click()));
         return;
       }
       if (layout.activity === "git") {
@@ -6589,16 +7204,16 @@
       return result;
     }
     async function renderServers() {
-      if (layout.activity !== "remote") return;
-      const captured = epoch, revision = paneRevision, request = ++serverRequest;
-      const current = () => valid(captured) && revision === paneRevision && request === serverRequest;
-      panel.replaceChildren();
-      if (!shell.classList.contains("sidebar-open")) return;
-      info(panel, t("Lettura server\u2026", "Loading servers\u2026"));
+      const visible = () => currentView === "servers" && serverRegistry.isConnected && serverRegistry.open && !!data && data.user.id !== "guest";
+      if (!visible()) return;
+      const captured = epoch, request = ++serverRequest;
+      const current = () => visible() && valid(captured) && request === serverRequest;
+      serverList.replaceChildren();
+      info(serverList, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
         const result = await getServers();
         if (!current()) return;
-        panel.replaceChildren();
+        serverList.replaceChildren();
         const toolbar = el("div", void 0, "wb-panel-toolbar");
         if (result.canManage) toolbar.append(button(t("Aggiungi server", "Add server"), () => serverForm()));
         const tools = [{ label: t("Aggiorna elenco", "Refresh list"), action: () => {
@@ -6613,7 +7228,7 @@
         const listMenu = iconButton(t("Opzioni server", "Server options"), () => contextMenu(listMenu, tools), "more");
         listMenu.setAttribute("aria-haspopup", "menu");
         toolbar.append(listMenu);
-        panel.append(toolbar);
+        serverList.append(toolbar);
         const archived = el("details", void 0, "wb-archived-servers");
         archived.append(el("summary", t("Server archiviati", "Archived servers")));
         const activeLabels = /* @__PURE__ */ new Map();
@@ -6651,15 +7266,15 @@
             actions.append(menu);
           }
           card.append(actions);
-          (server.state === "archived" ? archived : panel).append(card);
+          (server.state === "archived" ? archived : serverList).append(card);
         }
-        if (archived.childElementCount > 1) panel.append(archived);
-        if (!result.servers.length) info(panel, t("Nessun server accessibile. Importa gli alias o registra un target autorizzato.", "No accessible servers. Import aliases or register an authorized target."));
+        if (archived.childElementCount > 1) serverList.append(archived);
+        if (!result.servers.length) info(serverList, t("Nessun server accessibile. Importa gli alias o registra un target autorizzato.", "No accessible servers. Import aliases or register an authorized target."));
       } catch (reason) {
         if (current()) {
-          panel.replaceChildren();
-          error(panel, reason);
-          panel.append(button(t("Riprova", "Retry"), () => {
+          serverList.replaceChildren();
+          error(serverList, reason);
+          serverList.append(button(t("Riprova", "Retry"), () => {
             void renderServers();
           }));
         }
@@ -6701,7 +7316,7 @@
           await api.request(server ? "PATCH" : "POST", `/api/workbench/servers${server ? "/" + encodeURIComponent(server.id) : ""}`, { label: label.value, ...data?.user.role === "admin" ? { targetId: target.value, ...path.value.trim() ? { rootPath: path.value.trim() } : {} } : {}, ...server ? { expectedVersion: server.version } : {} });
           if (!valid(captured)) return;
           modal.close();
-          activate("remote");
+          void renderServers();
         } catch (reason) {
           if (valid(captured) && modal.isConnected) error(body, reason);
         } finally {
@@ -6829,7 +7444,7 @@
                   if (valid(captured)) {
                     modal.close();
                     await options.refresh();
-                    activate("remote");
+                    void renderServers();
                   }
                 } catch (reason) {
                   if (valid(captured) && modal.isConnected) error(preview, reason);
@@ -6878,7 +7493,7 @@
               await api.request("POST", "/api/workbench/servers/import-coordinator", { aliases: [...selected] });
               if (valid(captured)) {
                 modal.close();
-                activate("remote");
+                void renderServers();
               }
             } catch (reason) {
               if (valid(captured) && modal.isConnected) error(body, reason);
@@ -6952,7 +7567,7 @@
                   await api.request("POST", "/api/workbench/servers/import", { text: source, aliases: [...selected] });
                   if (valid(captured)) {
                     modal.close();
-                    activate("remote");
+                    void renderServers();
                   }
                 } catch (reason) {
                   if (valid(captured)) error(preview, reason);
@@ -6973,7 +7588,7 @@
     async function openFolderPicker(picker = {}) {
       const captured = epoch;
       const destination = data?.projects.find((entry) => entry.id === picker.projectId);
-      const title = picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination ? destination.targetId ? t("Cambia cartella collegata", "Change linked folder") : t("Collega una cartella", "Link a folder") : t("Apri cartella sul server", "Open server folder");
+      const title = picker.chatRoot ? t("Cartella della chat", "Chat folder") : picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination ? destination.targetId ? t("Cambia cartella collegata", "Change linked folder") : t("Collega una cartella", "Link a folder") : t("Apri cartella sul server", "Open server folder");
       const { dialog: modal, body, back: dialogBack } = dialog(title, destination?.name);
       const openedFromDialog = !dialogBack.hidden;
       info(body, t("Lettura server\u2026", "Loading servers\u2026"));
@@ -6981,6 +7596,10 @@
         let showFolderForm2 = function() {
           const parent = listing, server = selectedServer(), sequence2 = request;
           if (!parent || !server.canBind) return;
+          if (path.value.trim() !== parent.path) {
+            void load(path.value.trim());
+            return;
+          }
           const current = () => valid(captured) && modal.isConnected && modal.open && sequence2 === request;
           const form = el("form", void 0, "wb-folder-create"), name = el("input");
           const label = el("label", t("Nome della nuova cartella", "New folder name"), "wb-field");
@@ -7035,22 +7654,24 @@
         const select = el("select"), path = el("input"), explorer = el("div", void 0, "wb-folder-browser"), feedback = el("div");
         select.setAttribute("aria-label", t("Server", "Server"));
         path.setAttribute("aria-label", t("Percorso assoluto", "Absolute path"));
-        for (const server of available.servers.filter((item) => item.canBrowse)) {
-          const option = el("option", `${server.label} \xB7 ${server.rootPath ?? ""}`);
+        for (const server of available.servers.filter((item) => item.canBrowse && (!picker.chatRoot || item.id === picker.serverId))) {
+          const kind = server.kind === "ssh" ? "SSH" : t("Locale sul coordinator", "Local on coordinator");
+          const option = el("option", [server.label, kind, server.rootPath].filter(Boolean).join(" \xB7 "));
           option.value = server.id;
           select.append(option);
         }
         const requested = available.servers.find((item) => item.id === picker.serverId && item.canBrowse);
-        const initial = picker.connect || picker.repository ? requested : requested ?? available.servers.find((item) => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find((item) => item.canBrowse);
+        const initial = picker.chatRoot || picker.connect || picker.repository ? requested : requested ?? available.servers.find((item) => item.targetId === project?.targetId && item.canBrowse) ?? available.servers.find((item) => item.canBrowse);
         if (!initial) {
-          info(body, t("Non ci sono server esplorabili. Configura un runner nella sezione Server remoti.", "No browsable servers. Configure a runner in Remote explorer."));
-          body.append(button(t("Apri server remoti", "Open Remote explorer"), () => {
+          info(body, t("Non ci sono server esplorabili. Aggiungi una connessione in Server SSH.", "No browsable servers. Add a connection in SSH servers."));
+          body.append(button(t("Apri Server SSH", "Open SSH servers"), () => {
             modal.close();
-            activate("remote");
+            openServerRegistry();
           }));
           return;
         }
         select.value = initial.id;
+        select.disabled = !!picker.chatRoot;
         let listing, request = 0, connected = "";
         const selectedServer = () => available.servers.find((item) => item.id === select.value);
         modal.addEventListener("omnirein-back", (event) => {
@@ -7068,10 +7689,11 @@
         const createFolder = iconButton(t("Nuova cartella", "New folder"), showFolderForm2, "folderPlus");
         createFolder.disabled = true;
         createFolder.hidden = picker.repository === true;
-        const controls = el("div", void 0, "wb-picker-path");
-        controls.append(path, iconButton(t("Vai alla cartella", "Go to folder"), () => {
+        const go = iconButton(t("Vai alla cartella", "Go to folder"), () => {
           void load(path.value);
-        }, "folder"), createFolder, iconButton(t("Copia percorso", "Copy path"), () => {
+        }, "folder");
+        const controls = el("div", void 0, "wb-picker-path");
+        controls.append(path, go, createFolder, iconButton(t("Copia percorso", "Copy path"), () => {
           if (listing) void copy(listing.path);
         }, "copy"));
         const footer = el("div", void 0, "wb-binding-footer");
@@ -7088,9 +7710,14 @@
           void load(selectedServer().rootPath);
         });
         async function load(absolutePath, append = false) {
+          if (picker.chatRoot && (!absolutePath || absolutePath !== picker.chatRoot && !absolutePath.startsWith(picker.chatRoot.replace(/\/$/, "") + "/") || absolutePath.split("/").includes(".."))) {
+            feedback.replaceChildren();
+            error(feedback, new Error(t("Scegli una cartella nel progetto.", "Choose a folder inside the project.")));
+            return;
+          }
           const sequence2 = ++request, server = selectedServer(), base = `/api/workbench/servers/${encodeURIComponent(server.id)}`;
           const connecting = picker.connect && server.kind === "ssh" && connected !== server.id;
-          choose.disabled = createFolder.disabled = true;
+          path.disabled = go.disabled = choose.disabled = createFolder.disabled = true;
           feedback.replaceChildren();
           if (!append) listing = void 0;
           if (!append) explorer.replaceChildren(el("p", connecting ? t("Connessione SSH in corso\u2026", "Connecting over SSH\u2026") : t("Lettura cartella\u2026", "Reading folder\u2026"), "wb-help"));
@@ -7112,7 +7739,7 @@
             const tree = el("div", void 0, "wb-file-tree");
             tree.setAttribute("role", "tree");
             tree.setAttribute("aria-label", t("Cartelle del server", "Server folders"));
-            if (listing.parent !== void 0) explorer.append(button(t("Cartella superiore", "Parent folder"), () => {
+            if (listing.parent !== void 0 && listing.path !== picker.chatRoot) explorer.append(button(t("Cartella superiore", "Parent folder"), () => {
               void load(listing.parent);
             }, "folder"));
             const current = listing;
@@ -7145,6 +7772,8 @@
                 void load(absolutePath);
               }));
             }
+          } finally {
+            if (valid(captured) && modal.isConnected && sequence2 === request) path.disabled = go.disabled = false;
           }
         }
         async function previewFile(base, entry, current) {
@@ -7168,6 +7797,10 @@
         }
         async function selectFolder() {
           if (!listing) return;
+          if (path.value.trim() !== listing.path) {
+            await load(path.value.trim());
+            return;
+          }
           const sequence2 = ++request;
           choose.disabled = true;
           feedback.replaceChildren();
@@ -7176,7 +7809,7 @@
           let confirmation = false;
           try {
             if (!picker.projectId) {
-              picker.onSelect?.(selection);
+              await picker.onSelect?.(selection);
               modal.close();
               return;
             }
@@ -7279,11 +7912,12 @@
           body.append(el("p", t("Nessun server \xE8 autorizzato ad associare progetti per questo account. Chiedi al titolare del server l\u2019accesso developer.", "No server authorizes project binding for this account. Ask the server owner for developer access."), "fine-print"));
           body.append(button(t("Configurazione esecuzione", "Execution configuration"), () => {
             modal.close();
-            activate("remote");
+            openServerRegistry();
           }));
           return;
         }
         select.value = initial.id;
+        select.disabled = !!picker.chatRoot;
         const field = el("label", t("Server del runner", "Runner server"), "native-binding-field");
         field.append(select);
         body.append(field);
@@ -7400,12 +8034,8 @@
     });
     resize(q("#wb-sidebar-sash"), "sidebar", 200);
     resize(q("#wb-inspector-sash"), "inspector", 240);
-    q("#wb-project-setup")?.addEventListener("click", options.configureProject);
-    q("#wb-workspace-setup")?.addEventListener("click", () => {
-      void openFolderPicker({ projectId: project?.id });
-    });
     const closeMenus = (event) => {
-      for (const menu of q("#wb-menubar").querySelectorAll(".wb-menu[open]")) {
+      for (const menu of shell.querySelectorAll(".wb-menu[open]")) {
         if (!menu.contains(event.target)) menu.open = false;
       }
     };
@@ -7431,6 +8061,7 @@
     const languageObserver = new win.MutationObserver(() => {
       renderChrome();
       renderActivity();
+      void renderServers();
     });
     languageObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["lang"] });
     const keyboard = (event) => {
@@ -7448,8 +8079,11 @@
     applyLayout();
     renderChrome();
     return {
+      serverRegistry,
       update(next, selected, view, conversationId) {
-        const nextIdentity = JSON.stringify([next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, next.executionContexts?.find((item) => item.projectId === selected?.id)?.directory]);
+        const execution = next.executionContexts?.find((item) => item.projectId === selected?.id);
+        const target = execution?.target ?? next.targets.find((item) => item.id === selected?.targetId);
+        const nextIdentity = JSON.stringify([next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
         if (identity && identity !== nextIdentity) {
           this.clear();
         }
@@ -7459,10 +8093,12 @@
         data = next;
         project = selected;
         currentView = view;
-        const openServers = previousView !== view && view === "servers";
-        if (openServers) layout.activity = "remote";
+        if (previousView === "servers" && view !== "servers") {
+          serverRegistry.open = false;
+          clearServerList();
+        }
         const projectSection = ["agents", "journey", "knowledge", "releases"].includes(view);
-        const area = ["settings", "models", "connections", "manual", "infrastructure"].includes(view) ? "settings" : view === "workspace" ? "git" : projectSection || view === "control" && layout.activity === "settings" ? "conversations" : void 0;
+        const area = view === "workspace" ? "git" : projectSection ? "conversations" : void 0;
         const areaChanged = previousView !== view && area !== void 0 && layout.activity !== area;
         if (areaChanged) layout.activity = area;
         if (previousView !== currentView || currentConversationId !== conversationId) {
@@ -7472,7 +8108,7 @@
         currentConversationId = conversationId;
         if (lastChromeKey !== chromeKey()) renderChrome();
         else updatePanelToggles();
-        if (changed || openServers || areaChanged || !panel.childNodes.length) {
+        if (changed || areaChanged || !panel.childNodes.length) {
           directory = void 0;
           renderActivity();
         }
@@ -7482,6 +8118,8 @@
         ++paneRevision;
         resumeExplorerSearch = void 0;
         contextMenuState?.close();
+        serverRegistry.open = false;
+        clearServerList();
         for (const modal of dialogs) {
           if (typeof modal.close === "function") modal.close();
           modal.remove();
@@ -7511,6 +8149,7 @@
       openFolderPicker,
       openEditorFolderPicker,
       bindEditor,
+      syncSidebarToggle,
       openRepositories: () => activate("git"),
       closeFilePreview() {
         if (!currentFile) return false;
@@ -7561,18 +8200,18 @@
       facts.append(row);
     };
     const execution = options.execution, target = execution?.target;
-    fact(t("Editor corrente", "Current editor"), [options.host?.machine || options.host?.host, options.host?.activeFolder || options.host?.folders?.map((folder) => folder.path).join(" \xB7 ") || options.host?.workspace].filter(Boolean).join(" \xB7 ") || t("Contesto editor non ancora ricevuto", "Editor context not received yet"));
+    const editorFolders = options.host?.folders?.map((folder) => (folder.scheme === "file" || folder.scheme === "vscode-remote" ? "" : `${folder.scheme}: `) + folder.path).join(" \xB7 ");
+    fact(t("Editor corrente", "Current editor"), [options.host?.machine || options.host?.host, options.host?.activeFolder || editorFolders || options.host?.workspace].filter(Boolean).join(" \xB7 ") || t("Contesto editor non ancora ricevuto", "Editor context not received yet"));
     fact(t("Cartella di lavoro", "Working folder"), options.project?.name ?? t("Nessuna cartella di lavoro selezionata", "No working folder selected"));
     if (!options.editorScoped) {
       fact(t("Esecuzione degli agenti", "Agent execution"), target ? [target.label, target.kind === "ssh" ? "SSH" : "coordinator", target.host].filter(Boolean).join(" \xB7 ") : t("Non configurata", "Not configured"));
       fact(t("Percorso collegato", "Linked path"), execution?.directory ?? options.project?.workspace ?? t("Non configurato", "Not configured"));
     }
     panel.append(facts);
-    if (options.editorScoped) panel.append(el("p", options.editorMatch ? t("La squadra pu\xF2 lavorare in questa cartella con i permessi del progetto.", "The team can work here with project permissions.") : t("I lavori avviati qui usano la root aperta in VS Code.", "Work started here uses the open VS Code workspace root."), "fine-print"));
-    const binding = el("div", void 0, "row");
-    if (options.canConfigure && (!options.editorScoped || options.editorMatch)) binding.append(action(options.editorScoped ? t("Imposta le verifiche", "Set verification") : t("Configura workspace", "Configure workspace"), options.configure));
-    if (!options.editorScoped && options.project && options.canConfigure) binding.append(action(t("Associa la cartella di VS Code\u2026", "Bind the VS Code folder\u2026"), options.bindEditor, !api.editorFolder));
-    panel.append(binding);
+    if (options.host?.trusted === false) panel.append(el("p", t("Modalit\xE0 con restrizioni. Usa Gestisci attendibilit\xE0 area di lavoro in VS Code per abilitare il lavoro.", "Restricted Mode. Use Manage Workspace Trust in VS Code to enable project work."), "fine-print"));
+    else if (options.editorScoped) panel.append(el("p", options.editorMatch ? t("La squadra pu\xF2 lavorare in questa cartella con i permessi del progetto.", "The team can work here with project permissions.") : t("I lavori avviati qui usano la root aperta in VS Code.", "Work started here uses the open VS Code workspace root."), "fine-print"));
+    if (!options.editorScoped && options.project && options.canConfigure)
+      panel.append(action(t("Associa la cartella di VS Code\u2026", "Bind the VS Code folder\u2026"), options.bindEditor, !api.editorFolder));
     if (execution && (!options.editorScoped || options.editorMatch)) {
       const recipes = el("details");
       recipes.append(el("summary", t("Comandi autorizzati agli agenti", "Commands authorized for agents") + " \xB7 " + execution.commands.length));
@@ -7617,7 +8256,6 @@
     portal.append(el("p", t("Il portale gestisce server autorizzati e sincronizzazioni Git dei progetti remoti. I profili Git del gateway restano separati dalle credenziali Git di VS Code.", "The portal manages authorized servers and Git synchronization for remote projects. Gateway Git profiles remain separate from VS Code Git credentials."), "fine-print"));
     for (const [view, label] of [["servers", t("Gestisci server nel portale", "Manage servers in the portal")], ["workspace", t("Gestisci Git remoto nel portale", "Manage remote Git in the portal")]])
       portal.append(action(label, () => api.openControlRoom?.({ view, projectId: options.project?.id }), !api.openControlRoom || view === "workspace" && !options.project));
-    if (api.configure) portal.append(action(t("Configura gateway VS Code", "Configure VS Code gateway"), () => api.configure?.()));
     panel.append(portal, feedback);
     return panel;
   }
@@ -7634,6 +8272,20 @@
       ui.el("p", "trace-summary", value.text)
     );
     if (value.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
+    return panel;
+  }
+  function processingDetails(ui, startedAt, durationMs) {
+    const measured = typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0;
+    if (!startedAt && !measured) return;
+    const en = ui.document.documentElement.lang === "en";
+    const panel = ui.el("details", "turn-trace");
+    panel.dataset.traceKey = "processing";
+    panel.append(ui.el("summary", "", en ? "Model activity" : "Elaborazione del modello"));
+    if (startedAt) panel.append(ui.el("p", "fine-print", (en ? "Reasoning started at " : "Inizio del ragionamento alle ") + ui.time(startedAt)));
+    if (measured) {
+      const elapsed = new Intl.NumberFormat(en ? "en" : "it", { maximumFractionDigits: 2 }).format(durationMs / 1e3);
+      panel.append(ui.el("p", "fine-print", (en ? "Recorded reasoning time" : "Durata del ragionamento registrata") + " \xB7 " + elapsed + " s"));
+    }
     return panel;
   }
   function terminalRow(receipt, ui, source) {
@@ -7658,6 +8310,30 @@
     uncertain: ["Esito incerto", "Outcome uncertain"],
     reconciled: ["Riconciliata", "Reconciled"]
   };
+  function evidenceOnExpand(row, id, runId, taskId, read, ui, render) {
+    const en = ui.document.documentElement.lang === "en";
+    const body = ui.el("div", "trace-receipt");
+    body.dataset.receiptId = id;
+    body.lang = ui.document.documentElement.lang;
+    row.append(body);
+    let loaded = false;
+    row.addEventListener("toggle", async () => {
+      if (!row.open || loaded || body.dataset.loaded) return;
+      loaded = true;
+      body.replaceChildren(ui.el("small", "fine-print", en ? "Loading receipt\u2026" : "Caricamento ricevuta\u2026"));
+      try {
+        const evidence = await read(id);
+        if (evidence.id !== id || evidence.runId !== runId || taskId !== void 0 && taskId !== evidence.taskId)
+          throw new Error(en ? "Receipt unavailable" : "Ricevuta non disponibile");
+        body.replaceChildren();
+        render(evidence, body);
+        body.dataset.loaded = "true";
+      } catch (error) {
+        body.replaceChildren(ui.el("p", "form-error", error instanceof Error ? error.message : String(error)));
+        loaded = false;
+      }
+    });
+  }
   function operationRow(run, operation, access, ui) {
     const en = ui.document.documentElement.lang === "en", row = ui.el("details", "trace-operation");
     row.dataset.traceKey = operation.id;
@@ -7666,69 +8342,146 @@
     row.append(label, ui.el("small", "fine-print", [
       run.tasks.find((task) => task.id === operation.taskId)?.label,
       operation.resource?.path,
-      ui.time(operation.startedAt),
-      operation.id
+      ui.time(operation.startedAt)
     ].filter(Boolean).join(" \xB7 ")));
-    const body = ui.el("div");
-    row.append(body);
-    const evidenceId = operation.evidenceId;
-    if (!evidenceId) {
-      body.append(ui.el("p", "fine-print", en ? "No execution receipt is available." : "Nessuna ricevuta di esecuzione disponibile."));
+    if (!operation.evidenceId) {
+      row.append(ui.el("p", "fine-print", en ? "No execution receipt is available." : "Nessuna ricevuta di esecuzione disponibile."));
       return row;
     }
-    let loading = false;
-    row.addEventListener("toggle", async () => {
-      if (!row.open || loading) return;
-      loading = true;
-      body.replaceChildren(ui.el("small", "fine-print", en ? "Loading receipt\u2026" : "Caricamento ricevuta\u2026"));
-      try {
-        const evidence = await access.readEvidence(evidenceId);
-        if (evidence.runId !== run.id || evidence.id !== evidenceId || evidence.taskId !== operation.taskId) throw new Error(en ? "Receipt unavailable" : "Ricevuta non disponibile");
-        body.replaceChildren();
-        const records = Array.isArray(evidence.details?.execution) ? evidence.details.execution : [];
-        let shown = 0;
-        for (const record of records) {
-          if (record?.terminal?.command) {
-            body.append(terminalRow(record.terminal, ui, record.targetId));
-            shown++;
-          }
-          if (record?.patch?.text && operation.kind === "write") {
-            body.append(diffView(ui.document, record.patch.text));
-            shown++;
-            if (record.patch.truncated) body.append(ui.el("p", "fine-print", en ? "Recorded diff preview is truncated." : "Anteprima del diff troncata."));
-          }
+    evidenceOnExpand(row, operation.evidenceId, run.id, operation.taskId, access.readEvidence, ui, (evidence, body) => {
+      const records = Array.isArray(evidence.details?.execution) ? evidence.details.execution : [];
+      for (const record of records) {
+        if (record?.terminal?.command) body.append(terminalRow(record.terminal, ui, record.targetId));
+        if (record?.patch?.text && operation.kind === "write") {
+          const patch = record.patch;
+          body.append(diffView(ui.document, patch.text, access.askAboutDiff && ((first, last) => access.askAboutDiff({ evidenceId: evidence.id, path: patch.path, first, last }))));
+          if (record.patch.truncated) body.append(ui.el("p", "fine-print", en ? "Recorded diff preview is truncated." : "Anteprima del diff troncata."));
         }
-        if (!shown) {
-          body.append(ui.el("small", "fine-print", en ? "Recorded evidence" : "Evidenza registrata"));
-          if (evidence.output) body.append(ui.el("pre", "trace-output", evidence.output));
-        }
-      } catch (error) {
-        body.replaceChildren(ui.el("p", "form-error", error instanceof Error ? error.message : String(error)));
-        loading = false;
+      }
+      if (!body.childElementCount) {
+        body.append(ui.el("small", "fine-print", en ? "Recorded evidence" : "Evidenza registrata"));
+        if (evidence.output) body.append(ui.el("pre", "trace-output", evidence.output));
       }
     });
+    if (operation.fileChangesUnavailable) row.append(ui.el("small", "fine-print", en ? "File changes could not be measured for this command." : "Il runner non ha potuto rilevare i file cambiati da questo comando."));
     return row;
   }
-  function executionDetails(run, access, ui, onlyTask) {
+  function savedTerminalDetails(actions, ui) {
+    const commands = actions?.filter((action) => action.terminal);
+    if (!commands?.length) return;
+    const panel = ui.el("details", "turn-trace");
+    panel.dataset.traceKey = "execution";
+    panel.append(ui.el("summary", "", ui.document.documentElement.lang === "en" ? "Terminal" : "Terminale"));
+    for (const action of commands) panel.append(terminalRow(action.terminal, ui, action.status ?? ""));
+    return panel;
+  }
+  function executionDetails(run, access, ui, onlyTask, separateFiles = false) {
     const en = ui.document.documentElement.lang === "en";
     const tasks = onlyTask ? [onlyTask] : run.tasks;
-    const operations = (run.operations ?? []).filter((op) => (!onlyTask || onlyTask.id === op.taskId) && ["command", "verify", "deploy", "write"].includes(op.kind));
-    const native = tasks.flatMap((task) => (task.actions ?? []).filter((action) => action.terminal).map((action) => ({ task, action })));
+    const operations = (run.operations ?? []).filter((op) => (!onlyTask || onlyTask.id === op.taskId) && ["command", "verify", "deploy", "write"].includes(op.kind) && !(separateFiles && op.kind === "write" && op.fileChanges?.length));
+    const operationReceipts = new Set(operations.map((operation) => operation.evidenceId).filter(Boolean));
+    const native = tasks.flatMap((task) => (task.actions ?? []).filter((action) => action.terminal && !(action.evidenceId && operationReceipts.has(action.evidenceId))).map((action) => ({ task, action })));
     const patches = /* @__PURE__ */ new Map();
     for (const worktree of [...tasks.map((task) => task.worktree), run.worktree]) {
-      if (worktree?.reviewArtifactId) patches.set(worktree.reviewArtifactId, worktree.candidateCommit?.slice(0, 12) ?? "");
+      if (!separateFiles && worktree?.reviewArtifactId) patches.set(worktree.reviewArtifactId, worktree.candidateCommit?.slice(0, 12) ?? "");
     }
     if (!operations.length && !native.length && !patches.size) return;
     const panel = ui.el("details", "turn-trace");
     panel.dataset.traceKey = "execution";
-    panel.append(ui.el("summary", "", en ? "Terminal and code changes" : "Terminale e modifiche al codice"));
+    panel.append(ui.el("summary", "", run.spec?.terminal || !patches.size && operations.every((operation) => operation.kind !== "write") ? en ? "Terminal" : "Terminale" : en ? "Terminal and code changes" : "Terminale e modifiche al codice"));
     for (const [id, commit] of patches) panel.append(ui.button(
       [en ? "Open candidate diff" : "Apri diff del candidato", commit].filter(Boolean).join(" \xB7 "),
       () => access.openArtifact(id, true),
       { className: "button small subtle", icon: "code" }
     ));
     for (const operation of operations) panel.append(operationRow(run, operation, access, ui));
-    for (const { action, task } of native) panel.append(terminalRow(action.terminal, ui, ["Codex CLI", task.label, action.status].filter(Boolean).join(" \xB7 ")));
+    for (const { action, task } of native) panel.append(terminalRow(
+      action.terminal,
+      ui,
+      run.spec?.terminal ? "" : [task.inference?.providerLabel, task.label, action.status].filter(Boolean).join(" \xB7 ")
+    ));
+    return panel;
+  }
+
+  // web/chat/file-activity.ts
+  function legacyChanges(evidence) {
+    const changes = evidence?.details?.fileChanges;
+    if (!evidence?.ok || !Array.isArray(changes)) return [];
+    return changes.flatMap((change) => {
+      if (!change || typeof change.path !== "string" || change.sha256 !== null && typeof change.sha256 !== "string" || change.beforeSha256 === change.sha256) return [];
+      if (change.beforeSha256 !== null && typeof change.beforeSha256 !== "string") return [];
+      return [{ path: change.path, kind: change.beforeSha256 === null ? "created" : change.sha256 === null ? "deleted" : "modified" }];
+    });
+  }
+  function fileActivity(run, evidence, access, ui) {
+    const en = ui.document.documentElement.lang === "en";
+    const observations = [];
+    const tasks = new Map(run.tasks.map((task) => [task.id, task.label]));
+    const paths2 = /* @__PURE__ */ new Set();
+    const legacy = new Map(evidence.filter((item) => item.runId === run.id && typeof item.details?.operationId === "string").map((item) => [item.details.operationId, item]));
+    let truncated = false;
+    for (const operation of run.operations ?? []) {
+      const receipt = legacy.get(operation.id);
+      const exact = receipt?.taskId === operation.taskId && (!operation.evidenceId || receipt.id === operation.evidenceId) ? receipt : void 0;
+      const changes = operation.fileChanges ?? legacyChanges(exact);
+      truncated ||= !!operation.fileChangesTruncated;
+      for (const change of changes) {
+        paths2.add(change.path);
+        observations.push({ ...change, operation, evidenceId: operation.evidenceId ?? exact?.id, task: tasks.get(operation.taskId) });
+      }
+    }
+    const candidates = /* @__PURE__ */ new Map();
+    for (const workspace of [run.worktree, ...run.tasks.map((task) => task.worktree)]) {
+      if (workspace?.reviewArtifactId) candidates.set(workspace.reviewArtifactId, workspace.candidateCommit?.slice(0, 12) ?? "");
+      for (const path of workspace?.changedFiles ?? []) {
+        if (paths2.has(path)) continue;
+        paths2.add(path);
+        observations.push({ path, kind: "candidate" });
+      }
+    }
+    if (!observations.length && !candidates.size) return;
+    const panel = ui.el("section", "turn-files");
+    const heading = ui.el("h3", "", en ? "Changed files" : "File interessati");
+    if (paths2.size) heading.append(ui.el("span", "turn-file-count", `${paths2.size}${truncated ? "+" : ""}`));
+    panel.append(heading);
+    const labels2 = en ? { created: "Created", modified: "Modified", deleted: "Deleted", candidate: "Git diff" } : { created: "Creato", modified: "Modificato", deleted: "Eliminato", candidate: "Diff Git" };
+    function file(change) {
+      const { operation, evidenceId } = change;
+      const line = ui.el("span", "turn-file-line");
+      line.append(ui.el("code", "turn-file-path", change.path), ui.el("span", `turn-file-kind ${change.kind}`, labels2[change.kind]));
+      if (run.mode === "mission" && change.task) line.append(ui.el("small", "turn-file-task", change.task));
+      if (!operation || !evidenceId) return line;
+      const row = ui.el("details", "turn-file-diff");
+      row.dataset.traceKey = JSON.stringify(["file", operation.id, change.path]);
+      const summary = ui.el("summary");
+      summary.append(line);
+      row.append(summary);
+      evidenceOnExpand(row, evidenceId, run.id, operation.taskId, access.readEvidence, ui, (proof, body) => {
+        const records = proof.details?.execution;
+        const patch = Array.isArray(records) ? records.find((record) => record?.patch?.path === change.path)?.patch : void 0;
+        if (typeof patch?.text !== "string" || !patch.text) {
+          body.append(ui.el("small", "fine-print", en ? "File change recorded without a diff preview." : "Modifica registrata senza anteprima del diff."));
+          return;
+        }
+        body.append(diffView(ui.document, patch.text, access.askAboutDiff && ((first, last) => access.askAboutDiff({ evidenceId: proof.id, path: change.path, first, last }))));
+        if (patch.truncated) body.append(ui.el("small", "fine-print", en ? "Recorded diff preview is truncated." : "Anteprima del diff troncata."));
+      });
+      return row;
+    }
+    for (const change of observations.slice(0, 5)) panel.append(file(change));
+    if (observations.length > 5) {
+      const more = ui.el("details", "turn-files-more");
+      more.dataset.traceKey = "more-files";
+      more.append(ui.el("summary", "", (en ? "More changes" : "Altre modifiche") + ` (${observations.length - 5})`));
+      for (const change of observations.slice(5)) more.append(file(change));
+      panel.append(more);
+    }
+    if (truncated) panel.append(ui.el("small", "fine-print", en ? "Partial list from the execution receipt." : "Elenco parziale dalla ricevuta di esecuzione."));
+    for (const [id, commit] of candidates) panel.append(ui.button(
+      [en ? "Open candidate diff" : "Apri diff del candidato", commit].filter(Boolean).join(" \xB7 "),
+      () => access.openArtifact(id, true),
+      { className: "button small subtle", icon: "code" }
+    ));
     return panel;
   }
 
@@ -7846,6 +8599,17 @@
     return { text, ...protocol };
   }
 
+  // src/shared/web-source.ts
+  function publicWebUrl(link) {
+    try {
+      const url = new URL(link);
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || url.href.length > 2e3) return;
+      if (!url.hostname.includes(".") || /^\d[\d.]*$/u.test(url.hostname) || /\.(?:local|localhost|internal|lan)$/iu.test(url.hostname)) return;
+      return url;
+    } catch {
+    }
+  }
+
   // web/chat/message-view.ts
   function renderMessage(message, ui) {
     const request = message.role === "user";
@@ -7905,10 +8669,11 @@
       header.append(route);
     }
     article.append(header);
-    const actions = (message.actions ?? chatTask?.actions)?.filter((action) => !action.terminal);
+    const actions = (message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions)?.filter((action) => !action.terminal);
     const failed = assistant && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
     const searching = ui.run?.phase === "Ricerca sul web" || actions?.some((action) => action.title === "web_search" && action.status === "running");
-    const pendingText = searching ? ui.t("Ricerca sul web\u2026") : ui.t("Preparazione della risposta\u2026");
+    const commandRunning = ui.run?.phase === "Lettura del terminale" || ui.run?.phase === "Esecuzione comando";
+    const pendingText = searching ? ui.t("Ricerca sul web\u2026") : commandRunning ? english ? "Running in the terminal\u2026" : "Esecuzione nel terminale\u2026" : ui.t("Preparazione della risposta\u2026");
     const body = ui.el("div", "message-body");
     if (message.routingNotice === "cloud-quota-local" || message.routingNotice === "cloud-quota-alternative") {
       const notice = ui.el("p", "fine-print", english ? "Cloud quota limit reached. This turn was routed to the model shown above." : "Limite di quota cloud raggiunto. Per questo turno \xE8 stato scelto il modello indicato sopra.");
@@ -7930,32 +8695,36 @@
         frame.append(tools, pre);
       }
     }
-    if (actions?.length) article.append(toolActivity(actions, ui));
-    if (assistant && !service) {
+    if (actions?.length) article.append(toolActivity(actions.map((action) => ({ action, taskId: chatTask?.id })), ui, message.runId));
+    if (assistant) {
       const observed = message.webResearch;
       const requestedQuery = ui.run?.webQuery;
       const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : void 0;
       const research = observed && (!requestedQuery || observed.query === requestedQuery) ? observed : currentResearch;
       const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? void 0 : research, ui);
-      if (sources) article.append(sources);
-      if (message.status !== "streaming") {
-        const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui);
-        if (summary) article.append(summary);
-        else if (ui.run?.mode === "mission") for (const task of ui.run.tasks) {
-          const detail = summaryDetails(task.reasoningSummary, ui, (english ? "Reasoning summary" : "Sintesi del ragionamento") + " \xB7 " + task.label);
-          if (detail) article.append(detail);
-        }
+      if (sources && (ui.run?.mode !== "mission" || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) article.append(sources);
+      if (!service) {
+        const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui) ?? processingDetails(ui, ui.reasoningStartedAt, message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs);
+        if (summary) article.insertBefore(summary, body);
       }
-      if (ui.run && ui.readEvidence) {
-        const execution = executionDetails(ui.run, { readEvidence: ui.readEvidence, openArtifact: ui.openArtifact }, ui);
+      if (ui.run?.mode === "chat" && ui.readEvidence) {
+        const access = { readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff };
+        const execution = executionDetails(ui.run, access, ui, void 0, true);
         if (execution) article.append(execution);
+        const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
+        if (files) article.append(files);
+      } else if (!ui.run) {
+        const terminal = savedTerminalDetails(message.actions, ui);
+        if (terminal) article.append(terminal);
       }
     }
     if (failed) {
       const capacity = ui.run?.errorCode === "MODEL_CAPACITY" || /model is currently experiencing high demand/i.test(ui.run?.error ?? "");
       const queueTimeout = ui.run?.errorCode === "QUEUE_TIMEOUT";
+      const searchFailed = ui.run?.errorCode?.startsWith("WEB_SEARCH_");
+      const terminalFailed = ui.run?.errorCode?.startsWith("TERMINAL_");
       const notice = ui.el("div", "chat-failure");
-      const title = antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
+      const title = antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
       const description = antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       const next = ui.el("div", "row chat-failure-actions");
@@ -7969,11 +8738,10 @@
         next.append(link);
       }
       if (ui.recover) {
-        const searchFailed = ui.run?.errorCode?.startsWith("WEB_SEARCH_");
         next.append(ui.button(
-          ui.t(searchFailed ? "Recupera domanda" : "Scegli modello e recupera domanda"),
+          ui.t(searchFailed || terminalFailed ? "Recupera domanda" : "Scegli modello e recupera domanda"),
           ui.recover,
-          { className: "button small", icon: searchFailed ? "search" : "chip" }
+          { className: "button small", icon: searchFailed ? "search" : terminalFailed ? "terminal" : "chip" }
         ));
       }
       if (next.childElementCount) notice.append(next);
@@ -8005,9 +8773,9 @@
     return article;
   }
   function messageFooter(message, ui) {
-    const run = message.runId ? ui.run : void 0;
+    const mission = message.runId && ui.run?.mode === "mission" ? ui.run : void 0;
     const metrics = message.metrics ?? ui.turnMetrics;
-    if (!ui.share && !run && !metrics) return;
+    if (!ui.share && !mission && !metrics && !ui.turnContext && !ui.manageRun && !ui.loadActivity) return;
     const footer = ui.el("footer", "message-footer");
     const actions = ui.el("div", "message-footer-actions");
     footer.append(actions);
@@ -8016,16 +8784,20 @@
       title: ui.t("Condividi nel progetto"),
       icon: "share"
     }));
-    if (run) {
-      const finished = run.mode === "chat" && run.status === "succeeded";
-      const label = finished ? ui.t("Risposta") : run.mode === "mission" ? ui.t("Squadra") : ui.t("Attivit\xE0");
-      const title = finished ? ui.t("Dettagli della risposta") : ui.labels[run.status] ?? label;
-      actions.append(ui.button(label, () => ui.openRun(run), {
+    if (mission) {
+      actions.append(ui.button(ui.t("Missione"), () => ui.openRun(mission), {
         className: "message-footer-action message-activity",
-        title,
-        icon: finished ? "conversations" : "activity"
+        title: ui.labels[mission.status] ?? ui.t("Missione"),
+        icon: "activity"
       }));
     }
+    if (ui.loadActivity) actions.append(ui.button(
+      ui.document.documentElement.lang === "en" ? "Load turn activity" : "Carica attivit\xE0 del turno",
+      ui.loadActivity,
+      { className: "message-footer-action load-turn-activity", icon: "activity" }
+    ));
+    if (ui.turnContext) actions.append(ui.button(ui.t("Contesto"), ui.turnContext, { className: "message-footer-action", icon: "layers" }));
+    if (ui.manageRun) actions.append(ui.button(ui.t("Accesso all\u2019attivit\xE0"), ui.manageRun, { className: "message-footer-action", icon: "people" }));
     if (metrics) {
       const panel = renderMetrics(metrics, ui);
       panel.id = "message-measures-" + message.id;
@@ -8047,6 +8819,7 @@
     return footer;
   }
   var actionStates = {
+    pending: ["pending", "In attesa"],
     running: ["pending", "In corso"],
     inProgress: ["pending", "In corso"],
     succeeded: ["ready", "Completato"],
@@ -8055,46 +8828,88 @@
     denied: ["error", "Rifiutato"],
     uncertain: ["error", "Esito incerto"]
   };
-  function toolActivity(actions, ui) {
+  function toolActivity(entries, ui, runId) {
     const panel = ui.el("details", "turn-trace message-tool-activity");
     panel.dataset.traceKey = "tools";
-    panel.append(ui.el("summary", "", ui.t`Attività degli strumenti · ${actions.length}`));
+    const summary = ui.el("summary", "", ui.t`Attività degli strumenti · ${entries.length}`);
+    const active = entries.findLast((entry) => ["running", "inProgress"].includes(entry.action.status ?? ""));
+    const toolTitle = (title) => title === "web_search" ? ui.t("Ricerca sul web") : title.replace(/^open_web_source(?=$| · )/u, ui.t("Lettura della fonte web"));
+    if (active) summary.append(ui.el("span", "trace-current-tool", toolTitle(active.action.title)));
+    panel.append(summary);
     const list = ui.el("ul", "trace-tools");
-    for (const action of actions) {
+    for (const { action, taskId, taskLabel } of entries) {
       const item = ui.el("li", "trace-tool");
       const header = ui.el("div", "trace-tool-header");
       const [state, label] = actionStates[action.status ?? ""] ?? ["unknown", "Osservato"];
-      const title = action.title === "web_search" ? ui.t("Ricerca sul web") : action.title;
+      const title = toolTitle(action.title);
       header.append(ui.el("span", "", title), ui.pill(state, ui.t(label)));
       item.append(header);
+      if (taskLabel) item.append(ui.el("small", "fine-print", taskLabel));
       if (action.detail && action.detail !== action.title) item.append(ui.el("pre", "trace-output", action.detail));
+      if (action.evidenceId && runId && ui.readEvidence) {
+        const details = ui.el("details", "trace-tool-receipt");
+        details.dataset.traceKey = "tool-" + action.evidenceId;
+        details.append(ui.el("summary", "", ui.document.documentElement.lang === "en" ? "Tool result" : "Risultato dello strumento"));
+        evidenceOnExpand(details, action.evidenceId, runId, taskId, ui.readEvidence, ui, (proof, body) => {
+          const terminal = Array.isArray(proof.details?.execution) && proof.details.execution.find((record) => record?.terminal?.command);
+          if (terminal) {
+            body.append(terminalRow(terminal.terminal, ui, terminal.targetId));
+            return;
+          }
+          if (proof.output) body.append(ui.el("pre", "trace-output", proof.output.slice(0, 4096)));
+          else body.append(ui.el("small", "fine-print", ui.document.documentElement.lang === "en" ? "No output" : "Nessun output"));
+          if (proof.output.length > 4096 || proof.details?.storedOutputTruncated) body.append(ui.el("small", "fine-print", ui.document.documentElement.lang === "en" ? "Recorded excerpt" : "Estratto registrato"));
+        });
+        item.append(details);
+      }
       list.append(item);
     }
     panel.append(list);
     return panel;
   }
+  function missionActivity(run, evidence, ui, reasoningStarts) {
+    const en = ui.document.documentElement.lang === "en";
+    const section = ui.el("section", "mission-turn-activity");
+    section.dataset.activityRunId = run.id;
+    section.setAttribute("aria-label", en ? "Mission activity" : "Attivit\xE0 della missione");
+    const heading = ui.el("div", "mission-turn-heading");
+    heading.append(ui.el("strong", "", en ? "Mission activity" : "Attivit\xE0 della missione"), ui.el("span", "", run.phase));
+    section.append(heading);
+    const tools = run.tasks.flatMap((task) => (task.actions ?? []).filter((action) => !action.terminal).map((action) => ({ action, taskId: task.id, taskLabel: task.label })));
+    if (tools.length) section.append(toolActivity(tools, ui, run.id));
+    for (const task of run.tasks) {
+      const summary = summaryDetails(task.reasoningSummary, ui, (en ? "Reasoning summary" : "Sintesi del ragionamento") + " \xB7 " + task.label) ?? processingDetails(ui, reasoningStarts.get(task.id), task.thinkingMs ?? task.metrics?.thinkingMs);
+      if (summary) {
+        summary.dataset.traceKey = "summary-" + task.id;
+        section.append(summary);
+      }
+    }
+    const sources = webSourceDetails(run.webResearch?.query === run.webQuery ? run.webResearch : void 0, ui);
+    if (sources) section.append(sources);
+    const execution = executionDetails(run, ui, ui, void 0, true);
+    if (execution) section.append(execution);
+    const files = fileActivity(run, evidence, ui, ui);
+    if (files) section.append(files);
+    return section;
+  }
   function webSourceDetails(research, ui) {
-    if (!research?.sources.length) return;
+    if (!research) return;
     const list = ui.el("ol");
     for (const source of research.sources) {
-      let url;
-      try {
-        url = new URL(source.url);
-      } catch {
-        continue;
-      }
-      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) continue;
+      const url = publicWebUrl(source.url);
+      if (!url) continue;
       const item = ui.el("li"), link = ui.el("a", "", source.title || url.hostname);
       link.href = url.href;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       item.append(link, ui.el("small", "", url.hostname));
+      if (source.excerpt) item.append(ui.el("p", "web-source-excerpt", source.excerpt));
       list.append(item);
     }
-    if (!list.childElementCount) return;
+    if (!list.childElementCount && !isNativeWebProvider(research.provider)) return;
     const panel = ui.el("details", "turn-trace message-web-sources");
     panel.dataset.traceKey = "web-sources";
-    const summary = ui.el("summary", "", ui.t`Risultati della ricerca web · ${list.childElementCount}`);
+    const summary = ui.el("summary", "", list.childElementCount ? ui.t`Risultati della ricerca web · ${list.childElementCount}` : ui.t("Ricerca sul web"));
     summary.append(ui.el("span", "web-source-provider", research.provider === "Documentation" ? ui.t("Documentazione ufficiale") : research.provider));
     panel.append(summary);
     const observed = ui.el("time", "", ui.time(research.observedAt));
@@ -8102,7 +8917,14 @@
     const metadata = ui.el("div", "web-source-heading");
     metadata.append(observed);
     if (research.query) metadata.append(ui.el("span", "web-source-query", research.query));
-    panel.append(metadata, list);
+    panel.append(metadata);
+    if (research.summary?.trim()) {
+      const report = ui.el("div", "web-provider-summary");
+      report.append(ui.el("strong", "", ui.t("Sintesi della ricerca del provider")), ui.el("p", "", research.summary));
+      panel.append(report);
+    }
+    if (list.childElementCount) panel.append(list);
+    else panel.append(ui.el("p", "web-source-excerpt", ui.t("Il provider ha completato la ricerca senza restituire collegamenti.")));
     return panel;
   }
   function renderMetrics(metrics, ui) {
@@ -8381,6 +9203,7 @@
   var TaskBrowser = class {
     root;
     counts;
+    filters;
     search;
     status;
     roles;
@@ -8388,6 +9211,7 @@
     pageLabel;
     previous;
     next;
+    paging;
     run;
     ui;
     selected = "";
@@ -8399,11 +9223,11 @@
       this.ui = ui;
       this.root = ui.el("section", "task-browser");
       this.counts = ui.el("div", "task-counts");
-      const filters = ui.el("div", "task-filter-bar");
+      this.filters = ui.el("div", "task-filter-bar");
       this.search = ui.el("input");
       this.search.type = "search";
       const en = ui.document.documentElement.lang === "en";
-      this.root.setAttribute("aria-label", en ? "Mission tasks" : "Attivit\xE0 della missione");
+      this.root.setAttribute("aria-label", en ? "Tasks" : "Attivit\xE0");
       this.search.placeholder = en ? "Search tasks\u2026" : "Cerca attivit\xE0\u2026";
       this.search.setAttribute("aria-label", en ? "Search tasks" : "Cerca attivit\xE0");
       this.status = ui.el("select");
@@ -8415,10 +9239,10 @@
       }
       this.roles = ui.el("select");
       this.roles.setAttribute("aria-label", en ? "Task role" : "Ruolo delle attivit\xE0");
-      filters.append(this.search, this.status, this.roles);
+      this.filters.append(this.search, this.status, this.roles);
       this.list = ui.el("div", "task-list");
       this.list.setAttribute("role", "list");
-      const paging = ui.el("div", "task-page-controls");
+      this.paging = ui.el("div", "task-page-controls");
       this.previous = ui.button(en ? "Previous" : "Precedenti", () => {
         this.page--;
         this.render();
@@ -8429,9 +9253,8 @@
       }, { className: "button small subtle" });
       this.pageLabel = ui.el("span");
       this.pageLabel.setAttribute("role", "status");
-      paging.append(this.previous, this.pageLabel, this.next);
-      const note = ui.el("p", "task-limit-note", en ? "Logical tasks. Parallel work is limited by account, hardware and workspace policies." : "Attivit\xE0 logiche. Il parallelismo dipende da account, hardware e regole del workspace.");
-      this.root.append(this.counts, filters, this.list, paging, note);
+      this.paging.append(this.previous, this.pageLabel, this.next);
+      this.root.append(this.counts, this.filters, this.list, this.paging);
       for (const input of [this.search, this.status, this.roles]) input.addEventListener(input === this.search ? "input" : "change", () => {
         this.page = 0;
         this.render();
@@ -8487,6 +9310,9 @@
       const en = ui.document.documentElement.lang === "en";
       const tasks = this.filtered();
       this.page = Math.max(0, Math.min(this.page, Math.max(0, Math.ceil(tasks.length / TASK_PAGE_SIZE) - 1)));
+      this.counts.hidden = run.tasks.length <= 5;
+      this.filters.hidden = this.counts.hidden && !this.search.value && this.status.value === "all" && !this.roles.value;
+      this.paging.hidden = tasks.length <= TASK_PAGE_SIZE;
       this.counts.replaceChildren();
       for (const [value, name] of [[run.tasks.length, en ? "planned" : "pianificate"], [run.tasks.filter((t) => taskState(t) === "running").length, en ? "active" : "attive"], [run.tasks.filter((t) => taskState(t) === "queued").length, en ? "queued" : "in coda"], [run.tasks.filter((t) => taskState(t) === "succeeded").length, en ? "done" : "concluse"]]) {
         const stat = ui.el("span");
@@ -8499,7 +9325,7 @@
       let previousRole = "";
       for (const task of visible) {
         const role = taskRoleLabel(task, ui.roleLabels), state = taskState(task);
-        if (role !== previousRole) {
+        if (!this.counts.hidden && role !== previousRole) {
           this.list.append(ui.el("h4", "task-group-label", role));
           previousRole = role;
         }
@@ -8512,10 +9338,11 @@
         button.dataset.taskId = task.id;
         button.setAttribute("aria-pressed", String(task.id === this.selected));
         const heading = ui.el("div", "task-role");
-        heading.append(ui.el("i", `status-dot ${statusTone(state)}`), ui.el("span", "", role), ui.el("span", "task-number", String(run.tasks.indexOf(task) + 1).padStart(2, "0")));
+        heading.append(ui.el("i", `status-dot ${statusTone(state)}`), ui.el("span", "task-title", task.label));
+        const model = this.routeLabel(task.routeId) ?? (task.routeId === "service" ? "Coordinator" : task.routeId);
         const footer = ui.el("div", "task-footer");
-        footer.append(ui.el("span", "task-model", this.routeLabel(task.routeId) ?? (task.routeId === "service" ? "Coordinator" : task.routeId)), ui.el("span", "", ui.labels[state] ?? state));
-        button.append(heading, ui.el("p", "task-title", task.label), footer);
+        footer.append(ui.el("span", "task-model", [this.counts.hidden && role !== task.label ? role : "", model].filter(Boolean).join(" \xB7 ")), ui.el("span", "", ui.labels[state] ?? state));
+        button.append(heading, footer);
         if (task.dependencies.length) button.append(ui.el("p", "task-deps", (en ? "After: " : "Dopo: ") + task.dependencies.map((id) => run.tasks.find((t) => t.id === id)?.label ?? id).join(" \xB7 ")));
         button.addEventListener("click", () => this.selectTask(task.id));
         item.append(button);
@@ -8525,7 +9352,6 @@
       this.pageLabel.textContent = tasks.length ? `${start + 1}\u2013${start + visible.length} / ${tasks.length}` : "0";
       this.previous.disabled = this.page === 0;
       this.next.disabled = start + visible.length >= tasks.length;
-      this.previous.hidden = this.next.hidden = tasks.length <= TASK_PAGE_SIZE;
       if (focused) [...this.list.querySelectorAll("[data-task-id]")].find((b) => b.dataset.taskId === focused)?.focus({ preventScroll: true });
     }
   };
@@ -8549,33 +9375,27 @@
     const focusKey = focusedTask?.getAttribute("data-graph-task") ?? focusedTask?.getAttribute("data-task-id");
     const run = options.run;
     body.replaceChildren(...options.approvals);
-    if (!run) {
-      const empty = ui.el("div", "team-empty");
-      empty.append(ui.icon("people"), ui.el("strong", "", ui.t("Dai una direzione alla squadra.")), ui.el("p", "", ui.t("Quando avvii una missione, qui vedi chi lavora, con quale modello, da cosa dipende ogni attivit\xE0 e cosa ha prodotto.")));
-      body.append(empty);
-      return { left: ui.t("Nessuna attivit\xE0 in corso"), right: "" };
-    }
+    if (!run) return;
     const card = ui.el("div", "run-card");
     const header = ui.el("div", "row spread");
-    header.append(ui.el("span", "eyebrow", run.mode === "mission" ? ui.t("MISSIONE") : ui.t("CONVERSAZIONE")), ui.pill(run.status));
-    card.append(header, ui.el("h3", "", options.runTitle ?? run.goal));
+    header.append(ui.el("h3", "", ui.t("Avanzamento")), ui.pill(run.status));
+    card.append(header);
+    if (run.spec?.releaseProfile?.label) card.append(ui.el("p", "fine-print", run.spec.releaseProfile.label));
     const complete = run.tasks.filter((item) => item.status === "succeeded").length;
     if (run.tasks.length) {
       const meter = ui.progress(complete / run.tasks.length * 100);
       meter.classList.add("progress-line");
-      const copy = ui.el("div", "progress-copy");
-      copy.append(ui.el("span", "", ui.t`${complete}/${run.tasks.length} attività`), ui.el("span", "", ui.t`Iterazione ${run.iteration}/${run.maxIterations}`));
-      card.append(meter, copy);
+      card.append(meter, ui.el("div", "progress-copy", ui.t`${complete}/${run.tasks.length} attività`));
     }
     const controls = ui.el("div", "run-controls");
-    if (run.mode === "chat") {
-      if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Interrompi risposta"), () => options.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !options.canWrite }));
-    } else if (activeRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Pausa"), () => options.runAction(run, "pause"), { className: "button small subtle", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Guida"), () => options.steerDialog(run), { className: "button small subtle", icon: "edit", disabled: !options.canWrite }), ui.button("Stop", () => options.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !options.canWrite }));
+    if (activeRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Pausa"), () => options.runAction(run, "pause"), { className: "button small subtle", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Guida"), () => options.steerDialog(run), { className: "button small subtle", icon: "edit", disabled: !options.canWrite }), ui.button("Stop", () => options.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !options.canWrite }));
     else if (["paused", "interrupted"].includes(run.status)) controls.append(ui.button(ui.t("Riprendi"), () => options.runAction(run, "resume"), { className: "button small primary", icon: "play", disabled: !options.canWrite || !!run.operations?.some((operation) => operation.state === "uncertain") }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small danger", disabled: !options.canWrite }));
     else if (run.status === "awaiting_release") controls.append(ui.button(ui.t("Esamina la consegna"), options.openReleases, { className: "button small primary", icon: "rocket" }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small subtle", disabled: !options.canWrite }));
     else if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Metti in pausa"), () => options.runAction(run, "pause"), { className: "button small", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small danger", disabled: !options.canWrite }));
-    if (options.accessDialog) controls.append(ui.button(ui.document.documentElement.lang === "en" ? "Team access" : "Accesso alla missione", () => options.accessDialog(run), { className: "button small subtle", icon: "people" }));
-    if (run.phase && run.phase !== run.status) card.append(ui.el("p", "run-phase", run.phase));
+    if (options.accessDialog) {
+      controls.append(ui.button(ui.t("Accesso alla missione"), () => options.accessDialog(run), { className: "button small subtle", icon: "people" }));
+    }
+    if (run.phase && run.phase !== run.status && !closedRunStatuses.has(run.status)) card.append(ui.el("p", "run-phase", run.phase));
     if (run.background && run.spec?.acceptanceCriteria) {
       const english = ui.document.documentElement.lang === "en";
       const checkpoint = ui.el("details", "mission-checkpoint");
@@ -8592,25 +9412,23 @@
     if (controls.childElementCount) card.append(controls);
     body.append(card);
     options.renderRunOperations(body, run, true);
-    const heading = ui.el("div", "section-heading");
-    heading.append(ui.el("span", "eyebrow", ui.t("AGENTI E DIPENDENZE")), ui.el("span", "fine-print", ui.t`max ${run.maxParallel} in parallelo`));
-    body.append(heading);
-    if (run.tasks.length > 1) body.append(renderTaskGraph(run, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
-    if (run.tasks.length) body.append(taskBrowser(body, run, options.selectedTaskId, ui, options.selectTask, options.routeLabel));
-    else body.append(ui.el("p", "empty", run.mode === "chat" ? closedRunStatuses.has(run.status) ? ui.t("Risposta diretta. Nessuna squadra avviata.") : ui.t("Risposta diretta, senza pianificazione della squadra.") : ui.t("L\u2019orchestratore sta preparando il piano di lavoro.")));
-    const left = ui.t`${run.budget.callsUsed}/${run.budget.maxModelCalls} chiamate`;
-    const right = ui.t`${ui.formatNumber(run.budget.outputTokensUsed)} token output`;
+    if (run.tasks.length) {
+      body.append(ui.el("h3", "eyebrow drawer-task-heading", ui.t("AGENTI E DIPENDENZE")));
+      if (run.tasks.length > 1) body.append(renderTaskGraph(run, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
+      body.append(taskBrowser(body, run, options.selectedTaskId, ui, options.selectTask, options.routeLabel));
+    } else if (activeRunStatuses.has(run.status)) body.append(ui.el("p", "drawer-empty", ui.t("L\u2019orchestratore sta preparando il piano di lavoro.")));
     body.scrollTop = scrollTop;
     if (focusedControl?.isConnected && body.contains(focusedControl)) focusedControl.focus({ preventScroll: true });
     if (focusKey) Array.from(body.querySelectorAll("[data-graph-task], [data-task-id]")).find((element) => (focusedTask?.hasAttribute("data-graph-task") ? element.getAttribute("data-graph-task") : element.getAttribute("data-task-id")) === focusKey)?.focus({ preventScroll: true });
-    return { left, right };
   }
   function renderAgentDetail(target, ui, options) {
     const { run, historical } = options;
     const sameTask = target.dataset.detailTask === options.selectedTaskId;
-    const routingOpened = options.tab === "routing" && (!sameTask || target.dataset.detailTab !== options.tab);
+    const scrollTop = sameTask && target.dataset.detailTab === options.tab ? target.scrollTop : 0;
+    const routingOpened = !options.drawer && options.tab === "routing" && (!sameTask || target.dataset.detailTab !== options.tab);
     const active = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement : void 0;
     const focusTab = active?.dataset.taskTab;
+    const focusBack = active?.classList.contains("task-detail-back");
     const focusSection = active?.matches("summary") ? active.parentElement?.dataset.detailSection : void 0;
     const expanded = sameTask ? [...target.querySelectorAll("details[data-detail-section][open]")].map((item) => item.dataset.detailSection) : [];
     target.dataset.detailTask = options.selectedTaskId;
@@ -8619,8 +9437,10 @@
     target.replaceChildren();
     target.hidden = !task;
     if (!task || !run) return;
-    const heading = ui.el("div", "row spread");
-    heading.append(ui.el("h3", "", task.label), ui.button("", options.close, { className: "icon-button", icon: "close", title: ui.t("Chiudi dettaglio agente") }));
+    const heading = ui.el("div", "row task-detail-heading");
+    const back = ui.button("", options.close, options.drawer ? { className: "icon-button task-detail-back", icon: "back", title: ui.t("Torna alle attivit\xE0") } : { className: "icon-button", icon: "close", title: ui.t("Chiudi dettaglio agente") });
+    if (options.drawer) heading.append(back, ui.el("h3", "", task.label));
+    else heading.append(ui.el("h3", "", task.label), back);
     target.append(heading, ui.pill(taskState(task)));
     const route = options.route(task.routeId);
     const account = options.account(route?.accountId);
@@ -8680,24 +9500,36 @@
     if (task.roleDefinition) instruction.append(ui.el("p", "fine-print", `${task.roleDefinition.name} \xB7 ${task.roleDefinition.authority} \xB7 ${en ? "profile version" : "profilo versione"} ${task.roleVersion ?? "\u2014"}`));
     if (task.parentTaskId) instruction.append(ui.el("p", "fine-print", (en ? "Delegated by: " : "Delegato da: ") + (run.tasks.find((item) => item.id === task.parentTaskId)?.label ?? task.parentTaskId)));
     target.append(instruction);
+    const evidence = options.data?.evidence.filter((item) => task.evidenceIds.includes(item.id)) ?? [];
+    const available = {
+      output: true,
+      events: !closedRunStatuses.has(run.status) || options.events.some((item) => item.taskId === task.id) || !!run.operations?.some((item) => item.taskId === task.id),
+      discussion: !!options.discussion,
+      context: !!task.context,
+      changes: !!(taskWorktree?.reviewArtifactId || run.worktree?.reviewArtifactId || taskWorktree?.changedFiles?.length || run.integration?.some((item) => item.taskId === task.id)),
+      evidence: evidence.length > 0,
+      routing: false
+    };
+    const tab = options.drawer && !available[options.tab] ? "output" : options.tab;
     const tabs = ui.el("div", "detail-tabs");
     tabs.setAttribute("role", "group");
     tabs.setAttribute("aria-label", en ? "Task details" : "Dettagli attivit\xE0");
     for (const [id, title] of [["output", ui.t("Risultato")], ["events", ui.t("Attivit\xE0")], ["discussion", en ? "Discussion" : "Discussione"], ["context", ui.t("Contesto")], ["changes", "Diff"], ["evidence", en ? "Evidence" : "Prove"], ["routing", "Routing"]]) {
-      const button = ui.button(title, () => options.selectTab(id), { className: options.tab === id ? "active" : "" });
+      if (options.drawer && !available[id]) continue;
+      const button = ui.button(title, () => options.selectTab(id), { className: tab === id ? "active" : "" });
       button.dataset.taskTab = id;
-      button.setAttribute("aria-pressed", String(options.tab === id));
+      button.setAttribute("aria-pressed", String(tab === id));
       tabs.append(button);
     }
     target.append(tabs);
-    if (options.tab === "output") {
+    if (tab === "output") {
       const progress = historical ? void 0 : options.progress;
       const content2 = ui.el("div", "message-body");
       content2.style.paddingLeft = "0";
       content2.append(renderMarkdown(ui.document, task.output ?? task.error ?? progress?.text ?? (historical ? ui.t("Consultazione storica. Apri le evidenze registrate.") : ui.t("Il risultato sar\xE0 disponibile al termine dell\u2019attivit\xE0."))));
       target.append(content2);
       if (!task.output && progress?.incomplete) target.append(ui.el("p", "fine-print", ui.t("Flusso ripreso dopo una disconnessione. Il risultato completo sar\xE0 disponibile al termine.")));
-    } else if (options.tab === "events") {
+    } else if (tab === "events") {
       const events = options.events.filter((item) => item.taskId === task.id && (!historical || item.id > 0 && item.id <= (options.journeyEventId ?? 0))).slice(-40);
       for (const event of events) {
         const row = ui.el("div", "event-line");
@@ -8705,35 +9537,34 @@
         target.append(row);
       }
       if (!events.length) target.append(ui.el("p", "fine-print", ui.t("Nessun evento ricevuto per questo agente. Il flusso conserva solo gli eventi autorizzati.")));
-    } else if (options.tab === "context") {
+    } else if (tab === "context") {
       if (task.context) target.append(options.contextElement(task.context));
       else target.append(ui.el("p", "fine-print", ui.t("Il contesto viene compilato quando l\u2019agente parte.")));
-    } else if (options.tab === "routing") {
+    } else if (tab === "routing") {
       if (!task.routing) target.append(ui.el("p", "fine-print", en ? "The coordinator records the effective route when dispatching this task." : "Il coordinator registra la rotta effettiva quando invia questa attivit\xE0."));
-    } else if (options.tab === "discussion") {
+    } else if (tab === "discussion") {
       if (!historical && options.discussion) options.discussion(target, run, task);
       else target.append(ui.el("p", "fine-print", en ? "Messages are available in the current mission. This is a historical snapshot." : "I messaggi sono consultabili nella missione corrente. Questa \xE8 una vista storica."));
-    } else if (options.tab === "changes") {
+    } else if (tab === "changes") {
       const worktree = task.worktree ?? run.worktree;
-      target.append(ui.el("p", "fine-print", task.worktree ? en ? "Changes in this task\u2019s isolated checkout." : "Modifiche nel checkout isolato di questa attivit\xE0." : en ? "Changes in the mission candidate; they are not attributed to this task alone." : "Modifiche del candidato della missione, non attribuite soltanto a questa attivit\xE0."));
+      if (worktree) target.append(ui.el("p", "fine-print", task.worktree ? en ? "Changes in this task\u2019s isolated checkout." : "Modifiche nel checkout isolato di questa attivit\xE0." : en ? "Changes in the mission candidate; they are not attributed to this task alone." : "Modifiche del candidato della missione, non attribuite soltanto a questa attivit\xE0."));
       if (worktree?.changedFiles?.length) {
         const files = ui.el("ul", "inspector-file-list");
         for (const file of worktree.changedFiles) files.append(ui.el("li", "", file));
         target.append(files);
       }
       if (worktree?.reviewArtifactId && options.openArtifact) target.append(ui.button(en ? "Open recorded diff" : "Apri diff registrato", () => options.openArtifact(worktree.reviewArtifactId, true), { className: "button small subtle", icon: "code" }));
-      else target.append(ui.el("p", "fine-print", en ? "No recorded diff is available yet." : "Non \xE8 ancora disponibile un diff registrato."));
+      else if (!options.drawer) target.append(ui.el("p", "fine-print", en ? "No recorded diff is available yet." : "Non \xE8 ancora disponibile un diff registrato."));
       for (const receipt of run.integration?.filter((item) => item.taskId === task.id) ?? []) target.append(ui.el("p", "fine-print", `${receipt.state} \xB7 ${receipt.detail}`));
     }
-    if (!historical && options.tab === "output") {
+    if (!historical && tab === "output") {
       const summary = summaryDetails(task.reasoningSummary, ui);
       if (summary) target.append(summary);
     }
-    if (!historical && ["events", "changes"].includes(options.tab) && options.openArtifact && options.readEvidence) {
+    if (!historical && ["events", "changes"].includes(tab) && options.openArtifact && options.readEvidence) {
       const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence }, ui, task);
       if (panel) target.append(panel);
     }
-    const evidence = options.data?.evidence.filter((item) => task.evidenceIds.includes(item.id)) ?? [];
     if (task.attempts?.length) {
       const history = ui.el("details", "advanced");
       history.dataset.detailSection = "attempts";
@@ -8746,8 +9577,8 @@
       }
       target.append(history);
     }
-    if (options.tab === "evidence" && !evidence.length) target.append(ui.el("p", "fine-print", en ? "No evidence recorded for this task yet. A model response is not an executable check." : "Nessuna prova registrata per questa attivit\xE0. La risposta del modello non \xE8 una verifica eseguibile."));
-    if (options.tab === "evidence" && evidence.length) {
+    if (tab === "evidence" && !evidence.length) target.append(ui.el("p", "fine-print", en ? "No evidence recorded for this task yet. A model response is not an executable check." : "Nessuna prova registrata per questa attivit\xE0. La risposta del modello non \xE8 una verifica eseguibile."));
+    if (tab === "evidence" && evidence.length) {
       target.append(ui.el("div", "eyebrow", ui.t("EVIDENZE")));
       for (const item of evidence) target.append(ui.button(`${item.ok ? "\u2713" : "!"} ${item.title}`, () => options.textDialog(item.title, item.output), { className: "text-button" }));
     }
@@ -8756,6 +9587,8 @@
       if (focusSection && details.dataset.detailSection === focusSection) details.querySelector("summary")?.focus({ preventScroll: true });
     }
     if (focusTab) [...tabs.querySelectorAll("[data-task-tab]")].find((button) => button.dataset.taskTab === focusTab)?.focus({ preventScroll: true });
+    if (focusBack) back.focus({ preventScroll: true });
+    target.scrollTop = scrollTop;
   }
   function renderTaskGraph(run, ui, options) {
     const journey = options.journey === true;
@@ -9329,6 +10162,7 @@
     win;
     data;
     projectId = "";
+    savedWorkspaceSelections = /* @__PURE__ */ new Set();
     conversationId = "";
     routeId = "";
     shortcutProvider = "";
@@ -9358,7 +10192,7 @@
     loginDialog;
     disposed = false;
     sending = false;
-    connected = false;
+    connected;
     searchQuery = "";
     searchResults;
     sourceDialog;
@@ -9370,7 +10204,6 @@
     evidencePages = /* @__PURE__ */ new Map();
     autonomy = { maxIterations: 3, maxParallel: 3 };
     nextApproval;
-    nextWebSearch;
     inlineApprovalKey = "";
     nextWorkspaceIsolation;
     nextBackground;
@@ -9412,6 +10245,7 @@
     appearanceQueue = Promise.resolve();
     messageLimit = 80;
     modelPickerRender;
+    workingFolderPickerRender;
     teamJourney;
     teamRefresh;
     teamThread = "";
@@ -9423,6 +10257,7 @@
     journalErrors = /* @__PURE__ */ new Map();
     host;
     homePhase = "project";
+    personalView;
     homeKey = "";
     homeHistory;
     editorLookup;
@@ -9442,6 +10277,7 @@
     threadOpening = false;
     renderedMessages = /* @__PURE__ */ new Map();
     panelTriggers = {};
+    resizeComposer;
     constructor(root, api) {
       this.root = root;
       this.api = api;
@@ -9459,6 +10295,7 @@
       this.boot.setAttribute("data-boot", "");
       this.interface = this.el("div", "control-room-interface");
       this.interface.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
+      for (const select of this.interface.querySelectorAll("select")) prepareSelectLabel(select);
       this.beginStartup();
       root.replaceChildren(this.boot, this.interface);
       const findConversation = (id) => this.data?.conversations.find((c2) => c2.id === id);
@@ -9467,7 +10304,7 @@
         if (c2) this.selectConversation(c2);
       }, (id) => {
         const c2 = findConversation(id);
-        if (c2) this.conversationOptions(c2);
+        if (c2) this.conversationDetails(c2);
       });
       this.composerShortcuts = new ComposerShortcuts(this.q("#message-input"), this.q("#composer-commands"), () => this.chatCommands(), () => {
         const current = this.conversation;
@@ -9481,17 +10318,16 @@
       this.bind();
       this.workbench = mountWorkbench(root, api, {
         navigate: (view) => {
-          if (view === "settings") this.openSettings();
-          else if (views.includes(view) && (view !== "control" || this.enterChatFromHome())) this.setView(view);
+          if (views.includes(view)) this.goToView(view);
         },
-        configureProject: () => this.project ? this.projectDialog(this.project, "execution") : this.openHome(),
         refresh: () => this.refresh(),
         setPanelOpen: (panel, open, trigger) => this.setPanelOpen(panel, open, trigger),
+        hasMission: () => !this.choosingHome && !!this.drawerMission,
         openEditorProject: () => this.openEditorProject(),
         importEditorSsh: api.importSshConfig,
         profile: {
           showOwnConversations: () => this.showOwnConversations(),
-          openAppearance: () => this.appearanceDialog(),
+          openPersonalViews: () => this.personalViewsDialog(),
           signOut: () => {
             void this.logout();
           },
@@ -9501,6 +10337,25 @@
       this.disposers.push(() => this.workbench.dispose());
       const messages2 = this.q("#messages");
       const Resize = this.document.defaultView?.ResizeObserver;
+      if (!this.document.defaultView?.CSS?.supports("field-sizing", "content")) {
+        const input = this.q("#message-input");
+        let width = 0, text;
+        this.resizeComposer = () => {
+          const nextWidth = input.offsetWidth;
+          if (!nextWidth || width === nextWidth && text === input.value) return;
+          width = nextWidth;
+          text = input.value;
+          const scroll = input.scrollTop;
+          input.style.blockSize = "0px";
+          input.style.blockSize = `${input.scrollHeight}px`;
+          input.scrollTop = scroll;
+        };
+        if (Resize) {
+          const observer = new Resize(this.resizeComposer);
+          observer.observe(input);
+          this.disposers.push(() => observer.disconnect());
+        }
+      }
       if (Resize) {
         let width = messages2.clientWidth, height = messages2.clientHeight;
         let followsLatest = true;
@@ -9531,15 +10386,20 @@
       this.disposers.push(() => this.appearance.dispose());
       if (api.onSelection) this.disposers.push(api.onSelection((selection) => {
         if (this.choosingHome) {
-          this.toast(this.t("Scegli una cartella di lavoro e una conversazione."), true);
+          this.toast(this.t("Scegli un server e una conversazione."), true);
           return;
         }
-        void this.uploadText(selection.name, selection.content, true);
+        void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
         this.host = host;
+        this.renderWorkspaceContext();
+        if (this.data) {
+          this.renderHome();
+          this.renderWorkingFolderTrigger();
+          this.workingFolderPickerRender?.();
+        }
         this.syncEditorWorkspace();
-        this.renderHost();
         if (this.view === "workspace") this.renderPage();
       }));
       if (api.onConfigured) this.disposers.push(api.onConfigured(() => {
@@ -9626,6 +10486,7 @@
       const node = this.document.createElement(tag);
       if (className) node.className = className;
       if (text !== void 0) node.textContent = text;
+      if (tag === "select") prepareSelectLabel(node);
       return node;
     }
     icon(name) {
@@ -9721,37 +10582,25 @@
       return { ...this.viewControls(), labels: this.labels, roleLabels: this.roleLabels };
     }
     installIcons() {
-      const ids = { "user-action": "login", "open-home": "home", "chat-options": "more", "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "mobile-menu": "left", "project-settings": "settings", "show-team": "people", "close-banner": "close", "attach-file": "paperclip", "web-search": "globe", "mission-settings": "sliders", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "login", "quick-connect": "plug", "appearance-settings": "appearance" };
+      const ids = { "open-home": "home", "chat-options": "more", "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "folder-options-trigger": "folder", "project-settings": "sliders", "manage-workspace": "folder", "add-developer": "people", "folder-visibility": "eye", "folder-rename": "edit", "folder-delete": "trash", "close-banner": "close", "attach-file": "paperclip", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "login" };
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
       this.q("#team-title").prepend(this.icon("people"));
       const navigation = { control: "conversations", journey: "git", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "git", servers: "remote", manual: "info", settings: "settings" };
       for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
-      this.root.querySelector("#wb-project-setup")?.prepend(this.icon("settings"));
-      this.root.querySelector("#wb-workspace-setup")?.prepend(this.icon("folder"));
       const previous = this.q("#view-back");
       previous.append(this.icon("back"));
       previous.title = this.english ? "Back" : "Indietro";
       previous.setAttribute("aria-label", previous.title);
       this.q("#model-picker").append(this.icon("down"));
-      this.q("#quick-connect").setAttribute("aria-label", this.t("Collega modello"));
-      this.q("#project-settings").setAttribute("aria-label", this.t("Impostazioni della cartella di lavoro"));
-      this.q("#show-team").setAttribute("aria-label", this.t("Squadra"));
-      this.q("#show-team").setAttribute("aria-controls", "agent-drawer");
-      this.q(".sidebar").id = "navigation-sidebar";
-      this.q("#mobile-menu").setAttribute("aria-label", this.t("Pannello laterale"));
-      this.q("#mobile-menu").setAttribute("aria-controls", "navigation-sidebar");
+      this.q("#chat-folder-scope").addEventListener("click", () => this.chatFolderDialog());
+      this.q(".workspace-context-folder").prepend(this.icon("folder"));
       for (const control of this.root.querySelectorAll("button[aria-label]:not([title])")) {
         control.title = control.getAttribute("aria-label");
       }
     }
     bind() {
       this.q("#view-back").addEventListener("click", () => this.navigateBack());
-      this.q("#chat-options").addEventListener("click", () => {
-        if (this.conversation) this.conversationOptions(this.conversation, true);
-      });
-      this.q("#chat-sharing").addEventListener("click", () => {
-        if (this.conversation) this.visibilityDialog(this.conversation);
-      });
+      this.q("#chat-options").addEventListener("click", () => this.conversationOptions(this.conversation));
       const followHash = () => {
         if (this.data) this.applyShortcut();
       };
@@ -9769,27 +10618,33 @@
         this.setView("control");
         this.q(this.choosingHome ? "#native-start-title" : "#message-input").focus();
       });
-      for (const item of this.root.querySelectorAll("[data-view]")) item.addEventListener("click", () => {
-        const view = item.dataset.view;
-        if (view === "journey" && this.data?.workbenchFeatures?.projectJourney) {
-          this.openProjectJourney();
-          return;
-        }
-        const hash = new URLSearchParams(this.win.location.hash.slice(1));
-        for (const key of ["view", "q", "source", "topic", "model", "provider", "route", "thread", "project", "conversation", "task", "run"]) hash.delete(key);
-        hash.set("view", view);
-        if (projectViews.has(view) && this.projectId) hash.set("project", this.projectId);
-        if (view === "control" && this.conversationId) hash.set("conversation", this.conversationId);
-        this.win.history.replaceState(this.win.history.state, "", "#" + hash);
-        if (view === "control" && !this.enterChatFromHome()) return;
-        this.setView(view);
+      const folderMenu = this.q("#folder-options");
+      const folderTrigger = this.q("#folder-options-trigger");
+      folderMenu.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !folderMenu.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        folderMenu.open = false;
+        folderTrigger.focus();
       });
-      this.q("#project-select").addEventListener("change", (event) => this.selectProject(event.target.value, this.choosingHome));
+      this.q("#folder-options-panel").addEventListener("click", (event) => {
+        if (!event.target.closest("button:not(:disabled)") || !folderMenu.open) return;
+        folderMenu.open = false;
+        folderTrigger.focus();
+      }, { capture: true });
+      for (const item of folderMenu.querySelectorAll("[data-view]"))
+        item.addEventListener("click", () => this.goToView(item.dataset.view));
+      this.bindWorkingFolderPicker();
       this.bindHistorySearch(this.q("#history-search"));
       this.q("#history-scopes").replaceWith(this.historyScopes("history-scopes"));
       this.q("#older-threads").addEventListener("click", () => this.loadEarlierConversations());
       this.q("#new-project").addEventListener("click", () => this.projectDialog());
       this.q("#project-settings").addEventListener("click", () => this.projectDialog(this.project));
+      this.q("#folder-visibility").addEventListener("click", () => {
+        if (this.project) this.projectVisibilityDialog(this.project);
+      });
+      this.q("#folder-rename").addEventListener("click", () => this.renameProject(this.projectId));
+      this.q("#folder-delete").addEventListener("click", () => this.confirmProjectDeletion(this.projectId));
       this.q("#manage-workspace").addEventListener("click", () => {
         const project = this.project;
         if (project && (!project.targetId || this.localFolderPicker)) this.setDefaultFolder(project.id);
@@ -9803,14 +10658,6 @@
         else if (this.routeId || !this.shortcutProvider && this.data?.models.some((model) => this.usableRoute(model))) this.modelDialog();
         else if (this.shortcutProvider) this.modelDialog(void 0, void 0, this.shortcutProvider);
         else this.connectionDialog();
-      });
-      this.q("#quick-connect").addEventListener("click", () => this.data?.user.id === "guest" ? this.showLogin() : this.connectionDialog());
-      this.q("#appearance-settings").addEventListener("click", () => this.appearanceDialog());
-      this.q("#language-switch").addEventListener("click", () => this.toggleLanguage());
-      this.q("#theme-switch").addEventListener("click", () => {
-        const next = this.document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-        const system = this.win.matchMedia?.("(prefers-color-scheme: dark)").matches === false ? "light" : "dark";
-        void this.saveAppearance({ theme: next === system ? "system" : next });
       });
       const storage = (event) => {
         if (event.key !== null && event.key !== LANGUAGE_KEY) return;
@@ -9856,31 +10703,14 @@
         const run = this.activeChat ?? this.activeMission;
         if (run) void this.runAction(run, "cancel");
       });
-      this.q("#open-journey").addEventListener("click", () => {
-        this.setTeamDrawer(false);
-        this.openProjectJourney();
-        this.q("#page-title").focus({ preventScroll: true });
-      });
       this.q("#add-developer").addEventListener("click", () => this.projectPeopleDialog());
-      this.q("#open-cluster").addEventListener("click", () => {
-        this.setTeamDrawer(false);
-        this.win.history.replaceState(this.win.history.state, "", "#view=infrastructure");
-        this.setView("infrastructure");
-        this.q("#page-title").focus({ preventScroll: true });
-      });
       this.q("#attach-file").addEventListener("click", () => this.attachmentDialog());
-      this.q("#web-search").addEventListener("click", () => {
-        const text = this.q("#message-input").value;
-        this.nextWebSearch = { key: this.routingKey, enabled: !(this.webSearchSelection ?? !!webSearchQuery(text)) };
-        this.updateComposer();
-      });
       this.q("#file-input").addEventListener("change", (event) => {
         const input = event.target;
         const files = Array.from(input.files ?? []);
         input.value = "";
         void this.uploadFiles(files);
       });
-      this.q("#mission-settings").addEventListener("click", () => this.autonomyDialog());
       this.q("#approval-mode").addEventListener("change", (event) => {
         if (!this.operator || !this.project) return;
         const automatic = event.target.value === "automatic";
@@ -9888,15 +10718,8 @@
         this.updateComposer();
       });
       this.q("#composer-context").addEventListener("click", () => this.composerContextDialog());
-      this.q("#user-action").addEventListener("click", () => {
-        if (!this.data || this.data.user.id === "guest") this.showLogin();
-        else void this.logout();
-      });
       this.q("#guest-login-btn").addEventListener("click", () => this.showLogin());
       const closeNavigation = () => this.setPanelOpen("sidebar", false);
-      this.q("#mobile-menu").addEventListener("click", (event) => {
-        this.setPanelOpen("sidebar", !this.q("#shell").classList.contains("sidebar-open"), event.currentTarget);
-      });
       this.q("#close-navigation").addEventListener("click", closeNavigation);
       this.q("#sidebar-backdrop").addEventListener("click", closeNavigation);
       const resize = () => this.syncNavigation();
@@ -9912,6 +10735,7 @@
         const open = this.root.querySelector('.sidebar[aria-modal="true"], .team-panel[aria-modal="true"]');
         if (!open) return;
         if (event.key === "Escape") {
+          if (this.document.defaultView?.CSS?.supports("selector(select:open)") && open.querySelector("select:open")) return;
           event.preventDefault();
           if (open.matches(".sidebar")) closeNavigation();
           else this.setTeamDrawer(false);
@@ -9926,9 +10750,6 @@
       };
       this.document.addEventListener("keydown", drawerKey);
       this.disposers.push(() => this.document.removeEventListener("keydown", drawerKey));
-      this.q("#show-team").addEventListener("click", (event) => {
-        this.setPanelOpen("team", !this.q("#shell").classList.contains("team-open"), event.currentTarget);
-      });
       this.q("#close-team").addEventListener("click", () => this.setTeamDrawer(false));
       this.q("#team-backdrop").addEventListener("click", () => this.setTeamDrawer(false));
       this.q("#close-banner").addEventListener("click", () => {
@@ -9937,12 +10758,14 @@
     }
     syncNavigation() {
       const shell = this.q("#shell"), sidebar = this.q(".sidebar"), team = this.q(".team-panel");
-      if (this.view !== "control" || this.q("#control-view").hidden) shell.classList.remove("team-open");
+      const showTeam = this.view === "control" && !this.q("#control-view").hidden && !!this.drawerMission;
+      if (!showTeam) shell.classList.remove("team-open");
       const teamOpen = shell.classList.contains("team-open");
       if (teamOpen && this.win.innerWidth <= 720) shell.classList.remove("sidebar-open");
       const navOpen = shell.classList.contains("sidebar-open");
       const teamModal = teamOpen && this.win.innerWidth <= 1020;
       const navModal = navOpen && this.win.innerWidth <= 720 && !teamModal;
+      if (navModal || teamModal) this.q("#folder-options").open = false;
       this.q(".workspace").inert = navModal;
       this.q(".skip-link").inert = navModal || teamModal;
       for (const background of this.root.querySelectorAll(".topbar, #preview-location, #banner, .conversation")) background.inert = teamModal;
@@ -9961,9 +10784,10 @@
           panel.removeAttribute("aria-modal");
         }
       }
-      for (const toggle of this.root.querySelectorAll("#mobile-menu, #wb-toggle-sidebar")) toggle.setAttribute("aria-expanded", String(navOpen));
-      for (const toggle of this.root.querySelectorAll("#show-team, #wb-toggle-team")) {
+      this.workbench.syncSidebarToggle(navOpen);
+      for (const toggle of this.root.querySelectorAll("#wb-toggle-team")) {
         toggle.setAttribute("aria-expanded", String(teamOpen));
+        toggle.hidden = !showTeam;
         toggle.disabled = this.choosingHome;
       }
     }
@@ -9972,12 +10796,13 @@
     }
     setPanelOpen(panel, open, trigger) {
       if (panel === "team" && open) {
-        if (this.choosingHome) return;
+        if (this.choosingHome || !this.drawerMission) return;
         if (this.view !== "control") this.setView("control");
         if (this.q("#control-view").hidden) return;
       }
       const shell = this.q("#shell"), state = `${panel}-open`;
       if (open === shell.classList.contains(state)) return;
+      if (panel === "sidebar" && !open) this.closeWorkingFolderPicker();
       if (open) {
         const active = this.document.activeElement;
         this.panelTriggers[panel] = trigger ?? (this.root.contains(active) ? active : void 0);
@@ -10006,6 +10831,16 @@
     get editorWorkspaceEnabled() {
       return this.api.native && this.data?.workbenchFeatures?.editorWorkspace === true;
     }
+    get usesEditorWorkspace() {
+      return this.editorWorkspaceEnabled && !this.project?.serverId && !this.conversation?.serverScope && !this.linkedServer(this.project)?.canBind && !this.savedWorkspaceSelections.has(this.projectId);
+    }
+    linkedServer(project) {
+      if (!project) return;
+      const servers = this.data?.registeredServers;
+      if (project.serverId) return servers?.find((server) => server.id === project.serverId);
+      if (!project.targetId) return;
+      return servers?.find((server) => server.id === "configured:" + project.targetId) ?? servers?.find((server) => server.targetId === project.targetId);
+    }
     get choosingHome() {
       return !!this.data && this.data.user.id !== "guest" && this.homePhase !== "done";
     }
@@ -10033,6 +10868,10 @@
     }
     get currentRun() {
       return this.data?.runs.find((item) => item.id === this.runId && item.projectId === this.projectId) ?? this.activeMission ?? this.conversationRuns[0];
+    }
+    get drawerMission() {
+      const run = this.currentRun;
+      return this.conversationId && run?.conversationId === this.conversationId && run.mode === "mission" ? run : this.conversationRuns.find((item) => item.mode === "mission");
     }
     canControlRun(run, capability = "steer") {
       if (!run || !this.canWrite) return false;
@@ -10107,22 +10946,19 @@
       const provider = this.provider(route.providerId), kind = provider?.kind;
       return (!(this.includedCodex(provider) || provider?.claudeSubscription) || textOnly && !writeRole && this.canUseSubscription(this.account(route.accountId))) && !this.account(route.accountId)?.accessIssue && this.account(route.accountId)?.accessPolicy?.permissions.interactive !== false && route.enabled && !route.archived && route.discoveryStatus !== "missing" && !((route.effectiveCapabilities ?? route.capabilities).includes("embedding") && !(route.effectiveCapabilities ?? route.capabilities).includes("chat")) && (this.operator || !["codex", "antigravity"].includes(kind ?? "")) && (!writeRole || ["codex", "antigravity"].includes(kind ?? "") || (route.effectiveCapabilities ?? route.capabilities).includes("tools")) && (kind !== "antigravity" || writeRole || textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true);
     }
-    routeCompatible(route) {
+    routeCompatible(route, useEditor = this.usesEditorWorkspace) {
       const provider = this.provider(route.providerId), kind = provider?.kind;
       if (this.includedCodex(provider) || kind === "antigravity" && this.data?.workbenchFeatures?.isolatedAntigravityText === true && this.account(route.accountId)?.nativeProfile === "isolated") return true;
-      return !["codex", "antigravity"].includes(kind ?? "") || (!this.editorWorkspaceEnabled || this.editorProjectMatch) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true;
+      return !["codex", "antigravity"].includes(kind ?? "") || (!useEditor || this.editorProjectMatch) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true;
     }
-    nativeWorkspaceReason() {
+    nativeWorkspaceReason(useEditor = this.usesEditorWorkspace) {
       const target = this.data?.targets.find((item) => item.id === this.project?.targetId);
-      if (this.editorWorkspaceEnabled && !this.editorProjectMatch) return this.english ? "Choose an API model to work in the open editor folder." : "Scegli un modello via API per lavorare nella cartella aperta in VS Code.";
+      if (useEditor && !this.editorProjectMatch) return this.english ? "Choose an API model to work in the open editor folder." : "Scegli un modello via API per lavorare nella cartella aperta in VS Code.";
       if (target?.kind === "ssh") return this.english ? "This project uses SSH. The CLI runs on the coordinator. For this workspace, choose an API model." : "Questo progetto usa SSH. La CLI gira sul coordinator. Per questa cartella scegli un modello via API.";
       return this.english ? "Choose a project with an authorized local workspace to use the CLI." : "Per usare la CLI scegli un progetto con una cartella locale autorizzata.";
     }
     get routingKey() {
       return this.projectId + "/" + (this.conversationId || "new");
-    }
-    get webSearchSelection() {
-      return this.nextWebSearch?.key === this.routingKey ? this.nextWebSearch.enabled : void 0;
     }
     get routing() {
       const explicit = this.routingOverrides.get(this.routingKey);
@@ -10176,14 +11012,6 @@
     applyMotion(enabled) {
       this.motionEnabled = enabled;
       this.root.dataset.motion = enabled ? "on" : "off";
-      this.updateThemeButton();
-    }
-    updateThemeButton() {
-      const dark = this.document.documentElement.dataset.theme === "dark";
-      const button = this.q("#theme-switch");
-      button.replaceChildren(this.icon(dark ? "sun" : "moon"));
-      button.title = this.t(dark ? "Usa tema chiaro" : "Usa tema scuro");
-      button.setAttribute("aria-label", button.title);
     }
     toggleLanguage() {
       const next = this.document.documentElement.lang === "en" ? "it" : "en";
@@ -10200,10 +11028,6 @@
       this.labels = translateLabels(labels);
       this.roleLabels = translateLabels(roleLabels);
       this.updateShellLanguage();
-      const button = this.q("#language-switch");
-      button.title = language === "en" ? "Passa all\u2019italiano" : "Switch to English";
-      button.setAttribute("aria-description", button.title);
-      this.updateThemeButton();
       this.render();
       if (this.loginDialog?.open) {
         const token = this.loginDialog.querySelector('input[type="password"]')?.value;
@@ -10282,13 +11106,12 @@
         for (const node of this.root.querySelectorAll(".activity-node.packet")) node.classList.remove("packet");
       }, 650);
     }
-    createActivity(run, expanded = false) {
+    createActivity(run) {
       const activityKey = run?.id ?? "idle:" + this.projectId;
       return activityView(this.document, this.data, {
         project: this.project,
         run,
         routeLabel: this.route(run?.routeId ?? this.routeId)?.label,
-        expanded,
         detailsOpen: this.activityOpenRuns.has(activityKey),
         onDetailsToggle: (open) => {
           if (open) this.activityOpenRuns.add(activityKey);
@@ -10318,14 +11141,12 @@
     renderActivity() {
       if (!this.data) return;
       const host = this.q("#activity-strip"), focused = host.contains(this.document.activeElement) ? this.document.activeElement : void 0;
-      const runs = this.conversationRuns;
-      const openRuns = runs.filter((run2) => run2.mode === "mission" && !closedRunStatuses.has(run2.status));
-      const latest = runs[0];
-      const run = openRuns.find((item) => item.id === this.runId) ?? openRuns[0] ?? (latest?.status === "failed" ? latest : void 0);
+      const mission = this.drawerMission;
+      const run = mission && (!closedRunStatuses.has(mission.status) || mission.status === "failed") ? mission : void 0;
       host.hidden = !run;
       if (!run) {
         host.replaceChildren();
-        if (focused) this.q("#execution-context-label").focus({ preventScroll: true });
+        if (focused) this.q("#close-team").focus({ preventScroll: true });
         return;
       }
       const destination = focused?.dataset.activityNode, toggle = focused?.hasAttribute("data-activity-toggle");
@@ -10489,6 +11310,7 @@
           const lostSelection = departed.some((project) => project.id === this.projectId);
           for (const project of departed) {
             this.projectSelections.delete(project.id);
+            this.savedWorkspaceSelections.delete(project.id);
             this.forgetDraft(project.id + "/new");
           }
           for (const [id, run] of this.historicRuns) if (!allowedProjects.has(run.projectId) || !allowedConversations.has(run.conversationId)) this.historicRuns.delete(id);
@@ -10557,6 +11379,9 @@
           }
           for (const dialog of this.root.querySelectorAll("dialog[data-team-project][open]")) {
             if (!data.projects.some((item) => item.id === dialog.dataset.teamProject)) dialog.close();
+          }
+          for (const dialog of this.root.querySelectorAll("dialog[data-managed-project][open]")) {
+            if (!allowedProjects.has(dialog.dataset.managedProject)) dialog.close();
           }
           for (const dialog of this.root.querySelectorAll("dialog[data-renaming-project][open], dialog[data-deleting-project][open]")) {
             if (!this.canManageProject(data.projects.find((project) => project.id === (dialog.dataset.renamingProject ?? dialog.dataset.deletingProject)))) dialog.close();
@@ -10962,7 +11787,7 @@
       void this.loadEvidence(run.id);
       this.setView(view);
       this.render();
-      if (view === "control") this.setTeamDrawer(true);
+      if (view === "control") this.setTeamDrawer(run.mode === "mission");
       else focusJourney();
     }
     scheduleRefresh() {
@@ -11011,14 +11836,18 @@
         if (Array.isArray(observation.providerLoads)) this.data.providerLoads = observation.providerLoads;
         if (observation.resourceUsage && typeof observation.resourceUsage === "object" && !Array.isArray(observation.resourceUsage)) this.data.resourceUsage = observation.resourceUsage;
         if (event.type === "telemetry") {
-          this.renderFleet();
+          this.recordTelemetry();
           if (this.view === "infrastructure") this.renderPage();
         } else if (this.view === "infrastructure") {
           const table = this.root.querySelector("#route-availability");
-          if (table) this.renderRouteAvailability(table);
+          if (table) {
+            const restore = rememberClusterReading(this.q("#page-view"));
+            this.renderRouteAvailability(table);
+            restore();
+          }
           for (const pool of this.root.querySelectorAll("[data-resource-group]")) {
             const group = this.data.resourceGroups.find((item) => item.id === pool.dataset.resourceGroup), usage = pool.querySelector(".pool-usage");
-            if (group && usage) usage.textContent = this.t`${this.data.resourceUsage[group.id] ?? 0}/${group.capacity} slot occupati nel coordinator. Le attività in eccesso attendono la disponibilità delle risorse.`;
+            if (group && usage) usage.textContent = this.t`${this.data.resourceUsage[group.id] ?? 0}/${group.capacity} slot occupati`;
           }
         }
         this.modelPickerRender?.();
@@ -11105,60 +11934,21 @@
       }
       const guestBtn = this.q("#guest-login-btn");
       if (guestBtn) guestBtn.hidden = !isGuest;
-      const projectSelect = this.q("#project-select");
-      projectSelect.replaceChildren();
-      if (!this.project) {
-        const option = this.el("option", "", this.t(isGuest ? "Modalit\xE0 ospite" : this.data.projects.length ? "Scegli una cartella di lavoro" : "Crea una cartella di lavoro"));
-        option.value = "";
-        option.disabled = true;
-        projectSelect.append(option);
-      }
-      const groups2 = /* @__PURE__ */ new Map();
-      const scope = this.q("#project-workspace");
-      scope.textContent = "";
-      scope.removeAttribute("title");
-      scope.hidden = !this.project;
-      for (const project of this.data.projects) {
-        const location = this.workspaceLabel(project);
-        const key = this.data.executionContexts ? JSON.stringify([project.ownerId, project.targetId]) : project.workspaceId ?? JSON.stringify([project.ownerId, project.targetId, project.workspace]);
-        let group = groups2.get(key);
-        if (!group) {
-          group = this.el("optgroup");
-          group.label = location;
-          groups2.set(key, group);
-          projectSelect.append(group);
-        }
-        const option = this.el("option", "", project.name);
-        option.value = project.id;
-        group.append(option);
-        const projectLocation = this.workspaceLabel(project, true);
-        option.title = projectLocation;
-        if (project.id === this.projectId) {
-          scope.textContent = projectLocation;
-          scope.title = projectLocation;
-        }
-      }
-      projectSelect.value = this.projectId;
+      this.renderWorkingFolderTrigger(isGuest);
+      this.workingFolderPickerRender?.();
       const manageWorkspace = this.q("#manage-workspace");
       const needsFolder = !!this.project && !this.project.targetId;
       const editorFolder = needsFolder && this.project?.editorFolder;
-      manageWorkspace.hidden = !this.project || (editorFolder ? !this.api.openProjectFolder || !this.canWrite : needsFolder && !this.canBindDefaultFolder(this.project) && !(this.localFolderPicker && this.canWrite));
-      manageWorkspace.textContent = this.t(editorFolder ? "Apri cartella in VS Code" : needsFolder ? "Collega una cartella" : "Gestisci server e cartella");
-      this.renderExecutionLocation();
-      this.q("#user-name").textContent = isGuest ? this.t("Ospite (Cluster)") : this.data.user.name;
-      this.q("#user-role").textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} \xB7 v${this.data.version}`;
-      this.q("#user-avatar").textContent = isGuest ? "\u26A1" : initials(this.data.user.name);
-      const userAction = this.q("#user-action");
-      const actionIcon = isGuest ? "login" : "logout";
-      if (userAction.firstElementChild?.getAttribute("data-icon") !== actionIcon) userAction.replaceChildren(this.icon(actionIcon));
-      userAction.setAttribute("aria-label", this.t(isGuest ? "Accedi" : "Esci"));
-      userAction.title = this.t(isGuest ? "Accedi alla control room" : "Esci");
-      this.q("#breadcrumb").textContent = this.project?.name ?? (isGuest ? this.t("infrastruttura cluster") : this.t("il tuo workspace"));
-      this.q("#quick-connect").disabled = !isGuest && !this.canWrite;
+      const registeredPicker = this.canBindDefaultFolder(this.project) && this.data.workbenchFeatures?.serverExplorer;
+      manageWorkspace.hidden = !this.project || (editorFolder ? !this.api.openProjectFolder || !this.canWrite : !(this.localFolderPicker && this.canWrite) && !(needsFolder && this.canBindDefaultFolder(this.project)));
+      manageWorkspace.querySelector("span").textContent = this.t(editorFolder ? "Apri cartella in VS Code" : needsFolder && (registeredPicker || !this.localFolderPicker) ? "Collega una cartella" : "Cartella in Explorer");
       this.q("#new-project").disabled = !this.canWrite;
-      this.q("#project-settings").disabled = !this.managesProject;
-      this.q("#wb-project-setup").disabled = !this.managesProject;
-      this.q("#wb-workspace-setup").disabled = !this.project;
+      this.q("#project-settings").hidden = !this.managesProject;
+      this.q("#folder-management").hidden = !this.managesProject;
+      this.q("#folder-visibility").hidden = !this.data.projectVisibility || this.project?.ownerId !== this.data.user.id;
+      const people = this.q("#add-developer");
+      people.hidden = !this.project || !this.data.workbenchFeatures?.projectDevelopers;
+      people.lastChild.textContent = this.t(this.managesProject ? "Gestisci sviluppatori" : "Team della cartella");
       this.q("#new-conversation").disabled = !this.project || !this.canWrite;
       for (const view of ["knowledge", "releases"]) {
         const nav = this.q(`[data-view="${view}"]`);
@@ -11172,8 +11962,7 @@
       }
       this.syncView();
       this.renderConnection();
-      this.renderHost();
-      this.renderFleet();
+      this.recordTelemetry();
       this.renderHistory();
       this.renderTeam();
       this.renderActivity();
@@ -11211,7 +12000,7 @@
         if (this.disposed || this.editorLookup !== lookup) return;
         lookup.pending = false;
         this.renderHome();
-        this.renderHost();
+        this.workingFolderPickerRender?.();
         this.updateComposer();
         this.modelPickerRender?.();
         if (this.view === "workspace") this.renderPage();
@@ -11249,12 +12038,206 @@
       this.loadJournalIfVisible();
       if (chooseConversation) this.q("#native-start-title").focus({ preventScroll: true });
     }
+    visibleProjectChoices() {
+      return (this.data?.projects ?? []).filter((project) => !this.personalView || this.personalView.projectIds.includes(project.id) || project.id === this.projectId);
+    }
+    renderWorkingFolderTrigger(isGuest = false) {
+      const trigger = this.q("#project-select");
+      const info = this.q("#working-folder-info");
+      const project = this.project;
+      const hasChoices = !!(this.visibleProjectChoices().length || this.serverChoices().length);
+      const label = this.t(isGuest ? "Modalit\xE0 ospite" : !hasChoices && this.canWrite ? "Nuovo progetto" : "Scegli un server");
+      trigger.dataset.projectId = project?.id ?? "";
+      trigger.disabled = !hasChoices && !this.canWrite;
+      trigger.setAttribute("aria-label", project ? `${this.t("Progetto attivo")} \xB7 ${project.name}` : label);
+      trigger.replaceChildren(this.el("span", "truncate", project?.name ?? label), this.icon(hasChoices ? "down" : "plus"));
+      info.hidden = !project;
+      if (project) info.setAttribute("aria-label", this.workingFolderInfoLabel(project));
+      else info.removeAttribute("aria-label");
+    }
+    bindWorkingFolderPicker() {
+      const trigger = this.q("#project-select");
+      const panel = this.q("#working-folder-picker");
+      const picker = panel.parentElement;
+      const info = this.q("#working-folder-info");
+      info.append(this.icon("info"));
+      info.addEventListener("click", () => {
+        if (this.project) this.workingFolderDetails(this.project);
+      });
+      trigger.addEventListener("click", () => {
+        if (panel.hidden) this.openWorkingFolderPicker();
+        else this.closeWorkingFolderPicker(true);
+      });
+      picker.addEventListener("keydown", (event) => {
+        const buttons = [...panel.querySelectorAll("button[data-start-project],button[data-create-on-server]")];
+        if (event.key === "Escape" && !panel.hidden) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.closeWorkingFolderPicker(true);
+        } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+          if (panel.hidden) {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            this.openWorkingFolderPicker();
+            return;
+          }
+          event.preventDefault();
+          const index = buttons.findIndex((button) => button === this.document.activeElement);
+          const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : event.key === "ArrowDown" ? Math.min(index + 1, buttons.length - 1) : index > 0 ? index - 1 : 0;
+          buttons[next]?.focus();
+        }
+      });
+      const closeOutside = (event) => {
+        const target = event.target;
+        if (!panel.hidden && !picker.contains(target) && !target?.closest?.(".record-details-dialog[open]")) this.closeWorkingFolderPicker();
+      };
+      for (const type of ["pointerdown", "focusin"]) {
+        this.document.addEventListener(type, closeOutside);
+        this.disposers.push(() => this.document.removeEventListener(type, closeOutside));
+      }
+    }
+    closeWorkingFolderPicker(restoreFocus = false) {
+      const panel = this.q("#working-folder-picker");
+      panel.hidden = true;
+      panel.replaceChildren();
+      this.workingFolderPickerRender = void 0;
+      const trigger = this.q("#project-select");
+      trigger.setAttribute("aria-expanded", "false");
+      if (restoreFocus) trigger.focus({ preventScroll: true });
+    }
+    openWorkingFolderPicker() {
+      if (!this.visibleProjectChoices().length && !this.serverChoices().length) {
+        if (this.canWrite) this.projectDialog();
+        return;
+      }
+      const panel = this.q("#working-folder-picker");
+      panel.hidden = false;
+      this.q("#project-select").setAttribute("aria-expanded", "true");
+      let lastKey = "";
+      const render = () => {
+        const projects = this.visibleProjectChoices();
+        if (!projects.length && !this.serverChoices().length) {
+          this.closeWorkingFolderPicker(true);
+          return;
+        }
+        const key = JSON.stringify([this.projectId, this.document.documentElement.lang, this.serverChoices(), projects.map((project) => this.workingFolderSnapshot(project))]);
+        if (key === lastKey) return;
+        const focused = this.document.activeElement;
+        const focusId = focused?.dataset.startProject;
+        const detailsId = focused?.dataset.folderDetails;
+        const restoreFocus = !lastKey || !!focusId || !!detailsId;
+        lastKey = key;
+        const choices = this.workingFolderChoices(projects, (id) => {
+          this.closeWorkingFolderPicker(true);
+          if (this.choosingHome || id !== this.projectId) this.selectProject(id, this.choosingHome);
+        }, "picker");
+        panel.replaceChildren(choices);
+        if (restoreFocus) {
+          const buttons = [...choices.querySelectorAll("button[data-start-project]")];
+          const details = detailsId ? [...choices.querySelectorAll("[data-folder-details]")].find((button) => button.dataset.folderDetails === detailsId) : void 0;
+          (details ?? buttons.find((button) => button.dataset.startProject === focusId) ?? buttons.find((button) => button.hasAttribute("aria-current")) ?? buttons[0] ?? choices.querySelector("[data-create-on-server]"))?.focus();
+        }
+      };
+      this.workingFolderPickerRender = render;
+      render();
+    }
+    workingFolderSnapshot(project) {
+      const location = this.workspaceLocation(project);
+      return [project.id, project.name, project.serverId, location.machine, location.server];
+    }
+    workingFolderChoices(projects, select, surface) {
+      const choices = this.el("div", "working-folder-choices");
+      const groups2 = /* @__PURE__ */ new Map();
+      for (const server of this.serverChoices()) {
+        const group = this.el("section", "working-folder-choice-group");
+        group.dataset.serverId = server.id;
+        const heading = this.el("h3");
+        heading.id = surface + "-server-" + groups2.size;
+        heading.append(this.icon(server.id === "desktop" ? "remote" : "server"), this.el("span", "", server.label));
+        group.setAttribute("aria-labelledby", heading.id);
+        group.append(heading);
+        if (server.path) group.append(this.el("code", "server-root-path", server.path));
+        if (server.canBind && this.canWrite) {
+          const add = this.button(this.t("Nuovo progetto"), () => {
+            if (surface === "picker") this.closeWorkingFolderPicker();
+            this.createServerProject(server.id);
+          }, { className: "text-button", icon: "plus" });
+          add.dataset.createOnServer = server.id;
+          add.setAttribute("aria-label", this.t("Nuovo progetto") + " \xB7 " + server.label);
+          group.append(add);
+        } else {
+          group.append(this.el("span", "fine-print", server.status));
+        }
+        const list = this.el("ul", "working-folder-choice-list");
+        group.append(list);
+        groups2.set(server.id, list);
+        choices.append(group);
+      }
+      for (const project of projects) {
+        const location = this.workspaceLocation(project);
+        const selectedServer = project.serverId ?? (project.editorFolder?.device && project.editorFolder.device === this.host?.localDevice ? "desktop" : this.linkedServer(project)?.id);
+        let list = groups2.get(selectedServer ?? location.machine);
+        if (!list) {
+          const group = this.el("section", "working-folder-choice-group");
+          const heading = this.el("h3");
+          const icon = location.kind === "editor" ? "remote" : location.kind ? "server" : "folder";
+          heading.append(this.icon(icon), this.el("span", "", location.server));
+          heading.id = `${surface}-folder-group-${groups2.size}`;
+          group.setAttribute("aria-labelledby", heading.id);
+          list = this.el("ul", "working-folder-choice-list");
+          group.append(heading, list);
+          groups2.set(location.machine, list);
+          choices.append(group);
+        }
+        const row = this.el("li", "record-row");
+        const open = this.button("", () => select(project.id), { className: "button working-folder-choice" });
+        open.dataset.startProject = project.id;
+        if (project.id === this.projectId) open.setAttribute("aria-current", "true");
+        open.append(this.el("span", "truncate", project.name));
+        row.append(open, this.workingFolderInfo(project));
+        list.append(row);
+      }
+      return choices;
+    }
+    workingFolderInfoLabel(project) {
+      return `${this.t("Dettagli del progetto")} \xB7 ${project.name}`;
+    }
+    workingFolderInfo(project) {
+      const button = this.el("button", "record-info-button");
+      button.type = "button";
+      button.append(this.icon("info"));
+      button.addEventListener("click", () => {
+        const current = this.data?.projects.find((item) => item.id === project.id);
+        if (current) this.workingFolderDetails(current);
+      });
+      button.dataset.folderDetails = project.id;
+      button.setAttribute("aria-label", this.workingFolderInfoLabel(project));
+      button.setAttribute("aria-haspopup", "dialog");
+      return button;
+    }
+    workingFolderCreator(project) {
+      const user = this.data?.user;
+      if (user?.id === project.ownerId) return user.name;
+      const workspace = this.data?.workspaces?.find((item) => item.ownerId === project.ownerId && item.projectIds.includes(project.id));
+      const name = workspace?.ownerName;
+      return name && name !== project.ownerId ? name : void 0;
+    }
+    workingFolderDetails(project) {
+      const location = this.workspaceLocation(project);
+      const dialog = this.recordDetails(project.name, this.t("Dettagli del progetto"), [
+        [this.t("Macchina"), location.server, "working-folder-server"],
+        [this.english ? "Path" : "Percorso", location.path ? this.el("code", "", location.path) : "\u2014", "working-folder-path"],
+        [this.t("Creatore"), this.workingFolderCreator(project) ?? "\u2014", "working-folder-creator"],
+        [this.t("Visibilit\xE0"), project.visibility ? this.t(project.visibility === "team" ? "Team" : "Privato") : "\u2014", "working-folder-visibility"]
+      ], project.id === this.editorLookup?.projectId ? this.t("Cartella aperta nell\u2019editor") : void 0);
+      dialog.dataset.managedProject = project.id;
+    }
     async openEditorProject() {
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(this.t("Cartella di lavoro per questa finestra"), "");
+      const { dialog, body } = this.modal(this.t("Progetto per questa finestra"), "");
       const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
       try {
-        const waiting = this.el("p", "fine-print", this.t("Cerco la cartella di lavoro associata\u2026"));
+        const waiting = this.el("p", "fine-print", this.t("Cerco il progetto associato\u2026"));
         waiting.setAttribute("role", "status");
         body.append(waiting);
         const found = await this.api.request("POST", "/api/workbench/editor", { editor: null, discover: true });
@@ -11264,6 +12247,11 @@
           this.selectProject(found.projectId, true);
           return;
         }
+        if (this.data?.registeredServers) {
+          dialog.close();
+          this.createServerProject(this.host?.localServerRoot ? "desktop" : found.binding?.serverId);
+          return;
+        }
         body.replaceChildren();
         const location = found.editor?.path ?? this.host?.activeFolder ?? this.host?.folders?.[0]?.path;
         if (location) body.append(this.el("code", "native-binding-path", location));
@@ -11271,7 +12259,7 @@
         const name = this.input("text", location?.split("/").filter(Boolean).at(-1)?.slice(0, 100) ?? "");
         name.required = true;
         name.maxLength = 100;
-        const submit = this.el("button", "button primary full", this.t("Crea cartella di lavoro"));
+        const submit = this.el("button", "button primary full", this.t("Crea progetto"));
         submit.type = "submit";
         const error = this.el("p", "form-error");
         error.hidden = true;
@@ -11284,7 +12272,7 @@
         form.addEventListener("submit", (event) => {
           event.preventDefault();
           void this.formAction(submit, error, async () => {
-            if (!name.value.trim()) throw new Error(this.t("Inserisci il nome della cartella di lavoro."));
+            if (!name.value.trim()) throw new Error(this.t("Inserisci il nome del progetto."));
             if (!current()) return;
             const checkFolder = async () => {
               const folder = await this.api.editorFolder?.(false);
@@ -11317,99 +12305,25 @@
         if (current()) body.replaceChildren(this.el("p", "form-error", this.errorMessage(error)));
       }
     }
-    renderHost() {
-      const context = this.q("#host-context");
-      context.hidden = !this.host;
-      context.removeAttribute("title");
-      if (this.host) {
-        const folders = this.host.folders?.map((folder) => (folder.scheme === "file" || folder.scheme === "vscode-remote" ? "" : folder.scheme + ": ") + folder.path).join(" \xB7 ") || this.host.workspace;
-        const label = `VS Code \xB7 ${this.host.machine || this.host.host}${folders ? " \xB7 " + (this.host.activeFolder || folders) : ""}`;
-        if (this.editorWorkspaceEnabled) {
-          const status = this.host.trusted === false ? this.english ? "Restricted Mode. Use Manage Workspace Trust in VS Code to enable project work." : "Modalit\xE0 con restrizioni. Usa Gestisci attendibilit\xE0 area di lavoro in VS Code per abilitare il lavoro." : this.project?.editorFolder && !this.project.targetId ? this.t("Cartella di lavoro del progetto") + " \xB7 " + this.project.editorFolder.path : this.editorProjectMatch ? this.english ? "Project linked to this editor folder." : "Progetto associato alla cartella di questo editor." : this.editorLookup?.pending ? this.english ? "Looking for the project on this host\u2026" : "Ricerca del progetto su questo host\u2026" : this.english ? "Requests use the root of this VS Code window." : "Le richieste usano la root di questa finestra di VS Code.";
-          context.textContent = `${label} \xB7 ${status}`;
-        } else context.textContent = `VS Code \xB7 Editor: ${this.host.machine || this.host.host}${folders ? " \xB7 " + folders : ""} \xB7 Gateway ${this.host.endpoint}. ` + (this.english ? "Agent execution uses the project server below." : "Gli agenti eseguono sul server configurato nel progetto.");
-        context.title = context.textContent;
-      }
-    }
-    renderExecutionLocation() {
-      const strip = this.q("#execution-location");
-      strip.hidden = !this.project;
-      if (strip.hidden || !this.project) {
-        strip.replaceChildren();
-        delete strip.dataset.executionKey;
-        return;
-      }
-      const context = this.data?.executionContexts?.find((item) => item.projectId === this.projectId);
-      const heading = this.t("Workspace del progetto");
-      const label = context?.target ? `${heading} \xB7 ${context.target.label} \xB7 ${context.target.kind === "editor" ? "VS Code" : context.target.kind === "ssh" ? "SSH" : "coordinator"}` : this.workspaceLabel(this.project);
-      const key = JSON.stringify([this.projectId, label, context?.directory, this.english]);
-      if (strip.dataset.executionKey === key) return;
-      strip.dataset.executionKey = key;
-      strip.replaceChildren();
-      const copy = this.el("div", "execution-copy");
-      copy.title = label + (context?.directory ? " \xB7 " + context.directory : "");
-      copy.append(this.el("strong", "", label));
-      if (context?.directory) copy.append(this.el("code", "", context.directory));
-      else if (context?.target) copy.append(this.el("span", "", this.t("Nessuna cartella collegata")));
-      strip.append(copy, this.button(this.t("Cartella e Git"), () => this.setView("workspace"), { icon: "git" }));
-    }
     renderConnection() {
       const target = this.q("#connection-state");
-      target.replaceChildren();
-      const dot = this.el("i", `status-dot ${this.connected ? "good" : ""}`);
-      target.append(dot, this.document.createTextNode(this.data?.demo ? "DEMO" : this.connected ? "LIVE" : this.t("RICONNESSIONE")));
+      const interrupted = this.data && !this.data.demo && this.connected === false;
+      target.hidden = !interrupted;
+      const label = interrupted ? this.t("Riconnessione\u2026") : "";
+      if (target.textContent !== label) target.textContent = label;
     }
-    renderFleet() {
-      const ribbon = this.q("#fleet-ribbon");
-      ribbon.replaceChildren();
-      const online2 = this.data?.telemetry.filter((item) => item.status === "online").length ?? 0;
-      const summary = this.button(this.t`Cluster · ${online2} online`, () => this.setView("infrastructure"), { className: "fleet-compact", icon: "chip" });
-      ribbon.append(summary);
-      for (const node of this.data?.nodes ?? []) {
-        const telemetry = this.data?.telemetry.find((item) => item.nodeId === node.id);
-        const gpuAt = telemetry?.metricObservedAt?.gpuPercent ?? telemetry?.observedAt;
-        if (telemetry?.status === "online" && telemetry.quality === "measured" && gpuAt && typeof telemetry.gpuPercent === "number" && Number.isFinite(telemetry.gpuPercent)) {
-          const history = this.telemetryHistory.get(node.id) ?? [];
-          if (!history.length || new Date(history.at(-1).observedAt).getTime() < new Date(gpuAt).getTime()) history.push({ observedAt: gpuAt, gpuPercent: telemetry.gpuPercent });
-          if (history.length > 60) history.splice(0, history.length - 60);
-          this.telemetryHistory.set(node.id, history);
-        }
-        const cell2 = this.el("button", "fleet-mini");
-        cell2.type = "button";
-        cell2.title = this.t`Apri infrastruttura: ${node.label}`;
-        const symbol = this.el("span", "fleet-mini-icon");
-        symbol.append(this.icon(node.kind === "cloud" ? "cloud" : node.kind === "server" ? "server" : "chip"));
-        const copy2 = this.el("div");
-        const title = this.el("strong");
-        title.append(this.el("i", `status-dot ${statusTone(telemetry?.status ?? "unknown")}`), this.document.createTextNode(node.label));
-        const fields = ["gpuPercent", "gpuTempC", "gpuPowerW"];
-        const readings = fields.flatMap((field, index) => typeof telemetry?.[field] === "number" ? [this.value(telemetry[field], ["% GPU", "\xB0C", " W"][index])] : []);
-        const sampleTimes = fields.flatMap((field) => telemetry?.[field] !== void 0 ? [telemetry.metricObservedAt?.[field] ?? telemetry.observedAt] : []).filter((at) => !!at).sort();
-        const archived = telemetry?.status !== "online" || sampleTimes[0] !== telemetry?.observedAt;
-        const metrics = this.el("p", "", readings.length ? readings.join(" \xB7 ") : this.labels[telemetry?.status ?? "unknown"]);
-        if (archived && readings.length) {
-          const last = this.t`Ultima misura: ${this.dateTime(sampleTimes[0] ?? telemetry?.observedAt ?? "")}`;
-          metrics.textContent = [this.labels[telemetry?.status ?? "unknown"], ...readings, last].join(" \xB7 ");
-          cell2.title += " \xB7 " + last;
-        }
-        copy2.append(title, metrics);
-        cell2.append(symbol, copy2);
-        cell2.addEventListener("click", () => {
-          this.setView("infrastructure");
-          const detail = this.document.getElementById(`cluster-node-${node.id}`);
-          detail?.focus();
-          detail?.scrollIntoView?.({ block: "nearest" });
-        });
-        ribbon.append(cell2);
+    recordTelemetry() {
+      for (const sample of this.data?.telemetry ?? []) {
+        const observedAt = sample.metricObservedAt?.gpuPercent ?? sample.observedAt;
+        const gpuPercent = sample.gpuPercent;
+        if (sample.status !== "online" || sample.quality !== "measured" || !observedAt || typeof gpuPercent !== "number" || !Number.isFinite(gpuPercent)) continue;
+        const history = this.telemetryHistory.get(sample.nodeId) ?? [];
+        const previous = history.at(-1);
+        if (previous && Date.parse(previous.observedAt) >= Date.parse(observedAt)) continue;
+        history.push({ observedAt, gpuPercent });
+        if (history.length > 60) history.shift();
+        this.telemetryHistory.set(sample.nodeId, history);
       }
-      const active = this.data?.runs.filter((item) => item.mode === "mission" && activeRunStatuses.has(item.status)).length ?? 0;
-      const cell = this.el("button", "fleet-mini badged");
-      cell.type = "button";
-      const copy = this.el("div");
-      copy.append(this.el("strong", "", `${active} ${active === 1 ? this.t("missione attiva") : this.t("missioni attive")}`), this.el("p", "", this.t`${this.data?.models.filter((item) => item.enabled).length ?? 0} modelli · ${this.data?.approvals.filter((item) => item.status === "pending").length ?? 0} approvazioni`));
-      cell.append(copy);
-      cell.addEventListener("click", () => this.runsDialog());
-      ribbon.append(cell);
     }
     get historySearch() {
       return this.root.querySelector("#home-history-search") ?? this.q("#history-search");
@@ -11445,12 +12359,130 @@
       this.renderHistory();
       return true;
     }
+    async personalViewsDialog() {
+      const { dialog, body } = this.modal(this.t("Viste personali"));
+      const status = this.el("p", "fine-print", this.t("Caricamento\u2026"));
+      status.setAttribute("role", "status");
+      const list = this.el("div", "personal-views-list");
+      let views2 = [];
+      const changed = (saved, previousId) => {
+        const others = views2.filter((item) => item.id !== previousId);
+        renderViews(saved ? [saved, ...others] : others);
+        if (previousId && this.personalView?.id === previousId) {
+          this.personalView = saved;
+          this.render();
+        }
+      };
+      const renderViews = (items) => {
+        if (!dialog.open) return;
+        views2 = items;
+        status.textContent = views2.length ? "" : this.t("Raggruppa i progetti che usi insieme.");
+        status.hidden = Boolean(views2.length);
+        list.replaceChildren();
+        for (const view of views2) {
+          const row = this.el("div", "personal-view-row");
+          const open = this.button(view.name, () => {
+            this.personalView = view;
+            this.conversationScope = "mine";
+            dialog.close();
+            this.openHome();
+          }, { icon: "layers" });
+          const count = view.projectIds.length;
+          const folders = count === 1 ? this.t("1 cartella") : this.t`${count} cartelle`;
+          open.append(this.el("small", "fine-print", folders));
+          const edit = this.button("", () => this.editPersonalView(changed, view), {
+            className: "icon-button",
+            icon: "edit",
+            title: this.t`Modifica vista «${view.name}»`
+          });
+          row.append(open, edit);
+          list.append(row);
+        }
+      };
+      const create = this.button(this.t("Nuova vista"), () => this.editPersonalView(changed), {
+        className: "button primary full",
+        icon: "plus",
+        disabled: true
+      });
+      body.append(status, list, create);
+      try {
+        renderViews(await this.api.request("GET", "/api/me/views"));
+        create.disabled = !this.data?.projects.length;
+      } catch (error) {
+        if (!dialog.open) return;
+        status.setAttribute("role", "alert");
+        status.textContent = this.errorMessage(error);
+      }
+    }
+    editPersonalView(changed, view) {
+      const { dialog, body } = this.modal(this.t(view ? "Modifica vista" : "Nuova vista"));
+      const form = this.el("form");
+      const name = this.input("text", view?.name ?? "");
+      name.maxLength = 64;
+      name.required = true;
+      const folders = this.el("fieldset", "personal-view-folders");
+      folders.append(this.el("legend", "", this.t("Cartelle incluse")));
+      const initial = new Set(view?.projectIds ?? (this.project ? [this.project.id] : []));
+      for (const project of this.data?.projects ?? []) {
+        const option = this.input("checkbox", project.id);
+        option.checked = initial.has(project.id);
+        option.setAttribute("aria-label", project.name);
+        const label = this.el("label");
+        label.append(option, this.el("span", "truncate", project.name));
+        const row = this.el("div", "record-row");
+        row.append(label, this.workingFolderInfo(project));
+        folders.append(row);
+      }
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      const actions = this.el("div", "personal-view-actions");
+      const save = this.el("button", "button primary full", this.t("Salva vista"));
+      const selected = () => [...folders.querySelectorAll("input:checked")].map((input) => input.value);
+      const sync = () => {
+        save.disabled = !name.value.trim() || !selected().length;
+      };
+      const finish = (saved) => {
+        if (!dialog.open) return;
+        changed(saved, view?.id);
+        dialog.close();
+      };
+      save.type = "submit";
+      actions.append(save);
+      if (view) {
+        const remove = this.button(this.t("Elimina vista"), () => this.formAction(remove, error, async () => {
+          await this.api.request("DELETE", "/api/me/views/" + encodeURIComponent(view.id));
+          finish();
+        }), { className: "button", icon: "trash" });
+        actions.prepend(remove);
+      }
+      form.append(this.field(this.t("Nome della vista"), name), folders, error, actions);
+      form.addEventListener("input", sync);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (save.disabled) return;
+        void this.formAction(save, error, async () => {
+          const saved = await this.api.request("POST", "/api/me/views", { id: view?.id, name: name.value, projectIds: selected() });
+          finish(saved);
+        });
+      });
+      sync();
+      body.append(form);
+      name.focus();
+    }
     conversationAuthor(chat) {
       return chat.ownerLabel || (chat.ownerId === this.data?.user.id ? this.data.user.name : this.english ? "Project member" : "Membro del progetto");
     }
     conversationVisibilityLabel(chat) {
       if (chat.visibility === "project") return this.english ? "Shared with the project" : "Condivisa col progetto";
       return this.english ? "Private" : "Privata";
+    }
+    conversationDetails(chat) {
+      const dialog = this.recordDetails(chat.title, this.t("Dettagli della conversazione"), [
+        [this.t("Autore"), this.conversationAuthor(chat)],
+        [this.t("Visibilit\xE0"), this.conversationVisibilityLabel(chat)],
+        [this.t("Ultimo aggiornamento"), this.dateTime(chat.updatedAt)]
+      ]);
+      dialog.dataset.managedConversation = chat.id;
     }
     bindHistorySearch(input) {
       input.addEventListener("input", () => {
@@ -11552,68 +12584,9 @@
         conversations,
         this.conversationId,
         page?.loading ? this.english ? "Loading conversations\u2026" : "Caricamento delle conversazioni\u2026" : query ? this.t("Nessuna conversazione trovata.") : mine ? this.english ? "Your conversations in this project will appear here." : "Qui troverai le tue chat di questo progetto." : this.english ? "No conversations shared with this project yet." : "Nessuna chat condivisa in questo progetto.",
-        (c2) => this.t`${this.conversationAuthor(c2)} · ${this.conversationVisibilityLabel(c2)} · ${this.relativeTime(c2.updatedAt)}`,
-        (title) => this.t`Opzioni per “${title}”`
+        this.t("Dettagli della conversazione")
       );
-      this.renderMissionNavigation();
       if (load && paged && !page && this.projectId && (!this.choosingHome || this.homePhase === "conversation")) void this.loadConversationPage();
-    }
-    renderMissionNavigation() {
-      const host = this.q("#mission-navigation"), trail = this.q("#project-trail");
-      const project = this.project, run = this.currentRun;
-      const label = run ? run.spec?.releaseProfile?.label : project?.releaseProfile?.label;
-      trail.replaceChildren();
-      trail.hidden = !project || !label && run?.mode !== "mission";
-      if (project && !trail.hidden) {
-        if (label) trail.append(this.el("strong", "", label));
-        if (run?.mode === "mission") trail.append(this.el("span", "", this.labels[run.status] ?? run.status));
-      }
-      const sameProject = host.dataset.project === project?.id;
-      const opened = new Set(sameProject ? [...host.querySelectorAll("details[open]")].map((item) => item.dataset.rc) : []);
-      const active = this.document.activeElement;
-      const focused = sameProject && host.contains(active) ? active : void 0;
-      const focusedGroup = focused?.closest("details")?.dataset.rc;
-      host.dataset.project = project?.id ?? "";
-      host.replaceChildren();
-      const missions = this.data?.runs.filter((item) => item.projectId === this.projectId && item.mode === "mission").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 24) ?? [];
-      host.hidden = !missions.length;
-      if (!missions.length) return;
-      const recent = this.el("details", "mission-group recent-missions");
-      recent.open = opened.has(void 0);
-      const heading = this.english ? "Recent missions" : "Missioni recenti";
-      host.setAttribute("aria-label", heading);
-      recent.append(this.el("summary", "", `${heading} \xB7 ${missions.length}`));
-      host.append(recent);
-      const versions = /* @__PURE__ */ new Map();
-      for (const mission of missions) {
-        const version = mission.spec?.releaseProfile?.label;
-        let parent = recent;
-        if (version) {
-          let entry = versions.get(version);
-          if (!entry) {
-            const group = this.el("details", "mission-group");
-            group.dataset.rc = version;
-            group.open = opened.has(version);
-            const summary = this.el("summary");
-            group.append(summary);
-            recent.append(group);
-            entry = { group, summary, count: 0 };
-            versions.set(version, entry);
-          }
-          entry.count++;
-          entry.summary.textContent = `${this.english ? "Release candidate" : "Versione candidata"} \xB7 ${version} (${entry.count})`;
-          parent = entry.group;
-        }
-        const button = this.button("", () => this.openRun(mission, "control"), { className: "mission-link" });
-        button.dataset.runId = mission.id;
-        button.setAttribute("aria-current", String(mission.id === run?.id));
-        button.append(this.el("i", `status-dot ${statusTone(mission.status)}`), this.el("span", "", this.runConversationTitle(mission)));
-        parent.append(button);
-      }
-      if (focused) {
-        const replacement = focused.dataset.runId ? [...host.querySelectorAll("[data-run-id]")].find((item) => item.dataset.runId === focused.dataset.runId) : [...host.querySelectorAll("details")].find((item) => item.dataset.rc === focusedGroup)?.querySelector("summary");
-        replacement?.focus({ preventScroll: true });
-      }
     }
     forgetConversation(conversation) {
       this.messageHistory.forget(conversation.id);
@@ -11670,9 +12643,33 @@
       }), { className: "button primary full", icon: shared ? "eyeOff" : "eye" });
       body.append(error, change);
     }
-    conversationOptions(conversation, fromChat = false) {
+    conversationOptions(conversation) {
+      const { dialog, body } = this.modal(
+        this.t("Impostazioni della conversazione"),
+        conversation?.title ?? this.t("Nuova conversazione"),
+        "conversation-options-dialog"
+      );
+      const workspace = this.conversationWorkspace();
+      if (workspace) body.append(workspace);
+      const openAction = (action) => {
+        dialog.close();
+        this.q("#chat-options").focus();
+        action();
+      };
+      const mission = this.el("div", "history-command-list");
+      if (this.canConfigureNextMission) {
+        const background = this.nextBackground?.key === this.routingKey ? this.nextBackground : void 0;
+        const label = background ? this.t`Missione in background · ${background.durationMinutes} min` : this.t("Autonomia e limiti");
+        const autonomy = this.button(label, () => openAction(() => this.autonomyDialog()), { icon: "sliders" });
+        autonomy.id = "mission-settings";
+        mission.append(autonomy);
+      }
+      if (!conversation) {
+        mission.prepend(this.button(this.t("Scegli un modello"), () => openAction(() => this.q("#model-picker").click()), { icon: "chip" }));
+        body.append(mission);
+        return;
+      }
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(this.t("Opzioni conversazione"), conversation.title, "conversation-options-dialog");
       dialog.dataset.managedConversation = conversation.id;
       const canManage = this.canWrite && this.data?.user.id === conversation.ownerId;
       const path = "/api/conversations/" + encodeURIComponent(conversation.id);
@@ -11680,11 +12677,6 @@
       const error = this.el("p", "form-error");
       error.setAttribute("role", "alert");
       error.hidden = true;
-      let deleted = false;
-      dialog.addEventListener("close", () => {
-        if (fromChat || this.identityEpoch !== epoch || this.disposed || this.projectId !== conversation.projectId) return;
-        if (!(this.homeHistory ?? this.conversationHistory).focus(deleted || !latest() ? this.conversationId : conversation.id, !deleted && !!latest())) this.historySearch.focus();
-      });
       const cancel = () => this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" });
       const rename = () => {
         const original = latest();
@@ -11729,7 +12721,6 @@
           await this.api.request("DELETE", path);
           await this.loading;
           if (this.disposed || this.identityEpoch !== epoch || !this.data) return;
-          deleted = true;
           const selected = this.conversationId === conversation.id;
           this.forgetConversation(conversation);
           this.data.conversations = this.data.conversations.filter((c2) => c2.id !== conversation.id);
@@ -11740,6 +12731,7 @@
           this.render();
           dialog.close();
           this.toast(this.t("Conversazione eliminata."));
+          this.q(this.readingSharedChat ? "#chat-options" : "#message-input").focus({ preventScroll: true });
           await this.refresh();
         }), { className: "button danger" });
         actions2.append(back, confirm);
@@ -11753,54 +12745,42 @@
         back.focus();
       };
       const actions = this.el("div", "history-command-list");
-      const openAction = (action) => {
-        dialog.close();
-        if (fromChat) this.q("#chat-options").focus();
-        action();
-      };
+      const tools = this.el("div", "history-command-list");
       if (this.data?.workbenchFeatures?.conversationVisibility) {
         const label = this.conversationVisibilityLabel(conversation);
-        const visibility = this.button(label, () => openAction(() => {
+        const visibility = this.button("", () => openAction(() => {
           const chat = latest();
           if (chat) this.visibilityDialog(chat);
-        }), { icon: conversation.visibility === "project" ? "people" : "eyeOff", title: label });
+        }), { icon: conversation.visibility === "project" ? "people" : "eyeOff" });
         visibility.id = "conversation-visibility";
+        const fields = this.el("span", "record-fields");
+        fields.append(this.el("span", "", this.t("Visibilit\xE0")), this.el("span", "", label));
+        visibility.append(fields);
         actions.append(visibility);
       }
-      if (fromChat) {
-        if (!this.readingSharedChat && this.canWrite) {
-          const model = this.route(this.routeId);
-          const account = this.account(model?.accountId);
-          const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
-          if (!usesColleagueSubscription) actions.append(this.button(
-            this.english ? "Open Claude Code" : "Apri Claude Code",
-            () => openAction(() => this.claudeSubscriptionDialog()),
-            { icon: "terminal" }
-          ));
-          if (model && !usesColleagueSubscription && !this.automaticModel && this.includedCodex(this.provider(model.providerId))) actions.append(this.button(
-            this.english ? "Open Codex terminal" : "Apri terminale Codex",
-            () => openAction(() => this.codexSubscriptionDialog(model)),
-            { icon: "terminal" }
-          ));
-        }
-        if (!this.readingSharedChat) {
-          const context = this.button(this.t("Contesto dell'ultima attivit\xE0"), () => openAction(() => {
-            const report = this.currentRun?.tasks.findLast((task) => task.context)?.context;
-            if (report) this.contextDialog(report);
-            else void this.checkpointDialog().catch((error2) => this.showBanner(this.errorMessage(error2), true));
-          }), { icon: "layers" });
-          context.id = "context-info";
-          actions.append(context);
-        }
-        if (canManage && conversation.messages.length) {
-          const branch = this.button(this.t("Crea ramo"), () => openAction(() => this.branchDialog()), { icon: "git" });
-          branch.id = "branch-thread";
-          actions.append(branch);
-        }
+      if (!this.readingSharedChat && this.canWrite) {
+        const model = this.route(this.routeId);
+        const account = this.account(model?.accountId);
+        const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
+        if (!usesColleagueSubscription && this.provider(model?.providerId)?.claudeSubscription) tools.append(this.button(
+          this.english ? "Open Claude Code" : "Apri Claude Code",
+          () => openAction(() => this.claudeSubscriptionDialog()),
+          { icon: "terminal" }
+        ));
+        if (model && !usesColleagueSubscription && !this.automaticModel && this.includedCodex(this.provider(model.providerId))) tools.append(this.button(
+          this.english ? "Open Codex terminal" : "Apri terminale Codex",
+          () => openAction(() => this.codexSubscriptionDialog(model)),
+          { icon: "terminal" }
+        ));
+      }
+      if (canManage && conversation.messages.length) {
+        const branch = this.button(this.t("Crea ramo"), () => openAction(() => this.branchDialog()), { icon: "git" });
+        branch.id = "branch-thread";
+        tools.append(branch);
       }
       if (canManage && this.project && this.data?.workbenchFeatures?.projectJourney) {
         const project = this.project;
-        actions.append(this.button(this.english ? "Share a handoff" : "Condividi un passaggio", () => {
+        tools.append(this.button(this.english ? "Share a handoff" : "Condividi un passaggio", () => {
           dialog.close();
           void this.editHandoff(project, conversation);
         }, { icon: "people" }));
@@ -11817,13 +12797,29 @@
           }
         }
       }, { icon: "download" });
-      exportChat.id = fromChat ? "export-conversation" : "";
-      actions.append(exportChat);
+      exportChat.id = "export-conversation";
+      tools.append(exportChat);
+      const groups2 = this.el("div", "conversation-settings-groups");
+      if (actions.childElementCount) {
+        const details = this.el("section");
+        details.append(this.el("h3", "", this.t("Dettagli e accesso")), actions);
+        groups2.append(details);
+      }
+      if (mission.childElementCount) {
+        const next = this.el("section");
+        next.append(this.el("h3", "", this.t("Prossima attivit\xE0")), mission);
+        groups2.append(next);
+      }
+      const toolsSection = this.el("section");
+      toolsSection.append(this.el("h3", "", this.t("Strumenti")), tools);
+      groups2.append(toolsSection);
       if (canManage) {
         const busy = this.data?.runs.some((r) => r.conversationId === conversation.id && !closedRunStatuses.has(r.status));
         const remove = this.button(this.t("Elimina conversazione"), deletion, { icon: "trash", className: "button danger", disabled: busy });
-        actions.append(remove);
-        if (busy) actions.append(this.el("p", "fine-print", this.t("Concludi le attivit\xE0 aperte prima di eliminare il thread.")));
+        const danger = this.el("div", "history-command-list conversation-settings-danger");
+        danger.append(remove);
+        if (busy) danger.append(this.el("p", "fine-print", this.t("Concludi le attivit\xE0 aperte prima di eliminare il thread.")));
+        groups2.append(danger);
       }
       const first = conversation.messages.find((m) => m.role === "user")?.text.trim();
       const prefix = conversation.title.replace(/(?:…|\.{3})$/u, "").trim();
@@ -11832,7 +12828,7 @@
         preview.append(this.el("summary", "", this.t("Primo messaggio")), this.el("p", "", first));
         body.append(preview);
       }
-      body.append(actions);
+      body.append(groups2);
     }
     async readPage(chat) {
       const current = await this.messageHistory.read(chat);
@@ -11890,17 +12886,19 @@
       if (changed) this.renderedMessages.clear();
       const next = [];
       this.q(".conversation").setAttribute("aria-label", conversation ? this.t`Conversazione · ${conversation.title}` : this.t("Conversazione"));
-      this.q("#chat-options").hidden = !conversation || this.view !== "control" || this.choosingHome;
-      this.q("#project-settings").hidden = this.view === "control";
-      this.q("#execution-context").hidden = !this.project;
       const reader = this.readingSharedChat;
-      this.q("#shared-chat-note").hidden = !reader;
-      this.q("#shared-chat-note").textContent = reader && conversation ? `${this.conversationAuthor(conversation)} \xB7 ${this.english ? "Read only" : "Sola lettura"}` : "";
+      const note = this.q("#shared-chat-note");
+      note.hidden = !reader;
+      note.replaceChildren();
+      if (reader && conversation) {
+        const fields = this.el("span", "record-fields");
+        fields.append(
+          this.el("span", "", this.conversationAuthor(conversation)),
+          this.el("span", "", this.english ? "Read only" : "Sola lettura")
+        );
+        note.append(fields);
+      }
       this.q(".composer-wrap").hidden = reader;
-      this.q("#open-journey").hidden = !this.project;
-      const people = this.q("#add-developer");
-      people.hidden = !this.project || !this.data?.workbenchFeatures?.projectDevelopers;
-      people.textContent = this.managesProject ? this.english ? "Add developer" : "Aggiungi developer" : this.english ? "Project team" : "Team del progetto";
       if (conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney) next.push(
         this.button(this.english ? "Open shared project discussion" : "Apri discussione condivisa del progetto", () => this.openProjectJourney(conversation.journeySourceThreadId), { className: "text-button branch-origin", icon: "people" })
       );
@@ -11915,7 +12913,7 @@
         next.push(this.info(this.english ? "No messages yet." : "Ancora nessun messaggio."));
       } else if (!conversation?.messages.length) {
         const welcome = this.el("div", "welcome");
-        welcome.append(this.el("h2", "", this.project?.name ?? this.t("Il tuo primo progetto")));
+        if (!this.project) welcome.append(this.el("h2", "", this.t("Il tuo primo progetto")));
         welcome.append(this.el("p", "", this.project ? this.t("Scrivi una domanda o descrivi il lavoro da fare.") : this.t("Riunisci conversazioni, fonti e missioni in un progetto.")));
         const starters = this.el("div", "welcome-grid");
         for (const entry of [{ title: this.t("Costruiamo una funzionalit\xE0"), text: this.t("Definisci il risultato e i criteri di verifica."), icon: "code", prompt: this.t("Voglio realizzare una nuova funzionalit\xE0 in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica.") }, { title: this.t("Analizziamo il progetto"), text: this.t("Comprendi il codice, trova ci\xF2 che manca."), icon: "layers", prompt: this.t("Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.") }, { title: this.t("Risolviamo un problema"), text: this.t("Diagnosi, correzione e test di regressione."), icon: "activity", prompt: this.t("Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.") }, { title: this.t("Prepariamo una consegna"), text: this.t("Revisione, evidenze e rilascio controllato."), icon: "rocket", prompt: this.t("Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ci\xF2 che blocca il rilascio.") }]) {
@@ -11944,13 +12942,40 @@
         const measuresByRun = /* @__PURE__ */ new Map();
         for (const message of conversation.messages)
           if (message.role === "assistant" && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
-        for (const message of conversation.messages.slice(-this.messageLimit)) {
+        const visibleMessages = conversation.messages.slice(-this.messageLimit);
+        const lastTurnByRun = new Map(visibleMessages.flatMap((message) => message.runId ? [[message.runId, message.id]] : []));
+        const reasoningStarts = /* @__PURE__ */ new Map();
+        for (const event of this.events) {
+          if (event.type === "task.reasoning_started" && event.runId && event.taskId && lastTurnByRun.has(event.runId))
+            reasoningStarts.set(event.taskId, event.createdAt);
+        }
+        const evidenceByRun = /* @__PURE__ */ new Map();
+        for (const evidence of this.data?.evidence ?? []) {
+          if (!lastTurnByRun.has(evidence.runId) || !Array.isArray(evidence.details?.fileChanges)) continue;
+          const records = evidenceByRun.get(evidence.runId);
+          if (records) records.push(evidence);
+          else evidenceByRun.set(evidence.runId, [evidence]);
+        }
+        for (const message of visibleMessages) {
           const route = this.route(message.routeId), run = this.data?.runs.find((item) => item.id === message.runId);
           const provider = this.provider(route?.providerId);
           const reauthAccountId = this.antigravityRecoveryAccount(message, run);
           const turnMetrics = message.role === "user" && message.runId ? measuresByRun.get(message.runId) ?? (run?.mode === "chat" ? run.tasks[0]?.metrics : void 0) : void 0;
+          const fileReceipts = run && evidenceByRun.get(run.id);
+          const activityKey = run ? [
+            run.operations?.map((op) => [op.id, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
+            run.worktree?.reviewArtifactId,
+            run.worktree?.changedFiles,
+            run.tasks.map((task) => [task.label, task.reasoningSummary, reasoningStarts.get(task.id), task.thinkingMs, task.worktree?.reviewArtifactId, task.worktree?.changedFiles, task.actions, !!task.context]),
+            run.webQuery,
+            run.webResearch,
+            run.phase,
+            fileReceipts?.map((proof) => proof.id)
+          ] : void 0;
+          const restoreTurn = !run && message.runId !== void 0 && lastTurnByRun.get(message.runId) === message.id && conversation.ownerId === this.data?.user.id;
           const key = JSON.stringify([
             message,
+            restoreTurn,
             this.document.documentElement.lang,
             this.canWrite,
             this.data?.workbenchFeatures?.projectJourney,
@@ -11958,16 +12983,13 @@
             route?.label,
             provider?.label,
             inferenceOrigin(provider),
-            run?.operations?.map((op) => [op.id, op.state, op.evidenceId]),
-            run?.worktree?.reviewArtifactId,
-            run?.tasks.map((task) => [task.reasoningSummary, task.worktree?.reviewArtifactId, task.actions]),
-            run?.webQuery,
-            run?.webResearch,
+            run?.mode === "chat" ? activityKey : void 0,
+            this.data?.workbenchFeatures?.runGrants,
             run?.sourceMessageId,
             run?.mode,
             run?.status,
             turnMetrics,
-            run?.phase === "Ricerca sul web",
+            run?.phase,
             run?.error,
             run?.errorCode,
             reauthAccountId,
@@ -11976,12 +12998,29 @@
           ]);
           let rendered = this.renderedMessages.get(message.id);
           if (!rendered || rendered.key !== key) {
-            const element = this.messageElement(message, turnMetrics, reauthAccountId);
+            const element = this.messageElement(message, turnMetrics, reauthAccountId, fileReceipts, run?.mode === "chat" && run.tasks[0] ? reasoningStarts.get(run.tasks[0].id) : void 0, restoreTurn);
             if (rendered) replaceMessagePreservingTables(rendered.element, element);
             rendered = { key, element };
             this.renderedMessages.set(message.id, rendered);
           }
           next.push(rendered.element);
+          if (run?.mode === "mission" && lastTurnByRun.get(run.id) === message.id) {
+            const id = "activity-" + run.id;
+            const activityRevision = JSON.stringify([this.document.documentElement.lang, activityKey]);
+            let previous = this.renderedMessages.get(id);
+            if (!previous || previous.key !== activityRevision) {
+              const element = missionActivity(run, fileReceipts ?? [], {
+                ...this.viewControls(),
+                openArtifact: this.openArtifact.bind(this),
+                askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
+                readEvidence: (key2) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(key2))
+              }, reasoningStarts);
+              if (previous) replaceMessagePreservingTables(previous.element, element);
+              previous = { key: activityRevision, element };
+              this.renderedMessages.set(id, previous);
+            }
+            next.push(previous.element);
+          }
         }
         const deliveries = !changed && messages2.querySelector(".thread-deliveries");
         if (deliveries) next.push(deliveries);
@@ -12108,7 +13147,7 @@
       const provider = this.provider(route?.providerId), account = this.account(route?.accountId);
       if (provider?.kind === "antigravity" && provider.enabled && !route?.archived && account?.providerId === provider.id && account.ownerId === this.data?.user.id && account.nativeProfile === "isolated" && !account.removedAt && account.accessPolicy?.permissions.interactive !== false && (!account.accessIssue || account.accessIssue.kind === "authentication")) return account.id;
     }
-    messageElement(message, turnMetrics, reauthAccountId) {
+    messageElement(message, turnMetrics, reauthAccountId, evidence, reasoningStartedAt, restoreTurn = false) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
       const provider = this.provider(route?.providerId);
       const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : void 0);
@@ -12118,15 +13157,19 @@
       const recover = original && !this.readingSharedChat && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original, run) : void 0;
       const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
       const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run?.sourceMessageId || run.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
+      const turnContext = message.role === "assistant" && run?.mode === "chat" && !this.readingSharedChat && run.tasks[0]?.context;
+      const manageRun = message.role === "user" && run?.mode === "chat" && run.ownerId === this.data?.user.id && this.data?.workbenchFeatures?.runGrants && !closedRunStatuses.has(run.status);
       return renderMessage(message, {
         ...this.viewControls(),
         modelLabel: inference?.modelLabel ?? route?.label,
-        providerLabel: inference?.providerLabel,
+        providerLabel: inference && provider && ["claude-cli", "codex", "antigravity"].includes(provider.kind) ? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
         inferenceBadge: inference && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inference.origin) : void 0,
         localInference: inference?.origin === "local",
         turnMetrics,
         artifacts: this.data?.artifacts ?? [],
         run,
+        evidence,
+        reasoningStartedAt,
         labels: this.labels,
         copyText: async (text) => {
           try {
@@ -12138,14 +13181,36 @@
           this.toast(this.english ? "Copied to clipboard" : "Copiato negli appunti");
         },
         readEvidence: (id) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(id)),
+        askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
         downloadArtifact: this.downloadArtifact.bind(this),
         openArtifact: this.openArtifact.bind(this),
         openRun: (run2) => this.openRun(this.data?.runs.find((item) => item.id === run2.id) ?? run2, "control"),
         share,
         recover,
         edit,
-        verifyAccount
+        verifyAccount,
+        loadActivity: restoreTurn && chat && message.runId ? () => this.restoreTurnActivity(chat, message) : void 0,
+        turnContext: turnContext ? () => {
+          const report = this.data?.runs.find((item) => item.id === message.runId)?.tasks[0]?.context;
+          if (report) this.contextDialog(report);
+        } : void 0,
+        manageRun: manageRun ? () => this.runAccessDialog(run) : void 0
       });
+    }
+    async restoreTurnActivity(chat, message) {
+      const epoch = this.identityEpoch;
+      const stillSelected = () => !this.disposed && this.identityEpoch === epoch && this.data?.user.id === chat.ownerId && this.projectId === chat.projectId && this.conversation?.id === chat.id && this.conversation.ownerId === chat.ownerId && this.conversation.messages.some((item) => item.id === message.id && item.runId === message.runId);
+      if (!message.runId || !stillSelected()) return;
+      const run = await this.api.request("GET", "/api/runs/" + encodeURIComponent(message.runId));
+      if (!stillSelected() || !this.data) return;
+      if (run.id !== message.runId || run.ownerId !== chat.ownerId || run.conversationId !== chat.id || run.projectId !== chat.projectId)
+        throw new Error(this.english ? "Turn activity unavailable." : "Attivit\xE0 del turno non disponibile.");
+      this.historicRuns.set(run.id, run);
+      if (!this.data.runs.some((item) => item.id === run.id)) this.data.runs.push(run);
+      this.renderMessages();
+      if (run.operations?.some((op) => ["write", "native", "command"].includes(op.kind) && op.state === "succeeded" && !op.fileChanges))
+        await this.loadEvidence(run.id);
+      if (stillSelected()) this.renderMessages();
     }
     editMessage(messageId) {
       const chat = this.conversation;
@@ -12181,18 +13246,18 @@
         if (!validText() || this.sending || !stillViewing()) return;
         void this.formAction(save, error, async () => {
           const attachmentCount = message.attachmentIds?.filter((id) => this.data?.artifacts.some((artifact) => artifact.id === id)).length;
-          const { intent, mode } = this.classifyComposerText(text.value, attachmentCount ?? 0);
+          const { intent, mode } = this.classifyComposerText(text.value, attachmentCount ?? 0, chat.messages.slice(0, chat.messages.indexOf(message)));
           if (this.activeChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
           const blocker = this.composerBlocker(intent, false, text.value);
           if (blocker) throw new Error(blocker.text);
-          const approval = this.nextApproval, webSearch = this.nextWebSearch;
+          const approval = this.nextApproval;
           text.readOnly = true;
           this.sending = true;
           this.updateComposer();
           try {
             const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
             const run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
-              ...this.turnSettings(intent.mode === "mission"),
+              ...this.turnSettings(intent),
               text: text.value,
               mode,
               ...workspaceIsolation ? { workspaceIsolation } : {},
@@ -12200,8 +13265,7 @@
               expectedHistoryRevision: chat.historyRevision ?? 0,
               expectedLastMessageId: last.id
             });
-            if (run.mode === "mission" && this.nextApproval === approval) this.nextApproval = void 0;
-            if (webSearch?.key === `${chat.projectId}/${chat.id}` && this.nextWebSearch === webSearch) this.nextWebSearch = void 0;
+            if ((run.mode === "mission" || intent.terminal?.kind === "recipe") && this.nextApproval === approval) this.nextApproval = void 0;
             if (!stillViewing()) return;
             if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
             this.customParallel = false;
@@ -12226,11 +13290,16 @@
       const input = this.q("#message-input");
       const restore = () => {
         input.value = original.text;
+        const query = run?.webQuery;
+        if (query && webSearchQuery(original.text, void 0, this.conversation?.messages) !== query) {
+          const directive = this.english ? `Search the web for ${query}` : `Cerca sul web: ${query}`;
+          const recovered = original.text.trim().replace(/[?!.]+$/u, "") === query ? directive : directive + "\n\n" + original.text;
+          if (webSearchQuery(recovered) === query) input.value = recovered;
+        }
         this.selectedAttachments = (original.attachmentIds ?? []).flatMap((id) => this.data?.artifacts.find((a) => a.id === id) ?? []);
-        if (run?.webQuery) this.nextWebSearch = { key: this.routingKey, enabled: true };
         input.dispatchEvent(new this.document.defaultView.Event("input", { bubbles: true }));
         this.renderAttachments();
-        if (run?.errorCode?.startsWith("WEB_SEARCH_")) input.focus();
+        if (run?.errorCode?.startsWith("WEB_SEARCH_") || run?.errorCode?.startsWith("TERMINAL_")) input.focus();
         else this.modelDialog();
       };
       if (input.value.trim() || this.selectedAttachments.length) {
@@ -12260,15 +13329,20 @@
     }
     chatCommands() {
       if (!this.project || !this.canWrite || this.choosingHome || this.readingSharedChat) return [];
-      return [
-        ["model", "#model-picker", this.english ? "Choose a model" : "Scegli un modello"],
-        ["context", "#composer-context", this.english ? "View conversation context" : "Vedi il contesto della conversazione"],
-        ["permissions", "#mission-settings", this.english ? "Review mission permissions" : "Gestisci i permessi della missione"],
-        ["journey", "#open-journey", this.english ? "Open the project journey" : "Apri il percorso del progetto"]
-      ].flatMap(([name, selector, label]) => {
-        const button = this.q(selector);
-        return button.disabled || button.hidden ? [] : [{ name, label, open: () => button.click() }];
-      });
+      const commands = [
+        { name: "model", label: this.t("Scegli un modello"), open: () => this.q("#model-picker").click() },
+        { name: "context", label: this.english ? "View conversation context" : "Vedi il contesto della conversazione", open: () => this.composerContextDialog() },
+        { name: "journey", label: this.t("Percorso di lavoro"), open: () => this.goToView("journey") }
+      ];
+      if (this.canConfigureNextMission) commands.splice(
+        2,
+        0,
+        { name: "permissions", label: this.t("Autonomia e limiti"), open: () => this.autonomyDialog() }
+      );
+      return commands;
+    }
+    get canConfigureNextMission() {
+      return this.operator && !!this.project && !this.sending && !this.readingSharedChat;
     }
     reasoningLabel(level) {
       const labels2 = {
@@ -12307,11 +13381,53 @@
           ...defaultEffort ? [] : [option("", this.english ? "Default" : "Predefinito")],
           ...levels.map((level) => option(level, this.reasoningLabel(level)))
         );
+        prepareSelectLabel(select);
         select.dataset.options = signature;
       }
       select.value = this.reasoningPreference(route) ?? defaultEffort ?? "";
     }
+    get queueAvailable() {
+      const chat = this.conversation;
+      return !!this.data?.followupQueues && !!chat && chat.ownerId === this.data.user.id && chat.visibility !== "project";
+    }
+    renderFollowupQueue() {
+      const chatId = this.conversationId, epoch = this.identityEpoch;
+      const queue = this.data?.followupQueues?.[chatId];
+      const path = "/api/conversations/" + encodeURIComponent(chatId) + "/queue";
+      const current = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === chatId;
+      renderFollowups(this.q("#followup-queue"), queue, this.queueAvailable && !!this.activeChat, this.english, chatId, {
+        button: (label, action) => this.button(label, action, { className: "button small subtle", disabled: !this.canWrite }),
+        edit: async (id) => {
+          const url = path + "/" + encodeURIComponent(id);
+          const item = await this.api.request("GET", url);
+          if (!current()) return;
+          const { dialog, body } = this.modal(this.english ? "Edit queued message" : "Modifica messaggio in coda");
+          const text = this.el("textarea");
+          text.value = item.text;
+          text.rows = 7;
+          text.setAttribute("aria-label", this.english ? "Message" : "Messaggio");
+          body.append(text, this.button(this.english ? "Save" : "Salva", async () => {
+            if (!current()) return;
+            await this.api.request("PATCH", url, { text: text.value, revision: item.revision });
+            dialog.close();
+            await this.refreshThreads();
+          }, { className: "button primary" }));
+          text.focus();
+        },
+        remove: async (id, revision) => {
+          if (!current()) return;
+          await this.api.request("DELETE", path + "/" + encodeURIComponent(id), { revision });
+          await this.refreshThreads();
+        },
+        resume: async () => {
+          if (!current()) return;
+          await this.api.request("POST", path + "/resume", {});
+          await this.refreshThreads();
+        }
+      });
+    }
     updateComposer() {
+      this.renderFollowupQueue();
       const input = this.q("#message-input");
       const mode = this.q("#mode-select");
       const route = this.route(this.routeId), provider = this.provider(route?.providerId), account = this.account(route?.accountId);
@@ -12336,27 +13452,24 @@
       const service = intent.kind === "service";
       const active = this.activeChat ?? this.activeMission;
       const guide = mode.value === "steer" && !service;
+      this.renderWorkspaceContext();
       this.updateReasoningSelect(route, guide);
       input.maxLength = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
       const blocker = this.composerBlocker(intent, guide);
       const approvalMode = this.q("#approval-mode"), permissions = this.approvalPermissions;
+      const trash = intent.terminal?.kind === "trash";
       const approveManually = !permissions.write && !permissions.commands && !permissions.deploy;
       const approveAutomatically = permissions.write && permissions.commands && !permissions.deploy;
       this.q("#approval-control").hidden = !this.operator || !this.project || this.readingSharedChat || guide;
-      const missionSettings = this.q("#mission-settings");
-      missionSettings.disabled = !this.operator || !this.project || this.sending;
-      const background = this.nextBackground?.key === this.routingKey ? this.nextBackground : void 0;
-      missionSettings.title = background ? this.t`Missione in background · ${background.durationMinutes} min` : this.t("Autonomia e limiti");
-      missionSettings.setAttribute("aria-label", missionSettings.title);
-      approvalMode.disabled = this.sending;
+      approvalMode.disabled = this.sending || trash;
       approvalMode.options[0].textContent = this.t("Manuale");
       approvalMode.options[1].textContent = this.t("Automatica");
       approvalMode.options[2].textContent = this.t("Personalizzata");
       approvalMode.options[2].hidden = approveManually || approveAutomatically;
-      approvalMode.value = approveManually ? "manual" : approveAutomatically ? "automatic" : "custom";
-      approvalMode.title = this.t("Approvazioni per la prossima missione");
+      approvalMode.value = trash || approveManually ? "manual" : approveAutomatically ? "automatic" : "custom";
+      approvalMode.title = trash ? this.english ? "Approval for moving to trash" : "Approvazione per lo spostamento nel cestino" : intent.terminal?.kind === "recipe" ? this.english ? "Approval for this command" : "Approvazione per questo comando" : this.t("Approvazioni per la prossima missione");
       this.q("#approval-label").textContent = this.t("Approvazioni");
-      this.q("#approval-mode-hint").textContent = approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.t("Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.") : this.t("La prossima missione usa le autorizzazioni scelte nelle impostazioni.");
+      this.q("#approval-mode-hint").textContent = trash ? this.english ? "Confirm the exact path before moving it to trash." : "Conferma il percorso prima di spostarlo nel cestino." : intent.terminal?.kind === "recipe" ? permissions.commands ? this.english ? "The authorized command runs automatically." : "Il comando autorizzato parte automaticamente." : this.english ? "You can approve the exact command before it runs." : "Puoi approvare il comando prima che parta." : approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.t("Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.") : this.t("La prossima missione usa le autorizzazioni scelte nelle impostazioni.");
       mode.title = personalChat ? account?.teamSubscription ? this.english ? "Team subscription" : "Abbonamento del team" : this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
       const showAccount = this.routing.strategy === "pinned" && !account?.teamSubscription && provider?.kind !== "antigravity" && !provider?.claudeSubscription;
@@ -12376,19 +13489,12 @@
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
       const sendButton = this.q("#send");
-      sendButton.title = guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio YED1Z") : this.t("Invia all\u2019orchestratore");
+      const enqueue = this.queueAvailable && (!!this.activeChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
+      sendButton.title = enqueue ? this.english ? "Queue message" : "Accoda messaggio" : guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio YED1Z") : this.t("Invia all\u2019orchestratore");
       sendButton.setAttribute("aria-label", sendButton.title);
       this.q("#send").disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
       this.q("#stop").disabled = this.sending;
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
-      const web = this.q("#web-search");
-      const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value));
-      web.disabled = !this.project || !this.canWrite || this.sending || guide || service;
-      web.setAttribute("aria-pressed", String(searching));
-      web.setAttribute("aria-label", this.t("Cerca sul web con YED1Z"));
-      const searchHint = searching ? this.t(this.webSearchSelection ? "Ricerca web attivata per questo messaggio. Premi per disattivarla." : "Richiesta di ricerca riconosciuta. Premi per escludere il web da questo messaggio.") : this.t("Cerca sul web per questo messaggio. Puoi anche chiederlo nel testo.");
-      web.title = searchHint;
-      web.setAttribute("aria-description", searchHint);
       const next = this.q("#composer-next");
       next.hidden = !blocker || this.data?.user.id === "guest";
       if (blocker && next.dataset.blocker !== blocker.text) {
@@ -12398,13 +13504,14 @@
       }
       this.composerShortcuts.sync();
       this.renderInlineApprovals();
+      this.resizeComposer?.();
     }
-    classifyComposerText(text, attachmentCount) {
+    classifyComposerText(text, attachmentCount, webHistory = this.conversation?.messages) {
       const selected = this.q("#mode-select").value;
       if (selected !== "steer" && this.nextBackground?.key === this.routingKey && this.operator)
         return { mode: "mission", intent: classifyRequest(text, { mode: "mission", attachmentCount }) };
       let mode = selected === "steer" ? "auto" : selected;
-      const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webSearch: this.webSearchSelection };
+      const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webHistory };
       if (mode === "chat" && this.operator && classifyRequest(text, { ...options, mode: "auto" }).mode === "mission") mode = "auto";
       return { mode, intent: classifyRequest(text, { ...options, mode }) };
     }
@@ -12428,8 +13535,8 @@
       });
     }
     composerBlocker(intent, guide, text = this.q("#message-input").value) {
-      if (this.choosingHome) return { text: this.t("Scegli una cartella di lavoro e una conversazione."), label: "" };
-      if (!this.project) return { text: this.t("Crea una cartella di lavoro per iniziare."), label: this.t("Crea cartella di lavoro"), action: this.canWrite ? () => this.projectDialog() : void 0 };
+      if (this.choosingHome) return { text: this.t("Scegli un server e una conversazione."), label: "" };
+      if (!this.project) return { text: this.t("Scegli un server e crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
       const route = this.route(this.routeId);
       if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return { text: this.english ? "This shared mission has a private conversation. Use task discussions or open your own conversation." : "La conversazione di questa missione condivisa \xE8 privata. Usa le discussioni delle attivit\xE0 o apri una tua conversazione.", label: this.t("Nuova conversazione"), action: () => {
         void this.newConversation();
@@ -12437,7 +13544,7 @@
       const maxChars = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
       if (text.length > maxChars)
         return { text: this.t`Il testo supera il limite di ${maxChars.toLocaleString(this.document.documentElement.lang)} caratteri per ${guide ? this.t("questa istruzione") : this.t("il modello selezionato")}.`, label: "" };
-      if (this.shortcutProvider) {
+      if (this.shortcutProvider && intent.terminal?.kind !== "trash") {
         const choices = this.shortcutRoutes(this.shortcutProvider);
         if (!choices.some((choice) => choice.id === this.routeId)) {
           if (choices.length) return { text: this.t("Seleziona un modello per questo collegamento."), label: this.t("Seleziona modello"), action: () => this.modelDialog(void 0, void 0, this.shortcutProvider) };
@@ -12449,25 +13556,42 @@
         text: this.english ? "VS Code is in Restricted Mode. Open Manage Workspace Trust to send messages." : "VS Code \xE8 in modalit\xE0 con restrizioni. Apri Gestisci attendibilit\xE0 area di lavoro per inviare messaggi.",
         label: ""
       };
-      if (this.editorWorkspaceEnabled && intent.mode === "mission" && !this.project.editorFolder && this.host?.folders?.length === 0)
+      const useEditor = this.usesEditorWorkspace && !(intent.mode === "mission" && this.nextBackground?.key === this.routingKey);
+      if (intent.terminal || intent.workspaceInspection) {
+        if (!this.project.targetId && this.project.editorFolder && !useEditor)
+          return { text: this.t("Apri il progetto in YED1Z su VS Code per lavorare sui file di questo computer."), label: "" };
+        if (!this.project.targetId && !this.project.editorFolder && !useEditor)
+          return {
+            text: intent.workspaceInspection ? this.t("Collega la cartella di lavoro per consultare i suoi file.") : this.english ? "Connect a working folder to use its terminal." : "Collega una cartella di lavoro per usare il terminale.",
+            label: this.t("Collega una cartella"),
+            action: () => this.setDefaultFolder(this.projectId)
+          };
+      }
+      if (useEditor && (intent.mode === "mission" || intent.workspaceInspection || intent.terminal) && !(this.project.editorFolder && !this.project.targetId) && this.host?.folders?.length === 0)
         return { text: this.english ? "Open a workspace in this VS Code window to use filesystem tools." : "Apri un workspace in questa finestra di VS Code per usare gli strumenti sui file.", label: "" };
-      if (intent.mode === "mission" && !this.editorWorkspaceEnabled && this.project.editorFolder && !this.project.targetId)
+      if (intent.terminal?.kind === "trash") {
+        if (!this.operator || this.data?.user.role !== "admin" && this.project.ownerId !== this.data?.user.id)
+          return { text: this.english ? "The workspace owner or an administrator can move files to trash." : "Il titolare della cartella o un amministratore pu\xF2 spostare file nel cestino.", label: "" };
+        if (!this.queueAvailable && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: "" };
+        return;
+      }
+      if (intent.mode === "mission" && !useEditor && this.project.editorFolder && !this.project.targetId)
         return { text: this.t("Apri il progetto in YED1Z su VS Code per lavorare sui file di questo computer."), label: "" };
-      if (intent.mode === "mission" && !this.editorWorkspaceEnabled && (!this.project.targetId || !this.project.verifyRecipeIds.length && (this.approvalPermissions.deploy || !canVerifyWorkspacePaths(text, this.project, this.nextWorkspaceIsolation)))) {
+      if (intent.mode === "mission" && !useEditor && (!this.project.targetId || !this.project.verifyRecipeIds.length && (this.approvalPermissions.deploy || !canVerifyWorkspacePaths(text, this.project, this.nextWorkspaceIsolation)))) {
         return {
           text: !this.project.targetId ? this.t("Scegli dove eseguire la missione.") : this.t("Scegli almeno una verifica per avviare la missione."),
           label: this.t("Configura workspace e verifiche"),
           action: () => this.projectDialog(this.project, "execution")
         };
       }
-      if (intent.mode === "chat" && this.activeChat?.phase.startsWith("Attesa modello") && this.activeChat.tasks.some((task) => task.status === "queued")) {
+      if ((!this.queueAvailable || !text.trim()) && intent.mode === "chat" && this.activeChat?.phase.startsWith("Attesa modello") && this.activeChat.tasks.some((task) => task.status === "queued")) {
         const active = this.activeChat;
         return { text: active.phase, label: this.t("Annulla attesa e scegli modello"), action: () => {
           void this.changeQueuedChatModel(active);
         } };
       }
       if (this.automaticModel && this.data?.models.some((model) => !this.provider(model.providerId)?.claudeSubscription && this.usableRoute(model))) {
-        if (intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
+        if (!this.queueAvailable && intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
         if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
         return;
       }
@@ -12493,27 +13617,27 @@
           this.root.querySelector("#agent-pick-reviewer")?.focus();
         } };
       }
-      if (intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
+      if (!this.queueAvailable && intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: "" };
       const currentProvider = this.provider(route.providerId);
       const familyIsCompatible = this.routing.accountSelection === "same-model" && currentProvider && this.data?.models.some((other) => {
         const provider = this.provider(other.providerId);
-        return provider?.enabled && this.account(other.accountId)?.providerId === provider.id && this.usableRoute(other) && this.routeCompatible(other) && providerModelIdentity(route, currentProvider, this.data?.resourceGroups) === providerModelIdentity(other, provider, this.data?.resourceGroups);
+        return provider?.enabled && this.account(other.accountId)?.providerId === provider.id && this.usableRoute(other) && this.routeCompatible(other, useEditor) && providerModelIdentity(route, currentProvider, this.data?.resourceGroups) === providerModelIdentity(other, provider, this.data?.resourceGroups);
       });
-      if (!this.routeCompatible(route) && !familyIsCompatible && (this.routing.strategy === "pinned" || !this.routing.fallbackRouteIds.some((id) => {
+      if (!this.routeCompatible(route, useEditor) && !familyIsCompatible && (this.routing.strategy === "pinned" || !this.routing.fallbackRouteIds.some((id) => {
         const alternative = this.route(id);
-        return !!alternative && this.routeCompatible(alternative);
-      }))) return { text: this.nativeWorkspaceReason(), label: this.t("Scegli modello"), action: () => this.modelDialog() };
+        return !!alternative && this.routeCompatible(alternative, useEditor);
+      }))) return { text: this.nativeWorkspaceReason(useEditor), label: this.t("Scegli modello"), action: () => this.modelDialog() };
     }
     renderTeam() {
-      const run = this.currentRun;
+      const run = this.drawerMission;
       if (run && run.ownerId !== this.data?.user.id && this.data?.workbenchFeatures?.runGrants) void this.loadRunAccess(run);
-      const footer = renderTeamPanel(this.q("#team-body"), this.agentViewControls(), {
+      const approvals = this.data?.approvals.filter((item) => item.status === "pending" && item.projectId === this.projectId && item.runId === run?.id) ?? [];
+      renderTeamPanel(this.q("#team-body"), this.agentViewControls(), {
         run,
-        runTitle: run && this.runConversationTitle(run),
         selectedTaskId: this.taskId,
         width: this.win.innerWidth,
         canWrite: this.canControlRun(run),
-        approvals: (this.data?.approvals.filter((item) => item.status === "pending" && item.projectId === this.projectId && (!run || item.runId === run.id)) ?? []).map((item) => this.approvalElement(item)),
+        approvals: approvals.map((item) => this.approvalElement(item)),
         routeLabel: (id) => this.route(id)?.label,
         runAction: this.runAction.bind(this),
         steerDialog: this.steerDialog.bind(this),
@@ -12524,20 +13648,26 @@
           this.taskId = id;
           this.taskTab = "output";
           this.renderTeam();
+          this.q("#task-detail").querySelector(".task-detail-back")?.focus({ preventScroll: true });
         }
       });
-      this.q("#team-footer-left").textContent = footer.left;
-      this.q("#team-footer-right").textContent = footer.right;
-      this.renderTaskDetail();
+      const detail = this.q("#task-detail");
+      if (run) this.renderTaskDetail(detail, run);
+      else {
+        detail.replaceChildren();
+        detail.hidden = true;
+      }
     }
-    renderTaskDetail(target = this.q("#task-detail"), run = this.currentRun, historical = false) {
+    renderTaskDetail(target = this.q("#task-detail"), run = target.id === "task-detail" ? this.drawerMission : this.currentRun, historical = false) {
       const redraw = () => {
         if (this.view === "journey") this.renderPage();
         else this.renderTeam();
       };
+      const drawer = target.id === "task-detail";
       renderAgentDetail(target, this.agentViewControls(), {
         selectedTaskId: this.taskId,
         tab: this.taskTab,
+        drawer,
         historical,
         run,
         project: this.project,
@@ -12549,8 +13679,13 @@
         events: [...run ? this.runEvents(run.id) : [], ...this.events.filter((item) => item.id === 0)],
         journeyEventId: this.journeyEventId,
         close: () => {
+          const previous = this.taskId;
           this.taskId = "";
           redraw();
+          if (drawer) {
+            const task = Array.from(this.q("#team-body").querySelectorAll("[data-task-id]")).find((item) => item.dataset.taskId === previous);
+            (task ?? this.q("#close-team")).focus();
+          }
         },
         selectTab: (tab) => {
           this.taskTab = tab;
@@ -12563,7 +13698,7 @@
         taskSteerDialog: this.taskSteerDialog.bind(this),
         textDialog: this.textDialog.bind(this),
         openArtifact: this.openArtifact.bind(this),
-        discussion: (parent, run2, task) => this.renderTaskDiscussion(parent, run2, task)
+        discussion: this.data?.workbenchFeatures?.taskMailbox ? (parent, run2, task) => this.renderTaskDiscussion(parent, run2, task) : void 0
       });
     }
     renderTaskDiscussion(parent, run, task) {
@@ -12607,7 +13742,7 @@
       }
     }
     runAccessDialog(run) {
-      const { dialog, body } = this.modal(this.english ? "Mission access" : "Accesso alla missione", this.runConversationTitle(run));
+      const { dialog, body } = this.modal(this.t(run.mode === "mission" ? "Accesso alla missione" : "Accesso all\u2019attivit\xE0"), this.runConversationTitle(run));
       dialog.dataset.runAccess = run.id;
       const epoch = this.identityEpoch;
       renderRunAccess({
@@ -12633,7 +13768,7 @@
       panel.replaceChildren(...approvals.map((approval) => this.approvalElement(approval, true)));
     }
     canApproveInComposer(approval) {
-      if (approval.status !== "pending" || this.view !== "control" || this.choosingHome) return false;
+      if (approval.status !== "pending" || this.view !== "control" || this.choosingHome || this.readingSharedChat) return false;
       const run = this.data?.runs.find((run2) => run2.id === approval.runId && run2.projectId === this.projectId && (run2.conversationId === this.conversationId || run2.id === this.runId));
       const capability = ["release", "promotion", "cleanup"].includes(approval.kind) ? "release" : "approve";
       return this.canControlRun(run, capability);
@@ -12680,11 +13815,18 @@
       }
       return meter;
     }
-    openSettings() {
-      const hash = new URLSearchParams({ view: "settings" });
-      if (this.project) hash.set("project", this.project.id);
-      this.win.history.replaceState(this.win.history.state, "", "#" + hash);
-      this.setView("settings");
+    goToView(view) {
+      if (projectViews.has(view) && !this.project) return;
+      if (view === "control" && !this.enterChatFromHome()) return;
+      if (view === "journey" && this.data?.workbenchFeatures?.projectJourney) {
+        this.openProjectJourney();
+      } else {
+        const hash = new URLSearchParams({ view });
+        if (this.project) hash.set("project", this.project.id);
+        if (view === "control" && this.conversationId) hash.set("conversation", this.conversationId);
+        this.win.history.replaceState(this.win.history.state, "", "#" + hash);
+        this.setView(view);
+      }
       this.q("#page-title").focus({ preventScroll: true });
     }
     navigateBack() {
@@ -12737,8 +13879,7 @@
       if (view !== "workspace") this.editorPanel = void 0;
       if (view !== "settings") this.settingsPanel = void 0;
       this.view = view;
-      this.q("#chat-options").hidden = view !== "control" || !this.conversation || this.choosingHome;
-      this.q("#project-settings").hidden = view === "control";
+      this.q("#folder-options").open = false;
       const closeSidebar = this.win.innerWidth <= 720 && this.q("#shell").classList.contains("sidebar-open");
       this.syncView();
       if (closeSidebar) this.setPanelOpen("sidebar", false);
@@ -12751,20 +13892,20 @@
       if (view === "control") this.scrollOpenedThread(this.q("#messages"));
     }
     syncView() {
-      const titles = { control: this.t("Chat e squadra"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Cartella e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni") };
+      const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Cartella e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
       const home = this.choosingHome && this.view === "control";
-      const sharing = this.q("#chat-sharing"), chat = this.conversation;
-      sharing.hidden = this.view !== "control" || home || !chat || !this.data?.workbenchFeatures?.conversationVisibility;
-      if (!sharing.hidden && chat) {
-        const shared = chat.visibility === "project", icon = shared ? "people" : "eyeOff";
-        const label = `${this.conversationVisibilityLabel(chat)} \xB7 ${this.conversationAuthor(chat)}`;
-        sharing.title = label;
-        sharing.setAttribute("aria-label", label);
-        sharing.toggleAttribute("data-shared", shared);
-        if (sharing.firstElementChild?.getAttribute("data-icon") !== icon) sharing.replaceChildren(this.icon(icon));
-      }
+      const folder = projectViews.has(this.view) ? this.project : void 0;
+      const chat = this.view === "control" && !home && !!folder;
+      const folderMenu = this.q("#folder-options");
+      folderMenu.hidden = !folder || chat;
+      if (folderMenu.hidden) folderMenu.open = false;
+      this.q("#chat-options").hidden = !chat || !this.conversation && !this.canWrite;
+      this.renderWorkspaceContext();
       this.q("#shell").toggleAttribute("data-awaiting-chat", this.choosingHome);
-      this.q("#page-title").textContent = home ? this.t("Home") : this.view === "control" && this.conversation?.title.trim() || titles[this.view];
+      const heading = this.q("#page-title");
+      const headingText = home ? this.t("Home") : chat ? this.conversation?.title.trim() || this.t("Nuova conversazione") : titles[this.view];
+      if (heading.textContent !== headingText) heading.textContent = headingText;
+      heading.title = headingText;
       this.q("#page-view").toggleAttribute("data-project-page", this.view !== "control" && projectViews.has(this.view));
       for (const item of this.root.querySelectorAll("[data-open-home]")) {
         if (home) item.setAttribute("aria-current", "page");
@@ -12775,9 +13916,9 @@
       back.disabled = !this.data || this.data.user.id === "guest" || home && !this.project;
       back.title = this.english ? "Back" : "Indietro";
       back.setAttribute("aria-label", back.title);
-      for (const item of this.root.querySelectorAll("[data-view]")) {
+      for (const item of this.q("#folder-options").querySelectorAll("[data-view]")) {
         item.disabled = projectViews.has(item.dataset.view) && !this.project;
-        if (item.disabled) item.title = this.t("Apri prima una cartella di lavoro");
+        if (item.disabled) item.title = this.t("Apri prima un progetto");
         else item.removeAttribute("title");
         const selected = !home && item.dataset.view === this.view;
         item.classList.toggle("active", selected);
@@ -12850,66 +13991,52 @@
         this.homeKey = "";
         return;
       }
-      const { projects, user } = this.data;
-      const projectKey = (entry) => [entry.id, entry.name, entry.visibility, entry.membershipRevision, this.canManageProject(entry), this.canBindDefaultFolder(entry), this.workspaceLabel(entry, true)];
-      const key = JSON.stringify([this.document.documentElement.lang, user.id, user.name, this.canWrite, this.localFolderPicker, project ? projectKey(project) : [projects.map(projectKey), this.editorLookup?.projectId]]);
+      const { user } = this.data;
+      const projects = this.visibleProjectChoices();
+      const key = JSON.stringify([this.document.documentElement.lang, user.id, this.canWrite, this.projectId, project ? project.name : [this.serverChoices(), projects.map((entry) => this.workingFolderSnapshot(entry)), this.personalView?.name]]);
       if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
       const query = this.root.querySelector("#home-history-search")?.value ?? "";
       this.homeHistory?.clear();
       this.homeHistory = void 0;
       this.homeKey = key;
-      const title = this.el("h2", "", this.t(project ? "Scegli una conversazione" : "Scegli una cartella di lavoro"));
+      const title = this.el("h2", "", this.t(project ? "Scegli una conversazione" : "Scegli un server"));
       title.id = "native-start-title";
       title.tabIndex = -1;
       const inner = this.el("div", "control-home-inner");
-      const identity = this.el("div", "control-home-identity");
-      const name = this.el("p", "control-home-user");
-      name.append(this.icon("person"), this.el("span", "", this.t("Connesso come")), this.el("strong", "", user.name));
-      identity.append(name, this.button(this.t("Cambia utente"), () => {
-        if (this.api.native) this.api.configure?.();
-        else void this.logout();
-      }, { className: "button subtle small" }));
-      inner.append(title, identity);
+      inner.append(title);
       if (project) {
-        const heading = this.el("div", "control-home-project-heading");
-        const location = this.el("div", "control-home-location");
-        location.append(
-          this.el("p", "control-home-project-name", project.name),
-          this.el("small", "fine-print", this.workspaceLabel(project, true))
-        );
-        heading.append(location);
-        if (this.canManageProject(project) || this.localFolderPicker && this.canWrite) {
-          const controls = this.el("div", "control-home-project-controls");
-          if (project.editorFolder && !project.targetId ? this.api.openProjectFolder && this.data?.user.id === project.ownerId : this.operator && this.canManageProject(project) || this.localFolderPicker && this.canWrite)
-            controls.append(this.defaultFolderButton(project));
-          if (this.data?.projectVisibility && this.data.user.id === project.ownerId)
-            controls.append(this.button(this.t("Visibilit\xE0"), () => this.projectVisibilityDialog(project), { icon: "people", className: "button subtle" }));
-          if (this.canManageProject(project)) controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
-          heading.append(controls);
-        }
-        inner.append(heading);
+        const summary = this.el("div", "record-row control-home-location");
+        summary.append(this.el("h3", "control-home-project-name truncate", project.name), this.workingFolderInfo(project));
+        inner.append(summary);
+      } else if (this.personalView) {
+        const header = this.el("div", "control-home-project-heading");
+        header.append(this.el("strong", "", this.personalView.name), this.button(this.t("Tutti i progetti"), () => {
+          this.personalView = void 0;
+          this.render();
+          this.q("#native-start-title").focus({ preventScroll: true });
+        }, { className: "button subtle", icon: "back" }));
+        inner.append(header);
       } else {
         inner.append(this.el(
           "p",
           "control-home-folder-hint",
-          this.t("Ogni cartella di lavoro raccoglie le sue conversazioni. Gli agenti operano sui file della cartella collegata.")
+          this.t("Scegli un progetto sul server dove vuoi lavorare. Ogni chat parte dalla radice del progetto.")
         ));
       }
-      const actions = this.el("div", "control-home-actions");
-      const settings = this.button(this.t("Tutte le impostazioni"), () => this.openSettings(), { className: "button subtle", icon: "settings" });
-      settings.id = "home-settings";
       if (this.canWrite) {
         const create = project ? this.button(this.t("Nuova conversazione"), async () => {
           await this.newConversation();
-        }, { className: "button primary", icon: "plus" }) : this.button(this.t("Nuova cartella di lavoro"), () => {
+        }, { className: "button primary", icon: "plus" }) : this.button(this.t("Nuovo progetto"), () => {
           this.q("#new-project").click();
         }, { className: "button primary", icon: "plus" });
         create.id = project ? "home-new-conversation" : "home-new-project";
-        actions.append(create);
+        inner.append(create);
+        if (!project && this.operator && this.data?.registeredServers) inner.append(this.button(this.t("Gestisci server"), () => {
+          this.setView("servers");
+          this.workbench.serverRegistry.open = true;
+        }, { className: "text-button" }));
       }
-      actions.append(settings);
-      inner.append(actions);
       if (project) {
         const search = this.input("search", query, this.english ? "Search conversations\u2026" : "Cerca conversazioni\u2026");
         search.id = "home-history-search";
@@ -12933,58 +14060,205 @@
           },
           (id) => {
             const chat = find(id);
-            if (chat) this.conversationOptions(chat);
+            if (chat) this.conversationDetails(chat);
           }
         );
         this.renderHistory(false);
       } else {
-        if (projects.length) {
-          const list = this.el("ul", "control-home-projects");
-          for (const entry of projects) {
-            const item = this.el("li", "control-home-project-row");
-            const open = this.button("", () => this.selectProject(entry.id, true), { className: "button control-home-project", icon: "folder" });
-            open.dataset.startProject = entry.id;
-            const copy = this.el("span");
-            open.setAttribute("aria-label", entry.name);
-            copy.append(this.el("span", "", entry.name));
-            const visibility = entry.visibility && this.t(entry.visibility === "team" ? "Del team" : "Privato");
-            const location = this.workspaceLabel(entry, true);
-            const detail = this.el("small", "", [visibility, entry.id === this.editorLookup?.projectId ? this.t("Cartella aperta nell\u2019editor") + " \xB7 " + location : location].filter(Boolean).join(" \xB7 "));
-            detail.id = "home-location-" + entry.id;
-            open.setAttribute("aria-describedby", detail.id);
-            copy.append(detail);
-            open.append(copy, this.icon("chevron"));
-            item.append(open);
-            if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
-            list.append(item);
-          }
-          inner.append(list);
+        if (projects.length || this.serverChoices().length) inner.append(this.workingFolderChoices(projects, (id) => this.selectProject(id, true), "home"));
+        else if (this.personalView) {
+          inner.append(this.el("p", "fine-print", this.t("Nessun progetto disponibile in questa vista.")));
         } else if (!this.canWrite) {
-          inner.append(this.el("p", "fine-print", this.t("Chiedi al titolare di condividere una cartella di lavoro con te.")));
+          inner.append(this.el("p", "fine-print", this.t("Chiedi al titolare di condividere un progetto con te.")));
         }
         pane.replaceChildren(inner);
       }
       if (focus) {
-        const replacement = focus.id ? this.document.getElementById(focus.id) : [...inner.querySelectorAll("[data-start-project]")].find((button) => button.dataset.startProject === focus.dataset.startProject);
+        const replacement = focus.id ? this.document.getElementById(focus.id) : [...inner.querySelectorAll("[data-start-project], [data-folder-details]")].find((button) => focus.dataset.folderDetails ? button.dataset.folderDetails === focus.dataset.folderDetails : !!focus.dataset.startProject && button.dataset.startProject === focus.dataset.startProject);
         (replacement ?? title).focus({ preventScroll: true });
       }
     }
     get english() {
       return this.document.documentElement.lang === "en";
     }
-    workspaceLabel(project, includeProject = false) {
+    editorHostFolder() {
+      if (this.host?.workspaceHost === false) return;
+      const folders = this.host?.folders?.filter((folder) => folder.scheme === "file" || this.host?.remoteName && folder.scheme === "vscode-remote");
+      return folders?.find((folder) => folder.path === this.host?.activeFolder) ?? folders?.find((folder) => folder.scheme === "vscode-remote") ?? folders?.[0];
+    }
+    workspaceLocation(project) {
       const workspace = this.data?.workspaces?.find((item) => item.id === project.workspaceId);
       const execution = this.data?.executionContexts?.find((item) => item.projectId === project.id);
       const target = execution ? execution.target : this.data?.targets.find((item) => item.id === project.targetId);
+      if (project.serverId) {
+        const server = this.data?.registeredServers?.find((server2) => server2.id === project.serverId);
+        if (server) return {
+          machine: server.id,
+          server: server.label,
+          kind: server.kind,
+          path: project.serverDirectory?.path ?? execution?.directory,
+          configured: !!target && execution?.configured !== false && server.state !== "archived" && server.state !== "unavailable"
+        };
+      }
       if (!target) {
         if (!project.targetId && project.editorFolder)
-          return [project.editorFolder.host, includeProject ? project.editorFolder.path : void 0].filter(Boolean).join(" \xB7 ");
-        const state = project.targetId ? this.t("Server predefinito non disponibile") : this.t("Nessuna cartella collegata");
-        return [workspace?.ownerName, state].filter(Boolean).join(" \xB7 ");
+          return { machine: "editor:" + project.editorFolder.host, server: project.editorFolder.host, path: project.editorFolder.path, kind: "editor" };
+        return {
+          machine: project.targetId ? "unavailable" : "unbound",
+          server: this.t(project.targetId ? "Server predefinito non disponibile" : "Nessuna cartella collegata"),
+          path: project.targetId ? project.workspace : void 0
+        };
       }
-      if (execution) return [workspace?.ownerName, target.label, includeProject ? execution.directory : void 0].filter(Boolean).join(" \xB7 ");
-      if (workspace) return [workspace.ownerName, target.label, (includeProject ? project.workspace : void 0) || workspace.path].filter(Boolean).join(" \xB7 ");
-      return [target.label, project.workspace || "."].join(" / ");
+      const path = execution ? execution.directory ?? execution.relativeDirectory : project.workspace || workspace?.path;
+      const machine = target.kind === "editor" ? "editor:" + target.label : "node:" + target.nodeId;
+      return { machine, server: target.label, path, kind: target.kind, configured: execution?.configured };
+    }
+    workspaceDestination(project, editor) {
+      const location = this.workspaceLocation(project);
+      if (editor) {
+        if (this.host?.trusted === false) return { kind: "missing", text: this.t("Editor in modalit\xE0 con restrizioni") };
+        if (this.host?.workspaceHost === false) return { kind: "missing", text: this.t("Apri YED1Z nell\u2019host remoto di VS Code") };
+        if (project.editorFolder && !project.targetId)
+          return { kind: "editor", text: this.t`Cartella VS Code collegata · ${project.editorFolder.host}`, path: project.editorFolder.path, machine: project.editorFolder.host };
+        const folder = this.editorHostFolder();
+        const path = folder?.path ?? (!this.host?.folders ? this.host?.activeFolder : void 0);
+        if (!path) return { kind: "missing", text: this.t("Nessuna cartella aperta in VS Code") };
+        const label2 = this.t(this.host?.remoteName || folder?.scheme === "vscode-remote" ? "Editor remoto" : "Editor locale");
+        const host = this.host?.machine ?? this.host?.host;
+        return { kind: "editor", text: host ? `${label2} \xB7 ${host}` : label2, path, machine: host };
+      }
+      if (location.kind === "editor") return { kind: "missing", text: this.t`Apri in VS Code · ${location.server}`, path: location.path, machine: location.server };
+      if (!location.kind) return { kind: "missing", text: location.server };
+      if (location.configured === false) return { kind: "missing", text: this.t`Cartella non disponibile · ${location.server}`, machine: location.server };
+      const label = location.kind === "ssh" ? this.english ? "SSH server" : "Server SSH" : this.t("Locale sul coordinator");
+      return { kind: location.kind, text: `${label} \xB7 ${location.server}`, path: location.path, machine: location.server };
+    }
+    renderWorkspaceContext() {
+      const context = this.q("#workspace-context");
+      const visible = !!this.data && this.data.user.id !== "guest";
+      const project = visible ? this.project : void 0;
+      const background = this.operator && this.nextBackground?.key === this.routingKey;
+      const editor = this.usesEditorWorkspace && !background;
+      const destination = project && this.workspaceDestination(project, editor);
+      context.hidden = !project;
+      context.dataset.kind = destination ? destination.kind : "unbound";
+      const name = this.q("#workspace-context-name");
+      const nameText = project?.name ?? "";
+      if (name.textContent !== nameText) name.textContent = nameText;
+      const machine = this.q("#workspace-context-machine");
+      const machineText = destination?.machine ?? "";
+      machine.hidden = !machineText;
+      if (machine.textContent !== machineText) machine.textContent = machineText;
+      const details = this.q("#workspace-context-destination");
+      const text = destination ? background ? this.t`Background · ${destination.text}` : destination.text : "";
+      details.hidden = !text;
+      if (details.textContent !== text) details.textContent = text;
+      const path = this.q("#workspace-context-path");
+      const pathText = this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path ?? "";
+      path.hidden = !pathText;
+      if (path.textContent !== pathText) path.textContent = pathText;
+      const folderButton = this.q("#chat-folder-scope");
+      folderButton.hidden = !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== "control";
+      const folderLabel = this.t("Cartella della chat");
+      folderButton.setAttribute("aria-label", folderLabel + (pathText ? " \xB7 " + pathText : ""));
+      if (!folderButton.firstChild) folderButton.append(this.icon("folder"));
+      folderButton.title = pathText;
+      context.title = [nameText, text, pathText].filter(Boolean).join("\n");
+    }
+    chatFolderDialog() {
+      const chat = this.conversation, project = this.project;
+      const linked = this.linkedServer(project);
+      if (!chat || !project || !(project.serverId || linked?.canBind || project.editorFolder?.deviceRoot)) return;
+      const base = this.workspaceLocation(project).path;
+      const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
+      const { dialog, body } = this.modal(this.t("Cartella della chat"), project.name);
+      const description = this.el("p", "fine-print", this.t(scoped ? "Questa chat lavora nella cartella selezionata." : "Questa chat lavora nella radice del progetto."));
+      body.append(description, this.el("code", "server-root-path", scoped ?? base));
+      if (!this.canWrite || chat.ownerId !== this.data?.user.id) return;
+      const local = !!project.editorFolder?.deviceRoot;
+      if (local && project.editorFolder?.device !== this.host?.localDevice) {
+        body.append(this.el("p", "fine-print", this.t("Apri il progetto in VS Code su questo computer per scegliere una cartella.")));
+        return;
+      }
+      const serverId = project.serverId ?? linked?.id, epoch = this.identityEpoch;
+      if (!local && !linked?.canBind) {
+        body.append(this.el("p", "fine-print", this.t("Accesso ai file riservato")));
+        return;
+      }
+      const save = async (choice, path) => {
+        if (this.identityEpoch !== epoch || this.conversationId !== chat.id) throw new Error(this.t("La conversazione \xE8 cambiata."));
+        const url = "/api/conversations/" + encodeURIComponent(chat.id);
+        const result = await this.api.request(
+          "PATCH",
+          url + (local ? "/editor-folder" : "/workspace-scope"),
+          local ? { action: choice, projectId: project.id } : choice === "reset" ? { path: null } : { serverId, path }
+        );
+        if ("cancelled" in result || this.identityEpoch !== epoch) return;
+        await this.loading;
+        await this.refresh();
+        dialog.close();
+      };
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      const choose = this.button(this.t(local ? "Scegli una cartella" : "Scegli o crea una cartella"), () => {
+        if (local) return this.formAction(choose, error, () => save("choose"));
+        if (serverId && base) return this.workbench.openFolderPicker({
+          serverId,
+          initialPath: scoped ?? base,
+          chatRoot: base,
+          createForProjectId: project.id,
+          onSelect: async (selected) => {
+            await save("choose", selected.path);
+          }
+        });
+      }, { className: "button primary", icon: "folder" });
+      body.append(choose);
+      if (local) {
+        const create = this.button(this.t("Nuova cartella"), () => this.formAction(create, error, () => save("create")), { className: "button subtle", icon: "folderPlus" });
+        body.append(create);
+      }
+      if (scoped) {
+        const reset = this.button(this.t("Usa la radice del progetto"), () => this.formAction(reset, error, () => save("reset")), { className: "button subtle" });
+        body.append(reset);
+      }
+      body.append(error);
+    }
+    conversationWorkspace() {
+      const project = this.project;
+      if (!project?.targetId || project.serverId || this.linkedServer(project)?.canBind || this.conversation?.serverScope || !this.editorWorkspaceEnabled || !this.canWrite || this.readingSharedChat) return;
+      const key = this.routingKey, epoch = this.identityEpoch;
+      const section = this.el("section", "conversation-workspace");
+      const heading = this.el("h3", "", this.t("Destinazione di lavoro"));
+      const detail = this.el("p", "fine-print");
+      const choices = this.el("div", "conversation-workspace-choices");
+      detail.setAttribute("aria-live", "polite");
+      choices.id = "workspace-scope";
+      choices.setAttribute("role", "group");
+      choices.setAttribute("aria-label", heading.textContent);
+      const background = () => this.nextBackground?.key === key;
+      const pick = (editor2) => {
+        if (epoch !== this.identityEpoch || key !== this.routingKey || !this.canWrite || this.sending || background() || !this.project?.targetId) return;
+        if (editor2) this.savedWorkspaceSelections.delete(project.id);
+        else this.savedWorkspaceSelections.add(project.id);
+        this.updateComposer();
+        this.modelPickerRender?.();
+        render();
+      };
+      const editor = this.button(this.t("Editor VS Code"), () => pick(true));
+      const saved = this.button(this.t("Cartella salvata"), () => pick(false));
+      const render = () => {
+        const current = this.usesEditorWorkspace && !background();
+        const destination = this.workspaceDestination(this.project ?? project, current);
+        const text = background() ? this.t`Background · ${destination.text}` : destination.text;
+        detail.textContent = [text, destination.path].filter(Boolean).join(" \xB7 ");
+        editor.setAttribute("aria-pressed", String(current));
+        saved.setAttribute("aria-pressed", String(!current));
+        editor.disabled = saved.disabled = !!background() || this.sending;
+      };
+      choices.append(editor, saved);
+      section.append(heading, detail, choices);
+      render();
+      return section;
     }
     canManageProject(project) {
       const user = this.data?.user;
@@ -13006,18 +14280,10 @@
         void this.api.openProjectFolder?.(projectId).catch((error) => this.toast(this.errorMessage(error), true));
         return;
       }
-      if (this.localFolderPicker) this.localFolderDialog(project);
+      if (this.data?.workbenchFeatures?.serverExplorer && this.canBindDefaultFolder(project))
+        void this.workbench.openFolderPicker({ projectId });
+      else if (this.localFolderPicker) this.localFolderDialog(project);
       else if (this.operator && this.canManageProject(project)) void this.workbench.openFolderPicker({ projectId });
-    }
-    defaultFolderButton(project) {
-      const label = this.t(project.editorFolder && !project.targetId ? "Apri cartella in VS Code" : project.targetId ? "Cambia cartella collegata" : "Collega una cartella");
-      const button = this.button(label, () => this.setDefaultFolder(project.id), {
-        className: "button subtle project-default-folder",
-        icon: "folder",
-        title: `${label} \xB7 ${project.name}`
-      });
-      button.id = "default-folder-project-" + project.id;
-      return button;
     }
     localFolderDialog(project) {
       const transfer = this.api.localProjectFolder;
@@ -13075,7 +14341,7 @@
       void operation("get");
     }
     projectVisibilityField(value = "private") {
-      return this.select([{ value: "team", label: this.t("Del team") }, { value: "private", label: this.t("Privato") }], value);
+      return this.select([{ value: "private", label: this.t("Privato") }, { value: "team", label: this.t("Team") }], value);
     }
     projectVisibilityDialog(project) {
       const { dialog, body } = this.modal(this.t("Visibilit\xE0"), project.name);
@@ -13086,7 +14352,7 @@
       save.type = "submit";
       form.append(
         this.field(this.t("Visibilit\xE0"), selection),
-        this.el("p", "fine-print", this.t("Il team pu\xF2 aprire la cartella di lavoro e usare i file collegati. Le chat private restano visibili all\u2019autore.")),
+        this.el("p", "fine-print", this.t("Il team pu\xF2 aprire il progetto e usare i file collegati. Le chat private restano visibili all\u2019autore.")),
         error,
         save
       );
@@ -13105,35 +14371,13 @@
         });
       });
     }
-    renameProjectButton(project, showLabel) {
-      const title = this.t`Rinomina “${project.name}” in YED1Z`;
-      const button = this.button(showLabel ? this.t("Rinomina in YED1Z") : "", () => this.renameProject(project.id), {
-        className: showLabel ? "button subtle" : "icon-button",
-        icon: "edit",
-        title
-      });
-      button.id = "rename-project-" + project.id;
-      button.dataset.renameProject = project.id;
-      return button;
-    }
-    deleteProjectButton(project, showLabel) {
-      const title = this.t`Rimuovi “${project.name}” da YED1Z`;
-      const button = this.button(showLabel ? this.t("Rimuovi da YED1Z") : "", () => this.confirmProjectDeletion(project.id), {
-        className: showLabel ? "button subtle" : "icon-button",
-        icon: "trash",
-        title
-      });
-      button.id = "delete-project-" + project.id;
-      button.dataset.deleteProject = project.id;
-      return button;
-    }
     confirmProjectDeletion(projectId) {
       const project = this.data?.projects.find((entry) => entry.id === projectId);
       if (!project || !this.canManageProject(project)) return;
       const epoch = this.identityEpoch;
       const { dialog, body } = this.modal(
         this.t`Rimuovere “${project.name}” da YED1Z?`,
-        this.t("Il team perder\xE0 chat, missioni, allegati e conoscenze di questa cartella di lavoro. I file e il repository Git restano nella loro posizione."),
+        this.t("Il team perder\xE0 chat, missioni, allegati e conoscenze di questo progetto. I file e il repository Git restano nella loro posizione."),
         "project-delete-dialog"
       );
       dialog.dataset.deletingProject = projectId;
@@ -13284,12 +14528,7 @@
       const title = this.managesProject ? this.english ? "Add developer" : "Aggiungi developer" : this.english ? "Project team" : "Team del progetto";
       const { dialog, body } = this.modal(title, project.name);
       dialog.dataset.teamProject = project.id;
-      const chat = this.conversation;
-      const share = chat && chat.ownerId === this.data.user.id && this.canWrite && this.data.workbenchFeatures.projectJourney ? () => {
-        dialog.close();
-        void this.editHandoff(project, chat);
-      } : void 0;
-      editProjectDevelopers(body, this.api, project.id, this.english, () => this.refresh(), share);
+      editProjectDevelopers(body, this.api, project.id, this.english, () => this.refresh());
     }
     async editHandoff(project, chat) {
       const epoch = this.identityEpoch;
@@ -13419,15 +14658,20 @@
       }
       if (this.view === "servers") {
         const data = this.data, project = this.project;
-        const key = JSON.stringify([this.identityEpoch, language, data.user.id, data.user.role, project?.id, project?.workspace, project?.targetId, this.canConfigureTeam(), data.workbenchFeatures?.sshInspection, data.targets.map(({ id, kind, nodeId, label }) => [id, kind, nodeId, label]), data.nodes.map((n) => [n.id, n.label, n.host])]);
-        if (this.sshPanel?.key !== key) this.sshPanel = { key, element: sshTargetsPanel(this.document, this.api, {
-          data,
-          project,
-          language,
-          guide: () => this.openGuide("ssh"),
-          signIn: () => this.showLogin(),
-          configure: this.operator && (!project || this.canConfigureTeam()) ? (id) => this.projectDialog(project, "execution", id) : void 0
-        }) };
+        const directory = data.executionContexts?.find((context) => context.projectId === project?.id)?.directory;
+        const key = JSON.stringify([this.identityEpoch, language, data.user.id, data.user.role, project?.id, project?.workspace, project?.targetId, directory, this.canConfigureTeam(), data.workbenchFeatures?.sshInspection, data.targets.map(({ id, kind, nodeId, label }) => [id, kind, nodeId, label]), data.nodes.map((n) => [n.id, n.label, n.host])]);
+        if (this.sshPanel?.key !== key) {
+          const element = sshTargetsPanel(this.document, this.api, {
+            data,
+            project,
+            language,
+            guide: () => this.openGuide("ssh"),
+            signIn: () => this.showLogin(),
+            configure: this.operator && (!project || this.canConfigureTeam()) ? (id) => this.projectDialog(project, "execution", id) : void 0
+          });
+          if (data.user.id !== "guest") element.append(this.workbench.serverRegistry);
+          this.sshPanel = { key, element };
+        }
         if (page.firstElementChild !== this.sshPanel.element) page.replaceChildren(this.sshPanel.element);
         return;
       }
@@ -13435,12 +14679,7 @@
         const project = this.project;
         if (!this.data.workbenchFeatures?.workspaceGit) {
           page.replaceChildren(
-            this.pageIntro(
-              this.t("Cartella e Git"),
-              [project.name, project.workspace || project.targetId].filter(Boolean).join(" \xB7 "),
-              this.t("Cartella di lavoro"),
-              this.button(this.t("Impostazioni della cartella di lavoro"), () => this.projectDialog(project, "execution"), { icon: "settings", disabled: !this.canConfigureTeam() })
-            ),
+            this.pageIntro(this.t("Cartella e Git"), [project.name, project.workspace || project.targetId].filter(Boolean).join(" \xB7 "), this.t("Cartella di lavoro")),
             this.info(this.t("Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello."))
           );
           this.renderEditorWorkspace(page);
@@ -13453,8 +14692,6 @@
             project,
             language,
             execution,
-            canConfigureWorkspace: this.canConfigureTeam(),
-            onConfigureWorkspace: () => this.projectDialog(this.project, "execution"),
             onOpenServers: () => this.setView("servers"),
             onBrowseRepositories: () => this.workbench.openRepositories()
           });
@@ -13518,20 +14755,16 @@
           editorScoped: this.editorWorkspaceEnabled,
           editorMatch: this.editorProjectMatch,
           canConfigure: this.canConfigureTeam(),
-          configure: () => this.projectDialog(this.project, "execution"),
           bindEditor: () => this.workbench.bindEditor(),
           current: () => !this.disposed && epoch === this.identityEpoch && this.view === "workspace" && this.editorPanel?.key === key
         }));
-        if (project && this.canWrite && this.localFolderPicker) element.append(this.defaultFolderButton(project));
         if (previous?.isConnected) previous.replaceWith(element);
         this.editorPanel = { key, element };
       }
       if (!page.contains(this.editorPanel.element)) page.append(this.editorPanel.element);
     }
     renderSettings(page) {
-      const guest = this.data?.user.id === "guest";
-      const features = this.data?.workbenchFeatures;
-      const key = JSON.stringify([this.identityEpoch, this.english, guest, this.project?.id, this.managesProject, this.canConfigureTeam(), features?.projectDevelopers, features?.taskModelPool, features?.accountRouting]);
+      const key = JSON.stringify([this.identityEpoch, this.english]);
       if (this.settingsPanel?.key === key && page.firstChild === this.settingsPanel.element) return;
       const previous = this.settingsPanel?.element;
       const groups2 = this.el("div", "settings-groups");
@@ -13546,48 +14779,25 @@
         group.append(summary, body);
         groups2.append(group);
       };
-      const jump = (view, label, icon) => this.button(this.t(label), () => {
-        const hash = new URLSearchParams({ view });
-        if (this.project) hash.set("project", this.project.id);
-        this.win.history.replaceState(this.win.history.state, "", "#" + hash);
-        this.setView(view);
-        this.q("#page-title").focus({ preventScroll: true });
-      }, { icon, disabled: projectViews.has(view) && !this.project });
+      const jump = (view, label, icon) => {
+        const action = this.button(this.t(label), () => this.goToView(view), { icon });
+        action.dataset.view = view;
+        return action;
+      };
       const language = this.select([{ value: "it", label: "Italiano" }, { value: "en", label: "English" }], this.document.documentElement.lang);
       language.id = "settings-language";
       language.addEventListener("change", () => {
         if (language.value !== this.document.documentElement.lang) this.toggleLanguage();
         this.q("#settings-language").focus();
       });
-      add(
-        "general",
-        "Generali",
-        "appearance",
-        this.field(this.t("Lingua"), language),
-        this.button(this.t("Aspetto"), () => this.appearanceDialog(), { icon: "appearance" })
-      );
-      const projectActions = [
-        this.button(this.t("Impostazioni della cartella di lavoro"), () => this.projectDialog(this.project), { icon: "settings", disabled: !this.managesProject }),
-        jump("workspace", "Cartella e Git", "git")
-      ];
-      if (!guest && !this.project) projectActions.unshift(this.button(this.t("Scegli una cartella di lavoro"), () => this.openHome(), { icon: "folder" }));
-      if (features?.projectDevelopers) projectActions.push(this.button(this.t("Team del progetto"), () => this.projectPeopleDialog(), { icon: "people", disabled: !this.project }));
-      if (features?.taskModelPool) projectActions.push(this.button(this.t("Modelli per task"), () => {
-        if (this.project) this.editTaskModelPool(this.project);
-      }, { icon: "chip", disabled: !this.canConfigureTeam() }));
-      add("project", "Progetto", "folder", ...projectActions);
-      const accountActions = [jump("connections", "Account e connessioni", "plug"), jump("models", "Catalogo modelli", "chip")];
-      if (!guest && features?.accountRouting) accountActions.push(this.button(this.t("Quote e priorit\xE0"), () => this.accountRoutingDialog(), { icon: "settings" }));
-      if (!guest) accountActions.push(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
-      add("models", "Account e modelli", "chip", ...accountActions);
+      const appearance = this.button(this.t("Aspetto"), () => this.appearanceDialog(), { icon: "appearance" });
+      appearance.id = "appearance-settings";
+      add("general", "Generali", "appearance", this.field(this.t("Lingua"), language), appearance);
+      add("models", "Account e modelli", "chip", jump("connections", "Account e connessioni", "plug"), jump("models", "Catalogo modelli", "chip"));
       add("infrastructure", "Infrastruttura", "server", jump("servers", "Server SSH", "remote"), jump("infrastructure", "Dashboard cluster", "activity"));
-      add(
-        "access",
-        "Accesso",
-        "person",
-        this.button(this.t(guest ? "Accedi" : "Esci"), () => guest ? this.showLogin() : this.logout(), { icon: guest ? "login" : "logout" }),
-        jump("manual", "Manuale interattivo", "info")
-      );
+      if (this.api.native && this.api.configure)
+        add("editor", "VS Code", "code", this.button(this.t("Connessione al gateway di VS Code"), () => this.api.configure?.(), { icon: "plug" }));
+      add("help", "Aiuto", "info", jump("manual", "Manuale interattivo", "book"));
       page.replaceChildren(groups2);
       this.settingsPanel = { key, element: groups2 };
     }
@@ -13732,19 +14942,28 @@
       const chat = this.conversation;
       if (!chat) return;
       const current = this.contextStillVisible(chat.id), task = this.latestChatContext();
-      const { dialog, body } = this.modal(this.english ? "Conversation context" : "Contesto della chat", void 0, "context-source");
+      const { dialog, body } = this.modal(this.english ? "Conversation context" : "Contesto della chat", void 0, "context-source chat-context-dialog");
       if (task?.context) {
         const model = this.route(task.routeId)?.label ?? task.routeId;
         const { estimatedTokens, budgetTokens } = task.context;
-        body.append(this.el("p", "context-summary", this.english ? `Last assembled prompt \xB7 ${model} \xB7 \u2248${this.formatNumber(estimatedTokens)} / ${this.formatNumber(budgetTokens)} input tokens` : `Ultimo prompt assemblato \xB7 ${model} \xB7 \u2248${this.formatNumber(estimatedTokens)} / ${this.formatNumber(budgetTokens)} token di input`));
+        const summary = this.el("p", "chat-context-summary");
+        const tokens = `\u2248${this.formatNumber(estimatedTokens)} / ${this.formatNumber(budgetTokens)}`;
+        summary.append(
+          this.el("span", "fine-print", this.english ? "Last assembled prompt" : "Ultimo prompt assemblato"),
+          this.el("strong", "", this.english ? `${tokens} input tokens` : `${tokens} token di input`),
+          this.el("span", "fine-print", model)
+        );
         const sources = this.el("details", "context-manifest");
         sources.append(this.el("summary", "", this.english ? "View budget and sources" : "Vedi budget e fonti"), this.contextElement(task.context));
-        body.append(sources);
+        body.append(summary, sources);
       } else body.append(this.info(this.english ? "The meter appears when the coordinator assembles a prompt for the orchestrator." : "La percentuale appare quando il coordinator assembla un prompt per l\u2019orchestratore."));
+      const actions = this.el("footer", "dialog-footer chat-context-actions");
+      actions.append(this.button(this.t("Stato del lavoro"), () => this.checkpointDialog(), { className: "button subtle", icon: "file" }));
+      dialog.append(actions);
       if (!this.data?.workbenchFeatures?.contextCompaction || !this.canWrite || chat.ownerId !== this.data.user.id) return;
       const controls = this.el("div", "context-compaction");
-      controls.append(this.el("p", "fine-print", this.english ? "Compact long replies for future prompts. The model receives the beginning and end of each reply. Your requests and the original conversation remain available." : "Compatta le risposte lunghe per i prossimi prompt. Il modello ne ricever\xE0 l\u2019inizio e la fine. Le tue richieste e la conversazione originale restano disponibili."));
-      const feedback = this.el("p", "fine-print");
+      controls.append(this.el("p", "fine-print", this.english ? "Future prompts will include excerpts from long replies. The full conversation remains available." : "I prossimi prompt useranno estratti delle risposte lunghe. La conversazione completa resta disponibile."));
+      const feedback = this.el("p", "fine-print context-compaction-feedback");
       feedback.setAttribute("role", "status");
       const lastId = chat.messages.at(-1)?.id;
       const compact = this.button(this.english ? "Compact context" : "Compatta contesto", async () => {
@@ -13755,10 +14974,10 @@
         const result = await this.api.request("POST", endpoint + "/compact", { lastMessageId: lastId, expectedRevision: checkpoint?.revision ?? 0 });
         if (!current() || !dialog.open) return;
         feedback.textContent = result.replyCount ? this.english ? `${result.replyCount} replies compacted. Estimated history reduction: ${this.formatNumber(result.estimatedTokensSaved)} tokens. The meter updates with the next assembled prompt.` : `Risposte compattate: ${result.replyCount}. Riduzione stimata della cronologia: ${this.formatNumber(result.estimatedTokensSaved)} token. La percentuale si aggiorna al prossimo prompt assemblato.` : this.english ? "The history is already compact. There are no additional long replies." : "La cronologia \xE8 gi\xE0 compatta. Non ci sono altre risposte lunghe.";
-      }, { className: "button primary full", icon: "layers", disabled: !lastId || !!this.activeChat || !!this.activeMission });
+      }, { className: "button primary", icon: "layers", disabled: !lastId || !!this.activeChat || !!this.activeMission });
       if (this.activeChat || this.activeMission) feedback.textContent = this.english ? "Available when the current activity finishes." : "Disponibile al termine dell\u2019attivit\xE0 in corso.";
-      controls.append(compact);
-      body.append(controls, feedback);
+      controls.append(compact, feedback);
+      actions.prepend(controls);
     }
     async manifestsDialog(run) {
       const current = this.runStillVisible(run);
@@ -14236,6 +15455,7 @@
           if (i >= 0 && i < start) append(snapshot.messages[i], i);
         }
         anchor.replaceChildren(...options);
+        prepareSelectLabel(anchor);
         if (selected) anchor.value = selected;
         earlier.hidden = start === 0 && !snapshot.messageWindow?.before;
         updatePreview();
@@ -14300,40 +15520,26 @@
       return details;
     }
     renderInfrastructure(page) {
-      page.append(this.pageIntro("Cluster", this.t("Nodi, collegamenti, motori e risorse condivise."), this.t("INFRASTRUTTURA DISTRIBUITA")));
+      const data = this.data;
+      const nodes = data.nodes.filter((node) => node.kind !== "cloud");
+      page.append(this.pageIntro(this.t("Dashboard cluster"), this.english ? "Node status, shared slots and inference availability." : "Stato dei nodi, slot condivisi e disponibilit\xE0 di inferenza.", ""));
       const actions = this.el("div", "row cluster-actions");
       if (this.operator) actions.append(this.button(this.t("Aggiorna telemetria"), async () => {
         await this.api.request("POST", "/api/telemetry/refresh", {});
         await this.refresh();
       }, { icon: "refresh" }), this.button(this.t("Operazioni sui modelli"), () => this.lifecycleDialog(), { icon: "layers" }));
-      if (this.data?.user.id !== "guest") actions.append(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
-      for (const [label, path] of [[this.t("Dashboard hardware"), "/"], ["Fleet monitor", "/cockpit"]]) {
-        if (this.api.native && this.api.openCockpit) actions.append(this.button(label, () => this.api.openCockpit?.(path), { icon: "activity" }));
-        else if (!this.api.native) {
-          const link = this.el("a", "button", label);
-          link.href = path;
-          link.prepend(this.icon("activity"));
-          actions.append(link);
-        }
+      const monitor = this.english ? "Fleet monitor" : "Monitor flotta";
+      if (this.api.native && this.api.openCockpit) actions.append(this.button(monitor, () => this.api.openCockpit?.("/cockpit"), { icon: "activity" }));
+      else if (!this.api.native) {
+        const link = this.el("a", "button", monitor);
+        link.href = "/cockpit";
+        link.prepend(this.icon("activity"));
+        actions.append(link);
       }
       page.append(actions);
-      page.append(this.createActivity(this.currentRun, true));
-      if (this.data?.residency?.length) {
-        const residency = this.el("section", "card");
-        residency.append(this.el("h3", "", this.english ? "Model and service residency" : "Residenza di modelli e servizi"));
-        for (const service of this.data.residency) {
-          const model = this.data.providers.find((p) => p.id === service.providerId);
-          const row = this.el("div", "row spread");
-          const status = service.ready === "ready" ? this.english ? "Resident" : "Residente" : service.ready === "standby" ? "Standby" : this.english ? "Unknown" : "Sconosciuto";
-          const mode = service.control === "guarded" ? this.english ? "Automatic switch requires a fresh admission check" : "Cambio automatico con verifica di ammissione" : service.control === "observe" ? this.english ? "Observe only \xB7 automatic eviction disabled" : "Osservazione \xB7 rimozione automatica disabilitata" : this.english ? "Configured lifecycle \xB7 physical exclusivity unverified" : "Lifecycle configurato \xB7 esclusivit\xE0 fisica non verificata";
-          row.append(this.el("strong", "", model?.label ?? service.providerId), this.el("span", "mono", status), this.el("span", "fine-print", mode));
-          residency.append(row);
-        }
-        page.append(residency);
-      }
       const grid = this.el("div", "cards-grid");
-      for (const node of this.data.nodes) {
-        const telemetry = this.data.telemetry.find((item) => item.nodeId === node.id);
+      for (const node of nodes) {
+        const telemetry = data.telemetry.find((item) => item.nodeId === node.id);
         const card = this.el("article", "card node-card");
         card.dataset.nodeId = node.id;
         card.id = `cluster-node-${node.id}`;
@@ -14341,11 +15547,11 @@
         const head = this.el("div", "row spread");
         const copy = this.el("div");
         const title = this.el("h3", "node-title");
-        title.append(this.icon(node.kind === "cloud" ? "cloud" : "chip"), this.document.createTextNode(node.label));
+        title.append(this.icon("chip"), this.document.createTextNode(node.label));
         copy.append(title, this.el("p", "node-subtitle mono", node.host ?? this.t("Indirizzo gestito dal server")));
         head.append(copy, this.pill(telemetry?.status ?? "unknown"));
         card.append(head);
-        card.append(this.el("p", "node-hardware", node.kind === "strix" ? this.t("AMD Strix Halo \xB7 inferenza distribuita") : node.kind === "cuda" ? this.t("NVIDIA CUDA \xB7 nodo di accelerazione") : node.kind === "cloud" ? this.t("Provider esterno \xB7 metriche fornite dal servizio") : this.t("Nodo di coordinamento / esecuzione")));
+        card.append(this.el("p", "node-hardware", node.kind === "strix" ? this.t("AMD Strix Halo \xB7 inferenza distribuita") : node.kind === "cuda" ? this.t("NVIDIA CUDA \xB7 nodo di accelerazione") : this.t("Nodo di coordinamento / esecuzione")));
         const metrics = this.el("div", "metrics-grid");
         const specs = [
           [this.t("Utilizzo GPU"), "gpuPercent", "%"],
@@ -14369,8 +15575,8 @@
         }
         card.append(metrics);
         const history = this.telemetryHistory.get(node.id) ?? [];
-        const chart = this.el("div", "telemetry-history");
         if (history.length >= 2) {
+          const chart = this.el("div", "telemetry-history");
           const svg = this.document.createElementNS("http://www.w3.org/2000/svg", "svg");
           svg.setAttribute("viewBox", "0 0 250 45");
           svg.setAttribute("role", "img");
@@ -14384,8 +15590,8 @@
           line.setAttribute("stroke-width", "1.5");
           svg.append(line);
           chart.append(svg, this.el("p", "fine-print", this.t`GPU · ${history.length} misure di questa sessione · scala 0–100%`));
-        } else chart.append(this.el("p", "fine-print", this.t("Il grafico GPU compare dopo due misure reali.")));
-        card.append(chart);
+          card.append(chart);
+        }
         for (const [name, used, total] of [["RAM", telemetry?.ramUsedBytes, telemetry?.ramTotalBytes], [this.t("Memoria GPU"), telemetry?.gpuMemoryUsedBytes, telemetry?.gpuMemoryTotalBytes]]) {
           const row = this.el("div", "quota-meter");
           const label = this.el("div", "meter-label");
@@ -14413,43 +15619,53 @@
         if (typeof telemetry?.details?.probeMs === "number") network.append(this.el("p", "fine-print", this.t`Tempo della richiesta di telemetria: ${this.value(telemetry.details.probeMs, " ms")}. Include servizio e trasporto.`));
         card.append(network);
       }
-      if (!this.data.nodes.length) grid.append(this.el("p", "empty", this.t("Nessun nodo configurato. L\u2019operatore registra i nodi e gli endpoint nel file di configurazione del servizio.")));
+      if (!nodes.length) grid.append(this.el("p", "empty", this.english ? "No hardware nodes configured." : "Nessun nodo hardware configurato."));
       page.append(grid);
       const section = this.el("section", "page-section");
       const heading = this.el("div", "section-heading");
       heading.append(this.el("h3", "", this.t("Risorse condivise e parallelismo")), this.el("span", "fine-print", this.t("Un modello distribuito riserva tutti i nodi dichiarati")));
       section.append(heading);
       const pools = this.el("div", "topology");
-      for (const group of this.data.resourceGroups) {
+      for (const group of data.resourceGroups) {
         const card = this.el("article", "pool-card");
         card.dataset.resourceGroup = group.id;
         const title = this.el("h3");
         title.append(this.icon("layers"), this.document.createTextNode(group.label));
-        const used = this.data.resourceUsage[group.id] ?? 0;
-        card.append(title, this.el("p", "pool-usage", this.t`${used}/${group.capacity} slot occupati nel coordinator. Le attività in eccesso attendono la disponibilità delle risorse.`));
-        const nodes = this.el("div", "pool-nodes");
-        for (const nodeId of group.nodeIds) nodes.append(this.pill("unknown", this.data.nodes.find((item) => item.id === nodeId)?.label ?? nodeId));
-        card.append(nodes);
+        const used = data.resourceUsage[group.id] ?? 0;
+        card.append(title, this.el("p", "pool-usage", this.t`${used}/${group.capacity} slot occupati`));
+        const members = this.el("div", "pool-nodes");
+        for (const nodeId of group.nodeIds) members.append(this.pill("unknown", data.nodes.find((item) => item.id === nodeId)?.label ?? nodeId));
+        card.append(members);
         pools.append(card);
       }
       if (!this.data.resourceGroups.length) pools.append(this.el("p", "empty", this.t("Nessun gruppo di risorse configurato.")));
       section.append(pools);
       page.append(section);
-      if (this.data.links.length) {
-        const network = this.el("section", "page-section");
-        network.append(this.el("div", "section-heading", this.t("Collegamenti di rete")));
-        network.append(this.table([this.t("Da"), this.t("A"), this.t("Collegamento"), this.t("Indirizzo"), this.t("Fonte")], this.data.links.map((link) => [this.data.nodes.find((node) => node.id === link.from)?.label ?? link.from, this.data.nodes.find((node) => node.id === link.to)?.label ?? link.to, link.label, link.address ?? "\u2014", link.status === "observed" ? this.t("Osservato") : link.status === "configured" ? this.t("Configurato, da verificare") : this.t("Da verificare")])));
-        page.append(network);
-      }
-      const routes = this.el("section", "page-section");
-      routes.append(this.el("div", "section-heading", this.t("Dove vengono eseguiti i modelli")));
       const availability = this.el("section", "page-section");
       availability.id = "route-availability";
       this.renderRouteAvailability(availability);
       page.append(availability);
-      routes.append(this.table([this.t("Modello"), this.t("Fornitore / account"), this.t("Nodi"), this.t("Risorse"), this.t("Contesto")], this.data.models.map((model) => [model.label, `${this.provider(model.providerId)?.label ?? model.providerId} \xB7 ${this.account(model.accountId)?.label ?? ""}`, model.nodeIds.map((id) => this.data.nodes.find((node) => node.id === id)?.label ?? id).join(" + ") || this.t("Provider remoto"), model.resourceGroupIds.map((id) => this.data.resourceGroups.find((group) => group.id === id)?.label ?? id).join(", ") || this.t("Nessuna risorsa locale riservata"), model.contextWindow ? this.formatNumber(model.contextWindow) : this.t("Non dichiarato")])));
-      page.append(routes);
-      page.append(this.info(this.t("Le connessioni di rete mostrate descrivono la topologia configurata. Non vengono dedotte latenza, banda o raggiungibilit\xE0 da un semplice nome host. Una metrica assente resta sconosciuta.")));
+      if (data.residency?.length) {
+        const residency = this.el("details", "card cluster-diagnostic");
+        residency.id = "cluster-residency";
+        residency.append(this.el("summary", "", this.english ? "Model residency" : "Modelli residenti"));
+        for (const service of data.residency) {
+          const provider = this.provider(service.providerId);
+          const status = service.ready === "ready" ? this.english ? "Resident" : "Residente" : service.ready === "standby" ? "Standby" : this.english ? "Unknown" : "Sconosciuto";
+          const mode = service.control === "guarded" ? this.english ? "Automatic switch requires a fresh admission check" : "Cambio automatico con verifica di ammissione" : service.control === "observe" ? this.english ? "Observe only \xB7 automatic eviction disabled" : "Osservazione \xB7 rimozione automatica disabilitata" : this.english ? "Configured lifecycle \xB7 physical exclusivity unverified" : "Lifecycle configurato \xB7 esclusivit\xE0 fisica non verificata";
+          const row = this.el("div", "cluster-residency-row");
+          row.append(this.el("strong", "", provider?.label ?? service.providerId), this.el("span", "mono", status), this.el("span", "fine-print", mode));
+          residency.append(row);
+        }
+        page.append(residency);
+      }
+      if (data.links.length) {
+        const network = this.el("details", "card cluster-diagnostic");
+        network.id = "cluster-links";
+        network.append(this.el("summary", "", this.t("Collegamenti di rete")));
+        network.append(this.table([this.t("Da"), this.t("A"), this.t("Collegamento"), this.t("Indirizzo"), this.t("Fonte")], data.links.map((link) => [data.nodes.find((node) => node.id === link.from)?.label ?? link.from, data.nodes.find((node) => node.id === link.to)?.label ?? link.to, link.label, link.address ?? "\u2014", link.status === "observed" ? this.t("Osservato") : link.status === "configured" ? this.t("Configurato, da verificare") : this.t("Da verificare")])));
+        page.append(network);
+      }
     }
     renderRouteAvailability(section) {
       section.replaceChildren();
@@ -14502,7 +15718,10 @@
         for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) panel.append(this.memoryCard(memory));
       } else if (this.knowledgeTab === "files") {
         const toolbar = this.el("div", "project-section-toolbar");
-        toolbar.append(this.el("span", "fine-print", this.t("Testo e Markdown \xB7 massimo 1 MiB per documento")), this.button(this.t("Carica documenti"), () => this.q("#file-input").click(), { className: "button primary", icon: "upload", disabled: !this.canWrite }));
+        toolbar.append(
+          this.el("span", "fine-print", this.t("Testo e Markdown fino a 1 MiB \xB7 PDF, DOCX e immagini fino a 5 MiB")),
+          this.button(this.t("Carica file"), () => this.q("#file-input").click(), { className: "button primary", icon: "upload", disabled: !this.canWrite })
+        );
         panel.append(toolbar);
         const artifacts = this.data.artifacts.filter((item) => item.projectId === this.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         for (const artifact of artifacts) {
@@ -14510,6 +15729,7 @@
           const info = this.el("div", "grow");
           info.append(this.el("h3", "", artifact.name), this.el("p", "", `${this.bytes(artifact.bytes)} \xB7 ${this.relativeTime(artifact.createdAt)} \xB7 ${artifact.kind === "attachment" ? this.t("Documento") : artifact.kind === "evidence" ? this.t("Evidenza") : this.t("Consegna")}`));
           const actions = this.el("div", "file-actions");
+          if (artifact.textAvailability === "unavailable") info.append(this.el("p", "fine-print", this.t("Testo non disponibile. Puoi scaricare l\u2019originale.")));
           if (artifact.encoding !== "base64") actions.append(this.button("", () => this.openArtifact(artifact.id), { className: "icon-button", icon: "file", title: this.t("Apri documento") }));
           actions.append(this.button("", () => this.downloadArtifact(artifact), { className: "icon-button", icon: "download", title: this.t("Scarica documento") }));
           if (artifact.kind === "attachment") actions.append(this.button("", () => this.confirm(this.t("Dimentica questo allegato?"), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => {
@@ -14520,7 +15740,7 @@
           card.append(this.el("div", "file-icon", artifact.name.split(".").pop()?.slice(0, 4).toUpperCase() ?? "TXT"), info, actions);
           panel.append(card);
         }
-        if (!artifacts.length) panel.append(this.el("p", "empty", this.t("Nessun documento. Carica un Markdown, un brief o un file di testo.")));
+        if (!artifacts.length) panel.append(this.el("p", "empty", this.t("Nessun file caricato.")));
       } else {
         this.renderKnowledgeSearch(panel, this.project);
       }
@@ -14627,8 +15847,8 @@
     projectRequired(page) {
       const guest = this.data?.user.id === "guest";
       const canChoose = !guest && !!this.data?.projects.length;
-      const action = guest ? this.button(this.t("Accedi"), () => this.showLogin(), { icon: "login" }) : canChoose ? this.button(this.t("Scegli una cartella di lavoro"), () => this.openHome(), { icon: "folder" }) : this.button(this.t("Nuova cartella di lavoro"), () => this.projectDialog(), { icon: "plus", disabled: !this.canWrite });
-      page.append(this.pageIntro(this.t("Scegli una cartella di lavoro"), guest ? this.t("Accedi per ritrovare le tue cartelle di lavoro e le conversazioni.") : canChoose ? "" : this.t("Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo."), "", action));
+      const action = guest ? this.button(this.t("Accedi"), () => this.showLogin(), { icon: "login" }) : canChoose ? this.button(this.t("Scegli un server"), () => this.openHome(), { icon: "folder" }) : this.button(this.t("Nuovo progetto"), () => this.projectDialog(), { icon: "plus", disabled: !this.canWrite });
+      page.append(this.pageIntro(this.t("Scegli un server"), guest ? this.t("Accedi per ritrovare i tuoi progetti e le conversazioni.") : canChoose ? "" : this.t("Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo."), "", action));
     }
     openGuide(topic) {
       this.manualTopic = topic;
@@ -14677,13 +15897,10 @@
     }
     modelSectionHeading(section, catalog = false) {
       const header = this.el("summary", catalog ? "catalog-heading" : "model-choice-group-heading");
-      if (!catalog) {
-        const arrow = this.el("span", "model-group-chevron");
-        arrow.append(this.icon("chevron"));
-        header.append(arrow);
-      }
-      header.append(this.el(catalog ? "h2" : "h3", "", section.title));
-      if (section.detail) header.append(this.el("span", "model-group-nodes", section.detail));
+      const label = this.el("div", "model-section-label record-fields");
+      label.append(this.el(catalog ? "h2" : "h3", "", section.title));
+      if (section.detail) label.append(this.el("span", "model-group-nodes", section.detail));
+      header.append(label);
       return header;
     }
     codexSubscriptionDialog(model) {
@@ -14734,15 +15951,16 @@
         this.renderPage();
       });
       const families = directory.group(routes, (route) => route).map((group) => group.section);
-      const matchingTitles = families.filter((section) => section.title === this.catalogFamily);
-      const familyId = matchingTitles.length === 1 ? matchingTitles[0].id : this.catalogFamily;
+      const sourceFilter = this.catalogFamily === "Claude Code CLI" ? "Claude Code" : this.catalogFamily;
+      const matchingTitles = families.filter((section) => section.title === sourceFilter || section.detail && `${section.title} \xB7 ${section.detail}` === sourceFilter);
+      const familyId = matchingTitles.length === 1 ? matchingTitles[0].id : sourceFilter;
       const options = families.map((section) => ({
         value: section.id,
         label: families.some((other) => other !== section && other.title === section.title) ? section.title + " \xB7 " + (section.detail || section.id.slice(section.id.indexOf(":") + 1)) : section.title
       }));
       options.push(...this.cloudCatalogueWithoutAccess().map((group) => ({ value: group.id, label: group.label })));
       const legacySource = !!familyId && !options.some((option) => option.value === familyId);
-      if (legacySource) options.push({ value: familyId, label: this.catalogFamily });
+      if (legacySource) options.push({ value: familyId, label: sourceFilter });
       const filter = this.select([{ value: "", label: this.t("Tutte le fonti") }, ...options], familyId);
       filter.id = "catalog-source";
       filter.setAttribute("aria-label", this.t("Filtra per fonte"));
@@ -14889,7 +16107,7 @@
               if (this.canWrite && this.project && selectable && this.routeCompatible(model)) {
                 if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t("Sviluppatore assegnato") : this.t("Usa come sviluppatore"), () => this.assignRole("coder", model.id), { className: "button small", disabled: this.project.routes.coder === model.id }));
                 if (!subscriptionReason && this.usableRoute(model)) actions.append(this.button(this.t("Usa in chat"), () => this.useCatalogChat(model), { className: "button small", icon: "arrow" }));
-              } else if (this.canWrite && !this.project) actions.append(this.data.projects.length ? this.button(this.t("Scegli una cartella di lavoro"), () => this.openHome(), { className: "text-button" }) : this.button(this.t("Crea una cartella di lavoro"), () => this.projectDialog(), { className: "text-button" }));
+              } else if (this.canWrite && !this.project) actions.append(this.data.projects.length ? this.button(this.t("Scegli un server"), () => this.openHome(), { className: "text-button" }) : this.button(this.t("Crea un progetto"), () => this.projectDialog(), { className: "text-button" }));
               else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t("Configura workspace locale"), () => this.setView("workspace"), { className: "text-button" }));
             }
             what.append(facts);
@@ -14987,7 +16205,7 @@
         actions.push(this.button(this.t("Modelli per task"), () => this.editTaskModelPool(project), { icon: "chip" }));
       }
       actions.push(this.button(this.t("Guida alla squadra"), () => this.openGuide("agents"), { icon: "book", className: "button subtle" }));
-      const page = this.projectPage(view, this.t("Agenti della cartella di lavoro"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), ...actions);
+      const page = this.projectPage(view, this.t("Agenti del progetto"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), ...actions);
       if (dynamicTeam) {
         const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang].join(":");
         if (this.teamProfileView?.key !== key) {
@@ -15093,6 +16311,7 @@
         const header2 = this.el("div", "project-record-heading");
         const copy = this.el("div", "project-heading-copy");
         copy.append(this.el("h3", "", this.runConversationTitle(run)), this.el("p", "fine-print", this.relativeTime(run.updatedAt)));
+        if (run.spec?.releaseProfile?.label) copy.append(this.el("p", "fine-print", `${this.english ? "Release candidate" : "Versione candidata"} \xB7 ${run.spec.releaseProfile.label}`));
         header2.append(copy, this.pill(run.status));
         item.append(header2);
         if (run.tasks.length) {
@@ -15126,7 +16345,9 @@
       page.append(missions);
     }
     renderConnections(page) {
-      page.append(this.pageIntro(this.t("Account e connessioni"), this.english ? "Manage accounts and see which providers are available." : "Gestisci gli account e vedi quali sorgenti sono disponibili.", this.t("CONNESSIONI"), this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })));
+      const add = this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite });
+      add.id = "quick-connect";
+      page.append(this.pageIntro(this.t("Account e connessioni"), this.english ? "Manage accounts and see which providers are available." : "Gestisci gli account e vedi quali sorgenti sono disponibili.", this.t("CONNESSIONI"), add));
       const search = this.input("search", this.accountSearch, this.t("Cerca provider, account o modello\u2026"));
       search.id = "accounts-search";
       search.classList.add("accounts-search");
@@ -15161,7 +16382,8 @@
         if (query && !accounts.length && !providerSearch.includes(query)) continue;
         const card = this.el("article", "card connection-card"), heading = this.el("div", "row"), copy = this.el("div", "grow");
         const source = this.el("p", "provider-kind");
-        source.append(this.inferenceBadge(origin), this.el("span", "", provider.kind));
+        source.append(this.inferenceBadge(origin));
+        if (provider.kind !== "claude-cli") source.append(this.el("span", "", provider.kind));
         copy.append(this.el("h3", "", label), source);
         heading.append(this.el("div", "provider-logo", initials(label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
         card.append(heading);
@@ -15174,9 +16396,10 @@
           const readiness = this.data?.connectionHealth?.filter((value) => value.accountId === account.id) ?? [];
           const latestChat = readiness.flatMap((value) => value.checks.chat.observedAt ? [value.checks.chat] : []).sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
           const googleVerification = provider.kind === "antigravity" && latestChat?.state === "failed" && latestChat.detail === ANTIGRAVITY_VERIFICATION_DETAIL;
-          const status = googleVerification ? this.english ? "Google verification required" : "Verifica Google richiesta" : account.accessIssue?.kind === "authentication" || native && account.status === "unknown" ? this.english ? "Sign-in needed" : "Accesso richiesto" : account.catalogProblem ? this.english ? "Catalogue unavailable" : "Catalogo non raggiungibile" : void 0;
+          const accessDenied = this.data.includedUsageOnly && account.accessPolicy?.permissions.interactive === false;
+          const status = googleVerification ? this.english ? "Google verification required" : "Verifica Google richiesta" : account.accessIssue?.kind === "authentication" || native && account.status === "unknown" ? this.english ? "Sign-in needed" : "Accesso richiesto" : accessDenied ? this.t("Accesso non disponibile") : account.catalogProblem ? this.english ? "Catalogue unavailable" : "Catalogo non raggiungibile" : void 0;
           const accountRow = this.el("div", "account-row");
-          accountRow.append(this.el("strong", "", account.label), this.pill(googleVerification ? "error" : account.catalogProblem ? "unknown" : account.status, status));
+          accountRow.append(this.el("strong", "", account.label), this.pill(googleVerification || accessDenied ? "error" : account.catalogProblem ? "unknown" : account.status, status));
           row.append(accountRow);
           const models = this.data.models.filter((item) => item.accountId === account.id);
           const found = models.filter((model) => model.discoveryStatus === "present").length;
@@ -15186,8 +16409,7 @@
             account.catalogObservedAt && (this.english ? `Updated ${this.relativeTime(account.catalogObservedAt)}` : `Aggiornato ${this.relativeTime(account.catalogObservedAt)}`)
           ].filter(Boolean).join(" \xB7 ")));
           if (account.accessIssue) row.append(this.el("p", "fine-print", account.accessIssue.message));
-          if (this.data.includedUsageOnly && account.accessPolicy?.permissions.interactive === false)
-            row.append(this.el("p", "fine-print", account.accessPolicy.reason));
+          if (accessDenied) row.append(this.el("p", "fine-print", account.accessPolicy?.reason));
           if (provider.claudeSubscription && owned) {
             if (!account.teamSubscription) row.append(this.el("p", "fine-print", this.english ? "Personal subscription \xB7 direct chat" : "Abbonamento personale \xB7 chat diretta"));
             const expiresAt = Date.parse(account.sessionExpiresAt ?? "");
@@ -15640,6 +16862,18 @@
     modal(title, description = "", className = "") {
       return openDialog(this.root, { title, description, className, closeLabel: this.t("Chiudi") });
     }
+    recordDetails(title, description, fields, note) {
+      const { dialog, body } = this.modal(title, description, "record-details-dialog");
+      const list = this.el("dl", "record-details-list");
+      for (const [label, value, className] of fields) {
+        const detail = this.el("dd", className);
+        detail.append(value);
+        list.append(this.el("dt", "", label), detail);
+      }
+      body.append(list);
+      if (note) body.append(this.el("p", "record-details-note", note));
+      return dialog;
+    }
     requireLogin() {
       if (this.data) this.clearPrivateView();
       this.finishStartup(false);
@@ -15655,7 +16889,7 @@
       const logo = this.el("div", "login-symbol product-logo");
       logo.setAttribute("aria-hidden", "true");
       dialog.querySelector(".dialog-header")?.remove();
-      const language = this.button(this.document.documentElement.lang === "en" ? "IT" : "EN", () => this.toggleLanguage(), { className: "button subtle login-language", title: this.q("#language-switch").title });
+      const language = this.button(this.english ? "IT" : "EN", () => this.toggleLanguage(), { className: "button subtle login-language", title: this.english ? "Passa all\u2019italiano" : "Switch to English" });
       body.append(language, logo, this.el("div", "eyebrow", "YED1Z"), this.el("h1", "", title));
       dialog.setAttribute("closedby", "none");
       dialog.addEventListener("cancel", (event) => event.preventDefault());
@@ -15699,10 +16933,11 @@
       this.workbench.clear();
       this.q("#shell").classList.remove("sidebar-open", "team-open");
       this.panelTriggers = {};
-      for (const details of this.root.querySelectorAll("#execution-context[open], .wb-menu[open]")) details.open = false;
+      for (const details of this.root.querySelectorAll(".wb-menu[open]")) details.open = false;
       this.renderBranchOrigin();
       this.clearTeamJourney();
       this.conversationHistory.clear();
+      this.savedWorkspaceSelections.clear();
       this.teamProfileView = void 0;
       this.taskMailboxes.clear();
       this.runAccess.clear();
@@ -15723,6 +16958,7 @@
       this.editorPanel = void 0;
       this.viewTrail = [];
       this.homePhase = "project";
+      this.personalView = void 0;
       this.draftSync?.dispose();
       this.draftSync = void 0;
       this.draftConflicts.clear();
@@ -15739,7 +16975,7 @@
       }
       this.loading = void 0;
       this.data = void 0;
-      this.connected = false;
+      this.connected = void 0;
       this.sending = false;
       this.creatingConversation = false;
       this.projectId = "";
@@ -15784,33 +17020,24 @@
       this.missionLimit = 6;
       this.autonomy = { maxIterations: 3, maxParallel: 3 };
       this.nextApproval = void 0;
-      this.nextWebSearch = void 0;
       this.nextWorkspaceIsolation = void 0;
       this.nextBackground = void 0;
       this.customParallel = false;
       this.root.querySelectorAll("dialog").forEach((dialog) => dialog.close());
       this.loginDialog = void 0;
+      this.closeWorkingFolderPicker();
       this.homeHistory?.clear();
       this.homeHistory = void 0;
       this.homeKey = "";
-      for (const id of ["history", "messages", "team-body", "page-view", "fleet-ribbon", "task-detail", "project-select", "attachments-preview", "activity-strip", "composer-next", "native-start"]) this.q(`#${id}`).replaceChildren();
-      const scope = this.q("#project-workspace");
-      scope.replaceChildren();
-      scope.removeAttribute("title");
-      scope.hidden = true;
+      for (const id of ["history", "messages", "team-body", "page-view", "task-detail", "attachments-preview", "activity-strip", "composer-next", "native-start"]) this.q(`#${id}`).replaceChildren();
+      this.renderWorkingFolderTrigger();
       this.q("#manage-workspace").hidden = true;
-      this.renderExecutionLocation();
       this.q("#composer-next").removeAttribute("data-blocker");
       this.q("#message-input").value = "";
       this.q("#history-search").value = "";
-      this.q("#user-name").textContent = this.t("Il tuo spazio");
-      this.q("#user-role").textContent = this.t("Non connesso");
-      this.q("#user-avatar").textContent = "";
-      this.q("#breadcrumb").textContent = this.t("il tuo workspace");
       this.q(".conversation").setAttribute("aria-label", this.t("Conversazione"));
-      this.q("#team-footer-left").textContent = "";
-      this.q("#team-footer-right").textContent = "";
       this.q("#banner").hidden = true;
+      this.q("#task-detail").hidden = true;
       this.q("#toasts").replaceChildren();
       this.renderConnection();
       this.updateComposer();
@@ -15824,14 +17051,115 @@
         this.showBanner(this.errorMessage(error), true);
       }
     }
+    serverChoices() {
+      const servers = (this.data?.registeredServers ?? []).filter((server) => server.state !== "archived").map((server) => ({
+        id: server.id,
+        label: server.label,
+        path: server.defaultPath ?? server.rootPath,
+        canBind: server.canBind,
+        status: this.t(server.canBrowse ? "Sola lettura" : server.state === "pending" ? "In attesa di configurazione" : "Accesso ai file riservato")
+      }));
+      if (this.api.native && this.host?.localServerRoot && !this.host.remoteName && this.host.trusted)
+        servers.unshift({ id: "desktop", label: [this.t("Questo PC"), this.host.machine].filter(Boolean).join(" \xB7 "), path: this.host.localServerRoot, canBind: this.operator, status: this.t("Sola lettura") });
+      return servers;
+    }
+    createServerProject(serverId) {
+      if (!this.data || !this.canWrite) return;
+      const servers = this.serverChoices().filter((server2) => server2.canBind);
+      const { dialog, body } = this.modal(this.t("Nuovo progetto"), void 0, "project-create-dialog");
+      if (!servers.length) {
+        body.append(this.el("p", "fine-print", this.t("Nessun server con accesso allo sviluppo. Puoi creare un progetto solo chat.")));
+        if (this.operator) body.append(this.button(this.t("Gestisci server"), () => {
+          dialog.close();
+          this.setView("servers");
+          this.workbench.serverRegistry.open = true;
+        }, { className: "button" }));
+      }
+      const server = this.select(servers.map((item) => ({ value: item.id, label: item.label })), servers.find((item) => item.id === serverId)?.id ?? servers[0]?.id ?? "");
+      const form = this.el("form", "project-create-form"), name = this.input("text", "");
+      name.required = true;
+      name.maxLength = 120;
+      name.name = "name";
+      const visibility = this.projectVisibilityField(), location = this.el("code", "server-root-path");
+      let alternatePath;
+      const alternate = this.button(this.t("Scegli una sottocartella"), () => {
+        const item = servers.find((item2) => item2.id === server.value);
+        if (!item?.path) return;
+        return this.workbench.openFolderPicker({
+          serverId: item.id,
+          chatRoot: item.path,
+          initialPath: alternatePath ?? item.path,
+          onSelect: (selected) => {
+            if (server.value === item.id) {
+              alternatePath = selected.path;
+              location.textContent = selected.path;
+            }
+          }
+        });
+      }, { className: "button subtle", icon: "folder" });
+      const sync = () => {
+        const item = servers.find((item2) => item2.id === server.value);
+        alternatePath = void 0;
+        alternate.hidden = true;
+        location.textContent = item?.path ?? "";
+        if (server.value === "desktop") visibility.value = "private";
+        visibility.disabled = server.value === "desktop";
+      };
+      server.addEventListener("change", sync);
+      sync();
+      const submit = this.el("button", "button primary full", this.t(servers.length ? "Crea progetto" : "Crea progetto solo chat"));
+      submit.type = "submit";
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      const fields = this.el("div", "project-create-fields"), basics = this.el("div", "project-create-basics"), actions = this.el("div", "project-create-actions");
+      if (servers.length) fields.append(this.field(this.t("Server"), server), this.el("span", "fine-print", this.t("Radice di partenza")), location);
+      basics.append(this.field(this.t("Nome del progetto"), name), this.field(this.t("Visibilit\xE0"), visibility));
+      fields.append(basics, error, alternate);
+      actions.append(submit);
+      form.append(fields, actions);
+      body.append(form);
+      const epoch = this.identityEpoch;
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!name.value.trim()) {
+          name.focus();
+          return;
+        }
+        void this.formAction(submit, error, async () => {
+          const saved = await this.api.request("POST", "/api/projects", {
+            name: name.value.trim(),
+            visibility: visibility.value,
+            ...server.value === "desktop" ? { editorDeviceRoot: true } : server.value ? { serverId: server.value, ...alternatePath ? { serverPath: alternatePath } : {} } : {}
+          }).catch((reason) => {
+            if (reason instanceof ApiError && reason.code === "WORKSPACE_OVERLAP" && server.value !== "desktop") alternate.hidden = false;
+            throw reason;
+          });
+          await this.loading;
+          await this.refresh();
+          if (epoch === this.identityEpoch && dialog.open) {
+            dialog.close();
+            this.selectProject(saved.id, true);
+          }
+        });
+      });
+      name.focus();
+    }
     projectDialog(project, focus, suggestedTarget) {
+      if (!project && this.data?.registeredServers) {
+        this.createServerProject();
+        return;
+      }
       if (!this.data || !this.canWrite) return;
       const { dialog, body } = this.modal(
-        project ? this.t("Impostazioni della cartella di lavoro") : this.t("Nuova cartella di lavoro"),
-        project?.name ?? this.t("Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo.")
+        project ? this.t("Impostazioni del progetto") : this.t("Nuovo progetto"),
+        project?.name ?? "",
+        project ? "" : "project-create-dialog"
       );
       const dialogEpoch = this.identityEpoch, dialogProjectId = this.projectId;
-      const form = this.el("form");
+      const form = this.el("form", project ? "" : "project-create-form");
+      const fields = project ? form : this.el("div", "project-create-fields");
+      const basics = project ? form : this.el("div", "project-create-basics");
+      const settings = project ? form : this.el("div", "project-create-section");
       const name = this.input("text", project?.name ?? "", this.t("Per esempio: AIR3, Portale clienti, Nuova API"));
       name.required = true;
       name.maxLength = 100;
@@ -15842,43 +17170,83 @@
       const primaryModels = this.data.models.filter((item) => this.usableRoute(item) && !this.provider(item.providerId)?.claudeSubscription);
       const options = [{ value: "", label: this.t("Scegli al primo messaggio") }, ...this.groupedOptions(primaryModels, project?.routes.primary)];
       const primary = this.select(options, project?.routes.primary ?? this.routeId);
-      form.append(this.field(this.t("Nome in YED1Z"), name), this.field(this.t("Orchestratore primario (chat & pianificazione)"), primary));
-      const insertionBeforeOptions = form.lastElementChild;
+      basics.append(this.field(this.t("Nome in YED1Z"), name));
+      const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField() : void 0;
+      if (visibility) basics.append(this.field(this.t("Visibilit\xE0"), visibility));
+      if (!project) fields.append(basics);
+      settings.append(this.field(this.t("Orchestratore primario (chat & pianificazione)"), primary));
       let editorChoice;
       const editorPath = this.el("p", "fine-print");
       let choosingFolder = false;
-      if (!project && this.operator && this.data.workbenchFeatures?.editorSessions && this.api.chooseEditorProjectFolder) {
-        const choose = this.button(this.t("Scegli cartella su questo computer\u2026"), async () => {
+      let showEditorChoice = () => {
+      };
+      if (!project && this.operator && this.data.workbenchFeatures?.editorSessions && this.api.chooseEditorProjectFolder && this.host?.trusted !== false && this.host?.workspaceHost !== false) {
+        const recommended = this.editorHostFolder();
+        const remote = !!this.host?.remoteName;
+        const host = this.host?.machine;
+        const folderError = this.el("p", "form-error");
+        folderError.hidden = true;
+        folderError.setAttribute("role", "alert");
+        const selectEditor = async (control, expected) => {
+          if (choosingFolder) return;
           choosingFolder = true;
           try {
-            await this.formAction(choose, folderError, async () => {
-              const picked = await this.api.chooseEditorProjectFolder?.();
-              if (!picked || !dialog.open || this.identityEpoch !== dialogEpoch) return;
+            await this.formAction(control, folderError, async () => {
+              const picked = await this.api.chooseEditorProjectFolder?.(expected);
+              if (!picked || !dialog.open || this.identityEpoch !== dialogEpoch || this.projectId !== dialogProjectId) return;
               target.value = "";
               workspace.value = "";
               pickedWorkspace = void 0;
               pickedPath.textContent = "";
+              if (picked.binding) {
+                target.value = picked.binding.targetId;
+                workspace.value = picked.binding.relativePath;
+                pickedWorkspace = picked.binding;
+              }
               const changed = this.document.createEvent("Event");
               changed.initEvent("change", true, false);
               target.dispatchEvent(changed);
               editorChoice = picked;
-              editorPath.textContent = picked.path;
+              showEditorChoice();
             });
           } finally {
             choosingFolder = false;
           }
-        }, { icon: "folder", className: "button full" });
-        const folderError = this.el("p", "form-error");
-        folderError.hidden = true;
-        folderError.setAttribute("role", "alert");
+        };
+        const browse = this.button(this.t(remote ? "Sfoglia questo server\u2026" : "Sfoglia questo computer\u2026"), () => selectEditor(browse), { icon: "folder", className: "button" });
         const field = this.el("section", "editor-project-folder");
-        field.append(this.el("p", "field-label", this.t("Cartella da collegare")), choose, editorPath, folderError);
-        form.append(field);
+        const choices = this.el("div", "editor-project-folder-actions");
+        const useCurrent = this.button(this.t("Usa cartella aperta"), () => selectEditor(useCurrent, recommended?.path), { icon: "check", className: "button" });
+        if (recommended) choices.append(useCurrent);
+        choices.append(browse);
+        const clear = this.button(this.t("Rimuovi selezione"), () => {
+          if (choosingFolder) return;
+          editorChoice = void 0;
+          if (pickedWorkspace) {
+            pickedWorkspace = void 0;
+            target.value = "";
+            workspace.value = "";
+            pickedPath.textContent = "";
+            const changed = this.document.createEvent("Event");
+            changed.initEvent("change", true, false);
+            target.dispatchEvent(changed);
+          }
+          showEditorChoice();
+        }, { icon: "close", className: "button" });
+        choices.append(clear);
+        const folderLabel = this.el("p", "field-label");
+        showEditorChoice = () => {
+          folderLabel.textContent = this.t(editorChoice ? "Cartella da collegare" : recommended ? "Cartella consigliata" : "Cartella da collegare");
+          editorPath.textContent = [host || this.t(remote ? "Editor remoto" : "Questo computer"), editorChoice?.path ?? recommended?.path].filter(Boolean).join(" \xB7 ");
+          useCurrent.hidden = editorChoice?.path === recommended?.path && !!editorChoice;
+          clear.hidden = !editorChoice;
+        };
+        showEditorChoice();
+        field.append(folderLabel, editorPath, choices, folderError);
+        fields.append(field);
       } else if (project?.editorFolder && !project.targetId) {
         form.append(this.info(project.editorFolder.host + " \xB7 " + project.editorFolder.path));
       }
-      const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField("team") : void 0;
-      if (visibility) form.append(this.field(this.t("Visibilit\xE0"), visibility));
       const roleInputs = {};
       const roles = this.el("div", "form-grid");
       for (const [role, label] of [["coder", this.t("Sviluppatore (scrittura codice)")], ["reviewer", this.t("Revisore (ispezione verifiche)")], ["researcher", this.t("Ricercatore (analisi & doc)")], ["embedding", this.t("Embedding memoria")]]) {
@@ -15888,15 +17256,21 @@
         roleInputs[role] = input;
         roles.append(this.field(label, input));
       }
-      form.append(this.el("div", "field-label", this.t("Squadra e modelli specializzati")), roles);
+      const teamModels = this.el("div", "project-create-team-models");
+      teamModels.append(this.el("div", "field-label", this.t("Squadra e modelli specializzati")), roles);
+      if (project) settings.append(...teamModels.childNodes);
+      else settings.append(teamModels);
       let routing = { ...project?.routing ?? { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] }, fallbackRouteIds: [...project?.routing?.fallbackRouteIds ?? []] };
-      form.append(this.routingEditor(routing, (value) => {
+      settings.append(this.routingEditor(routing, (value) => {
         routing = value;
       }));
-      const advanced = this.el("details", "advanced");
-      advanced.append(this.el("summary", "", this.t("Server e cartella")));
-      advanced.open = focus === "execution";
-      advanced.append(this.field(this.t("Obiettivo e convenzioni"), description));
+      const server = this.el("details", "advanced");
+      server.append(this.el("summary", "", this.t("Server e cartella")));
+      server.open = focus === "execution";
+      const advanced = project ? server : this.el("div", "project-create-section");
+      (project ? advanced : settings).append(this.field(this.t("Obiettivo e convenzioni"), description));
+      const executionOptions = project ? advanced : this.el("details", "advanced project-create-execution");
+      if (!project) executionOptions.append(this.el("summary", "", this.t("Verifiche e rilascio")));
       const newPersonal = !project && !!this.data.workspaces && this.operator;
       const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.data.nodes.find((node) => node.id === item.nodeId)?.label ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project?.targetId ?? "");
       if (newPersonal) {
@@ -15914,7 +17288,7 @@
           initialPath: pickedWorkspace?.targetId === target.value ? pickedWorkspace?.path : project?.targetId === target.value ? this.data?.executionContexts?.find((context) => context.projectId === project?.id)?.directory : void 0,
           onSelect: (selection) => {
             editorChoice = void 0;
-            editorPath.textContent = "";
+            showEditorChoice();
             pickedWorkspace = selection;
             if (selection.targetId) target.value = selection.targetId;
             workspace.value = selection.relativePath ?? "";
@@ -15931,14 +17305,14 @@
           pickedWorkspace = void 0;
           pickedPath.textContent = "";
           editorChoice = void 0;
-          editorPath.textContent = "";
+          showEditorChoice();
         });
       }
       const isolation = this.select([{ value: "shared", label: this.t("Workspace del progetto") }, { value: "git-worktree", label: this.t("Checkout Git separato per missione") }], project?.workspaceIsolation ?? "shared");
       if (this.operator && !newPersonal) advanced.append(this.field(this.t("Macchina di esecuzione"), target, this.t("La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.")));
       if (this.operator) {
         advanced.append(this.field(this.t("Cartella relativa sul server"), workspace, this.data.workspaces ? this.english ? "Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout." : "Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore pu\xF2 collegare un checkout esistente." : this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")));
-        advanced.append(this.field(this.t("Isolamento Git"), isolation, this.english ? "The separate checkout requires a Git repository on the execution server." : "Il checkout separato richiede un repository Git sul server di esecuzione."));
+        executionOptions.append(this.field(this.t("Isolamento Git"), isolation, this.english ? "The separate checkout requires a Git repository on the execution server." : "Il checkout separato richiede un repository Git sul server di esecuzione."));
       } else if (project?.targetId) advanced.append(this.info(this.t("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.")));
       const currentExecution = this.data.executionContexts?.find((item) => item.projectId === project?.id);
       if (currentExecution?.directory) advanced.append(this.info((this.english ? "Currently configured directory: " : "Cartella attualmente configurata: ") + currentExecution.directory));
@@ -15978,7 +17352,7 @@
       target.addEventListener("change", () => {
         if (target.value) {
           editorChoice = void 0;
-          editorPath.textContent = "";
+          showEditorChoice();
         }
         if (pickedWorkspace && pickedWorkspace.targetId !== target.value) {
           pickedWorkspace = void 0;
@@ -15989,34 +17363,43 @@
       });
       refreshTarget();
       if (this.operator || project?.verifyRecipeIds.length || project?.deploymentRecipeId) {
-        advanced.append(this.el("p", "field-label", this.t("Verifiche obbligatorie")), recipes, this.field(this.t("Ricetta di rilascio"), deployments));
+        executionOptions.append(this.el("p", "field-label", this.t("Verifiche obbligatorie")), recipes, this.field(this.t("Ricetta di rilascio"), deployments));
       }
       const releaseEditor = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.releaseCandidates ? releaseProfileEditor(this.document, this.english, project, this.data.projects) : void 0;
-      if (releaseEditor) advanced.append(releaseEditor.root);
+      if (releaseEditor) executionOptions.append(releaseEditor.root);
       const people = !project && this.data.workbenchFeatures?.projectDevelopers ? creationDevelopers(this.document, this.api, this.english) : void 0;
-      if (people) form.append(people.root);
-      if (project && this.data.workbenchFeatures?.projectDevelopers) form.append(this.button(this.english ? "Project team" : "Team del progetto", () => this.projectPeopleDialog(), { icon: "people" }));
+      if (people) settings.append(people.root);
       const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ? taskModelPoolEditor(this.document, project?.taskModelPool, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, target.value), modelDirectory(this.data, this.english)) : void 0;
       if (pool) {
-        form.append(pool.root);
+        settings.append(pool.root);
         target.addEventListener("change", pool.refresh);
       }
-      if (focus === "execution") form.prepend(advanced);
-      else if (!project) insertionBeforeOptions.after(advanced);
-      else form.append(advanced);
-      const submit = this.el("button", "button primary full", project ? this.t("Salva impostazioni") : this.t("Crea cartella di lavoro"));
+      if (!project) {
+        if (executionOptions.childElementCount > 1) advanced.append(executionOptions);
+        if (advanced.childElementCount) {
+          server.append(advanced);
+          fields.append(server);
+        }
+        const settingsSection = this.el("details", "advanced project-create-settings");
+        settingsSection.append(this.el("summary", "", this.t("Impostazioni avanzate")), settings);
+        fields.append(settingsSection);
+      } else if (focus === "execution") form.prepend(server);
+      else form.append(server);
+      const submit = this.el("button", "button primary full", project ? this.t("Salva impostazioni") : this.t("Crea progetto"));
       submit.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;
-      form.append(error, submit);
+      const actions = project ? form : this.el("div", "project-create-actions");
+      actions.append(error, submit);
+      if (!project) form.append(fields, actions);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(submit, error, async () => {
           if (choosingFolder) return;
-          const selection = pickedWorkspace, selectedTarget = target.value, selectedWorkspace = workspace.value;
+          const selection = pickedWorkspace, selectedEditor = editorChoice, selectedTarget = target.value, selectedWorkspace = workspace.value;
           const guard = () => {
-            if (this.disposed || this.identityEpoch !== dialogEpoch || this.projectId !== dialogProjectId || !dialog.isConnected || !dialog.open || selection !== pickedWorkspace || target.value !== selectedTarget || workspace.value !== selectedWorkspace)
+            if (this.disposed || this.identityEpoch !== dialogEpoch || this.projectId !== dialogProjectId || !dialog.isConnected || !dialog.open || selection !== pickedWorkspace || selectedEditor !== editorChoice || target.value !== selectedTarget || workspace.value !== selectedWorkspace)
               throw new Error(this.english ? "The project, editor or session changed. Reopen the project settings." : "Il progetto, l\u2019editor o la sessione sono cambiati. Riapri le impostazioni del progetto.");
           };
           const verifyEditorSelection = async () => {
@@ -16045,8 +17428,8 @@
           if (people?.ids().length) value.memberIds = people.ids();
           const existing = savedProject ?? project;
           if (!existing && visibility) value.visibility = visibility.value;
-          if (!existing && editorChoice) {
-            value.editorFolderChoice = editorChoice.id;
+          if (!existing && selectedEditor && !selectedEditor.binding) {
+            value.editorFolderChoice = selectedEditor.id;
             delete value.taskModelPool;
             delete value.releaseProfile;
             value.workspaceIsolation = "shared";
@@ -16066,7 +17449,12 @@
           guard();
           savedProject = saved;
           if (selection) {
-            const preview = await this.api.request("POST", `/api/projects/${encodeURIComponent(saved.id)}/workspace/preview`, { serverId: selection.serverId, path: selection.path, ...selection.editor ? { editor: selection.editor } : {} });
+            const preview = await this.api.request("POST", `/api/projects/${encodeURIComponent(saved.id)}/workspace/preview`, {
+              serverId: selection.serverId,
+              path: selection.path,
+              ...selection.editor ? { editor: selection.editor } : {},
+              ...selectedEditor?.binding ? { editorFolderChoice: selectedEditor.id } : {}
+            });
             await verifyEditorSelection();
             saved = await this.api.request("POST", `/api/projects/${encodeURIComponent(saved.id)}/workspace/bind`, { previewId: preview.id, ...bindingSettings });
             guard();
@@ -16077,6 +17465,8 @@
           this.saveDraft();
           this.projectId = saved.id;
           this.routeId = saved.routes.primary ?? this.routeId;
+          if (!project && saved.targetId && this.editorWorkspaceEnabled && (selection?.path ?? "") !== this.editorHostFolder()?.path)
+            this.savedWorkspaceSelections.add(saved.id);
           if (changed) {
             this.conversationId = "";
             this.runId = "";
@@ -16557,6 +17947,7 @@
             const direct = directTeam ?? directAntigravity;
             const model = direct?.model ?? choice.model;
             const provider = this.provider(model.providerId), codex = this.includedCodex(provider), claude = provider?.claudeSubscription === true;
+            const local = inferenceOrigin(provider) === "local";
             const needsAccessChoice = !task && !accountId && !claude && !direct && personalChoices.length > 0 && (!codex || choice.accessChoices.length > 1 || !!choice.archivedCatalogueEntry);
             const automaticChoices = choice.accessChoices.filter((item) => !personalChoices.includes(item));
             const selected = Boolean(selectedId && choice.ids.includes(selectedId));
@@ -16588,7 +17979,11 @@
             for (const label of provenance) if (label) facts.push(label);
             const profile = this.data.teamModels?.[model.id];
             if (profile) facts.push(this.teamModelDetail(profile));
+            const report = needsAccessChoice ? void 0 : this.availability(model.id, !task);
+            const access = this.account(model.accountId)?.accessPolicy;
+            const blocked = access?.permissions.interactive === false ? access.reason : report?.reason;
             if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
+            else if (option.disabled && !needsAccessChoice && blocked) facts.push(blocked);
             else if (needsAccessChoice) {
               const automaticAccounts = automaticChoices.reduce((sum, item) => sum + item.eligibleAccounts, 0);
               if (automaticAccounts) facts.push(this.english ? `${automaticAccounts} automatic accounts` : `${automaticAccounts} account automatici`);
@@ -16604,6 +17999,11 @@
               const availability = direct ?? choice;
               if (availability.busy) facts.push(this.t("Occupato"));
               if (availability.queue) facts.push(this.t`${availability.queue} in coda`);
+            } else if (local) {
+              if (choice.busy) facts.push(this.t("Occupato"));
+              else if (report?.status === "cooldown") facts.push(report.reason);
+              else if (option.disabled) facts.push(this.t("Al momento non disponibile"));
+              if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
             } else {
               if (codex) facts.push(this.account(model.accountId)?.codexExtraCreditsEnabled ? this.english ? "Direct chat \xB7 extra credits allowed" : "Chat diretta \xB7 crediti extra consentiti" : this.english ? "Included subscription \xB7 direct chat" : "Abbonamento incluso \xB7 chat diretta");
               else if (this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal access \xB7 fixed account" : "Accesso personale \xB7 account fisso");
@@ -16617,10 +18017,10 @@
             }
             if (quotaSelection && !needsAccessChoice) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
             if (claude && defaultCheck.checked) facts.push(this.t("La scelta vale per la chat corrente."));
-            const report = needsAccessChoice ? void 0 : this.availability(model.id, !task);
             if (report && (report.externalActiveRequests !== void 0 || report.externalQueuedRequests !== void 0)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? "\u2014"} attive · ${report.externalQueuedRequests ?? "\u2014"} in coda`);
             detail.textContent = facts.join(" \xB7 ");
-            text.append(head, detail);
+            text.append(head);
+            if (facts.length) text.append(detail);
             option.append(text);
             if (selected) {
               const check = this.el("span", "check");
@@ -16661,7 +18061,7 @@
         if (!choices.length && !claudeHandoff && !teamCloud.length) list.append(this.el("p", "empty", words.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
         if (choices.some((choice) => choice.accessChoices.some((access) => !access.compatible && !this.routeCompatible(access.model)))) {
           const hint = this.el("p", "fine-print", this.nativeWorkspaceReason());
-          if (this.canConfigureTeam() && !this.editorWorkspaceEnabled) hint.append(" ", this.button(this.t("Configura workspace"), () => {
+          if (this.canConfigureTeam() && !this.usesEditorWorkspace) hint.append(" ", this.button(this.t("Configura workspace"), () => {
             dialog.close();
             this.projectDialog(this.project, "execution");
           }, { className: "text-button" }));
@@ -17243,44 +18643,29 @@
         if (epoch === this.identityEpoch) this.creatingConversation = false;
       }
     }
-    runsDialog() {
-      const { dialog, body } = this.modal(this.t("Le tue missioni"), this.t("Tutti i progetti, gli agenti attivi e le decisioni in attesa."));
-      const runs = [...this.data?.runs ?? []].sort((a, b) => Number(activeRunStatuses.has(b.status)) - Number(activeRunStatuses.has(a.status)) || b.updatedAt.localeCompare(a.updatedAt));
-      for (const run of runs.slice(0, 40)) {
-        const button = this.el("button", "model-option");
-        button.type = "button";
-        const copy = this.el("div", "grow");
-        copy.append(this.el("h3", "", this.runConversationTitle(run)), this.el("p", "", this.t`${this.data?.projects.find((item) => item.id === run.projectId)?.name ?? this.t("Progetto")} · ${run.tasks.length} attività · ${this.relativeTime(run.updatedAt)}`));
-        button.append(copy, this.pill(run.status));
-        button.addEventListener("click", () => {
-          dialog.close();
-          this.openRun(run, "control");
-        });
-        body.append(button);
-      }
-      if (!runs.length) body.append(this.el("p", "empty", this.t("Nessuna missione avviata. Descrivi un obiettivo al tuo orchestratore per cominciare.")));
-      const pending = this.data?.approvals.filter((item) => item.status === "pending") ?? [];
-      if (pending.length) {
-        body.append(this.el("div", "section-heading", "Decisioni in attesa"));
-        for (const approval of pending) body.append(this.approvalElement(approval));
-      }
-    }
-    turnSettings(mission) {
+    turnSettings(intent) {
+      const mission = intent.mode === "mission";
       const background = mission && this.nextBackground?.key === this.routingKey ? this.nextBackground : void 0;
       const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
       const route = auto ? void 0 : this.route(this.routeId);
       const reasoningEffort = route && this.reasoningPreference(route);
+      const execution = mission || !!intent.terminal || !!intent.workspaceInspection;
+      const linkedEditor = this.project?.editorFolder && !this.project.targetId ? this.project.id : void 0;
+      const editorRootHint = execution && !linkedEditor ? this.editorHostFolder()?.path : void 0;
       return {
         routeId: auto ? "" : this.routeId,
         ...mission && route && (this.q("#mode-select").value !== "mission" || background && this.workspaceTextTools(route)) ? { useSelectedWorkspaceModel: true } : {},
         ...reasoningEffort ? { reasoningEffort } : {},
         routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
-        permissions: mission ? this.approvalPermissions : { write: false, commands: false, deploy: false },
+        permissions: mission ? this.approvalPermissions : { write: false, commands: intent.terminal?.kind === "recipe" && this.approvalPermissions.commands, deploy: false },
         maxIterations: autonomy.maxIterations,
-        ...this.webSearchSelection === void 0 ? {} : { webSearch: this.webSearchSelection },
         ...!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {},
         ...background ? { background: { durationMinutes: background.durationMinutes, acceptanceCriteria: background.acceptanceCriteria } } : {},
-        ...this.editorWorkspaceEnabled && !background ? { editorScope: null, ...mission && this.project?.editorFolder && !this.project.targetId ? { editorProjectId: this.project.id } : {} } : {}
+        ...this.usesEditorWorkspace && !background ? {
+          editorScope: null,
+          ...execution && linkedEditor ? { editorProjectId: linkedEditor } : {},
+          ...editorRootHint ? { editorRootHint } : {}
+        } : {}
       };
     }
     async send() {
@@ -17303,8 +18688,8 @@
       }
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const auto = this.automaticModel;
-      const settings = this.turnSettings(intent.mode === "mission");
-      const approval = this.nextApproval, webSearch = this.nextWebSearch, background = this.nextBackground;
+      const settings = this.turnSettings(intent);
+      const approval = this.nextApproval, background = this.nextBackground;
       const { routeId, routing } = settings;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
       const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, ...this.personalPickerDraft() };
@@ -17318,6 +18703,7 @@
       this.updateComposer();
       try {
         let run;
+        let submission;
         if (branch && !parentId && this.data?.chatArchive?.ids.includes(branch.conversationId)) {
           const origin = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(branch.conversationId));
           if (epoch !== this.identityEpoch || !viewing()) return;
@@ -17332,15 +18718,19 @@
             if (viewing()) this.conversationId = conversation.id;
             thread = conversation.id;
             if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
-            if (webSearch?.key === `${projectId}/new` && this.nextWebSearch === webSearch) webSearch.key = `${projectId}/${thread}`;
           }
-          run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(thread)}/messages`, { ...settings, text, mode: requestMode, attachmentIds, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} });
+          const request = { ...settings, text, mode: requestMode, attachmentIds, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} };
+          const path = `/api/conversations/${encodeURIComponent(thread)}/messages`;
+          const waiting = !!this.activeChat || !!this.data?.followupQueues?.[thread]?.items.length;
+          if (this.queueAvailable && thread === originalThread)
+            submission = followupRequest(this.win, this.data.user.id + "/" + thread, request, waiting, this.activeChat?.id);
+          if (submission) await this.api.request("POST", path, { ...request, queue: submission.queue });
+          else run = await this.api.request("POST", path, request);
         }
         if (epoch !== this.identityEpoch) return;
-        if (run?.mode === "mission" && this.nextApproval === approval) this.nextApproval = void 0;
-        if (run?.background && this.nextBackground === background) this.nextBackground = void 0;
+        if ((run || submission) && (run?.mode === "mission" || intent.mode === "mission" || intent.terminal?.kind === "recipe") && this.nextApproval === approval) this.nextApproval = void 0;
+        if ((run?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = void 0;
         if (mode === "mission" && viewing() && this.q("#mode-select").value === "mission") this.q("#mode-select").value = "auto";
-        if (run && webSearch?.key === `${projectId}/${thread}` && this.nextWebSearch === webSearch) this.nextWebSearch = void 0;
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
         this.customParallel = false;
         const draftKey = `${projectId}/${originalThread || "new"}`;
@@ -17355,6 +18745,7 @@
           this.drafts.set(projectId + "/" + thread, { ...sentDraft, text: "", attachmentIds: [] });
         }
         await this.draftSync?.consume(draftKey, sentDraft);
+        submission?.clear();
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (viewing()) {
           if (input.value === sentDraft.text && this.routeId === sentDraft.routeId && this.selectedAttachments.map((item) => item.id).join("/") === attachmentIds.join("/")) {
@@ -17556,64 +18947,101 @@
       body.append(button);
     }
     attachmentDialog() {
-      if (!this.project) return;
-      const { dialog, body } = this.modal(this.t("Aggiungi contesto al messaggio"), this.t("Carica un documento o riutilizza un allegato del progetto."));
-      body.append(this.button(this.t("Carica file di testo o Markdown"), () => {
+      if (!this.project || !this.canWrite) return;
+      const { dialog, body } = this.modal(this.t("Allega file"), "", "attachment-dialog");
+      const actions = this.el("div", "attachment-actions");
+      const full = this.selectedAttachments.length >= 12;
+      actions.append(this.button(this.t("Scegli file\u2026"), () => {
         dialog.close();
         this.q("#file-input").click();
-      }, { className: "button primary full", icon: "upload" }));
-      if (this.api.native && this.api.attachSelection) body.append(this.button(this.t("Allega la selezione di VS Code"), () => {
+      }, { className: "button primary full", icon: "upload", disabled: full }));
+      if (this.api.native && this.api.attachSelection) actions.append(this.button(this.t("Allega la selezione di VS Code"), () => {
         dialog.close();
         this.api.attachSelection?.();
-      }, { className: "button full", icon: "code" }));
-      const files = this.data.artifacts.filter((item) => item.projectId === this.projectId && item.kind === "attachment");
-      for (const file of files) body.append(this.button(file.name, () => {
-        if (!this.selectedAttachments.some((item) => item.id === file.id)) this.selectedAttachments.push(file);
-        this.saveDraft();
-        this.renderAttachments();
-        dialog.close();
-      }, { className: "model-option", icon: "file" }));
-      body.append(this.el("p", "fine-print", this.t("Massimo 1 MiB per documento. I documenti restano associati al progetto e sono accessibili solo agli utenti autorizzati.")));
+      }, { className: "button full", icon: "code", disabled: full }));
+      body.append(
+        actions,
+        this.el("p", "fine-print", this.t("Testo e Markdown fino a 1 MiB \xB7 PDF, DOCX e immagini fino a 5 MiB")),
+        this.el("p", "fine-print", this.t("Immagini supportate: PNG, JPEG, WebP e GIF."))
+      );
+      if (full) body.append(this.el("p", "fine-print", this.t("Puoi allegare fino a 12 file a un messaggio.")));
+      const files = this.data.artifacts.filter((item) => item.projectId === this.projectId && item.kind === "attachment" && (!item.diffSelection || item.diffSelection.conversationId === this.conversationId));
+      if (!files.length) return;
+      const existing = this.el("details", "attachment-library");
+      existing.append(this.el("summary", "", this.t("File del progetto")));
+      const list = this.el("div", "attachment-library-list");
+      for (const file of files) {
+        list.append(this.button(file.name, () => {
+          if (this.selectedAttachments.length >= 12 || this.selectedAttachments.some((item) => item.id === file.id)) return;
+          this.selectedAttachments.push(file);
+          this.saveDraft();
+          this.renderAttachments();
+          dialog.close();
+        }, { className: "button full", icon: "file", disabled: full || this.selectedAttachments.some((item) => item.id === file.id) }));
+      }
+      existing.append(list);
+      body.append(existing);
     }
     uploadScope() {
       return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: this.view === "control" };
     }
     async uploadFiles(files) {
+      if (!files.length || !this.canWrite) return;
       const scope = this.uploadScope();
-      this.saveDraft();
+      if (scope.attach) this.saveDraft();
       for (const file of files) {
         try {
           if (scope.epoch !== this.identityEpoch || this.disposed) return;
-          if (file.size > 1024 * 1024) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
-          const content2 = await file.text();
-          if (content2.includes("\0") || content2.includes("\uFFFD")) throw new Error(this.t`${file.name}: usa un file di testo UTF-8.`);
-          await this.uploadText(file.name, content2, scope.attach, scope);
+          if (binaryAttachmentMime(file.name)) {
+            if (file.size > MAX_BINARY_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 5 MiB.`);
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            let raw = "";
+            for (let offset = 0; offset < bytes.length; offset += 32768) {
+              raw += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+            }
+            await this.uploadAttachment(file.name, this.win.btoa(raw), scope, "base64");
+          } else {
+            if (file.size > MAX_TEXT_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
+            const bytes = await file.arrayBuffer();
+            let content2;
+            try {
+              content2 = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            } catch {
+              throw new Error(this.t`${file.name}: formato non supportato. Usa testo UTF-8, PDF, DOCX, PNG, JPEG, WebP o GIF.`);
+            }
+            if (content2.includes("\0")) throw new Error(this.t`${file.name}: formato non supportato. Usa testo UTF-8, PDF, DOCX, PNG, JPEG, WebP o GIF.`);
+            await this.uploadAttachment(file.name, content2, scope);
+          }
         } catch (error) {
           if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);
         }
       }
     }
-    async uploadText(name, content2, attach, scope = this.uploadScope()) {
+    async uploadAttachment(name, content2, scope, encoding) {
       if (!scope.projectId) {
         this.toast(this.t("Scegli prima un progetto."), true);
         return;
       }
-      if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
+      if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
       const selected = () => this.projectId === scope.projectId && this.conversationId === scope.conversationId;
-      if (selected()) this.saveDraft();
+      const key = `${scope.projectId}/${scope.conversationId || "new"}`;
+      const count = () => selected() ? this.selectedAttachments.length : this.drafts.get(key)?.attachmentIds.length ?? 0;
+      if (scope.attach && selected()) this.saveDraft();
       try {
-        const artifact = await this.api.request("POST", "/api/artifacts", { projectId: scope.projectId, name, content: content2, kind: "attachment" });
+        if (scope.attach && count() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
+        const artifact = await this.api.request("POST", "/api/artifacts", { projectId: scope.projectId, name, content: content2, kind: "attachment", ...encoding && { encoding } });
         if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
         if (artifact.projectId !== scope.projectId) throw new Error(this.t("Conversazione non disponibile."));
         if (!this.data.artifacts.some((item) => item.id === artifact.id)) this.data.artifacts.push(artifact);
         const exists = !scope.conversationId || (this.data.chatArchive?.ids.includes(scope.conversationId) ?? this.data.conversations.some((chat) => chat.id === scope.conversationId));
-        if (attach && exists) {
+        if (scope.attach && exists) {
+          if (count() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
           if (selected()) {
             if (!this.selectedAttachments.some((item) => item.id === artifact.id)) this.selectedAttachments.push(artifact);
             this.saveDraft();
             this.renderAttachments();
           } else {
-            const key = `${scope.projectId}/${scope.conversationId || "new"}`, previous = this.drafts.get(key);
+            const previous = this.drafts.get(key);
             if (previous && !previous.attachmentIds.includes(artifact.id)) {
               const draft = { ...previous, attachmentIds: [...previous.attachmentIds, artifact.id] };
               this.drafts.set(key, draft);
@@ -17623,7 +19051,10 @@
           }
         }
         await this.refresh();
-        if (scope.epoch === this.identityEpoch && !this.disposed) this.toast(this.t`Documento aggiunto: ${artifact.name}`);
+        if (scope.epoch === this.identityEpoch && !this.disposed) {
+          const added = this.t`File aggiunto: ${artifact.name}`;
+          this.toast(artifact.textAvailability === "unavailable" ? `${added}. ${this.t("Testo non disponibile. Puoi scaricare l\u2019originale.")}` : added);
+        }
       } catch (error) {
         if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);
       }
@@ -17640,6 +19071,26 @@
           this.renderAttachments();
         }, { className: "icon-button", icon: "close", title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` }));
         container.append(chip);
+      }
+    }
+    async attachDiffSelection(selection, attached) {
+      const chat = this.conversation, epoch = this.identityEpoch;
+      if (!chat || this.readingSharedChat || !this.canWrite) return;
+      try {
+        if (this.selectedAttachments.length >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
+        const artifact = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/diff-selection`, selection);
+        if (this.disposed || epoch !== this.identityEpoch || chat.id !== this.conversationId || !this.data) return;
+        if (!this.data.artifacts.some((item) => item.id === artifact.id)) this.data.artifacts.push(artifact);
+        if (!this.selectedAttachments.some((item) => item.id === artifact.id)) {
+          if (this.selectedAttachments.length >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
+          this.selectedAttachments.push(artifact);
+        }
+        this.saveDraft();
+        this.renderAttachments();
+        attached?.();
+        this.q("#message-input").focus();
+      } catch (error) {
+        if (epoch === this.identityEpoch && chat.id === this.conversationId) this.showBanner(this.errorMessage(error), true);
       }
     }
     async openArtifact(id, diff = false) {
@@ -17666,8 +19117,13 @@
         this.textDialog(artifact.name, artifact.content);
         return;
       }
-      const { body } = this.modal(artifact.name);
-      body.append(diffView(this.document, artifact.content));
+      const { body, dialog } = this.modal(artifact.name);
+      const chat = this.conversation;
+      const canQuote = this.canWrite && !this.readingSharedChat && chat?.messages.some((message) => message.runId === artifact.runId && message.role === "assistant");
+      body.append(diffView(this.document, artifact.content, canQuote ? async (first, last) => {
+        if (chat?.id !== this.conversationId) return;
+        await this.attachDiffSelection({ artifactId: artifact.id, first, last }, () => dialog.close());
+      } : void 0));
       if (this.api.openDiff) body.append(this.button(
         this.english ? "Open patch in editor" : "Apri patch nell\u2019editor",
         () => this.api.openDiff(artifact.content),

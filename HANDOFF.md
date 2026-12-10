@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**Qualifica del 10/12/2026 Europe/Rome · Server e progetti.**
+
+I nuovi progetti partono dalla radice autorizzata del server. Ogni chat può scegliere una propria sottocartella. La Home mostra il catalogo comune e, nelle finestre desktop locali, il PC dell’utente. I modelli possono riprendere le prove del turno precedente e ricevere righe selezionate dal diff. In chat diretta è possibile accodare il prossimo messaggio.
+
+Il commit `783035aabe04` riproduce il runtime `7d9c0b73c880`. Superati 1.023 test, 69 controlli Chromium e il flusso su VS Code Server 1.146.0 con il VSIX candidato. [Prove di qualifica](release/evidence/yed1z-server-chat-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **Aggiornamento operativo del 10/12/2026 Europe/Rome.**
 
 Le richieste di ricerca web e di documentazione pubblica partono automaticamente. Il coordinator cerca prima dell’inferenza e passa gli estratti osservati al modello selezionato. Il globo controlla il singolo messaggio.

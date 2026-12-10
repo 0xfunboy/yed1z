@@ -81,6 +81,9 @@ var package_default = {
     esbuild: "^0.28.2",
     jsdom: "31.0.0",
     typescript: "5.9.3"
+  },
+  dependencies: {
+    saxes: "6.0.0"
   }
 };
 
@@ -398,7 +401,7 @@ var textFeatures = [
   "skill_search",
   "skill_mcp_dependency_install"
 ];
-function codexArgs(profile, login = false, workspaceBound = false, includedUsage = false) {
+function codexArgs(profile, login = false, workspaceBound = false, includedUsage = false, webSearch = false) {
   const args = [...profile.args ?? ["app-server", "--listen", "stdio://"]];
   if (profile.env?.CODEX_HOME) args.push("-c", 'cli_auth_credentials_store="file"');
   if (login || includedUsage) args.push("-c", 'forced_login_method="chatgpt"');
@@ -408,13 +411,13 @@ function codexArgs(profile, login = false, workspaceBound = false, includedUsage
     "-c",
     `chatgpt_base_url="${chatgptUrl}"`,
     "-c",
-    'web_search="disabled"',
+    webSearch ? 'web_search="live"' : 'web_search="disabled"',
     ...textFeatures.flatMap((feature) => ["-c", `features.${feature}=false`])
   );
   if (workspaceBound) args.push("-c", "features.apps=false", "-c", "features.plugins=false");
   return args;
 }
-async function confirmCodexProfile(rpc, initialized, directory, signal, login = false, workspace, includedUsage = false) {
+async function confirmCodexProfile(rpc, initialized, directory, signal, login = false, workspace, includedUsage = false, webSearch = false) {
   if (!directory || record(initialized).codexHome !== directory) {
     throw new Error("Codex did not confirm the isolated account directory. Check the official CLI configuration.");
   }
@@ -424,9 +427,11 @@ async function confirmCodexProfile(rpc, initialized, directory, signal, login = 
   }
   if (includedUsage) {
     const features = record(effective.features);
-    if (effective.model_provider !== "openai" || effective.chatgpt_base_url !== chatgptUrl || effective.openai_base_url != null || effective.web_search !== "disabled" || Object.hasOwn(record(effective.model_providers), "openai") || textFeatures.some((feature) => features[feature] !== false) || Object.values(record(effective.mcp_servers)).some((server) => record(server).enabled !== false)) {
+    if (effective.model_provider !== "openai" || effective.chatgpt_base_url !== chatgptUrl || effective.openai_base_url != null || !webSearch && effective.web_search !== "disabled" || Object.hasOwn(record(effective.model_providers), "openai") || textFeatures.some((feature) => features[feature] !== false) || Object.values(record(effective.mcp_servers)).some((server) => record(server).enabled !== false)) {
       throw Object.assign(new Error("Codex non ha confermato il profilo ChatGPT testuale isolato sul coordinator."), { code: "NATIVE_WORKSPACE_SETUP" });
     }
+    if (webSearch && effective.web_search !== "live")
+      throw Object.assign(new Error("Il profilo Codex non ha confermato la ricerca web live."), { code: "WEB_SEARCH_UNSUPPORTED" });
   }
   if (workspace) {
     const features = record(effective.features);
