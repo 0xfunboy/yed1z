@@ -59,6 +59,56 @@ async function checkInlineFields(row: any, names: [string, string]) {
     }, names);
     assert.deepEqual(result, { aligned: true, fits: true, separated: true });
 }
+async function checkChatSettingsControl(control: any, showLabel: boolean) {
+    const icon = control.locator('svg');
+    const label = control.locator('.chat-settings-label');
+    assert.equal(await icon.getAttribute('data-icon'), 'more');
+    assert.equal(await icon.isVisible(), true);
+    assert.equal(await label.textContent(), 'Impostazioni chat');
+    assert.equal(await label.isVisible(), showLabel);
+    const bounds = await control.evaluate((button: HTMLButtonElement) => {
+        const box = button.getBoundingClientRect();
+        const header = button.closest('.topbar')!.getBoundingClientRect();
+        const title = button.closest('.topbar')!.querySelector('.topbar-heading')!.getBoundingClientRect();
+        return { width:box.width, height:box.height, bordered:getComputedStyle(button).borderTopStyle === 'solid',
+            inside:box.left >= Math.max(header.left, title.right) - 1 && box.right <= header.right + 1 &&
+                box.top >= header.top - 1 && box.bottom <= header.bottom + 1 };
+    });
+    assert.ok(bounds.width >= 34 && bounds.height >= 34 && bounds.bordered && bounds.inside, JSON.stringify(bounds));
+}
+async function checkChatSettingsContrast(control: any) {
+    const contrasts = await control.evaluate((button: HTMLButtonElement) => {
+        const canvas = document.createElement('canvas').getContext('2d')!;
+        const luminance = () => {
+            const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data, value => {
+                const channel = value / 255;
+                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        };
+        const paint = (color: string) => {
+            canvas.fillStyle = color;
+            canvas.fillRect(0, 0, 1, 1);
+        };
+        const root = document.documentElement;
+        const currentTheme = root.dataset.theme;
+        try {
+            return ['light', 'dark'].map(theme => {
+                root.dataset.theme = theme;
+                const layers: string[] = [];
+                for (let layer: HTMLElement | null = button; layer; layer = layer.parentElement)
+                    layers.unshift(getComputedStyle(layer).backgroundColor);
+                paint('white');
+                for (const layer of layers) paint(layer);
+                const background = luminance();
+                paint(getComputedStyle(button.querySelector('svg path')!).stroke);
+                const icon = luminance();
+                return (Math.max(icon, background) + 0.05) / (Math.min(icon, background) + 0.05);
+            });
+        } finally { root.dataset.theme = currentTheme; }
+    });
+    assert.ok(contrasts.every((contrast: number) => contrast >= 3), `Icon contrast in light and dark themes: ${contrasts}`);
+}
 const recordRow = (primary: any) => primary.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " record-row ")][1]');
 async function checkRecordLayout(row: any) {
     const result = await row.evaluate((element: HTMLElement) => {
@@ -413,13 +463,15 @@ try {
             await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${conversation.id}`);
             const folder = ui.locator('#folder-options-trigger');
             const settings = ui.locator('#app-settings');
-            const chat = ui.locator('#chat-options');
+            const chat = ui.getByRole('button', { name:'Impostazioni chat', exact:true });
             for (const width of widths) {
                 await ui.setViewportSize({ width, height: 720 });
                 assert.equal(await ui.locator('.topbar #quick-connect, .sidebar [data-view], .composer #mission-settings').count(), 0);
-                for (const [locator, icon] of [[settings, 'settings'], [folder, 'folder'], [chat, 'more']] as const)
+                for (const [locator, icon] of [[settings, 'settings'], [folder, 'folder']] as const)
                     assert.equal(await locator.locator('svg').getAttribute('data-icon'), icon);
-                assert.ok(await chat.isVisible());
+                await checkChatSettingsControl(chat, width === 1440);
+                await checkChatSettingsContrast(chat);
+                await layout(ui, `conversation-settings-button-${width}`);
                 assert.ok(await folder.isHidden());
                 await checkInlineFields(ui.locator('.topbar-heading'), ['#breadcrumb', '#page-title']);
                 await ui.locator('#view-back').click();
@@ -447,7 +499,7 @@ try {
                 assert.equal(await folder.evaluate((item: HTMLElement) => item === document.activeElement), true);
                 await ui.locator(`#home-history [data-conversation-id="${conversation.id}"]`).click();
                 assert.ok(await folder.isHidden());
-                await chat.click();
+                await chat.press('Enter');
                 const conversationSettings = ui.getByRole('dialog', { name: 'Impostazioni della conversazione' });
                 await conversationSettings.locator('#conversation-visibility').waitFor();
                 assert.equal(await conversationSettings.locator('#mission-settings').isVisible(), true);
@@ -455,6 +507,8 @@ try {
                 assert.equal(await ui.locator('[data-conversation-options]').count(), 0);
                 await layout(ui, `conversation-settings-${width}`);
                 await ui.keyboard.press('Escape');
+                await conversationSettings.waitFor({state:'detached'});
+                await ui.locator('#chat-options:focus-visible').waitFor();
             }
             await openSettings(ui, 'models');
             assert.equal(await folder.isVisible(), false);
@@ -480,7 +534,8 @@ try {
             const draftSettings = ui.getByRole('dialog', { name: 'Impostazioni della conversazione' });
             await draftSettings.getByRole('button', { name:'Scegli un modello' }).waitFor();
             assert.equal(await draftSettings.locator('#export-conversation, [data-view]').count(), 0);
-            return { widths, keyboardDismissal: true, exactScopes: true, inlineTitleAndSummary: true, draftSettingsAfterLastDeletion: true };
+            return { widths, keyboardDismissal: true, exactScopes: true, inlineTitleAndSummary: true,
+                visibleLabelOnWideHeader: true, iconContrastInBothThemes: true, draftSettingsAfterLastDeletion: true };
         } finally { await ui.close(); }
     });
     await check('personal-and-team-chat-views-follow-sharing-in-real-time', async () => {
@@ -1813,8 +1868,7 @@ try {
                 }
                 assert.ok(await compact.locator('.wb-product-name').evaluate((name: HTMLElement) => name.scrollWidth <= name.clientWidth + 1), 'YED1Z wordmark is clipped');
                 assert.equal(await compact.locator('.conversation .execution-context, .conversation #activity-strip').count(),0);
-                const options=await compact.locator('#chat-options').boundingBox();
-                assert.ok(options && options.x>=0 && options.x+options.width<=width);
+                await checkChatSettingsControl(compact.locator('#chat-options'), width === 1440);
                 sizes.push({width,height,drawerClosed:true,composerAndSendVisible:true});
             }
             return {surface:'Chromium with native RPC fixture over real HTTP',sizes,nativeExtensionHost:false,styleOverrides:false,modelCalls};

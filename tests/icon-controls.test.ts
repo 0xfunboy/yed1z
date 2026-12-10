@@ -14,9 +14,13 @@ for (const native of [false, true]) {
       assert.equal(svg?.getAttribute('aria-hidden'),'true');
       assert.equal(svg?.getAttribute('focusable'),'false');
     }
-    assert.equal(root.querySelector('#chat-options')?.getAttribute('aria-label'),'Impostazioni della conversazione');
+    const chatSettings = root.querySelector('#chat-options')!;
+    assert.equal(chatSettings.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(chatSettings.getAttribute('aria-label'), 'Impostazioni chat');
+    assert.equal(chatSettings.textContent?.trim(), 'Impostazioni chat');
     setLanguage('en');
-    assert.equal(root.querySelector('#chat-options')?.getAttribute('aria-label'),'Conversation settings');
+    assert.equal(chatSettings.getAttribute('aria-label'), 'Chat settings');
+    assert.equal(chatSettings.textContent?.trim(), 'Chat settings');
     click('#chat-options');
     assert.equal(root.querySelector('#mission-settings')?.textContent,'Autonomy and limits');
     root.querySelector<HTMLDialogElement>('dialog')!.close();
