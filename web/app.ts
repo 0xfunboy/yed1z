@@ -58,7 +58,7 @@ import { teamProfilePanel } from './agents/team-profile.ts';
 import { renderRunAccess } from './agents/run-access.ts';
 import { taskBrowser } from './agents/task-browser.ts';
 import type { RunAccessView, RunCapability } from '../src/run-access.ts';
-import { activeRunStatuses, closedRunStatuses, statusTone, taskPaused } from './agents/status.ts';
+import { closedRunStatuses, statusTone, taskPaused } from './agents/status.ts';
 import type { ViewControls } from './ui/controls.ts';
 
 type View = WorkspacePosition['view'];
@@ -422,7 +422,7 @@ export class ControlRoom {
     previous.title = this.english ? 'Back' : 'Indietro';
     previous.setAttribute('aria-label', previous.title);
     this.q('#model-picker').append(this.icon('down'));
-    this.q('#workspace-context').prepend(this.icon('folder'));
+    this.q('.workspace-context-folder').prepend(this.icon('folder'));
     for (const control of this.root.querySelectorAll<HTMLButtonElement>('button[aria-label]:not([title])')) {
       control.title = control.getAttribute('aria-label')!;
     }
@@ -871,9 +871,9 @@ export class ControlRoom {
     if (this.packetTimer) clearTimeout(this.packetTimer);
     this.packetTimer = setTimeout(() => { this.packetTimer = undefined; for (const node of this.root.querySelectorAll('.activity-node.packet')) node.classList.remove('packet'); }, 650);
   }
-  private createActivity(run: Run | undefined, expanded = false): HTMLElement {
+  private createActivity(run: Run | undefined): HTMLElement {
     const activityKey = run?.id ?? 'idle:' + this.projectId;
-    return activityView(this.document, this.data!, { project: this.project, run, routeLabel: this.route(run?.routeId ?? this.routeId)?.label, expanded,
+    return activityView(this.document, this.data!, { project: this.project, run, routeLabel: this.route(run?.routeId ?? this.routeId)?.label,
       detailsOpen: this.activityOpenRuns.has(activityKey), onDetailsToggle: open => { if (open) this.activityOpenRuns.add(activityKey); else this.activityOpenRuns.delete(activityKey); },
       serviceReply: !!run && this.conversation?.messages.some(message => message.runId === run.id && message.source === 'service'), onSelect: destination => {
       if (destination === 'knowledge') {
@@ -1474,10 +1474,15 @@ export class ControlRoom {
       if (observation.resourceUsage && typeof observation.resourceUsage === 'object' && !Array.isArray(observation.resourceUsage)) this.data.resourceUsage = observation.resourceUsage as Bootstrap['resourceUsage'];
       if (event.type === 'telemetry') { this.recordTelemetry(); if (this.view === 'infrastructure') this.renderPage(); }
       else if (this.view === 'infrastructure') {
-        const table = this.root.querySelector<HTMLElement>('#route-availability'); if (table) this.renderRouteAvailability(table);
+        const table = this.root.querySelector<HTMLElement>('#route-availability');
+        if (table) {
+          const restore = rememberClusterReading(this.q('#page-view'));
+          this.renderRouteAvailability(table);
+          restore();
+        }
         for (const pool of this.root.querySelectorAll<HTMLElement>('[data-resource-group]')) {
           const group = this.data.resourceGroups.find(item => item.id === pool.dataset.resourceGroup), usage = pool.querySelector('.pool-usage');
-          if (group && usage) usage.textContent = this.t`${this.data.resourceUsage[group.id] ?? 0}/${group.capacity} slot occupati nel coordinator. Le attività in eccesso attendono la disponibilità delle risorse.`;
+          if (group && usage) usage.textContent = this.t`${this.data.resourceUsage[group.id] ?? 0}/${group.capacity} slot occupati`;
         }
       }
       this.modelPickerRender?.(); this.updateComposer();
@@ -3351,7 +3356,7 @@ export class ControlRoom {
     const nameText = project?.name ?? '';
     if (name.textContent !== nameText) name.textContent = nameText;
     const machine = this.q('#workspace-context-machine');
-    const machineText = destination ? [background ? this.t('Background') : '', destination.machine].filter(Boolean).join(' · ') : '';
+    const machineText = destination?.machine ?? '';
     machine.hidden = !machineText;
     if (machine.textContent !== machineText) machine.textContent = machineText;
     const details = this.q('#workspace-context-destination');
@@ -3698,11 +3703,16 @@ export class ControlRoom {
     if (this.view === 'settings') { this.renderSettings(page); return; }
     if (this.view === 'servers') {
       const data = this.data, project = this.project;
-      const key = JSON.stringify([this.identityEpoch, language, data.user.id, data.user.role, project?.id, project?.workspace, project?.targetId, this.canConfigureTeam(), data.workbenchFeatures?.sshInspection, data.targets.map(({id,kind,nodeId,label}) => [id,kind,nodeId,label]), data.nodes.map(n => [n.id,n.label,n.host])]);
-      if (this.sshPanel?.key !== key) this.sshPanel = {key, element: sshTargetsPanel(this.document, this.api, {
-        data, project, language, guide: () => this.openGuide('ssh'), signIn: () => this.showLogin(),
-        configure: this.operator && (!project || this.canConfigureTeam()) ? id => this.projectDialog(project, 'execution', id) : undefined
-      })};
+      const directory = data.executionContexts?.find(context => context.projectId === project?.id)?.directory;
+      const key = JSON.stringify([this.identityEpoch, language, data.user.id, data.user.role, project?.id, project?.workspace, project?.targetId, directory, this.canConfigureTeam(), data.workbenchFeatures?.sshInspection, data.targets.map(({id,kind,nodeId,label}) => [id,kind,nodeId,label]), data.nodes.map(n => [n.id,n.label,n.host])]);
+      if (this.sshPanel?.key !== key) {
+        const element = sshTargetsPanel(this.document, this.api, {
+          data, project, language, guide: () => this.openGuide('ssh'), signIn: () => this.showLogin(),
+          configure: this.operator && (!project || this.canConfigureTeam()) ? id => this.projectDialog(project, 'execution', id) : undefined
+        });
+        if (data.user.id !== 'guest') element.append(this.workbench.serverRegistry);
+        this.sshPanel = {key, element};
+      }
       if (page.firstElementChild !== this.sshPanel.element) page.replaceChildren(this.sshPanel.element);
       return;
     }
@@ -4443,37 +4453,23 @@ export class ControlRoom {
   }
 
   private renderInfrastructure(page: HTMLElement): void {
-    page.append(this.pageIntro('Cluster', this.t('Nodi, collegamenti, motori e risorse condivise.'), this.t('INFRASTRUTTURA DISTRIBUITA')));
+    const data = this.data!;
+    const nodes = data.nodes.filter(node => node.kind !== 'cloud');
+    page.append(this.pageIntro(this.t('Dashboard cluster'), this.english ? 'Node status, shared slots and inference availability.' : 'Stato dei nodi, slot condivisi e disponibilità di inferenza.', ''));
     const actions = this.el('div', 'row cluster-actions');
     if (this.operator) actions.append(this.button(this.t('Aggiorna telemetria'), async () => { await this.api.request('POST', '/api/telemetry/refresh', {}); await this.refresh(); }, { icon: 'refresh' }), this.button(this.t('Operazioni sui modelli'), () => this.lifecycleDialog(), { icon: 'layers' }));
-    if (this.data?.runs.some(run => run.mode === 'mission') || this.data?.approvals.some(item => item.status === 'pending')) {
-      actions.append(this.button(this.english ? 'Missions and decisions' : 'Missioni e decisioni', () => this.runsDialog(), { icon: 'activity' }));
-    }
-    for (const [label, path] of [[this.t('Dashboard hardware'), '/'], ['Fleet monitor', '/cockpit']] as const) {
-      if (this.api.native && this.api.openCockpit) actions.append(this.button(label, () => this.api.openCockpit?.(path), { icon: 'activity' }));
-      else if (!this.api.native) { const link = this.el('a', 'button', label); link.href = path; link.prepend(this.icon('activity')); actions.append(link); }
+    const monitor = this.english ? 'Fleet monitor' : 'Monitor flotta';
+    if (this.api.native && this.api.openCockpit) actions.append(this.button(monitor, () => this.api.openCockpit?.('/cockpit'), { icon: 'activity' }));
+    else if (!this.api.native) {
+      const link = this.el('a', 'button', monitor); link.href = '/cockpit'; link.prepend(this.icon('activity')); actions.append(link);
     }
     page.append(actions);
-    page.append(this.createActivity(this.currentRun, true));
-    if (this.data?.residency?.length) {
-      const residency=this.el('section','card');
-      residency.append(this.el('h3','',this.english?'Model and service residency':'Residenza di modelli e servizi'));
-      for (const service of this.data.residency) {
-        const model=this.data.providers.find(p=>p.id===service.providerId);
-        const row=this.el('div','row spread');
-        const status=service.ready==='ready' ? (this.english?'Resident':'Residente') : service.ready==='standby' ? 'Standby' : (this.english?'Unknown':'Sconosciuto');
-        const mode=service.control==='guarded' ? (this.english?'Automatic switch requires a fresh admission check':'Cambio automatico con verifica di ammissione') : service.control==='observe' ? (this.english?'Observe only · automatic eviction disabled':'Osservazione · rimozione automatica disabilitata') : (this.english?'Configured lifecycle · physical exclusivity unverified':'Lifecycle configurato · esclusività fisica non verificata');
-        row.append(this.el('strong','',model?.label ?? service.providerId),this.el('span','mono',status),this.el('span','fine-print',mode));
-        residency.append(row);
-      }
-      page.append(residency);
-    }
     const grid = this.el('div', 'cards-grid');
-    for (const node of this.data!.nodes) {
-      const telemetry = this.data!.telemetry.find(item => item.nodeId === node.id);
+    for (const node of nodes) {
+      const telemetry = data.telemetry.find(item => item.nodeId === node.id);
       const card = this.el('article', 'card node-card'); card.dataset.nodeId = node.id; card.id = `cluster-node-${node.id}`; card.tabIndex = -1;
-      const head = this.el('div', 'row spread'); const copy = this.el('div'); const title = this.el('h3', 'node-title'); title.append(this.icon(node.kind === 'cloud' ? 'cloud' : 'chip'), this.document.createTextNode(node.label)); copy.append(title, this.el('p', 'node-subtitle mono', node.host ?? this.t('Indirizzo gestito dal server'))); head.append(copy, this.pill(telemetry?.status ?? 'unknown')); card.append(head);
-      card.append(this.el('p', 'node-hardware', node.kind === 'strix' ? this.t('AMD Strix Halo · inferenza distribuita') : node.kind === 'cuda' ? this.t('NVIDIA CUDA · nodo di accelerazione') : node.kind === 'cloud' ? this.t('Provider esterno · metriche fornite dal servizio') : this.t('Nodo di coordinamento / esecuzione')));
+      const head = this.el('div', 'row spread'); const copy = this.el('div'); const title = this.el('h3', 'node-title'); title.append(this.icon('chip'), this.document.createTextNode(node.label)); copy.append(title, this.el('p', 'node-subtitle mono', node.host ?? this.t('Indirizzo gestito dal server'))); head.append(copy, this.pill(telemetry?.status ?? 'unknown')); card.append(head);
+      card.append(this.el('p', 'node-hardware', node.kind === 'strix' ? this.t('AMD Strix Halo · inferenza distribuita') : node.kind === 'cuda' ? this.t('NVIDIA CUDA · nodo di accelerazione') : this.t('Nodo di coordinamento / esecuzione')));
       const metrics = this.el('div', 'metrics-grid');
       const specs: Array<[string, keyof HardwareMeasurements, string]> = [
         [this.t('Utilizzo GPU'), 'gpuPercent', '%'], [this.t('Temperatura GPU'), 'gpuTempC', '°C'],
@@ -4493,13 +4489,13 @@ export class ControlRoom {
       }
       card.append(metrics);
       const history = this.telemetryHistory.get(node.id) ?? [];
-      const chart = this.el('div', 'telemetry-history');
       if (history.length >= 2) {
+        const chart = this.el('div', 'telemetry-history');
         const svg = this.document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 250 45'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', this.t`Utilizzo GPU: ultime ${history.length} misure della sessione`);
         const start = new Date(history[0]!.observedAt).getTime(); const end = new Date(history.at(-1)!.observedAt).getTime();
         const line = this.document.createElementNS('http://www.w3.org/2000/svg', 'polyline'); line.setAttribute('points', history.map(point => `${2 + ((new Date(point.observedAt).getTime() - start) / Math.max(1, end - start)) * 246},${42 - Math.max(0, Math.min(100, point.gpuPercent)) * .39}`).join(' ')); line.setAttribute('fill', 'none'); line.setAttribute('stroke', 'currentColor'); line.setAttribute('stroke-width', '1.5'); svg.append(line); chart.append(svg, this.el('p', 'fine-print', this.t`GPU · ${history.length} misure di questa sessione · scala 0–100%`));
-      } else chart.append(this.el('p', 'fine-print', this.t('Il grafico GPU compare dopo due misure reali.')));
-      card.append(chart);
+        card.append(chart);
+      }
       for (const [name, used, total] of [['RAM', telemetry?.ramUsedBytes, telemetry?.ramTotalBytes], [this.t('Memoria GPU'), telemetry?.gpuMemoryUsedBytes, telemetry?.gpuMemoryTotalBytes]] as const) { const row = this.el('div', 'quota-meter'); const label = this.el('div', 'meter-label'); label.append(this.el('span', '', name), this.el('span', 'mono', `${this.bytes(used)} / ${this.bytes(total)}`)); row.append(label, this.progress(used === undefined || !total ? undefined : used / total * 100)); card.append(row); }
       const detail = this.el('div', 'node-detail'); detail.append(this.el('div', '', node.capabilities.length ? node.capabilities.join(' · ') : this.t('Capacità non dichiarate')));
       if (telemetry && telemetry.status !== 'online') detail.append(this.el('p', 'fine-print', this.t('Sono mostrate le ultime misure disponibili, non uno stato live.')));
@@ -4515,20 +4511,32 @@ export class ControlRoom {
       if (typeof telemetry?.details?.probeMs === 'number') network.append(this.el('p', 'fine-print', this.t`Tempo della richiesta di telemetria: ${this.value(telemetry.details.probeMs, ' ms')}. Include servizio e trasporto.`));
       card.append(network);
     }
-    if (!this.data!.nodes.length) grid.append(this.el('p', 'empty', this.t('Nessun nodo configurato. L’operatore registra i nodi e gli endpoint nel file di configurazione del servizio.')));
+    if (!nodes.length) grid.append(this.el('p', 'empty', this.english ? 'No hardware nodes configured.' : 'Nessun nodo hardware configurato.'));
     page.append(grid);
     const section = this.el('section', 'page-section'); const heading = this.el('div', 'section-heading'); heading.append(this.el('h3', '', this.t('Risorse condivise e parallelismo')), this.el('span', 'fine-print', this.t('Un modello distribuito riserva tutti i nodi dichiarati'))); section.append(heading);
     const pools = this.el('div', 'topology');
-    for (const group of this.data!.resourceGroups) { const card = this.el('article', 'pool-card'); card.dataset.resourceGroup = group.id; const title = this.el('h3'); title.append(this.icon('layers'), this.document.createTextNode(group.label)); const used = this.data!.resourceUsage[group.id] ?? 0; card.append(title, this.el('p', 'pool-usage', this.t`${used}/${group.capacity} slot occupati nel coordinator. Le attività in eccesso attendono la disponibilità delle risorse.`)); const nodes = this.el('div', 'pool-nodes'); for (const nodeId of group.nodeIds) nodes.append(this.pill('unknown', this.data!.nodes.find(item => item.id === nodeId)?.label ?? nodeId)); card.append(nodes); pools.append(card); }
+    for (const group of data.resourceGroups) { const card = this.el('article', 'pool-card'); card.dataset.resourceGroup = group.id; const title = this.el('h3'); title.append(this.icon('layers'), this.document.createTextNode(group.label)); const used = data.resourceUsage[group.id] ?? 0; card.append(title, this.el('p', 'pool-usage', this.t`${used}/${group.capacity} slot occupati`)); const members = this.el('div', 'pool-nodes'); for (const nodeId of group.nodeIds) members.append(this.pill('unknown', data.nodes.find(item => item.id === nodeId)?.label ?? nodeId)); card.append(members); pools.append(card); }
     if (!this.data!.resourceGroups.length) pools.append(this.el('p', 'empty', this.t('Nessun gruppo di risorse configurato.'))); section.append(pools); page.append(section);
-    if (this.data!.links.length) {
-      const network = this.el('section', 'page-section'); network.append(this.el('div', 'section-heading', this.t('Collegamenti di rete')));
-      network.append(this.table([this.t('Da'), this.t('A'), this.t('Collegamento'), this.t('Indirizzo'), this.t('Fonte')], this.data!.links.map(link => [this.data!.nodes.find(node => node.id === link.from)?.label ?? link.from, this.data!.nodes.find(node => node.id === link.to)?.label ?? link.to, link.label, link.address ?? '—', link.status === 'observed' ? this.t('Osservato') : link.status === 'configured' ? this.t('Configurato, da verificare') : this.t('Da verificare')]))); page.append(network);
-    }
-    const routes = this.el('section', 'page-section'); routes.append(this.el('div', 'section-heading', this.t('Dove vengono eseguiti i modelli')));
     const availability = this.el('section', 'page-section'); availability.id = 'route-availability'; this.renderRouteAvailability(availability); page.append(availability);
-    routes.append(this.table([this.t('Modello'), this.t('Fornitore / account'), this.t('Nodi'), this.t('Risorse'), this.t('Contesto')], this.data!.models.map(model => [model.label, `${this.provider(model.providerId)?.label ?? model.providerId} · ${this.account(model.accountId)?.label ?? ''}`, model.nodeIds.map(id => this.data!.nodes.find(node => node.id === id)?.label ?? id).join(' + ') || this.t('Provider remoto'), model.resourceGroupIds.map(id => this.data!.resourceGroups.find(group => group.id === id)?.label ?? id).join(', ') || this.t('Nessuna risorsa locale riservata'), model.contextWindow ? this.formatNumber(model.contextWindow) : this.t('Non dichiarato')]))); page.append(routes);
-    page.append(this.info(this.t('Le connessioni di rete mostrate descrivono la topologia configurata. Non vengono dedotte latenza, banda o raggiungibilità da un semplice nome host. Una metrica assente resta sconosciuta.')));
+    if (data.residency?.length) {
+      const residency = this.el('details', 'card cluster-diagnostic'); residency.id = 'cluster-residency';
+      residency.append(this.el('summary', '', this.english ? 'Model residency' : 'Modelli residenti'));
+      for (const service of data.residency) {
+        const provider = this.provider(service.providerId);
+        const status = service.ready === 'ready' ? (this.english ? 'Resident' : 'Residente') : service.ready === 'standby' ? 'Standby' : (this.english ? 'Unknown' : 'Sconosciuto');
+        const mode = service.control === 'guarded' ? (this.english ? 'Automatic switch requires a fresh admission check' : 'Cambio automatico con verifica di ammissione') : service.control === 'observe' ? (this.english ? 'Observe only · automatic eviction disabled' : 'Osservazione · rimozione automatica disabilitata') : (this.english ? 'Configured lifecycle · physical exclusivity unverified' : 'Lifecycle configurato · esclusività fisica non verificata');
+        const row = this.el('div', 'cluster-residency-row');
+        row.append(this.el('strong', '', provider?.label ?? service.providerId), this.el('span', 'mono', status), this.el('span', 'fine-print', mode));
+        residency.append(row);
+      }
+      page.append(residency);
+    }
+    if (data.links.length) {
+      const network = this.el('details', 'card cluster-diagnostic'); network.id = 'cluster-links';
+      network.append(this.el('summary', '', this.t('Collegamenti di rete')));
+      network.append(this.table([this.t('Da'), this.t('A'), this.t('Collegamento'), this.t('Indirizzo'), this.t('Fonte')], data.links.map(link => [data.nodes.find(node => node.id === link.from)?.label ?? link.from, data.nodes.find(node => node.id === link.to)?.label ?? link.to, link.label, link.address ?? '—', link.status === 'observed' ? this.t('Osservato') : link.status === 'configured' ? this.t('Configurato, da verificare') : this.t('Da verificare')])));
+      page.append(network);
+    }
   }
 
   private renderRouteAvailability(section: HTMLElement): void {
@@ -4717,8 +4725,10 @@ export class ControlRoom {
 
   private modelSectionHeading(section: ModelSection, catalog = false): HTMLElement {
     const header = this.el('summary', catalog ? 'catalog-heading' : 'model-choice-group-heading');
-    header.append(this.el(catalog ? 'h2' : 'h3','',section.title));
-    if (section.detail) header.append(this.el('span','model-group-nodes',section.detail));
+    const label = this.el('div','model-section-label record-fields');
+    label.append(this.el(catalog ? 'h2' : 'h3','',section.title));
+    if (section.detail) label.append(this.el('span','model-group-nodes',section.detail));
+    header.append(label);
     return header;
   }
 
@@ -4766,7 +4776,8 @@ export class ControlRoom {
     search.addEventListener('input', () => { this.catalogQuery = search.value; this.renderPage(); });
     const families = directory.group(routes, route => route).map(group => group.section);
     const sourceFilter = this.catalogFamily === 'Claude Code CLI' ? 'Claude Code' : this.catalogFamily;
-    const matchingTitles = families.filter(section => section.title === sourceFilter);
+    const matchingTitles = families.filter(section => section.title === sourceFilter ||
+      section.detail && `${section.title} · ${section.detail}` === sourceFilter);
     const familyId = matchingTitles.length === 1 ? matchingTitles[0]!.id : sourceFilter;
     const options = families.map(section => ({
       value: section.id,
@@ -6771,18 +6782,6 @@ export class ControlRoom {
       return conversation;
     } catch (error) { if (epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true); return; }
     finally { if (epoch === this.identityEpoch) this.creatingConversation = false; }
-  }
-
-  private runsDialog(): void {
-    const { dialog, body } = this.modal(this.english ? 'Missions and decisions' : 'Missioni e decisioni', this.t('Tutti i progetti, gli agenti attivi e le decisioni in attesa.'));
-    const pending = this.data?.approvals.filter(item => item.status === 'pending') ?? [];
-    if (pending.length) { body.append(this.el('h3', 'section-heading', this.t('Decisioni in attesa'))); for (const approval of pending) body.append(this.approvalElement(approval)); }
-    const runs = (this.data?.runs.filter(run => run.mode === 'mission') ?? []).sort((a, b) => Number(activeRunStatuses.has(b.status)) - Number(activeRunStatuses.has(a.status)) || b.updatedAt.localeCompare(a.updatedAt));
-    for (const run of runs.slice(0, 40)) {
-      const button = this.el('button', 'model-option'); button.type = 'button'; const copy = this.el('div', 'grow'); copy.append(this.el('h3', '', this.runConversationTitle(run)), this.el('p', '', this.t`${this.data?.projects.find(item => item.id === run.projectId)?.name ?? this.t('Progetto')} · ${run.tasks.length} attività · ${this.relativeTime(run.updatedAt)}`)); button.append(copy, this.pill(run.status));
-      button.addEventListener('click', () => { dialog.close(); this.openRun(run, 'control'); }); body.append(button);
-    }
-    if (!runs.length) body.append(this.el('p', 'empty', this.t('Nessuna missione avviata. Descrivi un obiettivo al tuo orchestratore per cominciare.')));
   }
 
   private turnSettings(intent: RequestIntent) {

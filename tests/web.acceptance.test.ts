@@ -239,7 +239,9 @@ test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpr
   assert.equal(dashboard.querySelector('#cluster-node-strix01 .metric-value')?.textContent, '0%');
   assert.match(dashboard.textContent!, /Non rilevato/); assert.match(dashboard.textContent!, /Offline/);
   const hardwareLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('.cluster-actions a'), link => [link.textContent, link.getAttribute('href')]);
-  assert.deepEqual(hardwareLinks, [['Dashboard hardware', '/'], ['Fleet monitor', '/cockpit']]);
+  assert.deepEqual(hardwareLinks, [['Monitor flotta', '/cockpit']]);
+  assert.equal(dashboard.querySelector('details#cluster-links')?.hasAttribute('open'), false);
+  assert.doesNotMatch(dashboard.textContent!, /Dove vengono eseguiti i modelli|Missioni e decisioni/);
   assert.equal(root.querySelectorAll('.node-card').length, 3); assert.match(root.querySelector('#page-view')!.textContent!, /Configurato, da verificare/); assert.match(root.querySelector('#page-view')!.textContent!, /Dual Strix · modello distribuito/);
 });
 

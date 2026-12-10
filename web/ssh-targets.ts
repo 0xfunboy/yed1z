@@ -56,7 +56,14 @@ export function sshTargetsPanel(doc: Document, api: ClientApi, options: Options)
         };
         show(target.sshInspection);
         card.append(heading, summary, status);
-        if (project?.targetId === target.id) card.append(el('p','fine-print',t('Workspace del progetto', 'Project workspace') + ' · ' + (project.workspace || '.')));
+        if (project?.targetId === target.id) {
+            const workspace = el('dl', 'ssh-project-workspace');
+            const directory = data.executionContexts?.find(context => context.projectId === project.id)?.directory ?? project.workspace ?? '.';
+            const value = el('dd', '');
+            value.append(el('code', 'ssh-workspace-path', directory));
+            workspace.append(el('dt', 'fine-print', t('Workspace del progetto', 'Project workspace')), value);
+            card.append(workspace);
+        }
         const actions = el('div', 'row ssh-actions');
         if (data.workbenchFeatures?.sshInspection) {
             const probe = button(t('Verifica SSH','Check SSH'), async () => {

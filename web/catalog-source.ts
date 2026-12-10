@@ -65,7 +65,9 @@ export function modelDirectory(data: Bootstrap, english: boolean) {
       if (hosts.length && hosts.every(host => !!host)) {
         const names = hosts.map(host => host.label).join(' + ');
         const dualStrix = hosts.length === 2 && hosts.every(host => host.kind === 'strix');
-        section = {id: 'machine:' + ids.map(encodeURIComponent).join('+'), order: 1, title: dualStrix ? 'Dual Strix' : names, detail: dualStrix ? names : undefined};
+        const [machine, ...hardware] = hosts.length === 1 && hosts[0].kind === 'cuda' ? names.split(' · ') : [names];
+        section = {id: 'machine:' + ids.map(encodeURIComponent).join('+'), order: 1,
+          title: dualStrix ? 'Dual Strix' : machine, detail: dualStrix ? names : hardware.join(' · ') || undefined};
       } else {
         section = {id: 'provider:' + provider.id, order: 1, title: provider.label, detail: english ? 'Unassigned machine' : 'Macchina non indicata'};
       }

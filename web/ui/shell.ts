@@ -33,7 +33,8 @@ export function controlRoomShell(messageLimit: number): string {
     </nav>
   </details>`;
   const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Cartella di lavoro" hidden>
-        <strong id="workspace-context-name"></strong><span id="workspace-context-machine" hidden></span>
+        <strong id="workspace-context-machine" hidden></strong>
+        <span class="workspace-context-folder"><span id="workspace-context-name"></span></span>
         <span id="workspace-context-destination" class="sr-only"></span><span id="workspace-context-path" class="sr-only"></span>
       </div>`;
   return `<a class="skip-link" href="#message-input">All'orchestratore</a>

@@ -141,7 +141,7 @@
   "Usa in questa sessione": "Use for this session",
   "MODALITÀ DEMO · Dati di esempio dichiarati. Nessuna connessione ai nodi reali.": "DEMO MODE · Sample data. No live node connections.",
   "Il progetto del collegamento non è disponibile per questo account.": "This account cannot access the linked project.",
-  "{0}/{1} slot occupati nel coordinator. Le attività in eccesso attendono la disponibilità delle risorse.": "{0}/{1} coordinator slots occupied. Other tasks wait for resources.",
+  "{0}/{1} slot occupati": "{0}/{1} slots occupied",
   "Modalità ospite": "Guest mode",
   "Crea una cartella di lavoro": "Create a working folder",
   "Ospite (Cluster)": "Guest (Cluster)",

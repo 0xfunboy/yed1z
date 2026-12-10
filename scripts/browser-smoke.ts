@@ -55,22 +55,32 @@ async function checkWorkspaceContext(page: any, kind: string, name: string, dest
     const result = await context.evaluate((element: HTMLElement) => {
         const bounds = element.getBoundingClientRect();
         const name = element.querySelector<HTMLElement>('#workspace-context-name')!;
+        const machine = element.querySelector<HTMLElement>('#workspace-context-machine')!;
+        const folder = name.parentElement!;
         const heading = element.parentElement!.querySelector<HTMLElement>('#page-title')!;
         const title = heading.getBoundingClientRect();
-        const stripe = getComputedStyle(element), label = getComputedStyle(name);
+        const machineBox = machine.getBoundingClientRect(), folderBox = folder.getBoundingClientRect();
+        const hasMachine = !!machine.textContent;
         return {
             sameRow: bounds.right <= title.left + 1 && Math.abs((bounds.top + bounds.bottom) - (title.top + title.bottom)) <= 2,
             fits: bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
             nameVisible: name.getBoundingClientRect().width > 0 && element.title.startsWith(name.textContent ?? ''),
             titleVisible: title.width > 0 && heading.title === heading.textContent,
-            colorAccent: parseFloat(stripe.borderInlineStartWidth) >= 2 && stripe.borderInlineStartColor === label.color,
+            machineFirst: hasMachine ? machineBox.width > 0 && machineBox.right < folderBox.left : machine.hidden,
+            separatesFields: getComputedStyle(folder).borderInlineStartWidth === (hasMachine ? '1px' : '0px'),
+            machineAccent: !hasMachine || getComputedStyle(machine).color !== getComputedStyle(name).color,
+            neutralFolder: getComputedStyle(name).color === getComputedStyle(heading).color,
             staticLabel: element.tabIndex === -1 && !element.querySelector('summary, button, select, [data-icon="down"]'),
         };
     });
-    assert.deepEqual(result, { sameRow: true, fits: true, nameVisible: true, titleVisible: true, colorAccent: true, staticLabel: true });
+    assert.deepEqual(result, { sameRow: true, fits: true, nameVisible: true, titleVisible: true, machineFirst: true,
+        separatesFields: true, machineAccent: true, neutralFolder: true, staticLabel: true });
     await checkSeparatorContrast(context.locator('xpath=following-sibling::*[1]'), 'backgroundColor', 'parent');
     const machine = context.locator('#workspace-context-machine');
-    if (await machine.isVisible()) await checkSeparatorContrast(machine, 'borderInlineStartColor', 'parent');
+    if (await machine.isVisible()) {
+        await checkSeparatorContrast(context.locator('.workspace-context-folder'), 'borderInlineStartColor', 'parent');
+        await checkSeparatorContrast(machine, 'color', 'parent', 4.5);
+    }
     if (destination) {
         const label = await context.locator('#workspace-context-destination').textContent();
         assert.ok(label.includes(destination), `Expected workspace destination ${destination}, got ${label}`);
@@ -80,9 +90,9 @@ async function checkWorkspaceContext(page: any, kind: string, name: string, dest
         assert.equal((await context.getAttribute('title')).split('\n').at(-1), path);
     }
 }
-type SeparatorColor = 'backgroundColor' | 'borderInlineStartColor' | 'borderInlineEndColor';
-async function checkSeparatorContrast(separator: any, property: SeparatorColor, surface: 'self' | 'parent' = 'self') {
-    const contrasts = await separator.evaluate((element: HTMLElement, args: {property:SeparatorColor; surface:'self' | 'parent'}) => {
+type ContrastColor = 'backgroundColor' | 'borderInlineStartColor' | 'borderInlineEndColor' | 'color';
+async function checkSeparatorContrast(separator: any, property: ContrastColor, surface: 'self' | 'parent' = 'self', minimum = 3) {
+    const contrasts = await separator.evaluate((element: HTMLElement, args: {property:ContrastColor; surface:'self' | 'parent'}) => {
         const canvas = document.createElement('canvas').getContext('2d')!;
         const luminance = () => {
             const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data, value => {
@@ -112,7 +122,7 @@ async function checkSeparatorContrast(separator: any, property: SeparatorColor, 
             });
         } finally { root.dataset.theme = theme; }
     }, {property,surface});
-    assert.ok(contrasts.every((contrast: number) => contrast >= 3), `Separator contrast in light and dark themes: ${contrasts}`);
+    assert.ok(contrasts.every((contrast: number) => contrast >= minimum), `Contrast in light and dark themes: ${contrasts}`);
     return contrasts;
 }
 async function checkChatSettingsControl(control: any) {
@@ -521,6 +531,48 @@ try {
             await reopened.getByText('Raggruppa le cartelle di lavoro che usi insieme.').waitFor();
             return { width:320, savedFolders:2, persisted:true, updated:true, deleted:true, identityUnchanged:true };
         } finally { await ui.close(); }
+    });
+    await check('ssh-target-cards-contain-long-project-paths-and-actions', async () => {
+        const ui = await context.newPage();
+        observe(ui, 'ssh-target-cards');
+        const longWorkspace = 'team/' + 'single-unbroken-segment'.repeat(10) + '/checkout';
+        const longProject = application!.store.put<Project>('project', {
+            ...sshProject, id: 'qa-long-ssh-target-card', name: 'Workspace SSH con percorso lungo', workspace: longWorkspace,
+        });
+        const widths = [1440, 768, 480, 320, 297];
+        try {
+            await ui.goto(`${origin}/control#view=servers&project=${longProject.id}`, { waitUntil: 'domcontentloaded' });
+            const card = ui.locator('.ssh-target').filter({ has: ui.locator('.ssh-workspace-path') });
+            await card.waitFor();
+            assert.equal(await card.locator('.ssh-workspace-path').textContent(), `/projects/${longWorkspace}`);
+            await card.getByRole('button', { name: 'Configura workspace', exact: true }).waitFor();
+            for (const width of widths) {
+                await ui.setViewportSize({ width, height: 900 });
+                await layout(ui, `ssh-target-card-${width}`);
+                const geometry = await card.evaluate((element: HTMLElement) => {
+                    const box = element.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(element.querySelector('.ssh-workspace-path')!);
+                    return {
+                        box: { left: box.left, right: box.right },
+                        path: Array.from(range.getClientRects(), ({ left, right }) => ({ left, right })),
+                        actions: Array.from(element.querySelectorAll('button'), button => {
+                            const { left, right } = button.getBoundingClientRect();
+                            return { left, right };
+                        }),
+                    };
+                });
+                assert.ok(geometry.box.left >= -1 && geometry.box.right <= width + 1, `SSH card outside viewport at ${width}`);
+                assert.ok(geometry.path.length > 0 && geometry.actions.length > 0, 'SSH path and actions are rendered');
+                for (const item of [...geometry.path, ...geometry.actions])
+                    assert.ok(item.left >= geometry.box.left - 1 && item.right <= geometry.box.right + 1, `SSH content outside card at ${width}: ${JSON.stringify(geometry)}`);
+                if (width <= 480) assert.ok(geometry.path.length > 1, `SSH workspace path should wrap at ${width}`);
+            }
+            return { widths, absolutePath: true, wrappedPath: true, containedActions: true };
+        } finally {
+            await ui.close();
+            application!.store.remove('project', longProject.id);
+        }
     });
     await check('settings-are-scoped-to-app-folder-and-conversation', async () => {
         const ui = await context.newPage();
@@ -1377,6 +1429,10 @@ try {
     }
     await check('cluster-network-reading-survives-live-telemetry',async () => {
         await navigate(page,'infrastructure');
+        const links = page.locator('#cluster-links');
+        assert.equal(await links.getAttribute('open'), null);
+        assert.equal(await page.locator('#page-view .activity-flow').count(), 0);
+        await links.locator('summary').click();
         const summary = page.locator('.network-details summary').first();
         await summary.click();
         const previous = await summary.elementHandle();
@@ -1389,7 +1445,8 @@ try {
         application!.broadcastTelemetry();
         await page.waitForFunction((old:HTMLElement) => !old.isConnected,oldTable);
         assert.equal(await table.evaluate((node:HTMLElement) => node.ownerDocument.activeElement === node),true);
-        return {expandedNetworkPreserved:true,keyboardFocusOnScrollableTable:true};
+        assert.notEqual(await links.getAttribute('open'), null);
+        return {expandedNetworkPreserved:true,keyboardFocusOnScrollableTable:true,configuredLinksRemainOpen:true};
     });
     if (process.env.YED1Z_AXE_SCRIPT) {
         // Optional developer audit against synthetic data. Distribute a report without adding an accessibility scanner to the app.
@@ -1873,7 +1930,7 @@ try {
                     assert.equal(await activity.getAttribute('title'), 'Apri prima una cartella di lavoro');
                     assert.equal(await activity.evaluate((node: HTMLElement) => getComputedStyle(node).cursor), 'not-allowed');
                 }
-                assert.equal(await surface.locator('#wb-activitybar [data-activity="remote"]').isDisabled(), false);
+                assert.equal(await surface.locator('#wb-activitybar [data-activity="remote"], #wb-mobile-activities [data-activity="remote"]').count(), 0);
                 assert.equal(await surface.locator('#native-start .control-home-identity, #home-settings').count(), 0);
                 assert.equal(await surface.locator('#app-settings').count(), 1);
                 const aligned = await surface.locator('#home-new-project').evaluate((button: HTMLElement) => {

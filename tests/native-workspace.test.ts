@@ -98,7 +98,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
     assert.equal(button.disabled,true);
     assert.equal(button.title,'Apri prima una cartella di lavoro');
   }
-  assert.equal(f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="remote"]')!.disabled,false);
+  assert.equal(f.root.querySelector('[data-activity="remote"]'),null);
   assert.equal(f.root.querySelector<HTMLElement>('#folder-options')!.hidden,true);
   f.click(`#native-start [data-start-project="${project.id}"]`);
   assert.equal(f.root.querySelector<HTMLElement>('#folder-options')!.hidden,false);
@@ -271,6 +271,8 @@ test('native harness can use the registered server instead of the open editor ro
   await f.flush();
   const context = f.root.querySelector<HTMLElement>('#workspace-context')!;
   assert.equal(context.dataset.kind,'editor');
+  assert.equal(context.firstElementChild?.id,'workspace-context-machine');
+  assert.equal(context.firstElementChild?.textContent,'Laptop');
   assert.equal(context.querySelector('summary, button, select'),null);
   reportHost!({...host,folders:[]});
   await f.flush();
@@ -289,6 +291,7 @@ test('native harness can use the registered server instead of the open editor ro
   saved.click();
   assert.equal(saved.getAttribute('aria-pressed'),'true');
   assert.equal(context.dataset.kind,'ssh');
+  assert.equal(context.firstElementChild?.textContent,'Server del progetto');
   dialog.close();
   assert.equal(f.root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
   assert.equal(f.root.querySelector<HTMLElement>('#composer-next')!.hidden,true);

@@ -4368,10 +4368,30 @@ textarea,
   .shell.team-open .team-backdrop { display: block; position: absolute; inset: 0; z-index: 14; background: #0008; }
 }
 
-.ssh-panel { display: grid; gap: 1rem; }
+.ssh-panel { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; gap: 1rem; }
 .ssh-panel .page-intro { display: grid; align-items: start; justify-items: start; gap: .5rem; }
-.ssh-target .ssh-status { margin: .7rem 0; overflow-wrap: anywhere; }
-.ssh-actions { flex-wrap: wrap; gap: .5rem; }
+.ssh-panel > .cards-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); }
+.ssh-target {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px;
+  min-inline-size: 0; overflow-wrap: anywhere;
+}
+.ssh-target > :is(h3, p, dl), .ssh-project-workspace > dd { margin: 0; min-inline-size: 0; }
+.ssh-project-workspace { display: grid; gap: 2px; }
+.ssh-workspace-path {
+  display: block; min-inline-size: 0; padding: 0; background: transparent;
+  font-size: .75rem; white-space: normal; overflow-wrap: anywhere;
+}
+.ssh-actions { flex-wrap: wrap; min-inline-size: 0; gap: .5rem; }
+.ssh-actions > .button { max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
+.ssh-registry {
+  min-inline-size: 0; padding: 12px 16px; border: 1px solid var(--line); background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.ssh-registry[open] > summary { margin-block-end: 8px; }
+.ssh-registry .wb-server-card { min-inline-size: 0; }
+.ssh-registry :is(.wb-server-card > code, .wb-panel-toolbar .wb-button) { white-space: normal; }
+.ssh-registry .wb-panel-toolbar .wb-button { min-inline-size: 0; }
+.ssh-registry .wb-panel-toolbar .wb-button > span { min-inline-size: 0; overflow-wrap: anywhere; }
 
 .history-row { display: grid; grid-template-columns: minmax(0, 1fr); margin-block-end: 3px; }
 .history-row .history-item { min-width: 0; margin: 0; }

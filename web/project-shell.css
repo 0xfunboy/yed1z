@@ -174,30 +174,32 @@
   --workspace-color: var(--accent);
   flex: 0 1 auto; min-inline-size: 0; max-inline-size: 58%;
   display: flex; align-items: center; gap: 6px; min-block-size: 28px;
-  padding: 2px 6px; color: var(--workspace-color);
-  border: 1px solid color-mix(in srgb, var(--workspace-color) 30%, var(--line));
-  border-inline-start: 2px solid var(--workspace-color);
-  background: color-mix(in srgb, var(--workspace-color) 8%, var(--panel));
+  padding: 2px 6px; color: var(--text);
+  border: 1px solid var(--line); background: var(--panel);
 }
 .workspace-context[data-kind="local"] { --workspace-color: var(--lime); }
 .workspace-context[data-kind="ssh"] { --workspace-color: var(--purple); }
 .workspace-context[data-kind="missing"] { --workspace-color: var(--amber); }
-.workspace-context > .icon { flex: 0 0 13px; inline-size: 13px; block-size: 13px; }
+.workspace-context-folder { display: flex; align-items: center; gap: 5px; min-inline-size: 0; }
+.workspace-context-folder > .icon { flex: 0 0 13px; inline-size: 13px; block-size: 13px; }
 #workspace-context-name, #workspace-context-machine {
   min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-#workspace-context-name { flex: 1 1 auto; color: var(--workspace-color); font-size: 13px; font-weight: 700; }
+#workspace-context-name { font-size: 13px; font-weight: 600; }
 #workspace-context-machine {
-  flex: 0 1 auto; max-inline-size: 14rem; padding-inline-start: 6px;
-  border-inline-start: 1px solid var(--room-record-divider); color: var(--muted); font-size: 11px;
+  flex: 0 0 auto; max-inline-size: min(14rem, calc(100% - 60px));
+  color: var(--workspace-color); font-size: 12px; font-weight: 700;
+}
+#workspace-context-machine:not([hidden]) + .workspace-context-folder {
+  padding-inline-start: 6px; border-inline-start: 1px solid var(--room-record-divider);
 }
 @container workspace-header (max-width: 480px) {
   .topbar-heading { gap: 5px; }
-  #workspace-context-machine { display: none; }
 }
 @container workspace-header (max-width: 340px) {
-  .workspace-context { gap: 4px; padding-inline: 5px; }
-  .workspace-context > [data-icon="folder"] { display: none; }
+  .workspace-context { flex-shrink: 0; gap: 4px; max-inline-size: 70%; padding-inline: 5px; }
+  .workspace-context-folder > .icon { display: none; }
+  #workspace-context-machine { max-inline-size: calc(100% - 34px); }
 }
 .conversation-workspace { display: grid; gap: 6px; padding-block-end: 10px; border-block-end: 1px solid var(--room-divider); }
 .conversation-workspace > :is(h3, p) { margin: 0; overflow-wrap: anywhere; }

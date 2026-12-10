@@ -1,17 +1,18 @@
-/** Telemetry replaces the cluster panel while an operator may be reading a wide
- * table or an expanded network card. Identify each item by node and columns. */
+/** Keep the diagnostic or table an operator is reading across live updates. */
 export function rememberClusterReading(page: HTMLElement): () => void {
   if (!page.querySelector('.cluster-actions')) return () => {};
   const active = page.ownerDocument.activeElement;
-  const key = (node: HTMLElement) => [node.closest<HTMLElement>('.node-card')?.id || '', node.getAttribute('aria-label') || ''].join('/');
+  const key = (node: HTMLElement) =>
+    [node.closest<HTMLElement>('.node-card, .cluster-diagnostic, #route-availability')?.id || '', node.getAttribute('aria-label') || ''].join('/');
   const tables = new Map(Array.from(page.querySelectorAll<HTMLElement>('.table-wrap'), node =>
     [key(node), {left:node.scrollLeft, focused:node === active}] as const));
-  const networks = new Map(Array.from(page.querySelectorAll<HTMLDetailsElement>('.network-details'), node =>
-    [node.closest('.node-card')?.id, {open:node.open, focused:node.querySelector('summary') === active}] as const));
+  const disclosures = '.network-details, .cluster-diagnostic';
+  const diagnostics = new Map(Array.from(page.querySelectorAll<HTMLDetailsElement>(disclosures), node =>
+    [key(node), {open:node.open, focused:node.querySelector('summary') === active}] as const));
 
   return () => {
-    for (const node of page.querySelectorAll<HTMLDetailsElement>('.network-details')) {
-      const state = networks.get(node.closest('.node-card')?.id);
+    for (const node of page.querySelectorAll<HTMLDetailsElement>(disclosures)) {
+      const state = diagnostics.get(key(node));
       if (!state) continue;
       node.open = state.open;
       if (state.focused) node.querySelector('summary')?.focus({preventScroll:true});

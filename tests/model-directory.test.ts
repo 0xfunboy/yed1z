@@ -75,6 +75,7 @@ for (const native of [false, true]) test(`Claude, installed hosts and cloud shar
   const route=api.state.models[0]!, remote=api.state.models[1]!;
   // Only the resource group reveals both physical Strix nodes.
   cluster!.nodeIds = []; route.nodeIds = [];
+  api.state.nodes.find(node => node.id === 'cuda')!.label = 'aireward-llm · RTX 3090';
   api.state.providers.push({...cluster!,id:'cpu',label:'CPU',resourceGroupIds:[],inferenceHostNodeIds:['cuda'],inferenceDevice:'cpu'});
   api.state.accounts.push({...api.state.accounts[0]!, id:'cpu-account',providerId:'cpu'});
   api.state.models.push({...route,id:'cpu-route',providerId:'cpu',accountId:'cpu-account',model:'cpu-qwen',label:'Qwen CPU',resourceGroupIds:[]});
@@ -84,14 +85,27 @@ for (const native of [false, true]) test(`Claude, installed hosts and cloud shar
   api.state.defaultMissionPlannerRouteId='qwen';
   const ui = await setup(t,api);
   ui.click('[data-view="models"]');
-  const expected=['machine:strix01+strix02','machine:cuda','provider:gemrouter'];
+  const expected=['machine:cuda','machine:strix01+strix02','provider:gemrouter'];
+  const assertHeadings = (surface: ParentNode) => {
+    for (const [section, title, detail] of [
+      ['machine:cuda', 'aireward-llm', 'RTX 3090'],
+      ['machine:strix01+strix02', 'Dual Strix', '01-EVO-X3 + 02-EVO-X3']
+    ]) {
+      const heading = surface.querySelector(`[data-model-section="${section}"] > summary`)!;
+      const label = heading.querySelector('.model-section-label.record-fields')!;
+      assert.deepEqual([...label.children].map(field => field.textContent), [title, detail]);
+      assert.equal(label.querySelector('.model-group-nodes')?.textContent, detail);
+      assert.equal(heading.querySelectorAll('.inference-origin').length,1);
+    }
+  };
   assert.deepEqual(groups(ui.root),expected);
+  assertHeadings(ui.root);
   assert.match(ui.root.querySelector('[data-model-section="provider:gemrouter"]')!.textContent!,new RegExp(cloud!.label));
-  assert.match(ui.root.querySelector('[data-model-section="machine:strix01+strix02"] .model-group-nodes')!.textContent!,/01-EVO-X3 \+ 02-EVO-X3/);
   assert.match(ui.root.querySelector('[data-catalog-route="cpu-route"]')!.closest('[data-model-section]')!.textContent!,/CPU/);
   ui.click('[data-view="control"]');ui.click('#model-picker');
   const dialog=ui.root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
   assert.deepEqual(groups(dialog),expected);
+  assertHeadings(dialog);
   const automatic=dialog.querySelector('[data-model-key="team-auto"]')!;
   assert.match(automatic.textContent!,/Chat e pianificazione/);
   assert.equal(automatic.textContent!.split(route.label).length-1,1);
@@ -102,6 +116,9 @@ for (const native of [false, true]) test(`Claude, installed hosts and cloud shar
   search.value='02-EVO-X3'; search.dispatchEvent(new ui.dom.window.Event('input'));
   assert.deepEqual(groups(dialog),['machine:strix01+strix02']);
   assert.ok(dialog.querySelector('[data-route-id="qwen"]'));
+  search.value='RTX 3090'; search.dispatchEvent(new ui.dom.window.Event('input'));
+  assert.deepEqual(groups(dialog),['machine:cuda']);
+  assert.ok(dialog.querySelector('[data-route-id="cpu-route"]'));
 });
 
 for (const native of [false, true]) test(`one header per exact inference host set, with separate deployments and a consistent source filter in ${native ? 'VS Code' : 'Web'}`,async t => {
@@ -113,6 +130,7 @@ for (const native of [false, true]) test(`one header per exact inference host se
   api.state.models.push({...base, id:'solo', nodeIds:['strix01'], resourceGroupIds:[]});
   // GemRouter may itself be represented by a node in the cluster dashboard.
   cloud!.nodeIds = ['cuda'];
+  api.state.nodes.find(node => node.id === 'cuda')!.label = 'aireward-llm · RTX 3090';
   for (const [id,label,device] of [['cpu','Host CPU','cpu'],['gpu','Host GPU','gpu']] as const) {
     api.state.providers.push({...cluster!,id,label,nodeIds:[],resourceGroupIds:[],inferenceHostNodeIds:['cuda'],inferenceDevice:device});
     api.state.accounts.push({...account,id,providerId:id});
@@ -123,8 +141,11 @@ for (const native of [false, true]) test(`one header per exact inference host se
     api.state.accounts.push({...account,id,providerId:id});
     api.state.models.push({...base,id:id+'-model',providerId:id,accountId:id,nodeIds:[],resourceGroupIds:[]});
   }
-  const {root,click,dom} = await setup(t,api);
-  click('[data-view="models"]');
+  const {root,click,dom} = await setup(t,api,undefined,'#view=models&source=' + encodeURIComponent('aireward-llm · RTX 3090'));
+  const legacyFilter = root.querySelector<HTMLSelectElement>('#catalog-source')!;
+  assert.equal(legacyFilter.value,'machine:cuda');
+  assert.deepEqual(groups(root),['machine:cuda']);
+  legacyFilter.value=''; legacyFilter.dispatchEvent(new dom.window.Event('change'));
   const sectionId=(route:string) => root.querySelector('[data-catalog-route="'+route+'"]')?.closest<HTMLElement>('[data-model-section]')?.dataset.modelSection;
   assert.equal(sectionId('solo'),'machine:strix01');
   assert.equal(sectionId('qwen'),'machine:strix01+strix02');
