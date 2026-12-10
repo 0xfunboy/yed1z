@@ -41,7 +41,11 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
   assert.equal(status.querySelector('.wb-remote-status'), action);
   assert.equal(root.ownerDocument.activeElement, action, 'A bootstrap refresh preserves keyboard focus on the workspace action.');
   assert.doesNotMatch(status.textContent!, /Dual Strix|Qwen/, 'Inference hardware must not replace the execution server.');
-  assert.equal(root.querySelector<HTMLOptionElement>('#project-select option[value="p1"]')?.title, 'aireward-llm · ' + expectedDirectory);
+  click('#project-select');
+  const folder = root.querySelector('.working-folder-picker [data-start-project="p1"]')!;
+  assert.equal(folder.querySelector('.working-folder-server > span')?.textContent, 'aireward-llm');
+  assert.equal(folder.querySelector('.working-folder-path > code')?.textContent, expectedDirectory);
+  root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
   click('#manage-workspace'); await flush();
   assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
   assert.ok(root.querySelector('dialog[open]'));
@@ -77,15 +81,15 @@ test('VS Code editor machine and folder remain distinct from the selected projec
   await flush();
   assert.match(banner().textContent!, /other-editor · github: \/team\/preview/);
   assert.ok(execution.textContent?.includes('/home/funboy/yed1z-workspaces/yed1z-workspaces'));
-  assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, 'p1');
+  assert.equal(root.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId, 'p1');
   assert.equal(api.state.projects[0]!.targetId, 'cuda-node');
   assert.equal(api.calls.some(call => call.method !== 'GET' && /^\/api\/(projects|targets|runs)(?:\/|$)/.test(call.path)), false);
 });
 
 function assertNoPrivateExecutionLocation(root: HTMLElement): void {
   assert.equal(root.querySelector('#wb-statusbar .wb-path-status'), null);
-  const scope = root.querySelector<HTMLElement>('#project-workspace')!;
-  assert.equal(scope.textContent, ''); assert.equal(scope.hidden, true); assert.equal(scope.hasAttribute('title'), false);
+  assert.equal(root.querySelector('#project-workspace'), null);
+  assert.equal(root.querySelector('#project-select')?.getAttribute('aria-describedby'), null);
   assert.equal(root.querySelector<HTMLButtonElement>('#manage-workspace')!.hidden, true);
   assert.doesNotMatch(root.innerHTML, /\/home\/funboy\/yed1z-workspaces|aireward-llm/, 'Private execution data must be removed from hidden DOM, titles and datasets too.');
 }
@@ -137,13 +141,30 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} identity
 
 test('revoking the last project from the same identity removes the old execution tooltip and cached DOM', async t => {
   const api = new SshWorkspaceApi();
-  const { root, app } = await setup(t, api);
-  assert.match(root.querySelector<HTMLElement>('#project-workspace')!.title, /aireward-llm/);
+  const { root, app, click } = await setup(t, api);
+  assert.equal(root.querySelector('#project-workspace .working-folder-server > span')?.getAttribute('title'), 'aireward-llm');
+  click('#project-select');
+  assert.ok(root.querySelector('.working-folder-picker[open] [data-start-project="p1"]'));
   removeWorkspaceAccess(api);
   await app.refresh();
   assertNoPrivateExecutionLocation(root);
   assert.equal(root.querySelector('#wb-profile-menu .wb-profile-name')!.textContent, 'Funboy');
   assert.equal(root.querySelector('dialog.login-dialog'), null);
+});
+
+test('revoking one working folder updates the open picker and preserves the current choice', async t => {
+  const api = new SshWorkspaceApi();
+  const remaining = { ...fixture().projects[0]!, id: 'p2', name: 'Cartella accessibile' };
+  api.state.projects.push(remaining);
+  const { root, app, click } = await setup(t, api, undefined, '#view=control&project=p2');
+  click('#project-select');
+  assert.ok(root.querySelector('.working-folder-picker[open] [data-start-project="p1"]'));
+  removeWorkspaceAccess(api);
+  api.state.projects = [remaining];
+  await app.refresh();
+  assert.equal(root.querySelector('.working-folder-picker [data-start-project="p1"]'), null);
+  assert.ok(root.querySelector('.working-folder-picker[open] [data-start-project="p2"][aria-current="true"]'));
+  assert.doesNotMatch(root.innerHTML, /\/home\/funboy\/yed1z-workspaces|aireward-llm/);
 });
 
 test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpreta markup del modello', async t => {
@@ -535,9 +556,10 @@ test('la rete distingue velocità nominale, traffico osservato e contatori manca
 
 test('cambiare progetto separa le bozze e non invia per errore il contesto di un altro workspace', async t => {
   const api = new FixtureApi(); api.state.projects.push({ ...api.state.projects[0]!, id: 'p2', name: 'Altro progetto' });
-  const { root, dom } = await setup(t, api); const input = root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Bozza privata del progetto uno';
-  const select = root.querySelector<HTMLSelectElement>('#project-select')!; select.value = 'p2'; select.dispatchEvent(new dom.window.Event('change')); assert.equal(input.value, '');
-  input.value = 'Bozza del progetto due'; select.value = 'p1'; select.dispatchEvent(new dom.window.Event('change')); assert.equal(input.value, 'Bozza privata del progetto uno');
+  const { root, click } = await setup(t, api); const input = root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Bozza privata del progetto uno';
+  click('#project-select'); click('.working-folder-picker [data-start-project="p2"]'); assert.equal(input.value, '');
+  input.value = 'Bozza del progetto due';
+  click('#project-select'); click('.working-folder-picker [data-start-project="p1"]'); assert.equal(input.value, 'Bozza privata del progetto uno');
 });
 
 test('rilascio mostra target e verifiche prima dell’autorizzazione concreta', async t => {
@@ -737,7 +759,9 @@ test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etich
   const { root, dom, click, setLanguage } = await setup(t, api, win => win.localStorage.setItem('yed1z_lang', 'en'));
   assert.equal(dom.window.document.documentElement.lang, 'en');
   assert.equal(root.querySelector('#page-title')!.textContent, 'Revisione del portale');
-  assert.equal(root.querySelector('#project-select option')!.textContent, 'Conoscenza');
+  click('#project-select');
+  assert.equal(root.querySelector('.working-folder-picker .working-folder-choice-copy strong')?.textContent, 'Conoscenza');
+  root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
   assert.match(root.querySelector('[data-message-id=m1] .message-body')!.textContent!, /Squadra/);
   const draft = root.querySelector<HTMLTextAreaElement>('#message-input')!;
   draft.value = 'Conoscenza';
@@ -894,12 +918,12 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra u
 test('la Home lascia il progetto da scegliere e il catalogo apre la chat del progetto selezionato', async t => {
   const { root, click, buttonText, dom } = await setup(t, new FixtureApi(), undefined, '');
   click('#app-settings');
-  assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, '');
+  assert.equal(root.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId, '');
   assert.equal(dom.window.location.hash, '#view=settings');
   assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, true);
   assert.equal(buttonText('Account e connessioni', root.querySelector('#settings-models')!).disabled, false);
 
-  click('#open-home'); click('[data-start-project="p1"]');
+  click('#open-home'); click('#native-start [data-start-project="p1"]');
   assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, false);
   assert.equal(root.querySelector<HTMLElement>('#chat-options')!.hidden, true);
   click('#app-settings');
@@ -912,7 +936,7 @@ test('la Home lascia il progetto da scegliere e il catalogo apre la chat del pro
   assert.match(dom.window.location.hash, /view=control.*project=p1.*conversation=c1/);
 
   const fresh = await setup(t, new FixtureApi(), undefined, '#view=settings');
-  assert.equal(fresh.root.querySelector<HTMLSelectElement>('#project-select')?.value, '');
+  assert.equal(fresh.root.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId, '');
   assert.equal(fresh.root.querySelector<HTMLElement>('#folder-options')!.hidden, true);
 });
 
@@ -921,7 +945,7 @@ test('la freccia accanto a Home risale da impostazioni e chat alle conversazioni
   const back = root.querySelector<HTMLButtonElement>('#view-back')!;
   assert.equal(back.nextElementSibling?.id, 'open-home');
   assert.equal(back.disabled, true);
-  click('[data-start-project="p1"]');
+  click('#native-start [data-start-project="p1"]');
   assert.equal(back.disabled, false);
   assert.equal(dom.window.location.hash, '#view=home&project=p1');
   click('#app-settings');
@@ -935,7 +959,7 @@ test('la freccia accanto a Home risale da impostazioni e chat alle conversazioni
   assert.equal(root.querySelector<HTMLElement>('#control-view')!.hidden, false);
   back.click();
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
-  assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, 'p1');
+  assert.equal(root.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId, 'p1');
   back.click();
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una cartella di lavoro');
   assert.equal(back.disabled, true);
@@ -1773,7 +1797,7 @@ test('dati del thread e bozze personali restano separati al cambio progetto e ne
   const api=new ProjectTeamFixture();let release!:()=>void;api.delay=new Promise<void>(resolve=>{release=resolve;});
   const {root,click,flush,dom}=await setup(t,api,win=>{win.location.hash='project=p1&view=journey&thread=coworker';});
   await flush();assert.ok(api.snapshots.some(([,p])=>p.includes('/journey/coworker?')));
-  const select=root.querySelector<HTMLSelectElement>('#project-select')!;select.value='p2';select.dispatchEvent(new dom.window.Event('change'));await flush();
+  click('#project-select'); click('.working-folder-picker [data-start-project="p2"]'); await flush();
   release();await flush();assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Handoff Cooper|Confermare la consegna/);
   assert.equal(dom.window.location.hash.includes('coworker'),false);
   dom.window.location.hash='project=forbidden&view=journey&thread=secret';await flush();assert.ok(!api.snapshots.some(([,p])=>p.includes('forbidden')||p.includes('secret')));

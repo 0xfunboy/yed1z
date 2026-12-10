@@ -345,13 +345,6 @@ summary:focus-visible {
   align-items: center;
   padding: 7px 7px 3px;
 }
-.project-switch {
-  width: 100%;
-  font-size: 12px;
-  font-weight: 600;
-  background: var(--panel);
-  margin-bottom: 15px;
-}
 .nav {
   display: grid;
   gap: 4px;
@@ -2320,12 +2313,6 @@ textarea,
 }
 .project-label {
   margin-bottom: 8px;
-}
-.project-switch {
-  background: var(--panel);
-  border-color: var(--line);
-  font-size: 12px;
-  min-height: 40px;
 }
 .eyebrow,
 .breadcrumb,
@@ -4549,7 +4536,6 @@ textarea,
 :root[data-theme] .eyebrow, :root[data-theme] .breadcrumb, :root[data-theme] .nav-group,
 :root[data-theme] .section-heading, :root[data-theme] .team-header h2, :root[data-theme] .task-role,
 :root[data-theme] .history-heading, :root[data-theme] .connection-state { font-family: var(--sans); letter-spacing: .025em; }
-:root[data-theme] .project-switch { min-height: 40px; font-size: 13px; border-radius: 8px; background: var(--raised); border-color: transparent; }
 :root[data-theme] .nav { margin-block: 10px; gap: 2px; }
 :root[data-theme] .nav-group { margin: 9px 9px 4px; font-size: 10px; font-weight: 600; }
 :root[data-theme] .nav-item { border: 0; border-radius: 7px; min-height: 32px; padding-block: 7px; color: var(--muted); font-size: 12px; }
@@ -4808,7 +4794,6 @@ button.activity-compact-model:hover { color:var(--text); }
 :root[data-theme] .workbench-shell .composer textarea { font-size: 13px; line-height: 1.5; }
 
 :root[data-theme] .workbench-shell .project-label { padding-top: 4px; }
-:root[data-theme] .workbench-shell .project-switch { min-height: 32px; font-size: 12px; border-radius: 3px; padding: 5px 8px; }
 :root[data-theme] .workbench-shell .manage-workspace { font-size: 10px; margin-bottom: 6px; }
 :root[data-theme] .workbench-shell .nav { gap: 1px; margin-top: 8px; }
 :root[data-theme] .workbench-shell .nav-item { font-size: 12px; min-height: 30px; padding: 5px 7px; border-radius: 3px; }
@@ -4994,13 +4979,6 @@ button.activity-compact-model:hover { color:var(--text); }
 .control-home-project-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .control-home-project-heading { flex-wrap: wrap; }
 .control-home-inner > .button.primary { min-height: var(--room-control); justify-content: center; }
-.control-home-projects { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.control-home-project-row { display: flex; align-items: stretch; min-width: 0; }
-.control-home-project-row > .control-home-project { flex: 1 1 0; min-width: 0; }
-.control-home .control-home-project.button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; width: 100%; border-color: var(--line); padding: 7px 10px; text-align: start; background: var(--panel); white-space: normal; }
-.control-home .control-home-project.button:is(:hover, :focus-visible) { background: var(--hover); }
-.control-home-project span { overflow-wrap: anywhere; }
-.control-home-project small { display: block; color: var(--muted); }
 .control-home .history { max-height: none; overflow: visible; }
 .control-home .history-search { margin: 0; }
 .control-home #home-older-threads { justify-self: start; }
@@ -5040,7 +5018,6 @@ button.activity-compact-model:hover { color:var(--text); }
 .account-connection-details > summary, .wb-archived-servers > summary { cursor: pointer; color: var(--muted); font-size: 11px; padding: 5px 0; }
 .account-edit-dialog { width: min(460px, calc(100vw - 24px)); }
 .account-edit-dialog .row.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.workbench-shell[data-wb-activity="remote"] #project-workspace { display: none; }
 .workbench-shell[data-wb-activity="remote"] .wb-server-card { padding: 8px 0; margin: 0; }
 .wb-folder-browser .wb-code { white-space: pre; overflow: auto; }
 

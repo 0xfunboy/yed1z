@@ -76,7 +76,7 @@ try{
     const quick=page.locator('.quick-input-widget input:visible').first();
     await quick.waitFor({state:'visible',timeout:8000});await quick.fill('http://127.0.0.1:'+endpointPort);await quick.press('Enter');
     await page.locator('.quick-input-widget input[type=password]:visible').waitFor({timeout:8000});await quick.fill(user.token);await quick.press('Enter');
-    await frame.locator('#project-select option[value=remote-project]').waitFor({state:'attached',timeout:16000});
+    await frame.locator('#native-start [data-start-project="remote-project"]').waitFor({state:'visible',timeout:16000});
     proof.remoteCoordinatorLogin=true;proof.ok=true;
 }catch(error){proof.ok=false;proof.error=(error instanceof Error?error.message:String(error)).replaceAll(token,'[redacted]').replaceAll(user.token,'[redacted]').slice(0,520);}
 finally{

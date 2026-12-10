@@ -22,7 +22,7 @@ test('a project can create a folder on the local PC and open the native Explorer
     },
   });
   const f=await setup(t,api,undefined,'');
-  f.click(`[data-start-project="${project.id}"]`);
+  f.click(`#native-start [data-start-project="${project.id}"]`);
   f.click('#manage-workspace');await f.flush();
   const dialog=f.root.querySelector<HTMLDialogElement>('.local-project-folder-dialog[open]')!;
   f.buttonText('Nuova cartella sul PC',dialog).click();await f.flush();
@@ -39,10 +39,14 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   delete project.targetId; delete project.workspace;
   api.state.executionContexts = [{ projectId: project.id, configured: false, commands: [], deployments: [] }];
   const { root, app, click, setLanguage } = await setup(t, api, undefined, '');
-  const labels = () => [
-    Array.from(root.querySelectorAll(`[data-start-project="${project.id}"] :is(.working-folder-server > span, .working-folder-path > code)`), node => node.textContent).join(' · '),
-    root.querySelector<HTMLOptionElement>(`#project-select option[value="${project.id}"]`)!.title
-  ];
+  const labels = () => {
+    click('#project-select');
+    const labels = ['#native-start', '.working-folder-picker'].map(surface => Array.from(root.querySelectorAll(
+      `${surface} [data-start-project="${project.id}"] :is(.working-folder-server > span, .working-folder-path > code)`,
+    ), node => node.textContent).join(' · '));
+    root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+    return labels;
+  };
   assert.deepEqual(labels(), ['Nessuna cartella collegata', 'Nessuna cartella collegata']);
   setLanguage('en');
   assert.deepEqual(labels(), ['No linked folder', 'No linked folder']);
@@ -53,7 +57,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
   delete project.targetId; project.editorFolder = {host:'Laptop', path:'/home/dev/work'};
   await app.refresh();
   assert.deepEqual(labels(), ['Laptop · /home/dev/work', 'Laptop · /home/dev/work']);
-  click(`[data-start-project="${project.id}"]`);
+  click(`#native-start [data-start-project="${project.id}"]`);
   assert.equal(root.querySelector('.control-home-location .working-folder-server > span')?.textContent,'Laptop');
   assert.equal(root.querySelector('.control-home-location .working-folder-path > code')?.textContent,'/home/dev/work');
   assert.equal(api.calls.some(call => call.method !== 'GET' && /\/workspace\/bind$/.test(call.path)), false);
@@ -96,7 +100,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   }
   assert.equal(f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="remote"]')!.disabled,false);
   assert.equal(f.root.querySelector<HTMLElement>('#folder-options')!.hidden,true);
-  f.click(`[data-start-project="${project.id}"]`);
+  f.click(`#native-start [data-start-project="${project.id}"]`);
   assert.equal(f.root.querySelector<HTMLElement>('#folder-options')!.hidden,false);
   assert.equal(f.root.querySelector('#manage-workspace')?.textContent,'Collega una cartella');
   f.click('#manage-workspace'); await f.flush();
@@ -111,7 +115,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   assert.equal(f.root.querySelector<HTMLElement>('#manage-workspace')!.hidden,true);
   assert.equal(f.root.querySelector('.control-home-location .working-folder-path > code')?.textContent, directory);
   f.click('#view-back');
-  assert.match(f.root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent ?? '', /\/workspaces\/project/);
+  assert.match(f.root.querySelector(`#native-start [data-start-project="${project.id}"] .working-folder-path`)?.textContent ?? '', /\/workspaces\/project/);
   assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);
 });
 
@@ -164,26 +168,26 @@ test('native harness can send a mission from the open root without reopening the
   api.state.conversations.push({...api.state.conversations[0]!,id:'editor-thread',projectId:'editor-project',title:'Conversazione dell’altro progetto'});
   api.state.executionContexts = [{projectId:'p1',configured:true,directory:'/srv/project',commands:[],deployments:[]}];
   const f = await setup(t,api,undefined,'');
-  const picker = f.root.querySelector<HTMLSelectElement>('#project-select')!;
+  const picker = f.root.querySelector<HTMLButtonElement>('#project-select')!;
   await f.flush();
   assert.match(f.root.querySelector('#native-start')!.textContent!, /Scegli una cartella di lavoro/);
-  assert.equal(picker.value, '');
+  assert.equal(picker.dataset.projectId, '');
   api.selection!({ name: 'selection.txt', content: 'Non ancora associata' }); await f.flush();
   assert.equal(api.calls.some(call => call.path === '/api/artifacts' && call.method === 'POST'), false);
-  assert.match(f.root.querySelector('[data-start-project="editor-project"]')!.textContent!, /Cartella aperta nell’editor/);
+  assert.match(f.root.querySelector('#native-start [data-start-project="editor-project"]')!.textContent!, /Cartella aperta nell’editor/);
   assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,true);
   assert.equal(api.calls.some(call=>call.method==='PATCH'&&call.path==='/api/me/position'),false);
   assert.equal(f.root.querySelector('#agent-drawer #execution-context'),null);
-  f.click('[data-start-project="p1"]');
-  assert.equal(picker.value,'p1');
+  f.click('#native-start [data-start-project="p1"]');
+  assert.equal(picker.dataset.projectId,'p1');
   assert.match(f.root.querySelector('#native-start-title')!.textContent!, /Scegli una conversazione/);
   assert.equal(f.root.querySelector('#native-start [data-conversation-id="editor-thread"]'),null);
   f.click('#view-back');
-  f.click('[data-start-project="editor-project"]');
+  f.click('#native-start [data-start-project="editor-project"]');
   assert.ok(f.root.querySelector('#native-start [data-conversation-id="editor-thread"]'));
   assert.equal(f.root.querySelector('#native-start [data-conversation-id="c1"]'),null);
   f.click('#view-back');
-  f.click('[data-start-project="p1"]');
+  f.click('#native-start [data-start-project="p1"]');
   f.click('#native-start [data-conversation-id="c1"]');
   const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
   input.value = 'Ciao, mi fai una folder test qui?';

@@ -81,7 +81,6 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .workbench-shell .topbar h1 { font-size: 15px; line-height: 1.4; }
 :root[data-theme] .workbench-shell .sidebar { padding-inline: 12px; }
 :root[data-theme] .workbench-shell .wb-context-heading { min-height: 38px; }
-:root[data-theme] .control-room-shell .project-switch { min-height: 32px; padding-inline: 9px; }
 :root[data-theme] .control-room-shell .nav-item { min-height: 32px; gap: 8px; }
 :root[data-theme] .control-room-shell .nav-item.active { background: var(--room-selection); }
 .history-scopes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }

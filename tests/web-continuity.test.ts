@@ -49,14 +49,13 @@ test('upload completion remains attached to its original thread after switching 
     }
   }
   const api = new UploadApi(); secondThread(api, true);
-  const { root, dom, flush } = await setup(t, api);
+  const { root, click, flush } = await setup(t, api);
   api.selection!({ name: 'change.md', content: 'Constraints for first RC only' });
   await until(() => started, 'Upload was not started');
-  const select = root.querySelector<HTMLSelectElement>('#project-select')!;
-  select.value = 'p2'; select.dispatchEvent(new dom.window.Event('change'));
+  click('#project-select'); click('.working-folder-picker [data-start-project="p2"]');
   gate.resolve(); await flush();
   await until(() => !!api.drafts.get('/api/projects/p1/drafts/c1')?.attachmentIds.includes('doc2'), 'Original draft did not retain uploaded document');
-  assert.equal(select.value, 'p2');
+  assert.equal(root.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId, 'p2');
   assert.equal(root.querySelectorAll('#attachments-preview .attachment-chip').length, 0, 'Another RC must not inherit the uploaded attachment');
 });
 
@@ -140,7 +139,7 @@ test('a newly created branch appears in the cached Home and sidebar history', as
   click('#chat-options'); click('#branch-thread');
   click('.branch-dialog button[type=submit]'); await flush();
   assert.ok(root.querySelector('#history [data-conversation-id="branch-1"]'));
-  click('#open-home'); click('[data-start-project="p1"]');
+  click('#open-home'); click('#native-start [data-start-project="p1"]');
   assert.ok(root.querySelector('#home-history [data-conversation-id="branch-1"]'));
   click('#home-history [data-conversation-id="branch-1"]'); await flush();
   assert.match(root.querySelector('#chat-branch-origin')!.textContent!,/Portale distribuito/);

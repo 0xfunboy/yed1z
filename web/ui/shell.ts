@@ -1,6 +1,6 @@
 /** Static shared Web/VS Code shell. Behavior and authenticated state are composed by ControlRoom. */
 export function controlRoomShell(messageLimit: number): string {
-  const projectPicker = `<label class="sr-only" for="project-select">Cartella di lavoro attiva</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli una cartella di lavoro</option></select>`;
+  const projectPicker = `<button type="button" id="project-select" class="button working-folder-choice working-folder-trigger" aria-haspopup="dialog" disabled>Scegli una cartella di lavoro</button>`;
   const newProject = `<button id="new-project" class="icon-button" title="Nuova cartella di lavoro" aria-label="Nuova cartella di lavoro"></button>`;
   const folderMenu = `<details id="folder-options" class="wb-menu folder-options" hidden>
     <summary class="icon-button" id="folder-options-trigger" aria-controls="folder-options-panel" aria-label="Impostazioni della cartella di lavoro" title="Impostazioni della cartella di lavoro"></summary>
@@ -32,7 +32,7 @@ export function controlRoomShell(messageLimit: number): string {
       <nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attività"></nav>
       <div class="sidebar-content">
         <div class="sidebar-project-context">
-          <div class="working-folder-card">${projectPicker}<div id="project-workspace" class="working-folder-location" hidden></div></div>
+          ${projectPicker}
         </div>
         <section id="wb-context-panel" class="wb-context-panel" aria-label="Dettaglio attività" hidden></section>
       <div id="wb-conversations" class="wb-conversations"><div class="history-heading"><span class="eyebrow">CONVERSAZIONI</span><button id="new-conversation" class="icon-button" title="Nuova conversazione" aria-label="Nuova conversazione"></button></div>

@@ -80,7 +80,7 @@ for (const native of [false, true]) test(`Project navigation and dialog back kee
   assert.equal(buttonText('Account e connessioni',root.querySelector('#settings-models')!).disabled,false);
   click('#view-back');
   assert.equal(root.querySelector<HTMLElement>('#native-start')!.hidden,false);
-  click('[data-start-project="p1"]');
+  click('#native-start [data-start-project="p1"]');
   assert.equal(root.querySelector<HTMLButtonElement>('[data-view="journey"]')!.disabled,false);
   click('[data-view="control"]'); click('#model-picker');
   const picker = root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;

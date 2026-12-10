@@ -139,10 +139,10 @@ test('Home renames only the chosen project and honors project ownership across r
   await f.client.refresh();
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
   assert.equal(f.root.querySelector('#native-start [data-rename-project]'), null);
-  f.root.querySelector<HTMLButtonElement>(`[data-start-project="${shared.id}"]`)!.click();
+  f.root.querySelector<HTMLButtonElement>(`#native-start [data-start-project="${shared.id}"]`)!.click();
   assert.equal(f.root.querySelector<HTMLElement>('#folder-management')!.hidden, true);
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
-  f.root.querySelector<HTMLButtonElement>(`[data-start-project="${own.id}"]`)!.click();
+  f.root.querySelector<HTMLButtonElement>(`#native-start [data-start-project="${own.id}"]`)!.click();
   const rename = f.root.querySelector<HTMLButtonElement>('#folder-rename')!;
   f.root.querySelector<HTMLElement>('#folder-options-trigger')!.click();
   rename.click();
@@ -155,7 +155,7 @@ test('Home renames only the chosen project and honors project ownership across r
   assert.equal(save.disabled, true);
   name.value = '  Atlante  '; name.dispatchEvent(new f.dom.window.Event('input')); f.submit(form);
   await eventually(() => f.root.querySelector('.control-home-project-name')?.textContent === 'Atlante', 'Renamed folder did not appear in the selection');
-  assert.equal(f.root.querySelector<HTMLSelectElement>('#project-select')!.value, own.id);
+  assert.equal(f.root.querySelector<HTMLButtonElement>('#project-select')!.dataset.projectId, own.id);
   const request = f.requests.find(call => call.method === 'PATCH' && call.path === '/api/projects/' + own.id)!;
   assert.equal(request.status, 200); assert.deepEqual(request.body, { name: 'Atlante' });
   const saved = f.app.store.require<Project>('project', own.id);
@@ -171,7 +171,7 @@ test('Home renames only the chosen project and honors project ownership across r
   folderRename.click(); f.button('Cancel', f.root.querySelector('dialog')!).click();
   assert.equal(f.root.querySelector('.control-home-project-name')!.textContent, 'Atlante');
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
-  f.root.querySelector<HTMLButtonElement>(`[data-start-project="${shared.id}"]`)!.click();
+  f.root.querySelector<HTMLButtonElement>(`#native-start [data-start-project="${shared.id}"]`)!.click();
   assert.equal(f.root.querySelector<HTMLElement>('#folder-management')!.hidden, true);
   const denied = await f.dom.window.fetch('/api/projects/' + shared.id, { method: 'PATCH',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Tentativo' }) });
@@ -185,7 +185,7 @@ test('Home confirms project deletion by name and keeps an active project availab
   const project = await created.json() as Project;
   await f.client.refresh();
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
-  const select = () => f.root.querySelector<HTMLButtonElement>(`[data-start-project="${project.id}"]`);
+  const select = () => f.root.querySelector<HTMLButtonElement>(`#native-start [data-start-project="${project.id}"]`);
   assert.equal(f.root.querySelector('#native-start [data-delete-project]'), null);
   select()!.click();
   const remove = () => f.root.querySelector<HTMLButtonElement>('#folder-delete')!;

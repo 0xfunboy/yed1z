@@ -134,9 +134,9 @@ async function navigate(page: any, view: string) {
         if (await page.locator('#agent-drawer[aria-modal=true]').isVisible()) await page.locator('#close-team').click();
         const folder = page.locator('#folder-options-trigger');
         if (!await folder.isVisible()) {
-            const project = await page.locator('#project-select').inputValue();
+            const project = await page.locator('#project-select').getAttribute('data-project-id');
             await page.locator('#open-home').click();
-            await page.locator(`[data-start-project="${project}"]`).click();
+            await page.locator(`#native-start [data-start-project="${project}"]`).click();
         }
         await folder.click();
         await page.locator(`#folder-options [data-view="${view}"]`).click();
@@ -241,9 +241,9 @@ try {
     await check('login-and-private-project', async () => {
         // Dismissing the login dialog precedes the authenticated bootstrap and thread fetch.
         await page.waitForFunction((projectId: string) =>
-            document.querySelector<HTMLSelectElement>('#project-select')?.value === projectId &&
+            document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId === projectId &&
             document.querySelector('#messages')?.textContent?.includes('fixture di interfaccia'), project.id);
-        assert.equal(await page.locator('#project-select').inputValue(), project.id);
+        assert.equal(await page.locator('#project-select').getAttribute('data-project-id'), project.id);
         assert.ok((await page.locator('#messages').innerText()).includes('fixture di interfaccia'));
         const other = application!.bootstrap(colleague.user);
         assert.equal(other.conversations.some(item => item.id === conversation.id), false);
@@ -263,7 +263,7 @@ try {
             await ui.goto(origin + '/control');
             await signIn(token, user.name);
             await layout(ui, 'home-project-identity-320');
-            await ui.locator('.control-home-project').filter({ hasText: project.name }).click();
+            await ui.locator(`#native-start [data-start-project="${project.id}"]`).click();
             await ui.locator('#home-history').getByText(conversation.title, { exact: true }).waitFor();
             assert.equal(await ui.locator('.wb-profile-name').textContent(), user.name);
             assert.equal(await ui.locator('#native-start .control-home-identity, #home-settings').count(), 0);
@@ -280,7 +280,7 @@ try {
             assert.equal(restore.headers()['set-cookie'], undefined);
             await ui.reload();
             await ui.locator('#wb-profile-menu').getByText(colleague.user.name, { exact: true }).first().waitFor();
-            await ui.locator('.control-home-project').filter({ hasText: project.name }).click();
+            await ui.locator(`#native-start [data-start-project="${project.id}"]`).click();
             await ui.locator('#home-history').getByText('Qui troverai le tue chat di questo progetto.').waitFor();
             assert.equal(await ui.locator('#home-history').getByText(conversation.title, { exact: true }).count(), 0);
             assert.equal(await ui.locator('.wb-profile-name').textContent(), colleague.user.name);
@@ -321,7 +321,7 @@ try {
             await ui.locator('#history-scopes [data-history-scope="mine"][aria-pressed=true]').waitFor();
             await ui.locator('#close-navigation').click();
             assert.equal(await ui.locator('#message-input').inputValue(), draft);
-            assert.equal(await ui.locator('#project-select').inputValue(), project.id);
+            assert.equal(await ui.locator('#project-select').getAttribute('data-project-id'), project.id);
 
             await openSettings(ui, 'general');
             await ui.locator('#appearance-settings').click();
@@ -353,7 +353,7 @@ try {
                 buttons.map(button => button.dataset.startProject))), new Set([project.id, sshProject.id]));
             assert.equal(await ui.locator('.wb-profile-name').textContent(), user.name);
             assert.equal(await ui.locator('#native-start .control-home-identity, #home-settings').count(), 0);
-            await ui.locator(`[data-start-project="${project.id}"]`).click();
+            await ui.locator(`#native-start [data-start-project="${project.id}"]`).click();
             await ui.locator('#home-history').getByText(conversation.title, {exact:true}).click();
             await ui.locator('#message-input').waitFor();
             await ui.reload();
@@ -432,7 +432,7 @@ try {
             assert.equal(await ui.locator('#settings-project').count(), 0);
 
             await ui.locator('#open-home').click();
-            await ui.locator(`[data-start-project="${draftProject.id}"]`).click();
+            await ui.locator(`#native-start [data-start-project="${draftProject.id}"]`).click();
             await ui.locator(`#home-history [data-conversation-id="${lastChat.id}"]`).click();
             await ui.getByRole('heading', { name: lastChat.title, exact: true }).waitFor();
             await chat.click();
@@ -539,7 +539,7 @@ try {
             for (const width of [1366, 390]) {
                 await sidebarPage.setViewportSize({ width, height: 660 });
                 await sidebarPage.goto(`${origin}/control#project=${sshProject.id}&view=control`, { waitUntil: 'domcontentloaded' });
-                await sidebarPage.waitForFunction((id: string) => document.querySelector<HTMLSelectElement>('#project-select')?.value === id, sshProject.id);
+                await sidebarPage.waitForFunction((id: string) => document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId === id, sshProject.id);
                 const sidebar = sidebarPage.locator('#navigation-sidebar');
                 if (width <= 720 && !await sidebar.isVisible()) await sidebarPage.locator('#wb-toggle-sidebar').click();
                 const activities = width <= 720 ? '#wb-mobile-activities' : '#wb-activitybar';
@@ -668,7 +668,7 @@ try {
             assert.equal(savedPosition.status(), 200);
             const position = application!.store.get<{projectId:string; view:string}>('ui-position', 'position_' + user.id);
             assert.equal(position?.projectId, sshProject.id); assert.equal(position?.view, 'control');
-            await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
+            await page.waitForFunction((projectId:string)=>document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId===projectId,sshProject.id);
             await switchLanguage(page,language);
             const welcome = await page.locator('#messages .welcome').boundingBox();
             const composer = await page.locator('#composer').boundingBox();
@@ -730,7 +730,7 @@ try {
         await page.goto(originalUrl,{waitUntil:'domcontentloaded'});
         await page.locator('#wb-menubar .wb-brand').waitFor({state:'visible'});
         await switchLanguage(page,originalLanguage);
-        await page.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,project.id);
+        await page.waitForFunction((projectId:string)=>document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId===projectId,project.id);
         await page.locator('#message-input').waitFor({state:'visible'});
     }
     await check('deterministic-greeting-zero-model-calls', async () => {
@@ -1283,17 +1283,19 @@ try {
         });
         try {
             await uploader.goto(controlUrl, { waitUntil: 'domcontentloaded' });
-            await uploader.waitForFunction((id: string) => document.querySelector<HTMLSelectElement>('#project-select')?.value === id, project.id);
+            await uploader.waitForFunction((id: string) => document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId === id, project.id);
             await uploader.locator('#file-input').setInputFiles({ name: 'original-rc.md', mimeType: 'text/markdown', buffer: Buffer.from('Constraints for the original RC only.') });
             let timer: ReturnType<typeof setTimeout> | undefined;
             const artifact = await Promise.race([accepted, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Upload was not accepted')), 12000); })]).finally(() => clearTimeout(timer));
             await uploader.locator('#wb-toggle-sidebar').click();
-            await uploader.locator('#project-select').selectOption(nextProject.id); release();
+            await uploader.locator('#project-select').click();
+            await uploader.locator(`.working-folder-picker [data-start-project="${nextProject.id}"]`).click();
+            release();
             await uploader.waitForFunction(async (args: { path: string; id: string }) => {
                 const response = await fetch(args.path); const draft = await response.json();
                 return response.ok && draft.attachmentIds?.includes(args.id);
             }, { path: `/api/projects/${project.id}/drafts/${conversation.id}`, id: artifact.id });
-            assert.equal(await uploader.locator('#project-select').inputValue(), nextProject.id);
+            assert.equal(await uploader.locator('#project-select').getAttribute('data-project-id'), nextProject.id);
             assert.equal(await uploader.locator('#attachments-preview .attachment-chip').count(), 0);
             return { originalDraftRetainedAttachment: true, nextRcAttachmentCount: 0, transport: 'HTTP + SQLite with delayed upload response' };
         } finally { release(); await uploader.unrouteAll({ behavior: 'wait' }); await uploader.close(); }
@@ -1303,7 +1305,11 @@ try {
         try {
             await ui.setViewportSize({width:1440,height:1000});
             await ui.goto(origin + '/control', {waitUntil:'domcontentloaded'});
-            const projectRow = ui.locator(`[data-start-project="${project.id}"]`);
+            const choice = (surface: string, id: string) => ui.locator(`${surface} .working-folder-choice[data-start-project="${id}"]`);
+            const projectRow = choice('#native-start', project.id);
+            await projectRow.waitFor({state:'visible'});
+            const homeFolderNames = await ui.locator('#native-start .working-folder-choice-group h3').allTextContents();
+            const homeSshCopy = await choice('#native-start', sshProject.id).locator('.working-folder-choice-copy').textContent();
             for (const width of [320, 1440]) {
                 await ui.setViewportSize({width,height:900});
                 await checkInlineFields(projectRow, ['strong', '.working-folder-location']);
@@ -1346,8 +1352,25 @@ try {
             }
             await ui.locator('[data-activity="conversations"]:visible').click();
             const sidebarChat = await checkPreview('#history');
-            await checkInlineFields(ui.locator('.sidebar-project-context .working-folder-card'), ['#project-select', '#project-workspace']);
             assert.equal(await sidebarChat.locator('xpath=..').locator('button').count(), 1);
+            const pickerTrigger = ui.locator('#project-select');
+            for (const width of [1440, 320]) {
+                await ui.setViewportSize({width,height:900});
+                if (!await pickerTrigger.isVisible()) await ui.locator('#wb-toggle-sidebar').click();
+                await checkInlineFields(pickerTrigger, ['strong', '#project-workspace']);
+                await pickerTrigger.press('Enter');
+                const picker = ui.locator('.working-folder-picker');
+                await picker.waitFor({state:'visible'});
+                assert.deepEqual(await picker.locator('.working-folder-choice-group h3').allTextContents(), homeFolderNames);
+                const current = choice('.working-folder-picker', project.id);
+                assert.equal(await current.getAttribute('aria-current'), 'true');
+                assert.equal(await choice('.working-folder-picker', sshProject.id).locator('.working-folder-choice-copy').textContent(), homeSshCopy);
+                await checkInlineFields(current, ['strong', '.working-folder-location']);
+                await layout(ui, `working-folder-picker-${width}`);
+                await ui.keyboard.press('Escape');
+                await picker.waitFor({state:'hidden'});
+                assert.equal(await ui.locator(':focus').getAttribute('id'), 'project-select');
+            }
             await ui.locator('#close-navigation').click();
             for(const width of [320,480,1440]) {
                 await ui.setViewportSize({width,height:900});await navigate(ui,'connections');
@@ -1356,7 +1379,7 @@ try {
                     return b.left<card.left-1||b.right>card.right+1||b.right>innerWidth+1?[button.textContent]:[];
                 }));assert.deepEqual(broken,[]);await layout(ui,`rc6-account-actions-${width}`);
             }
-            return {inlinePreviewOnly:true,borderedChatRows:true,compactRows:true,keyboardMenu:true,firstMessageCount:1,accountActionWidths:[320,480,1440]};
+            return {inlinePreviewOnly:true,borderedChatRows:true,compactRows:true,keyboardMenu:true,firstMessageCount:1,workingFolderPickerWidths:[320,1440],accountActionWidths:[320,480,1440]};
         } finally {await ui.close();}
     });
     await check('rc6-large-team-inspector-and-zoom', async () => {
@@ -1465,7 +1488,7 @@ try {
                 const back = surface.locator('.topbar-context #view-back');
                 assert.ok(await back.isDisabled());
                 assert.ok(await back.evaluate((button:HTMLElement)=>button.nextElementSibling?.id === 'open-home'));
-                await surface.locator(`[data-start-project="${project.id}"]`).click();
+                await surface.locator(`#native-start [data-start-project="${project.id}"]`).click();
                 await surface.locator('#app-settings').click();
                 await back.press('Enter');
                 assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli una conversazione');
@@ -1498,7 +1521,7 @@ try {
                 assert.equal(await surface.locator('#native-start .control-home-identity, #home-settings').count(), 0);
                 assert.equal(await surface.locator('#app-settings').count(), 1);
                 const aligned = await surface.locator('#home-new-project').evaluate((button: HTMLElement) => {
-                    const action = button.getBoundingClientRect(), list = document.querySelector('.control-home-projects')!.getBoundingClientRect();
+                    const action = button.getBoundingClientRect(), list = document.querySelector('.working-folder-choices')!.getBoundingClientRect();
                     return Math.abs(action.left - list.left) <= 1 && Math.abs(action.right - list.right) <= 1;
                 });
                 assert.ok(aligned, 'the create button and working folder list share an edge');
@@ -1601,10 +1624,10 @@ try {
         try{
             await ui.setViewportSize({width:480,height:900});
             await ui.goto(`${origin}/control#project=${sshProject.id}&view=control`,{waitUntil:'domcontentloaded'});
-            await ui.waitForFunction((projectId:string)=>document.querySelector<HTMLSelectElement>('#project-select')?.value===projectId,sshProject.id);
+            await ui.waitForFunction((projectId:string)=>document.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId===projectId,sshProject.id);
             const path = ui.locator('#wb-statusbar .wb-path-status');
             assert.equal(await path.getAttribute('title'),'/projects/team/Eliza/nested-checkout');
-            assert.ok((await ui.locator('#project-workspace').getAttribute('title'))?.includes('team/Eliza/nested-checkout'));
+            assert.equal(await ui.locator('#project-workspace .working-folder-path > code').getAttribute('title'), '/projects/team/Eliza/nested-checkout');
             if (await ui.locator('#folder-options-trigger').isHidden()) await ui.locator('#view-back').click();
             await ui.locator('#folder-options-trigger').click();
             await ui.locator('#folder-options-panel [data-view="workspace"]').click();
@@ -1616,12 +1639,11 @@ try {
             await ui.locator('.login-dialog').waitFor({state:'visible'});
             assert.equal(await profile.count(),0);
             const cleared=await ui.evaluate(()=>{
-                const scope=document.querySelector<HTMLElement>('#project-workspace')!;
-                return {statusPathRemoved:!document.querySelector('#wb-statusbar .wb-path-status'),scopeHidden:scope.hidden,scopeText:scope.textContent,
-                    scopeTitle:scope.getAttribute('title'),manageHidden:document.querySelector<HTMLElement>('#manage-workspace')!.hidden,
+                return {statusPathRemoved:!document.querySelector('#wb-statusbar .wb-path-status'),scopeRemoved:!document.querySelector('#project-workspace'),
+                    scopeDescription:document.querySelector('#project-select')?.getAttribute('aria-describedby'),manageHidden:document.querySelector<HTMLElement>('#manage-workspace')!.hidden,
                     privateMetadataInDom:['/projects/team/Eliza/nested-checkout','team/Eliza/nested-checkout','unused-fixture'].filter(value=>document.body.outerHTML.includes(value))};
             });
-            assert.deepEqual(cleared,{statusPathRemoved:true,scopeHidden:true,scopeText:'',scopeTitle:null,manageHidden:true,privateMetadataInDom:[]});
+            assert.deepEqual(cleared,{statusPathRemoved:true,scopeRemoved:true,scopeDescription:null,manageHidden:true,privateMetadataInDom:[]});
             await layout(ui,'workspace-logout-480');
             return {width:480,logoutHttpStatus:200,loginVisible:true,privateMetadataCleared:true,executionCacheCleared:true,modelCalls};
         }finally{await ui.close();}
