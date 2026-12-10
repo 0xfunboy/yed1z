@@ -2,13 +2,13 @@
 
 Installa il VSIX della stessa release del coordinator, poi scegli **YED1Z: Collega il gateway** e inserisci l’origine e la tua chiave personale. Per il servizio condiviso usa `https://yed1z.ai`. Per un’origine già salvata puoi conservare la chiave lasciando vuoto il relativo campo.
 
-Apri **YED1Z: Apri Control Room** dalla palette. La Home è la stessa del sito e permette di scegliere un progetto oppure aprire **Tutte le impostazioni**. Apri **Pannello laterale** per vedere le conversazioni e **Squadra** per i task. In **Workspace e Git**, la sezione **Integrazione con VS Code** apre le viste native dell’editor. L’identificativo dell’estensione è `funboy.haloforge`.
+Apri **YED1Z: Apri Control Room** dalla palette. Dalla Home scegli un server per vedere le sue conversazioni e il suo albero dei file. In una finestra desktop locale puoi scegliere **Questo PC**. Ogni nuova conversazione parte dalla radice autorizzata. Con **Cartella della chat** puoi scegliere una sottocartella. Apri **Pannello laterale** per vedere le conversazioni e **Squadra** per i task. In **Workspace e Git**, la sezione **Integrazione con VS Code** apre le viste native dell’editor. L’identificativo dell’estensione è `funboy.haloforge`.
 
 La chiave del gateway è conservata nel SecretStorage dell'host VS Code. In
 Remote SSH, URL localhost e storage dell'estensione sono relativi a quell'host.
 Installa quindi l’estensione sull’extension host del workspace remoto.
-I comandi dell'agente vengono eseguiti sul target e workspace del progetto,
-non necessariamente sulla macchina che fornisce il modello o sull'editor.
+I comandi sui file usano la macchina e la cartella della conversazione. Il modello
+può essere eseguito da un altro provider o su un’altra macchina.
 
 L’invio di nuove attività, allegati e modifiche al gateway richiede un workspace
 attendibile. Monitor, cronologia, download e salvataggio delle esportazioni

@@ -1,7 +1,7 @@
 {
   "name": "haloforge",
   "displayName": "YED1Z",
-  "description": "Il tuo orchestratore, le squadre di agenti, i progetti e l'infrastruttura distribuita nello stesso spazio di lavoro.",
+  "description": "Chat con modelli cloud e locali, file e agenti sui tuoi server e sul PC.",
   "version": "1.0.0-rc.6",
   "publisher": "funboy",
   "icon": "web/logo.png",

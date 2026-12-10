@@ -5,6 +5,8 @@ export interface WorkbenchServer {
     machineKey?: string;
     targetId?: string; kind: 'local' | 'ssh'; source: 'configured' | 'manual' | 'ssh-import';
     sshAlias?: string; hostname?: string; username?: string; port?: number;
+    /** The advertised starting directory is wholly inaccessible for the current reader. */
+    rootAccess?: 'restricted';
     defaultPath?: string; rootPath?: string; state: 'pending' | 'configured' | 'verified' | 'unavailable' | 'archived';
     version: number; canManage: boolean; canBrowse: boolean; canBind: boolean;
     diagnostics: string[]; observation?: ServerAttestation;

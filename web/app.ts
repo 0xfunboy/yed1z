@@ -47,7 +47,7 @@ import { appendModelOptions } from './model-option-groups.ts';
 import { catalogSource, inferenceOrigin, modelDirectory, sectionModelLabel, type InferenceOrigin, type ModelSection } from './catalog-source.ts';
 import { createIcon, type IconName } from './ui/icons.ts';
 import { controlRoomShell } from './ui/shell.ts';
-import { mountWorkbench, type Workbench, type WorkspaceSelection } from './workbench.ts';
+import { mountWorkbench, restrictedServerPath, restrictedRootMessage, type Workbench, type WorkspaceSelection } from './workbench.ts';
 import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
@@ -70,10 +70,10 @@ const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 
 type TeamRole = 'primary' | 'researcher' | 'coder' | 'reviewer';
 type ElementTag = keyof HTMLElementTagNameMap;
 interface ServerChoice {
-  id: string; label: string; machineKey: string; endpoint?: string; path?: string; home: boolean; canBind: boolean; status: string;
+  id: string; label: string; machineKey: string; endpoint?: string; path?: string; home: boolean; canBind: boolean; status: string; rootRestricted?: boolean;
 }
 interface ServerChoiceGroup { key: string; label: string; roots: ServerChoice[]; }
-interface ServerEntry { id: string; key: string; label: string; path?: string; ids: string[]; canOpen: boolean; canCreate: boolean; status?: string; }
+interface ServerEntry { id: string; key: string; label: string; path?: string; ids: string[]; canOpen: boolean; canCreate: boolean; status?: string; rootRestricted?: boolean; }
 interface DeliveryState { key: string; conversationId: string; manifest?: ConversationDeliveries; error?: string; }
 interface Delegates { eligible: Array<{ id: string; name: string; role: string }>; userIds: string[]; shared: boolean; }
 interface UsageRow { account?: string | null; route?: string | null; requests: number; measuredRequests: number; inputTokens?: number | null; outputTokens?: number | null; }
@@ -2078,7 +2078,6 @@ export class ControlRoom {
 
   private async personalViewsDialog(): Promise<void> {
     if (this.serverConversationMode()) { this.openHome(); return; }
-    if (this.serverConversationMode()) { this.openHome(); return; }
     const { dialog, body } = this.modal(this.t('Viste personali'));
     const status = this.el('p', 'fine-print', this.t('Caricamento…'));
     status.setAttribute('role', 'status');
@@ -2433,7 +2432,7 @@ export class ControlRoom {
       }), {className:'button danger'});
       actions.append(back, confirm);
       body.replaceChildren(this.el('h3','',this.t('Eliminare questa conversazione?')),
-        this.el('p', 'fine-print', this.t('Eliminerai definitivamente i messaggi e la bozza di questo thread. Le missioni, i file, le prove e i rami già creati restano nel progetto.')), error, actions);
+        this.el('p', 'fine-print', this.t('Eliminerai definitivamente i messaggi e la bozza di questo thread. Potrai ancora consultare missioni, file, prove e rami già creati.')), error, actions);
       if(this.data?.workbenchFeatures?.projectJourney)body.insertBefore(this.el('p','fine-print',this.english?'The shared handoff and discussion notes on this thread will also be withdrawn.':'Verranno ritirati anche il passaggio condiviso e le note della discussione su questo thread.'),actions);
       back.focus();
     };
@@ -2589,7 +2588,7 @@ export class ControlRoom {
     }
     this.q('.composer-wrap').hidden = reader;
     if(conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney)next.push(
-      this.button(this.english?'Open shared project discussion':'Apri discussione condivisa del progetto',()=>this.openProjectJourney(conversation.journeySourceThreadId),{className:'text-button branch-origin',icon:'people'})
+      this.button(this.english?'Open shared discussion':'Apri discussione condivisa',()=>this.openProjectJourney(conversation.journeySourceThreadId),{className:'text-button branch-origin',icon:'people'})
     );
     this.renderBranchOrigin(conversation);
     if (conversation?.messageWindow?.before && !conversation.messages.length) {
@@ -2600,9 +2599,9 @@ export class ControlRoom {
     } else if (!conversation?.messages.length) {
       const welcome = this.el('div', 'welcome');
       if (!this.project && !this.serverConversationMode()) welcome.append(this.el('h2', '', this.t('Il tuo primo progetto')));
-      welcome.append(this.el('p', '', this.project ? this.t('Scrivi una domanda o descrivi il lavoro da fare.') : this.t('Riunisci conversazioni, fonti e missioni in un progetto.')));
+      welcome.append(this.el('p', '', this.project ? this.t('Scrivi una domanda o descrivi il lavoro da fare.') : this.t('Scegli un server e una conversazione.')));
       const starters = this.el('div', 'welcome-grid');
-      for (const entry of [{ title: this.t('Costruiamo una funzionalità'), text: this.t('Definisci il risultato e i criteri di verifica.'), icon: 'code', prompt: this.t('Voglio realizzare una nuova funzionalità in questo progetto. Aiutami a definire il risultato, poi organizza sviluppo e verifica.') }, { title: this.t('Analizziamo il progetto'), text: this.t('Comprendi il codice, trova ciò che manca.'), icon: 'layers', prompt: this.t('Analizza questo progetto: individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.') }, { title: this.t('Risolviamo un problema'), text: this.t('Diagnosi, correzione e test di regressione.'), icon: 'activity', prompt: this.t('Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.') }, { title: this.t('Prepariamo una consegna'), text: this.t('Revisione, evidenze e rilascio controllato.'), icon: 'rocket', prompt: this.t('Controlla cosa manca per consegnare questo progetto. Verifica il lavoro ed evidenzia ciò che blocca il rilascio.') }] as const) {
+      for (const entry of [{ title: this.t('Costruiamo una funzionalità'), text: this.t('Definisci il risultato e i criteri di verifica.'), icon: 'code', prompt: this.t('Voglio realizzare una nuova funzionalità. Aiutami a definire il risultato, poi organizza sviluppo e verifica.') }, { title: this.t('Analizziamo il codice'), text: this.t('Comprendi il codice, trova ciò che manca.'), icon: 'layers', prompt: this.t('Analizza il codice nella cartella della chat. Individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.') }, { title: this.t('Risolviamo un problema'), text: this.t('Diagnosi, correzione e test di regressione.'), icon: 'activity', prompt: this.t('Aiutami a diagnosticare e risolvere questo problema. Prima cerca la causa, poi prepara una correzione con una verifica riproducibile.') }, { title: this.t('Prepariamo una consegna'), text: this.t('Revisione, evidenze e rilascio controllato.'), icon: 'rocket', prompt: this.t('Controlla cosa manca per la consegna. Verifica il lavoro ed evidenzia ciò che blocca il rilascio.') }] as const) {
         if (!this.project || !this.routeId || !this.operator || !this.project.targetId || !this.project.verifyRecipeIds.length) break;
         const button = this.el('button', 'starter'); button.type = 'button'; const copy = this.el('span'); copy.append(this.el('strong', '', entry.title), this.el('small', '', entry.text)); button.append(this.icon(entry.icon), copy); button.addEventListener('click', () => { this.q<HTMLTextAreaElement>('#message-input').value = entry.prompt; this.q('#message-input').focus(); this.updateComposer(); }); starters.append(button);
       }
@@ -2861,8 +2860,8 @@ export class ControlRoom {
     if (!chat || !message || !last || chat.ownerId !== this.data?.user.id || !this.canWrite) return;
     const epoch = this.identityEpoch;
     const { dialog, body } = this.modal(this.english ? 'Edit message' : 'Modifica messaggio', this.english
-      ? 'The conversation continues from this message. Later messages leave the chat. Any work already done stays in the project.'
-      : 'La conversazione riparte da qui. I messaggi successivi escono dalla chat. Il lavoro già eseguito resta nel progetto.', 'message-rewrite-dialog');
+      ? 'The conversation continues from this message. Later messages leave the chat. Files and completed tasks remain available.'
+      : 'La conversazione riparte da qui. I messaggi successivi escono dalla chat. I file e le attività già eseguite rimangono disponibili.', 'message-rewrite-dialog');
     const form = this.el('form');
     const text = this.el('textarea');
     text.rows = 7; text.required = true; text.value = message.text;
@@ -3465,7 +3464,7 @@ export class ControlRoom {
     back.title = this.english ? 'Back' : 'Indietro'; back.setAttribute('aria-label', back.title);
     for (const item of this.q('#folder-options').querySelectorAll<HTMLButtonElement>('[data-view]')) {
       item.disabled = projectViews.has(item.dataset.view as View) && !this.project;
-      if (item.disabled) item.title = this.t('Apri prima un progetto');
+      if (item.disabled) item.title = this.t(this.serverConversationMode() ? 'Apri prima una conversazione' : 'Apri prima un progetto');
       else item.removeAttribute('title');
       const selected = !home && item.dataset.view === this.view; item.classList.toggle('active', selected); if (selected) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current'); }
     this.renderHome();
@@ -3589,7 +3588,8 @@ export class ControlRoom {
 
   private renderServerHome(pane: HTMLElement): void {
     const entries = this.serverEntries(), active = this.homePhase === 'conversation' ? this.activeServerEntry(entries) : undefined;
-    const key = JSON.stringify(['servers',this.english,this.homeServerId,entries,this.operator]);
+    const roots = active ? active.ids.map(id => this.serverEntry(id,entries)).filter((root): root is ServerEntry => !!root?.canOpen) : [];
+    const key = JSON.stringify(['servers',this.english,this.homeServerId,entries,roots,this.operator]);
     if (key === this.homeKey) return;
     const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
     const query = this.historySearch.value;
@@ -3609,6 +3609,16 @@ export class ControlRoom {
     if (active) {
       const back = this.button(this.t('Tutti i server'),() => this.openHome(),{className:'text-button server-home-back',icon:'back'});
       inner.append(back,head);
+      if (roots.length > 1) {
+        const choices = roots.map((root,i) => ({value:root.id,label:root.rootRestricted ? this.t('Cartella iniziale riservata') :
+          root.path ?? this.t('Cartella iniziale') + ' ' + (i+1)}));
+        const select = this.select(choices,active.id); select.id = 'home-server-root';
+        select.addEventListener('change',() => this.selectHomeServer(select.value));
+        inner.append(this.field(this.t('Cartella iniziale'),select));
+      }
+      if (active.rootRestricted) {
+        const note = this.el('p','fine-print',this.t(restrictedRootMessage)); note.dataset.serverRootAccess = 'restricted'; inner.append(note);
+      }
       this.mountHomeHistory(pane,inner,query);
     } else {
       inner.append(head);
@@ -3698,7 +3708,9 @@ export class ControlRoom {
     context.hidden = !project && !(this.serverConversationMode() && this.readingSharedChat);
     context.dataset.kind = destination ? destination.kind : 'unbound';
     const name = this.q('#workspace-context-name');
-    const nameText = this.serverConversationMode() ? this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path ?? '' : project?.name ?? '';
+    const workspacePath = this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path;
+    const restricted = restrictedServerPath(this.linkedServer(project),workspacePath);
+    const nameText = this.serverConversationMode() ? restricted ? this.t('Cartella iniziale riservata') : workspacePath ?? '' : project?.name ?? '';
     if (name.textContent !== nameText) name.textContent = nameText;
     const machine = this.q('#workspace-context-machine');
     const machineText = this.serverConversationMode() ? this.activeServerEntry()?.label ?? destination?.machine ?? '' : destination?.machine ?? '';
@@ -3709,11 +3721,11 @@ export class ControlRoom {
     details.hidden = !text;
     if (details.textContent !== text) details.textContent = text;
     const path = this.q('#workspace-context-path');
-    const pathText = this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path ?? '';
+    const pathText = restricted ? '' : workspacePath ?? '';
     path.hidden = !pathText;
     if (path.textContent !== pathText) path.textContent = pathText;
     const folderButton = this.q<HTMLButtonElement>('#chat-folder-scope');
-    folderButton.hidden = !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== 'control';
+    folderButton.hidden = restricted || !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== 'control';
     const folderLabel=this.t('Cartella della chat');
     folderButton.setAttribute('aria-label',folderLabel+(pathText ? ' · '+pathText : ''));
     if (!folderButton.firstChild) folderButton.append(this.icon('folder'));
@@ -3727,6 +3739,7 @@ export class ControlRoom {
     if (!chat || !project || !(project.serverId || linked?.canBind || project.editorFolder?.deviceRoot)) return;
     const base = this.workspaceLocation(project).path;
     const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
+    if (restrictedServerPath(linked,scoped ?? base)) { this.toast(this.t(restrictedRootMessage)); return; }
     const {dialog,body} = this.modal(this.t('Cartella della chat'),this.serverConversationMode() ? this.activeServerEntry()?.label : project.name);
     const machine = this.workspaceLocation(project).server;
     body.append(this.el('strong','chat-folder-server',machine));
@@ -3997,7 +4010,7 @@ export class ControlRoom {
         thread:id=>this.openProjectJourney(id),people:this.serverConversationMode() ? undefined : ()=>this.projectPeopleDialog(),
         serverLabel:this.serverConversationMode() ? this.activeServerEntry()?.label : undefined,
         copyLink:id=>this.shareJourneyLink(new URLSearchParams({project:project.id,view:'journey',thread:id}),
-          this.english?'Project thread link':'Collegamento al thread',this.english?'This link opens the discussion for people with project access.':'Questo link apre la discussione per chi ha accesso al progetto.'),
+          this.english?'Discussion link':'Collegamento alla discussione',this.english?'People with access can open this discussion.':'Chi ha accesso può aprire questa discussione.'),
         publish:thread=>this.shareHandoffDialog(project,thread),
         myChat:id=>{if(current())void this.openChatShortcut(project,id);},
         myRun:async id=>{
@@ -4064,14 +4077,14 @@ export class ControlRoom {
     const check=()=>{submit.disabled=!title.value.trim()&&!handoff.value.trim();};
     title.addEventListener('input',check);handoff.addEventListener('input',check);check();
     actions.append(submit);
-    form.append(el('p','fine-print',say('Questo titolo e questo testo saranno leggibili da chi ha accesso al progetto. Puoi aggiornare o ritirare il passaggio. Per condividere la cronologia, usa Visibilità nella chat.','Everyone with access to the project can read this title and text. You can edit or withdraw the handoff. To share the conversation history, use Visibility in the chat.')),this.field(say('Titolo condiviso','Shared title'),title),this.field(say('Passaggio per il team','Handoff for the team'),handoff),error,actions);
+    form.append(el('p','fine-print',say('Chi ha accesso alla discussione potrà leggere questo titolo e questo testo. Puoi aggiornare o ritirare il passaggio. Per condividere la cronologia, usa Visibilità nella chat.','Everyone with access to the discussion can read this title and text. You can edit or withdraw the handoff. To share the conversation history, use Visibility in the chat.')),this.field(say('Titolo condiviso','Shared title'),title),this.field(say('Passaggio per il team','Handoff for the team'),handoff),error,actions);
     form.addEventListener('submit',e=>{e.preventDefault();if(!submit.disabled)void this.formAction(submit,error,()=>update(false));});
     body.append(form);title.focus();
   }
 
   private shareMessage(project:Project,conversation:Conversation,message:ChatMessage): void {
     const {say,el}=peopleControls(this.document,this.english);
-    const {dialog,body}=this.modal(say('Condividi nel progetto','Share with project'),project.name);
+    const {dialog,body}=this.modal(say('Condividi nella discussione','Share in discussion'),conversation.title);
     dialog.dataset.teamProject=project.id;
     const form=el('form'),text=el('textarea');text.rows=6;text.value=message.text;
     const error=el('p','form-error'),count=el('small','fine-print');error.hidden=true;
@@ -6018,9 +6031,10 @@ export class ControlRoom {
   private serverChoices(): ServerChoice[] {
     const servers: ServerChoice[] = (this.data?.registeredServers ?? []).filter(server => server.state !== 'archived').map(server => ({
       id:server.id, label:server.label, machineKey:server.machineKey ?? 'registration:'+server.id,
-      endpoint:server.sshAlias ?? server.hostname, path:server.defaultPath ?? server.rootPath,
+      endpoint:server.sshAlias ?? server.hostname, path:server.rootAccess === 'restricted' ? undefined : server.defaultPath ?? server.rootPath,
       home:!!server.observation?.homePath && server.observation.homePath === (server.defaultPath ?? server.rootPath), canBind:server.canBind,
-      status:this.t(server.canBrowse ? 'Sola lettura' : server.state === 'pending' ? 'In attesa di configurazione' : 'Accesso ai file riservato')
+      rootRestricted:server.rootAccess === 'restricted',
+      status:this.t(server.rootAccess === 'restricted' ? 'Cartella iniziale riservata' : server.canBrowse ? 'Sola lettura' : server.state === 'pending' ? 'In attesa di configurazione' : 'Accesso ai file riservato')
     }));
     if (this.api.native && this.host?.localServerRoot && !this.host.remoteName && this.host.trusted)
       servers.unshift({id:'desktop',machineKey:'device:desktop',label:[this.t('Questo PC'),this.host.machine].filter(Boolean).join(' · '),
@@ -6050,9 +6064,11 @@ export class ControlRoom {
     const registrations = this.data?.registeredServers ?? [];
     const entries: ServerEntry[] = this.serverGroups().map(group => {
       const browsable = (root: ServerChoice) => root.id === 'desktop' || registrations.some(record => record.id === root.id && record.canBrowse);
-      const first = group.roots.find(root => root.canBind) ?? group.roots.find(browsable) ?? group.roots[0]!;
+      const first = group.roots.find(root => root.canBind && !root.rootRestricted) ?? group.roots.find(root => browsable(root) && !root.rootRestricted)
+        ?? group.roots.find(browsable) ?? group.roots[0]!;
       return {id:first.id,key:group.key,label:group.label,path:first.path,ids:group.roots.map(root => root.id),
-        canOpen:browsable(first),canCreate:this.canWrite && first.canBind,status:first.canBind ? undefined : first.status};
+        canOpen:browsable(first),canCreate:this.canWrite && first.canBind && !first.rootRestricted,rootRestricted:first.rootRestricted,
+        status:first.canBind && !first.rootRestricted ? undefined : first.status};
     });
     const archive = this.data?.projects.some(project => this.serverIdForProject(project) === 'archive' &&
       ((this.data?.chatArchive?.totals[project.id] ?? 0) > 0 || this.data?.conversations.some(chat => chat.projectId === project.id)));
@@ -6071,8 +6087,9 @@ export class ControlRoom {
     if (!entry || entry.id === id) return entry;
     const registration = this.data?.registeredServers?.find(server => server.id === id);
     if (!registration || registration.state === 'archived') return;
-    return {...entry,id,path:registration.defaultPath ?? registration.rootPath,
-      canOpen:registration.canBrowse,canCreate:this.canWrite && registration.canBind};
+    const restricted = registration.rootAccess === 'restricted';
+    return {...entry,id,path:restricted ? undefined : registration.defaultPath ?? registration.rootPath,rootRestricted:restricted,
+      status:restricted ? this.t('Cartella iniziale riservata') : undefined,canOpen:registration.canBrowse,canCreate:this.canWrite && registration.canBind && !restricted};
   }
 
   private selectHomeServer(serverId: string, writeHash = true): void {
@@ -7411,7 +7428,14 @@ export class ControlRoom {
         this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:'control',...location,conversation:conversation.id}));
       }
       return conversation;
-    } catch (error) { if (epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true); return; }
+    } catch (error) {
+      if (epoch === this.identityEpoch && !this.disposed) {
+        if (error instanceof ApiError && error.code === 'SERVER_ROOT_ACCESS') {
+          this.showBanner(this.t(restrictedRootMessage),true); await this.refresh();
+        } else this.showBanner(this.errorMessage(error),true);
+      }
+      return;
+    }
     finally { if (epoch === this.identityEpoch) this.creatingConversation = false; }
   }
 

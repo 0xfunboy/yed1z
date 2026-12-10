@@ -9,7 +9,7 @@ import { defaultConfig } from '../src/config.ts';
 import { assertWorkspaceCompatibility } from '../src/project-workspaces.ts';
 import type { Bootstrap, Conversation, Project } from '../src/contracts.ts';
 import type { ExecutionTarget } from '../src/execution/types.ts';
-import type { ServerAttestation, WorkspaceBindingPreview } from '../src/workbench-types.ts';
+import type { ServerAttestation, WorkbenchServer, WorkspaceBindingPreview } from '../src/workbench-types.ts';
 
 async function fixture(t: test.TestContext) {
     const root = await mkdtemp(path.join(tmpdir(),'yed1z-team-workspaces-'));
@@ -507,4 +507,46 @@ test('replacing a registered root preserves old chat history and gives new chats
     assert.equal((await f.api(f.owner.token,'/api/projects/'+fresh.data.project.id+'/files')).status,200);
     const history=await f.api<{items:Conversation[]}>(f.owner.token,route);
     assert.deepEqual(new Set(history.data.items.map(c=>c.id)),new Set([old.data.conversation.id,fresh.data.conversation.id]));
+});
+
+test('whole private legacy roots report file access only for published roots and retain authorized chat history',async t=>{
+    const f=await fixture(t),{owner,collaborator,stranger}=f;
+    f.app.config.workspaceTeamUserIds=[owner.user.id,collaborator.user.id];
+    const serverId='configured:local', url='/api/workbench/servers/'+encodeURIComponent(serverId);
+    const created=await f.api<{project:Project;conversation:Conversation}>(owner.token,url+'/conversations','POST',{title:'Cronologia precedente'});
+    assert.equal(created.status,201);
+    const old=created.data.conversation;
+    const directory='area';await mkdir(path.join(f.workspaceRoot,directory));
+    const legacy={...created.data.project,id:'legacy-attachment',ownerId:collaborator.user.id,
+        serverConversationHome:undefined,serverDirectory:undefined,serverId:undefined,workspace:directory,name:'Confidential'};
+    f.app.store.put('project',legacy);
+    const access=(user:typeof owner)=>f.app.workbench.list(user.user).servers.find(s=>s.id===serverId)!;
+    assert.equal(access(owner).rootAccess,undefined);
+    assert.equal((await f.api(owner.token,url+'/tree')).status,200);
+
+    f.app.store.put('project',{...legacy,workspace:'.'});
+    assert.equal(access(owner).rootAccess,'restricted');
+    assert.equal(access(owner).canBind,true);assert.equal(access(owner).canBrowse,true);
+    assert.equal(access(stranger).rootAccess,undefined);assert.equal(access(stranger).canBrowse,false);
+    assert.equal(access(collaborator).rootAccess,undefined);
+    assert.equal(f.app.workbench.list(owner.user).servers.find(s=>s.id==='configured:local-alias')?.rootAccess,'restricted');
+    const before=f.app.store.all<WorkbenchServer>('workbench-server');
+    const nProjects=f.app.store.all<Project>('project').length,nChats=f.app.store.all<Conversation>('conversation').length;
+    for (const [endpoint,method] of [[url+'/tree','GET'],[url+'/tree?path='+encodeURIComponent(f.workspaceRoot),'GET'],[url+'/conversations','POST']]) {
+        const denied=await f.api<{code:string}>(owner.token,endpoint,method,method==='POST'?{}:undefined);
+        assert.equal(denied.status,403);assert.equal(denied.data.code,'SERVER_ROOT_ACCESS');
+        assert.ok(!JSON.stringify(denied.data).includes(legacy.name));
+    }
+    const below=await f.api<{code:string}>(owner.token,url+'/tree?path='+encodeURIComponent(path.join(f.workspaceRoot,directory)));
+    assert.equal(below.status,404);assert.equal(below.data.code,'PATH_NOT_FOUND');
+    assert.equal((await f.api(stranger.token,url+'/tree')).status,404);
+    assert.deepEqual(f.app.store.all<WorkbenchServer>('workbench-server'),before);
+    assert.equal(f.app.store.all<Project>('project').length,nProjects);assert.equal(f.app.store.all<Conversation>('conversation').length,nChats);
+    const history=await f.api<{items:Conversation[]}>(owner.token,url+'/conversations');
+    assert.equal(history.status,200);assert.deepEqual(history.data.items.map(chat=>chat.id),[old.id]);
+    assert.equal((await f.api(owner.token,'/api/conversations/'+old.id+'/window')).status,200);
+    assert.equal((await f.api(collaborator.token,url+'/tree')).status,200);
+    // A grant on the legacy root changes the catalogue and tree on the next request.
+    f.app.store.put('project',{...legacy,workspace:'.',memberIds:[owner.user.id]});
+    assert.equal(access(owner).rootAccess,undefined);assert.equal((await f.api(owner.token,url+'/tree')).status,200);
 });

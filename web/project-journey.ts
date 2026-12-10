@@ -92,14 +92,14 @@ export class ProjectJourney {
     for(const row of visible){
       const choose=button('',()=>this.actions.thread(row.id),'project-thread-choice');
       choose.dataset.projectThread=row.id;
-      const name=row.personal ? row.title : row.sharedTitle || say('Conversazione del progetto','Project conversation');
+      const name=row.personal ? row.title : row.sharedTitle || say('Conversazione condivisa','Shared conversation');
       if(this.selected?.id===row.id)choose.setAttribute('aria-current','true');
       const facts=[row.ownerName,this.actions.date(row.updatedAt)];
       if(row.runCount) facts.push(String(row.runCount)+' '+say('attività','runs'));
       choose.append(el('strong','',name),el('small','',facts.join(' · ')));
       this.threads.append(choose);
     }
-    this.status.textContent=visible.length?'':q?say('Nessun risultato tra i thread caricati.','No results among loaded threads.'):say('Nessun thread in questo progetto.','This project has no threads yet.');
+    this.status.textContent=visible.length?'':q?say('Nessun risultato tra i thread caricati.','No results among loaded threads.'):say('Non ci sono ancora conversazioni.','No conversations yet.');
   }
   select(id:string){
     if(this.selected?.id===id)return;
@@ -145,7 +145,7 @@ export class ProjectJourney {
     const {el,say,button}=this.ui;
     const data=selected.detail,notes=selected.notes;if(!data||!notes)return;
     const thread=data.thread, mine=thread.ownerId===this.actions.ownerId;
-    const threadTitle=mine?thread.title:thread.sharedTitle || say('Conversazione del progetto','Project conversation');
+    const threadTitle=mine?thread.title:thread.sharedTitle || say('Conversazione condivisa','Shared conversation');
     const head=el('header','project-thread-head'),title=el('h3','',threadTitle);
     title.tabIndex=-1;head.append(title,el('span','fine-print',thread.ownerName+' · '+this.actions.date(thread.createdAt)));
     const error=el('p','form-error');error.setAttribute('role','alert');error.hidden=true;
@@ -164,7 +164,7 @@ export class ProjectJourney {
     if(thread.sourceThreadId)controls.append(button(say('Apri discussione di origine','Open source discussion'),()=>this.actions.thread(thread.sourceThreadId!)));
     const handoff=el('section','project-handoff');
     if(thread.handoff)handoff.append(el('h4','',say('Passaggio condiviso','Shared handoff')),el('p','shared-text',thread.handoff));
-    const discussion=el('section','project-discussion');discussion.append(el('h4','',say('Discussione di progetto','Project discussion')));
+    const discussion=el('section','project-discussion');discussion.append(el('h4','',say('Discussione del team','Team discussion')));
     if(notes.nextCursor)discussion.append(button(say('Carica note precedenti','Load earlier notes'),()=>this.loadDetail('notes')));
     const list=el('ol','project-notes');
     for(const note of [...notes.items].sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id))){

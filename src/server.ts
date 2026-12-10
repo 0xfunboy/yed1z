@@ -149,7 +149,7 @@ export class Application {
         this.knowledge = new Knowledge(this.store);
         this.connections = new Connections(this.catalog);
         this.workbench = new WorkbenchServers(this.store, this.config);
-        this.store.conversationServerIds = actor => this.workbench.list(actor).servers.filter(server => server.canBrowse).map(server => server.id);
+        this.store.conversationServerIds = actor => this.workbench.list(actor,false).servers.filter(server => server.canBrowse).map(server => server.id);
         this.orchestrator = new Orchestrator({
             workbench: this.workbench,
             store: this.store,

@@ -6,6 +6,13 @@ import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { validFolderName } from '../src/shared/folder-name.ts';
 
+export function restrictedServerPath(server?: WorkbenchServer, path?: string): boolean {
+  if (server?.rootAccess !== 'restricted') return false;
+  const root = (server.defaultPath ?? server.rootPath)?.replace(/\/+$/u,'');
+  return !path || root === undefined || path === root || path.startsWith(root+'/');
+}
+export const restrictedRootMessage = 'L’accesso alla cartella iniziale è limitato. Puoi consultare le conversazioni a cui hai accesso.';
+
 export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
 export interface FolderPickerOptions { serverId?: string; initialPath?: string; chatRoot?: string; projectId?: string; createForProjectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void | Promise<void>; }
 export interface WorkbenchOptions {
@@ -64,6 +71,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   let fileServer: WorkbenchServer | undefined, serverRoot: string | undefined;
   let selectedDesktopRoot: string | undefined;
   const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
+  function restrictedRootNotice(): HTMLElement {
+    const note = el('p',t(restrictedRootMessage,'Access to the starting folder is restricted. You can read conversations you have access to.'),'wb-help');
+    note.dataset.serverRootAccess = 'restricted'; return note;
+  }
   const serverMode = () => data?.workbenchFeatures?.serverConversations === true;
   const selectServerLabel = () => serverMode() ? t('Scegli prima un server', 'Choose a server first') : t('Apri prima un progetto', 'Open a project first');
   let resumeExplorerSearch: (() => void) | undefined;
@@ -309,7 +320,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const remote = button(server, () => { if (serverMode()) q('#open-home').click(); else navigate(editorFolder ? 'workspace' : 'servers'); }, 'remote');
     remote.classList.add('wb-remote-status'); remote.title = server; statusBar.append(remote);
     if (project || serverRoot || selectedDesktopRoot) {
-      const location = serverRoot || selectedDesktopRoot || projectPath() || editorFolder?.path || t('Nessuna cartella associata', 'No folder bound');
+      const location = restrictedServerPath(fileServer,serverRoot) ? t('Cartella iniziale riservata','Starting folder restricted') :
+        serverRoot || selectedDesktopRoot || projectPath() || editorFolder?.path || t('Nessuna cartella associata','No folder bound');
       const path = el('span', undefined, 'wb-path-status');
       path.append(svg('folder'), el('span', api.native ? `${t('Cartella salvata', 'Saved folder')} · ${location}` : location));
       path.title = location;
@@ -333,6 +345,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     panel.hidden = isNavigation; panel.replaceChildren();
     if (isNavigation || !shell.classList.contains('sidebar-open')) return;
     if (!data) { info(panel, t('Accedi per continuare.', 'Sign in to continue.')); return; }
+    if ((layout.activity === 'explorer' || layout.activity === 'git') && restrictedServerPath(fileServer,serverRoot)) {
+      panel.append(restrictedRootNotice()); return;
+    }
     if (layout.activity === 'explorer' && fileServer?.canBrowse) {
       const toolbar = el('div', undefined, 'wb-panel-toolbar');
       toolbar.append(el('code',serverRoot), iconButton(t('Aggiorna file','Refresh files'), () => {
@@ -562,7 +577,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     try{
       list=await getServers(); if(!current())return;
-      const servers=list.servers.filter(server=>server.canBrowse && (!serverMode() || server.id === fileServer?.id));
+      const servers=list.servers.filter(server=>server.canBrowse && !restrictedServerPath(server,server.id === fileServer?.id ? serverRoot : undefined) && (!serverMode() || server.id === fileServer?.id));
       for(const host of servers){const option=el('option',host.label+(host.rootPath?' · '+host.rootPath:''));option.value=host.id;select.append(option);}
       if (serverMode()) select.hidden = true;
       if (!servers.length) {info(tree,t('Nessun server accessibile.','No accessible servers.'));return;}
@@ -665,11 +680,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       for (const server of result.servers) {
         const card = el('section', undefined, 'wb-server-card');
         card.append(el('strong', server.label), el('small', server.kind === 'ssh' ? `SSH · ${server.sshAlias ?? server.hostname ?? ''}` : t('Locale','Local')));
-        if (server.rootPath && (activeLabels.get(server.label) ?? 0) > 1) card.append(el('code', server.rootPath));
+        if (server.rootAccess === 'restricted') card.append(restrictedRootNotice());
+        else if (server.rootPath && (activeLabels.get(server.label) ?? 0) > 1) card.append(el('code', server.rootPath));
         const state = el('span', ({pending:t('Configurazione da completare', 'Setup needed'),configured:t('Pronto da collegare', 'Ready to connect'),verified:t('Raggiunto', 'Reachable'),unavailable:t('Non raggiungibile', 'Unreachable'),archived:t('Archiviato', 'Archived')})[server.state], 'wb-server-state'); state.dataset.state = server.state; card.append(state);
         const actions = el('div', undefined, 'wb-panel-toolbar');
         if (data?.user.role === 'admin' && server.sshAlias && !server.targetId && server.state !== 'archived') actions.append(button(t('Prepara server', 'Prepare server'), () => provisionServer(server)));
-        if (server.canBrowse && server.state !== 'archived') actions.append(button(server.kind === 'ssh' ? t('Connetti', 'Connect') : t('Apri cartella','Open folder'),
+        if (server.canBrowse && server.state !== 'archived' && !restrictedServerPath(server)) actions.append(button(server.kind === 'ssh' ? t('Connetti', 'Connect') : t('Apri cartella','Open folder'),
           () => { void openFolderPicker({ serverId: server.id, projectId: project?.id, connect: server.kind === 'ssh' }); }, 'folder'));
         if (server.canManage) {
           const options = [
@@ -768,17 +784,19 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     try {
       const available = await getServers(); if (!valid(captured) || !modal.isConnected) return; body.replaceChildren();
       const select = el('select'), path = el('input'), explorer = el('div', undefined, 'wb-folder-browser'), feedback = el('div'); select.setAttribute('aria-label', t('Server', 'Server')); path.setAttribute('aria-label', t('Percorso assoluto', 'Absolute path'));
-      for (const server of available.servers.filter(item => item.canBrowse && (!picker.chatRoot || item.id === picker.serverId))) {
+      const requestedId = picker.serverId ?? destination?.serverId;
+      const requested = available.servers.find(item => item.id === requestedId && item.canBrowse);
+      if (requested && restrictedServerPath(requested,picker.initialPath ?? picker.chatRoot)) { body.append(restrictedRootNotice()); return; }
+      const usable = available.servers.filter(item => item.canBrowse && (item.id === requestedId || !restrictedServerPath(item)));
+      for (const server of usable.filter(item => !picker.chatRoot || item.id === picker.serverId)) {
         const kind = server.kind === 'ssh' ? 'SSH' : t('Locale sul coordinator', 'Local on coordinator');
         const option = el('option', [server.label, kind, server.rootPath].filter(Boolean).join(' · '));
         option.value = server.id;
         select.append(option);
       }
-      const requestedId = picker.serverId ?? destination?.serverId;
-      const requested = available.servers.find(item => item.id === requestedId && item.canBrowse);
       const targetId = destination?.targetId ?? project?.targetId;
       const initial = requestedId || picker.chatRoot || picker.connect || picker.repository ? requested
-        : targetId ? available.servers.find(item => item.targetId === targetId && item.canBrowse) : available.servers.find(item => item.canBrowse);
+        : targetId ? usable.find(item => item.targetId === targetId) : usable[0];
       if (!initial) { info(body, requestedId || targetId ? t('Il server selezionato non è disponibile.', 'The selected server is unavailable.')
         : t('Non ci sono server esplorabili. Aggiungi una connessione in Server SSH.', 'No browsable servers. Add a connection in SSH servers.')); body.append(button(t('Apri Server SSH', 'Open SSH servers'), () => { modal.close(); openServerRegistry(); })); return; }
       select.value = initial.id; select.disabled = !!picker.chatRoot;
@@ -949,7 +967,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       body.replaceChildren();
       const path = el('code', editor.path, 'native-binding-path');
       const select = el('select'); select.setAttribute('aria-label', t('Server autorizzato', 'Authorized server'));
-      const eligible = available.servers.filter(server => server.canBind && server.canBrowse && server.targetId);
+      const eligible = available.servers.filter(server => server.canBind && server.canBrowse && !restrictedServerPath(server) && server.targetId);
       for (const server of eligible) { const item = el('option', `${server.label} · ${server.rootPath ?? ''}`); item.value = server.id; select.append(item); }
       const requestedId = picker.serverId ?? data?.projects.find(entry => entry.id === picker.projectId)?.serverId;
       const initial = requestedId ? eligible.find(server => server.id === requestedId)
@@ -1052,7 +1070,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const execution = next.executionContexts?.find(item => item.projectId === selected?.id);
       const target = execution?.target ?? next.targets.find(item => item.id === selected?.targetId);
       const scope = conversationId ? next.conversations.find(chat=>chat.id===conversationId)?.serverScope : undefined;
-      let rootPath = selectedServer?.rootPath;
+      let rootPath = selectedServer?.defaultPath ?? selectedServer?.rootPath;
       if (selectedServer) {
         if (scope?.serverId === selectedServer.id) rootPath = scope.path;
         else if (selected?.serverId === selectedServer.id && selected.serverDirectory) rootPath = selected.serverDirectory.path;
@@ -1060,7 +1078,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }
       // Cached previews may have been readable through a grant that has since been withdrawn.
       const grants = selectedServer && next.projects.filter(item=>item.targetId).map(item=>[item.id,item.targetId,item.workspace,item.membershipRevision]);
-      const nextIdentity = JSON.stringify([grants,desktopRoot,selectedServer?.id,selectedServer?.version,selectedServer?.canBrowse,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
+      const nextIdentity = JSON.stringify([grants,desktopRoot,selectedServer?.id,selectedServer?.version,selectedServer?.canBrowse,selectedServer?.rootAccess,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
       if (identity && identity !== nextIdentity) { this.clear(); }
       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt; identity = nextIdentity;
       const previousView = currentView; data = next; project = selected; currentView = view; fileServer = selectedServer; serverRoot = rootPath; selectedDesktopRoot = desktopRoot;

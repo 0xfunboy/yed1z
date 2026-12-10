@@ -1,4 +1,5 @@
 {
+  "Scegli un server e una conversazione.": "Choose a server and a conversation.",
   "File del progetto": "Project files",
   "Agenti del progetto": "Project agents",
   "Accedi per ritrovare i tuoi progetti e le conversazioni.": "Sign in to find your projects and conversations.",
@@ -17,6 +18,9 @@
   "Tutti i server": "All servers",
   "Cambia server": "Switch server",
   "Conversazioni archiviate": "Archived conversations",
+  "Cartella iniziale": "Starting folder",
+  "Cartella iniziale riservata": "Starting folder restricted",
+  "L’accesso alla cartella iniziale è limitato. Puoi consultare le conversazioni a cui hai accesso.": "Access to the starting folder is restricted. You can read conversations you have access to.",
   "Membro del team": "Team member",
   "Istruzioni e memoria": "Instructions and memory",
   "Modelli e squadra": "Models and team",
@@ -1365,5 +1369,13 @@
   "Il team può aprire la cartella di lavoro e usare i file collegati. Le chat private restano visibili all’autore.": "The team can open the working folder and use the linked files. Private chats remain visible to their authors.",
   "Accedi per ritrovare le tue cartelle di lavoro e le conversazioni.": "Sign in to open your working folders and conversations.",
   "Apri prima una cartella di lavoro": "Open a working folder first",
-  "Cambia cartella collegata": "Change linked folder"
+  "Cambia cartella collegata": "Change linked folder",
+  "Eliminerai definitivamente i messaggi e la bozza di questo thread. Potrai ancora consultare missioni, file, prove e rami già creati.": "This permanently deletes the messages and draft in this conversation. You can still access existing missions, files, evidence and branches.",
+  "Sistema": "System",
+  "Condividi nella discussione": "Share in discussion",
+  "Analizziamo il codice": "Explore the code",
+  "Voglio realizzare una nuova funzionalità. Aiutami a definire il risultato, poi organizza sviluppo e verifica.": "Help me define the outcome of a new feature, then plan its development and verification.",
+  "Analizza il codice nella cartella della chat. Individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.": "Analyze the code in the conversation folder. Identify the architecture, issues and priorities, then give me a verifiable plan.",
+  "Controlla cosa manca per la consegna. Verifica il lavoro ed evidenzia ciò che blocca il rilascio.": "Check what remains for delivery. Verify the work and identify release blockers.",
+  "Apri prima una conversazione": "Open a conversation first"
 }

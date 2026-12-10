@@ -48,7 +48,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     && legacyToolAnswer.blocks.every(block => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
   const answer = hadLegacyToolBlocks ? legacyToolAnswer.text
     : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? '' : message.text;
-  const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Progetto') : service ? ui.t('Servizio YED1Z') : 'YED1Z';
+  const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Sistema') : service ? ui.t('Servizio YED1Z') : 'YED1Z';
   const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
   article.dataset.messageId = message.id;
   article.setAttribute('aria-label', label);
@@ -205,7 +205,7 @@ function messageFooter(message: ChatMessage, ui: MessageViewContext): HTMLElemen
   const actions = ui.el('div', 'message-footer-actions');
   footer.append(actions);
   if (ui.share) actions.append(ui.button(ui.t('Condividi'), ui.share, {
-    className: 'message-footer-action message-share', title: ui.t('Condividi nel progetto'), icon: 'share',
+    className: 'message-footer-action message-share', title: ui.t('Condividi nella discussione'), icon: 'share',
   }));
   if (mission) {
     actions.append(ui.button(ui.t('Missione'), () => ui.openRun(mission), {

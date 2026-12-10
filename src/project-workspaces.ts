@@ -115,19 +115,46 @@ export function canonicalProjectPath(directory: string): string {
     try { return realpathSync(directory); } catch { return directory; }
 }
 
-export function privateProjectFolders(store: Store, config: Config, user: User, target: ExecutionTarget): string[] {
-    const privateProjects = store.all<Project>('project').filter(project => project.targetId &&
-        !project.serverId && !canSeeProject(user, project));
-    if (!privateProjects.length) return [];
+/** One ACL snapshot per operation or catalogue page. Physical aliases share the same folder set. */
+export function privateFolderIndex(store: Store, config: Config, user: User): (target: ExecutionTarget) => ReadonlySet<string> {
+    const projects = store.all<Project>('project').filter(project => project.targetId && !project.serverId && !canSeeProject(user,project));
+    if (!projects.length) {
+        const empty = new Set<string>();
+        return () => empty;
+    }
     const observations = store.all<WorkbenchServer>('workbench-server');
-    const family = physicalTargets(target, config, observations);
-    return privateProjects.flatMap(project => {
-        const bound = [...family].find(item => item.id === project.targetId);
-        if (!bound) return [];
-        const canonical = observations.find(record => record.targetId === bound.id && record.observation?.targetId === bound.id)?.observation?.rootPath;
-        const directory = path.posix.resolve(canonical ?? bound.workspaceRoot, project.workspace ?? '.');
-        return bound.kind === 'local' ? [canonicalProjectPath(directory)] : [directory];
-    });
+    const roots = new Map<string,string>();
+    for (const record of observations)
+        if (record.targetId && record.observation?.targetId === record.targetId && !roots.has(record.targetId))
+            roots.set(record.targetId,record.observation.rootPath);
+    const targets = new Map(config.targets.map(target => [target.id,target]));
+    const paths = new Map<string,Set<string>>();
+    for (const project of projects) {
+        const bound = targets.get(project.targetId!);
+        if (!bound) continue;
+        const directory = path.posix.resolve(roots.get(bound.id) ?? bound.workspaceRoot,project.workspace ?? '.');
+        let folders = paths.get(bound.id);
+        if (!folders) {
+            folders = new Set<string>();
+            paths.set(bound.id,folders);
+        }
+        folders.add(directory);
+    }
+    const cache = new Map<ExecutionTarget,Set<string>>();
+    return target => {
+        const cached = cache.get(target);
+        if (cached) return cached;
+        const family = physicalTargets(target,config,observations);
+        const folders = new Set<string>();
+        for (const alias of family) for (const directory of paths.get(alias.id) ?? [])
+            folders.add(alias.kind === 'local' ? canonicalProjectPath(directory) : directory);
+        for (const alias of family) cache.set(alias,folders);
+        return folders;
+    };
+}
+
+export function privateProjectFolders(store: Store, config: Config, user: User, target: ExecutionTarget): ReadonlySet<string> {
+    return privateFolderIndex(store,config,user)(target);
 }
 
 /** Rebinding cannot strand an unresolved writer or Git operation on the old directory. */

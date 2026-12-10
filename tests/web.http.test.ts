@@ -104,6 +104,42 @@ test('server Home opens and creates conversations, including history across lega
   assert.equal(f.root.querySelector('#home-new-conversation'),null);
 });
 
+test('a restricted starting folder keeps history, suppresses file actions, and preserves explicit registration when another root is available', async t => {
+  const f = await realUi(t,'admin');
+  const current = f.app.config.targets[0]!, id = 'configured:' + current.id;
+  const response = await f.dom.window.fetch('/api/workbench/servers/'+encodeURIComponent(id)+'/conversations',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title:'Conversazione precedente'})});
+  assert.equal(response.status,201);
+  const {conversation,project} = await response.json() as {conversation:Conversation;project:Project};
+  const other = f.app.store.createUser('Altro titolare','operator');
+  f.app.store.put<Project>('project',{...project,id:'private-shadow',name:'Titolo riservato',ownerId:other.user.id,
+    visibility:'private',workspace:'.',serverId:undefined,serverDirectory:undefined,serverConversationHome:undefined});
+  await f.client.refresh();
+  const select = (registration: string) => f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="'+registration+'"]');
+  assert.match(select(id)?.textContent ?? '',/Cartella iniziale riservata/u);
+  select(id)!.click();
+  await eventually(() => !!f.root.querySelector('#home-history [data-conversation-id="'+conversation.id+'"]'),'History for the restricted root missing');
+  assert.ok(f.root.querySelector('#native-start [data-server-root-access="restricted"]'));
+  assert.equal(f.root.querySelector('#home-new-conversation'),null);
+  assert.ok(f.root.querySelector<HTMLButtonElement>('#new-conversation')!.disabled);
+  const start = f.requests.length;
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
+  assert.ok(f.root.querySelector('.sidebar [data-server-root-access="restricted"]'));
+  assert.ok(!f.requests.slice(start).some(call => /\/tree[?]|\/folders$/u.test(call.path)));
+  assert.doesNotMatch(f.root.textContent ?? '',/Titolo riservato/u);
+  const sibling = await mkdtemp(path.join(path.dirname(current.workspaceRoot),'usable-'));
+  f.app.config.targets.push({...current,id:'available',workspaceRoot:sibling});
+  await f.client.refresh();
+  const roots = f.root.querySelector<HTMLSelectElement>('#home-server-root')!;
+  assert.equal(roots.value,id);
+  assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('server'),id);
+  roots.value = 'configured:available'; roots.dispatchEvent(new f.dom.window.Event('change'));
+  assert.ok(f.root.querySelector('#home-new-conversation'));
+  assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('server'),'configured:available');
+  f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
+  assert.ok(select('configured:available')); assert.equal(select(id),null);
+});
+
 test('a shared transcript opens read-only from its server and disappears on revocation without exposing the private backing project', async t => {
   const f = await realUi(t);
   const owner = f.app.store.createUser('Server owner','admin');

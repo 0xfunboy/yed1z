@@ -4,7 +4,7 @@ import type { Conversation, Project, Run, User } from './contracts.ts';
 import { acquireWorkspace, execute, RemoteExecutionUncertainError, type ExecutionTarget, type ExecutionResult, type Operation } from './execution/index.ts';
 import type { Store } from './store.ts';
 import { AppError, assert, hash, id, now, object, str, textList } from './util.ts';
-import { assertWorkspaceCompatibility, assertWorkspaceRebindable, canonicalProjectPath, describeWorkspace, privateProjectFolders } from './project-workspaces.ts';
+import { assertWorkspaceCompatibility, assertWorkspaceRebindable, canonicalProjectPath, describeWorkspace, privateFolderIndex, privateProjectFolders } from './project-workspaces.ts';
 import { workspaceEffects, assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
 import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
 import { workbenchProtectedPath } from './execution/workbench-fs.ts';
@@ -43,6 +43,20 @@ function relative(root: string, proposed: string): string {
 function includesFolder(root: string, directory: string): boolean {
     const suffix = path.posix.relative(root, directory);
     return suffix !== '..' && !suffix.startsWith('../') && !path.posix.isAbsolute(suffix);
+}
+function defaultDirectory(record: ServerRecord, target?: ExecutionTarget): string | undefined {
+    const root = record.rootPath ?? target?.workspaceRoot, home = record.observation?.homePath;
+    return root && home && includesFolder(root,home) ? home : root;
+}
+function folderHidden(hidden: ReadonlySet<string>, directory: string): boolean {
+    if (!hidden.size) return false;
+    let current = path.posix.resolve(directory);
+    while (!hidden.has(current)) {
+        const parent = path.posix.dirname(current);
+        if (parent === current) return false;
+        current = parent;
+    }
+    return true;
 }
 export function editorProposal(input: unknown): WorkspaceEditorProposal {
     const value = object(input), machineIdentity = str(value.machineIdentity, 'Identità editor', 100);
@@ -87,7 +101,8 @@ export class WorkbenchServers {
         if(manage) assert(this.manageable(actor,record),403,'SERVER_OWNER','Modifica riservata al proprietario del server.');
         return record;
     }
-    private view(user: User, record: ServerRecord, verified?: ReadonlyMap<string,string | null>): WorkbenchServer {
+    private view(user: User, record: ServerRecord, verified?: ReadonlyMap<string,string | null>,
+        folders?: (target: ExecutionTarget) => ReadonlySet<string>): WorkbenchServer {
         const target=this.config.targets.find(t=>t.id===record.targetId);
         const configured = configuredMachineKey(target,record);
         const inherited = verified?.get(configured);
@@ -96,12 +111,22 @@ export class WorkbenchServers {
             return {id:record.id,machineKey,label:record.label,kind:record.kind,source:record.source,state:record.state,version:record.version,
                 memberIds:[],diagnostics:[],canBrowse:false,canBind:false,canManage:false};
         }
-        const root = record.rootPath ?? target?.workspaceRoot;
-        const home = record.observation?.homePath;
-        return {...record,machineKey,...(target?.kind==='ssh' && {sshAlias:target.sshHost}),defaultPath:root && home && includesFolder(root,home) ? home : root,canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
+        const defaultPath = defaultDirectory(record,target);
+        let restricted = false;
+        if (folders && target && defaultPath && record.state !== 'archived') {
+            try {
+                const hidden = folders(target);
+                restricted = folderHidden(hidden,hidden.size && target.kind === 'local' ? canonicalProjectPath(defaultPath) : defaultPath);
+            }
+            catch (error) {
+                // Topology checks still run on each file operation. An unobservable alias must not hide chat history.
+                if (!(error instanceof AppError) || error.code !== 'TOPOLOGY_UNVERIFIED') throw error;
+            }
+        }
+        return {...record,machineKey,...(target?.kind==='ssh' && {sshAlias:target.sshHost}),defaultPath,...(restricted && {rootAccess:'restricted'}),canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
             diagnostics:target || !record.targetId ? record.diagnostics : [...record.diagnostics,'Target non più configurato nel coordinator.']};
     }
-    list(user: User): WorkbenchServersView {
+    list(user: User, includeRootAccess = true): WorkbenchServersView {
         const actor=this.actor(user);
         const records=this.records().filter(s=>s.state!=='archived' || this.manageable(actor,s));
         const verified=new Map<string,string | null>();
@@ -112,10 +137,11 @@ export class WorkbenchServers {
             // A conflicting attestation keeps unverified registrations separate.
             verified.set(configured,verified.has(configured) && verified.get(configured)!==observed ? null : observed);
         }
-        return {servers:records.map(s=>this.view(actor,s,verified)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};
+        const folders = includeRootAccess ? privateFolderIndex(this.store,this.config,actor) : undefined;
+        return {servers:records.map(s=>this.view(actor,s,verified,folders)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};
     }
     conversationProjects(user: User, serverId: string, device?: string): string[] {
-        const actor = this.actor(user), servers = this.list(actor).servers.filter(server => server.canBrowse);
+        const actor = this.actor(user), servers = this.list(actor,false).servers.filter(server => server.canBrowse);
         const desktop = serverId === 'desktop', archive = serverId === 'archive';
         const selected = servers.find(server => server.id === serverId);
         if (!desktop && !archive) assert(selected,404,'SERVER_NOT_FOUND','Server non disponibile.');
@@ -162,16 +188,21 @@ export class WorkbenchServers {
         const base=record.observation?.rootPath || target.workspaceRoot, absolute=record.rootPath || base;
         return {absolute,workspace:relative(base,absolute)};
     }
-    private assertVisibleFolder(user: User, target: ExecutionTarget, directory: string, includeChildren = false): void {
+    private assertVisibleFolder(user: User, target: ExecutionTarget, directory: string, includeChildren = false, registration?: ServerRecord): void {
         const hidden = privateProjectFolders(this.store, this.config, this.actor(user), target);
-        const requested = hidden.length && target.kind === 'local' ? canonicalProjectPath(directory) : directory;
-        assert(!hidden.some(root => includesFolder(root,requested)),404,'PATH_NOT_FOUND','La cartella o il file non esiste su questo server.');
-        if (includeChildren) assert(!hidden.some(root => includesFolder(requested,root)),409,'WORKSPACE_OVERLAP',
+        const requested = hidden.size && target.kind === 'local' ? canonicalProjectPath(directory) : directory;
+        if (folderHidden(hidden,requested)) {
+            const advertised = registration && [this.root(registration,target).absolute,defaultDirectory(registration,target)];
+            if (advertised?.includes(directory))
+                throw new AppError(403,'SERVER_ROOT_ACCESS','Non hai accesso ai file di questa radice. Puoi consultare le conversazioni disponibili o scegliere un’altra radice autorizzata.');
+            throw new AppError(404,'PATH_NOT_FOUND','La cartella o il file non esiste su questo server.');
+        }
+        if (includeChildren) assert(![...hidden].some(root => includesFolder(requested,root)),409,'WORKSPACE_OVERLAP',
             'La cartella comprende aree private con accessi diversi. Scegli una sottocartella disgiunta del server.');
     }
     filterPrivateEntries<T extends DirectoryListing | WorkbenchScan>(user: User, target: ExecutionTarget, result: T): T {
         const hidden = privateProjectFolders(this.store, this.config, this.actor(user), target);
-        return {...result,entries:result.entries.filter(entry=>!hidden.some(root=>includesFolder(root,entry.path)))};
+        return {...result,entries:result.entries.filter(entry=>!folderHidden(hidden,entry.path))};
     }
     inspectConversationTool(user: User, project: Project, name: string, args: Record<string,unknown> | undefined, result?: ExecutionResult): void {
         if (!project.serverConversationHome || !project.serverId) return;
@@ -292,7 +323,7 @@ export class WorkbenchServers {
         const selected=proposed||scope.absolute; relative(scope.absolute,selected);
         const workspace=relative(record.observation?.rootPath||target.workspaceRoot,selected);
         const attestation=await this.run<ServerAttestation>(target,workspace,{kind:'attest-workspace'},()=>{
-            this.record(user,serverId); this.assertVisibleFolder(user,target,selected);
+            const current=this.record(user,serverId); this.assertVisibleFolder(user,target,selected,false,current);
         },signal);
         const current=this.record(user,serverId);
         assert(current.version===record.version && this.target(current)===target,409,'SERVER_CHANGED','Configurazione server cambiata durante la verifica.');
@@ -314,7 +345,7 @@ export class WorkbenchServers {
         if (directory) {
             relative(this.root(record,target).absolute,directory);
             assert(!workbenchProtectedPath(directory),403,'PROTECTED_PATH','Seleziona una cartella di progetto.');
-            this.assertVisibleFolder(actor,target,directory,includeChildren);
+            this.assertVisibleFolder(actor,target,directory,includeChildren,record);
         }
     }
 
@@ -332,7 +363,7 @@ export class WorkbenchServers {
 
     async projectDestination(user: User, serverId: string, proposed?: string, signal?: AbortSignal, includeChildren = true): Promise<ServerAttestation> {
         const record = this.record(user,serverId), target = this.target(record);
-        this.assertDestination(user,serverId,target.id);
+        this.assertDestination(user,serverId,target.id,defaultDirectory(record,target),false);
         const root = await this.verify(user,serverId,undefined,signal);
         const base = root.homePath && includesFolder(root.path,root.homePath) ? root.homePath : root.path;
         const directory = proposed ?? base;
@@ -402,7 +433,7 @@ export class WorkbenchServers {
         const record=this.record(user,serverId),target=this.target(record),scope=this.root(record,target),requested=relative(scope.absolute,proposed||scope.absolute);
         const data=await this.run<DirectoryListing>(target,scope.workspace,{kind:'browse-directory',path:requested,cursor},()=>{
             const current=this.record(user,serverId); assert(current.version===record.version && current.state!=='archived',409,'SERVER_CHANGED','Accesso al server cambiato.');
-            this.assertVisibleFolder(user,target,path.posix.resolve(scope.absolute,requested));
+            this.assertVisibleFolder(user,target,path.posix.resolve(scope.absolute,requested),false,current);
         },signal);
         return {...this.filterPrivateEntries(user,target,data),serverId};
     }
@@ -490,7 +521,7 @@ export class WorkbenchServers {
         assert(!workbenchProtectedPath(requested),403,'PROTECTED_PATH','Cartella o file riservato: non esposto nell’explorer.');
         return this.run(target,scope.workspace,{kind:'inspect-file',path:requested},()=>{
             const current=this.record(user,serverId); assert(current.version===record.version && current.state!=='archived',409,'SERVER_CHANGED','Accesso al server cambiato.');
-            this.assertVisibleFolder(user,target,path.posix.resolve(scope.absolute,requested));
+            this.assertVisibleFolder(user,target,path.posix.resolve(scope.absolute,requested),false,current);
         },signal);
     }
     async repositories(user:User,serverId:string,signal:AbortSignal):Promise<WorkbenchScan> {
@@ -498,7 +529,7 @@ export class WorkbenchServers {
         const data=await this.run<WorkbenchScan>(target, scope.workspace, {kind:'scan-workbench',repositories:true}, () => {
             const current = this.record(user,serverId);
             assert(current.version===record.version && current.state!=='archived',409,'SERVER_CHANGED','Accesso al server cambiato.');
-            this.assertVisibleFolder(user,target,scope.absolute);
+            this.assertVisibleFolder(user,target,scope.absolute,false,current);
         },signal);
         return this.filterPrivateEntries(user,target,data);
     }
@@ -510,7 +541,7 @@ export class WorkbenchServers {
         const result = await this.run<WorkbenchScan>(target,workspace,{kind:'scan-workbench',query},() => {
             const current = this.record(user,serverId);
             assert(current.version === record.version && this.target(current) === target,409,'SERVER_CHANGED','Accesso al server cambiato.');
-            this.assertVisibleFolder(user,target,directory);
+            this.assertVisibleFolder(user,target,directory,false,current);
         },signal);
         return this.filterPrivateEntries(user,target,result);
     }

@@ -26,7 +26,7 @@ export function sshTargetsPanel(doc: Document, api: ClientApi, options: Options)
     }
     const section = el('section', 'ssh-panel');
     const intro = el('div','page-intro');
-    intro.append(el('h2','',t('Server SSH','SSH servers')), el('p','muted',t('Verifica il collegamento del coordinator e scegli dove eseguire i task del progetto.', 'Check the coordinator connection and choose where to run project tasks.')),
+    intro.append(el('h2','',t('Server SSH','SSH servers')), el('p','muted',t('Verifica quali server può raggiungere il coordinator.', 'Check which servers the coordinator can reach.')),
         button(t('Guida ai server','Server guide'), options.guide));
     section.append(intro);
     if (data.user.id === 'guest') {
@@ -61,7 +61,7 @@ export function sshTargetsPanel(doc: Document, api: ClientApi, options: Options)
             const directory = data.executionContexts?.find(context => context.projectId === project.id)?.directory ?? project.workspace ?? '.';
             const value = el('dd', '');
             value.append(el('code', 'ssh-workspace-path', directory));
-            workspace.append(el('dt', 'fine-print', t('Workspace del progetto', 'Project workspace')), value);
+            workspace.append(el('dt', 'fine-print', t('Cartella di lavoro', 'Working directory')), value);
             card.append(workspace);
         }
         const actions = el('div', 'row ssh-actions');

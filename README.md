@@ -12,9 +12,11 @@ associazione verificata della cartella VS Code e Git remoto. La shell a quattro
 colonne conserva chat, squadra e Journey, con pannelli ridimensionabili, barra
 attività e menu compatti. [Guida e risultati dell’incremento](docs/WORKBENCH-SERVER-2026-11-30.md).
 
-Apri [Control Room](https://yed1z.ai/control), scegli **Server remoti**, sfoglia
-una cartella e associala al progetto. Il modello scelto per la chat può essere
-su un altro server: file, Git e comandi vengono eseguiti sul server del workspace.
+Dalla Home di [YED1Z](https://yed1z.ai/control) scegli il server per aprire il suo
+storico e il suo albero dei file. **Nuova conversazione** parte dalla radice
+autorizzata. Da **Cartella della chat** puoi limitarla a una sottocartella.
+Nell’estensione desktop locale puoi anche scegliere **Questo PC**. La scelta del
+modello è indipendente dalla macchina su cui si trovano i file della chat.
 [Guida illustrata](https://yed1z.ai/control#view=manual&topic=server-folders) ·
 [Alias SSH](https://yed1z.ai/control#view=manual&topic=ssh-alias-import) ·
 [Git remoto](docs/GIT-REMOTE.md).
