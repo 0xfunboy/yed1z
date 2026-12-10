@@ -113,7 +113,7 @@ test('Home renames only the chosen project and honors project ownership across r
   const rename = () => f.root.querySelector<HTMLButtonElement>(`[data-rename-project="${own.id}"]`)!;
   const renameShared = () => f.root.querySelector(`[data-rename-project="${shared.id}"]`);
   assert.equal(renameShared(), null);
-  assert.equal(rename().getAttribute('aria-label'), 'Rinomina il progetto “Primo progetto”');
+  assert.equal(rename().getAttribute('aria-label'), 'Rinomina “Primo progetto” in YED1Z');
   rename().focus(); rename().click();
   const form = f.root.querySelector<HTMLFormElement>('.project-rename-dialog form')!;
   const name = form.elements.namedItem('name') as HTMLInputElement;
@@ -133,7 +133,7 @@ test('Home renames only the chosen project and honors project ownership across r
 
   f.root.querySelector<HTMLButtonElement>('#language-switch')!.click();
   f.root.querySelector<HTMLButtonElement>(`[data-start-project="${own.id}"]`)!.click();
-  assert.equal(rename().textContent, 'Rename project');
+  assert.equal(rename().textContent, 'Rename in YED1Z');
   rename().click(); f.button('Cancel', f.root.querySelector('dialog')!).click();
   assert.equal(f.root.querySelector('.control-home-project-name')!.textContent, 'Atlante');
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
@@ -155,7 +155,8 @@ test('Home confirms project deletion by name and keeps an active project availab
   const remove = () => f.root.querySelector<HTMLButtonElement>(`[data-delete-project="${project.id}"]`)!;
   const dialog = () => f.root.querySelector<HTMLDialogElement>('.project-delete-dialog[open]')!;
   remove().click();
-  assert.equal(dialog().getAttribute('aria-label'),'Eliminare il progetto “Test Cooper”?');
+  assert.equal(dialog().getAttribute('aria-label'),'Rimuovere “Test Cooper” da YED1Z?');
+  assert.match(dialog().textContent ?? '', /I file e il repository Git restano nella loro posizione/);
   assert.equal(f.dom.window.document.activeElement, f.button('Annulla', dialog()));
   f.button('Annulla', dialog()).click();
   assert.equal(f.requests.filter(item=>item.method==='DELETE').length,0);
@@ -164,12 +165,12 @@ test('Home confirms project deletion by name and keeps an active project availab
   const receipt = {id:'file-busy',ownerId:f.identity.user.id,projectId:project.id,status:'uncertain'};
   f.app.store.put('file-operation',receipt);
   remove().click();
-  assert.equal(dialog().getAttribute('aria-label'),'Delete project “Test Cooper”?');
-  f.button('Delete project',dialog()).click();
+  assert.equal(dialog().getAttribute('aria-label'),'Remove “Test Cooper” from YED1Z?');
+  f.button('Remove from YED1Z',dialog()).click();
   await eventually(()=>!!dialog()?.querySelector('[role="alert"]')?.textContent,'Busy project error missing');
   assert.ok(f.app.store.get('project',project.id));
   f.app.store.put('file-operation',{...receipt,status:'reconciled'});
-  f.button('Delete project',dialog()).click();
+  f.button('Remove from YED1Z',dialog()).click();
   await eventually(()=>!dialog() && !!f.root.querySelector('#home-new-project') && !select(),'Home did not reflect removal');
   assert.deepEqual(f.requests.filter(item=>item.method==='DELETE').map(item=>item.status),[409,200]);
   await f.client.refresh(); assert.equal(select(),null);

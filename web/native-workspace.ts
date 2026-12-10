@@ -22,16 +22,16 @@ export function nativeWorkspacePanel(doc: Document, api: ClientApi, options: Opt
       finally{if(options.current())button.disabled=disabled;}
     });return button;
   };
-  panel.append(el('h2',options.editorScoped ? t('Cartella dell’editor','Editor folder') : t('Progetto ed editor','Project and editor')));
+  panel.append(el('h2',options.editorScoped ? t('Cartella dell’editor','Editor folder') : t('Cartella di lavoro ed editor','Working folder and editor')));
   if (!options.editorScoped) panel.append(el('p',t('File, Git e connessioni remote si gestiscono in VS Code.','Manage files, Git and remote connections in VS Code.'),'fine-print'));
   const facts=el('dl',undefined,'git-details');
   const fact=(label:string,value:string)=>{const row=el('div'),valueNode=el('dd',value);valueNode.title=value;row.append(el('dt',label),valueNode);facts.append(row);};
   const execution=options.execution,target=execution?.target;
   fact(t('Editor corrente','Current editor'),[options.host?.machine||options.host?.host,options.host?.activeFolder||options.host?.folders?.map(folder=>folder.path).join(' · ')||options.host?.workspace].filter(Boolean).join(' · ')||t('Contesto editor non ancora ricevuto','Editor context not received yet'));
-  fact(t('Progetto','Project'),options.project?.name??t('Nessun progetto selezionato','No project selected'));
+  fact(t('Cartella di lavoro','Working folder'),options.project?.name??t('Nessuna cartella di lavoro selezionata','No working folder selected'));
   if (!options.editorScoped) {
     fact(t('Esecuzione degli agenti','Agent execution'),target?[target.label,target.kind==='ssh'?'SSH':'coordinator',target.host].filter(Boolean).join(' · '):t('Non configurata','Not configured'));
-    fact(t('Cartella del progetto','Project directory'),execution?.directory??options.project?.workspace??t('Non configurata','Not configured'));
+    fact(t('Percorso collegato','Linked path'),execution?.directory??options.project?.workspace??t('Non configurato','Not configured'));
   }
   panel.append(facts);
   if (options.editorScoped) panel.append(el('p',options.editorMatch

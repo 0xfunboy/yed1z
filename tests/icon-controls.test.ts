@@ -55,7 +55,7 @@ for (const native of [false, true]) test(`Project navigation and dialog back kee
   }
   click('#home-settings');
   assert.equal(root.querySelector<HTMLButtonElement>('#settings-project .button')?.disabled, false);
-  assert.equal(buttonText('Workspace e Git',root.querySelector('#settings-project')!).disabled,true);
+  assert.equal(buttonText('Cartella e Git',root.querySelector('#settings-project')!).disabled,true);
   assert.equal(buttonText('Account e connessioni',root.querySelector('#settings-models')!).disabled,false);
   click('#view-back');
   assert.equal(root.querySelector<HTMLElement>('#native-start')!.hidden,false);

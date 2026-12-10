@@ -279,7 +279,7 @@ export class ControlRoom {
     this.appearance = createAppearance(this.win, enabled => this.applyMotion(enabled), api.native);
     this.disposers.push(() => this.appearance.dispose());
     if (api.onSelection) this.disposers.push(api.onSelection(selection => {
-      if (this.choosingHome) { this.toast(this.t('Scegli un progetto e una conversazione.'), true); return; }
+      if (this.choosingHome) { this.toast(this.t('Scegli una cartella di lavoro e una conversazione.'), true); return; }
       void this.uploadText(selection.name, selection.content, true);
     }));
     if (api.onHost) this.disposers.push(api.onHost(host => { this.host = host; this.syncEditorWorkspace(); this.renderHost(); if (this.view === 'workspace') this.renderPage(); }));
@@ -402,7 +402,7 @@ export class ControlRoom {
     previous.setAttribute('aria-label', previous.title);
     this.q('#model-picker').append(this.icon('down'));
     this.q('#quick-connect').setAttribute('aria-label', this.t('Collega modello'));
-    this.q('#project-settings').setAttribute('aria-label', this.t('Impostazioni del progetto'));
+    this.q('#project-settings').setAttribute('aria-label', this.t('Impostazioni della cartella di lavoro'));
     this.q('#show-team').setAttribute('aria-label', this.t('Squadra'));
     this.q('#show-team').setAttribute('aria-controls','agent-drawer');
     this.q('.sidebar').id = 'navigation-sidebar';
@@ -1562,7 +1562,7 @@ export class ControlRoom {
     if (guestBtn) guestBtn.hidden = !isGuest;
     const projectSelect = this.q<HTMLSelectElement>('#project-select'); projectSelect.replaceChildren();
     if (!this.project) {
-      const option = this.el('option', '', this.t(isGuest ? 'Modalità ospite' : this.data.projects.length ? 'Scegli un progetto' : 'Crea un progetto'));
+      const option = this.el('option', '', this.t(isGuest ? 'Modalità ospite' : this.data.projects.length ? 'Scegli una cartella di lavoro' : 'Crea una cartella di lavoro'));
       option.value = ''; option.disabled = true; projectSelect.append(option);
     }
     const groups = new Map<string, HTMLOptGroupElement>();
@@ -1584,7 +1584,7 @@ export class ControlRoom {
     const editorFolder = needsFolder && this.project?.editorFolder;
     manageWorkspace.hidden = !this.project || (editorFolder ? !this.api.openProjectFolder || !this.canWrite
       : needsFolder && !this.canBindDefaultFolder(this.project) && !(this.localFolderPicker && this.canWrite));
-    manageWorkspace.textContent = this.t(editorFolder ? 'Apri cartella in VS Code' : needsFolder ? 'Imposta cartella predefinita' : 'Gestisci server e cartella');
+    manageWorkspace.textContent = this.t(editorFolder ? 'Apri cartella in VS Code' : needsFolder ? 'Collega una cartella' : 'Gestisci server e cartella');
     this.renderExecutionLocation();
     this.q('#user-name').textContent = isGuest ? this.t('Ospite (Cluster)') : this.data.user.name;
     this.q('#user-role').textContent = isGuest ? this.t`Sola lettura · v${this.data.version}` : `${this.roleLabels[this.data.user.role]} · v${this.data.version}`;
@@ -1659,10 +1659,10 @@ export class ControlRoom {
 
   private async openEditorProject(): Promise<void> {
     const epoch = this.identityEpoch;
-    const { dialog, body } = this.modal(this.english ? 'Project for this workspace' : 'Progetto per questo workspace', '');
+    const { dialog, body } = this.modal(this.t('Cartella di lavoro per questa finestra'), '');
     const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
     try {
-      const waiting = this.el('p', 'fine-print', this.english ? 'Finding project…' : 'Ricerca del progetto…');
+      const waiting = this.el('p', 'fine-print', this.t('Cerco la cartella di lavoro associata…'));
       waiting.setAttribute('role', 'status'); body.append(waiting);
       const found = await this.api.request<EditorWorkspaceContext>('POST', '/api/workbench/editor', { editor: null, discover: true });
       if (!current()) return;
@@ -1673,15 +1673,15 @@ export class ControlRoom {
       const form = this.el('form');
       const name = this.input('text', location?.split('/').filter(Boolean).at(-1)?.slice(0,100) ?? '');
       name.required = true; name.maxLength = 100;
-      const submit = this.el('button', 'button primary full', this.english ? 'Create project' : 'Crea progetto'); submit.type = 'submit';
+      const submit = this.el('button', 'button primary full', this.t('Crea cartella di lavoro')); submit.type = 'submit';
       const error = this.el('p','form-error'); error.hidden = true;
       let saved: Project | undefined;
-      form.append(this.field(this.english ? 'Project name' : 'Nome del progetto', name), error, submit);
+      form.append(this.field(this.t('Nome in YED1Z'), name), error, submit);
       body.append(form); name.focus();
       const observed = found.editor;
       const binding = this.operator && observed ? found.binding : undefined;
       form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
-        if (!name.value.trim()) throw new Error(this.english ? 'Enter a project name.' : 'Inserisci il nome del progetto.');
+        if (!name.value.trim()) throw new Error(this.t('Inserisci il nome della cartella di lavoro.'));
         if (!current()) return;
         const checkFolder = async () => {
           const folder = await this.api.editorFolder?.(false);
@@ -1741,8 +1741,8 @@ export class ControlRoom {
     copy.title = label + (context?.directory ? ' · ' + context.directory : '');
     copy.append(this.el('strong','',label));
     if (context?.directory) copy.append(this.el('code', '', context.directory));
-    else if (context?.target) copy.append(this.el('span', '', this.t('Nessuna cartella predefinita')));
-    strip.append(copy, this.button(this.t('Workspace e Git'), () => this.setView('workspace'), { icon: 'git' }));
+    else if (context?.target) copy.append(this.el('span', '', this.t('Nessuna cartella collegata')));
+    strip.append(copy, this.button(this.t('Cartella e Git'), () => this.setView('workspace'), { icon: 'git' }));
   }
 
   private renderConnection(): void {
@@ -2697,8 +2697,8 @@ export class ControlRoom {
   }
 
   private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean, text = this.q<HTMLTextAreaElement>('#message-input').value): { text: string; label: string; action?: () => void } | undefined {
-    if (this.choosingHome) return { text:this.english ? 'Choose a project and conversation.' : 'Scegli un progetto e una conversazione.', label:'' };
-    if (!this.project) return { text: this.t('Crea un progetto per iniziare.'), label: this.t('Crea progetto'), action: this.canWrite ? () => this.projectDialog() : undefined };
+    if (this.choosingHome) return { text:this.t('Scegli una cartella di lavoro e una conversazione.'), label:'' };
+    if (!this.project) return { text: this.t('Crea una cartella di lavoro per iniziare.'), label: this.t('Crea cartella di lavoro'), action: this.canWrite ? () => this.projectDialog() : undefined };
     const route = this.route(this.routeId);
     if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return {text: this.english ? 'This shared mission has a private conversation. Use task discussions or open your own conversation.' : 'La conversazione di questa missione condivisa è privata. Usa le discussioni delle attività o apri una tua conversazione.', label: this.t('Nuova conversazione'), action: () => { void this.newConversation(); }};
     const maxChars = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
@@ -2929,7 +2929,7 @@ export class ControlRoom {
     if (view === 'control') this.scrollOpenedThread(this.q('#messages'));
   }
   private syncView(): void {
-    const titles: Record<View, string> = { control: this.t('Chat e squadra'), journey: this.t('Percorso del progetto'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza del progetto'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Workspace e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni') };
+    const titles: Record<View, string> = { control: this.t('Chat e squadra'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni') };
     const home = this.choosingHome && this.view === 'control';
     const sharing = this.q<HTMLButtonElement>('#chat-sharing'), chat = this.conversation;
     sharing.hidden = this.view !== 'control' || home || !chat || !this.data?.workbenchFeatures?.conversationVisibility;
@@ -2953,7 +2953,7 @@ export class ControlRoom {
     back.title = this.english ? 'Back' : 'Indietro'; back.setAttribute('aria-label', back.title);
     for (const item of this.root.querySelectorAll<HTMLButtonElement>('[data-view]')) {
       item.disabled = projectViews.has(item.dataset.view as View) && !this.project;
-      if (item.disabled) item.title = this.english ? 'Open a project first' : 'Apri prima un progetto';
+      if (item.disabled) item.title = this.t('Apri prima una cartella di lavoro');
       else item.removeAttribute('title');
       const selected = !home && item.dataset.view === this.view; item.classList.toggle('active', selected); if (selected) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current'); }
     this.renderHome();
@@ -3021,7 +3021,7 @@ export class ControlRoom {
     const query = this.root.querySelector<HTMLInputElement>('#home-history-search')?.value ?? '';
     this.homeHistory?.clear(); this.homeHistory = undefined;
     this.homeKey = key;
-    const title = this.el('h2', '', this.t(project ? 'Scegli una conversazione' : 'Scegli un progetto'));
+    const title = this.el('h2', '', this.t(project ? 'Scegli una conversazione' : 'Scegli una cartella di lavoro'));
     title.id = 'native-start-title'; title.tabIndex = -1;
     const inner = this.el('div', 'control-home-inner');
     const identity = this.el('div', 'control-home-identity');
@@ -3034,25 +3034,31 @@ export class ControlRoom {
     inner.append(title, identity);
     if (project) {
       const heading = this.el('div', 'control-home-project-heading');
-      heading.append(this.el('p', 'control-home-project-name', project.name));
+      const location = this.el('div', 'control-home-location');
+      location.append(this.el('p', 'control-home-project-name', project.name),
+        this.el('small', 'fine-print', this.workspaceLabel(project, true)));
+      heading.append(location);
       if (this.canManageProject(project) || this.localFolderPicker && this.canWrite) {
         const controls = this.el('div', 'control-home-project-controls');
         if (project.editorFolder && !project.targetId ? this.api.openProjectFolder && this.data?.user.id === project.ownerId
           : this.operator && this.canManageProject(project) || this.localFolderPicker && this.canWrite)
           controls.append(this.defaultFolderButton(project));
         if (this.data?.projectVisibility && this.data.user.id === project.ownerId)
-          controls.append(this.button(this.t('Visibilità progetto'), () => this.projectVisibilityDialog(project), { icon: 'people', className: 'button subtle' }));
+          controls.append(this.button(this.t('Visibilità'), () => this.projectVisibilityDialog(project), { icon: 'people', className: 'button subtle' }));
         if (this.canManageProject(project)) controls.append(this.renameProjectButton(project, true), this.deleteProjectButton(project, true));
         heading.append(controls);
       }
       inner.append(heading);
+    } else {
+      inner.append(this.el('p', 'control-home-folder-hint',
+        this.t('Ogni cartella di lavoro raccoglie le sue conversazioni. Gli agenti operano sui file della cartella collegata.')));
     }
     const actions = this.el('div', 'control-home-actions');
     const settings = this.button(this.t('Tutte le impostazioni'), () => this.openSettings(), { className: 'button subtle', icon: 'settings' });
     settings.id = 'home-settings';
     if (this.canWrite) {
       const create = project ? this.button(this.t('Nuova conversazione'), async () => { await this.newConversation(); }, { className: 'button primary', icon: 'plus' })
-        : this.button(this.t('Nuovo progetto'), () => { this.q('#new-project').click(); }, { className: 'button primary', icon: 'plus' });
+        : this.button(this.t('Nuova cartella di lavoro'), () => { this.q('#new-project').click(); }, { className: 'button primary', icon: 'plus' });
       create.id = project ? 'home-new-conversation' : 'home-new-project';
       actions.append(create);
     }
@@ -3081,14 +3087,12 @@ export class ControlRoom {
           open.setAttribute('aria-label', entry.name);
           copy.append(this.el('span', '', entry.name));
           const visibility = entry.visibility && this.t(entry.visibility === 'team' ? 'Del team' : 'Privato');
-          if (entry.targetId || entry.editorFolder) {
-            const location = this.workspaceLabel(entry, true);
-            const detail = this.el('small', '', [visibility, entry.id === this.editorLookup?.projectId
-              ? this.t('Cartella aperta nell’editor') + ' · ' + location : location].filter(Boolean).join(' · '));
-            detail.id = 'home-location-' + entry.id;
-            open.setAttribute('aria-describedby', detail.id);
-            copy.append(detail);
-          } else if (visibility) copy.append(this.el('small', '', visibility));
+          const location = this.workspaceLabel(entry, true);
+          const detail = this.el('small', '', [visibility, entry.id === this.editorLookup?.projectId
+            ? this.t('Cartella aperta nell’editor') + ' · ' + location : location].filter(Boolean).join(' · '));
+          detail.id = 'home-location-' + entry.id;
+          open.setAttribute('aria-describedby', detail.id);
+          copy.append(detail);
           open.append(copy, this.icon('chevron'));
           item.append(open);
           if (this.canManageProject(entry)) item.append(this.renameProjectButton(entry, false), this.deleteProjectButton(entry, false));
@@ -3096,7 +3100,7 @@ export class ControlRoom {
         }
         inner.append(list);
       } else if (!this.canWrite) {
-        inner.append(this.el('p', 'fine-print', this.t('Chiedi al titolare di un progetto di condividerlo con te.')));
+        inner.append(this.el('p', 'fine-print', this.t('Chiedi al titolare di condividere una cartella di lavoro con te.')));
       }
       pane.replaceChildren(inner);
     }
@@ -3114,7 +3118,9 @@ export class ControlRoom {
     const execution = this.data?.executionContexts?.find(item => item.projectId === project.id);
     const target = execution ? execution.target : this.data?.targets.find(item => item.id === project.targetId);
     if (!target) {
-      const state = project.targetId ? this.t('Server predefinito non disponibile') : this.t('Nessuna cartella predefinita');
+      if (!project.targetId && project.editorFolder)
+        return [project.editorFolder.host, includeProject ? project.editorFolder.path : undefined].filter(Boolean).join(' · ');
+      const state = project.targetId ? this.t('Server predefinito non disponibile') : this.t('Nessuna cartella collegata');
       return [workspace?.ownerName, state].filter(Boolean).join(' · ');
     }
     if (execution) return [workspace?.ownerName, target.label, includeProject ? execution.directory : undefined].filter(Boolean).join(' · ');
@@ -3149,7 +3155,7 @@ export class ControlRoom {
   }
 
   private defaultFolderButton(project: Project): HTMLButtonElement {
-    const label = this.t(project.editorFolder && !project.targetId ? 'Apri cartella in VS Code' : project.targetId ? 'Cambia cartella del progetto' : 'Imposta cartella predefinita');
+    const label = this.t(project.editorFolder && !project.targetId ? 'Apri cartella in VS Code' : project.targetId ? 'Cambia cartella collegata' : 'Collega una cartella');
     const button = this.button(label, () => this.setDefaultFolder(project.id), {
       className: 'button subtle project-default-folder', icon: 'folder',
       title: `${label} · ${project.name}`,
@@ -3162,7 +3168,7 @@ export class ControlRoom {
     const transfer = this.api.localProjectFolder;
     if (!transfer || !this.localFolderPicker) return;
     const epoch = this.identityEpoch;
-    const {dialog,body} = this.modal(this.english ? 'Project folder' : 'Cartella del progetto',project.name,'local-project-folder-dialog');
+    const {dialog,body} = this.modal(this.t('Cartella da collegare'),project.name,'local-project-folder-dialog');
     const status = this.el('code','native-binding-path',this.english ? 'Reading folder…' : 'Lettura cartella…');
     const error = this.el('p','form-error'); error.hidden = true; error.setAttribute('role','alert');
     const current = () => !this.disposed && dialog.open && this.identityEpoch === epoch;
@@ -3206,12 +3212,12 @@ export class ControlRoom {
   }
 
   private projectVisibilityDialog(project: Project): void {
-    const {dialog,body} = this.modal(this.t('Visibilità progetto'), project.name);
+    const {dialog,body} = this.modal(this.t('Visibilità'), project.name);
     const form = this.el('form'), selection = this.projectVisibilityField(project.visibility);
     const error = this.el('p','form-error'); error.hidden = true;
     const save = this.el('button','button primary full',this.t('Salva visibilità')); save.type = 'submit';
-    form.append(this.field(this.t('Visibilità progetto'),selection),
-      this.el('p','fine-print',this.t('Il team può aprire il progetto e lavorare nella sua cartella. Le chat private restano visibili all’autore.')),
+    form.append(this.field(this.t('Visibilità'),selection),
+      this.el('p','fine-print',this.t('Il team può aprire la cartella di lavoro e usare i file collegati. Le chat private restano visibili all’autore.')),
       error, save);
     body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(save,error,async () => {
@@ -3224,8 +3230,8 @@ export class ControlRoom {
   }
 
   private renameProjectButton(project: Project, showLabel: boolean): HTMLButtonElement {
-    const title = this.t`Rinomina il progetto “${project.name}”`;
-    const button = this.button(showLabel ? this.t('Rinomina progetto') : '', () => this.renameProject(project.id), {
+    const title = this.t`Rinomina “${project.name}” in YED1Z`;
+    const button = this.button(showLabel ? this.t('Rinomina in YED1Z') : '', () => this.renameProject(project.id), {
       className: showLabel ? 'button subtle' : 'icon-button', icon: 'edit', title,
     });
     button.id = 'rename-project-' + project.id;
@@ -3234,8 +3240,8 @@ export class ControlRoom {
   }
 
   private deleteProjectButton(project: Project, showLabel: boolean): HTMLButtonElement {
-    const title = this.t`Elimina il progetto “${project.name}”`;
-    const button = this.button(showLabel ? this.t('Elimina progetto') : '', () => this.confirmProjectDeletion(project.id), {
+    const title = this.t`Rimuovi “${project.name}” da YED1Z`;
+    const button = this.button(showLabel ? this.t('Rimuovi da YED1Z') : '', () => this.confirmProjectDeletion(project.id), {
       className: showLabel ? 'button subtle' : 'icon-button', icon: 'trash', title
     });
     button.id = 'delete-project-' + project.id;
@@ -3247,21 +3253,21 @@ export class ControlRoom {
     const project = this.data?.projects.find(entry => entry.id === projectId);
     if (!project || !this.canManageProject(project)) return;
     const epoch = this.identityEpoch;
-    const { dialog, body } = this.modal(this.t`Eliminare il progetto “${project.name}”?`,
-      this.t('Tutti i membri perderanno chat, missioni, allegati e conoscenze di questo progetto. I file nella cartella di lavoro e il repository Git rimarranno sul server.'),
+    const { dialog, body } = this.modal(this.t`Rimuovere “${project.name}” da YED1Z?`,
+      this.t('Il team perderà chat, missioni, allegati e conoscenze di questa cartella di lavoro. I file e il repository Git restano nella loro posizione.'),
       'project-delete-dialog');
     dialog.dataset.deletingProject = projectId;
     const error = this.el('p', 'form-error'); error.hidden = true;
     const actions = this.el('div', 'dialog-actions');
     const cancel = this.button(this.t('Annulla'), () => dialog.close(), { className: 'button subtle' });
-    const confirm = this.button(this.t('Elimina progetto'), () => this.formAction(confirm, error, async () => {
+    const confirm = this.button(this.t('Rimuovi da YED1Z'), () => this.formAction(confirm, error, async () => {
       await this.api.request('DELETE', '/api/projects/' + encodeURIComponent(projectId));
       if (this.disposed || epoch !== this.identityEpoch) return;
       if (dialog.open) dialog.close();
       this.projectSelections.delete(projectId);
       this.openHome();
       await this.refreshThreads();
-      if (epoch === this.identityEpoch) this.toast(this.t('Progetto eliminato.'));
+      if (epoch === this.identityEpoch) this.toast(this.t('Cartella rimossa da YED1Z.'));
     }), { className: 'button danger', icon: 'trash' });
     confirm.dataset.confirmProjectDeletion = projectId;
     actions.append(cancel, confirm); body.append(error, actions); cancel.focus();
@@ -3271,7 +3277,8 @@ export class ControlRoom {
     const project = this.data?.projects.find(entry => entry.id === projectId);
     if (!project || !this.canManageProject(project)) return;
     const epoch = this.identityEpoch;
-    const { dialog, body } = this.modal(this.t('Rinomina progetto'), '', 'project-rename-dialog');
+    const { dialog, body } = this.modal(this.t('Rinomina in YED1Z'),
+      this.t('Cambia il nome mostrato in YED1Z. Il percorso dei file resta lo stesso.'), 'project-rename-dialog');
     dialog.dataset.renamingProject = projectId;
     const form = this.el('form');
     const name = this.input('text', project.name);
@@ -3282,7 +3289,7 @@ export class ControlRoom {
     update(); name.addEventListener('input', update);
     const actions = this.el('div', 'dialog-actions');
     actions.append(this.button(this.t('Annulla'), () => dialog.close(), { className: 'button subtle' }), save);
-    form.append(this.field(this.t('Nome del progetto'), name), error, actions);
+    form.append(this.field(this.t('Nome in YED1Z'), name), error, actions);
     form.addEventListener('submit', event => {
       event.preventDefault();
       if (!dialog.open || save.disabled || name.readOnly) return;
@@ -3293,7 +3300,7 @@ export class ControlRoom {
         const current = this.data?.projects.find(entry => entry.id === projectId);
         if (current) current.name = saved.name;
         if (dialog.open) dialog.close();
-        this.render(); this.toast(this.t('Nome del progetto aggiornato.'));
+        this.render(); this.toast(this.t('Nome in YED1Z aggiornato.'));
         await this.loading;
         if (this.identityEpoch === epoch) await this.refresh();
       }).finally(() => { name.readOnly = false; update(); });
@@ -3458,8 +3465,8 @@ export class ControlRoom {
     if (this.view === 'workspace' && this.project) {
       const project = this.project;
       if (!this.data.workbenchFeatures?.workspaceGit) {
-        page.replaceChildren(this.pageIntro(this.t('Workspace e Git'), [project.name, project.workspace || project.targetId].filter(Boolean).join(' · '), this.t('PROGETTO'),
-          this.button(this.t('Impostazioni del progetto'), () => this.projectDialog(project, 'execution'), {icon:'settings',disabled:!this.canConfigureTeam()})),
+        page.replaceChildren(this.pageIntro(this.t('Cartella e Git'), [project.name, project.workspace || project.targetId].filter(Boolean).join(' · '), this.t('Cartella di lavoro'),
+          this.button(this.t('Impostazioni della cartella di lavoro'), () => this.projectDialog(project, 'execution'), {icon:'settings',disabled:!this.canConfigureTeam()})),
           this.info(this.t('Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello.')));
         this.renderEditorWorkspace(page);
         return;
@@ -3566,9 +3573,9 @@ export class ControlRoom {
     add('general', 'Generali', 'appearance', this.field(this.t('Lingua'), language),
       this.button(this.t('Aspetto'), () => this.appearanceDialog(), { icon: 'appearance' }));
 
-    const projectActions = [this.button(this.t('Impostazioni del progetto'), () => this.projectDialog(this.project), { icon: 'settings', disabled: !this.managesProject }),
-      jump('workspace', 'Workspace e Git', 'git')];
-    if (!guest && !this.project) projectActions.unshift(this.button(this.t('Scegli un progetto'), () => this.openHome(), { icon: 'folder' }));
+    const projectActions = [this.button(this.t('Impostazioni della cartella di lavoro'), () => this.projectDialog(this.project), { icon: 'settings', disabled: !this.managesProject }),
+      jump('workspace', 'Cartella e Git', 'git')];
+    if (!guest && !this.project) projectActions.unshift(this.button(this.t('Scegli una cartella di lavoro'), () => this.openHome(), { icon: 'folder' }));
     if (features?.projectDevelopers) projectActions.push(this.button(this.t('Team del progetto'), () => this.projectPeopleDialog(), { icon: 'people', disabled: !this.project }));
     if (features?.taskModelPool) projectActions.push(this.button(this.t('Modelli per task'), () => { if (this.project) this.editTaskModelPool(this.project); }, { icon: 'chip', disabled: !this.canConfigureTeam() }));
     add('project', 'Progetto', 'folder', ...projectActions);
@@ -3625,7 +3632,7 @@ export class ControlRoom {
       }
       page.append(content); return;
     }
-    page.append(this.pageIntro(project?.name ?? this.t('Percorso del progetto'), this.t('Missioni, rami e risultati dello stesso progetto.'), this.t('PERCORSO')));
+    page.append(this.pageIntro(project?.name ?? this.t('Percorso di lavoro'), this.t('Missioni, rami e risultati dello stesso progetto.'), this.t('PERCORSO')));
     if (!project || !this.data) return;
     const columns = this.el('div', 'journey-layout');
     const index = this.el('aside', 'journey-index'); index.setAttribute('aria-label', this.t('Cronologia del progetto'));
@@ -4306,9 +4313,9 @@ export class ControlRoom {
 
   private renderKnowledge(view: HTMLElement): void {
     if (!this.project) { this.projectRequired(view); return; }
-    const page = this.projectPage(view, this.t('Conoscenza del progetto'), this.t('Documenti, conversazioni, metodi e decisioni con le relative fonti.'));
+    const page = this.projectPage(view, this.t('Conoscenza condivisa'), this.t('Documenti, conversazioni, metodi e decisioni con le relative fonti.'));
     const tabs = this.el('div', 'knowledge-tabs');
-    tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', this.t('Conoscenza del progetto'));
+    tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', this.t('Conoscenza condivisa'));
     for (const [id, text, icon] of [['memories', this.t('Metodi e decisioni'), 'book'], ['files', this.t('Allegati e documenti'), 'file'], ['search', this.t('Cerca nel contesto'), 'search']] as const) {
       const selected = this.knowledgeTab === id;
       const tab = this.button(text, () => { if (!selected) { this.knowledgeTab = id; this.renderPage(); } }, { className: selected ? 'active' : '', icon });
@@ -4417,10 +4424,10 @@ export class ControlRoom {
     const guest = this.data?.user.id === 'guest';
     const canChoose = !guest && !!this.data?.projects.length;
     const action = guest ? this.button(this.t('Accedi'), () => this.showLogin(), { icon: 'login' })
-      : canChoose ? this.button(this.t('Scegli un progetto'), () => this.openHome(), { icon: 'folder' })
-        : this.button(this.t('Nuovo progetto'), () => this.projectDialog(), { icon: 'plus', disabled: !this.canWrite });
-    page.append(this.pageIntro(this.t('Scegli un progetto'), guest ? this.t('Accedi per ritrovare i tuoi progetti e le tue conversazioni.')
-      : canChoose ? '' : this.t('Crea il progetto per assegnare ruoli, workspace e verifiche.'), this.t('PROGETTO'), action));
+      : canChoose ? this.button(this.t('Scegli una cartella di lavoro'), () => this.openHome(), { icon: 'folder' })
+        : this.button(this.t('Nuova cartella di lavoro'), () => this.projectDialog(), { icon: 'plus', disabled: !this.canWrite });
+    page.append(this.pageIntro(this.t('Scegli una cartella di lavoro'), guest ? this.t('Accedi per ritrovare le tue cartelle di lavoro e le conversazioni.')
+      : canChoose ? '' : this.t('Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo.'), '', action));
   }
 
   private openGuide(topic: string): void {
@@ -4652,8 +4659,8 @@ export class ControlRoom {
               if (acp && account?.accessPolicy?.permissions.orchestrate !== false && this.canConfigureTeam()) actions.append(this.button(this.project.routes.coder === model.id ? this.t('Sviluppatore assegnato') : this.t('Usa come sviluppatore'), () => this.assignRole('coder', model.id), {className:'button small',disabled:this.project.routes.coder===model.id}));
               if (!subscriptionReason && this.usableRoute(model)) actions.append(this.button(this.t('Usa in chat'), () => this.useCatalogChat(model), {className:'button small',icon:'arrow'}));
             } else if (this.canWrite && !this.project) actions.append(this.data!.projects.length
-              ? this.button(this.t('Scegli un progetto'), () => this.openHome(), { className: 'text-button' })
-              : this.button(this.t('Crea un progetto'), () => this.projectDialog(), { className: 'text-button' }));
+              ? this.button(this.t('Scegli una cartella di lavoro'), () => this.openHome(), { className: 'text-button' })
+              : this.button(this.t('Crea una cartella di lavoro'), () => this.projectDialog(), { className: 'text-button' }));
             else if (this.canConfigureTeam() && selectable && !this.routeCompatible(model)) actions.append(this.button(this.t('Configura workspace locale'), () => this.setView('workspace'), {className:'text-button'}));
           }
           what.append(facts);
@@ -4707,7 +4714,7 @@ export class ControlRoom {
     pool.root.open = true;
     pool.root.querySelector('summary')!.hidden = true;
     const form = this.el('form');
-    const save = this.el('button','button primary full',this.t('Salva progetto'));
+    const save = this.el('button','button primary full',this.t('Salva impostazioni'));
     save.type = 'submit';
     const error = this.el('p','form-error'); error.hidden = true; error.setAttribute('role','alert');
     form.append(pool.root);
@@ -4748,7 +4755,7 @@ export class ControlRoom {
       actions.push(this.button(this.t('Modelli per task'), () => this.editTaskModelPool(project), {icon:'chip'}));
     }
     actions.push(this.button(this.t('Guida alla squadra'), () => this.openGuide('agents'), {icon:'book', className:'button subtle'}));
-    const page = this.projectPage(view, this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), ...actions);
+    const page = this.projectPage(view, this.t('Agenti della cartella di lavoro'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), ...actions);
     if (dynamicTeam) {
       const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang].join(':');
       if (this.teamProfileView?.key !== key) {
@@ -5334,14 +5341,16 @@ export class ControlRoom {
 
   private projectDialog(project?: Project, focus?: 'execution', suggestedTarget?: string): void {
     if (!this.data || !this.canWrite) return;
-    const { dialog, body } = this.modal(project ? this.t('Impostazioni del progetto') : this.t('Un posto per il tuo prossimo risultato.'), project ? this.t('Obiettivo, squadra e destinazione restano legati al progetto.') : this.t('Inizia con un nome e un orchestratore. Le impostazioni avanzate possono aspettare.'));
+    const { dialog, body } = this.modal(project ? this.t('Impostazioni della cartella di lavoro') : this.t('Nuova cartella di lavoro'),
+      project?.name ?? this.t('Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo.'));
     const dialogEpoch=this.identityEpoch, dialogProjectId=this.projectId;
     const form = this.el('form'); const name = this.input('text', project?.name ?? '', this.t('Per esempio: AIR3, Portale clienti, Nuova API')); name.required = true; name.maxLength = 100;
     const description = this.el('textarea'); description.value = project?.description ?? ''; description.rows = 3; description.placeholder = this.t('Scopo, convenzioni e criteri di riuscita del progetto');
     const primaryModels = this.data.models.filter(item => this.usableRoute(item) && !this.provider(item.providerId)?.claudeSubscription);
     const options = [{ value: '', label: this.t('Scegli al primo messaggio') }, ...this.groupedOptions(primaryModels,project?.routes.primary)];
     const primary = this.select(options, project?.routes.primary ?? this.routeId);
-    form.append(this.field(this.t('Nome del progetto'), name), this.field(this.t('Orchestratore primario (chat & pianificazione)'), primary));
+    form.append(this.field(this.t('Nome in YED1Z'), name), this.field(this.t('Orchestratore primario (chat & pianificazione)'), primary));
+    const insertionBeforeOptions = form.lastElementChild!;
     let editorChoice: { id: string; path: string } | undefined;
     const editorPath = this.el('p','fine-print');
     let choosingFolder = false;
@@ -5361,13 +5370,13 @@ export class ControlRoom {
       }, {icon:'folder',className:'button full'});
       const folderError = this.el('p','form-error'); folderError.hidden = true; folderError.setAttribute('role','alert');
       const field = this.el('section','editor-project-folder');
-      field.append(this.el('p','field-label',this.t('Cartella di lavoro')),choose,editorPath,folderError);
+      field.append(this.el('p','field-label',this.t('Cartella da collegare')),choose,editorPath,folderError);
       form.append(field);
     } else if (project?.editorFolder && !project.targetId) {
       form.append(this.info(project.editorFolder.host + ' · ' + project.editorFolder.path));
     }
     const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField('team') : undefined;
-    if (visibility) form.append(this.field(this.t('Visibilità progetto'), visibility));
+    if (visibility) form.append(this.field(this.t('Visibilità'), visibility));
     const roleInputs = {} as Record<'coder' | 'reviewer' | 'researcher' | 'embedding', HTMLSelectElement>;
     const roles = this.el('div', 'form-grid');
     for (const [role, label] of [['coder', this.t('Sviluppatore (scrittura codice)')], ['reviewer', this.t('Revisore (ispezione verifiche)')], ['researcher', this.t('Ricercatore (analisi & doc)')], ['embedding', this.t('Embedding memoria')]] as const) {
@@ -5449,8 +5458,10 @@ export class ControlRoom {
       form.append(pool.root);
       target.addEventListener('change',pool.refresh);
     }
-    if (focus === 'execution') form.prepend(advanced); else form.append(advanced);
-    const submit = this.el('button', 'button primary full', project ? this.t('Salva progetto') : this.t('Crea progetto')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); body.append(form);
+    if (focus === 'execution') form.prepend(advanced);
+    else if (!project) insertionBeforeOptions.after(advanced);
+    else form.append(advanced);
+    const submit = this.el('button', 'button primary full', project ? this.t('Salva impostazioni') : this.t('Crea cartella di lavoro')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
       if (choosingFolder) return;
       const selection=pickedWorkspace, selectedTarget=target.value, selectedWorkspace=workspace.value;

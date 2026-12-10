@@ -429,6 +429,8 @@ test('member crea un progetto senza campi esecutivi riservati e usa chat senza m
   const api = new FixtureApi(); api.state.user.role = 'member'; const { root, click, flush, dom } = await setup(t, api);
   assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat'); assert.equal(root.querySelector<HTMLOptionElement>('#mode-select option[value="mission"]')!.disabled, true);
   click('#new-project'); const dialog = root.querySelector('dialog')!; const name = dialog.querySelector<HTMLInputElement>('input[type="text"]')!; name.value = 'Nuovo progetto personale';
+  assert.equal(dialog.getAttribute('aria-label'), 'Nuova cartella di lavoro');
+  assert.match(dialog.textContent ?? '', /Collega una cartella per lavorare sui file con gli agenti/);
   dialog.querySelector('form')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   const payload = api.calls.find(item => item.path === '/api/projects')!.body;
   for (const key of ['targetId', 'workspace', 'verifyRecipeIds', 'deploymentRecipeId', 'memberIds']) assert.equal(key in payload, false, key);
@@ -735,10 +737,10 @@ test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etich
   draft.value = 'Conoscenza';
   assert.equal(draft.placeholder, 'Write a message, or type / for commands…');
   click('[data-view=knowledge]');
-  assert.equal(root.querySelector('#page-title')!.textContent, 'Project knowledge');
+  assert.equal(root.querySelector('#page-title')!.textContent, 'Shared knowledge');
   click('#language-switch');
   assert.equal(dom.window.localStorage.getItem('yed1z_lang'), 'it');
-  assert.equal(root.querySelector('#page-title')!.textContent, 'Conoscenza del progetto');
+  assert.equal(root.querySelector('#page-title')!.textContent, 'Conoscenza condivisa');
   assert.equal(draft.value, 'Conoscenza');
   dom.window.localStorage.setItem('yed1z_lang', 'en');
   dom.window.dispatchEvent(new dom.window.StorageEvent('storage', { key: 'yed1z_lang', newValue: 'en' }));
@@ -872,7 +874,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra u
   assert.equal(loader.hidden, true);
   assert.equal(shell.hidden, false);
   assert.equal(shell.inert, false);
-  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli un progetto');
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una cartella di lavoro');
   click('#home-settings');
   assert.equal(root.querySelector('#page-title')?.textContent, 'Impostazioni');
   assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
@@ -883,11 +885,11 @@ test('la Home lascia il progetto da scegliere e il catalogo apre la chat del pro
   click('#home-settings');
   assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, '');
   assert.equal(dom.window.location.hash, '#view=settings');
-  assert.equal(buttonText('Impostazioni del progetto', root.querySelector('#settings-project')!).disabled, true);
+  assert.equal(buttonText('Impostazioni della cartella di lavoro', root.querySelector('#settings-project')!).disabled, true);
   assert.equal(buttonText('Account e connessioni', root.querySelector('#settings-models')!).disabled, false);
 
   click('#open-home'); click('[data-start-project="p1"]'); click('#home-settings');
-  assert.equal(buttonText('Impostazioni del progetto', root.querySelector('#settings-project')!).disabled, false);
+  assert.equal(buttonText('Impostazioni della cartella di lavoro', root.querySelector('#settings-project')!).disabled, false);
   buttonText('Catalogo modelli', root.querySelector('#settings-models')!).click();
   buttonText('Usa in chat', root.querySelector('[data-catalog-route="remote"]')!).click();
   assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
@@ -897,7 +899,7 @@ test('la Home lascia il progetto da scegliere e il catalogo apre la chat del pro
 
   const fresh = await setup(t, new FixtureApi(), undefined, '#view=settings');
   assert.equal(fresh.root.querySelector<HTMLSelectElement>('#project-select')?.value, '');
-  assert.equal(fresh.buttonText('Impostazioni del progetto', fresh.root.querySelector('#settings-project')!).disabled, true);
+  assert.equal(fresh.buttonText('Impostazioni della cartella di lavoro', fresh.root.querySelector('#settings-project')!).disabled, true);
 });
 
 test('la freccia accanto a Home risale da impostazioni e chat alle conversazioni e ai progetti', async t => {
@@ -921,7 +923,7 @@ test('la freccia accanto a Home risale da impostazioni e chat alle conversazioni
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
   assert.equal(root.querySelector<HTMLSelectElement>('#project-select')?.value, 'p1');
   back.click();
-  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli un progetto');
+  assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una cartella di lavoro');
   assert.equal(back.disabled, true);
   dom.window.location.hash = '#view=home&project=p1'; await flush();
   assert.equal(root.querySelector('#native-start-title')?.textContent, 'Scegli una conversazione');
@@ -1548,7 +1550,7 @@ test('il planner riceve modelli logici autorizzati per ruolo e conserva i predef
   assert.equal(guidance.checked,false);
   guidance.click();
   coder.querySelector<HTMLInputElement>('input[value=remote]')!.click();
-  buttonText('Salva progetto').click();await flush();
+  buttonText('Salva impostazioni').click();await flush();
   const patch=api.calls.find(c=>c.method==='PATCH'&&c.path==='/api/projects/p1')!;
   assert.deepEqual(patch.body,{taskModelPool:{coder:['remote']},teamModelGuidance:true});assert.equal(api.state.projects[0]!.routes.primary,'qwen');
   click('#project-settings');

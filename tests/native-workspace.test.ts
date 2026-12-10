@@ -43,13 +43,18 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
     root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent,
     root.querySelector<HTMLOptionElement>(`#project-select option[value="${project.id}"]`)!.title
   ];
-  assert.deepEqual(labels(), [undefined, 'Nessuna cartella predefinita']);
+  assert.deepEqual(labels(), ['Nessuna cartella collegata', 'Nessuna cartella collegata']);
   click('#language-switch');
-  assert.deepEqual(labels(), [undefined, 'No default folder']);
+  assert.deepEqual(labels(), ['No linked folder', 'No linked folder']);
   project.targetId = 'retired-server'; await app.refresh();
   assert.deepEqual(labels(), ['Default server unavailable', 'Default server unavailable']);
   delete api.state.executionContexts; await app.refresh();
   assert.deepEqual(labels(), ['Default server unavailable', 'Default server unavailable']);
+  delete project.targetId; project.editorFolder = {host:'Laptop', path:'/home/dev/work'};
+  await app.refresh();
+  assert.deepEqual(labels(), ['Laptop · /home/dev/work', 'Laptop · /home/dev/work']);
+  click(`[data-start-project="${project.id}"]`);
+  assert.equal(root.querySelector('.control-home-location small')?.textContent,'Laptop · /home/dev/work');
   assert.equal(api.calls.some(call => call.method !== 'GET' && /\/workspace\/bind$/.test(call.path)), false);
 });
 
@@ -86,15 +91,15 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   for (const id of ['explorer','git']) {
     const button = f.root.querySelector<HTMLButtonElement>(`#wb-activitybar [data-activity="${id}"]`)!;
     assert.equal(button.disabled,true);
-    assert.equal(button.title,'Apri prima un progetto');
+    assert.equal(button.title,'Apri prima una cartella di lavoro');
   }
   assert.equal(f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="remote"]')!.disabled,false);
   const selector = '#default-folder-project-' + project.id;
   assert.equal(f.root.querySelector(selector),null);
   f.click(`[data-start-project="${project.id}"]`);
-  assert.equal(f.root.querySelector('#manage-workspace')?.textContent,'Imposta cartella predefinita');
+  assert.equal(f.root.querySelector('#manage-workspace')?.textContent,'Collega una cartella');
   f.click('#manage-workspace'); await f.flush();
-  assert.match(f.root.querySelector('dialog[open]')?.textContent ?? '', /Imposta cartella predefinita/);
+  assert.match(f.root.querySelector('dialog[open]')?.textContent ?? '', /Collega una cartella/);
   f.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
   f.click(selector); await f.flush();
   const dialog = f.root.querySelector<HTMLDialogElement>('dialog[open]')!;
@@ -105,7 +110,8 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   assert.equal(requests.some(call => call.path === base+'/bind'),false);
   f.buttonText('Conferma associazione',dialog).click(); await f.flush();
   assert.deepEqual(requests.find(call => call.path === base+'/bind')?.body,{previewId:'preview-1'});
-  assert.equal(f.root.querySelector(selector)?.textContent,'Cambia cartella del progetto');
+  assert.equal(f.root.querySelector(selector)?.textContent,'Cambia cartella collegata');
+  assert.match(f.root.querySelector('.control-home-location small')?.textContent ?? '', /\/workspaces\/project/);
   f.click('#view-back');
   assert.match(f.root.querySelector(`[data-start-project="${project.id}"] small`)?.textContent ?? '', /\/workspaces\/project/);
   assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);
@@ -162,7 +168,7 @@ test('native harness can send a mission from the open root without reopening the
   const f = await setup(t,api,undefined,'');
   const picker = f.root.querySelector<HTMLSelectElement>('#project-select')!;
   await f.flush();
-  assert.match(f.root.querySelector('#native-start')!.textContent!, /Scegli un progetto/);
+  assert.match(f.root.querySelector('#native-start')!.textContent!, /Scegli una cartella di lavoro/);
   assert.equal(picker.value, '');
   api.selection!({ name: 'selection.txt', content: 'Non ancora associata' }); await f.flush();
   assert.equal(api.calls.some(call => call.path === '/api/artifacts' && call.method === 'POST'), false);

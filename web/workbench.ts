@@ -119,7 +119,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       for (const id of activities) {
         const node = iconButton(activityLabel(id), () => activate(id), id);
         if (!project && (id === 'explorer' || id === 'git')) {
-          node.disabled = true; node.title = t('Apri prima un progetto', 'Open a project first');
+          node.disabled = true; node.title = t('Apri prima una cartella di lavoro', 'Open a working folder first');
         }
         node.dataset.activity = id; node.setAttribute('aria-pressed', String(!node.disabled && layout.activity === id)); bar.append(node);
       }
@@ -136,9 +136,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const user = data?.user;
     const canConfigureProject = project && user?.role !== 'viewer' && (user?.role === 'admin' || user?.id === project.ownerId);
     const menus: Array<[string, MenuEntry[], IconName?]> = [
-      ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuovo progetto', 'New project'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project],
+      ['File', [[t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }], [t('Nuova cartella di lavoro', 'New working folder'), () => q('#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), !project],
         [t('Collega modello', 'Connect model'), () => q('#quick-connect').click(), data?.user.role === 'viewer', 'plug'],
-        [t('Impostazioni del progetto', 'Project settings'), options.configureProject, !canConfigureProject, 'settings']], 'file'],
+        [t('Impostazioni della cartella di lavoro', 'Working folder settings'), options.configureProject, !canConfigureProject, 'settings']], 'file'],
       [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()]]],
       [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')],
         [t('Passa all’inglese', 'Switch to Italian'), () => q('#language-switch').click()],
@@ -146,7 +146,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         Object.assign(layout, { sidebar: 260, inspector: 300 }); applyLayout(); saveLayout();
         setPanelOpen('sidebar', false); setPanelOpen('team', false);
       }], ...(['explorer', 'remote', 'settings'] as Activity[]).map((id): MenuEntry => [activityLabel(id), () => activate(id), id === 'explorer' && !project])], 'grid'],
-      [t('Vai', 'Go'), [[t('Chat', 'Chat'), () => navigate('control'), !project], [t('Percorso del progetto', 'Project Journey'), () => navigate('journey'), !project], [t('Consegne e rilasci', 'Deliveries and releases'), () => navigate('releases'), !project]]],
+      [t('Vai', 'Go'), [[t('Chat', 'Chat'), () => navigate('control'), !project], [t('Percorso di lavoro', 'Work journey'), () => navigate('journey'), !project], [t('Consegne e rilasci', 'Deliveries and releases'), () => navigate('releases'), !project]]],
       [t('Aiuto', 'Help'), [[t('Manuale interattivo', 'Interactive manual'), () => navigate('manual')], [t('Account e connessioni', 'Accounts and connections'), () => navigate('connections')]]],
     ];
     const appendMenu = (label: string, entries: MenuEntry[]) => {
@@ -156,7 +156,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       for (const [text, action, disabled, icon] of entries) {
         const item = button(text, () => { details.open = false; summary.focus(); action(); }, icon);
         item.setAttribute('role', 'menuitem'); item.disabled = !!disabled;
-        if (disabled) item.title = t('Apri prima un progetto', 'Open a project first');
+        if (disabled) item.title = t('Apri prima una cartella di lavoro', 'Open a working folder first');
         list.append(item);
       }
       details.append(summary, list);
@@ -273,13 +273,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (isNavigation || !shell.classList.contains('sidebar-open')) return;
     if (!data) { info(panel, t('Accedi per continuare.', 'Sign in to continue.')); return; }
     if (layout.activity === 'remote') { void renderServers(); return; }
-    if (!project) { info(panel, t('Scegli o crea un progetto.', 'Choose or create a project.')); panel.append(button(t('Nuovo progetto', 'New project'), () => q('#new-project').click())); return; }
+    if (!project) { info(panel, t('Scegli o crea una cartella di lavoro.', 'Choose or create a working folder.')); panel.append(button(t('Nuova cartella di lavoro', 'New working folder'), () => q('#new-project').click())); return; }
     if (layout.activity === 'git') {
       void renderRepositories();
       return;
     }
     if (!project.targetId || !data.executionContexts?.find(item => item.projectId === project?.id)?.configured && !project.workspace) {
-      info(panel, t('Questo progetto non ha ancora una cartella di esecuzione. Associa un server e una cartella per esplorare i file.', 'This project has no execution folder yet. Bind a server and folder to browse files.'));
+      info(panel, t('Collega una cartella sul server per esplorarne i file.', 'Link a server folder to browse its files.'));
       panel.append(button(t('Scegli server e cartella', 'Choose server and folder'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder')); return;
     }
     const toolbar = el('div', undefined, 'wb-panel-toolbar'); toolbar.append(iconButton(t('Aggiorna file', 'Refresh files'), () => { directory = undefined; treePages.clear(); void renderProjectFiles(); }, 'refresh'), button(t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder'));
@@ -654,7 +654,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const captured = epoch;
     const destination = data?.projects.find(entry => entry.id === picker.projectId);
     const title = picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection')
-      : destination ? destination.targetId ? t('Cambia cartella del progetto', 'Change project folder') : t('Imposta cartella predefinita', 'Set default folder')
+      : destination ? destination.targetId ? t('Cambia cartella collegata', 'Change linked folder') : t('Collega una cartella', 'Link a folder')
       : t('Apri cartella sul server', 'Open server folder');
     const { dialog: modal, body, back: dialogBack } = dialog(title, destination?.name);
     const openedFromDialog = !dialogBack.hidden;

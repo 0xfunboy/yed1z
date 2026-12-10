@@ -161,7 +161,7 @@ test('the folder-plus control creates a child on the selected server and opens i
 test('workbench resize is keyboard operable; bootstrap refresh preserves focused menu and does not list unconfigured projects',async t=>{
   const f=setup(t,()=>listing);await tick();const sash=f.root.querySelector('#wb-sidebar-sash')!;sash.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.equal(sash.getAttribute('aria-valuenow'),'276');
   const summary=f.root.querySelector<HTMLDetailsElement>('.wb-menu summary')!; summary.focus();f.view.update(f.state,f.state.projects[0],'control');assert.equal(f.dom.window.document.activeElement,summary);
-  const project={...f.state.projects[0],targetId:undefined,workspace:undefined,id:'new'};const before=f.calls.length;f.view.update({...f.state,projects:[project]},project,'control');await tick();assert.equal(f.calls.length,before);assert.match(f.root.querySelector('#wb-context-panel')?.textContent??'',/non ha ancora una cartella/);
+  const project={...f.state.projects[0],targetId:undefined,workspace:undefined,id:'new'};const before=f.calls.length;f.view.update({...f.state,projects:[project]},project,'control');await tick();assert.equal(f.calls.length,before);assert.match(f.root.querySelector('#wb-context-panel')?.textContent??'',/Collega una cartella sul server/);
   assert.match(f.dom.window.localStorage.getItem('yed1z.workbench.layout.v1'),/276/);assert.equal(f.dom.window.localStorage.getItem('yed1z.workbench.layout.v1').includes('project'),false);
 });
 test('workbench verified editor binding rejects mismatched machine before confirmation',async t=>{

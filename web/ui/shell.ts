@@ -1,16 +1,16 @@
 /** Static shared Web/VS Code shell. Behavior and authenticated state are composed by ControlRoom. */
 export function controlRoomShell(messageLimit: number): string {
-  const projectPicker = `<label class="sr-only" for="project-select">Progetto attivo</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli un progetto</option></select>`;
-  const newProject = `<button id="new-project" class="icon-button" title="Nuovo progetto" aria-label="Nuovo progetto"></button>`;
+  const projectPicker = `<label class="sr-only" for="project-select">Cartella di lavoro attiva</label><select id="project-select" class="project-switch" aria-describedby="project-workspace"><option value="">Scegli una cartella di lavoro</option></select>`;
+  const newProject = `<button id="new-project" class="icon-button" title="Nuova cartella di lavoro" aria-label="Nuova cartella di lavoro"></button>`;
   const appearance = `<button type="button" class="language-switch" id="language-switch"><span lang="it">IT</span><i aria-hidden="true">/</i><span lang="en">EN</span></button><button type="button" class="icon-button" id="theme-switch"></button>`;
-  const workflows = `<button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Progetto</span></button>`;
+  const workflows = `<button class="button subtle" id="quick-connect"><span>Collega modello</span></button><span class="connection-state" id="connection-state"><i class="status-dot"></i>COLLEGAMENTO</span><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button><button class="button subtle" id="project-settings"><span>Cartella di lavoro</span></button>`;
   return `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attività"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Progetti e conversazioni">
-      <div class="wb-context-heading"><span id="wb-context-title">PROGETTO</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
+      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attività"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Cartelle di lavoro e conversazioni">
+      <div class="wb-context-heading"><span id="wb-context-title">Cartella di lavoro</span><button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div>
       <nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attività"></nav>
       <div class="sidebar-content">
         <div class="sidebar-project-context">
-          <div class="project-label"><span class="eyebrow">Progetto attivo</span>${newProject}</div>
+          <div class="project-label"><span class="eyebrow">Cartella di lavoro attiva</span>${newProject}</div>
           ${projectPicker}<small id="project-workspace" class="project-workspace"></small>
           <button type="button" id="manage-workspace" class="text-button manage-workspace" hidden>Gestisci server e cartella</button>
         </div>
@@ -19,7 +19,7 @@ export function controlRoomShell(messageLimit: number): string {
           <nav class="nav sidebar-project-nav" aria-label="Sezioni" data-nav-area="chat">
             <button type="button" class="nav-item active" data-view="control" aria-current="page">Chat e squadra</button>
             <button type="button" class="nav-item" data-view="agents">Agenti</button>
-            <button type="button" class="nav-item" data-view="journey">Percorso del progetto</button>
+            <button type="button" class="nav-item" data-view="journey">Percorso di lavoro</button>
             <button type="button" class="nav-item" data-view="knowledge">Conoscenza</button>
             <button type="button" class="nav-item" data-view="releases">Consegne e rilasci</button>
           </nav>
@@ -28,9 +28,9 @@ export function controlRoomShell(messageLimit: number): string {
             <button type="button" class="nav-item" data-view="models">Catalogo modelli</button>
             <button type="button" class="nav-item" data-view="connections">Account e connessioni</button>
             <button type="button" class="nav-item" data-view="settings">Impostazioni</button>
-            <button type="button" class="nav-item" id="wb-project-setup">Impostazioni del progetto</button>
+            <button type="button" class="nav-item" id="wb-project-setup">Impostazioni della cartella di lavoro</button>
             <button type="button" class="nav-item" id="wb-workspace-setup">Server e cartella</button>
-            <button type="button" class="nav-item" data-view="workspace">Workspace e Git</button>
+            <button type="button" class="nav-item" data-view="workspace">Cartella e Git</button>
             <button type="button" class="nav-item" data-view="servers">Server SSH</button>
             <button type="button" class="nav-item" data-view="infrastructure">Dashboard cluster</button>
             <button type="button" class="nav-item guide-link" data-view="manual">Manuale interattivo</button>

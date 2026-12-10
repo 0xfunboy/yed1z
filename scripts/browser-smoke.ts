@@ -511,7 +511,7 @@ try {
             const serverName=application!.config.nodes.find(node=>node.id==='strix02')!.label;
             assert.ok((await strip.innerText()).includes(serverName));
             await layout(page,`server-workspace-chat-${language}-${width}`);
-            const workspaceLink=strip.getByRole('button',{name:language==='en'?'Workspace and Git':'Workspace e Git',exact:true});
+            const workspaceLink=strip.getByRole('button',{name:language==='en'?'Folder and Git':'Cartella e Git',exact:true});
             await workspaceLink.focus();await page.keyboard.press('Enter');
             const execution=page.locator('.workspace-execution');await execution.waitFor({state:'visible'});
             assert.equal(await page.locator('#wb-toggle-team').getAttribute('aria-expanded'), 'false');
@@ -1268,7 +1268,9 @@ try {
                 await back.press('Enter');
                 assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli una conversazione');
                 await back.press('Enter');
-                assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli un progetto');
+                assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli una cartella di lavoro');
+                assert.match(await surface.locator('.control-home-folder-hint').innerText(),/Gli agenti operano sui file della cartella collegata/);
+                assert.equal(await surface.locator('#home-new-project').innerText(),'Nuova cartella di lavoro');
                 assert.ok(await back.isDisabled());
                 assert.equal(await surface.locator('[data-boot]').isVisible(), false);
                 assert.equal(await surface.title(), 'YED1Z · Control Room');
@@ -1287,7 +1289,7 @@ try {
                 for (const id of ['explorer', 'git']) {
                     const activity = surface.locator(`#wb-activitybar [data-activity="${id}"]`);
                     assert.ok(await activity.isDisabled());
-                    assert.equal(await activity.getAttribute('title'), 'Apri prima un progetto');
+                    assert.equal(await activity.getAttribute('title'), 'Apri prima una cartella di lavoro');
                     assert.equal(await activity.evaluate((node: HTMLElement) => getComputedStyle(node).cursor), 'not-allowed');
                 }
                 assert.equal(await surface.locator('#wb-activitybar [data-activity="remote"]').isDisabled(), false);
