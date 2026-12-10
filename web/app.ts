@@ -450,7 +450,7 @@ export class ControlRoom {
     }, { capture: true });
     for (const item of folderMenu.querySelectorAll<HTMLButtonElement>('[data-view]'))
       item.addEventListener('click', () => this.goToView(item.dataset.view as View));
-    this.q('#project-select').addEventListener('click', () => this.openWorkingFolderPicker());
+    this.bindWorkingFolderPicker();
     this.bindHistorySearch(this.q('#history-search'));
     this.q('#history-scopes').replaceWith(this.historyScopes('history-scopes'));
     this.q('#older-threads').addEventListener('click', () => this.loadEarlierConversations());
@@ -586,6 +586,7 @@ export class ControlRoom {
     }
     const shell = this.q('#shell'), state = `${panel}-open`;
     if (open === shell.classList.contains(state)) return;
+    if (panel === 'sidebar' && !open) this.closeWorkingFolderPicker();
     if (open) {
       const active = this.document.activeElement;
       this.panelTriggers[panel] = trigger ?? (this.root.contains(active) ? active as HTMLElement : undefined);
@@ -1631,14 +1632,62 @@ export class ControlRoom {
     trigger.replaceChildren(this.icon('folder'), copy, this.icon(hasChoices ? 'down' : 'plus'));
   }
 
+  private bindWorkingFolderPicker(): void {
+    const trigger = this.q<HTMLButtonElement>('#project-select');
+    const panel = this.q('#working-folder-picker');
+    const picker = trigger.parentElement!;
+    trigger.addEventListener('click', () => {
+      if (panel.hidden) this.openWorkingFolderPicker();
+      else this.closeWorkingFolderPicker(true);
+    });
+    picker.addEventListener('keydown', event => {
+      const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button')];
+      if (event.key === 'Escape' && !panel.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeWorkingFolderPicker(true);
+      } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        if (panel.hidden) {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          this.openWorkingFolderPicker();
+          return;
+        }
+        event.preventDefault();
+        const index = buttons.findIndex(button => button === this.document.activeElement);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+          : event.key === 'ArrowDown' ? Math.min(index + 1, buttons.length - 1) : index > 0 ? index - 1 : 0;
+        buttons[next]?.focus();
+      }
+    });
+    const closeOutside = (event: Event) => {
+      if (!panel.hidden && !picker.contains(event.target as Node)) this.closeWorkingFolderPicker();
+    };
+    for (const type of ['pointerdown', 'focusin'] as const) {
+      this.document.addEventListener(type, closeOutside);
+      this.disposers.push(() => this.document.removeEventListener(type, closeOutside));
+    }
+  }
+
+  private closeWorkingFolderPicker(restoreFocus = false): void {
+    const panel = this.q('#working-folder-picker');
+    panel.hidden = true;
+    panel.replaceChildren();
+    this.workingFolderPickerRender = undefined;
+    const trigger = this.q('#project-select');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) trigger.focus({ preventScroll: true });
+  }
+
   private openWorkingFolderPicker(): void {
     if (!this.visibleProjectChoices().length) { if (this.canWrite) this.projectDialog(); return; }
-    const { dialog, body } = this.modal(this.t('Scegli una cartella di lavoro'), '', 'working-folder-picker');
+    const panel = this.q('#working-folder-picker');
+    panel.hidden = false;
+    this.q('#project-select').setAttribute('aria-expanded', 'true');
     let lastKey = '';
     const render = () => {
-      if (!dialog.open) return;
       const projects = this.visibleProjectChoices();
-      if (!projects.length) { body.replaceChildren(); dialog.close(); return; }
+      if (!projects.length) { this.closeWorkingFolderPicker(true); return; }
       const key = JSON.stringify([this.projectId, this.editorLookup?.projectId, projects.map(project => this.workingFolderSnapshot(project))]);
       if (key === lastKey) return;
       const focused = this.document.activeElement as HTMLElement | null;
@@ -1646,10 +1695,10 @@ export class ControlRoom {
       const restoreFocus = !lastKey || !!focusId;
       lastKey = key;
       const choices = this.workingFolderChoices(projects, id => {
-        dialog.close();
+        this.closeWorkingFolderPicker(true);
         if (this.choosingHome || id !== this.projectId) this.selectProject(id, this.choosingHome);
       }, 'picker');
-      body.replaceChildren(choices);
+      panel.replaceChildren(choices);
       if (restoreFocus) {
         const buttons = [...choices.querySelectorAll<HTMLButtonElement>('button')];
         (buttons.find(button => button.dataset.startProject === focusId)
@@ -1657,10 +1706,6 @@ export class ControlRoom {
       }
     };
     this.workingFolderPickerRender = render;
-    dialog.addEventListener('close', () => {
-      body.replaceChildren();
-      if (this.workingFolderPickerRender === render) this.workingFolderPickerRender = undefined;
-    }, { once: true });
     render();
   }
 
@@ -5364,6 +5409,7 @@ export class ControlRoom {
     this.autonomy = { maxIterations: 3, maxParallel: 3 }; this.nextApproval = undefined; this.nextWebSearch = undefined;
     this.nextWorkspaceIsolation = undefined; this.nextBackground = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
+    this.closeWorkingFolderPicker();
     this.homeHistory?.clear(); this.homeHistory = undefined; this.homeKey = '';
     for (const id of ['history', 'messages', 'team-body', 'page-view', 'task-detail', 'attachments-preview', 'activity-strip', 'composer-next', 'native-start']) this.q(`#${id}`).replaceChildren();
     this.renderWorkingFolderTrigger();
@@ -5384,15 +5430,22 @@ export class ControlRoom {
   private projectDialog(project?: Project, focus?: 'execution', suggestedTarget?: string): void {
     if (!this.data || !this.canWrite) return;
     const { dialog, body } = this.modal(project ? this.t('Impostazioni della cartella di lavoro') : this.t('Nuova cartella di lavoro'),
-      project?.name ?? this.t('Collega una cartella per lavorare sui file con gli agenti. Puoi collegarla anche dopo.'));
+      project?.name ?? '', project ? '' : 'project-create-dialog');
     const dialogEpoch=this.identityEpoch, dialogProjectId=this.projectId;
-    const form = this.el('form'); const name = this.input('text', project?.name ?? '', this.t('Per esempio: AIR3, Portale clienti, Nuova API')); name.required = true; name.maxLength = 100;
+    const form = this.el('form', project ? '' : 'project-create-form');
+    const basics = project ? form : this.el('div', 'project-create-basics');
+    const settings = project ? form : this.el('details', 'advanced project-create-settings');
+    if (!project) settings.append(this.el('summary', '', this.t('Impostazioni avanzate')));
+    const name = this.input('text', project?.name ?? '', this.t('Per esempio: AIR3, Portale clienti, Nuova API')); name.required = true; name.maxLength = 100;
     const description = this.el('textarea'); description.value = project?.description ?? ''; description.rows = 3; description.placeholder = this.t('Scopo, convenzioni e criteri di riuscita del progetto');
     const primaryModels = this.data.models.filter(item => this.usableRoute(item) && !this.provider(item.providerId)?.claudeSubscription);
     const options = [{ value: '', label: this.t('Scegli al primo messaggio') }, ...this.groupedOptions(primaryModels,project?.routes.primary)];
     const primary = this.select(options, project?.routes.primary ?? this.routeId);
-    form.append(this.field(this.t('Nome in YED1Z'), name), this.field(this.t('Orchestratore primario (chat & pianificazione)'), primary));
-    const insertionBeforeOptions = form.lastElementChild!;
+    basics.append(this.field(this.t('Nome in YED1Z'), name));
+    const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField('team') : undefined;
+    if (visibility) basics.append(this.field(this.t('Visibilità'), visibility));
+    if (!project) form.append(basics);
+    settings.append(this.field(this.t('Orchestratore primario (chat & pianificazione)'), primary));
     let editorChoice: { id: string; path: string } | undefined;
     const editorPath = this.el('p','fine-print');
     let choosingFolder = false;
@@ -5417,8 +5470,6 @@ export class ControlRoom {
     } else if (project?.editorFolder && !project.targetId) {
       form.append(this.info(project.editorFolder.host + ' · ' + project.editorFolder.path));
     }
-    const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField('team') : undefined;
-    if (visibility) form.append(this.field(this.t('Visibilità'), visibility));
     const roleInputs = {} as Record<'coder' | 'reviewer' | 'researcher' | 'embedding', HTMLSelectElement>;
     const roles = this.el('div', 'form-grid');
     for (const [role, label] of [['coder', this.t('Sviluppatore (scrittura codice)')], ['reviewer', this.t('Revisore (ispezione verifiche)')], ['researcher', this.t('Ricercatore (analisi & doc)')], ['embedding', this.t('Embedding memoria')]] as const) {
@@ -5427,13 +5478,15 @@ export class ControlRoom {
       const input = this.select([{value:'',label:role === 'embedding' ? this.t('Solo ricerca lessicale') : this.t('Come l’orchestratore')},...choices],project?.routes[role] ?? '');
       roleInputs[role] = input; roles.append(this.field(label,input));
     }
-    form.append(this.el('div', 'field-label', this.t('Squadra e modelli specializzati')), roles);
+    settings.append(this.el('div', 'field-label', this.t('Squadra e modelli specializzati')), roles);
     let routing: RoutingDraft = { ...(project?.routing ?? { strategy: 'auto', accountSelection:'same-model', fallbackRouteIds: [] }), fallbackRouteIds: [...(project?.routing?.fallbackRouteIds ?? [])] };
-    form.append(this.routingEditor(routing, value => { routing = value; }));
+    settings.append(this.routingEditor(routing, value => { routing = value; }));
     const advanced = this.el('details', 'advanced');
     advanced.append(this.el('summary', '', this.t('Server e cartella')));
     advanced.open = focus === 'execution';
-    advanced.append(this.field(this.t('Obiettivo e convenzioni'), description));
+    (project ? advanced : settings).append(this.field(this.t('Obiettivo e convenzioni'), description));
+    const executionOptions = project ? advanced : this.el('details', 'advanced project-create-execution');
+    if (!project) executionOptions.append(this.el('summary', '', this.t('Verifiche e rilascio')));
     const newPersonal=!project && !!this.data.workspaces && this.operator;
     const target = this.select([{ value: '', label:newPersonal ? (this.english?'Personal chat workspace':'Workspace personale per la chat') : this.t('Nessuna esecuzione su filesystem') }, ...this.data.targets.map(item => ({ value: item.id, label: (this.data!.nodes.find(node => node.id === item.nodeId)?.label ?? item.label) + (item.kind === 'ssh' ? ' · SSH' : ' · coordinator') }))], suggestedTarget ?? project?.targetId ?? '');
     if(newPersonal){
@@ -5468,7 +5521,7 @@ export class ControlRoom {
     if (this.operator && !newPersonal) advanced.append(this.field(this.t('Macchina di esecuzione'), target, this.t('La macchina che esegue i tool può essere diversa da quella che fornisce inferenza.')));
     if (this.operator) {
       advanced.append(this.field(this.t('Cartella relativa sul server'), workspace, this.data.workspaces ? (this.english?'Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout.':'Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore può collegare un checkout esistente.') : this.t('Percorso relativo alla radice configurata dall’operatore. Vuoto = radice del target.')));
-      advanced.append(this.field(this.t('Isolamento Git'), isolation, this.english?'The separate checkout requires a Git repository on the execution server.':'Il checkout separato richiede un repository Git sul server di esecuzione.'));
+      executionOptions.append(this.field(this.t('Isolamento Git'), isolation, this.english?'The separate checkout requires a Git repository on the execution server.':'Il checkout separato richiede un repository Git sul server di esecuzione.'));
     }
     else if (project?.targetId) advanced.append(this.info(this.t('La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.')));
     const currentExecution = this.data.executionContexts?.find(item => item.projectId === project?.id);
@@ -5488,21 +5541,30 @@ export class ControlRoom {
       }
       refreshTarget();
     }); refreshTarget();
-    if (this.operator || project?.verifyRecipeIds.length || project?.deploymentRecipeId) { advanced.append(this.el('p', 'field-label', this.t('Verifiche obbligatorie')), recipes, this.field(this.t('Ricetta di rilascio'), deployments)); }
+    if (this.operator || project?.verifyRecipeIds.length || project?.deploymentRecipeId) { executionOptions.append(this.el('p', 'field-label', this.t('Verifiche obbligatorie')), recipes, this.field(this.t('Ricetta di rilascio'), deployments)); }
     const releaseEditor=this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.releaseCandidates ? releaseProfileEditor(this.document,this.english,project,this.data.projects) : undefined;
-    if(releaseEditor)advanced.append(releaseEditor.root);
+    if(releaseEditor)executionOptions.append(releaseEditor.root);
     const people=!project && this.data.workbenchFeatures?.projectDevelopers ? creationDevelopers(this.document,this.api,this.english) : undefined;
-    if(people)form.append(people.root);
+    if(people)settings.append(people.root);
     const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ?
       taskModelPoolEditor(this.document,project?.taskModelPool,this.document.documentElement.lang === 'en',role => this.taskPoolChoices(role,target.value), modelDirectory(this.data!, this.english)) : undefined;
     if (pool) {
-      form.append(pool.root);
+      settings.append(pool.root);
       target.addEventListener('change',pool.refresh);
     }
-    if (focus === 'execution') form.prepend(advanced);
-    else if (!project) insertionBeforeOptions.after(advanced);
+    if (!project) {
+      if (executionOptions.childElementCount > 1) advanced.append(executionOptions);
+      if (advanced.childElementCount > 1) form.append(advanced);
+      form.append(settings);
+    } else if (focus === 'execution') form.prepend(advanced);
     else form.append(advanced);
-    const submit = this.el('button', 'button primary full', project ? this.t('Salva impostazioni') : this.t('Crea cartella di lavoro')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); body.append(form);
+    const submit = this.el('button', 'button primary full', project ? this.t('Salva impostazioni') : this.t('Crea cartella di lavoro'));
+    submit.type = 'submit';
+    const error = this.el('p', 'form-error'); error.hidden = true;
+    const actions = project ? form : this.el('div', 'project-create-actions');
+    actions.append(error, submit);
+    if (!project) form.append(actions);
+    body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
       if (choosingFolder) return;
       const selection=pickedWorkspace, selectedTarget=target.value, selectedWorkspace=workspace.value;

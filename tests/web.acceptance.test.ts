@@ -45,7 +45,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
   const folder = root.querySelector('.working-folder-picker [data-start-project="p1"]')!;
   assert.equal(folder.querySelector('.working-folder-server > span')?.textContent, 'aireward-llm');
   assert.equal(folder.querySelector('.working-folder-path > code')?.textContent, expectedDirectory);
-  root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+  click('#project-select');
   click('#manage-workspace'); await flush();
   assert.equal(api.calls.some(call=>call.path==='/api/projects/p1/git'),false);
   assert.ok(root.querySelector('dialog[open]'));
@@ -144,7 +144,7 @@ test('revoking the last project from the same identity removes the old execution
   const { root, app, click } = await setup(t, api);
   assert.equal(root.querySelector('#project-workspace .working-folder-server > span')?.getAttribute('title'), 'aireward-llm');
   click('#project-select');
-  assert.ok(root.querySelector('.working-folder-picker[open] [data-start-project="p1"]'));
+  assert.ok(root.querySelector('.working-folder-picker:not([hidden]) [data-start-project="p1"]'));
   removeWorkspaceAccess(api);
   await app.refresh();
   assertNoPrivateExecutionLocation(root);
@@ -158,12 +158,12 @@ test('revoking one working folder updates the open picker and preserves the curr
   api.state.projects.push(remaining);
   const { root, app, click } = await setup(t, api, undefined, '#view=control&project=p2');
   click('#project-select');
-  assert.ok(root.querySelector('.working-folder-picker[open] [data-start-project="p1"]'));
+  assert.ok(root.querySelector('.working-folder-picker:not([hidden]) [data-start-project="p1"]'));
   removeWorkspaceAccess(api);
   api.state.projects = [remaining];
   await app.refresh();
   assert.equal(root.querySelector('.working-folder-picker [data-start-project="p1"]'), null);
-  assert.ok(root.querySelector('.working-folder-picker[open] [data-start-project="p2"][aria-current="true"]'));
+  assert.ok(root.querySelector('.working-folder-picker:not([hidden]) [data-start-project="p2"][aria-current="true"]'));
   assert.doesNotMatch(root.innerHTML, /\/home\/funboy\/yed1z-workspaces|aireward-llm/);
 });
 
@@ -453,7 +453,8 @@ test('member crea un progetto senza campi esecutivi riservati e usa chat senza m
   assert.equal(root.querySelector<HTMLSelectElement>('#mode-select')!.value, 'chat'); assert.equal(root.querySelector<HTMLOptionElement>('#mode-select option[value="mission"]')!.disabled, true);
   click('#new-project'); const dialog = root.querySelector('dialog')!; const name = dialog.querySelector<HTMLInputElement>('input[type="text"]')!; name.value = 'Nuovo progetto personale';
   assert.equal(dialog.getAttribute('aria-label'), 'Nuova cartella di lavoro');
-  assert.match(dialog.textContent ?? '', /Collega una cartella per lavorare sui file con gli agenti/);
+  assert.equal(dialog.querySelector('.dialog-header > p'), null);
+  assert.equal(dialog.querySelector<HTMLDetailsElement>('.project-create-settings')?.open, false);
   dialog.querySelector('form')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   const payload = api.calls.find(item => item.path === '/api/projects')!.body;
   for (const key of ['targetId', 'workspace', 'verifyRecipeIds', 'deploymentRecipeId', 'memberIds']) assert.equal(key in payload, false, key);
@@ -761,7 +762,7 @@ test('la lingua condivisa del monitor aggiorna la console, i dialoghi e le etich
   assert.equal(root.querySelector('#page-title')!.textContent, 'Revisione del portale');
   click('#project-select');
   assert.equal(root.querySelector('.working-folder-picker .working-folder-choice-copy strong')?.textContent, 'Conoscenza');
-  root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+  click('#project-select');
   assert.match(root.querySelector('[data-message-id=m1] .message-body')!.textContent!, /Squadra/);
   const draft = root.querySelector<HTMLTextAreaElement>('#message-input')!;
   draft.value = 'Conoscenza';

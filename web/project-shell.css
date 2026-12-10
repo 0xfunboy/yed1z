@@ -1,5 +1,6 @@
 /* Working folder and conversation controls are local to the selected scope. */
 :root[data-theme] .control-room-shell .sidebar-project-context {
+  position: relative;
   display: grid;
   min-width: 0;
   gap: 5px;
@@ -34,8 +35,44 @@
 #app .working-folder-choice > .icon { width: 15px; height: 15px; color: var(--muted); }
 #app .working-folder-choice > :is(.icon[data-icon="folder"], .icon[data-icon="check"]) { color: var(--accent); }
 .working-folder-trigger .working-folder-choice-copy { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.working-folder-picker { width: min(660px, calc(100vw - 24px)); }
-.working-folder-picker .dialog-body { padding: clamp(10px, 3vw, 20px); }
+.working-folder-trigger[aria-expanded="true"] > .icon[data-icon="down"] { transform: rotate(180deg); }
+.working-folder-picker {
+  position: absolute; inset: calc(100% - 6px) 0 auto; z-index: 3;
+  max-block-size: min(18rem, 42dvh); padding: 5px;
+  overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--room-divider); background: var(--bg); box-shadow: var(--surface-shadow);
+}
+.working-folder-picker .working-folder-choices { gap: 7px; }
+.working-folder-picker .working-folder-choice-group { gap: 3px; }
+.working-folder-picker .working-folder-choice-group > h3 { padding-inline: 5px; }
+.working-folder-picker .working-folder-choice-list { gap: 2px; }
+#app .working-folder-picker .working-folder-choice { padding-inline: 6px; min-block-size: 32px; }
+.working-folder-picker .working-folder-location > .working-folder-server { display: none; }
+.working-folder-picker .working-folder-server + span { padding-inline-start: 0; border-inline-start: 0; }
+.working-folder-picker .working-folder-location:not(:has(> :not(.working-folder-server))) { padding-inline-start: 0; border-inline-start: 0; }
+
+.project-create-dialog { width: min(570px, calc(100vw - 24px)); }
+.project-create-form, .project-create-basics { display: grid; gap: 10px; min-inline-size: 0; }
+.project-create-basics { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: end; }
+.project-create-basics:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+#app .project-create-form > :is(details, .editor-project-folder),
+#app .project-create-form .form-field { margin: 0; }
+.project-create-form .form-field { min-inline-size: 0; gap: 5px; }
+.project-create-form .form-field > :is(input, select) { min-block-size: 36px; }
+.project-create-form > details { border: 1px solid var(--line); background: var(--panel); min-inline-size: 0; }
+.project-create-form > details > summary {
+  min-block-size: 36px; margin: 0; padding: 8px 10px; color: var(--text); font-weight: 600;
+}
+.project-create-form > details[open] { display: grid; gap: 10px; padding-block-end: 10px; }
+.project-create-form > details[open] > summary { border-block-end: 1px solid var(--line); }
+.project-create-form > details > :not(summary) { margin-inline: 10px; min-inline-size: 0; }
+.project-create-form .project-create-execution { border-block-start: 1px solid var(--line); }
+.project-create-execution[open] { display: grid; gap: 8px; }
+.project-create-actions { display: grid; gap: 6px; }
+.project-create-actions > .button { margin: 0; min-block-size: 36px; justify-content: center; }
+@media (max-width: 430px) {
+  .project-create-basics { grid-template-columns: minmax(0, 1fr); }
+}
 .control-home-project-name, .working-folder-choice-copy > strong {
   flex: 0 0 auto; min-inline-size: 0; max-inline-size: 55%;
 }

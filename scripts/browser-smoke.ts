@@ -1361,15 +1361,30 @@ try {
                 await pickerTrigger.press('Enter');
                 const picker = ui.locator('.working-folder-picker');
                 await picker.waitFor({state:'visible'});
+                assert.equal(await pickerTrigger.getAttribute('aria-expanded'), 'true');
+                assert.equal(await ui.locator('dialog[open]').count(), 0);
+                const triggerBox = await pickerTrigger.boundingBox(), pickerBox = await picker.boundingBox();
+                assert.ok(triggerBox && pickerBox && Math.abs(triggerBox.x - pickerBox.x) <= 1 &&
+                    Math.abs(triggerBox.width - pickerBox.width) <= 1 &&
+                    pickerBox.y >= triggerBox.y + triggerBox.height && pickerBox.y <= triggerBox.y + triggerBox.height + 8);
                 assert.deepEqual(await picker.locator('.working-folder-choice-group h3').allTextContents(), homeFolderNames);
                 const current = choice('.working-folder-picker', project.id);
                 assert.equal(await current.getAttribute('aria-current'), 'true');
-                assert.equal(await choice('.working-folder-picker', sshProject.id).locator('.working-folder-choice-copy').textContent(), homeSshCopy);
-                await checkInlineFields(current, ['strong', '.working-folder-location']);
+                assert.equal(await current.locator('.working-folder-server').isVisible(), false);
+                const remote = choice('.working-folder-picker', sshProject.id);
+                assert.equal(await remote.locator('.working-folder-choice-copy').textContent(), homeSshCopy);
+                await checkInlineFields(remote, ['strong', '.working-folder-location']);
                 await layout(ui, `working-folder-picker-${width}`);
+                await ui.keyboard.press('End');
+                assert.equal(await picker.locator('button').last().evaluate((button: HTMLElement) => button === document.activeElement), true);
+                await ui.keyboard.press('Home');
+                assert.equal(await picker.locator('button').first().evaluate((button: HTMLElement) => button === document.activeElement), true);
                 await ui.keyboard.press('Escape');
                 await picker.waitFor({state:'hidden'});
                 assert.equal(await ui.locator(':focus').getAttribute('id'), 'project-select');
+                await pickerTrigger.click();
+                await ui.locator('#wb-context-title').click();
+                assert.equal(await pickerTrigger.getAttribute('aria-expanded'), 'false');
             }
             await ui.locator('#close-navigation').click();
             for(const width of [320,480,1440]) {
@@ -1525,6 +1540,18 @@ try {
                     return Math.abs(action.left - list.left) <= 1 && Math.abs(action.right - list.right) <= 1;
                 });
                 assert.ok(aligned, 'the create button and working folder list share an edge');
+                await surface.locator('#home-new-project').click();
+                const creation = surface.locator('.project-create-dialog');
+                const settings = creation.locator('.project-create-settings');
+                const save = creation.getByRole('button', { name: 'Crea cartella di lavoro', exact: true });
+                assert.equal(await settings.getAttribute('open'), null);
+                assert.equal(await creation.getByLabel('Orchestratore primario (chat & pianificazione)', { exact: true }).isVisible(), false);
+                assert.equal(await save.isVisible(), true);
+                await layout(surface, `project-create-${label}`);
+                await settings.locator('summary').first().click();
+                assert.equal(await creation.getByLabel('Orchestratore primario (chat & pianificazione)', { exact: true }).isVisible(), true);
+                await surface.keyboard.press('Escape');
+                await creation.waitFor({ state: 'hidden' });
                 await layout(surface, `parity-home-${label}`);
             }
             const home = '#native-start button';

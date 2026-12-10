@@ -1,6 +1,7 @@
 /** Static shared Web/VS Code shell. Behavior and authenticated state are composed by ControlRoom. */
 export function controlRoomShell(messageLimit: number): string {
-  const projectPicker = `<button type="button" id="project-select" class="button working-folder-choice working-folder-trigger" aria-haspopup="dialog" disabled>Scegli una cartella di lavoro</button>`;
+  const projectPicker = `<button type="button" id="project-select" class="button working-folder-choice working-folder-trigger" aria-controls="working-folder-picker" aria-expanded="false" disabled>Scegli una cartella di lavoro</button>
+          <div id="working-folder-picker" class="working-folder-picker" hidden></div>`;
   const newProject = `<button id="new-project" class="icon-button" title="Nuova cartella di lavoro" aria-label="Nuova cartella di lavoro"></button>`;
   const folderMenu = `<details id="folder-options" class="wb-menu folder-options" hidden>
     <summary class="icon-button" id="folder-options-trigger" aria-controls="folder-options-panel" aria-label="Impostazioni della cartella di lavoro" title="Impostazioni della cartella di lavoro"></summary>

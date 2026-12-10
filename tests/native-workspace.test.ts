@@ -44,7 +44,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} project 
     const labels = ['#native-start', '.working-folder-picker'].map(surface => Array.from(root.querySelectorAll(
       `${surface} [data-start-project="${project.id}"] :is(.working-folder-server > span, .working-folder-path > code)`,
     ), node => node.textContent).join(' · '));
-    root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+    click('#project-select');
     return labels;
   };
   assert.deepEqual(labels(), ['Nessuna cartella collegata', 'Nessuna cartella collegata']);
