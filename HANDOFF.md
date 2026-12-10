@@ -2,6 +2,12 @@
 
 **Aggiornamento operativo del 10/12/2026 Europe/Rome.**
 
+Le richieste di ricerca web e di documentazione pubblica partono automaticamente. Il coordinator cerca prima dell’inferenza e passa gli estratti osservati al modello selezionato. Il globo controlla il singolo messaggio.
+
+Il sito serve il runtime `fa76b5c3e141`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 945 test, 62 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Sul sito Cooper ha chiesto documentazione senza premere il globo e ha ricevuto fonti e risposta con Qwen Gufo. Il rapporto riporta l’esito di ciascuna prova cloud. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-web-search-chat-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+**Aggiornamento operativo del 10/12/2026 Europe/Rome.**
+
 L’interfaccia chiama **Cartella di lavoro** lo spazio che raccoglie conversazioni, squadra e impostazioni. La Home mostra il percorso dei file collegati o lo stato **Nessuna cartella collegata**. I comandi per rinominare e rimuovere indicano esplicitamente che si applicano in YED1Z.
 
 Il sito serve il runtime `68295a1c59ec`. Il VSIX corrispondente è installato su 01-EVO-X3. Superati 946 test, 62 scenari Chromium e la prova in VS Code 1.146.0 a 297 px. Il sito pubblico è stato controllato con le chiavi di Cooper e Math. L’API Qwen di Cooper ha risposto in JSON e SSE. [Evidenze](release/evidence/yed1z-working-folder-labels-2026-12-10/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

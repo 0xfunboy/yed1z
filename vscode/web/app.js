@@ -1291,6 +1291,9 @@
     "Decisioni in attesa": "Pending decisions",
     "Cerca sul web": "Search the web",
     "Cerca sul web con YED1Z": "Search the web through YED1Z",
+    "Ricerca web attivata per questo messaggio. Premi per disattivarla.": "Web search enabled for this message. Press to turn it off.",
+    "Richiesta di ricerca riconosciuta. Premi per escludere il web da questo messaggio.": "Search request recognized. Press to exclude the web from this message.",
+    "Cerca sul web per questo messaggio. Puoi anche chiederlo nel testo.": "Search the web for this message. You can also ask directly in the message.",
     "YED1Z cerca con {0} o nella documentazione ufficiale": "YED1Z searches {0} or official documentation",
     "Ricerca web YED1Z \xB7 {0} o documentazione ufficiale. Il gateway usa la query di questo turno.": "YED1Z web search \xB7 {0} or official documentation. The gateway uses this turn\u2019s query.",
     "Ricerca web YED1Z \xB7 il gateway usa la query di questo turno.": "YED1Z web search \xB7 the gateway uses this turn\u2019s query.",
@@ -2682,12 +2685,17 @@
 
   // src/shared/web-research.ts
   var webSearchQueryLimit = 240;
-  var webRequest = /^(?:(?:ciao|hello|hi)[,!.]\s*)?(?:(?:per favore|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|interne[tr]|online|rete)|(?:fai|fare|fammi|esegui)\s+(?:una\s+)?(?:ricerca|ricerche)\s+(?:(?:sul|nel|su|in)\s+)?(?:web|interne[tr]|online|rete)|search\s+(?:(?:on|the)\s+)*(?:web|internet|online)|(?:look up|find)\s+(?:on the web|online))\b[\s:–—-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\s+)?/iu;
+  var leadIn = /^(?:(?:ciao|salve|hello|hi)[,!:.]\s*)?(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:potresti|puoi|riesci a|can you|could you|would you)\s+)?(?:mi\s+)?/iu;
+  var lookupPrefix = /^(?:cerc(?:a|ami|are|hi)|trov(?:a|ami|are|i)|verific(?:a|ami|are|hi)|controll(?:a|ami|are|i)|consult(?:a|are|i)|(?:fai|fare|fammi|esegui|eseguire)\s+(?:una\s+)?(?:ricerca|ricerche)|search(?: for)?|find|look up|check|verify)\s+/iu;
+  var online = "(?:online|sul web|nel web|su web|su interne[tr]|in interne[tr]|in rete|sulla rete|on the web|on the internet|the web|the internet)";
+  var onlinePrefix = new RegExp(`^${online}\\b[\\s:\u2013\u2014,-]*(?:(?:su|sul|sulla|sulle|per|di|about|for|on)\\s+)?`, "iu");
+  var onlineSuffix = new RegExp(`\\s+${online}$`, "iu");
   var documentation = "(?:docs?|documentazione|documentation|manuale|manual|reference)";
   var documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official))?\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, "iu");
   var documentationSuffix = new RegExp(`\\s+(?:(?:ufficiale|official)\\s+)?${documentation}$`, "iu");
-  var onlineSuffix = /\s+(?:online|sul web|su interne[tr]|in rete|on the web|on the internet)$/iu;
-  var lookupPrefix = /^(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:cerc(?:a|ami|are)|trov(?:a|ami|are)|search(?: for)?|find|look up)\s+/iu;
+  var publicSources = /^(?:(?:il|i|la|le|the|an?|un(?:a)?)\s+)?(?:link ufficial[ei]|official links?|fonti pubbliche|public sources|fonti ufficiali|official sources)\b/iu;
+  var localScope = /\b(?:(?:nel|nello|nella|nei|nelle)\s+(?:(?:mio|nostro|questa|questo)\s+)?(?:repo(?:sitory)?|workspace|progetto|cartell[ae]|file|codice)|(?:in|from|inside)\s+(?:(?:the|my|our|this)\s+)?(?:repo(?:sitory)?|workspace|project|folder|files|codebase)|(?:in questa|in this)\s+chat|localmente|locally)\b/iu;
+  var nextInstruction = /(?:[.!?;]\s+|\s+(?:e(?:\s+poi)?|poi|quindi|and(?:\s+then)?|then)\s+)(?:dimmi|spiegami|riassumi|confronta|scrivi|salva|crea|aggiorna|modifica|tell me|explain|summarize|compare|write|save|create|update|edit)\b/iu;
   function documentationTopic(query) {
     const text = query.trim().replace(/[?!.]+$/u, "").replace(onlineSuffix, "");
     const topic = text.replace(documentationPrefix, "").replace(documentationSuffix, "");
@@ -2696,11 +2704,14 @@
   function webSearchQuery(text, selected) {
     if (selected === false) return;
     const request = text.normalize("NFKC").trim().replace(/\s+/gu, " ");
-    const explicit = request.replace(webRequest, "");
-    const lookup = request.replace(lookupPrefix, "").replace(/[?!.]+$/u, "");
-    const docsOnline = lookup !== request.replace(/[?!.]+$/u, "") && onlineSuffix.test(lookup) && !!documentationTopic(lookup);
-    if (!selected && explicit === request && !docsOnline) return;
-    const query = (explicit !== request ? explicit : docsOnline ? lookup.replace(onlineSuffix, "") : request).replace(/[?!.]+$/u, "").trim();
+    const body = request.replace(leadIn, "");
+    const lookup = body.replace(lookupPrefix, "");
+    const isLookup = lookup !== body;
+    const subject = (isLookup ? lookup : request).split(nextInstruction, 1)[0].replace(/[?!.]+$/u, "").trim();
+    const query = subject.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
+    const refersToWeb = query !== subject;
+    const publicLookup = !localScope.test(query) && (!!documentationTopic(query) || publicSources.test(query));
+    if (!selected && (!isLookup || !refersToWeb && !publicLookup)) return;
     return [...query].slice(0, webSearchQueryLimit).join("").trim() || void 0;
   }
 
@@ -2770,9 +2781,13 @@
         return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
       }
     }
-    if (webSearchQuery(value)) {
-      const asksForWorkspace = value.split(/\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+/u).slice(1).some(requestsWorkspaceChange);
-      if (!asksForWorkspace) return { mode: "chat", kind: "conversation", reason: "Ricerca sul web e risposta in chat." };
+    const search = webSearchQuery(value);
+    if (search || options.webSearch === true) {
+      const parts = value.split(/(?:[.!?;]\s+|\b(?:e(?: poi)?|poi|quindi|and(?: then)?|then)\s+)/u);
+      const asksForWorkspace = (search ? parts.slice(1) : parts).some(requestsWorkspaceChange);
+      if (asksForWorkspace && options.mode !== "chat") return { mode: "mission", kind: "work", reason: options.webSearch === false ? "Richiesta di lavorare nella cartella associata." : "Ricerca sul web e lavoro nella cartella associata." };
+      if (asksForWorkspace) return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
+      if (options.webSearch !== false) return { mode: "chat", kind: "conversation", reason: "Ricerca sul web e risposta in chat." };
     }
     const output = requestedOutput(value);
     if (options.mode === "chat") {
@@ -11347,8 +11362,8 @@
     renderFleet() {
       const ribbon = this.q("#fleet-ribbon");
       ribbon.replaceChildren();
-      const online = this.data?.telemetry.filter((item) => item.status === "online").length ?? 0;
-      const summary = this.button(this.t`Cluster · ${online} online`, () => this.setView("infrastructure"), { className: "fleet-compact", icon: "chip" });
+      const online2 = this.data?.telemetry.filter((item) => item.status === "online").length ?? 0;
+      const summary = this.button(this.t`Cluster · ${online2} online`, () => this.setView("infrastructure"), { className: "fleet-compact", icon: "chip" });
       ribbon.append(summary);
       for (const node of this.data?.nodes ?? []) {
         const telemetry = this.data?.telemetry.find((item) => item.nodeId === node.id);
@@ -12368,11 +12383,12 @@
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
       const web = this.q("#web-search");
       const searching = !guide && !service && (this.webSearchSelection ?? !!webSearchQuery(input.value));
-      web.disabled = !this.project || !this.canWrite || this.sending || guide;
+      web.disabled = !this.project || !this.canWrite || this.sending || guide || service;
       web.setAttribute("aria-pressed", String(searching));
-      const searchProvider = this.data?.webSearchProvider;
       web.setAttribute("aria-label", this.t("Cerca sul web con YED1Z"));
-      web.title = searchProvider ? this.t`YED1Z cerca con ${searchProvider} o nella documentazione ufficiale` : this.t("Cerca sul web con YED1Z");
+      const searchHint = searching ? this.t(this.webSearchSelection ? "Ricerca web attivata per questo messaggio. Premi per disattivarla." : "Richiesta di ricerca riconosciuta. Premi per escludere il web da questo messaggio.") : this.t("Cerca sul web per questo messaggio. Puoi anche chiederlo nel testo.");
+      web.title = searchHint;
+      web.setAttribute("aria-description", searchHint);
       const next = this.q("#composer-next");
       next.hidden = !blocker || this.data?.user.id === "guest";
       if (blocker && next.dataset.blocker !== blocker.text) {
@@ -12388,7 +12404,7 @@
       if (selected !== "steer" && this.nextBackground?.key === this.routingKey && this.operator)
         return { mode: "mission", intent: classifyRequest(text, { mode: "mission", attachmentCount }) };
       let mode = selected === "steer" ? "auto" : selected;
-      const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId };
+      const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webSearch: this.webSearchSelection };
       if (mode === "chat" && this.operator && classifyRequest(text, { ...options, mode: "auto" }).mode === "mission") mode = "auto";
       return { mode, intent: classifyRequest(text, { ...options, mode }) };
     }

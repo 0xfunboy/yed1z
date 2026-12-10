@@ -1,0 +1,382 @@
+{
+  "sourceRevision": "cc775d3cda2201ef2212c883eecf9de54c9c6343",
+  "artifactDigest": "fa76b5c3e1410c8975cb09ee7592c455fb7d096ee52817ef6b460b53182dc62b",
+  "reproducedRuntimeAndExtensionEntrypoint": true,
+  "testSuite": {
+    "tests": 945,
+    "pass": 945,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "browserScenarios": [
+    {
+      "name": "control-room-opens-directly-on-key-login",
+      "passed": true
+    },
+    {
+      "name": "login-and-private-project",
+      "passed": true
+    },
+    {
+      "name": "home-shows-key-owner-and-switches-without-retaining-private-chats",
+      "passed": true
+    },
+    {
+      "name": "top-bar-profile-opens-personal-conversations-and-settings",
+      "passed": true
+    },
+    {
+      "name": "personal-and-team-chat-views-follow-sharing-in-real-time",
+      "passed": true
+    },
+    {
+      "name": "share-note-action-padding-and-counter",
+      "passed": true
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "passed": true
+    },
+    {
+      "name": "composer-commands-and-prompt-history",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-320",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-480",
+      "passed": true
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "passed": true
+    },
+    {
+      "name": "deterministic-greeting-zero-model-calls",
+      "passed": true
+    },
+    {
+      "name": "context-compaction-action-fills-its-row",
+      "passed": true
+    },
+    {
+      "name": "long-chat-opens-on-the-latest-reply",
+      "passed": true
+    },
+    {
+      "name": "stream-preserves-earlier-reading-and-focus",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-1366-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-1366",
+      "passed": true
+    },
+    {
+      "name": "wizard-1366-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-1366",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-1366",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-1366",
+      "passed": true
+    },
+    {
+      "name": "chat-390-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-390-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-390",
+      "passed": true
+    },
+    {
+      "name": "wizard-390-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-390",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-390",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-390",
+      "passed": true
+    },
+    {
+      "name": "chat-320-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-320-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-320",
+      "passed": true
+    },
+    {
+      "name": "wizard-320-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-320",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-320",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-320",
+      "passed": true
+    },
+    {
+      "name": "chat-480-dark",
+      "passed": true
+    },
+    {
+      "name": "chat-480-light",
+      "passed": true
+    },
+    {
+      "name": "picker-routing-480",
+      "passed": true
+    },
+    {
+      "name": "wizard-480-keyboard-and-presets",
+      "passed": true
+    },
+    {
+      "name": "readiness-480",
+      "passed": true
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "passed": true
+    },
+    {
+      "name": "ssh-and-project-surfaces-480",
+      "passed": true
+    },
+    {
+      "name": "infrastructure-480",
+      "passed": true
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "passed": true
+    },
+    {
+      "name": "reduced-motion-overrides-animation-preference",
+      "passed": true
+    },
+    {
+      "name": "history-pagination-and-delivery-dossier",
+      "passed": true
+    },
+    {
+      "name": "server-persisted-draft-across-browser-tabs",
+      "passed": true
+    },
+    {
+      "name": "expanded-chat-survives-canonical-append",
+      "passed": true
+    },
+    {
+      "name": "conversation-branch-starts-at-the-previewed-message",
+      "passed": true
+    },
+    {
+      "name": "upload-stays-with-originating-rc-during-navigation",
+      "passed": true
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "passed": true
+    },
+    {
+      "name": "rc6-large-team-inspector-and-zoom",
+      "passed": true
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "passed": true
+    },
+    {
+      "name": "shared-workbench-keeps-composer-visible-with-long-editor-path",
+      "passed": true
+    },
+    {
+      "name": "workspace-logout-clears-private-server-and-directory",
+      "passed": true
+    }
+  ],
+  "editor": {
+    "artifactDigest": "fa76b5c3e1410c8975cb09ee7592c455fb7d096ee52817ef6b460b53182dc62b",
+    "vsix": "yed1z-1.0.0-rc.6.vsix",
+    "packageSha": "ea3e5fc93939c256aeae5de3e8fc12d71ec51a18247c3861e8eacced332e4b60",
+    "modelCalls": 0,
+    "browser": "159.0.8154.6",
+    "editor": "1.146.0",
+    "assets": {
+      "app.js": "9e24cbf8cae3f6eb49fda1a316318fe62326cbf9e0da5b743c8a3cac1faeeffd",
+      "style.css": "5f56af88e57d3d98ff159026705cbb82ee20bf85b3877925732ffe741f1d171b",
+      "index.html": "bcc44ca72c1310ab00c2efda4eb25f0835235698d41bee6664e87a2300b7174e",
+      "logo.png": "fd10414f7e359dc376723f879a0b48a0f1d820ba44cb361cff4dee000559c63d"
+    },
+    "flows": {
+      "workingFolderTitle": true,
+      "linkedLocation": true,
+      "showFolderInCreation": true,
+      "renameExplainsPath": true,
+      "existingConversationOpened": true,
+      "automaticWebSearch": true,
+      "overridePerMessage": true,
+      "width": 297
+    }
+  },
+  "deployment": {
+    "previousRuntime": "/home/funboy/yed1z-lab/consegne/2026-12-10-working-folder-labels/runtime/68295a1c59ec3882960fc4b0066820814928ce6298a4daa257a527ad55f163de",
+    "previousDigest": "68295a1c59ec3882960fc4b0066820814928ce6298a4daa257a527ad55f163de",
+    "runtimeDirectory": "/home/funboy/yed1z-lab/consegne/2026-12-10-web-search-chat/runtime/fa76b5c3e1410c8975cb09ee7592c455fb7d096ee52817ef6b460b53182dc62b",
+    "artifactDigest": "fa76b5c3e1410c8975cb09ee7592c455fb7d096ee52817ef6b460b53182dc62b",
+    "backupId": "web-search-chat-351xxgog",
+    "vsixSha256": "ea3e5fc93939c256aeae5de3e8fc12d71ec51a18247c3861e8eacced332e4b60",
+    "previousVsixSha256": "2dffb1712034584b10780430de4852100f65720eb6d04ae4c5654a73fbd5231f",
+    "runnerSha256": "3b013d248cfb1a29dcc2efea4004f8850df231c2a9b4a1b293e4241ef854f978",
+    "oldDropSha256": "95730981f373248f022ec2ad98e0bae7ace340f3681a5e6feb68efbcf344d336",
+    "newDropSha256": "f2c7fe7c963e66233a2e2ee49f9b3d51e602295994051371ad57f6ea707765d7",
+    "oldConfigSha256": "450f3eb897323280973f50050d3f4768e63b4e8742f0fc64c4dc4cb514f62c0f",
+    "newConfigSha256": "450f3eb897323280973f50050d3f4768e63b4e8742f0fc64c4dc4cb514f62c0f",
+    "deployedAt": "2026-12-10T09:52:12.600167+01:00",
+    "installedExtension": {
+      "id": "funboy.haloforge",
+      "version": "1.0.0-rc.6",
+      "host": "01-EVO-X3",
+      "extensionFilesComparedByteForByte": 27,
+      "manifestVerifiedExcludingVSCodeInstallerMetadata": true,
+      "displayName": "YED1Z",
+      "vsixSha256": "ea3e5fc93939c256aeae5de3e8fc12d71ec51a18247c3861e8eacced332e4b60"
+    },
+    "publicAndLoopbackAssetsVerified": true,
+    "downloadStatus": 404,
+    "backupDbQuickCheck": true,
+    "keysPreserved": true,
+    "cooperLegacyBindings": 3,
+    "publicQwenCatalogue": true,
+    "qwenAndBridgeProcessesPreserved": true,
+    "rollbackExecuted": false
+  },
+  "live": {
+    "artifactDigest": "fa76b5c3e1410c8975cb09ee7592c455fb7d096ee52817ef6b460b53182dc62b",
+    "localChat": {
+      "model": "qwen38-uncensored-gufo",
+      "automatic": true,
+      "sourcePanel": true,
+      "status": "succeeded",
+      "modelCalls": 1,
+      "provider": "DuckDuckGo",
+      "sourceHosts": [
+        "opentelemetry.io",
+        "learn.microsoft.com",
+        "github.com",
+        "github.com",
+        "open-telemetry.github.io"
+      ],
+      "citesSource": true,
+      "messageId": "msg_c17cf9fa82f840f8bbdf143c89379fef"
+    },
+    "cloudChecks": [
+      {
+        "kind": "claude-cli",
+        "model": "claude-haiku-5-5",
+        "status": "succeeded",
+        "modelCalls": 1,
+        "provider": "Documentation",
+        "sourceHosts": [
+          "nodejs.org",
+          "nodejs.org"
+        ],
+        "citesSource": true,
+        "messageId": "msg_ec96fd300bac40dc956127e2d64b39a1"
+      },
+      {
+        "kind": "antigravity",
+        "model": "gemini-4-hydrogen",
+        "status": "succeeded",
+        "modelCalls": 1,
+        "provider": "Documentation",
+        "sourceHosts": [
+          "nodejs.org",
+          "nodejs.org"
+        ],
+        "citesSource": true,
+        "messageId": "msg_de9deb511d1a4ff7a0910eb1f6df1865"
+      },
+      {
+        "kind": "codex",
+        "model": "gpt-6.2-sol",
+        "status": "not-tested",
+        "reason": "Il titolare deve confermare la ricarica automatica disattivata per rendere disponibile la quota inclusa di Codex al team."
+      }
+    ],
+    "publicQwen": {
+      "authorizedOperator": "cooper",
+      "model": "qwen38-uncensored-gufo",
+      "catalogueStatus": 200,
+      "jsonStatus": 200,
+      "sseStatus": 200,
+      "retries": 0
+    },
+    "temporaryChatCleaned": true
+  }
+}
