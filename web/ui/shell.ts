@@ -32,17 +32,10 @@ export function controlRoomShell(messageLimit: number): string {
       </div>
     </nav>
   </details>`;
-  const workspaceContext = `<details id="workspace-context" class="workspace-context" hidden>
-        <summary id="workspace-context-trigger" class="workspace-context-trigger" aria-controls="workspace-context-panel">
-          <span class="sr-only">Cartella di lavoro</span><strong id="workspace-context-name"></strong><span id="workspace-context-machine" hidden></span>
-        </summary>
-        <div id="workspace-context-panel" class="workspace-context-panel">
-          <div class="workspace-context-details" aria-live="polite" aria-atomic="true"><strong id="workspace-context-full-name"></strong><span id="workspace-context-destination"></span><code id="workspace-context-path" hidden></code></div>
-          <select id="workspace-scope" aria-label="Destinazione di lavoro" title="Destinazione di lavoro" hidden>
-            <option value="editor">Editor VS Code</option><option value="project">Cartella salvata</option>
-          </select>
-        </div>
-      </details>`;
+  const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Cartella di lavoro" hidden>
+        <strong id="workspace-context-name"></strong><span id="workspace-context-machine" hidden></span>
+        <span id="workspace-context-destination" class="sr-only"></span><span id="workspace-context-path" class="sr-only"></span>
+      </div>`;
   return `<a class="skip-link" href="#message-input">All'orchestratore</a>
       <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"><span class="wb-connection-warning" id="connection-state" role="status" hidden></span></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attività"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Cartelle di lavoro e conversazioni">
       <div class="wb-context-heading"><span id="wb-context-title">Cartella di lavoro</span><div class="sidebar-heading-actions">${newProject}<button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div></div>

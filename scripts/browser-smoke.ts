@@ -53,46 +53,65 @@ async function checkWorkspaceContext(page: any, kind: string, name: string, dest
     assert.equal(await context.getAttribute('data-kind'), kind);
     assert.equal((await context.locator('#workspace-context-name').innerText()).trim(), name);
     const result = await context.evaluate((element: HTMLElement) => {
-        const trigger = element.querySelector<HTMLElement>('summary')!;
-        const bounds = trigger.getBoundingClientRect();
+        const bounds = element.getBoundingClientRect();
         const name = element.querySelector<HTMLElement>('#workspace-context-name')!;
         const heading = element.parentElement!.querySelector<HTMLElement>('#page-title')!;
         const title = heading.getBoundingClientRect();
-        const stripe = getComputedStyle(trigger), label = getComputedStyle(name);
+        const stripe = getComputedStyle(element), label = getComputedStyle(name);
         return {
             sameRow: bounds.right <= title.left + 1 && Math.abs((bounds.top + bounds.bottom) - (title.top + title.bottom)) <= 2,
             fits: bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
-            nameVisible: name.getBoundingClientRect().width > 0 && name.title === name.textContent,
+            nameVisible: name.getBoundingClientRect().width > 0 && element.title.startsWith(name.textContent ?? ''),
             titleVisible: title.width > 0 && heading.title === heading.textContent,
             colorAccent: parseFloat(stripe.borderInlineStartWidth) >= 2 && stripe.borderInlineStartColor === label.color,
-            singleIndicator: trigger.querySelectorAll('[data-icon="down"]').length === 1 && getComputedStyle(trigger, '::before').content === 'none',
+            staticLabel: element.tabIndex === -1 && !element.querySelector('summary, button, select, [data-icon="down"]'),
         };
     });
-    assert.deepEqual(result, { sameRow: true, fits: true, nameVisible: true, titleVisible: true, colorAccent: true, singleIndicator: true });
-    if (!destination && !path) return;
-    const trigger = context.locator('summary');
-    const wasOpen = await context.getAttribute('open') !== null;
-    if (!wasOpen) await trigger.press('Enter');
-    const panel = context.locator('#workspace-context-panel');
-    const box = await panel.boundingBox();
-    const viewport = page.viewportSize();
-    assert.ok(box && box.x >= 0 && box.x + box.width <= viewport.width + 1 && box.y + box.height <= viewport.height + 1,
-        `Workspace details fit inside the viewport: ${JSON.stringify({box,viewport})}`);
-    assert.equal((await panel.locator('#workspace-context-full-name').innerText()).trim(), name);
+    assert.deepEqual(result, { sameRow: true, fits: true, nameVisible: true, titleVisible: true, colorAccent: true, staticLabel: true });
+    await checkSeparatorContrast(context.locator('xpath=following-sibling::*[1]'), 'backgroundColor', 'parent');
+    const machine = context.locator('#workspace-context-machine');
+    if (await machine.isVisible()) await checkSeparatorContrast(machine, 'borderInlineStartColor', 'parent');
     if (destination) {
-        const label = await panel.locator('#workspace-context-destination').innerText();
+        const label = await context.locator('#workspace-context-destination').textContent();
         assert.ok(label.includes(destination), `Expected workspace destination ${destination}, got ${label}`);
     }
     if (path) {
-        const directory = panel.locator('#workspace-context-path');
-        assert.equal((await directory.innerText()).trim(), path);
-        assert.equal(await directory.getAttribute('title'), path);
+        assert.equal(await context.locator('#workspace-context-path').textContent(), path);
+        assert.equal((await context.getAttribute('title')).split('\n').at(-1), path);
     }
-    if (!wasOpen) {
-        await page.keyboard.press('Escape');
-        assert.ok(await panel.isHidden());
-        assert.equal(await page.evaluate(() => document.activeElement?.id), 'workspace-context-trigger');
-    }
+}
+async function checkSeparatorContrast(separator: any, property: 'backgroundColor' | 'borderInlineStartColor', surface: 'self' | 'parent' = 'self') {
+    const contrasts = await separator.evaluate((element: HTMLElement, args: {property:'backgroundColor' | 'borderInlineStartColor'; surface:'self' | 'parent'}) => {
+        const canvas = document.createElement('canvas').getContext('2d')!;
+        const luminance = () => {
+            const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data, value => {
+                const channel = value / 255;
+                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        };
+        const paint = (color: string) => {
+            canvas.fillStyle = color;
+            canvas.fillRect(0, 0, 1, 1);
+        };
+        const root = document.documentElement;
+        const theme = root.dataset.theme;
+        try {
+            return ['light', 'dark'].map(mode => {
+                root.dataset.theme = mode;
+                const layers: string[] = [];
+                for (let layer: HTMLElement | null = args.surface === 'parent' ? element.parentElement : element; layer; layer = layer.parentElement)
+                    layers.unshift(getComputedStyle(layer).backgroundColor);
+                paint('white');
+                for (const layer of layers) paint(layer);
+                const background = luminance();
+                paint(getComputedStyle(element)[args.property]);
+                const line = luminance();
+                return (Math.max(line, background) + 0.05) / (Math.min(line, background) + 0.05);
+            });
+        } finally { root.dataset.theme = theme; }
+    }, {property,surface});
+    assert.ok(contrasts.every((contrast: number) => contrast >= 3), `Separator contrast in light and dark themes: ${contrasts}`);
 }
 async function checkChatSettingsControl(control: any) {
     const icon = control.locator('svg');
@@ -1630,6 +1649,10 @@ try {
                 const current = choice('.working-folder-picker', project.id);
                 assert.equal(await current.getAttribute('aria-current'), 'true');
                 assert.equal(await current.innerText(), project.name);
+                const info = recordRow(current).locator(':scope > .record-info-button');
+                await checkSeparatorContrast(info, 'borderInlineStartColor');
+                await info.hover();
+                await checkSeparatorContrast(info, 'borderInlineStartColor');
                 const remote = choice('.working-folder-picker', sshProject.id);
                 assert.equal(await remote.innerText(), homeSshTitle);
                 await checkRecordLayout(recordRow(remote));
@@ -1931,16 +1954,21 @@ try {
             assert.match(await path.innerText(), /^Cartella salvata\b/u);
             await checkWorkspaceContext(compact, 'editor', sshProject.name, 'Editor locale', editorPath);
             const scope = compact.locator('#workspace-scope');
-            await compact.locator('#workspace-context-trigger').press('Enter');
-            assert.equal(await scope.inputValue(), 'editor');
-            await scope.selectOption('project');
+            await compact.locator('#chat-options').press('Enter');
+            const editorChoice = scope.getByRole('button', {name:'Editor VS Code',exact:true});
+            const savedChoice = scope.getByRole('button', {name:'Cartella salvata',exact:true});
+            assert.equal(await editorChoice.getAttribute('aria-pressed'), 'true');
+            await savedChoice.click();
+            assert.equal(await savedChoice.getAttribute('aria-pressed'), 'true');
             await checkWorkspaceContext(compact, 'ssh', sshProject.name, 'Server SSH', '/projects/team/Eliza/nested-checkout');
-            await scope.selectOption('editor');
+            await editorChoice.click();
+            await compact.keyboard.press('Escape');
+            await scope.waitFor({state:'detached'});
             await compact.evaluate(({ endpoint, path }: { endpoint:string;path:string }) => {
                 window.postMessage({type:'host-context',endpoint,host:'fixture-editor',machine:'fixture-editor-machine',scope:'editor',
                     remoteName:'ssh-remote',folders:[{name:'Shared project',path,scheme:'vscode-remote'}]}, '*');
             }, { endpoint:origin, path:editorPath });
-            await compact.locator('#workspace-context-destination').filter({hasText:'Editor remoto'}).waitFor();
+            await compact.locator('#workspace-context-destination').filter({hasText:'Editor remoto'}).waitFor({state:'attached'});
             await checkWorkspaceContext(compact, 'editor', sshProject.name, 'Editor remoto', editorPath);
             assert.ok(await compact.locator('#folder-options-trigger').isHidden());
             await compact.locator('#view-back').click();

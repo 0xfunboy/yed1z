@@ -422,9 +422,7 @@ export class ControlRoom {
     previous.title = this.english ? 'Back' : 'Indietro';
     previous.setAttribute('aria-label', previous.title);
     this.q('#model-picker').append(this.icon('down'));
-    const workspaceTrigger = this.q('#workspace-context-trigger');
-    workspaceTrigger.prepend(this.icon('folder'));
-    workspaceTrigger.append(this.icon('down'));
+    this.q('#workspace-context').prepend(this.icon('folder'));
     for (const control of this.root.querySelectorAll<HTMLButtonElement>('button[aria-label]:not([title])')) {
       control.title = control.getAttribute('aria-label')!;
     }
@@ -433,30 +431,6 @@ export class ControlRoom {
   private bind(): void {
     this.q('#view-back').addEventListener('click', () => this.navigateBack());
     this.q('#chat-options').addEventListener('click', () => this.conversationOptions(this.conversation));
-    const workspaceContext = this.q<HTMLDetailsElement>('#workspace-context');
-    workspaceContext.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !workspaceContext.open) return;
-      event.preventDefault(); event.stopPropagation();
-      workspaceContext.open = false;
-      this.q('#workspace-context-trigger').focus();
-    });
-    workspaceContext.addEventListener('focusout', event => {
-      if (event.relatedTarget && !workspaceContext.contains(event.relatedTarget as Node)) workspaceContext.open = false;
-    });
-    const closeWorkspaceDetails = (event: PointerEvent) => {
-      if (workspaceContext.open && !event.composedPath().includes(workspaceContext)) workspaceContext.open = false;
-    };
-    this.document.addEventListener('pointerdown', closeWorkspaceDetails);
-    this.disposers.push(() => this.document.removeEventListener('pointerdown', closeWorkspaceDetails));
-    const workspaceScope = this.q<HTMLSelectElement>('#workspace-scope');
-    workspaceScope.addEventListener('change', () => {
-      const project = this.project;
-      if (!project || workspaceScope.hidden || workspaceScope.disabled) return;
-      if (workspaceScope.value === 'project' && project.targetId) this.savedWorkspaceSelections.add(project.id);
-      else if (workspaceScope.value === 'editor') this.savedWorkspaceSelections.delete(project.id);
-      this.updateComposer();
-      this.modelPickerRender?.();
-    });
     const followHash = () => { if (this.data) this.applyShortcut(); };
     this.win.addEventListener('hashchange', followHash);
     this.disposers.push(() => this.win.removeEventListener('hashchange', followHash));
@@ -583,10 +557,7 @@ export class ControlRoom {
     const navOpen = shell.classList.contains('sidebar-open');
     const teamModal = teamOpen && this.win.innerWidth <= 1020;
     const navModal = navOpen && this.win.innerWidth <= 720 && !teamModal;
-    if (navModal || teamModal) {
-      this.q<HTMLDetailsElement>('#folder-options').open = false;
-      this.q<HTMLDetailsElement>('#workspace-context').open = false;
-    }
+    if (navModal || teamModal) this.q<HTMLDetailsElement>('#folder-options').open = false;
     this.q('.workspace').inert = navModal;
     this.q('.skip-link').inert = navModal || teamModal;
     for (const background of this.root.querySelectorAll<HTMLElement>('.topbar, #preview-location, #banner, .conversation')) background.inert = teamModal;
@@ -2215,6 +2186,8 @@ export class ControlRoom {
   private conversationOptions(conversation: Conversation | undefined): void {
     const { dialog, body } = this.modal(this.t('Impostazioni della conversazione'),
       conversation?.title ?? this.t('Nuova conversazione'), 'conversation-options-dialog');
+    const workspace = this.conversationWorkspace();
+    if (workspace) body.append(workspace);
     const openAction = (action: () => void) => {
       dialog.close();
       this.q('#chat-options').focus();
@@ -3164,7 +3137,6 @@ export class ControlRoom {
     if (view !== 'settings') this.settingsPanel = undefined;
     this.view = view;
     this.q<HTMLDetailsElement>('#folder-options').open = false;
-    this.q<HTMLDetailsElement>('#workspace-context').open = false;
     const closeSidebar = this.win.innerWidth <= 720 && this.q('#shell').classList.contains('sidebar-open');
     this.syncView();
     if (closeSidebar) this.setPanelOpen('sidebar', false);
@@ -3367,31 +3339,21 @@ export class ControlRoom {
   }
 
   private renderWorkspaceContext(): void {
-    const context = this.q<HTMLDetailsElement>('#workspace-context');
+    const context = this.q('#workspace-context');
     const visible = !!this.data && this.data.user.id !== 'guest';
     const project = visible ? this.project : undefined;
     const background = this.operator && this.nextBackground?.key === this.routingKey;
     const editor = this.usesEditorWorkspace && !background;
     const destination = project && this.workspaceDestination(project, editor);
-    const scope = this.q<HTMLSelectElement>('#workspace-scope');
     context.hidden = !project;
-    if (!project) context.open = false;
     context.dataset.kind = destination ? destination.kind : 'unbound';
-    scope.hidden = !project || !this.canWrite || !this.editorWorkspaceEnabled || (!project.targetId && !this.savedWorkspaceSelections.has(project.id));
-    scope.disabled = this.sending || background;
-    scope.options[1]!.disabled = !project?.targetId;
-    scope.value = editor ? 'editor' : 'project';
     const name = this.q('#workspace-context-name');
     const nameText = project?.name ?? '';
-    if (name.textContent !== nameText) {
-      name.textContent = nameText;
-      name.title = nameText;
-      this.q('#workspace-context-full-name').textContent = nameText;
-    }
+    if (name.textContent !== nameText) name.textContent = nameText;
     const machine = this.q('#workspace-context-machine');
     const machineText = destination ? [background ? this.t('Background') : '', destination.machine].filter(Boolean).join(' · ') : '';
     machine.hidden = !machineText;
-    if (machine.textContent !== machineText) { machine.textContent = machineText; machine.title = machineText; }
+    if (machine.textContent !== machineText) machine.textContent = machineText;
     const details = this.q('#workspace-context-destination');
     const text = destination ? (background ? this.t`Background · ${destination.text}` : destination.text) : '';
     details.hidden = !text;
@@ -3399,7 +3361,46 @@ export class ControlRoom {
     const path = this.q('#workspace-context-path');
     const pathText = destination ? destination.path ?? '' : '';
     path.hidden = !pathText;
-    if (path.textContent !== pathText) { path.textContent = pathText; path.title = pathText; }
+    if (path.textContent !== pathText) path.textContent = pathText;
+    context.title = [nameText, text, pathText].filter(Boolean).join('\n');
+  }
+
+  private conversationWorkspace(): HTMLElement | undefined {
+    const project = this.project;
+    if (!project?.targetId || !this.editorWorkspaceEnabled || !this.canWrite || this.readingSharedChat) return;
+    const key = this.routingKey, epoch = this.identityEpoch;
+    const section = this.el('section', 'conversation-workspace');
+    const heading = this.el('h3', '', this.t('Destinazione di lavoro'));
+    const detail = this.el('p', 'fine-print');
+    const choices = this.el('div', 'conversation-workspace-choices');
+    detail.setAttribute('aria-live', 'polite');
+    choices.id = 'workspace-scope';
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', heading.textContent!);
+    const background = () => this.nextBackground?.key === key;
+    const pick = (editor: boolean) => {
+      if (epoch !== this.identityEpoch || key !== this.routingKey || !this.canWrite || this.sending || background() || !this.project?.targetId) return;
+      if (editor) this.savedWorkspaceSelections.delete(project.id);
+      else this.savedWorkspaceSelections.add(project.id);
+      this.updateComposer();
+      this.modelPickerRender?.();
+      render();
+    };
+    const editor = this.button(this.t('Editor VS Code'), () => pick(true));
+    const saved = this.button(this.t('Cartella salvata'), () => pick(false));
+    const render = () => {
+      const current = this.usesEditorWorkspace && !background();
+      const destination = this.workspaceDestination(this.project ?? project, current);
+      const text = background() ? this.t`Background · ${destination.text}` : destination.text;
+      detail.textContent = [text, destination.path].filter(Boolean).join(' · ');
+      editor.setAttribute('aria-pressed', String(current));
+      saved.setAttribute('aria-pressed', String(!current));
+      editor.disabled = saved.disabled = !!background() || this.sending;
+    };
+    choices.append(editor, saved);
+    section.append(heading, detail, choices);
+    render();
+    return section;
   }
 
   private canManageProject(project?: Project): boolean {

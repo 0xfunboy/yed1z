@@ -250,7 +250,7 @@ test('new VS Code project recommends the active remote root and opens on the exp
   form.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
   await f.flush();
   assert.deepEqual(previews,[{serverId:binding.serverId,path:binding.path,editorFolderChoice:'picked-choice'}]);
-  assert.equal(f.root.querySelector<HTMLSelectElement>('#workspace-scope')!.value,'project');
+  assert.equal(f.root.querySelector<HTMLElement>('#workspace-context')!.dataset.kind,'ssh');
   assert.equal(f.root.querySelector('#workspace-context-path')!.textContent,binding.path);
 });
 
@@ -269,9 +269,9 @@ test('native harness can use the registered server instead of the open editor ro
   api.state.executionContexts = [{projectId:'p1',configured:true,target,directory:'/srv/project/checkout',commands:[],deployments:[]}];
   const f = await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
   await f.flush();
-  const scope = f.root.querySelector<HTMLSelectElement>('#workspace-scope')!;
-  assert.ok(scope);
-  assert.equal(scope.value,'editor');
+  const context = f.root.querySelector<HTMLElement>('#workspace-context')!;
+  assert.equal(context.dataset.kind,'editor');
+  assert.equal(context.querySelector('summary, button, select'),null);
   reportHost!({...host,folders:[]});
   await f.flush();
 
@@ -281,8 +281,15 @@ test('native harness can use the registered server instead of the open editor ro
   assert.equal(f.root.querySelector<HTMLButtonElement>('#send')!.disabled,true);
   assert.match(f.root.querySelector('#composer-next')?.textContent ?? '', /Apri un workspace/u);
 
-  scope.value = 'project';
-  scope.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
+  f.click('#chat-options');
+  const dialog = f.root.querySelector<HTMLDialogElement>('.conversation-options-dialog[open]')!;
+  const editor = f.buttonText('Editor VS Code', dialog);
+  const saved = f.buttonText('Cartella salvata', dialog);
+  assert.equal(editor.getAttribute('aria-pressed'),'true');
+  saved.click();
+  assert.equal(saved.getAttribute('aria-pressed'),'true');
+  assert.equal(context.dataset.kind,'ssh');
+  dialog.close();
   assert.equal(f.root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
   assert.equal(f.root.querySelector<HTMLElement>('#composer-next')!.hidden,true);
   f.root.querySelector('#composer')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
