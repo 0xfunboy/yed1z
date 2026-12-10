@@ -361,6 +361,11 @@ try {
         const ui = await context.newPage();
         observe(ui, 'scoped-settings');
         const widths = [1440, 320, 297];
+        const draftProject = application!.store.put<Project>('project', { ...project, id: 'qa-chat-removal', name: 'Verifica eliminazione chat' });
+        const lastChat = application!.store.put<Conversation>('conversation', {
+            id: 'qa-chat-removal-last', ownerId: user.id, projectId: draftProject.id, title: 'Ultima conversazione',
+            createdAt: now(), updatedAt: now(), messages: [],
+        });
         try {
             await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${conversation.id}`);
             const folder = ui.locator('#folder-options-trigger');
@@ -410,7 +415,24 @@ try {
             await navigate(ui, 'connections');
             assert.equal(await ui.locator('#page-view #quick-connect').isVisible(), true);
             assert.equal(await ui.locator('#settings-project').count(), 0);
-            return { widths, keyboardDismissal: true, exactScopes: true };
+
+            await ui.locator('#open-home').click();
+            await ui.locator(`[data-start-project="${draftProject.id}"]`).click();
+            await ui.locator(`#home-history [data-conversation-id="${lastChat.id}"]`).click();
+            await ui.getByRole('heading', { name: lastChat.title, exact: true }).waitFor();
+            await chat.click();
+            await ui.getByRole('button', {name:'Elimina conversazione', exact:true}).click();
+            const deleted = ui.waitForResponse((response: any) => response.url().endsWith(`/api/conversations/${lastChat.id}`) && response.request().method() === 'DELETE');
+            await ui.getByRole('button', {name:'Conferma eliminazione', exact:true}).click();
+            assert.ok((await deleted).ok());
+            await ui.getByRole('heading', { name: 'Nuova conversazione', exact: true }).waitFor();
+            assert.ok(await chat.isVisible());
+            assert.ok(await folder.isHidden());
+            await chat.press('Enter');
+            const draftSettings = ui.getByRole('dialog', { name: 'Impostazioni della conversazione' });
+            await draftSettings.getByRole('button', { name:'Scegli un modello' }).waitFor();
+            assert.equal(await draftSettings.locator('#export-conversation, [data-view]').count(), 0);
+            return { widths, keyboardDismissal: true, exactScopes: true, draftSettingsAfterLastDeletion: true };
         } finally { await ui.close(); }
     });
     await check('personal-and-team-chat-views-follow-sharing-in-real-time', async () => {
@@ -1269,6 +1291,10 @@ try {
                 const row = ui.locator(list).locator('.history-row').filter({ has: ui.locator(`[data-conversation-id="${conversation.id}"]`) });
                 const open = row.locator('.history-item');
                 assert.equal(await open.locator('strong').innerText(), conversation.title);
+                assert.equal(await row.evaluate((box: HTMLElement) => {
+                    const style = getComputedStyle(box);
+                    return style.borderStyle === 'solid' && style.borderWidth === '1px' && style.borderRadius === '0px';
+                }), true);
                 await open.hover();
                 await open.focus();
                 assert.equal(await ui.locator('[role="tooltip"]:visible').count(), 0);
@@ -1306,7 +1332,7 @@ try {
                     return b.left<card.left-1||b.right>card.right+1||b.right>innerWidth+1?[button.textContent]:[];
                 }));assert.deepEqual(broken,[]);await layout(ui,`rc6-account-actions-${width}`);
             }
-            return {inlinePreviewOnly:true,keyboardMenu:true,firstMessageCount:1,accountActionWidths:[320,480,1440]};
+            return {inlinePreviewOnly:true,borderedChatRows:true,keyboardMenu:true,firstMessageCount:1,accountActionWidths:[320,480,1440]};
         } finally {await ui.close();}
     });
     await check('rc6-large-team-inspector-and-zoom', async () => {

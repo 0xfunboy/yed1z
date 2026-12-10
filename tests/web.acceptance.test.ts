@@ -1447,6 +1447,20 @@ test('deleting the selected thread restores the next draft, clears a stale deep 
   click('[data-view="agents"]');buttonText('Apri missione').click();
   assert.match(root.querySelector('dialog')!.textContent!,/Missione archiviata/);
   assert.equal(root.querySelector('[data-conversation-id="c1"]'),null);
+  root.querySelector('dialog')!.close();
+  dom.window.location.hash = '#project=p1&conversation=other&view=control'; await flush();
+  click('#chat-options'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
+  assert.equal(root.querySelector('#page-title')?.textContent, 'Nuova conversazione');
+  assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, true);
+  assert.equal(root.querySelector<HTMLElement>('#chat-options')!.hidden, false);
+  assert.equal(dom.window.document.activeElement, input);
+  assert.equal(new URLSearchParams(dom.window.location.hash.slice(1)).has('conversation'), false);
+  click('#chat-options');
+  const options = root.querySelector('dialog[open]')!;
+  assert.ok(buttonText('Autonomia e limiti', options));
+  assert.doesNotMatch(options.textContent!, /Rinomina|Elimina conversazione|Esporta conversazione/);
+  buttonText('Scegli un modello', options).click();
+  assert.ok(root.querySelector('.model-choice-dialog[open]'));
   assert.equal(api.calls.some(c=>c.method==='POST' && c.path==='/api/conversations'),false);
 });
 
