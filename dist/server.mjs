@@ -9861,10 +9861,18 @@ var CodexBackend = class {
     const observeWebSearch = (item) => {
       if (!webSearch || item.type !== "webSearch" || !string2(item.id)) return;
       webSearchCompleted = true;
+      if (Array.isArray(item.results)) {
+        for (const entry of item.results.slice(0, 20)) {
+          if (webSources.size >= 8) break;
+          const row = record2(entry);
+          const source3 = providerWebSource(row.url ?? row.uri ?? row.link, row.title, row.snippet ?? row.description ?? row.excerpt);
+          if (source3 && !webSources.has(source3.url)) webSources.set(source3.url, source3);
+        }
+      }
       const action = record2(item.action);
-      if (webSources.size >= 8 || action.type !== "openPage" && action.type !== "findInPage") return;
+      if (action.type !== "openPage" && action.type !== "findInPage") return;
       const source2 = providerWebSource(action.url);
-      if (source2) webSources.set(source2.url, { ...source2, retrieval: "page" });
+      if (source2 && (webSources.has(source2.url) || webSources.size < 8)) webSources.set(source2.url, { ...source2, retrieval: "page" });
     };
     if (includedUsage && (!request.readOnly || request.resumeId || request.workspaceTools))
       throw Object.assign(new Error("Il piano Codex \xE8 disponibile per chat testuale senza strumenti del progetto."), { code: "INCLUDED_USAGE_ONLY" });
@@ -10285,8 +10293,24 @@ var AntigravityWebLookup = class {
   completed = false;
   sources = /* @__PURE__ */ new Map();
   summary = "";
+  framesSeen = 0;
+  matchedCalls = 0;
+  rejectedFrames = 0;
+  hasToolOutput = false;
+  seenToolNames = /* @__PURE__ */ new Set();
+  seenInputKeys = /* @__PURE__ */ new Set();
   constructor(query) {
     this.query = query;
+  }
+  recordStructure(frame) {
+    this.framesSeen++;
+    const label2 = string2(frame.name) || string2(frame.kind);
+    if (label2 && this.seenToolNames.size < 16) this.seenToolNames.add(label2.slice(0, 64));
+    if (frame.rawInput && typeof frame.rawInput === "object" && !Array.isArray(frame.rawInput)) {
+      for (const key2 of Object.keys(frame.rawInput)) {
+        if (this.seenInputKeys.size < 16) this.seenInputKeys.add(key2.slice(0, 64));
+      }
+    }
   }
   matches(frame) {
     const id2 = string2(frame.toolCallId);
@@ -10309,20 +10333,30 @@ var AntigravityWebLookup = class {
     return true;
   }
   permits(frame) {
-    return !this.completed && this.matches(frame) && this.matchedInput;
+    this.recordStructure(frame);
+    const ok = !this.completed && this.matches(frame) && this.matchedInput;
+    if (!ok) this.rejectedFrames++;
+    return ok;
   }
   observe(frame) {
+    this.recordStructure(frame);
     if (!this.callId && frame.name == null && ["search", "fetch", "other"].includes(string2(frame.kind)) && (frame.status == null || frame.status === "pending")) {
+      this.rejectedFrames++;
       throw Object.assign(new Error("La CLI Antigravity non comunica il nome dello strumento prima della ricerca."), { code: "WEB_SEARCH_UNSUPPORTED" });
     }
-    if (!this.matches(frame)) throw Object.assign(new Error("La chiamata ACP non corrisponde alla ricerca web autorizzata."), { code: "NATIVE_WEB_TOOL_DENIED" });
+    if (!this.matches(frame)) {
+      this.rejectedFrames++;
+      throw Object.assign(new Error("La chiamata ACP non corrisponde alla ricerca web autorizzata."), { code: "NATIVE_WEB_TOOL_DENIED" });
+    }
     if (!this.matchedInput) return;
+    this.matchedCalls++;
     if (frame.status === "failed") {
       this.completed = false;
       this.summary = "";
       this.sources.clear();
       return;
     }
+    if (frame.rawOutput !== void 0 || frame.content !== void 0) this.hasToolOutput = true;
     const raw = record2(frame.rawOutput);
     const results = raw.results ?? raw.groundingChunks ?? frame.rawOutput;
     if (Array.isArray(results)) for (const row of results.slice(0, 20)) {
@@ -10349,15 +10383,32 @@ var AntigravityWebLookup = class {
     if (!this.summary && text2) this.summary = text2.slice(0, 1400);
     for (const link of text2.matchAll(/\[([^\]\r\n]{1,200})\]\((https?:\/\/[^\s)<>"']+)\)/gu)) this.add(link[2], link[1]);
   }
-  research() {
-    if (!this.completed || !this.sources.size && !this.summary) return;
+  diagnostics() {
     return {
-      provider: "Antigravity",
-      query: this.query,
-      observedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      sources: [...this.sources.values()],
-      ...this.summary && { summary: this.summary }
+      framesSeen: this.framesSeen,
+      matchedCalls: this.matchedCalls,
+      completed: this.completed,
+      sourcesCount: this.sources.size,
+      hasToolOutput: this.hasToolOutput,
+      rejectedFrames: this.rejectedFrames,
+      seenToolNames: [...this.seenToolNames],
+      seenInputKeys: [...this.seenInputKeys]
     };
+  }
+  research(answer) {
+    if (!this.completed) return;
+    if (this.sources.size || this.summary) {
+      return {
+        provider: "Antigravity",
+        query: this.query,
+        observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        sources: [...this.sources.values()],
+        ...this.summary && { summary: this.summary }
+      };
+    }
+    const receipt2 = providerWebReceipt("Antigravity", this.sources.values(), answer ?? "");
+    if (!receipt2.summary) return;
+    return { ...receipt2, query: this.query };
   }
 };
 
@@ -10532,7 +10583,7 @@ var AntigravityBackend = class {
       return {
         text: text2,
         sessionId,
-        ...web && { webResearch: web.research() },
+        ...web && { webResearch: web.research(text2), webDiagnostics: web.diagnostics() },
         ...thinkingStart !== void 0 ? { thinkingMs: (thinkingEnd ?? performance.now()) - thinkingStart } : {},
         ...actions.size ? { actions: [...actions.values()] } : {}
       };
@@ -29657,10 +29708,15 @@ async function searchWithRoute(selection, run, task, signal) {
       });
     });
     run.budget.outputTokensUsed += response.usage?.outputTokens ?? estimateTokens(response.text);
-    return started && response.webResearch ? {
-      research: response.webResearch,
-      observation: { kind: "native-web-search", ownerId: run.ownerId, routeId: route.id, accountId: selection.account.id, taskId: task.id, operationObserved: true }
-    } : void 0;
+    const webDiagnostics = "webDiagnostics" in response ? response.webDiagnostics : void 0;
+    if (started && response.webResearch) {
+      return {
+        research: response.webResearch,
+        ...webDiagnostics && { diagnostics: webDiagnostics },
+        observation: { kind: "native-web-search", ownerId: run.ownerId, routeId: route.id, accountId: selection.account.id, taskId: task.id, operationObserved: true }
+      };
+    }
+    return webDiagnostics ? { diagnostics: webDiagnostics } : void 0;
   } catch (error) {
     if (protocolOutputTokens !== void 0) run.budget.outputTokensUsed += protocolOutputTokens;
     signal.throwIfAborted();
@@ -31291,14 +31347,25 @@ function confirmReviewReads(store, run, taskId, messages) {
 
 // src/orchestration/review-context.ts
 import { isDeepStrictEqual } from "node:util";
+function receiptAttemptId(proof) {
+  return typeof proof.details?.attemptId === "string" ? proof.details.attemptId : void 0;
+}
+function isAdmittedPriorAttemptReceipt(run, source2, proof) {
+  const attemptId = receiptAttemptId(proof);
+  if (!attemptId || !source2.attempts?.some((attempt) => attempt.id === attemptId)) return false;
+  const operationId = typeof proof.details?.operationId === "string" ? proof.details.operationId : void 0;
+  return (run.operations ?? []).some((op) => op.taskId === source2.id && op.attemptId === attemptId && (op.state === "succeeded" || op.reconciliation?.outcome === "applied") && (op.evidenceId === proof.id || !!operationId && op.id === operationId));
+}
 function reviewReceipts(store, run, task) {
   if (task.role !== "reviewer" || task.runId !== run.id || !run.tasks.some((item) => item.id === task.id && item.role === "reviewer")) return [];
   const currentTasks = new Map(run.tasks.filter((item) => item.runId === run.id && (item.id === task.id || task.dependencies.includes(item.id))).map((item) => [item.id, item]));
   return [...new Set([...currentTasks.values()].flatMap((item) => item.evidenceIds))].map((id2) => store.get("evidence", id2)).filter((proof) => {
     if (!proof || proof.runId !== run.id || proof.projectId !== run.projectId || !proof.taskId || !["tool", "test"].includes(proof.kind)) return false;
-    const source2 = currentTasks.get(proof.taskId), attemptId = source2?.attempts?.at(-1)?.id;
+    const source2 = currentTasks.get(proof.taskId), latestAttemptId = source2?.attempts?.at(-1)?.id;
     const action = proof.details?.action;
-    return !!source2 && source2.evidenceIds.includes(proof.id) && !!attemptId && proof.details?.attemptId === attemptId && (action?.ownerId === void 0 || action.ownerId === run.ownerId);
+    if (!source2 || !source2.evidenceIds.includes(proof.id) || !latestAttemptId) return false;
+    if (action?.ownerId !== void 0 && action.ownerId !== run.ownerId) return false;
+    return receiptAttemptId(proof) === latestAttemptId || source2.id !== task.id && isAdmittedPriorAttemptReceipt(run, source2, proof);
   }).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 var reviewEvidenceTool = {
@@ -31329,9 +31396,11 @@ function readReviewEvidence(store, thread, run, task, evidenceId) {
 }
 var REVIEW_INDEX_PAGE_SIZE = 16;
 var REVIEW_SCOPE_INDEX_SIZE = 8;
-function receiptReference(proof) {
+function receiptReference(proof, run) {
   const tool = proof.title.slice(0, 96).replace(/[\uD800-\uDBFF]$/u, "");
-  return { evidenceId: proof.id, tool, ok: proof.ok, ...tool !== proof.title ? { toolTruncated: true } : {} };
+  const source2 = run?.tasks.find((item) => item.id === proof.taskId);
+  const resumedFromPriorAttempt = !!source2 && !!receiptAttemptId(proof) && receiptAttemptId(proof) !== source2.attempts?.at(-1)?.id;
+  return { evidenceId: proof.id, tool, ok: proof.ok, ...tool !== proof.title ? { toolTruncated: true } : {}, ...resumedFromPriorAttempt ? { resumedFromPriorAttempt: true } : {} };
 }
 function receiptSnapshot(receipts) {
   return sha256(JSON.stringify(receipts.map((proof) => [proof.id, proof.taskId, proof.details?.attemptId, proof.title, proof.ok, proof.createdAt, sha256(proof.output)])));
@@ -31376,7 +31445,7 @@ function queryReviewEvidence(store, thread, run, task, args2) {
     snapshotSha256: snapshot,
     snapshotCount: count5,
     offset,
-    receipts: page.map(receiptReference),
+    receipts: page.map((proof) => receiptReference(proof, current)),
     nextCursor: next < count5 ? Buffer.from(JSON.stringify({ scope: scope2, snapshot, count: count5, offset: next })).toString("base64url") : null
   };
 }
@@ -31399,11 +31468,14 @@ function reviewContext(store, run, task, retrieved, discoveryAvailable = false) 
         ...typeof change.sha256 === "string" || change.sha256 === null ? { sha256: change.sha256 } : {}
       }];
     });
+    const proofAttemptId = receiptAttemptId(proof) ?? source2.attempts?.at(-1)?.id;
+    const resumedFromPriorAttempt = !!proofAttemptId && proofAttemptId !== source2.attempts?.at(-1)?.id;
     return {
       evidenceId: proof.id,
       runId: proof.runId,
       taskId: proof.taskId,
-      attemptId: source2.attempts?.at(-1)?.id,
+      attemptId: proofAttemptId,
+      ...resumedFromPriorAttempt ? { resumedFromPriorAttempt: true } : {},
       tool: proof.title,
       ok: proof.ok,
       observedAt: proof.createdAt,
@@ -31431,7 +31503,7 @@ function reviewContext(store, run, task, retrieved, discoveryAvailable = false) 
     candidateDigest: run.checkpoint?.reviewWorkspaceDigest,
     candidateCommit: run.worktree?.candidateCommit,
     ...discoveryAvailable ? {
-      receiptIndex: { receipts: receipts.slice(-REVIEW_SCOPE_INDEX_SIZE).map(receiptReference), total: receipts.length, omitted: Math.max(0, receipts.length - REVIEW_SCOPE_INDEX_SIZE) },
+      receiptIndex: { receipts: receipts.slice(-REVIEW_SCOPE_INDEX_SIZE).map((proof) => receiptReference(proof, run)), total: receipts.length, omitted: Math.max(0, receipts.length - REVIEW_SCOPE_INDEX_SIZE) },
       ...recoverableWeb ? { recoverableWebEvidenceId: webId } : {}
     } : {},
     observations,
@@ -32050,6 +32122,7 @@ ${terminalEvidence.output.slice(0, 2e3)}`
       const thread = this.store.own(user, "conversation", conversation.id);
       try {
         const receipt2 = workspaceTextReview && run.mode === "mission" ? queryReviewEvidence(this.store, thread, run, task, args2) : readTurnEvidence(this.store, thread, run, args2.evidenceId);
+        if (workspaceTextReview && run.mode === "mission" && "id" in receipt2) reviewerObservedReceipts.add(receipt2.id);
         const output3 = JSON.stringify(receipt2);
         const title = "title" in receipt2 ? "Ricevuta \xB7 " + receipt2.title : "Indice ricevute della revisione";
         const proof = this.evidence(
@@ -32275,6 +32348,9 @@ ${m.content}`).join("\n\n"), ...nativeSystem && { systemInstructions: nativeSyst
     let reselections = 0;
     let repairRound = -1;
     let reviewDecisionRepaired = false;
+    let reviewCoverageRepaired = false;
+    let reviewerFileReads = 0;
+    const reviewerObservedReceipts = /* @__PURE__ */ new Set();
     let invalidActionRounds = 0;
     const failedInspections = /* @__PURE__ */ new Map();
     const successfulReads = [];
@@ -32606,8 +32682,9 @@ ${m.content}`).join("\n\n"), ...nativeSystem && { systemInstructions: nativeSyst
       if (!reply.calls.length) {
         await assertReadsCurrent();
         if (workspaceTextReview) {
+          let assessment;
           try {
-            parseReview(output2);
+            assessment = parseReview(output2);
           } catch (error) {
             if (error instanceof AppError && error.code === "REVIEW_DECISION_CONFLICT") {
               if (reviewDecisionRepaired || round + 1 >= maximumRounds || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
@@ -32615,6 +32692,18 @@ ${m.content}`).join("\n\n"), ...nativeSystem && { systemInstructions: nativeSyst
               output2 = "";
               messages.push({ role: "system", content: "The review decision is contradictory: approved:true cannot contain blocking issues. Reassess the existing observations and return one consistent final review. If any concrete defect or required evidence is unresolved, use approved:false and describe it in issues. If the goal is verified, use approved:true, issues:[], and put only nonblocking observations in optional notes. Do not ignore a genuine defect to obtain approval. Use the existing tool results; do not repeat writes or commands." });
               this.emit(run, "review.format_retry", "Il revisore sta chiarendo un verdetto contraddittorio.", { code: error.code, attemptId: task.attempts?.at(-1)?.id }, task.id);
+              continue;
+            }
+          }
+          if (assessment && !assessment.approved && !reviewCoverageRepaired && reviewerFileReads === 0 && reviewerObservedReceipts.size === 0 && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
+            const reviewScope = reviewContext(this.store, run, task, retrieved, effectiveTools().some((tool) => tool.name === reviewEvidenceTool.name));
+            const hasReviewTools = effectiveTools().some((tool) => tool.name === "read_file" || tool.name === reviewEvidenceTool.name);
+            const hasInspectableEvidence = !!reviewScope && (reviewScope.observations.length > 0 || (reviewScope.receiptIndex?.total ?? 0) > 0 || !!run.operations?.some((op) => op.state === "succeeded" || op.reconciliation?.outcome === "applied"));
+            if (hasReviewTools && hasInspectableEvidence) {
+              reviewCoverageRepaired = true;
+              output2 = "";
+              messages.push({ role: "system", content: "REVIEW EVIDENCE NOT INSPECTED. You returned approved:false without reading any current workspace file (read_file) or recorded worker receipt (read_turn_evidence with {evidenceId}). Inspect the relevant file(s) or recorded worker receipt(s) before issuing a blocking rejection, then return one JSON review grounded in your observations. Keep approved:false if a concrete defect or unmet requirement is verified; return approved:true with issues:[] only if verified." });
+              this.emit(run, "review.coverage_retry", "Il revisore deve verificare file o ricevute prima di respingere il candidato.", { attemptId: task.attempts?.at(-1)?.id }, task.id);
               continue;
             }
           }
@@ -32757,6 +32846,7 @@ ${m.content}`).join("\n\n"), ...nativeSystem && { systemInstructions: nativeSyst
           }
           resultTool = { ok: false, output: safeError(error), evidence: [] };
         }
+        if (call2.name === "read_file" && resultTool.ok) reviewerFileReads++;
         if (inspectingFiles) {
           if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal, serverReadTools);
           if (resultTool.ok) this.workbench.inspectConversationTool(user, project, call2.name, args2, resultTool);
@@ -32775,6 +32865,7 @@ ${m.content}`).join("\n\n"), ...nativeSystem && { systemInstructions: nativeSyst
         const observation = serverReadTools && resultTool.ok && (call2.name === "list_files" || call2.name === "find_files") ? resultTool.data : void 0;
         const inspectionKey = JSON.stringify([call2.name, args2]);
         const inspectionError = resultTool.ok ? "" : "Consultazione non riuscita. " + resultTool.output.slice(0, 600);
+        if (call2.name === "read_file" && resultTool.ok) reviewerFileReads++;
         if (inspectingFiles) {
           if (resultTool.ok) {
             failedInspections.delete(inspectionKey);
@@ -34375,7 +34466,12 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
     assert(!native?.query || native.query === query, 409, "WEB_SEARCH_CHANGED", "La ricerca restituita non corrisponde alla domanda corrente.");
     let response = native?.sources.length || native?.summary?.trim() ? native : void 0;
     if (lookup2 && (!response || run.webExpandDocumentation && !response.sources.length))
-      this.emit(run, "web.native_unavailable", "Il provider non ha restituito fonti citabili. Ricerca dal coordinatore.");
+      this.emit(
+        run,
+        "web.native_unavailable",
+        "Il provider non ha restituito fonti citabili. Ricerca dal coordinatore.",
+        nativeLookup?.diagnostics ? { diagnostics: nativeLookup.diagnostics } : void 0
+      );
     if (run.webExpandDocumentation && !citesOpenedDocumentation(response)) {
       this.emit(run, "web.reading_pages", "Lettura della documentazione pubblica");
       const conversation = this.store.require("conversation", run.conversationId);
@@ -34414,7 +34510,7 @@ ${item.excerpt}`), ...research.summary ? ["Sintesi del provider\n" + research.su
         provider: research.provider,
         observedAt: research.observedAt,
         webResearch: structuredClone(research),
-        ...nativeLookup && native === response && { nativeWebObservation: structuredClone(nativeLookup.observation) },
+        ...nativeLookup?.observation && native === response && { nativeWebObservation: structuredClone(nativeLookup.observation) },
         ...native && native !== response && { nativeProvider: native.provider, nativeSourceUrls: native.sources.map((item) => item.url) }
       }
     );
@@ -34804,8 +34900,9 @@ Inspect actual source and task reports. Return JSON only {"approved":boolean,"is
       } catch (error) {
         if (run.background && !checkpoint.reviewFormatRetried) {
           checkpoint.reviewFormatRetried = true;
-          review.instruction += "\nThe previous review format failed. Recheck the relevant source. End with a single valid JSON object containing approved, issues, summary and methodCandidate. Set methodCandidate to null and keep summary under 250 characters.";
-          this.emit(run, "review.format_retry", "Riprovo la revisione sullo stesso candidato", { reviewTaskId: review.id }, review.id);
+          const conflict = error instanceof AppError && error.code === "REVIEW_DECISION_CONFLICT";
+          review.instruction += conflict ? "\nThe previous review decision was contradictory (approved:true with blocking issues). Reassess the existing observations and return one consistent JSON object: set approved:true only with issues:[] (move nonblocking remarks to notes), or use approved:false when blocking issues exist. Set methodCandidate to null and keep summary under 250 characters." : "\nThe previous review format failed. Recheck the relevant source. End with a single valid JSON object containing approved, issues, summary and methodCandidate. Set methodCandidate to null and keep summary under 250 characters.";
+          this.emit(run, "review.format_retry", "Riprovo la revisione sullo stesso candidato", { reviewTaskId: review.id, ...conflict ? { code: error.code } : {} }, review.id);
           this.save(run);
           reviewResult = (await this.agent(user, project, run, review, true, signal)).text;
           assert((await snapshot()).digest === checkpoint.reviewWorkspaceDigest, 409, "REVIEW_SOURCE_CHANGED", "I sorgenti sono cambiati durante la revisione.");
@@ -36439,6 +36536,7 @@ function openEventStream(context, req, res, user, after) {
     const current = actor();
     if (!current) return;
     if (event.type === "message.delta" && current.id !== event.ownerId) return;
+    if (event.type.startsWith("terminal.") && (current.id === "guest" || current.id !== event.ownerId)) return;
     const run = event.runId ? context.store.get("run", event.runId) : void 0;
     const delivery = run && canRunAccess(context.store, current, run, "view") ? event : journeyStreamEvent(context.store, current, event);
     if (!delivery) return;
@@ -38744,6 +38842,21 @@ var WorkbenchServers = class {
     }, signal);
     return { ...this.filterPrivateEntries(user, target, data), serverId };
   }
+  terminalTarget(user, serverId, requestedPath) {
+    const actor = this.actor(user);
+    operator3(actor);
+    const record5 = this.record(actor, serverId);
+    assert(this.usable(actor, record5), 403, "SERVER_USE", "Serve l\u2019accesso developer per aprire il terminale su questo server.");
+    const target = this.target(record5);
+    assert(target.kind === "local" || target.kind === "ssh", 409, "TERMINAL_UNAVAILABLE", "Questo server non supporta il terminale interattivo.");
+    const scope2 = this.root(record5, target);
+    const defaultDir = defaultDirectory(record5, target) ?? scope2.absolute;
+    const cwd = requestedPath ? path31.posix.resolve(scope2.absolute, relative(scope2.absolute, requestedPath)) : defaultDir;
+    relative(scope2.absolute, cwd);
+    assert(!workbenchProtectedPath(cwd), 403, "PROTECTED_PATH", "Cartella protetta non consentita per il terminale.");
+    this.assertVisibleFolder(actor, target, cwd, false, record5);
+    return { serverId: record5.id, label: record5.label, target, cwd };
+  }
   async createFolder(user, serverId, input, signal) {
     assert(Object.keys(input).every((key2) => ["parent", "name", "projectId", "rebind"].includes(key2)) && (input.rebind === void 0 || input.rebind === true && input.projectId !== void 0), 400, "FOLDER_INPUT", "Indica la cartella superiore e il nome della nuova cartella.");
     assert(validFolderName(input.name) && !workbenchProtectedPath(input.name), 400, "FOLDER_NAME", "Inserisci un nome di cartella valido, senza percorso.");
@@ -39345,6 +39458,39 @@ async function workbenchRoutes(context, req, res, user, url2) {
     json(res, 200, previewSshImport((await body(req)).text));
     return true;
   }
+  if (parts[2] === "terminals") {
+    if (parts.length === 3 && method === "GET") {
+      json(res, 200, { sessions: context.terminals.list(user) });
+      return true;
+    }
+    if (parts.length === 4) {
+      const sessionId = parts[3];
+      if (method === "GET") {
+        json(res, 200, context.terminals.snapshot(user, sessionId));
+        return true;
+      }
+      if (method === "DELETE") {
+        await context.terminals.remove(user, sessionId);
+        json(res, 200, { ok: true });
+        return true;
+      }
+    }
+    if (parts.length === 5 && method === "POST") {
+      const sessionId = parts[3];
+      if (parts[4] === "input") {
+        const input = await body(req);
+        context.terminals.write(user, sessionId, input.data);
+        json(res, 200, { ok: true });
+        return true;
+      }
+      if (parts[4] === "resize") {
+        const input = await body(req);
+        json(res, 200, context.terminals.resize(user, sessionId, input.cols, input.rows));
+        return true;
+      }
+    }
+    return false;
+  }
   if (parts[2] !== "servers") return false;
   const registryChanged = () => {
     for (const actor of context.workbench.store.all("user")) context.changed(actor);
@@ -39422,9 +39568,468 @@ async function workbenchRoutes(context, req, res, user, url2) {
       json(res, 200, await context.workbench.verify(user, serverId, input.path === void 0 ? void 0 : str(input.path, "Cartella", 4096), signal));
       return true;
     }
+    if (parts[4] === "terminals" && method === "POST") {
+      const input = await body(req);
+      json(res, 201, context.terminals.open(user, serverId, input));
+      return true;
+    }
   }
   return false;
 }
+
+// src/workbench-terminal.ts
+import { spawn as spawn7 } from "node:child_process";
+import { StringDecoder as StringDecoder2 } from "node:string_decoder";
+var MAX_SESSIONS_PER_USER = 4;
+var MAX_GLOBAL_SESSIONS = 12;
+var MAX_BUFFER_CHARS = 256 * 1024;
+var MAX_INPUT_BYTES = 16 * 1024;
+var IDLE_TIMEOUT_MS = 30 * 60 * 1e3;
+var FLUSH_INTERVAL_MS = 16;
+var FLUSH_THRESHOLD_CHARS = 8192;
+var CLOSED_RETENTION_MS = 5 * 60 * 1e3;
+var PTY_HELPER = `
+import fcntl, json, os, pty, select, selectors, signal, struct, sys, termios
+
+cols = max(10, min(400, int(sys.argv[1])))
+rows = max(4, min(200, int(sys.argv[2])))
+mode = sys.argv[3]
+cwd = sys.argv[4]
+
+master, slave = pty.openpty()
+fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+pid = os.fork()
+if pid == 0:
+    os.close(master)
+    os.setsid()
+    fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+    os.dup2(slave, 0)
+    os.dup2(slave, 1)
+    os.dup2(slave, 2)
+    if slave > 2:
+        os.close(slave)
+    try:
+        os.close(3)
+    except OSError:
+        pass
+    env = dict(os.environ)
+    env["TERM"] = "xterm-256color"
+    env["COLORTERM"] = "truecolor"
+    if mode == "local":
+        os.chdir(cwd)
+        shell = "/bin/bash" if os.access("/bin/bash", os.X_OK) else env.get("SHELL", "/bin/sh")
+        flag = "-il" if os.path.basename(shell) == "bash" else "-i"
+        os.execvpe(shell, [shell, flag], env)
+    else:
+        os.execvpe(sys.argv[5], sys.argv[5:], env)
+    os._exit(127)
+
+os.close(slave)
+for fd in (master, 0, 3):
+    os.set_blocking(fd, False)
+
+sel = selectors.DefaultSelector()
+sel.register(master, selectors.EVENT_READ, "pty")
+sel.register(0, selectors.EVENT_READ, "stdin")
+sel.register(3, selectors.EVENT_READ, "ctrl")
+ctrl_buf = b""
+pty_open = True
+
+def write_stdout(data):
+    view = memoryview(data)
+    while len(view):
+        try:
+            n = os.write(1, view)
+            view = view[n:]
+        except BlockingIOError:
+            select.select([], [1], [], 0.2)
+
+def write_pty(data):
+    view = memoryview(data)
+    while len(view):
+        try:
+            n = os.write(master, view)
+            view = view[n:]
+        except BlockingIOError:
+            select.select([], [master], [], 0.2)
+
+while pty_open:
+    for key, _ in sel.select(timeout=0.5):
+        tag = key.data
+        if tag == "pty":
+            try:
+                chunk = os.read(master, 8192)
+            except OSError:
+                chunk = b""
+            if not chunk:
+                pty_open = False
+                break
+            write_stdout(chunk)
+        elif tag == "stdin":
+            try:
+                chunk = os.read(0, 8192)
+            except OSError:
+                chunk = b""
+            if not chunk:
+                sel.unregister(0)
+            else:
+                try:
+                    write_pty(chunk)
+                except OSError:
+                    pty_open = False
+                    break
+        elif tag == "ctrl":
+            try:
+                chunk = os.read(3, 4096)
+            except OSError:
+                chunk = b""
+            if not chunk:
+                sel.unregister(3)
+            else:
+                ctrl_buf += chunk
+                while b"\\n" in ctrl_buf:
+                    line, ctrl_buf = ctrl_buf.split(b"\\n", 1)
+                    try:
+                        msg = json.loads(line.decode("utf-8"))
+                        c = max(10, min(400, int(msg["cols"])))
+                        r = max(4, min(200, int(msg["rows"])))
+                        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", r, c, 0, 0))
+                        try:
+                            os.killpg(pid, signal.SIGWINCH)
+                        except OSError:
+                            pass
+                    except Exception:
+                        pass
+    try:
+        wpid, status = os.waitpid(pid, os.WNOHANG)
+        if wpid == pid:
+            while True:
+                try:
+                    rem = os.read(master, 8192)
+                except OSError:
+                    rem = b""
+                if not rem:
+                    break
+                write_stdout(rem)
+            pty_open = False
+            code = os.waitstatus_to_exitcode(status)
+            sys.exit(0 if code == 0 else (128 + (-code) if code < 0 else code))
+    except ChildProcessError:
+        break
+
+try:
+    _, status = os.waitpid(pid, 0)
+    code = os.waitstatus_to_exitcode(status)
+    sys.exit(0 if code == 0 else (128 + (-code) if code < 0 else code))
+except ChildProcessError:
+    sys.exit(0)
+`;
+function clampCols(value2, fallback = 100) {
+  if (value2 === void 0) return fallback;
+  assert(typeof value2 === "number" && Number.isSafeInteger(value2), 400, "TERMINAL_SIZE", "Dimensione colonne non valida.");
+  return Math.max(10, Math.min(400, value2));
+}
+function clampRows(value2, fallback = 30) {
+  if (value2 === void 0) return fallback;
+  assert(typeof value2 === "number" && Number.isSafeInteger(value2), 400, "TERMINAL_SIZE", "Dimensione righe non valida.");
+  return Math.max(4, Math.min(200, value2));
+}
+var WorkbenchTerminals = class {
+  store;
+  workbench;
+  sessions = /* @__PURE__ */ new Map();
+  closingAll = false;
+  constructor(store, workbench) {
+    this.store = store;
+    this.workbench = workbench;
+  }
+  pruneClosed() {
+    const cutoff = Date.now() - CLOSED_RETENTION_MS;
+    for (const [key2, item] of this.sessions) {
+      if (item.session.status === "closed" && (item.closedAtMs ?? 0) < cutoff) this.sessions.delete(key2);
+    }
+  }
+  runningCount(ownerId) {
+    let count5 = 0;
+    for (const item of this.sessions.values()) {
+      if (item.session.status === "running" && (!ownerId || item.ownerId === ownerId)) count5++;
+    }
+    return count5;
+  }
+  requireOwned(user, sessionId) {
+    this.pruneClosed();
+    const actor = this.store.require("user", user.id);
+    assert(["admin", "operator"].includes(actor.role), 403, "OPERATOR_REQUIRED", "Terminale riservato agli operatori.");
+    const item = this.sessions.get(sessionId);
+    assert(item && item.ownerId === actor.id, 404, "TERMINAL_NOT_FOUND", "Sessione terminale non trovata.");
+    return item;
+  }
+  touchIdle(item) {
+    if (item.idleTimer) clearTimeout(item.idleTimer);
+    if (item.session.status !== "running") return;
+    item.idleTimer = setTimeout(() => {
+      void this.terminate(item);
+    }, IDLE_TIMEOUT_MS);
+    item.idleTimer.unref();
+  }
+  flushOutput(item) {
+    if (item.flushTimer) {
+      clearTimeout(item.flushTimer);
+      item.flushTimer = void 0;
+    }
+    if (!item.pending) return;
+    const chunk = item.pending;
+    item.pending = "";
+    item.buffer = (item.buffer + chunk).slice(-MAX_BUFFER_CHARS);
+    item.seq += 1;
+    item.session.updatedAt = now();
+    this.store.events.emit("event", {
+      id: 0,
+      ownerId: item.ownerId,
+      type: "terminal.output",
+      data: { sessionId: item.session.id, seq: item.seq, chunk },
+      createdAt: item.session.updatedAt
+    });
+  }
+  enqueueOutput(item, chunk) {
+    if (!chunk) return;
+    item.pending += chunk;
+    if (item.pending.length >= FLUSH_THRESHOLD_CHARS) {
+      this.flushOutput(item);
+    } else if (!item.flushTimer) {
+      item.flushTimer = setTimeout(() => this.flushOutput(item), FLUSH_INTERVAL_MS);
+      item.flushTimer.unref();
+    }
+  }
+  terminate(item) {
+    if (item.closing) return item.closing;
+    if (item.session.status === "closed") return Promise.resolve();
+    item.closing = new Promise((resolve) => {
+      const pid = item.child.pid;
+      let done = false;
+      const finish = () => {
+        if (!done) {
+          done = true;
+          resolve();
+        }
+      };
+      item.child.once("close", finish);
+      try {
+        item.ctrl?.end();
+      } catch {
+      }
+      try {
+        item.child.stdin?.end();
+      } catch {
+      }
+      if (pid && process.platform !== "win32") {
+        try {
+          process.kill(-pid, "SIGTERM");
+        } catch {
+        }
+        const escalation = setTimeout(() => {
+          try {
+            process.kill(-pid, "SIGKILL");
+          } catch {
+          }
+          finish();
+        }, 500);
+        escalation.unref();
+      } else {
+        try {
+          item.child.kill("SIGKILL");
+        } catch {
+        }
+        finish();
+      }
+    });
+    return item.closing;
+  }
+  list(user) {
+    this.pruneClosed();
+    const actor = this.store.require("user", user.id);
+    assert(["admin", "operator"].includes(actor.role), 403, "OPERATOR_REQUIRED", "Terminale riservato agli operatori.");
+    return [...this.sessions.values()].filter((item) => item.ownerId === actor.id).map((item) => ({ ...item.session })).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  open(user, serverId, rawBody) {
+    assert(!this.closingAll, 503, "SERVER_CLOSING", "Il servizio \xE8 in fase di chiusura.");
+    this.pruneClosed();
+    const input = object(rawBody ?? {});
+    assert(
+      Object.keys(input).every((key2) => ["path", "cols", "rows"].includes(key2)),
+      400,
+      "TERMINAL_INPUT",
+      "Parametri terminale non validi."
+    );
+    const requestedPath = input.path === void 0 ? void 0 : str(input.path, "Cartella", 4096);
+    const cols = clampCols(input.cols, 100);
+    const rows = clampRows(input.rows, 30);
+    const destination = this.workbench.terminalTarget(user, serverId, requestedPath);
+    assert(this.runningCount(user.id) < MAX_SESSIONS_PER_USER, 429, "TERMINAL_LIMIT", `Limite di ${MAX_SESSIONS_PER_USER} terminali aperti raggiunto.`);
+    assert(this.runningCount() < MAX_GLOBAL_SESSIONS, 429, "TERMINAL_CAPACITY", "Troppi terminali aperti sul coordinator. Chiudine uno prima di aprirne un altro.");
+    const argv = ["-u", "-c", PTY_HELPER, String(cols), String(rows), destination.target.kind, destination.cwd];
+    if (destination.target.kind === "ssh") {
+      const host2 = destination.target.sshHost;
+      assert(host2 && /^[a-zA-Z0-9_][a-zA-Z0-9_.@-]{0,250}$/.test(host2), 400, "SSH_ALIAS", "Alias SSH non valido.");
+      const port = destination.target.sshPort;
+      assert(port === void 0 || Number.isSafeInteger(port) && port >= 1 && port <= 65535, 400, "SSH_PORT", "Porta SSH non valida.");
+      const remoteShell = `cd ${quoteRemote(destination.cwd)} && if [ -x /bin/bash ]; then exec /bin/bash -il; else exec "\${SHELL:-/bin/sh}" -i; fi`;
+      argv.push(
+        "/usr/bin/ssh",
+        "-tt",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=2",
+        ...port !== void 0 ? ["-p", String(port)] : [],
+        "--",
+        host2,
+        remoteShell
+      );
+    }
+    const child = spawn7("/usr/bin/python3", argv, {
+      shell: false,
+      env: cleanEnvironment(),
+      detached: process.platform !== "win32",
+      stdio: ["pipe", "pipe", "pipe", "pipe"]
+    });
+    const timestamp2 = now();
+    const session = {
+      id: id("term"),
+      serverId: destination.serverId,
+      serverLabel: destination.label,
+      kind: destination.target.kind === "ssh" ? "ssh" : "local",
+      cwd: destination.cwd,
+      cols,
+      rows,
+      status: "running",
+      createdAt: timestamp2,
+      updatedAt: timestamp2
+    };
+    const item = {
+      session,
+      ownerId: user.id,
+      child,
+      ctrl: child.stdio[3],
+      decoder: new StringDecoder2("utf8"),
+      buffer: "",
+      pending: "",
+      seq: 0
+    };
+    this.sessions.set(session.id, item);
+    this.touchIdle(item);
+    child.stdout?.on("data", (chunk) => {
+      this.touchIdle(item);
+      this.enqueueOutput(item, item.decoder.write(chunk));
+    });
+    child.stderr?.on("data", (chunk) => {
+      this.touchIdle(item);
+      this.enqueueOutput(item, chunk.toString("utf8"));
+    });
+    child.stdin?.on("error", () => {
+    });
+    item.ctrl?.on("error", () => {
+    });
+    child.on("error", (error) => {
+      this.enqueueOutput(item, `\r
+[Errore avvio terminale: ${error.message}]\r
+`);
+    });
+    child.on("close", (code, sig) => {
+      if (item.idleTimer) {
+        clearTimeout(item.idleTimer);
+        item.idleTimer = void 0;
+      }
+      const tail = item.decoder.end();
+      if (tail) item.pending += tail;
+      this.flushOutput(item);
+      item.session.status = "closed";
+      item.session.exitCode = code;
+      item.session.signal = sig;
+      item.session.updatedAt = now();
+      item.closedAtMs = Date.now();
+      this.store.events.emit("event", {
+        id: 0,
+        ownerId: item.ownerId,
+        type: "terminal.closed",
+        data: { sessionId: item.session.id, exitCode: code, signal: sig },
+        createdAt: item.session.updatedAt
+      });
+    });
+    return { ...session };
+  }
+  snapshot(user, sessionId) {
+    const item = this.requireOwned(user, sessionId);
+    this.flushOutput(item);
+    return { ...item.session, buffer: item.buffer, seq: item.seq };
+  }
+  write(user, sessionId, rawData) {
+    const item = this.requireOwned(user, sessionId);
+    assert(item.session.status === "running", 409, "TERMINAL_CLOSED", "La sessione terminale \xE8 chiusa.");
+    assert(
+      typeof rawData === "string" && rawData.length > 0 && Buffer.byteLength(rawData, "utf8") <= MAX_INPUT_BYTES,
+      400,
+      "TERMINAL_INPUT",
+      "Input terminale non valido o troppo grande."
+    );
+    this.touchIdle(item);
+    if (!item.child.stdin || item.child.stdin.destroyed) {
+      throw new AppError(409, "TERMINAL_CLOSED", "La sessione terminale \xE8 chiusa.");
+    }
+    item.child.stdin.write(rawData, "utf8");
+  }
+  resize(user, sessionId, rawCols, rawRows) {
+    const item = this.requireOwned(user, sessionId);
+    const cols = clampCols(rawCols, item.session.cols);
+    const rows = clampRows(rawRows, item.session.rows);
+    assert(item.session.status === "running", 409, "TERMINAL_CLOSED", "La sessione terminale \xE8 chiusa.");
+    item.session.cols = cols;
+    item.session.rows = rows;
+    item.session.updatedAt = now();
+    this.touchIdle(item);
+    if (item.ctrl && !item.ctrl.destroyed) {
+      item.ctrl.write(JSON.stringify({ cols, rows }) + "\n");
+    }
+    return { ...item.session };
+  }
+  async remove(user, sessionId) {
+    const item = this.requireOwned(user, sessionId);
+    if (item.idleTimer) {
+      clearTimeout(item.idleTimer);
+      item.idleTimer = void 0;
+    }
+    if (item.flushTimer) {
+      clearTimeout(item.flushTimer);
+      item.flushTimer = void 0;
+    }
+    await this.terminate(item);
+    this.sessions.delete(sessionId);
+  }
+  async close() {
+    this.closingAll = true;
+    const items = [...this.sessions.values()];
+    for (const item of items) {
+      if (item.idleTimer) {
+        clearTimeout(item.idleTimer);
+        item.idleTimer = void 0;
+      }
+      if (item.flushTimer) {
+        clearTimeout(item.flushTimer);
+        item.flushTimer = void 0;
+      }
+    }
+    await Promise.allSettled(items.map((item) => this.terminate(item)));
+    this.sessions.clear();
+  }
+};
 
 // src/followup-queue.ts
 var kind = "followup-queue";
@@ -39880,7 +40485,7 @@ var SessionState = class {
   }
   validatePosition(user, value2) {
     if (!value2.conversationId) this.store.projectFor(user, value2.projectId);
-    assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "manual", "settings"].includes(value2.view), 400, "POSITION", "Vista non valida.");
+    assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "terminal", "manual", "settings"].includes(value2.view), 400, "POSITION", "Vista non valida.");
     if (value2.conversationId) {
       const projectId = readableConversationProject(this.store, user, value2.conversationId);
       assert(projectId === value2.projectId, 404, "NOT_FOUND", "Conversazione non disponibile.");
@@ -41309,6 +41914,7 @@ var Application = class {
   knowledge;
   connections;
   workbench;
+  terminals;
   scheduler;
   orchestrator;
   server;
@@ -41378,6 +41984,7 @@ var Application = class {
     this.knowledge = new Knowledge(this.store);
     this.connections = new Connections(this.catalog);
     this.workbench = new WorkbenchServers(this.store, this.config);
+    this.terminals = new WorkbenchTerminals(this.store, this.workbench);
     this.store.conversationServerIds = (actor) => this.workbench.list(actor, false).servers.filter((server) => server.canBrowse).map((server) => server.id);
     this.orchestrator = new Orchestrator({
       workbench: this.workbench,
@@ -41939,6 +42546,7 @@ var Application = class {
     }, req, res, user, url2)) return;
     if (await workbenchRoutes({
       workbench: this.workbench,
+      terminals: this.terminals,
       changed: (actor, projectId) => this.changed(actor, projectId),
       serializeWorkspaceEdit: (action) => this.serializeWorkspaceEdit(action)
     }, req, res, user, url2)) return;
@@ -43094,6 +43702,7 @@ var Application = class {
     for (const set of this.streams.values())
       for (const stream of set)
         stream.end();
+    await this.terminals.close();
     await this.followups.close();
     await this.orchestrator.close();
     await this.closeHttpServers();

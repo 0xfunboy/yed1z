@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T18:36:20.240272+01:00",
-  "revision": "d1124330235cd5826ad6ef3f286ecd00edba918a",
-  "qualificationRevision": "d1124330235cd5826ad6ef3f286ecd00edba918a",
-  "sourceRevision": "d1124330235cd5826ad6ef3f286ecd00edba918a",
-  "sourceTree": "c64546591898eb2ba55b81d2ad5c35558d225947",
+  "generatedAt": "2026-12-11T21:34:25.093Z",
+  "revision": "6a1f13b05174d662b22a91634634393d28bcdda2",
+  "qualificationRevision": "6a1f13b05174d662b22a91634634393d28bcdda2",
+  "sourceRevision": "6a1f13b05174d662b22a91634634393d28bcdda2",
+  "sourceTree": "c6d309621db51f75c0be5805954a94679cb3021e",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9",
+  "runtimeArtifactDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
   "buildManifest": "dist/build.json",
-  "runtimeFiles": 42,
+  "runtimeFiles": 43,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "979ee71b31eddaf0357c64b0b3078f0513b82c3adb90ee78e9229166b16b829d",
-  "vsixBytes": 2267629,
+  "vsixSha256": "dc3a1f6ba0ef0f8b6e3dbcaefe78f7eece4e9813a3c2a178ff599f72300d0e76",
+  "vsixBytes": 2280022,
   "validation": {
     "tests": {
-      "tests": 1339,
-      "pass": 1339,
+      "tests": 1352,
+      "pass": 1352,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,53 +41,39 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-workspace-badge-text-2026-12-11/validation.json"
+    "detail": "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json"
   },
   "deployment": {
-    "status": "qualified-for-rollout",
-    "previousDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe",
+    "status": "qualified-live",
+    "previousDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9",
     "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "d1124330235cd5826ad6ef3f286ecd00edba918a",
+    "head": "6a1f13b05174d662b22a91634634393d28bcdda2",
     "branch": "main",
     "qualifiedBranch": "codex/harness-context-closure",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-workspace-badge-text-2026-12-11/validation.json"
+    "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-workspace-badge-text-2026-12-11",
-  "operationalIncrement": "Simplify the visible workspace badge text",
+  "evidenceDirectory": "release/evidence/yed1z-harness-terminal-closure-2026-12-11",
+  "operationalIncrement": "Harness parity closure, server/Explorer quick actions, interactive server PTY terminal, and isolated JS browser qualification",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-workspace-badge-text-2026-12-11/validation.json",
+  "verification": "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "f16fe6df7aa7449089727e5e22c892d4849642b5",
-    "runtimeArtifactDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe",
-    "evidence": "release/evidence/yed1z-server-home-cleanup-2026-12-11/validation.json"
+    "sourceRevision": "d1124330235cd5826ad6ef3f286ecd00edba918a",
+    "runtimeArtifactDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9",
+    "evidence": "release/evidence/yed1z-workspace-badge-text-2026-12-11/validation.json"
   },
   "limits": [
-    "La regressione della compattazione dei risultati strutturati è coperta dai test deterministici. Il collaudo live non ha emesso eventi context.tools_compacted e non viene presentato come esecuzione di quel ramo.",
-    "La ricompilazione del contesto è coperta dalle regressioni deterministiche; il collaudo live non ha osservato eventi context.repacked e non certifica quel ramo.",
-    "JavaScript rendering remains unavailable; static HTML/PDF and native provider searches are separate capabilities. No W2/W3 production qualification is claimed.",
-    "Historical UI/Desktop/runner proofs retain source57d5/artifact4b identities and are reused only after complete component-byte comparison. Their test counts are not added to the new source suite.",
-    "The new VSIX archive may have different ZIP timestamps while all entries remain byte-identical to the Desktop-qualified package; both archive hashes are recorded.",
-    "Controlled commands require the qualified Linux boundary and exact human approval. Windows local controlled terminal is not production-qualified and does not inherit an unconstrained shell fallback.",
-    "Codex native search exposes a query and provider summary rather than structured result URLs. Its historical live qualification links that native evidence to the actual page-reader receipt and cited source; a native URL list is not claimed.",
-    "Antigravity native web research was attempted but did not produce citable sources under the adapter contract. Its qualified functional path is coordinator DuckDuckGo fallback plus an actual page read; native Antigravity research is not qualified and the underlying native failure cause is not established.",
-    "Eight functional provider/web scenarios and the Cooper SSE/JSON compatibility calls belong to source8dae/runtimefd and were not repeated or retagged on this successor. The five provider reads and the successful worker write/command belong to source d2c/artifact8c; the original mission remained REVIEW_FAILED. Current production qualification covers one new readonly mission, its independent receipt discovery, two canonical worker receipt reads, two fresh reviewer file reads, SSE and privacy. No previous effect is repeated or attributed to the successor.",
-    "Ordinary resume of the historical interrupted run092216 was not qualified for access to canonical command receipts from the previous worker attempt: the current reviewer scope deliberately admits the latest dependency attempt only. The authorization fence was preserved; that run was closed without replay and a distinct mission qualified the release.",
-    "The current live mission uses Codex GPT-6.2-Astra with the included-quota reserve. Claude Haiku produced a valid early negative verdict before performing the requested independent checks on the identical prompt. That failed attempt is retained. The successful Codex scenario does not establish universal reviewer reliability or complete live mission parity across providers.",
-    "The bounded verdict repair is qualified in the common isolated-CLI/HTTP agent loop. The legacy direct CLI workspace branch is not production-qualified for this repair and remains fail-closed.",
-    "The UI test browser uses an ephemeral profile limited to YED1Z, service workers blocked, without Chromium sandbox; it does not qualify the product web renderer.",
-    "After the simulated network interruption, the inspected UI retained a Failed to fetch banner even though the public stream recovered and rendered the final Codex response and receipts. This residual error banner is an observed UI limitation.",
-    "In the inspected screen the chat model picker still displayed its Claude setting while the explicitly selected mission ran with Codex. The mission model is established by its route and action provenance; the picker setting is a separate visible state.",
-    "Privacy replay covers the recorded bounded interval; live observations and API denial checks retain their own explicit run sets.",
-    "The coordinator rollback target is the actual previous0e0ca runtime with a new coherent backup. Old databases and remote runner journals were not restored or migrated."
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Antigravity 1.5.29 native search_web returns grounded summaries without structured tool URLs, falling back to the coordinator page reader when documentation URLs are required."
   ],
   "priorArchive": {
     "historical": true,
@@ -124,8 +110,8 @@
         "managedDirectory": "/home/funboy/.local/share/yed1z-runtime-tools/managed"
       },
       "observedManaged": {
-        "codex": "0.174.0",
-        "agy": "1.5.25",
+        "codex": "0.177.1",
+        "agy": "1.5.29",
         "updaterTimerActive": true
       }
     }
@@ -143,25 +129,26 @@
   },
   "artifactPublication": {
     "status": "qualified",
-    "sourceCommit": "d1124330235cd5826ad6ef3f286ecd00edba918a",
-    "runtimeArtifactDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9"
+    "sourceCommit": "6a1f13b05174d662b22a91634634393d28bcdda2",
+    "runtimeArtifactDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5"
   },
   "ci": {
     "status": "pending-publication-verification"
   },
-  "qualificationScope": "workspace-badge-ui",
+  "qualificationScope": "harness-terminal-closure",
   "webQualification": {
-    "evidenceSourceRevision": "8dae3b435dc2b8acd5d0ecddccceeb419d3b8bb8",
-    "evidenceArtifactDigest": "fd6933fcbeac054106982617794cda5c58cc1c94edbf60a1b361114b677c7c10",
-    "liveRerunOnSuccessor": false,
+    "evidenceSourceRevision": "6a1f13b05174d662b22a91634634393d28bcdda2",
+    "evidenceArtifactDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
+    "liveRerunOnSuccessor": true,
     "nativeQualifiedProviders": [
       "claude",
-      "codex"
+      "codex",
+      "antigravity"
     ],
-    "nativeQualifiedCount": 2,
+    "nativeQualifiedCount": 3,
     "nativeRequestedCount": 3,
-    "antigravity": "coordinator-fallback-qualified-native-unqualified",
-    "javascript": "unavailable"
+    "antigravity": "native-summary-grounded-plus-coordinator-page-reader-fallback",
+    "javascript": "qualified-isolated-chromium"
   },
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",

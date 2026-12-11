@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Chiusura parità harness e terminale server](evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json) | 1.352 test, terminale PTY locale/SSH su 5 server, azioni rapide server/Explorer, ripresa ricevute, ricerca web nativa, browser JS Chromium isolato qualificato e 15/15 utenti/server in produzione. |
 | [Etichetta della chat](evidence/yed1z-workspace-badge-text-2026-12-11/validation.json) | Nome del server e percorso nel riquadro colorato. |
 | [Navigazione nello storico server](evidence/yed1z-server-home-cleanup-2026-12-11/validation.json) | Freccia Indietro e cartella iniziale della macchina. |
 | [Revisione e ricevute qualificate](evidence/yed1z-harness-review-verdict-2026-12-11/validation.json) | Nuova missione in sola lettura, scoperta delle ricevute, revisione indipendente, SSE e privacy; effetti e letture multimodello precedenti mantengono le proprie identità. JavaScript indisponibile; Antigravity con fallback. |

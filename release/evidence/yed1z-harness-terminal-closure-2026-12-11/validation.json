@@ -1,0 +1,76 @@
+{
+  "scope": "harness-terminal-closure",
+  "sourceRevision": "6a1f13b05174d662b22a91634634393d28bcdda2",
+  "sourceTree": "c6d309621db51f75c0be5805954a94679cb3021e",
+  "runtimeArtifactDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
+  "vsixSha256": "dc3a1f6ba0ef0f8b6e3dbcaefe78f7eece4e9813a3c2a178ff599f72300d0e76",
+  "vsixBytes": 2280022,
+  "previousArtifactDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9",
+  "qualifiedAt": "2026-12-11T21:34:25.093Z",
+  "sourceTests": {
+    "tests": 1352,
+    "pass": 1352,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "isolatedBrowserQualification": {
+    "passed": true,
+    "chromeProduct": "Chrome/160.0.8195.19",
+    "verifiedProcesses": 12,
+    "hostLoopbackInaccessible": true,
+    "hostFileInaccessible": true,
+    "actualJavascriptExecuted": true,
+    "isolatedWorldVerified": true
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "localHealthDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
+    "publicHealthDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
+    "vscodeExtensionsUpdated": true,
+    "userServerBrowseMatrix": "15/15",
+    "liveTerminalsVerified": [
+      {
+        "server": "01-EVO-X3",
+        "kind": "local",
+        "cwd": "/home/funboy",
+        "resizedCols": 120
+      },
+      {
+        "server": "02-EVO-X3",
+        "kind": "ssh",
+        "cwd": "/home/funboy"
+      },
+      {
+        "server": "02-EVO-X3 (workspaces)",
+        "kind": "ssh",
+        "cwd": "/home/funboy/yed1z-workspaces"
+      },
+      {
+        "server": "Server-Dev-RPC",
+        "kind": "ssh",
+        "cwd": "/home/funboy"
+      },
+      {
+        "server": "Server-Prod-GPU",
+        "kind": "ssh",
+        "cwd": "/home/funboy"
+      },
+      {
+        "server": "Server-VPS",
+        "kind": "ssh",
+        "cwd": "/home/cooper"
+      }
+    ],
+    "explorerFolderQuickActionVerified": true,
+    "browserLaunchReady": true
+  },
+  "declaredLimits": [
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Antigravity 1.5.29 native search_web returns grounded summaries without structured tool URLs, falling back to the coordinator page reader when documentation URLs are required."
+  ]
+}

@@ -1,5 +1,9 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**11 dicembre 2026 · Chiusura parità harness, azioni rapide server/Explorer, terminale PTY integrato e browser JavaScript isolato.**
+
+Il candidato `45a94751bf1f` dai sorgenti `6a1f13b05174` ha superato **1.352/1.352 test**, smoke test e packaging VSIX (`dc3a1f6ba0ef`, 2.280.022 byte) ed è attivo in produzione su `yed1z.ai`, sul servizio locale e su VS Code Server. Verificati dal vivo: matrice `15/15` utenti/server, terminale PTY interattivo locale e SSH sui cinque server registrati, creazione rapida cartelle, browser JavaScript Chromium isolato (`12/12` processi verificati con `NS_GET_PARENT`), ripresa ricevute su `resume`, retry copertura revisore e banner SSE transitorio. Restano intenzionalmente fuori perimetro: terminale controllato locale Windows e i tre profili Antigravity disconnessi. [Qualifica e prove live](release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **11 dicembre 2026 · Etichetta accanto al titolo della chat.**
 
 Il riquadro colorato mostra il nome del server e il percorso. Il candidato `8d1c00f56137` dai sorgenti `d1124330235c` ha superato 1339 test, smoke test e packaging VSIX. [Qualifica](release/evidence/yed1z-workspace-badge-text-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
