@@ -25,6 +25,8 @@ La prova si ripete senza account cloud o stato di produzione. Le ricevute di qua
 
 ## Avanzamento verificabile
 
+**In produzione.** Il badge e il blocco degli invii con destinazione superata sono attivi nella release `57bb420`. Il collaudo ha osservato la stessa home su 01-EVO-X3 e Server-Dev-RPC, con due chat private e zero inferenze. [Consegna attiva](../release/evidence/yed1z-workspace-safety-2026-12-11/validation.json)
+
 Il candidato `4a905f9` implementa l’inventario delle letture nella chat del server, la ricerca per nome, la paginazione, le ricevute pertinenti e il badge con destinazione esplicita. Le prove coprono il cambio durante un turno, l’invio da una scheda con destinazione superata, il recupero di una bozza e due server con la stessa home. Per una modifica concorrente, un comando o una pubblicazione continuano a valere le rispettive regole operative. Gli esiti per singola rotta, l’identità del runtime distribuito e la distinzione tra fixture e infrastruttura reale sono nel [verbale di qualifica](../release/evidence/yed1z-workspace-turns-2026-12-11/validation.json).
 
 ## Ordine di consegna

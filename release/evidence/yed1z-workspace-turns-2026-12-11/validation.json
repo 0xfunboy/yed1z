@@ -406,6 +406,216 @@
   "production": {
     "status": "staged",
     "previousArtifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
-    "candidateServedPublicly": false
+    "candidateServedPublicly": false,
+    "currentActiveSafetyArtifact": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711"
+  },
+  "isolatedUpgradeAndRollback": {
+    "ok": true,
+    "qualification": "Previous init and four separate coordinator processes on one temporary private SQLite store. Only public HTTP product APIs used after CLI setup.",
+    "artifactDigest": "358ccab5abe883f6ec8fd54046cb9744244a0f315f49015bdfeeb3d3d3e516fc",
+    "previousArtifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+    "environment": "private fixture with synthetic accounts, single local target, loopback-only fake inference, isolated HOME; production data/services untouched",
+    "nodeVersion": "v24.18.0",
+    "fakeInferenceCalls": 2,
+    "phases": [
+      {
+        "phase": "baseline",
+        "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+        "healthOk": true,
+        "sameUserId": true,
+        "serverId": "configured:rollback-home",
+        "verifiedRelativeFolder": "team",
+        "sameMachineAndDirectoryProof": true,
+        "samePrivateChatIdAndOwner": true,
+        "otherAccountCanSeeServer": true,
+        "otherAccountChatResponse": 404,
+        "historyMessages": 2,
+        "historyChecksum": "3bd02e4229dd65c991f8c085a01a1623da87a8c450bf5eb9ff678c8f7050de07",
+        "draftRevision": 1,
+        "sameDraft": true,
+        "newListingReceiptVerified": false
+      },
+      {
+        "phase": "upgrade",
+        "artifactDigest": "358ccab5abe883f6ec8fd54046cb9744244a0f315f49015bdfeeb3d3d3e516fc",
+        "healthOk": true,
+        "sameUserId": true,
+        "serverId": "configured:rollback-home",
+        "verifiedRelativeFolder": "team",
+        "sameMachineAndDirectoryProof": true,
+        "samePrivateChatIdAndOwner": true,
+        "otherAccountCanSeeServer": true,
+        "otherAccountChatResponse": 404,
+        "historyMessages": 4,
+        "historyChecksum": "3bcf4af4131324b542d0060dd85f54ab357bf0116f076bf653cb93ccf59f4c49",
+        "draftRevision": 1,
+        "sameDraft": true,
+        "newListingReceiptVerified": true,
+        "sameReceiptDigest": "c94c75ffaa530b27ae4df1e98eb73b2c86242028ce61b53474cade14f830c5f2",
+        "otherAccountReceiptResponse": 404
+      },
+      {
+        "phase": "rollback",
+        "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+        "healthOk": true,
+        "sameUserId": true,
+        "serverId": "configured:rollback-home",
+        "verifiedRelativeFolder": "team",
+        "sameMachineAndDirectoryProof": true,
+        "samePrivateChatIdAndOwner": true,
+        "otherAccountCanSeeServer": true,
+        "otherAccountChatResponse": 404,
+        "historyMessages": 4,
+        "historyChecksum": "3bcf4af4131324b542d0060dd85f54ab357bf0116f076bf653cb93ccf59f4c49",
+        "draftRevision": 1,
+        "sameDraft": true,
+        "newListingReceiptVerified": true,
+        "sameReceiptDigest": "c94c75ffaa530b27ae4df1e98eb73b2c86242028ce61b53474cade14f830c5f2",
+        "otherAccountReceiptResponse": 404
+      },
+      {
+        "phase": "reapply",
+        "artifactDigest": "358ccab5abe883f6ec8fd54046cb9744244a0f315f49015bdfeeb3d3d3e516fc",
+        "healthOk": true,
+        "sameUserId": true,
+        "serverId": "configured:rollback-home",
+        "verifiedRelativeFolder": "team",
+        "sameMachineAndDirectoryProof": true,
+        "samePrivateChatIdAndOwner": true,
+        "otherAccountCanSeeServer": true,
+        "otherAccountChatResponse": 404,
+        "historyMessages": 4,
+        "historyChecksum": "3bcf4af4131324b542d0060dd85f54ab357bf0116f076bf653cb93ccf59f4c49",
+        "draftRevision": 1,
+        "sameDraft": true,
+        "newListingReceiptVerified": true,
+        "sameReceiptDigest": "c94c75ffaa530b27ae4df1e98eb73b2c86242028ce61b53474cade14f830c5f2",
+        "otherAccountReceiptResponse": 404
+      }
+    ]
+  },
+  "reportedServerFileLookup": {
+    "observedAt": "2026-12-11T04:04:27.324Z",
+    "sourceRevision": "4a905f97b008294ff8ce905e317a448e47064aed",
+    "candidateArtifactDigest": "358ccab5abe883f6ec8fd54046cb9744244a0f315f49015bdfeeb3d3d3e516fc",
+    "productionDigestAtTimeOfProbe": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+    "authorizedOperator": true,
+    "actions": "find_files",
+    "firstPartySSHReceipt": true,
+    "receiptMatchesTarget": true,
+    "receiptMatchesWorkspace": true,
+    "machineAndDirectoryAttested": true,
+    "observedWorkspaceBound": true,
+    "storedEntries": 0,
+    "expectedRelativePathObserved": true,
+    "visibleTraversalComplete": false,
+    "readOperationsDispatched": 1,
+    "productionChatWrites": 0,
+    "credentialsOfOtherUsersRead": 0,
+    "transcriptsRead": 0
+  },
+  "localCodexProtocol": {
+    "sourceRevision": "4a905f97b008294ff8ce905e317a448e47064aed",
+    "observedRevision": "091411bf6c92b73e715cd30ecd2f63c090190214",
+    "began": "2026-12-11T04:08:57.082Z",
+    "cli": "codex-cli 0.153.4",
+    "model": "qwen4-35b-a3b-uncensored",
+    "mode": "official Codex app-server stdio + YED1Z CodexBackend + pinned local Qwen via Responses, no cloud subscription or account",
+    "providerAuthenticationInjectedIntoCli": false,
+    "httpRequests": [
+      {
+        "inputCharacters": 7495,
+        "instructionCharacters": 143,
+        "received": [
+          "function:request_user_input",
+          "function:view_image",
+          "function:yed1z_list_files",
+          "function:yed1z_find_files"
+        ],
+        "allowed": [
+          "yed1z_list_files",
+          "yed1z_find_files"
+        ],
+        "authAtCli": false,
+        "status": 200
+      },
+      {
+        "inputCharacters": 7840,
+        "instructionCharacters": 143,
+        "received": [
+          "function:request_user_input",
+          "function:view_image",
+          "function:yed1z_list_files",
+          "function:yed1z_find_files"
+        ],
+        "allowed": [
+          "yed1z_list_files",
+          "yed1z_find_files"
+        ],
+        "authAtCli": false,
+        "status": 200
+      },
+      {
+        "inputCharacters": 8305,
+        "instructionCharacters": 143,
+        "received": [
+          "function:request_user_input",
+          "function:view_image",
+          "function:yed1z_list_files",
+          "function:yed1z_find_files"
+        ],
+        "allowed": [
+          "yed1z_list_files",
+          "yed1z_find_files"
+        ],
+        "authAtCli": false,
+        "status": 200
+      },
+      {
+        "inputCharacters": 8674,
+        "instructionCharacters": 143,
+        "received": [
+          "function:request_user_input",
+          "function:view_image",
+          "function:yed1z_list_files",
+          "function:yed1z_find_files"
+        ],
+        "allowed": [
+          "yed1z_list_files",
+          "yed1z_find_files"
+        ],
+        "authAtCli": false,
+        "status": 200
+      }
+    ],
+    "receipts": [
+      {
+        "tool": "list_files",
+        "ok": true,
+        "observedExpected": true
+      },
+      {
+        "tool": "find_files",
+        "ok": true,
+        "observedExpected": true
+      }
+    ],
+    "turns": [
+      {
+        "kind": "list",
+        "sameThread": true,
+        "correct": true,
+        "durationMs": 27205
+      },
+      {
+        "kind": "find",
+        "sameThread": true,
+        "correct": true,
+        "durationMs": 5679
+      }
+    ],
+    "authFileCreated": false,
+    "passed": true,
+    "ended": "2026-12-11T04:09:29.981Z"
   }
 }

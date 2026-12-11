@@ -649,11 +649,7 @@ async function scan(workspace, mode, reserved) {
       break;
     }
     const absolute = await workspace.resolve(relative).catch(() => void 0);
-    if (!absolute) {
-      truncated = true;
-      continue;
-    }
-    if (reserved(absolute)) continue;
+    if (!absolute || reserved(absolute)) continue;
     if (repositories) {
       const marker = await lstat2(path2.join(absolute, ".git")).catch(() => void 0);
       if (marker && !marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
@@ -672,11 +668,7 @@ async function scan(workspace, mode, reserved) {
         break;
       }
       const item = path2.join(relative, entry.name), full = path2.join(absolute, entry.name);
-      if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
-      if (scanIgnored.has(entry.name.toLowerCase())) {
-        if (!repositories) truncated = true;
-        continue;
-      }
+      if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item) || scanIgnored.has(entry.name.toLowerCase())) continue;
       if (!repositories && (entry.isFile() || entry.isDirectory()) && entry.name.toLocaleLowerCase().includes(query)) {
         entries.push({ name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file" });
       }
@@ -686,7 +678,7 @@ async function scan(workspace, mode, reserved) {
       }
     }
   }
-  return { rootPath: workspace.root, entries: entries.sort((a, b) => a.path.localeCompare(b.path, "en")), truncated, coverageVerified: true };
+  return { rootPath: workspace.root, entries: entries.sort((a, b) => a.path.localeCompare(b.path, "en")), truncated };
 }
 async function executeWorkbenchRead(request) {
   try {

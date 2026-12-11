@@ -1,0 +1,362 @@
+{
+  "sourceRevision": "57bb42008277997bc7b8117008175f2a186872b2",
+  "sourceTree": "abc1f9660e59fb3000579ca9b15297b40253fe3d",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+  "runtimeFileCount": 41,
+  "sourceBuildReproduced": true,
+  "comparedBuildFiles": {
+    "dist": 42,
+    "vscode/dist": 1,
+    "vscode/web": 23
+  },
+  "vsixSha256": "67dfd2ef105c876da1b25374c0a80e32565d248a6cdbf8ffbf63d506a6126f1a",
+  "vsixBytes": 2256127,
+  "vsixContentEntriesCompared": 28,
+  "tests": {
+    "tests": 1057,
+    "pass": 1057,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "chromium": {
+    "version": "160.0.8195.19",
+    "checks": 71,
+    "errors": 0,
+    "networkFailures": 0,
+    "webAssets": {
+      "app.js": "4528444e3a27d56590419970732e059ec5065f9b5a0bd13e917c3582be68e7f3",
+      "style.css": "6a2035d2f309ed58d521427fdae99102f972ef6892913772a8c0cd60e8b10161",
+      "index.html": "2961933eea30808ef117d196155095cb58b3231488cc98b12620953e549771dc"
+    }
+  },
+  "editor": {
+    "artifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+    "packageSha": "67dfd2ef105c876da1b25374c0a80e32565d248a6cdbf8ffbf63d506a6126f1a",
+    "editor": "1.146.0",
+    "phase": "complete",
+    "sortedIncludingLocalPc": true,
+    "desktopHomeListed": true,
+    "beforeChatExplorerEnabled": true,
+    "realDesktopLocalTree": true,
+    "opensNativeExplorerWhenAlreadyAtHome": true,
+    "workspaceLabel": {
+      "visible": true,
+      "fullPath": true,
+      "title": true,
+      "serverFont": 20
+    },
+    "realDesktopWebview": true,
+    "twoLocalConversationsShareSingleDeviceContext": true,
+    "runnerReadAfterSecondChat": true,
+    "localDeviceChatIdentityAndHistory": true,
+    "twoMachinesSamePath": [
+      {
+        "serverId": "configured:host-a-home",
+        "label": "Servidor 10",
+        "hue": "339"
+      },
+      {
+        "serverId": "configured:host-b-home",
+        "label": "servidor 2",
+        "hue": "39"
+      }
+    ],
+    "modelCalls": 0,
+    "sourceRevision": "57bb42008277997bc7b8117008175f2a186872b2",
+    "assetsMatchInstalledVSIX": {
+      "dist/extension.cjs": "0b19ddedf70465b0d4bfe70618b8270caf42898a1eea64e5e5fd6c43e3519204",
+      "web/app.js": "4528444e3a27d56590419970732e059ec5065f9b5a0bd13e917c3582be68e7f3",
+      "web/style.css": "6a2035d2f309ed58d521427fdae99102f972ef6892913772a8c0cd60e8b10161",
+      "web/index.html": "2961933eea30808ef117d196155095cb58b3231488cc98b12620953e549771dc"
+    },
+    "runtimeScope": "Real VS Code Desktop, fresh profile, packaged webview and editor runner connected to local temporary coordinator. Two registered targets with identical paths and separate backing directories. No live credentials.",
+    "screenshots": [
+      "workspace-vscode-pc.png",
+      "workspace-vscode-server.png"
+    ]
+  },
+  "workspaceLabel": [
+    {
+      "width": 1366,
+      "theme": "dark",
+      "forced": false,
+      "serverFont": 22,
+      "serverContrast": 5.869948212489773,
+      "pathContrast": 8.71723604003204,
+      "visibleHeight": 56.515625,
+      "fullPath": true,
+      "fits": true,
+      "titleAdjacent": true
+    },
+    {
+      "width": 360,
+      "theme": "light",
+      "forced": false,
+      "serverFont": 20,
+      "serverContrast": 7.841337150555584,
+      "pathContrast": 11.732754938562467,
+      "visibleHeight": 92.421875,
+      "fullPath": true,
+      "fits": true,
+      "titleAdjacent": true
+    },
+    {
+      "width": 297,
+      "theme": "dark",
+      "forced": true,
+      "serverFont": 20,
+      "serverContrast": 21,
+      "pathContrast": 21,
+      "visibleHeight": 92.421875,
+      "fullPath": true,
+      "fits": true,
+      "titleAdjacent": true
+    }
+  ],
+  "screenshots": {
+    "workspace-vscode-server.png": "2042ed2b8388af2b51caf1d7fe4060caad38867e7bfaad2bb265db8e6fd8c625",
+    "workspace-web-dark.png": "5a14200f0184066d2f7c8c15d33be138dd03aee1bac8b6f3c96ecb6550f2cb66",
+    "workspace-web-mobile.png": "28698fe2a9a3ee66df3dfac975b80fd30aa1afbdcb5b089fc879a3cf8706073a"
+  },
+  "scope": "Web and editor chat workspace, draft binding, submission guards and approval context. This deployment retains the preceding inference adapters, file tools and runner.",
+  "fullToolCandidate": {
+    "sourceRevision": "4a905f97b008294ff8ce905e317a448e47064aed",
+    "bundleCommit": "091411bf6c92b73e715cd30ecd2f63c090190214",
+    "evidence": "release/evidence/yed1z-workspace-turns-2026-12-11/validation.json",
+    "subscriptionCodexCanary": "pending"
+  },
+  "githubActions": {
+    "conclusion": "success",
+    "headSha": "57bb42008277997bc7b8117008175f2a186872b2",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48710977232",
+    "steps": {
+      "Run npm run check": "success",
+      "Run npm run smoke": "success",
+      "Run npm run package:vsix": "success"
+    }
+  },
+  "isolatedUpgradeAndRollback": {
+    "ok": true,
+    "qualification": "Previous init and four separate coordinator processes on one temporary private SQLite store. Only public HTTP product APIs used after CLI setup.",
+    "artifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+    "previousArtifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+    "environment": "private fixture with synthetic accounts, single local target, loopback-only fake inference, isolated HOME; production data/services untouched",
+    "nodeVersion": "v24.18.0",
+    "fakeInferenceCalls": 2,
+    "phases": [
+      {
+        "phase": "baseline",
+        "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+        "healthOk": true,
+        "sameUserId": true,
+        "serverId": "configured:rollback-home",
+        "verifiedRelativeFolder": "team",
+        "sameMachineAndDirectoryProof": true,
+        "samePrivateChatIdAndOwner": true,
+        "otherAccountCanSeeServer": true,
+        "otherAccountChatResponse": 404,
+        "historyMessages": 2,
+        "historyChecksum": "e1bf789cb437ed4c01de4aa87d0a73783c08d0066ab5d7f2ece76609b747eb32",
+        "draftRevision": 1,
+        "sameDraft": true,
+        "bindingOfNewDraftPreserved": false
+      },
+      {
+        "phase": "upgrade",
+        "artifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+        "healthOk": true,
+        "sameUserId": true,
+        "serverId": "configured:rollback-home",
+        "verifiedRelativeFolder": "team",
+        "sameMachineAndDirectoryProof": true,
+        "samePrivateChatIdAndOwner": true,
+        "otherAccountCanSeeServer": true,
+        "otherAccountChatResponse": 404,
+        "historyMessages": 4,
+        "historyChecksum": "918bf7ea8a4a2f497b4f885c9cea1a7e3c18b7495dc3273a822003ec7d16a314",
+        "draftRevision": 2,
+        "sameDraft": true,
+        "bindingOfNewDraftPreserved": true,
+        "newRunHistoryVerified": true,
+        "otherAccountRunResponse": 404,
+        "staleSendRefusedWith409": true
+      },
+      {
+        "phase": "rollback",
+        "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+        "healthOk": true,
+        "sameUserId": true,
+        "serverId": "configured:rollback-home",
+        "verifiedRelativeFolder": "team",
+        "sameMachineAndDirectoryProof": true,
+        "samePrivateChatIdAndOwner": true,
+        "otherAccountCanSeeServer": true,
+        "otherAccountChatResponse": 404,
+        "historyMessages": 4,
+        "historyChecksum": "918bf7ea8a4a2f497b4f885c9cea1a7e3c18b7495dc3273a822003ec7d16a314",
+        "draftRevision": 2,
+        "sameDraft": true,
+        "bindingOfNewDraftPreserved": true,
+        "newRunHistoryVerified": true,
+        "otherAccountRunResponse": 404
+      },
+      {
+        "phase": "reapply",
+        "artifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+        "healthOk": true,
+        "sameUserId": true,
+        "serverId": "configured:rollback-home",
+        "verifiedRelativeFolder": "team",
+        "sameMachineAndDirectoryProof": true,
+        "samePrivateChatIdAndOwner": true,
+        "otherAccountCanSeeServer": true,
+        "otherAccountChatResponse": 404,
+        "historyMessages": 4,
+        "historyChecksum": "918bf7ea8a4a2f497b4f885c9cea1a7e3c18b7495dc3273a822003ec7d16a314",
+        "draftRevision": 2,
+        "sameDraft": true,
+        "bindingOfNewDraftPreserved": true,
+        "newRunHistoryVerified": true,
+        "otherAccountRunResponse": 404
+      }
+    ]
+  },
+  "production": {
+    "web": {
+      "deployedAt": "2026-12-11T05:11:28.382510+01:00",
+      "previousDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+      "artifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+      "backupDbQuickCheck": true,
+      "publicAndLoopbackAssetsVerified": true,
+      "persistedKeysUnchanged": true,
+      "configurationUnchanged": true,
+      "registryAndPermissionsUnchanged": true,
+      "bootstrapMatchesRegistry": true,
+      "registeredServers": 7,
+      "modelsListed": 37
+    },
+    "extension": {
+      "artifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+      "vsixSha256": "67dfd2ef105c876da1b25374c0a80e32565d248a6cdbf8ffbf63d506a6126f1a",
+      "host": "01-evo-x3",
+      "installedVerified": {
+        "dist/extension.cjs": "0b19ddedf70465b0d4bfe70618b8270caf42898a1eea64e5e5fd6c43e3519204",
+        "web/index.html": "2961933eea30808ef117d196155095cb58b3231488cc98b12620953e549771dc",
+        "web/app.js": "4528444e3a27d56590419970732e059ec5065f9b5a0bd13e917c3582be68e7f3",
+        "web/style.css": "6a2035d2f309ed58d521427fdae99102f972ef6892913772a8c0cd60e8b10161"
+      },
+      "executionHostPid": 147210,
+      "activated": "2026-12-11T05:12:15.753+01:00",
+      "activationEvent": "onCommand:yed1z.configure",
+      "mode": "fresh-vscode-server-client",
+      "vsCodeServer": "1.146.0",
+      "installCliVersion": "1.150.0",
+      "installedBundleVerified": "0b19ddedf70465b0d4bfe70618b8270caf42898a1eea64e5e5fd6c43e3519204",
+      "originalClientPresent": false,
+      "originalClientActivationObserved": false,
+      "homeServerCount": 5,
+      "registryPageRows": 5,
+      "physicalServerOrder": [
+        "01-EVO-X3",
+        "02-EVO-X3",
+        "Server-Dev-RPC",
+        "Server-Prod-GPU",
+        "Server-VPS"
+      ],
+      "verifyButtonsEnabled": 5,
+      "rawTargetRows": 0,
+      "readOnlyProductionBootstrap": true,
+      "workspaceMutations": 0,
+      "modelCalls": 0,
+      "testClientClosedAfterVerification": true
+    },
+    "websiteLabel": {
+      "capturedAt": "2026-12-11T04:12:23.974Z",
+      "artifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+      "publicClient": true,
+      "browserVersion": "160.0.8195.19",
+      "browserAssets": {
+        "app.js": "4528444e3a27d56590419970732e059ec5065f9b5a0bd13e917c3582be68e7f3",
+        "style.css": "6a2035d2f309ed58d521427fdae99102f972ef6892913772a8c0cd60e8b10161"
+      },
+      "privacy": "Real operator data restricted before rendering to the selected test project and its empty private conversation. Only the workspace label and booleans retained.",
+      "distinctAttestedMachines": true,
+      "distinctRegisteredServers": true,
+      "distinctTargets": true,
+      "distinctColors": true,
+      "admission": {
+        "crossServer": {
+          "status": 409,
+          "code": "WORKSPACE_CHANGED"
+        },
+        "cookieMissingWorkspace": {
+          "status": 428,
+          "code": "WORKSPACE_REQUIRED"
+        },
+        "runsBefore": 0,
+        "runsAfter": 0,
+        "messagesBefore": 0,
+        "messagesAfter": 0,
+        "inferenceDisabledByUnselectedRoute": true
+      },
+      "results": [
+        {
+          "server": "01-EVO-X3",
+          "workspace": "/home/funboy",
+          "titleMatched": true,
+          "privateEmpty": true,
+          "titleAdjacent": true,
+          "serverFont": 22,
+          "hue": "339",
+          "serverFits": true,
+          "folderFits": true,
+          "screenshot": "live-workspace-label-1.png",
+          "screenshotSha256": "55322478c75fa551c2cd55f4e86dd9d9f59f9b541de2b3ae82bfa3dd447d21c3"
+        },
+        {
+          "server": "Server-Dev-RPC",
+          "workspace": "/home/funboy",
+          "titleMatched": true,
+          "privateEmpty": true,
+          "titleAdjacent": true,
+          "serverFont": 22,
+          "hue": "266",
+          "serverFits": true,
+          "folderFits": true,
+          "screenshot": "live-workspace-label-2.png",
+          "screenshotSha256": "f504202309616b6aef876295cff493667693d4bb3e68e1590c0d03cfed619c6c"
+        }
+      ],
+      "created": 2,
+      "removed": 2,
+      "modelCalls": 0,
+      "filesCreatedOnRegisteredServers": 0,
+      "cleanupConfirmed": true
+    },
+    "teamAccess": {
+      "capturedAt": "2026-12-11T04:12:11.419Z",
+      "method": "Read-only projection of deployed registry, user roles and legacy filesystem ACLs. The released application evaluates each actual actor, lists its initial directory and attests the destination for new-chat creation on its configured runner. Verification observations live only in process memory.",
+      "credentialsOfOtherUsersRead": 0,
+      "transcriptsRead": 0,
+      "temporaryChatsCreated": 0,
+      "privateTranscriptPolicy": {
+        "privateExamplesChecked": 2,
+        "deniedCrossUserReads": 4,
+        "queryReturnedNoMessagesOrTitles": true
+      },
+      "users": 3,
+      "servers": [
+        "01-EVO-X3",
+        "02-EVO-X3",
+        "Server-Dev-RPC",
+        "Server-Prod-GPU",
+        "Server-VPS"
+      ],
+      "passed": 15
+    }
+  }
+}

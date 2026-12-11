@@ -1,8 +1,10 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
-**11 dicembre 2026 · Destinazione della chat e ricevute dagli strumenti file.**
+**11 dicembre 2026 · Workspace della conversazione in produzione.**
 
-La chat mostra server e percorso accanto al titolo anche nei pannelli stretti. Il coordinatore confronta la destinazione mostrata dalle interfacce con quella corrente per messaggi, riscritture e invii in coda. Per elenco e ricerca semplice la risposta riporta le voci osservate. Le prove coprono due macchine con percorso omonimo, errore di lettura, revoca e risultato su un file diverso. Il candidato è costruito e riprodotto dal commit dei sorgenti. Il sito pubblico e la sua estensione risultano ancora sulla precedente release. Commit `4a905f97b008`, digest `358ccab5abe8`. Superati 1061 test e 71 controlli Chromium. [Prove](release/evidence/yed1z-workspace-turns-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+La chat mostra il server e il percorso effettivo accanto al titolo. Il coordinatore protegge gli invii da una scheda con destinazione superata. Una bozza riferita a un’altra cartella chiede conferma esplicita. Il sito e l’estensione installata su 01-EVO-X3 servono la release di sicurezza `57bb42008277`, digest `497e99223af9`. Superati 1057 test e 71 controlli Chromium. [Prove](release/evidence/yed1z-workspace-safety-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Il candidato strumenti `4a905f9` è disponibile nei sorgenti di main. La prova SSH su Server-Dev-RPC ha trovato il percorso segnalato sotto RPC_GATEWAY. La prova di aggiornamento e ritorno alla versione precedente ha conservato chat, bozza e ricevuta. La generazione sulla sottoscrizione Codex in sola quota inclusa è ancora da qualificare. [Verbale del candidato](release/evidence/yed1z-workspace-turns-2026-12-11/validation.json)
 
 **11 dicembre 2026 · Registro unico delle macchine in Gestisci server.**
 

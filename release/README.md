@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Workspace visibile e invii verificati in produzione](evidence/yed1z-workspace-safety-2026-12-11/validation.json) | Release Web e VS Code. Mostra la destinazione della conversazione e blocca gli invii verso una cartella cambiata. |
 | [Workspace della chat e ricevute file](evidence/yed1z-workspace-turns-2026-12-11/validation.json) | Badge a schermo intero e stretto, invii obsoleti, prove dei runner e confronto tra modelli. |
 | [Registro unico delle macchine](evidence/yed1z-unified-server-page-2026-12-11/validation.json) | Riproduzione dei due elenchi precedenti, conteggio delle macchine nella pagina completa e verifica dell’azione per ciascun server. |
 | [Collegamento VPS e radici del team](evidence/yed1z-server-team-access-2026-12-11/validation.json) | Rilevamento di Node su SSH, accesso alle radici registrate e verifica degli alberi delle cinque macchine. |
