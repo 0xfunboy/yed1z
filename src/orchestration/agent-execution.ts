@@ -29,7 +29,7 @@ import { sha256, Workspace, workspaceDigest } from '../execution/workspace.ts';
 import { fileChange, previousTurnFiles } from '../delivery.ts';
 import { compareFileSnapshots, isFileObservation, previousTextSnapshot, observedPatches } from '../execution/file-changes.ts';
 import { confirmReviewReads, observedRead } from './review-evidence.ts';
-import { reviewContext } from './review-context.ts';
+import { readReviewEvidence, reviewContext, reviewEvidenceTool } from './review-context.ts';
 import { automaticContextSourceAllowed, runContextProvenance } from './context-provenance.ts';
 import { canonicalToolArguments } from './structured-output.ts';
 import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
@@ -357,7 +357,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 ? toolDefinitions(target, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId, controlledCommandProposals()).filter(tool => !role || role.tools.includes(tool.name)) : [];
             const web = webAllowed && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))
                 ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : undefined,turnWebSourceSnapshots(this.store,run))].filter(tool=>!role || role.tools.includes(tool.name)) : [];
-            const history = handoff ? [historicalEvidenceTool] : [];
+            const history = workspaceTextReview && run.mode==='mission' ? [reviewEvidenceTool] : handoff ? [historicalEvidenceTool] : [];
             return role && !isChat
                 ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
         };
@@ -461,7 +461,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const historicalReceipt = (evidenceId:unknown, action?:PreparedAction['provenance']) => {
             const thread = this.store.own<Conversation>(user,'conversation',conversation.id);
             try {
-                const receipt = readTurnEvidence(this.store,thread,run,evidenceId);
+                const receipt = workspaceTextReview && run.mode==='mission'
+                    ? readReviewEvidence(this.store,thread,run,task,evidenceId) : readTurnEvidence(this.store,thread,run,evidenceId);
                 const output = JSON.stringify(receipt);
                 const proof = this.evidence(run,task,'tool','Ricevuta · '+receipt.title,true,output,{action,sourceEvidenceId:receipt.id});
                 (task.actions ??= []).push({kind:'tool',title:proof.title,status:'succeeded',evidenceId:proof.id});
@@ -519,7 +520,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             this.assertCurrentInputs(user, conversation, compiled.report, run);
             const operation = readOnly ? undefined : this.beginOperation(run, task, 'native', provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
             const nativeWorkspaceTools = target && run.mode==='mission' ? toolDefinitions(target,true) : [];
-            const nativeDefinitions = [...nativeWorkspaceTools,...(handoff?[historicalEvidenceTool]:[]),...(nativeRole ? teamToolDefinitions(nativeRole.mayDelegate) : [])];
+            const receiptTools=workspaceTextReview && run.mode==='mission' ? [reviewEvidenceTool] : handoff ? [historicalEvidenceTool] : [];
+            const nativeDefinitions = [...nativeWorkspaceTools,...receiptTools,...(nativeRole ? teamToolDefinitions(nativeRole.mayDelegate) : [])];
             let nativeActionSequence = 0;
             const workspaceTools = provider.kind === 'codex' && target && (nativeWorkspaceTools.length || handoff) ? {
                 definitions: nativeDefinitions,
@@ -529,7 +531,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         const prepared = prepareActionBatch([{id:callId,name:tool,arguments:JSON.stringify(args)}],nativeDefinitions,actionScope('native-callback'))[0]!;
                         args = prepared.arguments;
                         this.assertCurrentInputs(user, conversation, compiled.report, run);
-                        if (handoff && tool===historicalEvidenceTool.name) return historicalReceipt(args.evidenceId,prepared.provenance);
+                        if (receiptTools.length && tool===historicalEvidenceTool.name) return historicalReceipt(args.evidenceId,prepared.provenance);
                         const currentRole = effectiveTaskRole(this.store, run, task);
                         if (TEAM_TOOLS.includes(tool)) {
                             const output = JSON.stringify(executeTeamTool.call(this, user, run, task, tool, args));

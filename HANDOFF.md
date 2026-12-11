@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+<!-- yed1z-harness-review-evidence-2026-12-11:start -->
+**11 dicembre 2026 · Ricevute canoniche per la revisione, verifica in corso.**
+
+Sul runtime `6a0c764d7478` piano, worker, scrittura e comando approvati hanno funzionato. La revisione ha segnalato un effetto non descritto nel prompt di collaudo e l'assenza dell'output canonico del terminale nel proprio contesto. Il test viene corretto usando nuovi file, conservando gli effetti già completati. Il coordinatore rende consultabili al revisore le ricevute correnti autorizzate con provenienza ed estratti dichiarati. La consegna richiede ancora qualifica, missione riuscita, riconnessione e attivazione dell'estensione. [Diagnosi e criteri](docs/evidence/HARNESS-REVIEW-EVIDENCE-2026-12-11.md).
+<!-- yed1z-harness-review-evidence-2026-12-11:end -->
+
 <!-- yed1z-harness-mission-contract-2026-12-11:start -->
 **11 dicembre 2026 · Contratto del piano nelle missioni, verifica in corso.**
 

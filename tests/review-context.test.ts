@@ -4,10 +4,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { Store } from '../src/store.ts';
-import type { AgentTask, Artifact, ChatMessage, Evidence, Project, Run } from '../src/contracts.ts';
+import type { AgentTask, Artifact, ChatMessage, Conversation, Evidence, Project, Run } from '../src/contracts.ts';
 import type { Retrieved } from '../src/knowledge.ts';
 import { compileContext } from '../src/context.ts';
-import { reviewContext } from '../src/orchestration/review-context.ts';
+import { readReviewEvidence, reviewContext } from '../src/orchestration/review-context.ts';
+import { currentReceiptDetails, readTurnEvidence } from '../src/turn-evidence.ts';
 import { observedRead } from '../src/orchestration/review-evidence.ts';
 import { executeTool, type ExecutionTarget } from '../src/execution/index.ts';
 import { sha256 } from '../src/execution/workspace.ts';
@@ -102,4 +103,48 @@ test('a long review retains candidate identity and newest receipts while reporti
     assert.equal(context.report.truncated, true);
     assert.ok(context.report.estimatedTokens <= context.report.budgetTokens);
     assert.equal(context.messages.at(-1)?.content, 'Review the current candidate.');
+});
+
+test('review receives canonical command output with separate excerpt hashes and can read only current dependency receipts',async t=>{
+    const directory=await mkdtemp(path.join(tmpdir(),'yed1z-review-receipt-')),store=new Store(directory);
+    t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+    const current=run('current'),writer=current.tasks[0],reviewer=current.tasks[1];
+    const proof:Evidence={id:'command',projectId:project.id,runId:current.id,taskId:writer.id,kind:'tool',title:'run_command',ok:true,
+        output:'actual output\n',createdAt:now(),details:{attemptId:writer.attempts!.at(-1)!.id,execution:[{kind:'process',terminal:{command:'node check.cjs',cwd:'/workspace',output:'actual output\n',exitCode:0,outputTruncated:false}}]}};
+    writer.output='The terminal said INVENTED OUTPUT';writer.evidenceIds.push(proof.id);store.put('evidence',proof);store.put('run',current);
+    const thread={id:current.conversationId,ownerId:current.ownerId,projectId:project.id,messages:[]} as unknown as Conversation;
+    const observed=readReviewEvidence(store,thread,current,reviewer,proof.id);
+    assert.equal(observed.output,proof.output);assert.equal(observed.command,'node check.cjs');assert.equal(observed.cwd,'/workspace');assert.equal(observed.exitCode,0);
+    assert.equal(observed.partial,false);assert.equal(observed.outputSha256,sha256(proof.output));assert.equal(observed.excerptSha256,sha256(observed.output));
+    assert.equal(observed.outputHashScope,'recorded-output');
+    assert.deepEqual(reviewContext(store,current,reviewer,[])!.observations[0].recordedResult,currentReceiptDetails(proof));
+    const compiled=compileContext({project,goal:'Review current candidate.',instructions:'Use actual receipts.',memories:[],history:[],retrieved:[],dependencies:[writer],reviewScope:reviewContext(store,current,reviewer,[])});
+    const actual=compiled.messages.find(m=>m.content.startsWith('CURRENT RUN RECEIPT METADATA'))!.content;
+    assert.match(actual,/actual output/);assert.doesNotMatch(actual,/INVENTED/);assert.match(compiled.messages.find(m=>m.content.startsWith('CURRENT REVIEW SCOPE'))!.content,/read_turn_evidence/);
+    const before=JSON.stringify(store.get('evidence',proof.id));
+    for(const override of [{runId:'other-run'},{projectId:'other-project'},{taskId:'unrelated'},
+        {details:{...proof.details,attemptId:'old-attempt'}},{details:{...proof.details,action:{ownerId:'another-owner'}}}]){
+        store.put('evidence',{...proof,...override});assert.throws(()=>readReviewEvidence(store,thread,current,reviewer,proof.id),{code:'TURN_EVIDENCE'});
+        assert.deepEqual(reviewContext(store,current,reviewer,[])!.observations,[]);
+    }
+    store.put('evidence',proof);
+    assert.throws(()=>readReviewEvidence(store,{...thread,ownerId:'other'},current,reviewer,proof.id),{code:'TURN_EVIDENCE'});
+    assert.throws(()=>readReviewEvidence(store,thread,{...current,ownerId:'other'},reviewer,proof.id),{code:'TURN_EVIDENCE'});
+    assert.throws(()=>readReviewEvidence(store,thread,current,{...reviewer,attempts:[{...reviewer.attempts![0],id:'foreign-review-attempt'}]},proof.id),{code:'TURN_EVIDENCE'});
+    const unrelated=task(current.id,'researcher');unrelated.evidenceIds=[proof.id];current.tasks.push(unrelated);
+    writer.evidenceIds=[];store.put('run',current);assert.throws(()=>readReviewEvidence(store,thread,current,reviewer,proof.id),{code:'TURN_EVIDENCE'});
+    writer.evidenceIds=[proof.id];store.put('run',current);
+    assert.throws(()=>readTurnEvidence(store,thread,current,proof.id),{code:'TURN_EVIDENCE'},'The historical reader must not gain access to this run');
+    assert.equal(JSON.stringify(store.get('evidence',proof.id)),before,'Reads do not mutate the canonical receipt');
+});
+
+test('bounded receipt output preserves stored hash, redaction and truncation without pretending to have the original full stream',()=>{
+    const output='begin\n'+'x'.repeat(7000)+'\nBearer synthetic-sensitive-token\nend';
+    const proof:Evidence={id:'command',projectId:project.id,runId:'run',kind:'tool',title:'run_command',ok:false,output,createdAt:now(),
+        details:{storedOutputTruncated:true,execution:[{terminal:{command:'node check.cjs',cwd:'/workspace',output,exitCode:7,outputTruncated:true}}]}};
+    const before=JSON.stringify(proof),result=currentReceiptDetails(proof,300);
+    assert(result.output.length<=305);assert.doesNotMatch(result.output,/synthetic-sensitive-token/);assert.match(result.output,/\[redacted\]/);
+    assert.equal(result.outputSha256,sha256(output));assert.equal(result.excerptSha256,sha256(result.output));assert.notEqual(result.outputSha256,result.excerptSha256);
+    assert.equal(result.partial,true);assert.equal(result.exitCode,7);assert.equal(result.ok,false);assert.equal(result.recordedOutputCharacters,output.length);assert.equal(JSON.stringify(proof),before);
+    const empty=currentReceiptDetails({...proof,output:'',details:{}});assert.equal(empty.output,'');assert.equal(empty.outputSha256,sha256(''));assert.equal(empty.partial,false);
 });

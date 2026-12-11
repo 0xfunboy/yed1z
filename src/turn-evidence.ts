@@ -67,6 +67,20 @@ function receiptDetails(proof:Evidence, limit:number) {
         ...(patches.length && {patches:patches.slice(0,3)})};
 }
 
+/** A bounded observation of durable receipt bytes, never a teammate's account
+ * of those bytes. The two hashes distinguish stored output from its delivered
+ * (possibly redacted or shortened) excerpt. Reading this cannot repeat an effect. */
+export function currentReceiptDetails(proof:Evidence, limit=900) {
+    const raw=terminalRecord(proof);
+    const recorded=raw?.output ?? proof.output;
+    const rendered=terminalReceipt('',undefined,recorded,raw?.outputTruncated===true).output ?? '';
+    const output=rendered.length>limit ? rendered.slice(0,Math.floor(limit/3))+'\n[…]\n'+rendered.slice(-Math.floor(limit*2/3)) : rendered;
+    const partial=raw?.outputTruncated===true || proof.details?.storedOutputTruncated===true || output!==recorded;
+    return {...receiptDetails(proof,limit),taskId:proof.taskId,attemptId:proof.details?.attemptId,observedAt:proof.createdAt,
+        output,partial,outputSha256:sha256(recorded),outputHashScope:'recorded-output' as const,
+        excerptSha256:sha256(output),recordedOutputCharacters:recorded.length};
+}
+
 export function evidenceHandoff(store:Store, thread:Conversation, current:Run, routeId=current.routeId) {
     if (current.ownerId !== thread.ownerId) return;
     const end = thread.messages.findIndex(m=>m.id===current.sourceMessageId);
