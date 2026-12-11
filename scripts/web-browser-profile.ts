@@ -27,6 +27,8 @@ profile yed1z-public-browser ${webBrowserLauncher} flags=(attach_disconnected,me
   /sys/fs/cgroup/user.slice/**/memory.{high,max} r,
   /tmp/ r,
   /dev/{null,zero,urandom,random} rw,
+  # Node classifies inherited CDP descriptors without connecting a socket.
+  unix (getattr) type=stream,
   /{,usr/,usr/bin/,usr/local/,usr/local/libexec/,usr/lib/,usr/lib64/,opt/,opt/yed1z/,etc/,etc/yed1z/,proc/} r,
   signal (send,receive) peer=yed1z-public-browser,
   signal (send,receive) peer=yed1z-public-browser//sandbox,
@@ -49,6 +51,9 @@ profile yed1z-public-browser ${webBrowserLauncher} flags=(attach_disconnected,me
     capability sys_admin,
     capability sys_chroot,
     capability net_admin,
+    # Bubblewrap resolves /proc/<pid>/ns and configures only its new loopback.
+    capability sys_ptrace,
+    network netlink raw,
     network unix,
     network inet dgram,
     network inet6 dgram,

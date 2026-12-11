@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import {desktopWorkingRoot} from '../src/execution/editor-files.ts';
+import {desktopWorkingRoot,selectedDirectory} from '../src/execution/editor-files.ts';
 import type {EditorMount} from '../src/editor-workspace-protocol.ts';
 
 const require=createRequire(import.meta.url);
@@ -161,6 +161,30 @@ test('local desktop advertises its host root, registers an attested device proje
   assert.equal(handshakes.at(-1)!.key,handshakes[0]!.key);
   assert.notEqual(handshakes.at(-1)!.session,handshakes[0]!.session);
   assert.ok(!JSON.stringify(reopened.posts).includes(handshakes[1]!.key));
+});
+for(const disposed of [true,false])test(`editor startup ${disposed?'cannot publish a session after disposal':'deduplicates concurrent connects after capability negotiation'}`,async t=>{
+  const h=await host(t),directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-lifecycle-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const endpoint='http://127.0.0.1:19876',projectId='lifecycle',key='c'.repeat(64);
+  const preference='yed1z.editor-workspace.'+createHash('sha256').update(endpoint).digest('hex')+'/'+projectId;
+  const mount:EditorMount={...await selectedDirectory(directory),host:'fixture',device:'a'.repeat(64),platform:process.platform as EditorMount['platform'],keyDigest:createHash('sha256').update(key).digest('hex')};
+  h.state.set(preference,mount);h.secrets.set(preference,key);
+  const sessions=(h.instance as unknown as {editorSessions:{context:{secrets:{get:(key:string)=>Promise<string|undefined>}};connect:(client:unknown,id:string)=>Promise<{sessionId:string}>;dispose:()=>void}}).editorSessions;
+  const read=sessions.context.secrets.get;let release!:()=>void,entered=0,handshakes=0;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  sessions.context.secrets.get=async name=>{entered++;await gate;return read(name);};
+  const client={endpoint,editorRequest:async(_id:string,action:string,input:Record<string,unknown>,signal:AbortSignal)=>{
+    if(action==='poll'&&input.wait===false){handshakes++;return {};}
+    if(action==='disconnect')return {};
+    return new Promise((_resolve,reject)=>{signal.addEventListener('abort',()=>reject(signal.reason),{once:true});if(signal.aborted)reject(signal.reason);});
+  }};
+  const first=sessions.connect(client,projectId);
+  if(disposed){
+    const rejected=assert.rejects(first,/cambiato durante il collegamento/u);await h.wait(()=>entered===1);sessions.dispose();release();await rejected;assert.equal(handshakes,0);
+  }else{
+    const second=sessions.connect(client,projectId);await h.wait(()=>entered===2);release();
+    const results=await Promise.all([first,second]);assert.equal(results[0].sessionId,results[1].sessionId);assert.equal(handshakes,1);sessions.dispose();
+  }
 });
 test('editor context refreshes after folder changes and disposes its listener',async t=>{
   const h=await host(t);h.vscode.workspace.isTrusted=false;

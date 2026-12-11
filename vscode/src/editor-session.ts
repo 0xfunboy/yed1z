@@ -29,6 +29,7 @@ async function observeRegisteredDirectory(selectedPath: string) {
 export class EditorSessions {
     private selection?: Selection;
     private generation = 0;
+    private lifetime = new AbortController();
     private readonly connections = new Map<string, Connection>();
     private readonly context: vscode.ExtensionContext;
     constructor(context: vscode.ExtensionContext) { this.context=context; }
@@ -169,17 +170,28 @@ export class EditorSessions {
 
     async connect(client: GatewayClient, projectId: string): Promise<{sessionId:string;key:string;path:string;directoryIdentity:string}> {
         if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile la finestra di VS Code per lavorare sui file.');
+        const generation=this.generation,lifetime=this.lifetime.signal;
+        const assertCurrent=()=>{
+            if(generation!==this.generation || lifetime.aborted || !vscode.workspace.isTrusted)
+                throw new Error('L’accesso a YED1Z è cambiato durante il collegamento. Riapri la conversazione.');
+        };
         const preference = this.preference(client,projectId);
         const savedMount = this.context.globalState.get<EditorMount>(preference), key = await this.context.secrets.get(preference);
+        assertCurrent();
         if (!savedMount || !key) throw new Error('Apri il progetto in VS Code sul computer che ha collegato la cartella, con la chiave del titolare.');
         const mount:EditorMount={...savedMount};
         if (mount.deviceRoot && !supportsLocalProjectFolders()) throw new Error('Apri il progetto in una finestra desktop locale.');
         const current = await selectedDirectory(mount.path,mount.deviceRoot);
+        assertCurrent();
         if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity) throw new Error('La cartella del progetto è cambiata.');
         const proof = { path: mount.path, directoryIdentity: mount.directoryIdentity };
         const started = this.connections.get(projectId);
-        if (started) { await started.ready;return {sessionId:started.id,key:started.key,...proof}; }
-        mount.commandSandbox=await commandSandboxAvailable(AbortSignal.timeout(6000)).catch(()=>false)?COMMAND_SANDBOX:undefined;
+        if (started) { await started.ready;assertCurrent();return {sessionId:started.id,key:started.key,...proof}; }
+        mount.commandSandbox=await commandSandboxAvailable(AbortSignal.any([lifetime,AbortSignal.timeout(6000)])).catch(()=>false)?COMMAND_SANDBOX:undefined;
+        assertCurrent();
+        if(mount.deviceRoot && !supportsLocalProjectFolders())throw new Error('Apri il progetto in una finestra desktop locale.');
+        const concurrent=this.connections.get(projectId);
+        if(concurrent){await concurrent.ready;assertCurrent();return {sessionId:concurrent.id,key:concurrent.key,...proof};}
         const id = randomBytes(16).toString('hex'), stop = new AbortController();
         const auth = {key,session:id,commandSandbox:mount.commandSandbox??null,filenameSearch:true};
         const ready = client.editorRequest(projectId,'poll',{...auth,wait:false},stop.signal).then(()=>{});
@@ -221,11 +233,14 @@ export class EditorSessions {
             void client.editorRequest(projectId,'disconnect',auth,AbortSignal.timeout(4000)).catch(()=>{});
         });
         await ready;
+        assertCurrent();
         return {sessionId:id,key,...proof};
     }
 
     dispose() {
         this.generation++;
+        this.lifetime.abort(new Error('La sessione di YED1Z è stata chiusa.'));
+        this.lifetime=new AbortController();
         this.selection = undefined;
         for (const connection of this.connections.values()) connection.stop.abort();
         this.connections.clear();

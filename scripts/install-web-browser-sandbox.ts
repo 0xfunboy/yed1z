@@ -45,7 +45,7 @@ else {
     const published:string[]=[];
     const secure=async(directory:string):Promise<void>=>{for(const entry of await readdir(directory,{withFileTypes:true})){
         const path=join(directory,entry.name);if(entry.isSymbolicLink())throw new Error('Browser archive must contain no symlinks.');
-        const info=await stat(path);await chown(path,0,0);await chmod(path,info.mode&0o755);if(entry.isDirectory())await secure(path);
+        const info=await stat(path);await chown(path,0,0);await chmod(path,entry.isDirectory()||(info.mode&0o111)?0o755:0o644);if(entry.isDirectory())await secure(path);
     }};
     try{
         await mkdir(stagedBrowser,{mode:0o700});await cp(browserSource,stagedBrowser,{recursive:true,errorOnExist:true});
