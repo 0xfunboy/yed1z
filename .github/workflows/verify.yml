@@ -26,6 +26,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap poppler-utils
+      - name: Verify the document converter sandbox
+        run: |
+          /usr/bin/bwrap --die-with-parent --unshare-all --new-session --clearenv \
+            --ro-bind /usr/lib /usr/lib --symlink usr/lib /lib \
+            --ro-bind-try /usr/lib64 /usr/lib64 --symlink usr/lib64 /lib64 \
+            --ro-bind /usr/bin/prlimit /runtime/prlimit --ro-bind /usr/bin/pdftotext /runtime/pdftotext \
+            -- /runtime/prlimit --as=536870912 --cpu=8 -- /runtime/pdftotext -v
       - run: npm run check
       - run: npm run smoke
       - run: npm run package:vsix
