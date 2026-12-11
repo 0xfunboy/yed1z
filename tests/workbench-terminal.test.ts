@@ -233,3 +233,32 @@ test('terminal API enforces operator ACLs, path boundaries, SSE owner isolation,
   assert.equal(closed.status, 200);
   assert.equal((await f.api(f.opA.token, `/api/workbench/terminals/${termId}`)).status, 404);
 });
+
+test('server root terminal still opens when another user owns a legacy private project in a child folder, while direct access to that folder is denied', async t => {
+  const f = await setupTerminalServer(t);
+  await mkdir(path.join(f.workspaceRoot, 'sub', 'private-prj'), { recursive: true });
+  const nowIso = new Date().toISOString();
+  f.app.store.put('project', {
+    id: 'prj_private_child',
+    ownerId: f.opB.user.id,
+    memberIds: [],
+    name: 'Private child',
+    description: '',
+    targetId: 'local',
+    workspace: 'sub/private-prj',
+    routes: {},
+    verifyRecipeIds: [],
+    visibility: 'private',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  });
+
+  const openRoute = '/api/workbench/servers/configured%3Alocal/terminals';
+  const direct = await f.api(f.opA.token, openRoute, 'POST', { path: path.join(f.workspaceRoot, 'sub', 'private-prj') });
+  assert.ok([403, 404].includes(direct.status));
+
+  const rootOpen = await f.api<WorkbenchTerminalSession>(f.opA.token, openRoute, 'POST', {});
+  assert.equal(rootOpen.status, 201);
+  assert.equal(rootOpen.data.cwd, f.workspaceRoot);
+  assert.equal((await f.api(f.opA.token, `/api/workbench/terminals/${rootOpen.data.id}`, 'DELETE')).status, 200);
+});

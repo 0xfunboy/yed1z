@@ -529,7 +529,7 @@ export class WorkbenchServers {
         const cwd = requestedPath ? path.posix.resolve(scope.absolute, relative(scope.absolute, requestedPath)) : defaultDir;
         relative(scope.absolute, cwd);
         assert(!workbenchProtectedPath(cwd), 403, 'PROTECTED_PATH', 'Cartella protetta non consentita per il terminale.');
-        this.assertVisibleFolder(actor, target, cwd, true, record);
+        this.assertVisibleFolder(actor, target, cwd, false, record);
         return { serverId: record.id, label: record.label, target, cwd };
     }
     async createFolder(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal): Promise<ServerAttestation> {
