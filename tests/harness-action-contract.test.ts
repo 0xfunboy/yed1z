@@ -135,6 +135,135 @@ test('manual write remains a proposal and another operator cannot approve a priv
     assert.ok(f.tools(accepted.id).some(item => item.title === 'write_file' && !item.ok));
 });
 
+test('an explicit workspace change cannot finish from invented success or a fabricated pending receipt',async t=>{
+    const f=await fixture(t,async()=>response('Proposta inviata. Ricevuta ev_'+'a'.repeat(32)+'. In attesa della tua approvazione.'));
+    const run=await f.done(await f.send('Crea un file nel workspace con il contenuto concordato.'));
+    assert.equal(run.status,'failed');
+    assert.match(run.error ?? '',/non ha una ricevuta di esecuzione riuscita/);
+    assert.equal(f.calls.length,2,'Only one bounded completion repair is allowed.');
+    assert.equal(f.tools(run.id).length,0,'A completion check must not invent a tool receipt.');
+    assert.equal(f.app.store.all<Approval>('approval').length,0);
+    assert.ok(f.calls[1].messages.some(message=>message.content.includes('COMPLETION NOT OBSERVED')));
+});
+
+test('a read receipt cannot fulfill a requested workspace mutation',async t=>{
+    const f=await fixture(t,async request=>request.messages.some(message=>message.role==='tool')
+        ? response('Modifica completata.')
+        : response('',[{id:'read-only-proof',name:'read_file',arguments:'{"path":"observed.txt"}'}]));
+    await writeFile(path.join(f.workspace,'observed.txt'),'unchanged');
+    const run=await f.done(await f.send('Modifica il file observed.txt nel workspace.'));
+    assert.equal(run.status,'failed');
+    assert.equal(f.calls.length,3);
+    assert.equal(await readFile(path.join(f.workspace,'observed.txt'),'utf8'),'unchanged');
+    assert.deepEqual(f.tools(run.id).map(item=>[item.title,item.ok]),[['read_file',true]]);
+});
+
+for(const bridge of [false,true]) test(`completion repair accepts a real ${bridge ? 'JSON bridge' : 'native'} proposal and waits for approval`,async t=>{
+    const proposal={name:'write_file',arguments:JSON.stringify({path:'corrected.txt',content:'Corrected exact bytes.\n'})};
+    const f=await fixture(t,async request=>{
+        if(request.messages.some(message=>message.role==='tool'||message.content.includes('"workspaceResult"')))
+            return response(bridge ? JSON.stringify({answer:'Modifica verificata.'}) : 'Modifica verificata.');
+        if(request.messages.some(message=>message.content.includes('COMPLETION NOT OBSERVED')))
+            return bridge ? response(JSON.stringify({tool:proposal.name,arguments:JSON.parse(proposal.arguments)}))
+                : response('',[{...proposal,id:'corrected-proposal'}]);
+        return response('Modifica completata senza una chiamata.');
+    });
+    if(bridge) f.app.store.put('model',{...f.route,capabilities:['chat']});
+    const accepted=await f.send('Crea il file corrected.txt nel workspace.');
+    const pending=()=>f.app.store.all<Approval>('approval').find(item=>item.runId===accepted.id&&item.status==='pending');
+    await eventually(()=>!!pending()||f.app.store.require<Run>('run',accepted.id).status==='failed');
+    assert.ok(pending(),f.app.store.require<Run>('run',accepted.id).error);
+    await assert.rejects(readFile(path.join(f.workspace,'corrected.txt')),{code:'ENOENT'});
+    assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved:true})).status,200);
+    const run=await f.done(accepted);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(await readFile(path.join(f.workspace,'corrected.txt'),'utf8'),'Corrected exact bytes.\n');
+    assert.equal(f.tools(run.id).filter(item=>item.title==='write_file'&&item.ok).length,1);
+    assert.equal(f.calls.length,3);
+});
+
+test('a denied write cannot become completion and is never retried by the final-answer repair',async t=>{
+    const f=await fixture(t,async request=>request.messages.some(message=>message.role==='tool')
+        ? response('Scrittura completata.')
+        : response('',[{id:'denied-proposal',name:'write_file',arguments:'{"path":"denied.txt","content":"must not appear"}'}]));
+    const accepted=await f.send('Crea il file denied.txt nel workspace.');
+    const pending=()=>f.app.store.all<Approval>('approval').find(item=>item.runId===accepted.id&&item.status==='pending');
+    await eventually(()=>!!pending());
+    assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved:false})).status,200);
+    const run=await f.done(accepted);
+    assert.equal(run.status,'failed');
+    assert.equal(f.calls.length,2);
+    assert.equal(f.tools(run.id).length,1);
+    assert.equal(f.tools(run.id)[0].details?.denied,true);
+    await assert.rejects(readFile(path.join(f.workspace,'denied.txt')),{code:'ENOENT'});
+});
+
+test('a successful effect is preserved when a final response invents a receipt, without replay',async t=>{
+    const f=await fixture(t,async request=>request.messages.some(message=>message.role==='tool')
+        ? response('Ricevuta operativa ev_'+'f'.repeat(32))
+        : response('',[{id:'real-proposal',name:'write_file',arguments:'{"path":"real.txt","content":"one real effect"}'}]));
+    const accepted=await f.send('Crea il file real.txt nel workspace.');
+    const pending=()=>f.app.store.all<Approval>('approval').find(item=>item.runId===accepted.id&&item.status==='pending');
+    await eventually(()=>!!pending());
+    assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved:true})).status,200);
+    const run=await f.done(accepted);
+    assert.equal(run.status,'failed');
+    assert.match(run.error ?? '',/ricevuta non osservata/);
+    assert.equal(f.calls.length,2);
+    assert.equal(await readFile(path.join(f.workspace,'real.txt'),'utf8'),'one real effect');
+    assert.equal(f.tools(run.id).filter(item=>item.ok).length,1);
+});
+
+test('a new user request after a denied turn can repair its missing proposal and obtain a fresh approval',async t=>{
+    let revision=0,previousReceipt='';
+    const f=await fixture(t,async request=>{
+        const observed=request.messages.some(message=>message.role==='tool');
+        if(observed) return response(revision ? 'Nuova modifica verificata; precedente diniego: `'+previousReceipt+'`.' : 'La proposta non è stata approvata.');
+        if(revision && !request.messages.some(message=>message.content.includes('COMPLETION NOT OBSERVED')))
+            return response('La nuova proposta è pronta.');
+        return response('',[{id:'revision-'+revision,name:'write_file',arguments:JSON.stringify({path:'revision.txt',content:revision ? 'new approved bytes\n' : 'old denied bytes'})}]);
+    });
+    const pending=(id:string)=>f.app.store.all<Approval>('approval').find(item=>item.runId===id&&item.status==='pending');
+    const first=await f.send('Crea il file revision.txt nel workspace.');
+    await eventually(()=>!!pending(first.id));
+    const denied=pending(first.id)!;
+    assert.equal((await f.api('/api/approvals/'+denied.id,{approved:false})).status,200);
+    const deniedRun=await f.done(first);
+    assert.equal(deniedRun.status,'failed');
+    previousReceipt=f.tools(first.id)[0].id;
+    await assert.rejects(readFile(path.join(f.workspace,'revision.txt')),{code:'ENOENT'});
+    revision=1;
+    const correction=await f.send('La proposta precedente è stata rifiutata. Crea ora il file revision.txt con i nuovi byte concordati e attendi la mia approvazione.');
+    await eventually(()=>!!pending(correction.id)||f.app.store.require<Run>('run',correction.id).status==='failed');
+    const corrected=pending(correction.id);
+    assert.ok(corrected,f.app.store.require<Run>('run',correction.id).error);
+    assert.notEqual(corrected.id,denied.id);
+    assert.notEqual(corrected.digest,denied.digest);
+    assert.equal((await f.api('/api/approvals/'+corrected.id,{approved:true})).status,200);
+    const run=await f.done(correction);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(await readFile(path.join(f.workspace,'revision.txt'),'utf8'),'new approved bytes\n');
+    assert.equal(f.calls.length,5,'Denied turn has two calls; the new turn has one bounded repair then the actual result.');
+    assert.equal(f.tools(first.id).filter(item=>item.ok).length,0);
+    assert.equal(f.tools(correction.id).filter(item=>item.ok&&item.title==='write_file').length,1);
+});
+
+test('a command timeout retains an uncertain effect and never triggers completion repair or replay',async t=>{
+    const f=await fixture(t,async()=>response('',[{id:'uncertain-command',name:'run_command',arguments:'{"recipeId":"bounded-timeout"}'}]));
+    f.app.config.targets[0].commands.push({id:'bounded-timeout',label:'Bounded timeout',timeoutMs:500,
+        argv:[process.execPath,'-e','require("node:fs").appendFileSync("uncertain.txt","once\\n");setInterval(()=>{},1000)']});
+    const accepted=await f.send('Crea un file nel workspace con la ricetta configurata.');
+    const pending=()=>f.app.store.all<Approval>('approval').find(item=>item.runId===accepted.id&&item.status==='pending');
+    await eventually(()=>!!pending());
+    assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved:true})).status,200);
+    const run=await f.done(accepted);
+    assert.notEqual(run.status,'succeeded');
+    assert.equal(run.operations?.[0]?.state,'uncertain');
+    assert.equal(f.calls.length,1);
+    assert.equal(await readFile(path.join(f.workspace,'uncertain.txt'),'utf8'),'once\n');
+    assert.equal(f.app.store.all<Approval>('approval').filter(item=>item.runId===run.id).length,1);
+});
+
 for (const [label, args] of [
     ['unknown property', { path: 'observed.txt', authority: 'admin' }],
     ['wrong integer type', { path: 'observed.txt', startLine: '1' }],

@@ -41,8 +41,12 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
         : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : undefined;
     if (research?.evidenceId) observe('succeeded', research.evidenceId, research.evidenceId);
     if (run?.phase === 'Ricerca sul web' && activeRunStatuses.has(run.status)) { running = true; hasActivity = true; }
+    const turnFailed = run?.status === 'failed' || message.status === 'error';
+    const turnInterrupted = run?.status === 'interrupted';
     const parts: string[] = [];
     if (uncertain) parts.push(english ? 'Uncertain outcome' : 'Esito incerto');
+    if (turnFailed) parts.push(english ? 'Turn failed' : 'Turno non riuscito');
+    else if (turnInterrupted) parts.push(english ? 'Turn interrupted' : 'Turno interrotto');
     if (denied) parts.push(english ? 'Proposal denied' : 'Proposta rifiutata');
     if (rejected) parts.push(english ? 'Call rejected' : 'Chiamata rifiutata');
     if (failed) parts.push(english ? 'Action failed' : 'Azione non riuscita');
@@ -54,10 +58,10 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
         : `${recorded.size} ${recorded.size === 1 ? 'azione con ricevuta' : 'azioni con ricevuta'}`);
     if (unreceipted) parts.push(english ? 'Activity without a receipt' : 'Attività senza ricevuta');
     const unavailable = !run && message.actions === undefined;
-    if (!parts.length) parts.push(unavailable ? (english ? 'Turn activity not loaded' : 'Attività del turno non caricata')
+    if (!hasActivity) parts.push(unavailable ? (english ? 'Turn activity not loaded' : 'Attività del turno non caricata')
         : message.status === 'streaming' ? (english ? 'No tools executed yet' : 'Nessuno strumento eseguito finora')
             : (english ? 'No tools executed' : 'Nessuno strumento eseguito'));
     return { text: parts.join(' · '), hasActivity,
-        state: uncertain ? 'uncertain' : denied || failed || rejected || cancelled || unreceipted ? 'warning' : waiting || queued || running ? 'pending'
+        state: uncertain ? 'uncertain' : turnFailed || turnInterrupted || denied || failed || rejected || cancelled || unreceipted ? 'warning' : waiting || queued || running ? 'pending'
             : recorded.size ? 'recorded' : unavailable ? 'unavailable' : 'empty' };
 }

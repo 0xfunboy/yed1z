@@ -4,6 +4,7 @@ import { permitsWebResearch } from '../shared/web-research.ts';
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { prepareActionBatch, type ActionScope, type PreparedAction } from './action-kernel.ts';
+import { unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
 import { ActionValidationError } from '../action-validation.ts';
 import { appendProviderSummary, type ProviderSummary } from '../shared/turn-trace.ts';
 import { completeWorkspaceText, workspaceTextReply } from './text-workspace-tools.ts';
@@ -29,6 +30,7 @@ import { fileChange, previousTurnFiles } from '../delivery.ts';
 import { compareFileSnapshots, isFileObservation, previousTextSnapshot, observedPatches } from '../execution/file-changes.ts';
 import { confirmReviewReads, observedRead } from './review-evidence.ts';
 import { reviewContext } from './review-context.ts';
+import { automaticContextSourceAllowed, runContextProvenance } from './context-provenance.ts';
 import { canonicalToolArguments } from './structured-output.ts';
 import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
 import { authorizeNativeAction } from './authority.ts';
@@ -44,7 +46,7 @@ import { inferenceProvenance } from '../model-identity.ts';
 import { asksForToolInventory, namedWorkspacePaths } from '../shared/workspace-lookup.ts';
 import { workspaceObservationAnswer, workspaceReadAnswer } from './workspace-observation.ts';
 import type { WorkspaceFileObservation } from '../workbench-types.ts';
-import { simpleDirectoryRequest } from '../shared/intent.ts';
+import { requestsWorkspaceChange, simpleDirectoryRequest } from '../shared/intent.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../shared/provider-status.ts';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -109,10 +111,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             return { ...message, contentParts: [{ type: 'text', text: message.content },
                 { type: 'image_url', image_url: { url: `data:${artifact.mime};base64,${bytes.toString('base64')}` } }] };
         });
-        let retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { limit: 8 });
+        const includeSource = (source: {id:string}) => automaticContextSourceAllowed(this.store,run,source.id);
+        let retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { limit: 8, includeSource });
         if (project.routes.embedding) {
             try {
-                retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { embed: this.catalog.embedder(user, project.routes.embedding), modelKey: project.routes.embedding, signal: AbortSignal.any([signal, AbortSignal.timeout(run.mode === 'chat' ? 600 : 5000)]), limit: 8 });
+                retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { embed: this.catalog.embedder(user, project.routes.embedding), modelKey: project.routes.embedding, signal: AbortSignal.any([signal, AbortSignal.timeout(run.mode === 'chat' ? 600 : 5000)]), limit: 8, includeSource });
             }
             catch (error) {
                 this.emit(run, 'context.warning', 'Ricerca vettoriale non disponibile; usata ricerca testuale.', { error: safeError(error) }, task.id);
@@ -127,6 +130,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const isChat = run.mode === 'chat';
         const webAllowed = !run.spec?.webSearchDisabled && permitsWebResearch(run.goal);
         const workspaceActions = isChat && run.spec?.workspaceActions === true;
+        const workspaceChangeRequired = workspaceActions && requestsWorkspaceChange(run.goal);
         const toolReadOnly = readOnly && !workspaceActions;
         const workspaceInspection = isChat && run.spec?.workspaceInspection === true;
         const serverReadTools = isChat && !!project.serverConversationHome && !!run.spec?.serverId && !run.spec.terminal;
@@ -333,6 +337,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (toolReadOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.');
             instructions.push('Only successful tool-result receipts establish that an action happened. Do not invent tool outputs, file contents, status or paths. If a call fails or is denied, use its error to revise the next call or explain the unresolved task; do not claim success. Never replay a completed or uncertain mutation.');
+            if (workspaceChangeRequired) instructions.push('This turn requests a workspace change. A final answer requires a successful mutation receipt from this run and destination. Read-only observations, earlier turns, retrieved documents, proposed prose and invented receipt IDs cannot fulfill it. An approval exists only when the coordinator creates it from a structured tool call.');
             if (run.spec?.workspaceActionRestriction === 'private-descendants') instructions.push('This workspace contains private descendant workspaces. Only scoped read tools are available here. Ask the user to select an authorized subdirectory before proposing changes or commands.');
             if (editorRoot) {
                 const workspacePath = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
@@ -351,6 +356,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
             const assembled = compileContext({
                 reviewScope:reviewContext(this.store,run,task,retrieved),
+                provenance:runContextProvenance(this.store,run,retrieved,conversation.messages.filter(message=>message.runId!==run.id)),
                 previousFiles, handoff,
                 checkpoint, project, goal: task.role === 'primary' ? task.instruction : `USER OBJECTIVE:\n${run.goal}\nASSIGNED TASK:\n${task.instruction}`,
                 history: conversation.messages.filter(m => m.runId !== run.id), memories: this.knowledge.visibleMemory(user, project.id), retrieved,
@@ -593,6 +599,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let lookupReadPath = lookup?.kind === 'read' && lookup.path.includes('/') ? lookup.path : undefined;
         let partialLookupSearch = false;
         let requestedReadRepair = false;
+        let completionRepaired = false;
+        const completionState = () => workspaceCompletion(run,task,task.evidenceIds.flatMap(id=>{
+            const receipt=this.store.get<Evidence>('evidence',id);return receipt ? [receipt] : [];
+        }));
         const readMatches = (requested:string, observed:string) => {
             const base = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
             const relative = base && path.posix.isAbsolute(requested) ? path.posix.relative(base,requested) : path.posix.normalize(requested);
@@ -627,6 +637,21 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         };
         let summaries: ProviderSummary | undefined;
         const finishReply = (text: string, round: number, metrics: Metrics) => {
+            if (workspaceChangeRequired) {
+                const state=completionState();
+                assert(state.completed.length,409,'WORKSPACE_ACTION_NOT_PERFORMED',
+                    'La modifica richiesta non ha una ricevuta di esecuzione riuscita su questo workspace. Nessuna dichiarazione del modello certifica il completamento.');
+                const known = new Set([...task.evidenceIds,...handoff?.receipts.map(receipt=>receipt.id) ?? []]);
+                const historyProofs=runContextProvenance(this.store,run,retrieved,conversation.messages.filter(message=>message.runId!==run.id));
+                for(const history of Object.values(historyProofs.historyRuns))
+                    for(const receipt of history.receipts) known.add(receipt.id);
+                for (const id of task.evidenceIds) {
+                    const source=this.store.get<Evidence>('evidence',id)?.details?.sourceEvidenceId;
+                    if(typeof source==='string') known.add(source);
+                }
+                assert(!unknownReceiptReferences(text,known).length,409,'WORKSPACE_RECEIPT_INVALID',
+                    'La risposta cita una ricevuta non osservata nel turno. Le operazioni reali restano registrate; verifica le ricevute prima di continuare.');
+            }
             task.output = text;
             task.metrics = completeUsage ? { ...metrics, ...totals, totalTokens: totals.inputTokens + totals.outputTokens, ...(round > 0 ? { contextUsed: undefined, contextSource: undefined } : {}) } : metrics;
             task.status = 'succeeded';
@@ -664,7 +689,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
                     this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
                     startedHttp = true;
-                    const deliver = (delta: string) => { if (canInspect) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                    const deliver = (delta: string) => { if (canInspect || workspaceChangeRequired) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                     const display = visibleAnswerStream(wire?.write ?? deliver);
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
@@ -814,6 +839,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!canInspect || !reply.calls.length) output += reply.text;
             if (!reply.calls.length) {
                 await assertReadsCurrent();
+                if (workspaceChangeRequired) {
+                    const state=completionState();
+                    if (!state.completed.length && !completionRepaired && state.mayRepair && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
+                        completionRepaired=true;
+                        output='';
+                        messages.push({role:'system',content:'COMPLETION NOT OBSERVED. The user requested an actual workspace change, but this turn has no successful mutation receipt. Current coordinator observations: '+JSON.stringify(state.observations)+'. Earlier turns, retrieved reports and prose are not actions. Submit the required structured tool proposal and wait for its result. Do not invent an evidence ID or an approval. Never repeat a dispatched, applied, denied or uncertain effect in this same turn. A new explicit user request after a denial in an earlier turn may propose a new action subject to a new approval; the earlier denial never authorizes or applies that action.'});
+                        this.emit(run,'task.completion_retry','Nessuna modifica osservata: il modello deve proporre un’azione verificabile.',{observations:state.observations},task.id);
+                        continue;
+                    }
+                }
                 if (workspaceInspection || expectedFiles.length || failedInspections.size) {
                     const missing = expectedFiles.filter(file=>![...filesRead].some(observed=>readMatches(file,observed)));
                     if (!requestedReadRepair && (missing.length || !successfulReads.length) && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
@@ -990,7 +1025,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             error = new AppError(409,'MISSION_MODEL_WAIT',quotaWait.has(code) ? 'In attesa di quota del modello.' : 'In attesa che si liberi il modello.');
             code = 'MISSION_MODEL_WAIT';
         }
-        const reportedToolError = !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED'].includes(code));
+        const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_RECEIPT_INVALID'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED'].includes(code));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
         if (!signal.aborted && !parked && !reportedToolError && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
             error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));

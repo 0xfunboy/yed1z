@@ -1139,13 +1139,23 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const [manifest] = context.data as ContextManifest[];
   assert.equal(manifest.routeId, route.id);
   assert.equal(manifest.conversationId, conversation.id);
-  assert.deepEqual(manifest.assembledMessages?.slice(-3), [
+  const historyContent = (message: {role:string;content:string}) => {
+    if (message.role !== 'assistant') return message;
+    assert.ok(message.content.startsWith('HISTORICAL ASSISTANT REPORT '));
+    const [header, metadata, ...lines] = message.content.split('\n');
+    assert.match(header!, /run=run_/u);
+    assert.ok(metadata!.startsWith('COORDINATOR RECORDED TURN METADATA '));
+    assert.equal(JSON.parse(metadata!.slice('COORDINATOR RECORDED TURN METADATA '.length)).observedToolCount, 0);
+    assert.ok(lines.pop()!.startsWith('END HISTORICAL REPORT.'));
+    return {role:message.role, content:lines.join('\n')};
+  };
+  assert.deepEqual(manifest.assembledMessages?.slice(-3).map(historyContent), [
     { role: 'user', content: firstQuestion }, { role: 'assistant', content: original }, { role: 'user', content: prompt.text },
   ]);
   const followup = 'Continue using the invariant and previous explanation.';
   await send(followup, localRoute);
   assert.equal(localRequests.length, 2);
-  assert.deepEqual(localRequests[1].messages.slice(-5), [
+  assert.deepEqual(localRequests[1].messages.slice(-5).map(historyContent), [
     { role: 'user', content: firstQuestion }, { role: 'assistant', content: original },
     { role: 'user', content: prompt.text }, { role: 'assistant', content: codexAnswer }, { role: 'user', content: followup },
   ]);

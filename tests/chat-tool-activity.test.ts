@@ -241,6 +241,15 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.equal(reply().querySelectorAll('.turn-workspace').length,1);
   assert.doesNotMatch(summary().textContent!,/Fatto|modificato/);
 
+  run.status = 'failed'; answer.status = 'error';
+  run.tasks[0]!.error = 'WORKSPACE_ACTION_NOT_PERFORMED';
+  await app.refresh();
+  assert.equal(summary().dataset.state,'warning');
+  assert.match(summary().textContent!,/Turno non riuscito.*Nessuno strumento eseguito/);
+  assert.doesNotMatch(summary().textContent!,/con ricevuta/);
+  run.status = 'succeeded'; answer.status = 'complete';
+  delete run.tasks[0]!.error;
+
   run.tasks[0]!.actions = [{title:'read_file',kind:'tool',status:'succeeded',evidenceId:'same-proof'}];
   run.operations = [{id:'operation',taskId:run.tasks[0]!.id,kind:'write',state:'succeeded',label:'write_file',
     digest:'proof',startedAt:now,evidenceId:'same-proof'}];
@@ -255,11 +264,17 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.equal(root.ownerDocument.activeElement, details.querySelector('summary'));
   assert.equal(api.calls.filter(call=>call.path.startsWith('/api/evidence/')).length,0);
 
+  run.status = 'failed'; answer.status = 'error';
+  await app.refresh();
+  assert.equal(summary().dataset.state,'warning');
+  assert.match(summary().textContent!,/Turno non riuscito.*1 azione con ricevuta/);
+  assert.doesNotMatch(summary().textContent!,/Nessuno strumento/);
+
   run.tasks[0]!.actions![0]!.status = 'denied';
   run.operations[0]!.state = 'uncertain';
   await app.refresh();
   assert.equal(summary().dataset.state,'uncertain');
-  assert.match(summary().textContent!,/Esito incerto.*Proposta rifiutata/);
+  assert.match(summary().textContent!,/Esito incerto.*Turno non riuscito.*Proposta rifiutata/);
   assert.doesNotMatch(summary().textContent!,/Nessuno strumento|con ricevuta/);
   setLanguage('en');
   assert.match(summary().textContent!,/Uncertain outcome.*Proposal denied/);

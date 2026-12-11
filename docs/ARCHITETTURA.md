@@ -33,7 +33,9 @@ flowchart TD
   X --> E[Ricevuta, evento e stato persistente]
   E --> P
   E --> UI[Attività, diff, file, terminale e fonti]
-  P --> UI
+  P --> F[Conclusione · controllo delle ricevute correnti]
+  E --> F
+  F --> UI
 ```
 
 1. Il coordinator risolve autore, conversazione, server, cartella e modello. Confronta la destinazione vista dal client e quella registrata. Il badge Workspace mostra server e percorso; una bozza preparata altrove richiede una nuova scelta esplicita.
@@ -41,7 +43,9 @@ flowchart TD
 3. La proposta entra nel kernel comune. Schema, tipo degli argomenti, campi aggiuntivi, limiti e ID sono verificati prima del primo effetto del gruppo. Gli argomenti non vengono convertiti implicitamente. Codice o XML stampati in una risposta restano testo. Un bridge JSON deve essere negoziato esplicitamente con l'adapter.
 4. Prima dell'effetto si ricontrollano permessi, configurazione e identità del workspace. Le modifiche richiedono approvazione manuale salvo concessione automatica esplicita dell'operatore. Il rilascio ha il proprio percorso. Un ruolo di revisione conserva la sola lettura.
 5. Il runner restituisce risultato, errore, diniego o esito incerto. Il modello riceve quella risposta strutturata. La UI presenta le ricevute e distingue una generazione conclusa da un'azione eseguita.
-6. Il ciclo termina con risposta, errore esplicito, limite di budget o intervento umano. Gli errori di formato correggibili hanno tentativi limitati. Un effetto incerto conserva journal e quarantena: non viene ripetuto automaticamente.
+6. La conclusione verifica il contratto della richiesta. Una richiesta riconosciuta di modifica richiede una ricevuta mutante riuscita del tentativo e della destinazione correnti; una lettura o una ricevuta storica non bastano. Senza azioni è consentita una sola correzione strutturata, poi il turno termina con errore esplicito. Un diniego o un effetto incerto non autorizzano un nuovo tentativo automatico. I riferimenti operativi devono esistere nel registro delle ricevute. La normale conversazione può terminare senza strumenti.
+
+Questo controllo dimostra gli effetti osservati; non certifica che il modello abbia interpretato perfettamente ogni requisito del testo. Le proposte restano verificabili prima dell'approvazione e i byte risultanti restano separati dalla descrizione del modello.
 
 [Kernel](../src/orchestration/action-kernel.ts) · [Validazione Pi](../src/action-validation.ts) · [Inventario ed esecuzione](../src/execution/index.ts) · [Ciclo](../src/orchestration/agent-execution.ts) · [Autorità](../src/orchestration/authority.ts)
 
@@ -65,7 +69,7 @@ I turni abilitati agli effetti acquisiscono il lease del workspace; risorse sovr
 
 Ruolo e grant sono ricontrollati anche dopo attese e approvazioni. Un lettore della trascrizione non diventa esecutore. Riavvio e cambio provider conservano operazioni, ricevute e limiti di costo. Nessuna alternativa fuori politica viene ammessa per mascherare quota esaurita o capacità assenti.
 
-Il compilatore del contesto include le fonti consentite entro il budget e segnala le omissioni. Per la revisione conserva obbligatoriamente identità del run, tentativo e candidato; le osservazioni correnti hanno priorità rispetto ai rapporti precedenti. Il giudizio semantico del modello resta distinto dalla verifica eseguibile dei byte e dei comandi.
+Il compilatore del contesto include le fonti consentite entro il budget e segnala le omissioni. Il recupero automatico di file generati e rapporti richiede la stessa destinazione attestata prima del ranking e dopo eventuali attese; appartenere allo stesso contenitore tecnico `Project` non basta. Allegati espliciti e memoria approvata seguono i propri permessi e mantengono provenienza distinta. Le risposte precedenti sono indicate come storiche insieme allo stato e alle ricevute effettivamente registrati, senza cancellare la conversazione. Per la revisione conserva obbligatoriamente identità del run, tentativo e candidato; le osservazioni correnti hanno priorità rispetto ai rapporti precedenti. Il giudizio semantico del modello resta distinto dalla verifica eseguibile dei byte e dei comandi.
 
 [Lease](../src/execution/leases.ts) · [Journal](../src/execution/runner-journal.ts) · [Quarantena](../src/resource-quarantine.ts) · [Contesto](../src/context.ts) · [Revisione](../src/orchestration/review-context.ts) · [Invarianti](PRODUCT-INVARIANTS.md)
 

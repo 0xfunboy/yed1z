@@ -24,6 +24,8 @@ interface SearchOptions {
     signal?: AbortSignal;
     limit?: number;
     maxChars?: number;
+    /** Coordinator-only context selection, after access checks and before ranking. */
+    includeSource?: (source: KnowledgeSource) => boolean;
 }
 interface IndexedDocument extends KnowledgeSource { ownerId: string; relatedSources: ReadonlySet<string>; }
 interface ChunkRow { id: string; document: string; content: string; }
@@ -328,7 +330,8 @@ export class Knowledge {
     }
     async search(user: User, projectId: string, query: string, options: SearchOptions = {}): Promise<KnowledgeSearchResult> {
         options.signal?.throwIfAborted();
-        let documents = this.documents(user, projectId);
+        const selectedDocuments = () => new Map([...this.documents(user, projectId)].filter(([, source]) => !options.includeSource || options.includeSource(source)));
+        let documents = selectedDocuments();
         let rows = this.chunkRows([...documents.keys()], MAX_SCANNED_PASSAGES + 1);
         const limit = Math.max(1, Math.min(24, options.limit ?? 8));
         const maxChars = Math.max(128, Math.min(12000, options.maxChars ?? 6400));
@@ -349,13 +352,13 @@ export class Knowledge {
                     for (const embedding of embeddings) validateVector(embedding);
                     options.signal?.throwIfAborted();
                     // A withdrawal or edit may have happened while the encoder was working.
-                    documents = this.documents(user, projectId);
+                    documents = selectedDocuments();
                     rows = this.chunkRows([...documents.keys()], MAX_SCANNED_PASSAGES + 1);
                     semantic = readSemanticSlots(embeddings, () => this.vectorRows(rows.slice(0, MAX_SCANNED_PASSAGES).map(row => row.id), modelKey));
                     embeddingStatus = semantic.size ? 'used' : 'incompatible';
                 } catch {
                     options.signal?.throwIfAborted();
-                    documents = this.documents(user, projectId);
+                    documents = selectedDocuments();
                     rows = this.chunkRows([...documents.keys()], MAX_SCANNED_PASSAGES + 1);
                     embeddingStatus = 'unavailable';
                 }

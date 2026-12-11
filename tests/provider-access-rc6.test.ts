@@ -147,7 +147,7 @@ if (process.argv[2] === 'auth') {
         }
         process.exit(0);
     }
-    if (!context.some(turn => turn.role === 'assistant' && turn.content.trim() === 'marker-local')) process.exit(2);
+    if (!context.some(turn => turn.role === 'assistant' && turn.content.startsWith('HISTORICAL ASSISTANT REPORT ') && turn.content.includes('\\nmarker-local\\nEND HISTORICAL REPORT.'))) process.exit(2);
     // The negotiated action protocol is a system message after the actual user
     // turn. Route the fake model's reply using role identity, not array position.
     const currentRequest = context.findLast(turn => turn.role === 'user' && !turn.content.startsWith('{"workspaceResult":'))?.content ?? '';

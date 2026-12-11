@@ -23,6 +23,10 @@ La modalità manuale permette letture e proposte, mentre gli effetti attendono l
 
 I blocchi di codice e le descrizioni del modello non vengono interpretati come azioni eseguite. Un’intera risposta con più chiamate supera la validazione degli argomenti prima che una sua chiamata possa richiedere approvazione o partire. Questa validazione preventiva non equivale a una transazione sul filesystem: gli errori successivi durante l’esecuzione devono conservare gli effetti già osservati, senza replay automatici.
 
+La disponibilità degli strumenti e il completamento della richiesta sono controlli separati. Una richiesta operativa non è completata solo perché il modello ha terminato il testo: servono ricevute correnti della destinazione autorizzata. Se non ha emesso alcuna azione, il ciclo può chiedere una sola correzione strutturata; una mancata azione resta un errore esplicito. Un diniego o un effetto incerto non autorizzano il replay.
+
+La ricerca automatica di file e report archiviati è limitata alla destinazione attestata del turno, prima del ranking e dopo eventuali attese. Stesso server e stesso nome di file non rendono equivalenti due cartelle. La cronologia conserva anche risposte inesatte, etichettate come testo storico e affiancate alle ricevute realmente registrate. Documenti allegati esplicitamente e memoria approvata restano fonti documentali, senza diventare prove del filesystem corrente.
+
 ## Dimensioni della qualifica
 
 | Dimensione | Copertura richiesta |
@@ -58,6 +62,8 @@ La qualifica combina test deterministici ai confini HTTP/RPC/filesystem e prove 
 
 Le regressioni [harness-action-contract](../../tests/harness-action-contract.test.ts) attraversano HTTP e filesystem: inventario indipendente dalla frase, lettura manuale con SHA, proposta di scrittura, diniego, approvatore estraneo, argomenti invalidi e rifiuto di un batch completo prima degli effetti. I test [review-context](../../tests/review-context.test.ts) verificano due versioni reali dello stesso file, separazione delle ricevute per tentativo e budget di una revisione lunga. Si affiancano alle suite esistenti di esecuzione, adattatori, destinazioni, concorrenza, continuità e interfaccia; non le sostituiscono.
 
+Le regressioni [context-provenance](../../tests/context-provenance.test.ts) verificano file omonimi in cartelle diverse dello stesso server, identità macchina/directory cambiate, scope legacy sconosciuti, rivalidazione dopo embedding e conservazione della cronologia con un ID di ricevuta inventato. Il metadata del coordinator deve mostrare zero strumenti realmente osservati per quella risposta, senza cancellare o riscrivere il messaggio originale.
+
 Lo smoke del nuovo candidato esegue una catena read/create/patch/command con approvazioni manuali concrete, un diniego e una rilettura dopo il cambio di modello. Il contenuto richiesto viene confrontato integralmente con la proposta prima di approvarla e con i byte finali dopo l’effetto. La ricerca web naturale e la lettura Codex reale completano il controllo dei percorsi di inferenza. Il test Codex usa l’identità di un altro operatore autorizzato del team e il vincolo `codexSharedIncludedOnly`, con verifica della quota al dispatch.
 
 Le fixture cloud contengono esclusivamente testi sintetici e fonti con provenienza da quei collaudi. Il solo controllo del caso reale legge tramite il modello locale il file indicato dall’utente. Ogni turno registra versione, modello effettivo, destinazione, tool, esiti, SHA e asserzioni. Le chat sintetiche necessarie al controllo visivo restano disponibili fino al termine della verifica; le altre vengono rimosse tramite le API ordinarie.
@@ -77,6 +83,8 @@ Quel collaudo complessivo rimane **fallito**:
 - La ricetta `npm-test`, pur configurata sul target, è stata rifiutata prima dell’inferenza con `TERMINAL_COMMAND_UNAVAILABLE` nella cartella della conversazione.
 
 La correzione della provenienza e l’ammissione orizzontale degli strumenti affrontano questi difetti. I test sul sorgente non bastano a dichiararli risolti in produzione: il nuovo artefatto deve superare la catena operativa sul proprio digest. Codex, diniego, comando e web non completati nel vecchio collaudo rimangono esplicitamente non qualificati da quella prova.
+
+Anche il successivo runtime `87cebce6c2e7632469ba78efd1770a6ba39a9ca09c97c9d5174de6719c86ca83` ha fallito la catena completa, dopo letture reali riuscite con Qwen e Antigravity. Questa volta il controllo esatto della proposta ha rifiutato i byte senza LF **prima della scrittura**, lasciando il file assente. Nel turno di correzione Qwen ha poi dichiarato una proposta pendente e inventato un ID di ricevuta senza emettere tool; il run risultava `succeeded`. Il test si è fermato, conservando prima proposta, correzione e diagnosi come esiti negativi. Il contesto conteneva inoltre report automatici di una cartella diversa dello stesso server. Il filtro per destinazione e il controllo del completamento affrontano questi due difetti; una nuova qualifica deve dimostrarne l’effetto sul nuovo digest, senza attribuire al collaudo fallito i test non completati.
 
 ## Gate di consegna
 
