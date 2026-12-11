@@ -293,6 +293,12 @@ export class Connections {
     const existing = this.logins.get(accountId);
     if (existing?.active) return existing.snapshot;
     assert(this.logins.size < 1000 || existing, 429, 'BUSY', 'Sono già in corso troppe operazioni di login.');
+    // Reauthentication can replace the provider identity. It never inherits a previous mission grant.
+    if(account.isolatedMissionGrant) {
+      account.isolatedMissionGrant={...account.isolatedMissionGrant,userIds:[],revision:account.isolatedMissionGrant.revision+1};
+      this.catalog.store.put('account',account);
+      for(const actorId of this.catalog.config.inferenceTeamUserIds ?? []) this.catalog.store.emit({ownerId:actorId,type:'state.changed'});
+    }
     const operationId = id('login');
     const login: NativeLogin = { snapshot: { accountId, operationId, status: 'starting' }, controller: new AbortController(), onState, active: true };
     this.logins.set(accountId, login);

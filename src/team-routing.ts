@@ -41,8 +41,8 @@ export function chooseTeamRoute(catalog: Catalog, user: User, project: Project, 
     const expectedModels = new Map(catalog.config.providers.map(provider => [provider.id, provider.activation?.expectedModel]));
     const availability = new Map(new RouteRouter(catalog).availability(user, {
         purpose: mission ? 'primary' : 'chat', accessUse: mission ? 'orchestration' : 'interactive',
-        isolatedChat: !mission,
-        accessAccountRotation: true, ownCodexOnly: true, requiredCapabilities: mission ? ['tools'] : [],
+        isolatedChat: !mission, isolatedMission: mission,
+        accessAccountRotation: true, ownCodexOnly: true,
         nativeAllowed: catalog.config.targets.some(target => target.id === project.targetId && target.kind === 'local'),
         minimumQualityTier: routing.minimumQualityTier, minimumContextTokens: promptTokens
     }).map(entry => [entry.routeId, entry.status]));
@@ -52,6 +52,7 @@ export function chooseTeamRoute(catalog: Catalog, user: User, project: Project, 
         const profile = profiles[route.id];
         const status = availability.get(route.id);
         if (!provider || !account || !status || !['available', 'busy', 'unknown'].includes(status)) return [];
+        if(mission && !catalog.isolatedMissionAllowed(user,provider,account) && !(route.effectiveCapabilities ?? route.capabilities).includes('tools')) return [];
         if (teamProvider(provider, route.model) && !profile) return [];
         // Personal subscriptions stay with their authenticated owner. No new
         // delegated Codex access is inferred from a team or project membership.

@@ -117,7 +117,7 @@ test('recipe directory cannot escape project into another workspace',async t=>{
 });
 test('read-only role cannot write or execute; model cannot select deployment tool',async t=>{
   const f=await fixture(t),request={target:f.target,signal:new AbortController().signal,approve:async()=>true};
-  assert.deepEqual(toolDefinitions(f.target,true).map(x=>x.name),['list_files','read_file','search_files','query_typescript']);
+  assert.deepEqual(toolDefinitions(f.target,true).map(x=>x.name),['list_files','read_file','search_files','find_files','query_typescript']);
   await assert.rejects(executeTool({name:'write_file',arguments:{path:'bad',content:'bad'}},request,true),/unavailable/);
   await assert.rejects(executeTool({name:'deploy',arguments:{recipeId:'prod'}},request),/unavailable/);
 });

@@ -15,6 +15,7 @@ export { acquireWorkspace } from './leases.ts';
 export { sshArguments, quoteRemote, RemoteExecutionUncertainError } from './remote.ts';
 export { runProcess } from './process.ts';
 export { artifactManifest, stageArtifact } from './artifacts.ts';
+export { getCommandCapability } from './command-capability.ts';
 export { canonicalWorkspaceResource, workspaceResourcesOverlap, assertWorkspaceNotQuarantined, WorkspaceQuarantinedError } from '../resource-quarantine.ts';
 
 export async function execute(request:ExecutionRequest):Promise<ExecutionResult>{
@@ -32,13 +33,13 @@ export function agentCommandRecipes(target:ExecutionTarget){
   const protectedIds=new Set((target.deployments??[]).flatMap(recipe=>[...recipe.steps,...recipe.rollback??[]]));
   return target.commands.filter(command=>!command.controllerOnly&&!protectedIds.has(command.id));
 }
-export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false):ToolDefinition[]{
+export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,_serverFiles=false,allowCommandProposals=false):ToolDefinition[]{
   const tools:ToolDefinition[]=[
     {name:'list_files',description:editorRoot?'List one page of visible files and subdirectories in the selected workspace. Continue in the same directory with the returned cursor.':'List up to 500 safe text workspace paths. Dependencies, symlinks and credential files are excluded.',parameters:schema({directory:string('Relative directory; defaults to .'), ...(editorRoot && {cursor:string('Next page cursor returned by list_files for this directory')})})},
     {name:'read_file',description:'Read bounded workspace text with its hash and line numbers.',parameters:schema({path:string('Relative file path'),startLine:{type:'integer',minimum:1},endLine:{type:'integer',minimum:1}},['path'])},
   ];
   tools.push({name:'search_files',description:'Literal text search in a bounded workspace scan, up to 100 matches.',parameters:schema({query:string('Literal text'),directory:string('Relative directory')},['query'])});
-  if(serverFiles && editorRoot && target.kind !== 'editor') tools.push({
+  if(target.kind==='editor' ? editorRoot && target.editorFindFiles===true : true) tools.push({
     name:'find_files',description:'Find visible files and directories by name using the server Explorer search. Results have workspace-relative paths. The search skips protected, dependency and generated directories and reports traversal limits.',
     parameters:schema({query:{type:'string',minLength:2,maxLength:120,description:'Case-insensitive fragment of the file or directory name'},directory:string('Relative search directory; defaults to .')},['query'])
   });
@@ -50,12 +51,24 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
     tools.push({name:'apply_patch',description:'Edit a verified UTF-8 file using unique exact source fragments. Each before fragment must occur once in the original. Approval and a second hash check precede the write.',
       parameters:schema({path:string('Relative file path'),expectedSha256:string('Current hash from read_file'),edits:{type:'array',minItems:1,maxItems:32,items:schema({before:string('Unique exact source fragment'),after:string('Replacement text')},['before','after'])}},['path','expectedSha256','edits'])});
     const commands=editorRoot && !allowRegisteredRecipes ? [] : agentCommandRecipes(target);
-    if(commands.length)tools.push({name:'run_command',description:'Run an operator-defined agent command recipe. Infrastructure, deployment and rollback recipes are reserved for their controllers. No arbitrary shell or arguments are accepted.',parameters:schema({recipeId:{type:'string',enum:commands.map(item=>item.id)}},['recipeId'])});
+    const processAllowed=allowCommandProposals && target.commandSandbox==='linux-bwrap-v1';
+    if(processAllowed) {
+      const properties={...(commands.length ? {recipeId:{type:'string',enum:commands.map(item=>item.id)}} : {}),
+        executable:{type:'string',minLength:1,maxLength:4096,description:'Executable name or path; a shell is used only when explicitly selected here.'},
+        args:{type:'array',maxItems:99,items:{type:'string',maxLength:16384}},
+        cwd:{type:'string',description:'Relative working directory inside the authorized workspace; defaults to .'},
+        timeoutMs:{type:'integer',minimum:50,maximum:300000}};
+      tools.push({name:'run_command',description:'Run a configured recipe, or propose executable/args/cwd for a mandatory explicit approval. Proposed commands run in the verified Linux sandbox: workspace access only, private files hidden, temporary home, no network. Do not retry denied or uncertain effects. Git uses the dedicated Git workflow; metadata is protected.',
+        parameters:{...schema(properties),...(commands.length ? {oneOf:[
+          {required:['recipeId'],not:{anyOf:['executable','args','cwd','timeoutMs'].map(key=>({required:[key]}))}},
+          {required:['executable','args'],not:{required:['recipeId']}}
+        ]}:{required:['executable','args']})}});
+    } else if(commands.length)tools.push({name:'run_command',description:'Run an operator-defined agent command recipe. Infrastructure, deployment and rollback recipes are reserved for their controllers. No arbitrary shell or arguments are accepted.',parameters:schema({recipeId:{type:'string',enum:commands.map(item=>item.id)}},['recipeId'])});
   }
   return tools;
 }
-export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false):Promise<ExecutionResult>{
-  const definition=toolDefinitions(request.target,readOnly,editorRoot,allowRegisteredRecipes,serverFiles).find(tool=>tool.name===call.name);
+export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false,allowCommandProposals=false):Promise<ExecutionResult>{
+  const definition=toolDefinitions(request.target,readOnly,editorRoot,allowRegisteredRecipes,serverFiles,allowCommandProposals).find(tool=>tool.name===call.name);
   if(!definition)throw new Error('Tool is unavailable in this task role.');
   const raw=typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments;
   const args=validateActionArguments(definition,raw),str=(key:string,optional=false):string|undefined=>{const value=args[key];if(optional&&value===undefined)return undefined;if(typeof value!=='string')throw new Error(`Invalid ${key}.`);return value;};
@@ -72,8 +85,7 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
     if(call.name === 'find_files') {
       const query = str('query')!.trim();
       if(query.length < 2 || query.length > 120) throw new Error('The filename fragment must have between 2 and 120 characters.');
-      const workspace = paths.join(request.workspace ?? '.', relative);
-      return execute({...request, workspace, operation:{kind:'scan-workbench',query}});
+      return execute({...request,operation:{kind:'scan-workbench',query,path:relative}});
     }
     if(call.name === 'list_files') {
       const cursor = str('cursor',true);
@@ -97,6 +109,7 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
       return content;
     });
     case 'list_files':operation={kind:'list',directory:str('directory',true)};break;
+    case 'find_files':operation={kind:'scan-workbench',query:str('query')!.trim(),path:str('directory',true)??'.'};break;
     case 'read_file':operation={kind:'read',path:str('path')!,startLine:args.startLine as number|undefined,endLine:args.endLine as number|undefined};break;
     case 'search_files':
       operation=editorRoot ? {kind:'search-workbench-text',query:str('query')!,path:str('directory',true)}
@@ -112,7 +125,11 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
       operation={kind:'write',path,expectedSha256,content:applyTextEdits(Buffer.from(data.content,'base64'),expectedSha256,args.edits)};
       break;
     }
-    case 'run_command':{const recipeId=str('recipeId')!;if(!agentCommandRecipes(request.target).some(command=>command.id===recipeId))throw new Error('Command is reserved for an infrastructure or release controller, or is not configured.');operation={kind:'command',recipeId,...(request.captureOutputs ? {captureOutputs:true} : {}),...(request.observeChanges ? {observeChanges:true} : {})};break;}
+    case 'run_command':{
+      if(args.executable!==undefined) operation={kind:'process',executable:str('executable')!,args:args.args as string[],cwd:str('cwd',true),timeoutMs:args.timeoutMs as number|undefined,observeChanges:true};
+      else {const recipeId=str('recipeId')!;if(!agentCommandRecipes(request.target).some(command=>command.id===recipeId))throw new Error('Command is reserved for an infrastructure or release controller, or is not configured.');operation={kind:'command',recipeId,...(request.captureOutputs ? {captureOutputs:true} : {}),...(request.observeChanges ? {observeChanges:true} : {})};}
+      break;
+    }
     default:throw new Error('Unsupported tool.');
   }
   if (editorRoot && request.target.workspaceSubdirectoriesOnly && (operation.kind === 'write' || operation.kind === 'create-directory')) operation.boundedPath = true;

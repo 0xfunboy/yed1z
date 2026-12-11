@@ -34,6 +34,10 @@ export interface ExecutionTarget {
   /** In-memory transport for an authenticated, project-scoped editor session. */
   editorExecute?: (request: ExecutionRequest) => Promise<ExecutionResult>;
   editorPath?: string;
+  /** Negotiated OS confinement, never inferred from an editor folder or role. */
+  commandSandbox?: 'linux-bwrap-v1';
+  commandSandboxUnavailableReason?: string;
+  editorFindFiles?: boolean;
   /** Absolute path on the execution machine; configured by its operator. */
   workspaceRoot: string;
   /** Operator-approved browsing namespace. Mutations require a proper child
@@ -65,7 +69,7 @@ export type Operation =
   | { kind: 'attest-workspace'; path?: string }
   | { kind: 'inspect-file'; path: string }
   | { kind: 'inspect-workbench-entry'; path: string }
-  | { kind: 'scan-workbench'; repositories: true } | { kind: 'scan-workbench'; query: string }
+  | { kind: 'scan-workbench'; repositories: true; path?: string } | { kind: 'scan-workbench'; query: string; path?: string }
   | { kind: 'trash-workbench-entry'; path: string; identity: string }
   | { kind: 'prepare'; parentIdentity?: string }
   | { kind: 'snapshot' }
@@ -78,12 +82,16 @@ export type Operation =
   | { kind: 'create-directory'; path: string; boundedPath?: true }
   | { kind: 'write'; boundedPath?: true; path: string; content: string; expectedSha256?: string }
   | { kind: 'command'; recipeId: string; captureOutputs?: boolean; observeChanges?: boolean }
+  | { kind: 'process'; executable: string; args: string[]; cwd?: string; timeoutMs?: number; observeChanges?: boolean }
   | { kind: 'verify'; recipeId: string; expectedRecipeDigest?: string }
   | { kind: 'deploy'; recipeId: string; expectedWorkspaceDigest?: string; expectedRecipeDigest?: string; expectedArtifactDigest?: string }
   | { kind: 'receipt'; operationId: string }
   | { kind: 'reconcile_receipt'; operationId: string; outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; executorStopped: boolean; actorId: string }
-  | { kind: 'telemetry' };
+  | { kind: 'telemetry' }
+  | { kind: 'command-capability' };
 export interface ExecutionApproval {
+  /** A broad run grant does not authorize a newly proposed process. */
+  requiresExplicitApproval?: true;
   kind: 'write' | 'command' | 'deployment';
   title: string;
   detail: string;
@@ -161,6 +169,6 @@ export interface ToolCall { name: string; arguments: string | Record<string, unk
 export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; }
 
 export function isWorkspaceMutation(kind: Operation['kind']): boolean {
-  return ['prepare','create-directory','write','command','verify','deploy','git-sync','trash-workbench-entry',
+  return ['prepare','create-directory','write','command','process','verify','deploy','git-sync','trash-workbench-entry',
     'worktree-prepare','worktree-promote','worktree-remove','worktree-candidate','worktree-prepare-writer','worktree-capture-writer','worktree-integrate-writer'].includes(kind);
 }

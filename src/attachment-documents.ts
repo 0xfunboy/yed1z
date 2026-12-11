@@ -23,7 +23,8 @@ const invalid = (format: 'pdf' | 'docx') => new AppError(422, 'ATTACHMENT_DOCUME
 const tooMuchText = () => new AppError(413, 'ATTACHMENT_DOCUMENT_LIMIT',
     'Il documento supera i limiti di estrazione. Prova con un file più breve.');
 
-async function convert(format: 'pdf' | 'docx', input: Buffer | string): Promise<Buffer> {
+async function convert(format: 'pdf' | 'docx', input: Buffer | string, signal?: AbortSignal): Promise<Buffer> {
+    signal?.throwIfAborted();
     const program = format === 'pdf' ? 'pdftotext' : 'unzip';
     const inputs = typeof input === 'string' ? ['--ro-bind', input, '/input.docx'] : [
         '--ro-bind-try', '/usr/share/poppler', '/usr/share/poppler',
@@ -41,12 +42,13 @@ async function convert(format: 'pdf' | 'docx', input: Buffer | string): Promise<
         ...inputs,
         '--', '/runtime/prlimit', '--as=536870912', '--cpu=8', '--',
         '/runtime/' + program, ...args,
-    ], { encoding: 'buffer', timeout: 12_000, killSignal: 'SIGKILL',
+    ], { encoding: 'buffer', timeout: 12_000, killSignal: 'SIGKILL', signal,
         maxBuffer: format === 'pdf' ? MAX_EXTRACTED_BYTES : 4 * MAX_EXTRACTED_BYTES });
     result.child.stdin?.on('error', () => { /* The child may reject the document before reading the whole input. */ });
     result.child.stdin?.end(typeof input === 'string' ? undefined : input);
     try { return (await result).stdout; }
     catch (error) {
+        signal?.throwIfAborted();
         const failure = error as NodeJS.ErrnoException & { stderr?: Buffer; killed?: boolean; signal?: string };
         if (failure.code === 'ENOENT' || failure.code === 'EPERM' ||
             /^(?:bwrap|prlimit):/imu.test(failure.stderr?.toString('utf8') ?? '')) throw unavailable();
@@ -95,7 +97,8 @@ function wordText(bytes: Buffer): string {
 }
 
 /** Converts the body to plain text. The original bytes remain the attachment. */
-export async function extractAttachmentDocument(bytes: Buffer, format: 'pdf' | 'docx'): Promise<string> {
+export async function extractAttachmentDocument(bytes: Buffer, format: 'pdf' | 'docx', signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted();
     assert(bytes.length <= MAX_BINARY_ATTACHMENT_BYTES, 413, 'ATTACHMENT_DOCUMENT_LIMIT', 'Documento oltre 5 MiB.');
     assert(conversions < 4, 429, 'ATTACHMENT_DOCUMENT_BUSY', 'Estrazione documenti occupata. Riprova tra poco.');
     conversions++;
@@ -103,14 +106,14 @@ export async function extractAttachmentDocument(bytes: Buffer, format: 'pdf' | '
         let text: string;
         if (format === 'pdf') {
             if (!bytes.subarray(0, 1024).includes('%PDF-')) throw invalid(format);
-            text = (await convert(format, bytes)).toString('utf8');
+            text = (await convert(format, bytes, signal)).toString('utf8');
         } else {
             if (bytes.length < 4 || bytes.readUInt32LE(0) !== 0x04034b50) throw invalid(format);
             const directory = await mkdtemp(join(tmpdir(), 'yed1z-docx-'));
             try {
                 const file = join(directory, 'content');
                 await writeFile(file, bytes, { mode: 0o600 });
-                text = wordText(await convert(format, file));
+                text = wordText(await convert(format, file, signal));
             } finally { await rm(directory, { recursive: true, force: true }); }
         }
         text = text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/gu, '').trim();

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Application } from '../src/server.ts';
 import { defaultConfig, type Config } from '../src/config.ts';
-import type { AgentTask, Conversation, ModelRoute, Project, Run } from '../src/contracts.ts';
+import type { Account, AgentTask, Approval, Conversation, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
 import type { Completion } from '../src/orchestrator.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapters/types.ts';
 import { effectiveTaskRole, getTeamProfile, READ_TOOLS, updateTeamProfile, WRITE_TOOLS } from '../src/team-profile.ts';
@@ -23,7 +23,7 @@ const reply = (text: string, toolCalls: ToolCall[] = []): InferenceResult => ({ 
 const roleOf = (request: InferenceRequest) => request.messages.find(message => message.role === 'system')?.content.match(/Your role: ([a-z]+)/u)?.[1];
 const review = () => reply('{"approved":true,"issues":[],"summary":"Fixture inspected the candidate","methodCandidate":null}');
 
-async function fixture(t: test.TestContext, complete: Completion, options: { git?: boolean; verification?: string; webSearch?:typeof searchWeb } = {}) {
+async function fixture(t: test.TestContext, complete: Completion, options: { git?: boolean; verification?: string; webSearch?:typeof searchWeb; cli?:boolean } = {}) {
     const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-rc6-team-'));
     const workspace = path.join(root, 'workspace');
     await mkdir(workspace);
@@ -47,6 +47,20 @@ async function fixture(t: test.TestContext, complete: Completion, options: { git
     t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});
     const owner=app.store.createUser('Alice','admin').user;
     app.catalog.seed(owner);
+    if(options.cli) {
+        // The adapter is injected, but admission uses a real included-only subscription grant.
+        const provider=app.store.require<Provider>('provider','fake');
+        provider.kind='claude-cli';provider.claudeSubscription=true;
+        const seed=config.providers[0];seed.kind='claude-cli';
+        seed.claudePersonalProfile={ownerId:owner.id,directory:path.join(root,'isolated-fixture-profile'),identityHash:'synthetic-fixture-identity',extraUsageDisabled:true};
+        config.includedUsageOnly=true;config.teamCloudSubscriptions=true;config.inferenceTeamUserIds=[owner.id];
+        app.store.put('provider',provider);
+        const account=app.store.all<Account>('account').find(item=>item.providerId===provider.id)!;
+        account.shared=false;account.configuredDefault=true;account.hasSecret=false;account.status='ready';
+        account.isolatedMissionGrant={userIds:[owner.id],grantedBy:owner.id,grantedAt:now(),revision:1,binding:app.catalog.isolatedMissionBinding(provider,account)};
+        app.store.put('account',account);
+        assert(app.catalog.isolatedMissionAllowed(owner,provider,account));
+    }
     const models=Object.fromEntries(app.catalog.models(owner).map(model=>[model.model,model])) as Record<string,ModelRoute>;
     const project:Project={id:id('prj'),ownerId:owner.id,memberIds:[],name:'RC6 team fixture',description:'',targetId:'target',workspace:'.',
         workspaceIsolation:options.git?'git-worktree':'shared',routes:{primary:models.planner.id,coder:models.worker.id,researcher:models.worker.id,reviewer:models.reviewer.id},
@@ -56,7 +70,7 @@ async function fixture(t: test.TestContext, complete: Completion, options: { git
     const configure=(roles:RoleDefinition[],limits:Record<string,number>={})=>updateTeamProfile(app.catalog,owner,project.id,{roles,limits},getTeamProfile(app.store,owner,project.id).version);
     const role=(key:string,authority:'read'|'write'|'review'='read',mayDelegate=false):RoleDefinition=>({id:key,name:key,instructions:'Keep the original user intent and report evidence.',authority,
         modelRouteIds:[models.worker.id],tools:authority==='write'?[...WRITE_TOOLS]:[...READ_TOOLS],maxToolRounds:10,mayDelegate});
-    const start=(text='Inspect the configured repository and produce an audit grounded in observations.',input:Record<string,unknown>={})=>app.orchestrator.start(owner,conversation.id,{text,mode:'mission',maxIterations:1,permissions:{write:true,commands:true},...input});
+    const start=(text='Inspect the configured repository and produce an audit grounded in observations.',input:Record<string,unknown>={})=>app.orchestrator.start(owner,conversation.id,{text,mode:'mission',maxIterations:1,permissions:{write:true,commands:true},...(options.cli?{routing:{strategy:'pinned' as const,fallbackRouteIds:[],automaticFallback:false}}:{}),...input});
     const done=async(run:Run)=>{await app.orchestrator.idle(run.id);return app.store.require<Run>('run',run.id);};
     return {root,workspace,directory,app,owner,models,project,conversation,configure,role,start,done};
 }
@@ -163,7 +177,7 @@ test('a configured read-only role does not acquire new web or filename grants wh
     assert.deepEqual(getTeamProfile(f.app.store,f.owner,f.project.id).roles[0].tools,['read_file']);
 });
 
-test('a configured JSON transport preserves team role eligibility, delegation inventory and strict reviewer reads',async t=>{
+for(const cli of [false,true]) test(`${cli?'CLI mission':'configured JSON transport'} preserves team role eligibility, delegation inventory and strict reviewer reads`,async t=>{
     const observedRoles=new Set<string>();
     const f=await fixture(t,async request=>{
         const role=roleOf(request)!;observedRoles.add(role);
@@ -180,14 +194,86 @@ test('a configured JSON transport preserves team role eligibility, delegation in
         assert.equal(role,'coder');
         assert.ok(names.includes('write_file'));assert.ok(names.includes('delegate_task'));
         return reply(JSON.stringify(observed ? {answer:'Implemented and observed.'} : {tool:'write_file',arguments:{path:'exact.txt',content:'Team exact bytes\r\n'}}));
-    });
-    for(const model of f.app.config.providers[0].models!)model.harnessToolTransport='json-proposals';
+    },{cli});
+    if(!cli)for(const model of f.app.config.providers[0].models!)model.harnessToolTransport='json-proposals';
     f.configure([f.role('writer','write',true)]);
     const run=await f.done(f.start('Create exact.txt and verify the source through the assigned team.'));
     assert.equal(run.status,'succeeded',run.error);
     assert.deepEqual([...observedRoles].sort(),['coder','primary','reviewer']);
     assert.equal(await readFile(path.join(f.workspace,'exact.txt'),'utf8'),'Team exact bytes\r\n');
     assert.equal(run.tasks.find(task=>task.role==='coder')?.routeId,f.models.worker.id);
+});
+
+test('a CLI mission mounts public research and file tools in the same authorized proposal loop',async t=>{
+    const url='https://www.typescriptlang.org/docs/';
+    let reads=0;
+    t.mock.method(publicDocumentTransport,'fetch',async input=>{
+        assert.equal(String(input),url);reads++;
+        return {url,response:new Response('Observed public compiler page.',{headers:{'Content-Type':'text/plain'}})};
+    });
+    const f=await fixture(t,async request=>{
+        if(request.webSearch) {
+            assert.deepEqual(request.tools,[]);
+            assert.equal(request.messages.at(-1)?.content,'TypeScript compiler reference');
+            assert.ok(!JSON.stringify(request.messages).includes('Actual private workspace input'));
+            request.onWebSearchActivity?.();
+            return {...reply('Observed native search fixture.'),webResearch:{query:'TypeScript compiler reference',provider:'Claude' as const,observedAt:now(),sources:[{url,title:'Compiler reference',excerpt:'Public index only.'}]}};
+        }
+        assert.deepEqual(request.tools,[]);
+        assert.ok(request.outputSchema);
+        const names=(request.outputSchema.anyOf as Array<{properties:{tool?:{enum:string[]}}}>).flatMap(item=>item.properties.tool?.enum??[]);
+        const role=roleOf(request);
+        if(role==='primary')return reply(JSON.stringify({answer:JSON.stringify({tasks:[{id:'reference',title:'Reference',role:'analyst',instruction:'Inspect the assigned input and public reference.',dependsOn:[]}]})}));
+        const results=request.messages.filter(message=>message.role==='user' && message.content.startsWith('{"workspaceResult":')).map(message=>JSON.parse(JSON.parse(message.content).workspaceResult));
+        assert.ok(names.includes('read_file'));assert.ok(names.includes('search_web'));assert.ok(names.includes('open_web_source'));
+        assert.ok(!names.includes('write_file'));assert.ok(!names.includes('run_command'));
+        if(role==='reviewer')return review();
+        if(!results.length)return reply(JSON.stringify({tool:'search_web',arguments:{query:'TypeScript compiler reference'}}));
+        if(results.length===1)return reply(JSON.stringify({tool:'open_web_source',arguments:{source:1,evidenceId:results[0].evidenceId}}));
+        if(results.length===2)return reply(JSON.stringify({tool:'read_file',arguments:{path:'input.txt'}}));
+        assert.match(results[1].excerpt,/Observed public compiler page/);
+        assert.match(results[2].output,/Actual private workspace input/);
+        return reply(JSON.stringify({answer:'Compared the observed public reference and actual input.'}));
+    },{cli:true,webSearch:async query=>({query,provider:'Documentation',observedAt:now(),sources:[{url,title:'Compiler reference',excerpt:'Public index only.'}]})});
+    await writeFile(path.join(f.workspace,'input.txt'),'Actual private workspace input\n');
+    f.configure([f.role('analyst')]);
+    const run=await f.done(f.start('Assess the technical approach using authoritative evidence.'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(reads,1);
+    const task=run.tasks.find(task=>task.role==='researcher')!;
+    const receipts=task.evidenceIds.map(key=>f.app.store.require<any>('evidence',key));
+    for(const name of ['search_web','open_web_source','read_file'])assert.ok(receipts.some(receipt=>receipt.title===name && receipt.ok),name);
+    assert.ok(!run.operations?.some(operation=>operation.kind==='native'));
+});
+
+for(const stage of ['response','approval'] as const) test(`revoking the isolated mission grant during ${stage} prevents a previously proposed write`,async t=>{
+    let f:Awaited<ReturnType<typeof fixture>>;
+    const revoke=()=>{
+        const account=f.app.store.require<Account>('account',f.models.worker.accountId);
+        account.isolatedMissionGrant={...account.isolatedMissionGrant!,userIds:[],revision:2};
+        f.app.store.put('account',account);
+    };
+    f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({answer:JSON.stringify({tasks:[{id:'write',title:'Write',role:'writer',instruction:'Create a controlled file.',dependsOn:[]}]})}));
+        assert.equal(roleOf(request),'coder');
+        if(stage==='response')revoke();
+        return reply(JSON.stringify({tool:'write_file',arguments:{path:'revoked.txt',content:'must not exist'}}));
+    },{cli:true});
+    f.configure([f.role('writer','write')]);
+    const started=f.start('Create revoked.txt through the authorized team.',{permissions:{write:stage!=='approval',commands:false}});
+    if(stage==='approval') {
+        const deadline=Date.now()+5000;
+        let approval:Approval|undefined;
+        while(!(approval=f.app.store.all<Approval>('approval').find(item=>item.runId===started.id && item.status==='pending'))) {
+            assert(Date.now()<deadline,'Expected the real write approval.');
+            await new Promise(resolve=>setTimeout(resolve,5));
+        }
+        revoke();f.app.orchestrator.decide(f.owner,approval.id,true);
+    }
+    const run=await f.done(started);
+    assert.notEqual(run.status,'succeeded');
+    await assert.rejects(readFile(path.join(f.workspace,'revoked.txt')),{code:'ENOENT'});
+    assert.ok(!run.operations?.some(operation=>operation.state==='succeeded'));
 });
 
 test('128 logical tasks complete with a shared configured budget and bounded active workers',async t=>{

@@ -5,7 +5,7 @@ import type { ToolDefinition } from '../adapters/types.ts';
 import { assertRunAccess } from '../run-access.ts';
 import { presentRun, presentTask } from '../run-presentation.ts';
 import { authorityRole, effectiveTaskRole, modelRole, runTeamProfile } from '../team-profile.ts';
-import { availableTaskModels, resolveTaskModel } from '../task-model-pool.ts';
+import { availableTaskModels, resolveTaskModel, taskAccountSelection } from '../task-model-pool.ts';
 import { assert, hash, now, object, str } from '../util.ts';
 
 function currentRun(coordinator: Orchestrator, user: User, key: string, capability: 'view' | 'steer'): Run {
@@ -110,7 +110,7 @@ export function delegateTask(this: Orchestrator, user: User, runId: string, pare
     const choice = input.modelKey ? resolveTaskModel(input.modelKey, modelRole(definition.authority), parent.offeredModels ?? [], pool, definition.id) : pool[0];
     const task = this.task(run, input.title, authorityRole(definition.authority), input.instruction, choice.requestedRouteId, [parent.id]);
     Object.assign(task, { parentTaskId: parent.id, delegationKey: key, roleId: definition.id, roleVersion: profile.version, roleDefinition: structuredClone(definition),
-        plannerModel: choice, accountSelection: 'same-model' as const });
+        plannerModel: choice, accountSelection: taskAccountSelection(this.catalog,owner,choice.requestedRouteId) });
     effectiveTaskRole(this.store, run, task);
     this.store.transaction(() => {
         admitTaskCalls(run, [task], profile.limits.maxTasks, parent);

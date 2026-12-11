@@ -361,7 +361,7 @@ export class Application {
                 deployments: (t.deployments ?? []).map(d => ({ id: d.id, label: d.label }))
             })),
             resourceUsage: this.scheduler.snapshot(),
-            routeAvailability: new RouteRouter(this.catalog).availability(user),
+            routeAvailability: new RouteRouter(this.catalog).availability(user,{accessUse:'orchestration',isolatedMission:true}),
             interactiveRouteAvailability: new RouteRouter(this.catalog).availability(user, {
                 purpose:'chat',accessUse:'interactive',accessAccountRotation:false,isolatedChat:true,
                 nativeAllowed:['admin','operator'].includes(user.role) && this.config.targets.some(target=>target.kind==='local')
@@ -1631,7 +1631,7 @@ export class Application {
         for (const user of this.store.all<User>('user')) {
             const allowed = new Set(this.catalog.accounts(user).map(a => a.providerId));
             this.store.events.emit('event', { id: 0, ownerId: user.id, type: 'telemetry', data: {
-                telemetry:telemetry.filter(value=>this.workbench.canBrowseNode(user,value.nodeId)), resourceUsage: this.scheduler.snapshot(), routeAvailability: router.availability(user),
+                telemetry:telemetry.filter(value=>this.workbench.canBrowseNode(user,value.nodeId)), resourceUsage: this.scheduler.snapshot(), routeAvailability: router.availability(user,{accessUse:'orchestration',isolatedMission:true}),
                 providerLoads: this.catalog.loadMonitor.snapshot(this.config.providers).filter(p => allowed.has(p.providerId))
             }, createdAt: now() });
         }
@@ -1645,7 +1645,7 @@ export class Application {
             if (!this.streams.has(user.id)) continue;
             const allowed = new Set(this.catalog.accounts(user).map(a => a.providerId));
             this.store.events.emit('event', { id: 0, ownerId: user.id, type: 'routing.updated', data: {
-                resourceUsage, routeAvailability: router.availability(user), providerLoads: loads.filter(p => allowed.has(p.providerId))
+                resourceUsage, routeAvailability: router.availability(user,{accessUse:'orchestration',isolatedMission:true}), providerLoads: loads.filter(p => allowed.has(p.providerId))
             }, createdAt: now() });
         }
         if (this.config.publicDashboard !== false && this.streams.has('guest')) this.store.events.emit('event', { id: 0, ownerId: 'guest', type: 'routing.updated', data: { resourceUsage }, createdAt: now() });

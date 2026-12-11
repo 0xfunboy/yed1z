@@ -38,6 +38,8 @@ export interface RouteRequirements {
     nativeAllowed?: boolean;
     /** Direct text chat can run outside the project filesystem. */
     isolatedChat?: boolean;
+    /** Trusted mission scope; every CLI dispatch also requires a current administrative grant. */
+    isolatedMission?: boolean;
     minimumQualityTier?: number;
     reasoningSelection?: { providerId: string; model: string; effort: string };
 }
@@ -97,6 +99,11 @@ export class RouteRouter {
             this.catalog.isolatedConversationRoute(provider, account);
     }
 
+    private permitsIsolatedMission(user: User, provider: Provider, account: Account, options: RouteRequirements): boolean {
+        return options.isolatedMission === true && options.accessUse === 'orchestration' &&
+            this.catalog.isolatedMissionAllowed(user,provider,account);
+    }
+
     private candidate(user: User, route: ModelRoute, options: RouteRequirements = {}, queueLocalWork = false): Candidate {
         const provider = this.catalog.store.require<Provider>('provider', route.providerId);
         const stored = this.catalog.store.require<Account>('account', route.accountId);
@@ -125,7 +132,8 @@ export class RouteRouter {
             if (options.isolatedChat && this.catalog.chatQuotaLimited(route, provider, account)) candidate.quotaLimited = true;
             return deny('INCLUDED_USAGE_ONLY', billingDenial, 'disabled');
         }
-        if (provider.kind === 'claude-cli' && (options.accessUse !== 'interactive' || options.purpose !== 'chat'))
+        const isolatedMission = this.permitsIsolatedMission(user,provider,account,options);
+        if (provider.kind === 'claude-cli' && !isolatedMission && (options.accessUse !== 'interactive' || options.purpose !== 'chat'))
             return deny('CLI_CONVERSATION_ONLY', 'Claude Code è disponibile nella chat personale della Control Room.');
         if (options.ownCodexOnly && provider.kind === 'codex' && (account.ownerId !== user.id || account.status !== 'ready'))
             return deny('PROVIDER_ACCESS_POLICY', 'La scelta automatica usa i profili Codex personali attivi del richiedente.');
@@ -135,7 +143,8 @@ export class RouteRouter {
         const isolatedChat = this.permitsIsolatedChat(provider, account, options);
         const teamChat = isolatedChat && this.catalog.teamSubscription(user, provider, account);
         const accessDenied = accessPolicyDenial(provider, this.catalog.accountAccess(account, user), user.id, options.accessUse,
-            options.accessAccountRotation || options.accountSelection === 'same-model', teamChat);
+            options.accessAccountRotation || options.accountSelection === 'same-model', teamChat,
+            {includedUsageOnly:this.catalog.config.includedUsageOnly,isolatedMissionAllowed:isolatedMission});
         if (accessDenied) return deny('PROVIDER_ACCESS_POLICY', accessDenied);
         if (!route.enabled || !provider.enabled) return deny('DISABLED', 'Connessione disabilitata.', 'disabled');
         if (this.catalog.isSaturated(route.id)) return deny('MODEL_CAPACITY', capacityMessage, 'cooldown');
@@ -154,10 +163,10 @@ export class RouteRouter {
         if (blocked) return deny('QUOTA',blocked,'cooldown');
         if (account.status === 'error') return deny('CONNECTION', 'Accesso alla connessione da verificare.');
         if (native && !['admin', 'operator'].includes(user.role)) return deny('TRUSTED_EXECUTION', 'La CLI richiede un operatore fidato.');
-        if (provider.kind === 'antigravity' && options.plannedWorker && (options.purpose !== 'coder' || !options.plannedWorker.antigravityWriter))
+        if (provider.kind === 'antigravity' && !isolatedMission && options.plannedWorker && (options.purpose !== 'coder' || !options.plannedWorker.antigravityWriter))
             return deny('READ_ONLY_UNSUPPORTED','Il writer Antigravity richiede un worktree e permessi espliciti per file e comandi.');
-        if (native && options.nativeAllowed === false && !isolatedChat) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
-        const isolatedText = isolatedChat || this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === 'chat' || options.purpose === 'primary');
+        if (native && options.nativeAllowed === false && !isolatedChat && !isolatedMission) return deny('NATIVE_TARGET', 'Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
+        const isolatedText = isolatedChat || isolatedMission || this.catalog.config.isolatedAntigravityText === true && options.nativeAllowed === true && (options.purpose === 'chat' || options.purpose === 'primary');
         if (provider.kind === 'antigravity' && options.purpose && options.purpose !== 'coder' && !isolatedText) return deny('READ_ONLY_UNSUPPORTED', 'Antigravity è disponibile per task di sviluppo autorizzati; la sola lettura non è garantita dal runtime.');
         if (options.minimumQualityTier !== undefined && (freshRouteEstimate(route.routingEstimate)?.qualityTier ?? -1) < options.minimumQualityTier)
             return deny('QUALITY_TIER', 'Livello richiesto non attestato dalla configurazione corrente del modello.');
@@ -167,7 +176,7 @@ export class RouteRouter {
             return deny('ATTACHMENT_VISION', 'Scegli un modello che supporta le immagini allegate in YED1Z.');
         if (options.purpose === 'embedding') required.add('embedding');
         else if (options.purpose && !((route.effectiveCapabilities ?? route.capabilities).length === 0 && (!route.capabilitySource || route.capabilitySource === 'unknown'))) required.add('chat');
-        if (options.purpose === 'coder' && !native) required.add('tools');
+        if (options.purpose === 'coder' && !native && !isolatedMission) required.add('tools');
         if ([...required].some(capability => !(route.effectiveCapabilities ?? route.capabilities).includes(capability))) return deny('CAPABILITY', 'Capacità necessarie non dichiarate per questo modello.');
         if (options.minimumContextTokens !== undefined && (route.contextWindow ?? 16384) < options.minimumContextTokens)
             return deny('CONTEXT', 'Finestra di contesto insufficiente per questa richiesta.');
@@ -335,14 +344,16 @@ export class RouteRouter {
             const originalProvider = this.catalog.store.require<Provider>('provider', original.providerId);
             if (['codex','antigravity'].includes(originalProvider.kind) && !['admin','operator'].includes(user.role))
                 throw new AppError(403,'TRUSTED_EXECUTION','La CLI richiede un operatore fidato.');
-            if (['codex','antigravity'].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options))
+            const isolatedMission=this.permitsIsolatedMission(user,originalProvider,originalAccount,options);
+            if (['codex','antigravity'].includes(originalProvider.kind) && options.nativeAllowed === false && !this.permitsIsolatedChat(originalProvider, originalAccount, options) && !isolatedMission)
                 throw new AppError(409,'NATIVE_TARGET','Questa richiesta richiede un modello HTTP; la CLI necessita di un workspace locale autorizzato.');
             const subscriptionDenial = this.catalog.subscriptionDispatchDenial(originalProvider, originalAccount)
                 ?? this.catalog.codexBillingDenial(originalProvider, originalAccount, user);
             if (subscriptionDenial) throw new AppError(409, 'INCLUDED_USAGE_ONLY', subscriptionDenial);
             const denied = accessPolicyDenial(originalProvider, this.catalog.accountAccess(originalAccount, user), user.id,
                 options.accessUse, options.accessAccountRotation,
-                this.permitsIsolatedChat(originalProvider, originalAccount, options) && this.catalog.teamSubscription(user, originalProvider, originalAccount));
+                this.permitsIsolatedChat(originalProvider, originalAccount, options) && this.catalog.teamSubscription(user, originalProvider, originalAccount),
+                {includedUsageOnly:this.catalog.config.includedUsageOnly,isolatedMissionAllowed:isolatedMission});
             if (denied) throw new AppError(403, 'PROVIDER_ACCESS_POLICY', denied);
             // A fallback from a shared project may belong to another user. Filter
             // it privately; do not reveal that account or its reason for denial.
@@ -433,11 +444,12 @@ export class RouteRouter {
                     if (Date.now() - started >= maxWaitMs) throw new AppError(503, 'QUEUE_TIMEOUT', 'Le risorse del modello sono cambiate durante l’attesa. Riprova.');
                     continue;
                 }
-                const resolved = this.catalog.resolve(user, lease.choiceId);
+                const mission=this.permitsIsolatedMission(user,candidate.provider,candidate.account,options);
+                const resolved = this.catalog.resolve(user, lease.choiceId,{isolatedMission:mission});
                 const switched = lease.choiceId !== request.preferredRouteId;
                 const estimate = eligible.find(item => item.route.id === lease.choiceId)?.estimate;
                 const credit = reserveQuotaAttempt(this.catalog,user.id,candidate.account,current.id,request.creditTokens ?? 1,signal,
-                    { use: options.accessUse, automaticSelection: options.accessAccountRotation,
+                    { use: options.accessUse, automaticSelection: options.accessAccountRotation, isolatedMission:mission,
                         isolatedChat: this.permitsIsolatedChat(candidate.provider, candidate.account, options) });
                 let released = false;
                 return {

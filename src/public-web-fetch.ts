@@ -36,6 +36,8 @@ export function publicDocumentUrl(input: string): URL | undefined {
 
 interface PublicDocumentDependencies {
     accept?: string;
+    /** The isolated renderer handles each redirect as a separately checked request. */
+    followRedirects?: boolean;
     /** Test ports are never populated from a model, request body, provider or workspace. */
     resolve?: (hostname: string) => Promise<LookupAddress[]>;
     fetch?: typeof pinnedFetch;
@@ -60,7 +62,7 @@ export async function fetchPublicDocument(input: string | URL, signal: AbortSign
         visited.add(url.href);
         const response = await send(url, { redirect: 'manual', signal: deadline,
             headers: { Accept: dependencies.accept ?? 'text/html, application/xhtml+xml, text/plain;q=0.8, text/markdown;q=0.8', 'User-Agent': 'YED1Z-public-research' } }, { resolve: resolvePublic });
-        if (![301, 302, 303, 307, 308].includes(response.status)) return {response, url:url.href};
+        if (![301, 302, 303, 307, 308].includes(response.status) || dependencies.followRedirects === false) return {response, url:url.href};
         const location = response.headers.get('location');
         await response.body?.cancel().catch(() => {});
         if (!location || redirects >= 3) throw new AppError(502, 'WEB_SOURCE_REDIRECT', 'La fonte supera il limite di reindirizzamenti pubblici.');
@@ -73,3 +75,30 @@ export async function fetchPublicDocument(input: string | URL, signal: AbortSign
 
 /** Internal network port, replaced only in process-local tests. */
 export const publicDocumentTransport = { fetch: fetchPublicDocument };
+
+/** Includes streamed bodies and cancellation, not merely the Content-Length header. */
+export async function publicDocumentBytes(response: Response, maximumBytes: number, signal: AbortSignal, observeBytes?: (bytes:number)=>void): Promise<Buffer> {
+    signal.throwIfAborted();
+    const declared = response.headers.get('content-length');
+    if (declared && /^\d+$/u.test(declared) && Number(declared) > maximumBytes) {
+        await response.body?.cancel().catch(() => {});
+        throw new AppError(413, 'WEB_SOURCE_LIMIT', 'La fonte supera il limite di lettura.');
+    }
+    if (!response.body) return Buffer.alloc(0);
+    const reader = response.body.getReader(), chunks: Uint8Array[] = [];
+    let length = 0;
+    const cancel = () => { void reader.cancel(signal.reason).catch(() => {}); };
+    signal.addEventListener('abort', cancel, {once:true});
+    try {
+        for (;;) {
+            signal.throwIfAborted();
+            const {done,value} = await reader.read();
+            signal.throwIfAborted();
+            if (done) return Buffer.concat(chunks,length);
+            length += value.byteLength;
+            if (length > maximumBytes) throw new AppError(413, 'WEB_SOURCE_LIMIT', 'La fonte supera il limite di lettura.');
+            observeBytes?.(value.byteLength);
+            chunks.push(value);
+        }
+    } finally { signal.removeEventListener('abort',cancel); await reader.cancel().catch(() => {}); }
+}

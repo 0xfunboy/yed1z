@@ -1,6 +1,9 @@
 import { githubRepository, githubSearchTopic, type WebResearch, type WebSource } from './shared/web-research.ts';
 import { publicWebUrl } from './shared/web-source.ts';
-import { publicDocumentTransport, publicDocumentUrl } from './public-web-fetch.ts';
+import { publicDocumentTransport, publicDocumentUrl, publicDocumentBytes } from './public-web-fetch.ts';
+import { createHash } from 'node:crypto';
+import { extractAttachmentDocument } from './attachment-documents.ts';
+import { publicDocumentBrowser } from './web-browser.ts';
 import { AppError, now } from './util.ts';
 import { htmlDocument, textDocument, type DocumentReadOptions } from './web-document.ts';
 
@@ -150,20 +153,51 @@ async function searchRepositories(topic: string, signal: AbortSignal): Promise<W
 }
 
 async function documentPage(url: string, signal: AbortSignal, options: DocumentReadOptions): Promise<WebSource | undefined> {
+    const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
+    const renderedPage=async()=>{
+        const rendered=await publicDocumentBrowser.render(url,signal);
+        const selection=new URL(rendered.url);selection.hash=new URL(url).hash;
+        const extracted=htmlDocument(rendered.html,selection.href,options);
+        return extracted.excerpt?{url:rendered.url,...extracted,retrieval:'page' as const,
+            document:{method:'javascript' as const,contentSha256:rendered.documentSha256,
+                extractedSha256:hash(extracted.excerpt),bytes:rendered.bytes,requests:rendered.requests,
+                blockedRequests:rendered.blockedRequests,settled:rendered.settled}}:undefined;
+    };
+    if(options.render==='javascript')return renderedPage();
     const requestUrl=new URL(url),fragment=requestUrl.hash;
     requestUrl.hash='';
-    const received = await publicDocumentTransport.fetch(requestUrl.href, signal), response = received.response;
+    const received = await publicDocumentTransport.fetch(requestUrl.href, signal,{accept:'text/html, application/xhtml+xml, application/pdf, text/plain;q=0.8, text/markdown;q=0.8'}), response = received.response;
     const type = response.headers.get('content-type') ?? '';
     const selection = new URL(received.url);
     selection.hash = fragment;
-    if (/^text\/(?:plain|markdown)\b/iu.test(type)) {
-        const text = await responseText(response, /^text\/(?:plain|markdown)\b/iu);
-        const document = textDocument(text,selection.href,options);
-        return document.excerpt ? {title:selection.hostname+selection.pathname,url:received.url,...document,retrieval:'page'} : undefined;
+    if(/^application\/pdf\b/iu.test(type)){
+        if(!response.ok){await response.body?.cancel().catch(()=>{});throw new AppError(502,'WEB_SOURCE_UNAVAILABLE','Il documento PDF non è disponibile.');}
+        const original=await publicDocumentBytes(response,5*1024*1024,signal);
+        let text:string;
+        try{text=await extractAttachmentDocument(original,'pdf',signal);}catch(error){
+            signal.throwIfAborted();
+            throw new AppError(error instanceof AppError?error.status:502,'WEB_SOURCE_PDF','Il PDF non è leggibile entro i limiti del convertitore isolato.');
+        }
+        const extracted=textDocument(text,selection.href,options);
+        return extracted.excerpt?{title:selection.hostname+selection.pathname,url:received.url,...extracted,retrieval:'page',
+            document:{method:'pdf',contentSha256:hash(original),extractedSha256:hash(extracted.excerpt),bytes:original.length}}:undefined;
     }
-    const html = await responseText(response, /^(?:text\/html|application\/xhtml\+xml)\b/iu);
+    if(!response.ok||!/^(?:text\/(?:plain|markdown|html)|application\/xhtml\+xml)\b/iu.test(type)){
+        await response.body?.cancel().catch(()=>{});throw new AppError(502,'WEB_SOURCE_UNAVAILABLE','La fonte non ha restituito un documento leggibile.');
+    }
+    const original=await publicDocumentBytes(response,maximumResponseBytes,signal),decoded=original.toString('utf8');
+    if (/^text\/(?:plain|markdown)\b/iu.test(type)) {
+        const document = textDocument(decoded,selection.href,options);
+        return document.excerpt ? {title:selection.hostname+selection.pathname,url:received.url,...document,retrieval:'page',
+            document:{method:'static',contentSha256:hash(original),extractedSha256:hash(document.excerpt),bytes:original.length}} : undefined;
+    }
+    const html = decoded;
     const document = htmlDocument(html,selection.href,options);
-    return document.excerpt ? {url:received.url,...document,retrieval:'page'} : undefined;
+    // Sparse HTML shells are rendered automatically. An explicit JavaScript read
+    // is also available when meaningful server-rendered text coexists with an app.
+    if(options.render!=='static'&&!document.excerpt&&/<script\b/iu.test(html))return renderedPage();
+    return document.excerpt ? {url:received.url,...document,retrieval:'page',
+        document:{method:'static',contentSha256:hash(original),extractedSha256:hash(document.excerpt),bytes:original.length}} : undefined;
 }
 
 /** GitHub's README citation is also an exact reference to the repository root. */
@@ -181,9 +215,10 @@ export async function openWebSource(url: string, signal: AbortSignal, options: D
     if (!publicUrl) throw new AppError(403, 'WEB_SOURCE_UNSUPPORTED', 'Questo indirizzo non è abilitato alla lettura diretta.');
     if (options.startLine !== undefined && (!Number.isSafeInteger(options.startLine) || options.startLine < 1))
         throw new AppError(400,'WEB_SOURCE_RANGE','Indica una riga iniziale positiva.');
+    if(options.render!==undefined&&!['auto','static','javascript'].includes(options.render))throw new AppError(400,'WEB_SOURCE_RENDER','Modalità di consultazione non valida.');
     publicUrl.hash = new URL(url).hash;
     try {
-        const page = repository ? await repositoryReadme(repository, signal,options) : await documentPage(publicUrl.href, signal,options);
+        const page = repository&&options.render!=='javascript' ? await repositoryReadme(repository, signal,options) : await documentPage(publicUrl.href, signal,options);
         signal.throwIfAborted();
         if (!page?.excerpt) throw new AppError(404, 'WEB_SOURCE_EMPTY', 'La fonte non ha restituito testo leggibile nella finestra richiesta.');
         return page;

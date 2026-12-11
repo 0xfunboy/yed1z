@@ -197,6 +197,34 @@ export class Catalog {
             (provider.kind === 'codex' && this.config.includedUsageOnly === true ||
                 provider.kind === 'antigravity' && this.config.isolatedAntigravityText === true);
     }
+    /** Binds a mission grant to this configured identity and isolated transport. */
+    isolatedMissionBinding(provider: Provider, account: Account): string {
+        const claude = this.claudePersonalProfile(provider);
+        return hash(JSON.stringify([provider.id,provider.kind,provider.ownerId,provider.command,provider.args,
+            account.id,account.ownerId,account.nativeProfile,claude?.directory,claude?.identityHash,
+            this.config.codexNoReloadProfiles?.[account.id],this.config.codexExtraCreditsProfiles?.[account.id]]));
+    }
+    isolatedMissionEligible(provider: Provider, account: Account): boolean {
+        const owner=this.store.get<User>('user',account.ownerId);
+        return this.config.includedUsageOnly===true && this.config.teamCloudSubscriptions===true &&
+            !!owner && this.config.inferenceTeamUserIds?.includes(owner.id)===true && ['admin','operator'].includes(owner.role) &&
+            provider.enabled && !provider.archivedAt && this.sourceAllowed(provider) && !account.removedAt && !account.accessIssue &&
+            ['ready','cooldown'].includes(account.status) && !account.hasSecret && !this.store.secret(account.id) &&
+            (provider.kind==='codex' || provider.kind==='antigravity' || provider.kind==='claude-cli' && provider.claudeSubscription===true) &&
+            this.isolatedConversationRoute(provider,account) && !this.subscriptionDispatchDenial(provider,account) &&
+            !this.codexBillingDenial(provider,account,owner);
+    }
+    /** Every call reads current grants and roles; a projected boolean never grants execution. */
+    isolatedMissionAllowed(user: User, provider: Provider, account: Account): boolean {
+        const actor=this.store.get<User>('user',user.id), current=this.store.get<Account>('account',account.id);
+        const source=this.store.get<Provider>('provider',provider.id);
+        if(!actor || !current || !source || current.providerId!==source.id || !['admin','operator'].includes(actor.role) ||
+            !this.config.inferenceTeamUserIds?.includes(actor.id) || !this.isolatedMissionEligible(source,current)) return false;
+        const grant=current.isolatedMissionGrant;
+        return !!grant && grant.userIds.includes(actor.id) && Number.isSafeInteger(grant.revision) && grant.revision>0 &&
+            this.store.get<User>('user',grant.grantedBy)?.role==='admin' &&
+            grant.binding===this.isolatedMissionBinding(source,current) && this.teamSubscription(actor,source,current);
+    }
     retiredRoute(id: string | undefined): boolean {
         if (!id) return false;
         const route = this.store.get<ModelRoute>('model', id);
@@ -255,7 +283,8 @@ export class Catalog {
     }
     accountAccess(account: Account, user?: User): Account {
         const provider = this.store.require<Provider>('provider', account.providerId);
-        const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly);
+        const isolatedMissionAllowed=!!user && this.isolatedMissionAllowed(user,provider,account);
+        const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly,isolatedMissionAllowed);
         const denial = this.subscriptionDispatchDenial(provider, account) ?? this.codexBillingDenial(provider, account, user);
         const codexExtraCreditsEnabled = (!user || user.id === account.ownerId) && !!this.codexExtraCreditsIdentity(provider, account);
         if (denial) {
@@ -277,8 +306,11 @@ export class Catalog {
         const sharedCodexBalance = teamSubscription && user.id !== account.ownerId && !!this.codexExtraCreditsIdentity(provider, account);
         if (teamSubscription && !denial && !codexExtraCreditsEnabled)
             accessPolicy.reason = 'Abbonamento collegato al team per la chat diretta. Si applicano i limiti del provider.';
-        const { codexIncludedUsage, ...rest } = account;
+        if(isolatedMissionAllowed && !denial) accessPolicy.reason='Missioni isolate autorizzate per questo operatore: sola quota inclusa, strumenti e approvazioni del coordinator. Le credenziali non sono delegate.';
+        const { codexIncludedUsage, isolatedMissionGrant: _grant, isolatedMissionAllowed: _allowed, canConfigureIsolatedMissions: _manage, ...rest } = account;
         return { ...rest, codexIncludedUsage: sharedCodexBalance ? undefined : codexIncludedUsage, accessPolicy, teamSubscription: teamSubscription ? true : undefined,
+            isolatedMissionAllowed:isolatedMissionAllowed?true:undefined,
+            canConfigureIsolatedMissions:user?.role==='admin' && this.teamSubscription(user,provider,account)?true:undefined,
             codexExtraCreditsEnabled: codexExtraCreditsEnabled || undefined };
     }
     accessFailure(accountId: string, error: unknown): AppError | undefined {
@@ -369,7 +401,7 @@ export class Catalog {
             routeQuotaSignal({...account, quota: this.effectiveQuota(account)}, route, Date.now(), {provider}).blocked;
     }
 
-    resolve(user: User, routeId: string): {
+    resolve(user: User, routeId: string, scope: {isolatedMission?: boolean} = {}): {
         route: ModelRoute;
         provider: Provider;
         account: Account;
@@ -386,6 +418,10 @@ export class Catalog {
         if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > Date.now())
             throw new AppError(429, 'QUOTA', 'Account o dominio quota in attesa di ripristino. Scegli un altro account o attendi.');
         const connection = this.connection(provider, account);
+        if(scope.isolatedMission && ['codex','antigravity','claude-cli'].includes(provider.kind)) {
+            assert(this.isolatedMissionAllowed(user,provider,account),403,'ISOLATED_MISSION_ACCESS','La missione isolata non è autorizzata per questo account e operatore.');
+            if(provider.kind==='codex') connection.codexSharedIncludedOnly=true;
+        }
         if (user.id !== account.ownerId && connection.codexExtraCreditsIdentity) {
             if (this.teamSubscription(user, provider, account)) connection.codexSharedIncludedOnly = true;
             else delete connection.codexExtraCreditsIdentity;
@@ -529,7 +565,6 @@ export class Catalog {
         try {
             this.store.put<Account>('account', { ...account, catalogAttemptedAt: now() });
             const result = await this.discoverAccount(account, provider, connection, signal, passive);
-            if (account.ownerId === user.id) return result;
             const published = this.accounts(user).find(item => item.id === accountId);
             assert(published, 404, 'NOT_FOUND', 'Account non disponibile.');
             return { ...result, account: published };

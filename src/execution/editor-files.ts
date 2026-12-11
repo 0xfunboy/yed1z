@@ -5,6 +5,7 @@ import { type EditorChatFolder, type EditorMount, type EditorJob, type EditorJob
 import { executeLocal } from './local.ts';
 import { directoryIdentity, workbenchProtectedPath } from './workbench-fs.ts';
 import type { ExecutionApproval } from './types.ts';
+import { COMMAND_SANDBOX } from './controlled-command.ts';
 
 export function desktopWorkingRoot(platform: NodeJS.Platform = process.platform, home = homedir()): string {
     return platform === 'win32' ? 'C:\\Users' : home;
@@ -47,6 +48,8 @@ export async function executeEditorJob(mount: EditorMount, projectId: string, jo
     confirmWrite: () => Promise<void>): Promise<EditorJobResult> {
     if (!job.operation || !editorOperation(job.operation)) return {error:'Strumento non autorizzato per questo progetto.'};
     const op = job.operation;
+    if (op.kind==='process' && (process.platform!=='linux' || mount.commandSandbox!==COMMAND_SANDBOX))
+        return {error:'Il terminale confinato non è disponibile su questo PC. Seleziona un server Linux configurato.'};
     if ('path' in op && op.path !== undefined && (typeof op.path !== 'string' || /[:\\\x00-\x1f\x7f]/u.test(op.path) || workbenchProtectedPath(op.path) ||
         process.platform === 'win32' && op.path.split('/').some(part=>part!=='.' && (/[<>?"|*]|[. ]$/u.test(part) ||
             /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)))))
@@ -67,7 +70,8 @@ export async function executeEditorJob(mount: EditorMount, projectId: string, jo
         await check();
         let approval: ExecutionApproval | undefined;
         const result = await executeLocal({
-            target:{id:'editor:'+projectId,nodeId:'editor',kind:'local',workspaceRoot:mount.path,commands:[]},
+            target:{id:'editor:'+projectId,nodeId:'editor',kind:'local',workspaceRoot:mount.path,commands:[],
+                ...(mount.deviceRoot && op.kind==='process' ? {workspaceSubdirectoriesOnly:true} : {})},
             workspace:job.folder?.workspace ?? '.',operation:op,operationId:job.operationId,signal,assertWritable:check,
             approve:async proposed=>{
                 if (!job.approvalDigest) { approval=proposed;return false; }

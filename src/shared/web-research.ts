@@ -12,6 +12,8 @@ export interface WebSource {
     links?: Array<{title:string;url:string}>;
     /** One bounded window of extracted document lines, not complete-page coverage. */
     readWindow?: {startLine:number;endLine:number;totalLines:number;truncated:boolean;nextLine?:number};
+    /** Observed retrieval method and byte provenance, never inferred from a URL. */
+    document?: {method:'static'|'pdf'|'javascript';contentSha256:string;extractedSha256:string;bytes:number;requests?:number;blockedRequests?:number;settled?:boolean};
 }
 
 export interface WebResearch {

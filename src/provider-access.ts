@@ -22,15 +22,16 @@ const DISABLED = { interactive: false, orchestrate: false, delegate: false, rota
 
 /** The installed native adapter does not implement Gemini API/Cloud/Enterprise
  * authentication selection. Metadata claiming such a mode cannot enable it. */
-export function effectiveAccessPolicy(provider: Pick<Provider, 'kind' | 'claudeSubscription'>, account: Pick<Account, 'hasSecret' | 'accessPolicy'>, includedUsageOnly?: boolean): ProviderAccessPolicy {
+export function effectiveAccessPolicy(provider: Pick<Provider, 'kind' | 'claudeSubscription'>, account: Pick<Account, 'hasSecret' | 'accessPolicy'>, includedUsageOnly?: boolean, isolatedMissionAllowed = false): ProviderAccessPolicy {
     const stored = account.accessPolicy;
+    const mission = includedUsageOnly === true && isolatedMissionAllowed;
     if (provider.kind === 'codex' && includedUsageOnly) return {
         version: 1, authKind: 'consumer', source: 'configuration',
-        permissions: { interactive: stored?.permissions.interactive !== false, orchestrate: false, delegate: false, rotate: stored?.permissions.rotate !== false },
+        permissions: { interactive: stored?.permissions.interactive !== false, orchestrate: mission, delegate: false, rotate: stored?.permissions.rotate !== false },
         reason: 'Chat personale con login ChatGPT. Il runtime controlla quota e crediti prima di inviare la richiesta.'
     };
     if (provider.kind === 'claude-cli' && provider.claudeSubscription) return {
-        version: 1, authKind: 'consumer', source: 'configuration', permissions: { ...(account.hasSecret ? DISABLED : PERSONAL) },
+        version: 1, authKind: 'consumer', source: 'configuration', permissions: { ...(account.hasSecret ? DISABLED : PERSONAL), orchestrate: !account.hasSecret && mission },
         reason: 'Abbonamento Claude Code del titolare, disponibile nella sua chat testuale.'
     };
     if (provider.kind === 'claude-cli') return {
@@ -41,7 +42,7 @@ export function effectiveAccessPolicy(provider: Pick<Provider, 'kind' | 'claudeS
         const unsupported = stored && !['unknown', 'consumer'].includes(stored.authKind);
         return {
             version: 1, authKind: stored?.authKind ?? 'unknown', source: stored?.source ?? 'migration',
-            permissions: { ...(unsupported ? DISABLED : PERSONAL) },
+            permissions: { ...(unsupported ? DISABLED : PERSONAL), orchestrate: !unsupported && mission },
             reason: unsupported
                 ? 'Questo adapter ACP non ha verificato il metodo API, Cloud o Enterprise dichiarato. Usa il collegamento Gemini API; una dichiarazione del piano non abilita il runtime.'
                 : 'Profilo Antigravity personale con account fisso: solo uso interattivo del titolare. Deleghe, orchestrazione e rotazione non abilitate; il piano del provider non è attestato dal login.',
@@ -64,9 +65,11 @@ export function effectiveAccessPolicy(provider: Pick<Provider, 'kind' | 'claudeS
 }
 
 export function accessPolicyDenial(provider: Pick<Provider, 'kind' | 'claudeSubscription'>, account: Account, actorId: string,
-    use: ProviderAccessUse = 'orchestration', automatedSelection = false, teamChat = false): string | undefined {
-    const policy = effectiveAccessPolicy(provider, account);
-    if (account.ownerId !== actorId && !policy.permissions.delegate && !(teamChat && use === 'interactive'))
+    use: ProviderAccessUse = 'orchestration', automatedSelection = false, teamChat = false,
+    scope: {includedUsageOnly?: boolean; isolatedMissionAllowed?: boolean} = {}): string | undefined {
+    const mission = use === 'orchestration' && scope.isolatedMissionAllowed === true && scope.includedUsageOnly === true;
+    const policy = effectiveAccessPolicy(provider, account, scope.includedUsageOnly, mission);
+    if (account.ownerId !== actorId && !policy.permissions.delegate && !(teamChat && use === 'interactive') && !mission)
         return 'Il profilo del provider è personale e non può essere delegato.';
     if (automatedSelection && !policy.permissions.rotate) return 'Questo profilo richiede un account fisso: selezione automatica, pool e rotazione non sono autorizzati.';
     if (use === 'orchestration' && !policy.permissions.orchestrate) return policy.reason;

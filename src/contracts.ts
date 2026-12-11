@@ -169,6 +169,11 @@ export interface Quota {
     observationSource?: 'provider-headers' | 'official-runtime';
 }
 export interface Account {
+    /** Administrator-owned grant; never accepted by account creation/editing APIs. */
+    isolatedMissionGrant?: {userIds: string[]; grantedBy: string; grantedAt: string; revision: number; binding: string};
+    /** Actor-specific coordinator projection, never read as stored authority. */
+    isolatedMissionAllowed?: true;
+    canConfigureIsolatedMissions?: true;
     accessPolicy?: import('./provider-access.ts').ProviderAccessPolicy;
     accessIssue?: import('./provider-access.ts').ProviderAccessIssue;
     grantedUserIds?: string[];

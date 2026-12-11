@@ -137,7 +137,7 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
     assert(!reserved(resolved),403,'RUNNER_STATE_PROTECTED','Il journal persistente del nodo non è esposto nell’explorer.');
     let data: DirectoryListing | ServerAttestation | WorkspaceFile | WorkbenchScan | WorkbenchEntryIdentity;
     if (operation.kind === 'scan-workbench') {
-        data = await scan(workspace, operation, reserved);
+        data = await scan(new Workspace(resolved,request.signal), operation, reserved);
     } else if (operation.kind === 'inspect-workbench-entry') {
         data = await entryIdentity(workspace, relative);
     } else if (operation.kind === 'inspect-file') {

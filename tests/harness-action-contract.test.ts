@@ -64,10 +64,10 @@ async function fixture(t: test.TestContext, complete: (request: InferenceRequest
     assert.equal(opened.status, 201, JSON.stringify(opened.data));
     const conversation = opened.data.conversation as Conversation;
     const destination = conversationDestination(opened.data.project, conversation);
-    const send = async (text: string) => {
+    const send = async (text: string, permissions = { write: false, commands: false, deploy: false }) => {
         const accepted = await api(`/api/conversations/${conversation.id}/messages`, {
             text, routeId: route.id, mode: 'chat', expectedWorkspace: destination,
-            permissions: { write: false, commands: false, deploy: false },
+            permissions,
             routing: { strategy: 'pinned', fallbackRouteIds: [], automaticFallback: false },
         });
         assert.equal(accepted.status, 202, JSON.stringify(accepted.data));
@@ -80,6 +80,36 @@ async function fixture(t: test.TestContext, complete: (request: InferenceRequest
     const tools = (runId: string) => app.store.all<Evidence>('evidence').filter(item => item.runId === runId && item.kind === 'tool');
     return { workspace, app, calls, route, owner, other, conversation, destination, api, send, done, tools };
 }
+
+for(const approved of [false,true]) test(`HTTP ad-hoc terminal remains explicitly approved despite automatic grants: ${approved?'approve':'deny'}`,async t=>{
+    const f=await fixture(t,async request=>request.messages.some(message=>message.role==='tool')
+        ? response('Esito del comando registrato.')
+        : response('',[{id:'controlled-process',name:'run_command',arguments:JSON.stringify({executable:process.execPath,args:['scripted-check.mjs']})}]));
+    await writeFile(path.join(f.workspace,'scripted-check.mjs'),'import {appendFileSync} from "node:fs"; appendFileSync("process-proof.txt","once\\n"); console.log("verified");\n');
+    const accepted=await f.send('Esegui node scripted-check.mjs',{write:true,commands:true,deploy:false});
+    assert.equal(accepted.spec?.terminal,undefined,'An unregistered command goes through the authorized proposal loop, never a prose executor.');
+    const pending=()=>f.app.store.all<Approval>('approval').find(item=>item.runId===accepted.id&&item.status==='pending');
+    await eventually(()=>!!pending()||f.app.store.require<Run>('run',accepted.id).status==='failed');
+    assert.ok(pending(),f.app.store.require<Run>('run',accepted.id).error);
+    assert.match(pending()!.detail,/scripted-check\.mjs/);
+    await assert.rejects(readFile(path.join(f.workspace,'process-proof.txt')),{code:'ENOENT'});
+    assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved},f.other.token)).status,404);
+    assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved})).status,200);
+    const run=await f.done(accepted);
+    const proof=f.tools(run.id).find(item=>item.title==='run_command');
+    assert.ok(proof,run.error);
+    if(approved) {
+        assert.equal(run.status,'succeeded',run.error);
+        assert.equal(await readFile(path.join(f.workspace,'process-proof.txt'),'utf8'),'once\n');
+        assert.equal(proof.ok,true);
+        assert.match(proof.output,/verified/);
+    }else{
+        assert.equal(proof.details?.denied,true);
+        await assert.rejects(readFile(path.join(f.workspace,'process-proof.txt')),{code:'ENOENT'});
+    }
+    assert.equal(f.tools(run.id).filter(item=>item.title==='run_command').length,1);
+    assert.equal(f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id&&event.type==='approval.granted'&&event.data?.source==='run-grant').length,0);
+});
 
 test('HTTP chat exposes the same authorized action registry for unrelated natural-language intents', async t => {
     const f = await fixture(t, async () => response('Ready.'));

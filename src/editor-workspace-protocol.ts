@@ -1,9 +1,9 @@
 import type { ExecutionApproval, ExecutionResult, Operation } from './execution/types.ts';
 
 export type EditorOperation = Extract<Operation, { kind: 'browse-directory' | 'search-workbench-text' | 'read' | 'read-output' |
-    'inspect-workbench-entry' | 'inspect-terminal' | 'create-directory' | 'write' | 'trash-workbench-entry' }>;
+    'inspect-workbench-entry' | 'inspect-terminal' | 'scan-workbench' | 'process' | 'create-directory' | 'write' | 'trash-workbench-entry' }>;
 
-const operations = new Set(['browse-directory', 'search-workbench-text', 'read', 'read-output', 'inspect-workbench-entry', 'inspect-terminal', 'create-directory', 'write', 'trash-workbench-entry']);
+const operations = new Set(['browse-directory', 'search-workbench-text', 'read', 'read-output', 'inspect-workbench-entry', 'inspect-terminal', 'scan-workbench', 'process', 'create-directory', 'write', 'trash-workbench-entry']);
 export function editorOperation(operation: Operation): operation is EditorOperation {
     return operations.has(operation.kind);
 }
@@ -13,6 +13,7 @@ export interface EditorChatFolder {
 }
 
 export interface EditorMount {
+    commandSandbox?: 'linux-bwrap-v1';
     deviceRoot?: true;
     path: string;
     host: string;

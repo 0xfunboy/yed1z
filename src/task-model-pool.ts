@@ -10,12 +10,20 @@ import { modelRole, projectTeamProfile } from './team-profile.ts';
 
 type WorkerRole = PlannedModel['role'];
 const roles = ['coder','researcher'] as const;
+/** A model assignment cannot silently turn a fixed personal profile into an account pool. */
+export function taskAccountSelection(catalog: Catalog,user: User,routeId: string): 'pinned'|'same-model' {
+    const route=catalog.store.require<ModelRoute>('model',routeId),provider=catalog.store.require<Provider>('provider',route.providerId);
+    const account=catalog.store.require<Account>('account',route.accountId);
+    return effectiveAccessPolicy(provider,account,catalog.config.includedUsageOnly,catalog.isolatedMissionAllowed(user,provider,account)).permissions.rotate?'same-model':'pinned';
+}
 function taskModelKey(role: WorkerRole, route: ModelRoute, provider: Provider, roleId?: string): string {
     return 'm_' + hash(JSON.stringify([role,modelIdentity(route,provider), ...(roleId ? [roleId] : [])])).slice(0,24);
 }
 
-function compatible(route: ModelRoute, provider: Provider, role: WorkerRole, local: boolean): boolean {
+function compatible(route: ModelRoute, provider: Provider, role: WorkerRole, local: boolean, isolatedMission=false): boolean {
     if (!provider.enabled || !route.enabled || route.archived || route.discoveryStatus === 'missing') return false;
+    if(isolatedMission && ['codex','antigravity','claude-cli'].includes(provider.kind))
+        return !['','current','default'].includes(route.model.toLowerCase());
     if (provider.kind === 'codex' || provider.kind === 'antigravity')
         return local && !['','current','default'].includes(route.model.toLowerCase()) && (provider.kind !== 'antigravity' || role === 'coder');
     return role === 'coder' ? (route.effectiveCapabilities ?? route.capabilities).includes('tools') && (route.effectiveCapabilities ?? route.capabilities).includes('chat') :
@@ -37,7 +45,9 @@ export function configureTaskModelPool(catalog: Catalog, user: User, project: Pr
             const route = visible.find(r => r.id === id);
             assert(route,404,'NOT_FOUND','Uno dei modelli richiesti non è disponibile.');
             const provider = catalog.store.require<Provider>('provider',route.providerId);
-            assert(compatible(route,provider,role,local),400,'TASK_MODEL_POOL','Modello incompatibile con il ruolo o il target del progetto.');
+            const account=catalog.store.require<Account>('account',route.accountId), mission=catalog.isolatedMissionAllowed(user,provider,account);
+            assert(compatible(route,provider,role,local,mission),400,'TASK_MODEL_POOL','Modello incompatibile con il ruolo o il target del progetto.');
+            assert(effectiveAccessPolicy(provider,account,catalog.config.includedUsageOnly,mission).permissions.orchestrate,403,'PROVIDER_ACCESS_POLICY','Questo account non è autorizzato per le missioni.');
             const identity = providerModelIdentity(route,provider,catalog.config.resourceGroups);
             if (models.has(identity)) return false;
             models.add(identity);
@@ -90,8 +100,10 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
             return result;
         };
         const allowed = deployments(entry.current), requested = deployments(entry.captured);
-        const observations = new Map(router.availability(user,{purpose:role,accountSelection:'same-model',nativeAllowed:local,
-            ...plannedTaskRequirements(run)}).map(report=>[report.routeId,report.status]));
+        const missionRequirements={purpose:role,accessUse:'orchestration' as const,isolatedMission:true,nativeAllowed:local,...plannedTaskRequirements(run)};
+        const fixedObservations=new Map(router.availability(actor,missionRequirements).map(report=>[report.routeId,report.status]));
+        const rotatingObservations=new Map(router.availability(actor,{...missionRequirements,accountSelection:'same-model'}).map(report=>[report.routeId,report.status]));
+        const observations=new Map<string,string>();
         for (const [identity, legacyKey] of requested) {
             if (!allowed.has(identity)) continue;
             // Keep persisted planner keys when unambiguous. New grants can include
@@ -101,7 +113,12 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
             const routes = visible.filter(candidate => {
                 const provider = providers.get(candidate.providerId);
                 const account = catalog.store.get<Account>('account', candidate.accountId);
-                return (!concreteRouteId || candidate.id === concreteRouteId) && provider && account && effectiveAccessPolicy(provider, account).permissions.orchestrate && compatible(candidate,provider,role,local) && providerModelIdentity(candidate,provider,catalog.config.resourceGroups) === identity &&
+                if(!provider || !account) return false;
+                const mission=catalog.isolatedMissionAllowed(actor,provider,account), policy=effectiveAccessPolicy(provider,account,catalog.config.includedUsageOnly,mission);
+                // A fixed profile cannot expand to neighbours merely because they share a model name.
+                if(!policy.permissions.rotate && (!entry.current.includes(candidate.id) || !entry.captured.includes(candidate.id))) return false;
+                observations.set(candidate.id,(policy.permissions.rotate?rotatingObservations:fixedObservations).get(candidate.id) ?? '');
+                return (!concreteRouteId || candidate.id === concreteRouteId) && policy.permissions.orchestrate && compatible(candidate,provider,role,local,mission) && providerModelIdentity(candidate,provider,catalog.config.resourceGroups) === identity &&
                     ['available','unknown','busy'].includes(observations.get(candidate.id) ?? '');
             });
             const route = routes[0];

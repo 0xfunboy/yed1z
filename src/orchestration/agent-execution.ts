@@ -23,7 +23,7 @@ import { ConnectionHealth } from '../connection-health.ts';
 import { resultMetrics } from '../catalog.ts';
 import { runNativeAgent, normalizeNativeQuota } from '../adapters/index.ts';
 import type { InferenceRequest, InferenceResult, Message, QuotaObservation } from '../adapters/types.ts';
-import { executeTool, toolDefinitions } from '../execution/index.ts';
+import { executeTool, toolDefinitions, getCommandCapability } from '../execution/index.ts';
 import type { ExecutionResult } from '../execution/types.ts';
 import { sha256, Workspace, workspaceDigest } from '../execution/workspace.ts';
 import { fileChange, previousTurnFiles } from '../delivery.ts';
@@ -181,9 +181,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const result = await router.reserve({
                 ...(assigned ? plannedTaskRequirements(run) : {}),
                 user, projectId: run.projectId, accessUse: interactive ? 'interactive' : 'orchestration', preferredRouteId, waitForExternal: true,
+                isolatedMission: run.mode === 'mission' && !interactive,
                 preferPrimaryWhenFree: !httpAlternatives && run.mode === 'chat' && run.routing?.intentRouting === true && !!this.config.defaultConversationModel,
                 ownCodexOnly: run.routing?.intentRouting === true && !task.operatorModel,
-                automaticSwitch: run.mode!=='chat' && ['coder','researcher','reviewer'].includes(task.role) && task.accountSelection!=='pinned' || run.routing?.strategy==='auto' && !family, originalRouteId:initialRouteId,
+                automaticSwitch: run.mode!=='chat' && ['coder','researcher','reviewer'].includes(task.role) && task.accountSelection!=='pinned' && run.routing?.strategy!=='pinned' || run.routing?.strategy==='auto' && !family, originalRouteId:initialRouteId,
                 accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
                 alternativeRouteIds: family || run.mode === 'chat' && run.routing?.strategy === 'pinned' ? []
                     : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
@@ -305,6 +306,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const useWorkspaceText = () => {
             if(route.harnessToolTransport==='json-proposals') return true;
             if (writerTextTools) return true;
+            // An authorized mission uses the same coordinator-owned action
+            // loop as chat. A CLI is an inference transport, not a second
+            // owner of workspace tools or approvals.
+            if (run.mode === 'mission' && (provider.kind === 'claude-cli' || this.catalog.isolatedConversationRoute(provider,account))) return true;
             if (!canInspect && !workspaceActions && (!webAllowed || !isChat)) {
                 if (!handoff || run.mode !== 'chat') return false;
                 if (provider.kind === 'codex' || provider.kind === 'antigravity') return this.catalog.isolatedConversationRoute(provider,account);
@@ -320,22 +325,30 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             return provider.kind === 'claude-cli' || !(route.effectiveCapabilities ?? route.capabilities).includes('tools');
         };
         let workspaceTextTools = useWorkspaceText();
-        const executionTarget = run.mode === 'mission' || canInspect || workspaceActions ? this.target(project) : localTarget;
+        let executionTarget = run.mode === 'mission' || canInspect || workspaceActions ? this.target(project) : localTarget;
+        let commandCapabilityReason: string | undefined;
+        const commandRole = effectiveTaskRole(this.store,run,task);
+        if (executionTarget && !toolReadOnly && ['admin','operator'].includes(user.role) && (!commandRole || commandRole.tools.includes('run_command'))) {
+            const capability = await getCommandCapability(executionTarget,signal);
+            executionTarget = {...executionTarget,commandSandbox:capability.commandSandbox};
+            commandCapabilityReason = capability.reason;
+        }
         const isolatedChat = (readOnly && run.mode === 'chat' || interactiveWorkspace) && this.catalog.isolatedConversationRoute(provider, account);
-        const isolatedText = isolatedChat || (this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary'));
+        const isolatedText = isolatedChat || workspaceTextTools && ['codex','antigravity'].includes(provider.kind) || (this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary'));
         if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
             assert(!readOnly, 409, 'ACP_READ_ONLY', 'Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.');
             assert(run.worktree && run.permissions.write && run.permissions.commands, 409, 'ACP_PERMISSIONS', 'Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.');
         }
         const target = executionTarget;
+        const controlledCommandProposals = () => !toolReadOnly && ['admin','operator'].includes(this.store.require<User>('user',user.id).role);
         const scopedTools = () => {
             const role = effectiveTaskRole(this.store, run, task);
             const workspace = target && (!isChat || canInspect || workspaceActions)
-                ? toolDefinitions(target, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId).filter(tool => !role || role.tools.includes(tool.name)) : [];
+                ? toolDefinitions(target, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId, controlledCommandProposals()).filter(tool => !role || role.tools.includes(tool.name)) : [];
             const web = webAllowed && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))
                 ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : undefined,turnWebSourceSnapshots(this.store,run))].filter(tool=>!role || role.tools.includes(tool.name)) : [];
             const history = handoff ? [historicalEvidenceTool] : [];
-            return role && !isChat && (!workspaceTextTools || route.harnessToolTransport==='json-proposals')
+            return role && !isChat
                 ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
         };
         const effectiveTools = () => workspaceTextTools || (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools() : [];
@@ -358,7 +371,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if(needsWebPage()) instructions.push('This turn has public source candidates but still requires an observed page read. Use open_web_source before the final answer. Index snippets and promises to read do not complete web research. Cite only the actual observed result; if reading cannot succeed, the turn remains incomplete.');
             if (run.spec?.acceptanceCriteria) instructions.push('The operator requires these acceptance criteria for the mission. Verify what applies to your task and report missing evidence.\n'+run.spec.acceptanceCriteria);
             if (role) instructions.push(`Project role: ${role.name} (${role.id}), profile version ${task.roleVersion}. Authority: ${role.authority}.\n${role.instructions}`);
-            if (role?.mayDelegate && provider.kind !== 'antigravity') {
+            if (role?.mayDelegate && (workspaceTextTools || provider.kind !== 'antigravity')) {
                 task.offeredModels = availableTaskModels(this.catalog, user, run);
                 instructions.push('You may delegate bounded child tasks using coordinator tools (prefixed yed1z_ in Codex). Children execute after your final answer. Do not wait or poll for them. Delegation does not grant authority. ' + offeredTaskModels(task.offeredModels));
             }
@@ -375,7 +388,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('YED1Z already performed the requested web lookup for this turn. Use the new WEB SEARCH EXCERPTS and their provenance below, cite the relevant URLs, and distinguish documented facts from gaps in the evidence. Earlier statements about missing web access refer to past turns.');
             if (isolatedText && !workspaceTextTools) instructions.push('Use the supplied conversation, documents, reports and any web sources verified by YED1Z. This response has no workspace tools. Answer using text only.');
             if (toolReadOnly) instructions.push('Read-only task; do not propose tool side effects.');
-            else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.');
+            else instructions.push('Use the offered workspace tools to implement and verify. Commands use an offered recipe ID, or an explicit executable and argument array only when that alternative is present in run_command. Ad-hoc commands require a separate approval and a verified runner sandbox; existing automatic grants do not authorize them. No network, host credentials or files outside the mounted workspace are available to that sandbox. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.');
+            if (commandCapabilityReason) instructions.push('Current command capability is unavailable: '+commandCapabilityReason+'. Configured recipes, if offered, retain their separate authorization. Report this limitation rather than inventing terminal execution.');
             instructions.push('Only successful tool-result receipts establish that an action happened. Do not invent tool outputs, file contents, status or paths. If a call fails or is denied, use its error to revise the next call or explain the unresolved task; do not claim success. Never replay a completed or uncertain mutation.');
             if (workspaceChangeRequired) instructions.push('This turn requests a workspace change. A final answer requires a successful mutation receipt from this run and destination. Read-only observations, earlier turns, retrieved documents, proposed prose and invented receipt IDs cannot fulfill it. An approval exists only when the coordinator creates it from a structured tool call.');
             if (run.spec?.workspaceActionRestriction === 'private-descendants') instructions.push('This workspace contains private descendant workspaces. Only scoped read tools are available here. Ask the user to select an authorized subdirectory before proposing changes or commands.');
@@ -384,7 +398,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push(`The conversation workspace is ${JSON.stringify({server:serverLabel, target:executionTarget?.id, directory:workspacePath})}. Use workspace-relative paths for tools. The inference host is separate from this workspace.`);
                 if (isChat) instructions.push('Current coordinator tools: ' + JSON.stringify(effectiveTools().map(tool=>tool.name)) +
                     '. For an actual workspace question consult the offered tools and report their observations or the error. A bare filename may be nested: use find_files before assuming a root path. Preserve the observed relative path. If multiple files match, ask which path to use. Ordinary conversation requires no filesystem access.');
-                else if (registeredRecipes) instructions.push('For commands, use only a recipe offered by the runner.');
+                else if (registeredRecipes) instructions.push('Configured command recipes remain available alongside any explicitly offered sandboxed command capability.');
             }
             if (!editorRoot && executionTarget && (run.mode === 'mission' || workspaceInspection) && (!isolatedText || workspaceTextTools)) {
                 const directory = path.posix.resolve(executionTarget.workspaceRoot, project.workspace ?? '.');
@@ -675,12 +689,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const attemptedToolCalls = new Set<string>();
         const maximumRounds = workspaceActions ? Math.min(WORKSPACE_ACTION_ROUNDS, run.budget.maxModelCalls) : canInspect ? WORKSPACE_INSPECTION_ROUNDS : effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? 10;
         const assertRoundAuthorized = (round: number) => {
+            if (run.mode === 'mission' && !interactive && ['codex','antigravity','claude-cli'].includes(provider.kind))
+                assert(this.catalog.isolatedMissionAllowed(user,provider,account),403,'ISOLATED_MISSION_ACCESS',
+                    'L’autorizzazione dell’account alla missione è stata revocata. Le prove precedenti sono conservate.');
             const currentMaximum = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? maximumRounds;
             assert(round < Math.min(maximumRounds, currentMaximum), 409, 'TEAM_TOOL_ROUNDS_REVOKED',
                 'Il profilo ha ridotto i giri strumenti consentiti. Nessuna nuova chiamata o effetto del giro revocato è autorizzato; le prove precedenti sono conservate.');
         };
         let summaries: ProviderSummary | undefined;
         const finishReply = (text: string, round: number, metrics: Metrics) => {
+            assertRoundAuthorized(round);
             assertWebObservation();
             if (workspaceChangeRequired) {
                 const state=completionState();
@@ -985,7 +1003,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const repairingWorkspaceReply = workspaceTextTools && round === repairRound;
                 const completed = digest && run.operations?.find(op => (op.digest === digest || op.digest === preparedAction.legacyDigest) && (op.reconciliation?.outcome === 'applied' ||
                     op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === 'succeeded'));
-                const subject = effect === 'write' ? args?.path : effect === 'command' ? args?.recipeId
+                const subject = effect === 'write' ? args?.path : effect === 'command' ? args?.recipeId ?? args?.executable
                     : canInspect ? args?.path ?? args?.query ?? args?.directory : undefined;
                 const label = typeof subject === 'string' ? `${call.name} · ${safeError(subject).slice(0, 300)}` : call.name;
                 const operation = effect && !completed ? this.beginOperation(run, task, effect, label, digest!) : undefined;
@@ -1005,8 +1023,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                                 assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run);
                                 if (inspectingFiles) this.workbench.inspectConversationTool(user,project,call.name,args);
                             },
-                            assertWritable: async () => { assertRoundAuthorized(round); this.assertCurrentInputs(user, conversation, task.context!, run); const role = effectiveTaskRole(this.store, run, task); assert(!role || role.tools.includes(call.name), 403, 'TEAM_TOOL_REVOKED', 'Permesso strumento revocato.'); if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal); await this.assertWorkspaceWritable(project); },
-                            approve: a => this.approveExecution(run, task, a, signal, operation, call), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId);
+                            assertWritable: async () => { assertRoundAuthorized(round); const current=this.assertCurrentInputs(user, conversation, task.context!, run); if(call.name==='run_command' && typeof args?.executable==='string') assert(['admin','operator'].includes(current.role),403,'TRUSTED_EXECUTION','I comandi del terminale richiedono un operatore fidato.'); const role = effectiveTaskRole(this.store, run, task); assert(!role || role.tools.includes(call.name), 403, 'TEAM_TOOL_REVOKED', 'Permesso strumento revocato.'); if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal); await this.assertWorkspaceWritable(project); },
+                            approve: a => this.approveExecution(run, task, a, signal, operation, call), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId, controlledCommandProposals());
                     if (call.name === 'run_command' && !completed && resultTool.ok && !resultTool.evidence.some(entry=>entry.terminal))
                         throw new AppError(409,'EXECUTION_UNCERTAIN','Il runner non ha restituito la ricevuta del comando. Verifica lo stato prima di proseguire.');
                 }

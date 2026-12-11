@@ -1,0 +1,248 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, rm, rename, link, symlink, stat } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
+import { execute, executeTool, toolDefinitions, quoteRemote, getCommandCapability } from '../src/execution/index.ts';
+import { executeEditorJob, selectedDirectory } from '../src/execution/editor-files.ts';
+import { commandSandboxAvailable, COMMAND_SANDBOX } from '../src/execution/controlled-command.ts';
+import { processResourceScope, stopProcessScope } from '../src/execution/process-resources.ts';
+import { runProcess } from '../src/execution/process.ts';
+import type { ExecutionApproval, ExecutionTarget } from '../src/execution/types.ts';
+import type { EditorMount } from '../src/editor-workspace-protocol.ts';
+import { EditorWorkspaces } from '../src/editor-workspaces.ts';
+import { Store } from '../src/store.ts';
+import { sha256 } from '../src/execution/workspace.ts';
+import type { Project } from '../src/contracts.ts';
+
+async function fixture(t:test.TestContext) {
+    const root=await mkdtemp(path.join(os.tmpdir(),'yed1z-controlled-'));
+    t.after(()=>rm(root,{recursive:true,force:true}));
+    const target:ExecutionTarget={id:'terminal-fixture',nodeId:'fixture',kind:'local',workspaceRoot:root,commands:[],commandSandbox:COMMAND_SANDBOX};
+    const approvals:ExecutionApproval[]=[];
+    const run=(args:Record<string,unknown>,approve=(async(a:ExecutionApproval)=>{approvals.push(a);return true;}),signal=AbortSignal.timeout(15000))=>
+        executeTool({name:'run_command',arguments:args},{target,signal,approve},false,false,false,false,true);
+    return {root,target,run,approvals};
+}
+const linux={skip:process.platform!=='linux'};
+
+test('proposed commands are absent without authorization and preserve the configured recipe contract',async t=>{
+    const f=await fixture(t);f.target.commands.push({id:'known',label:'Known recipe',argv:['true']});
+    assert.deepEqual((toolDefinitions(f.target).find(x=>x.name==='run_command')!.parameters.properties as any).recipeId.enum,['known']);
+    assert.equal(toolDefinitions(f.target,true,false,false,false,true).some(x=>x.name==='run_command'),false);
+    const args={executable:'node',args:['-e','console.log("hello")']};
+    await assert.rejects(executeTool({name:'run_command',arguments:args},{target:f.target,signal:AbortSignal.timeout(2000),approve:async()=>assert.fail('not offered')}),{code:'ACTION_ARGUMENTS_INVALID'});
+    await assert.rejects(f.run({...args,recipeId:'known'}),{code:'ACTION_ARGUMENTS_INVALID'});
+    assert.equal(f.approvals.length,0);
+    const editor={...f.target,kind:'editor' as const,commandSandbox:undefined};
+    assert.equal(toolDefinitions(editor,false,true,false,true,true).some(x=>x.name==='run_command'),false);
+    assert.equal(toolDefinitions({...editor,commandSandbox:COMMAND_SANDBOX},false,true,false,true,true).some(x=>x.name==='run_command'),true);
+});
+
+test('tool inventory requires an actual host capability observation for servers and editors',linux,async t=>{
+    const f=await fixture(t);delete f.target.commandSandbox;
+    assert.equal(toolDefinitions(f.target,false,false,false,false,true).some(tool=>tool.name==='run_command'),false);
+    const observed=await getCommandCapability(f.target,AbortSignal.timeout(7000));assert.equal(observed.commandSandbox,COMMAND_SANDBOX);
+    assert.ok(toolDefinitions({...f.target,...observed},false,false,false,false,true).some(tool=>tool.name==='run_command'));
+    const pc=await getCommandCapability({...f.target,kind:'editor'},AbortSignal.timeout(1000));assert.equal(pc.commandSandbox,undefined);assert.ok(pc.reason);
+});
+
+test('mission filename search is available on regular local workspaces with the same private path boundary',async t=>{
+    const f=await fixture(t);await mkdir(path.join(f.root,'src'));await writeFile(path.join(f.root,'src/needle.txt'),'found');
+    await mkdir(path.join(f.root,'.ssh'));await writeFile(path.join(f.root,'.ssh/needle-private'),'private');
+    assert.ok(toolDefinitions(f.target,true).some(tool=>tool.name==='find_files'));
+    const request={target:f.target,signal:AbortSignal.timeout(5000),approve:async()=>assert.fail('read only')};
+    const found=await executeTool({name:'find_files',arguments:{query:'needle',directory:'src'}},request,true);
+    assert.equal(found.ok,true);assert.match(found.output,/needle.txt/);assert.doesNotMatch(found.output,/needle-private/);
+    await assert.rejects(executeTool({name:'find_files',arguments:{query:'needle',directory:'.ssh'}},request,true));
+    await assert.rejects(executeTool({name:'find_files',arguments:{query:'needle',directory:'../'}},request,true));
+});
+
+test('aggregate resource boundary is checked before the proposed process and default long deadlines work',linux,async t=>{
+    const f=await fixture(t),marker=path.join(f.root,'never.txt');
+    const scoped=processResourceScope([process.execPath,'-e','require("fs").writeFileSync(process.argv[1],"unexpected")',marker],process.execPath,90000,0);
+    scoped.argv[scoped.argv.indexOf('--property=MemoryMax=2147483648')]='--property=MemoryMax=1073741824';
+    try {const result=await runProcess(scoped.argv,{signal:AbortSignal.timeout(6000),userSystemd:true});assert.equal(result.ok,false);assert.match(result.output,/COMMAND_RESOURCE_BOUNDARY_UNAVAILABLE/);}
+    finally {await stopProcessScope(scoped.unit);}
+    await assert.rejects(readFile(marker),{code:'ENOENT'});
+    const valid=await f.run({executable:'node',args:['-e','console.log("long-deadline-ok")']});
+    assert.equal(valid.ok,true,valid.output);assert.match(valid.output,/long-deadline-ok/);
+    assert.deepEqual((valid.data as any).resources,{memoryBytes:2147483648,tasks:128,cpuPercent:100,swapBytes:0});
+});
+
+test('the verified sandbox runs literal argv at the approved cwd and records bytes, diff and limits',linux,async t=>{
+    assert.equal(await commandSandboxAvailable(AbortSignal.timeout(5000)),true);
+    const f=await fixture(t);await mkdir(path.join(f.root,'src'));
+    const literal='$(echo must-stay-literal); `not-a-command`';
+    const result=await f.run({executable:'node',args:['-e',
+        'const f=require("fs");f.writeFileSync("result.txt",process.argv[1]+"\\n");console.log(process.cwd());console.log(f.readFileSync("/proc/self/limits","utf8"));',literal],cwd:'src',timeoutMs:10000});
+    assert.equal(result.ok,true,result.output);
+    assert.equal(await readFile(path.join(f.root,'src/result.txt'),'utf8'),literal+'\n');
+    assert.equal(f.approvals.length,1);assert.equal(f.approvals[0].requiresExplicitApproval,true);
+    assert.match(f.approvals[0].detail,/rete disabilitata/);
+    assert.match(f.approvals[0].detail,/Directory identity: [a-f0-9]{64}/);
+    assert.equal(result.evidence[0].terminal?.cwd,path.join(f.root,'src'));
+    assert.equal(result.evidence[0].terminal?.exitCode,0);
+    assert.match(result.output,/Max address space\s+17179869184/);
+    assert.match(result.output,/Max processes\s+256/);
+    assert.deepEqual(result.changedFiles,['src/result.txt']);
+    assert.ok(result.evidence.some(x=>x.patch?.path==='src/result.txt'));
+    assert.equal((result.data as any).sandbox,COMMAND_SANDBOX);
+});
+
+test('sandbox hides sibling workspaces, credentials, hard links and host descriptors and denies host networking',linux,async t=>{
+    const f=await fixture(t),sibling=f.root+'-private';
+    await mkdir(sibling);t.after(()=>rm(sibling,{recursive:true,force:true}));
+    await writeFile(path.join(sibling,'outside.txt'),'outside-private');
+    await writeFile(path.join(f.root,'.env'),'inside-private');
+    await link(path.join(sibling,'outside.txt'),path.join(f.root,'hard.txt'));
+    await symlink(sibling,path.join(f.root,'external'));
+    let requests=0;const server=createServer((_req,res)=>{requests++;res.end('host-network');});
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+    const port=(server.address() as {port:number}).port;
+    const program=`const f=require('fs');for(const p of ${JSON.stringify([path.join(sibling,'outside.txt'),'.env','hard.txt','external/outside.txt'])}){try{console.log('bytes:'+f.readFileSync(p,'utf8'))}catch{console.log('unavailable')}}
+      const descriptors=f.readdirSync('/proc/self/fd').flatMap(x=>{try{return[f.readlinkSync('/proc/self/fd/'+x)]}catch{return[]}});console.log(JSON.stringify(descriptors));
+      require('http').get('http://127.0.0.1:${port}/',r=>{console.log('unexpected-network');r.resume()}).on('error',()=>console.log('network-disabled'));`;
+    const result=await f.run({executable:'node',args:['-e',program],timeoutMs:5000});
+    assert.equal(result.ok,true,result.output);
+    assert.doesNotMatch(result.output,/inside-private|outside-private|host-network|unexpected-network/);
+    assert.doesNotMatch(result.output,new RegExp(f.root.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+    assert.match(result.output,/network-disabled/);assert.equal(requests,0);
+    assert.equal(await readFile(path.join(f.root,'.env'),'utf8'),'inside-private');
+    assert.equal(await readFile(path.join(sibling,'outside.txt'),'utf8'),'outside-private');
+});
+
+test('a denied proposed command performs no write and grants never substitute for explicit approval',linux,async t=>{
+    const f=await fixture(t);
+    const result=await f.run({executable:'node',args:['-e','require("fs").writeFileSync("denied.txt","bad")']},async approval=>{
+        assert.equal(approval.requiresExplicitApproval,true);return false;
+    });
+    assert.equal(result.denied,true);assert.equal(result.evidence.length,0);
+    assert.match(result.output,/Comando proposto non eseguito/);
+    await assert.rejects(stat(path.join(f.root,'denied.txt')),{code:'ENOENT'});
+});
+
+test('cwd replacement or revocation during approval prevents process dispatch',linux,async t=>{
+    const f=await fixture(t);await mkdir(path.join(f.root,'cwd'));
+    await assert.rejects(f.run({executable:'node',args:['-e','require("fs").writeFileSync("must-not-exist","bad")'],cwd:'cwd'},async()=>{
+        await rename(path.join(f.root,'cwd'),path.join(f.root,'previous'));await mkdir(path.join(f.root,'cwd'));return true;
+    }),{code:'WORKSPACE_CHANGED'});
+    await assert.rejects(stat(path.join(f.root,'cwd/must-not-exist')),{code:'ENOENT'});
+    await assert.rejects(stat(path.join(f.root,'previous/must-not-exist')),{code:'ENOENT'});
+    let revoked=false;
+    await assert.rejects(execute({target:f.target,operation:{kind:'process',executable:'node',args:['-e','console.log("never")']},
+        signal:AbortSignal.timeout(5000),approve:async()=>{revoked=true;return true;},assertWritable:async()=>{assert.equal(revoked,false,'permission revoked');}}),/permission revoked/);
+});
+
+test('failure preserves actual file changes; output remains bounded',linux,async t=>{
+    const f=await fixture(t);
+    const result=await f.run({executable:'node',args:['-e','require("fs").writeFileSync("partial.txt","observed");console.log("x".repeat(150000));process.exitCode=2'],timeoutMs:10000});
+    assert.equal(result.ok,false);assert.equal(result.exitCode,2);assert.equal(result.evidence[0].truncated,true);
+    assert.ok(result.output.length<=96000);assert.deepEqual(result.changedFiles,['partial.txt']);
+    assert.equal((result.data as any).fileChangesUnavailable,undefined);
+    assert.ok(result.evidence.some(x=>x.patch?.path==='partial.txt'));
+});
+
+test('an explicitly proposed shell and installed npm can run workspace scripts with dependencies in the sandbox',linux,async t=>{
+    const f=await fixture(t);
+    const shell=await f.run({executable:'/bin/sh',args:['-c','printf "%s\\n" "$1" > shell.txt','fixture','literal argument'],timeoutMs:5000});
+    assert.equal(shell.ok,true,shell.output);assert.equal(await readFile(path.join(f.root,'shell.txt'),'utf8'),'literal argument\n');
+    await mkdir(path.join(f.root,'node_modules/fixture'),{recursive:true});
+    await writeFile(path.join(f.root,'node_modules/fixture/index.js'),'module.exports = "dependency-ok";');
+    await writeFile(path.join(f.root,'verify.cjs'),'require("fs").writeFileSync("npm-proof.txt",require("fixture"));');
+    await writeFile(path.join(f.root,'package.json'),JSON.stringify({scripts:{test:'node verify.cjs'}}));
+    const npm=await f.run({executable:path.join(path.dirname(process.execPath),'npm'),args:['test','--ignore-scripts=false'],timeoutMs:10000});
+    assert.equal(npm.ok,true,npm.output);assert.equal(await readFile(path.join(f.root,'npm-proof.txt'),'utf8'),'dependency-ok');
+    assert.ok(npm.changedFiles?.includes('npm-proof.txt'));
+});
+
+test('timeout and cancellation stop the sandbox and its descendant process without claiming success',linux,async t=>{
+    const f=await fixture(t);
+    const timed=await f.run({executable:'node',args:['-e','setInterval(()=>{},1000);'],timeoutMs:100});
+    assert.equal(timed.ok,false);assert.equal(timed.evidence[0].timedOut,true);
+    assert.equal((timed.data as any).fileChangesUnavailable,true);
+    const child='const f=require("fs");setInterval(()=>f.appendFileSync("ticks.txt","x"),10)';
+    const cancel=new AbortController();t.after(()=>cancel.abort());
+    const pending=f.run({executable:'node',args:['-e',`require('child_process').spawn(process.execPath,['-e',${JSON.stringify(child)}],{stdio:'inherit'});setInterval(()=>{},1000);`],timeoutMs:10000},async()=>true,AbortSignal.any([cancel.signal,AbortSignal.timeout(12000)]));
+    const deadline=Date.now()+8000;
+    while(!await stat(path.join(f.root,'ticks.txt')).catch(()=>undefined)){assert.ok(Date.now()<deadline,'descendant started');await delay(20);}
+    cancel.abort();const result=await pending;
+    assert.equal(result.ok,false);assert.equal(result.evidence[0].cancelled,true);
+    const before=await readFile(path.join(f.root,'ticks.txt'),'utf8');await delay(600);
+    assert.equal(await readFile(path.join(f.root,'ticks.txt'),'utf8'),before);
+});
+
+test('editor jobs expose filename search and use the exact approval digest for sandbox commands',linux,async t=>{
+    const f=await fixture(t);await mkdir(path.join(f.root,'nested'));await writeFile(path.join(f.root,'nested/needle.txt'),'editor');
+    const mount:EditorMount={...await selectedDirectory(f.root),platform:'linux',host:'fixture',device:'a'.repeat(64),keyDigest:'b'.repeat(64),commandSandbox:COMMAND_SANDBOX};
+    const base={id:'job',expiresAt:Date.now()+15000};
+    const found=await executeEditorJob(mount,'project',{...base,operation:{kind:'scan-workbench',query:'needle',path:'nested'}},AbortSignal.timeout(5000),async()=>assert.fail('read only'));
+    assert.ok('result' in found && found.result.ok);assert.match('result' in found?found.result.output:'',/needle.txt/);
+    const operation={kind:'process' as const,executable:'node',args:['-e','require("fs").writeFileSync("editor.txt","approved")'],timeoutMs:5000};
+    const proposed=await executeEditorJob(mount,'project',{...base,operation},AbortSignal.timeout(7000),async()=>assert.fail('not approved'));
+    assert.ok('approval' in proposed && proposed.approval?.requiresExplicitApproval);
+    const denied=await executeEditorJob(mount,'project',{...base,operation,approvalDigest:'0'.repeat(64)},AbortSignal.timeout(7000),async()=>assert.fail('wrong digest'));
+    assert.ok('result' in denied && denied.result.denied);
+    let confirms=0;
+    const result=await executeEditorJob(mount,'project',{...base,operation,approvalDigest:('approval' in proposed?proposed.approval?.digest:undefined)},AbortSignal.timeout(7000),async()=>{confirms++;});
+    assert.ok('result' in result && result.result.ok,JSON.stringify(result));assert.equal(confirms,1);
+    assert.equal(await readFile(path.join(f.root,'editor.txt'),'utf8'),'approved');
+    const unsupported=await executeEditorJob({...mount,commandSandbox:undefined},'project',{...base,operation},AbortSignal.timeout(5000),async()=>assert.fail('no boundary'));
+    assert.ok('error' in unsupported);
+});
+
+test('SSH negotiated process execution keeps a durable once-only receipt and the real cwd',linux,async t=>{
+    const f=await fixture(t),state=f.root+'-journal';t.after(()=>rm(state,{recursive:true,force:true}));
+    f.target.runnerStateDirectory=state;
+    const config=path.join(f.root,'runner.json');await writeFile(config,JSON.stringify({targets:[f.target]}));
+    const runner=path.resolve(import.meta.dirname,'../src/execution/runner-entry.ts');
+    await writeFile(path.join(f.root,'ssh'),'#!/bin/sh\nexec '+[process.execPath,runner,'--config',config,'--target',f.target.id].map(quoteRemote).join(' ')+'\n',{mode:0o700});
+    const oldPath=process.env.PATH;process.env.PATH=f.root+path.delimiter+(oldPath??'');
+    t.after(()=>{process.env.PATH=oldPath;});
+    const request={target:{...f.target,kind:'ssh' as const,sshHost:'fixture'},operationId:'controlled-once',signal:AbortSignal.timeout(10000),
+        operation:{kind:'process' as const,executable:'node',args:['-e','require("fs").appendFileSync("once.txt","once\\n");console.log(process.cwd())'],timeoutMs:5000},
+        approve:async(a:ExecutionApproval)=>{assert.equal(a.requiresExplicitApproval,true);return true;}};
+    assert.equal((await getCommandCapability(request.target,request.signal)).commandSandbox,COMMAND_SANDBOX);
+    const first=await execute(request);assert.equal(first.ok,true,first.output);assert.equal(first.evidence[0].terminal?.cwd,f.root);
+    const second=await execute({...request,approve:async()=>assert.fail('completed receipt is not reapproved')});assert.equal(second.ok,true,second.output);
+    assert.equal(await readFile(path.join(f.root,'once.txt'),'utf8'),'once\n');
+    const receipt=await execute({...request,operation:{kind:'receipt',operationId:request.operationId}});
+    assert.equal((receipt.data as any).state,'succeeded');assert.ok((receipt.data as any).processes.length>0);
+});
+
+test('editor channel requires a negotiated sandbox, rechecks heartbeat authority and marks a lost approved process uncertain',linux,async t=>{
+    const f=await fixture(t),state=f.root+'-state';const store=new Store(state);t.after(()=>{store.close();return rm(state,{recursive:true,force:true});});
+    const {user}=store.createUser('Operator','operator');
+    const key='a'.repeat(64),session='b'.repeat(32),auth={key,session,commandSandbox:COMMAND_SANDBOX,filenameSearch:true};
+    const mount:EditorMount={...await selectedDirectory(f.root),platform:'linux',host:'fixture',device:'c'.repeat(64),keyDigest:sha256(key)};
+    const project={id:'project',ownerId:user.id} as Project;
+    const editor=new EditorWorkspaces(store);editor.bind(project,mount);store.put('project',project);
+    await editor.poll(user,project.id,{key,session,wait:false},AbortSignal.timeout(1000));
+    assert.equal(editor.target(project,session)?.commandSandbox,undefined);
+    assert.equal(toolDefinitions(editor.target(project,session)!,true,true,false,true).some(tool=>tool.name==='find_files'),false);
+    await editor.poll(user,project.id,{...auth,wait:false},AbortSignal.timeout(1000));
+    const target=editor.target(project,session)!;assert.equal(target.commandSandbox,COMMAND_SANDBOX);
+    assert.equal(toolDefinitions(target,true,true,false,true).some(tool=>tool.name==='find_files'),true);
+    await mkdir(path.join(f.root,'nested'));await writeFile(path.join(f.root,'nested/filename-proof.txt'),'proof');
+    const search=executeTool({name:'find_files',arguments:{query:'filename-proof',directory:'nested'}},{target,signal:AbortSignal.timeout(5000),approve:async()=>assert.fail('read only')},true,true,false,true);
+    const searchJob=await editor.poll(user,project.id,auth,AbortSignal.timeout(2000));assert.ok(searchJob);
+    const searchResult=await executeEditorJob(mount,project.id,searchJob,AbortSignal.timeout(3000),async()=>assert.fail('read only'));
+    editor.complete(user,project.id,{...auth,jobId:searchJob.id,value:searchResult});
+    assert.match((await search).output,/filename-proof.txt/);
+    const execution=new AbortController();let checks=0;
+    const completed=executeTool({name:'run_command',arguments:{executable:'node',args:['-e','console.log("prepared")'],timeoutMs:1000}},
+        {target,signal:execution.signal,operationId:'editor-once',approve:async a=>{assert.equal(a.requiresExplicitApproval,true);return true;},assertWritable:async()=>{checks++;}},false,true,false,true,true);
+    const rejected=assert.rejects(completed,{code:'REMOTE_UNCERTAIN'});
+    const first=await editor.poll(user,project.id,auth,AbortSignal.timeout(2000));assert.ok(first);
+    const prepared=await executeEditorJob({...mount,commandSandbox:COMMAND_SANDBOX},project.id,first,AbortSignal.timeout(5000),async()=>assert.fail('preparation only'));
+    editor.complete(user,project.id,{...auth,jobId:first.id,value:prepared});
+    const second=await editor.poll(user,project.id,auth,AbortSignal.timeout(2000));assert.ok(second?.approvalDigest);
+    await editor.confirm(user,project.id,{...auth,jobId:second.id});
+    const before=checks;await editor.confirm(user,project.id,{...auth,jobId:second.id,heartbeat:true});assert.ok(checks>before);
+    store.put('user',{...user,role:'member'});
+    await assert.rejects(editor.confirm(user,project.id,{...auth,jobId:second.id,heartbeat:true}),{code:'EDITOR_ACCESS'});
+    execution.abort(new Error('Current authority revoked'));await rejected;
+    editor.revoke(project.id);
+});

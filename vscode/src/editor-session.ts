@@ -7,6 +7,7 @@ import type { EditorMount, EditorJob } from '../../src/editor-workspace-protocol
 import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDirectory } from '../../src/execution/editor-files.ts';
 import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { sha256 } from '../../src/execution/workspace.ts';
+import { COMMAND_SANDBOX, commandSandboxAvailable } from '../../src/execution/controlled-command.ts';
 import type { Project } from '../../src/contracts.ts';
 import type { EditorProjectFolderChoice, EditorWorkspaceContext } from '../../src/workbench-types.ts';
 import { boundedJson, EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
@@ -169,16 +170,18 @@ export class EditorSessions {
     async connect(client: GatewayClient, projectId: string): Promise<{sessionId:string;key:string;path:string;directoryIdentity:string}> {
         if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile la finestra di VS Code per lavorare sui file.');
         const preference = this.preference(client,projectId);
-        const mount = this.context.globalState.get<EditorMount>(preference), key = await this.context.secrets.get(preference);
-        if (!mount || !key) throw new Error('Apri il progetto in VS Code sul computer che ha collegato la cartella, con la chiave del titolare.');
+        const savedMount = this.context.globalState.get<EditorMount>(preference), key = await this.context.secrets.get(preference);
+        if (!savedMount || !key) throw new Error('Apri il progetto in VS Code sul computer che ha collegato la cartella, con la chiave del titolare.');
+        const mount:EditorMount={...savedMount};
         if (mount.deviceRoot && !supportsLocalProjectFolders()) throw new Error('Apri il progetto in una finestra desktop locale.');
         const current = await selectedDirectory(mount.path,mount.deviceRoot);
         if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity) throw new Error('La cartella del progetto è cambiata.');
         const proof = { path: mount.path, directoryIdentity: mount.directoryIdentity };
         const started = this.connections.get(projectId);
         if (started) { await started.ready;return {sessionId:started.id,key:started.key,...proof}; }
+        mount.commandSandbox=await commandSandboxAvailable(AbortSignal.timeout(6000)).catch(()=>false)?COMMAND_SANDBOX:undefined;
         const id = randomBytes(16).toString('hex'), stop = new AbortController();
-        const auth = {key,session:id};
+        const auth = {key,session:id,commandSandbox:mount.commandSandbox??null,filenameSearch:true};
         const ready = client.editorRequest(projectId,'poll',{...auth,wait:false},stop.signal).then(()=>{});
         const connection = {id,key,stop,ready};
         this.connections.set(projectId,connection);
@@ -187,10 +190,26 @@ export class EditorSessions {
                 try {
                     const {job} = await client.editorRequest<{job:EditorJob|null}>(projectId,'poll',auth,stop.signal);
                     if (!job) continue;
-                    const signal = AbortSignal.any([stop.signal,AbortSignal.timeout(20_000)]);
-                    const value = await executeEditorJob(mount,projectId,job,signal,async()=>{
-                        await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id},signal);
-                    });
+                    const processJob=job.operation.kind==='process',jobStop=new AbortController();
+                    const lifetime=job.operation.kind==='process' ? Math.min(300000,Math.max(50,job.operation.timeoutMs??90000))+15000 : 20000;
+                    const signal = AbortSignal.any([stop.signal,jobStop.signal,AbortSignal.timeout(lifetime)]);
+                    let confirmed=false,checking=false;
+                    const pulse=processJob?setInterval(()=>{
+                        if(checking || !confirmed || signal.aborted)return;
+                        checking=true;
+                        void (async()=>{
+                            if(!vscode.workspace.isTrusted)throw new Error('La finestra di VS Code non è più attendibile.');
+                            await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id,heartbeat:true},AbortSignal.any([signal,AbortSignal.timeout(4000)]));
+                        })().catch(error=>jobStop.abort(error)).finally(()=>{checking=false;});
+                    },4000):undefined;
+                    let value;
+                    try {
+                        value = await executeEditorJob(mount,projectId,job,signal,async()=>{
+                            if(!vscode.workspace.isTrusted)throw new Error('La finestra di VS Code non è più attendibile.');
+                            await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id},signal);
+                            confirmed=true;
+                        });
+                    } finally { if(pulse)clearInterval(pulse); }
                     await client.editorRequest(projectId,'complete',{...auth,jobId:job.id,value},stop.signal);
                 } catch (error) {
                     if (stop.signal.aborted || error instanceof EditorConnectionDenied) break;

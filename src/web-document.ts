@@ -2,7 +2,7 @@ import { parse, type DefaultTreeAdapterTypes as Html } from 'parse5';
 import { publicDocumentUrl } from './public-web-fetch.ts';
 import type { WebSource } from './shared/web-research.ts';
 
-export interface DocumentReadOptions { query?: string; startLine?: number; }
+export interface DocumentReadOptions { query?: string; startLine?: number; render?: 'auto' | 'static' | 'javascript'; }
 const maximumExcerpt=12*1024, maximumLines=160, maximumLinks=32;
 const skipped=new Set(['script','style','noscript','nav','header','footer','template','svg','form']);
 const words=(text:string)=>text.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}_]+/gu)??[];

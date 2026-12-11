@@ -48,6 +48,37 @@ function updateReasoning(route: ModelRoute, provider: Provider, input: Record<st
 export async function connectionRoutes(context: ConnectionRoutesContext, req: IncomingMessage, res: ServerResponse, user: User, url: URL): Promise<boolean> {
     const pathname = url.pathname, method = req.method ?? 'GET';
     const segments = pathname.split('/').filter(Boolean), key = segments[2];
+    if (segments[1]==='accounts' && segments.length===4 && segments[3]==='isolated-missions' && ['GET','POST'].includes(method)) {
+        res.setHeader('Cache-Control','no-store');
+        // The separate administrative surface cannot be reached through account edits or bootstrap projections.
+        assert(user.role==='admin',403,'FORBIDDEN','Solo un amministratore può autorizzare le missioni isolate.');
+        const input=method==='POST'?await body(req):undefined;
+        const actor=context.authenticate();
+        assert(actor.id===user.id && actor.role==='admin',403,'FORBIDDEN','L’autorizzazione amministrativa è cambiata.');
+        const account=context.store.require<Account>('account',key), provider=context.store.require<Provider>('provider',account.providerId);
+        assert(!account.removedAt && context.catalog.canUseAccount(actor,account),404,'NOT_FOUND','Account non disponibile.');
+        assert(['codex','antigravity'].includes(provider.kind) || provider.kind==='claude-cli' && provider.claudeSubscription,
+            409,'ISOLATED_MISSION_ACCESS','Questo collegamento non offre missioni isolate con quota inclusa.');
+        const eligible=context.store.all<User>('user').filter(candidate=>['admin','operator'].includes(candidate.role) &&
+            context.config.inferenceTeamUserIds?.includes(candidate.id) && context.catalog.teamSubscription(candidate,provider,account))
+            .map(({id,name,role})=>({id,name,role}));
+        if(input) {
+            assert(Object.keys(input).every(k=>k==='userIds' || k==='expectedRevision'),400,'INVALID','Impostazione missioni non valida.');
+            const userIds=[...new Set(textList(input.userIds,32))], revision=account.isolatedMissionGrant?.revision ?? 0;
+            assert(Number.isSafeInteger(input.expectedRevision) && input.expectedRevision===revision,409,'STALE_MISSION_GRANT','Le autorizzazioni sono cambiate. Riapri la configurazione.');
+            assert(!userIds.length || account.status==='ready' && context.catalog.isolatedMissionEligible(provider,account),409,'ISOLATED_MISSION_ACCESS','Verifica prima il profilo isolato e la quota inclusa.');
+            assert(userIds.every(id=>eligible.some(candidate=>candidate.id===id)),400,'ISOLATED_MISSION_ACCESS','Operatore non disponibile per questo account.');
+            account.isolatedMissionGrant={userIds,grantedBy:actor.id,grantedAt:now(),revision:revision+1,binding:context.catalog.isolatedMissionBinding(provider,account)};
+            context.store.put('account',account);
+            context.catalogChanged(account);
+            context.store.emit({ownerId:actor.id,type:'account.mission-grant.changed',data:{accountId:account.id,revision:revision+1,userIds}});
+        }
+        const grant=account.isolatedMissionGrant;
+        json(res,200,{accountId:account.id,label:account.label,eligible,userIds:grant?.userIds ?? [],revision:grant?.revision ?? 0,
+            eligibleNow:account.status==='ready' && context.catalog.isolatedMissionEligible(provider,account),
+            bindingCurrent:!grant || grant.binding===context.catalog.isolatedMissionBinding(provider,account),grantedAt:grant?.grantedAt});
+        return true;
+    }
     if (segments[1]==='accounts' && segments.length===4 && segments[3]==='access-review' && method==='POST') {
         const disconnected=new AbortController();res.once('close',()=>disconnected.abort());
         const result=await reviewProviderAccess(context,user,key,await body(req),AbortSignal.any([disconnected.signal,context.shutdown,AbortSignal.timeout(45000)]));
@@ -184,7 +215,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
     if (pathname === '/api/accounts' && method === 'POST') {
         const b = await body(req);
         assert(!context.config.includedUsageOnly || !b.secret, 409, 'INCLUDED_USAGE_ONLY', 'La credenziale di un motore locale si configura sul coordinator.');
-        assert(b.accessPolicy===undefined && b.authKind===undefined && b.accessIssue===undefined,400,'INVALID','La policy di accesso è determinata dal server e dal metodo effettivo del provider.');
+        assert(b.accessPolicy===undefined && b.authKind===undefined && b.accessIssue===undefined && b.isolatedMissionGrant===undefined && b.isolatedMissionAllowed===undefined && b.canConfigureIsolatedMissions===undefined,400,'INVALID','La policy di accesso è determinata dal server e dal metodo effettivo del provider.');
         const a = context.catalog.addAccount(user, str(b.providerId, 'Provider'), str(b.label, 'Nome account', 120), b.secret ? str(b.secret, 'Credenziale', 65536) : undefined, b.shared === true);
         context.changed(user);
         json(res, 201, a);

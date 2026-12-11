@@ -99,7 +99,7 @@ test('an observed HTTPS source outside publisher shortcuts yields actual page te
 
 test('public document byte limit and unsupported content cannot be reported as a successful page read', async t => {
     const mock=t.mock.method(publicDocumentTransport,'fetch',async(input:string|URL)=>({url:String(input),response:new Response('x'.repeat(256*1024+1),{headers:{'Content-Type':'text/plain'}})}));
-    await assert.rejects(openWebSource('https://docs.example.com/reference',signal()),{code:'WEB_SOURCE_UNAVAILABLE'});
+    await assert.rejects(openWebSource('https://docs.example.com/reference',signal()),{code:'WEB_SOURCE_LIMIT'});
     mock.mock.mockImplementation(async(input:string|URL)=>({url:String(input),response:new Response('synthetic binary',{headers:{'Content-Type':'application/pdf'}})}));
-    await assert.rejects(openWebSource('https://docs.example.com/reference.pdf',signal()),{code:'WEB_SOURCE_UNAVAILABLE'});
+    await assert.rejects(openWebSource('https://docs.example.com/reference.pdf',signal()),{code:'WEB_SOURCE_PDF'});
 });

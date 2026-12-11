@@ -1,6 +1,6 @@
 # RC6 · Accesso ai provider e verifica delle capacità
 
-Questo incremento chiude CON-01 dell’[audit live RC5](AUDIT-PRODOTTO-RC5-LIVE.md) e aggiunge una policy applicata dal backend all’uso degli account Antigravity. Conserva identità, directory dei profili, chat e provenienza delle prove. Le verifiche di questa consegna sono locali: nessun nuovo consenso Google, chiamata a un account commerciale o modifica del cluster.
+La RC6 iniziale ha chiuso CON-01 dell’[audit live RC5](AUDIT-PRODOTTO-RC5-LIVE.md) e introdotto una policy applicata dal backend agli account Antigravity. L’incremento dell’11 dicembre 2026 aggiunge le **missioni native isolate autorizzate dall’amministratore**, descritte sotto. Identità, directory dei profili, chat e provenienza delle prove restano conservate. La qualifica del nuovo incremento è distinta dalle prove storiche: vedere il [verbale di parità dell’harness](evidence/HARNESS-PARITY-2026-12-11.md).
 
 ## Due autorizzazioni distinte
 
@@ -8,7 +8,7 @@ L’ACL di yed1z stabilisce chi può usare una risorsa nel team. Non concede dir
 
 La FAQ aggiornata ammette l’uso della CLI originale attraverso ACP e headless e vieta l’uso come proxy di inferenza e la condivisione delle quote individuali. [FAQ Antigravity](https://antigravity.google/docs/faq/#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts) · [Documentazione ACP](https://antigravity.google/docs/ide/extensions/acp/)
 
-La policy predefinita del prodotto riserva i profili personali al titolare. L’accesso applicativo non prova che il provider autorizzi la modalità d’uso.
+La policy predefinita riserva i profili personali al titolare; la configurazione esplicita del team abilita i percorsi indicati sotto. L’accesso applicativo non prova che il provider autorizzi la modalità d’uso. Una concessione YED1Z non modifica il contratto commerciale né rimuove un blocco del provider.
 
 ## Contratto applicato
 
@@ -16,11 +16,11 @@ La policy predefinita del prodotto riserva i profili personali al titolare. L’
 
 | Connessione | Comportamento RC6 |
 |---|---|
-| Antigravity consumer o metodo ignoto | Account fisso, solo uso interattivo del titolare. Niente delega, pool autonomo, orchestrazione o selezione automatica. |
+| Antigravity consumer o metodo ignoto | Account fisso. Chat del titolare o del team configurato; missione soltanto con concessione amministrativa esplicita e trasporto isolato. Niente delega delle credenziali o selezione automatica dell’account. |
 | Antigravity marcato API/Cloud/Enterprise | Rifiutato dall’adapter attuale: quel metodo non viene realmente negoziato. Un’etichetta non abilita una capacità. |
 | Gemini API | Adapter HTTP con la chiave API effettivamente trasmessa. Può partecipare al routing autorizzato e al budget del team. |
-| Codex con solo uso incluso | Chat del titolare, in una directory temporanea e senza strumenti di progetto. Configurare `codexNoReloadProfiles` con l’ID account e il digest SHA-256 dell’identità confermata dal runtime, dopo la disattivazione della ricarica automatica. Prima del turno la CLI controlla lo stesso login ChatGPT, la quota inclusa e il saldo extra. |
-| Claude Pro | Sessione personale nel binario ufficiale, con terminale o Remote Control. Il coordinator preserva il confine fra il suo routing e l’abbonamento personale. |
+| Codex con solo uso incluso | Inferenza ufficiale isolata; gli strumenti di workspace passano dal coordinator. Chat secondo la configurazione del team; missioni secondo il grant separato. Configurare `codexNoReloadProfiles` con il digest dell’identità il cui titolare ha disattivato la ricarica automatica. Identità, quota inclusa e saldo vengono ricontrollati dal runtime. |
+| Claude Pro | Profilo ufficiale configurato per il titolare con utilizzo extra disattivato. Chat diretta o missione isolata con grant amministrativo; account fisso e strumenti del coordinator. Un collegamento Claude Console rimane distinto e non viene abilitato alle missioni da questo grant. |
 | Altri endpoint | Conservano la policy applicativa esistente. |
 
 Il chiamante fidato del router distingue `accessUse: interactive | orchestration | probe`. L’assenza del campo è conservativa. `auto`, `same-model` e alternative automatiche non sono ammessi per un account Antigravity personale. Il controllo viene ripetuto dopo la coda e prima di ogni invio. L’API HTTP compatibile OpenAI continua a escludere i runtime nativi.
@@ -37,7 +37,29 @@ Con il modello locale predefinito configurato, una chat diretta prosegue sul loc
 
 I rinnovi supportati passano dai runtime ufficiali. In VS Code il titolare può avviare `claude auth login --claudeai` dal pannello di connessione. Sul Web lo stesso pannello indica il comando da eseguire sul server che ospita la CLI. [Autenticazione Claude Code](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
 
-L’accesso interattivo non rimuove i vincoli di esecuzione. La sola lettura ordinaria Antigravity resta rifiutata. La modalità testuale richiede ancora `isolatedAntigravityText` e il preflight Bubblewrap; non viene attivata automaticamente dalla migrazione. Il percorso testuale esistente monta in sola lettura il file di credenziali della CLI e inoltra TLS verso host configurati: non va presentato come un’integrazione che non interagisce mai con lo storage delle credenziali. La sicurezza del filesystem non certifica il contratto del provider.
+L’accesso interattivo non rimuove i vincoli di esecuzione. La modalità testuale Antigravity richiede `isolatedAntigravityText` e il preflight Bubblewrap; non viene attivata automaticamente dalla migrazione. Le missioni autorizzate riutilizzano questo trasporto isolato e gli strumenti del coordinator, compresi i ruoli di lettura. Il percorso legacy che concede direttamente un workspace alla CLI conserva i propri limiti. Il percorso testuale monta in sola lettura il file di credenziali della CLI e inoltra TLS verso host configurati: non va presentato come un’integrazione che non interagisce mai con lo storage delle credenziali. La sicurezza del filesystem non certifica il contratto del provider.
+
+## Missioni native isolate: concessione separata
+
+La chat condivisa non autorizza implicitamente una missione. `Account.isolatedMissionGrant` è un record amministrativo opzionale con `userIds`, `grantedBy`, `grantedAt`, `revision` e `binding`. Mancanza del record, elenco vuoto, configurazione cambiata o operatore non più idoneo producono un diniego. Il bootstrap espone soltanto `isolatedMissionAllowed: true` per l’operatore effettivamente autorizzato; non espone l’elenco del grant o l’impronta. Una creazione, modifica o connessione account ordinaria non accetta questi campi.
+
+La UI **Account e connessioni → Missioni isolate** è riservata all’amministratore. L’API corrispondente è:
+
+```http
+GET /api/accounts/:id/isolated-missions
+POST /api/accounts/:id/isolated-missions
+Content-Type: application/json
+
+{"userIds":["id-operatore-configurato"],"expectedRevision":0}
+```
+
+Il salvataggio confronta la revisione corrente, valida gli operatori del team e ricalcola l’impronta lato server. `userIds: []` revoca gli accessi e incrementa la revisione; una pagina amministrativa rimasta aperta non può ripristinarli con una versione vecchia. Per nuove concessioni sono necessari account `ready`, profilo nativo isolato, `includedUsageOnly: true`, `teamCloudSubscriptions: true`, appartenenza corrente a `inferenceTeamUserIds` e ruolo amministratore/operatore. Non sono ammessi segreti API, quarantene o metodi di autenticazione non supportati.
+
+Il router distingue lo scope fidato `isolatedMission: true` da una selezione del modello. L’ammissione e ogni invio ricontrollano grant, ruolo e identità configurata. Il ciclo degli strumenti ripete il controllo prima degli effetti, anche dopo l’approvazione. I profili Claude e Antigravity restano fissi; un task non li trasforma in un pool `same-model`. Il grant lascia `delegate: false`: l’eventuale delegazione di task è gestita dal coordinator con i ruoli e budget della missione, senza consegnare credenziali ai figli. I ruoli possono lavorare su server SSH o cartelle editor tramite lo stesso esecutore attestato; il filesystem della CLI di inferenza non diventa il workspace.
+
+Codex in missione usa il percorso di sola quota inclusa anche per il titolare autorizzato ai crediti extra nella propria chat diretta. Non si configurano ricariche, crediti o nuove chiavi. Claude Console a consumo non acquisisce missioni attraverso questa funzionalità. Le API compatibili OpenAI non ricevono lo scope di missione e continuano a escludere i runtime nativi.
+
+Il grant è legato alla configurazione del profilo e non passa a un account creato successivamente. L’avvio di un nuovo login ufficiale gestito da YED1Z lo revoca prima di contattare il provider. Codex e Claude mantengono le rispettive verifiche native dell’identità; un intervento manuale esterno sulla directory Antigravity rimane un’operazione dell’amministratore del sistema operativo e richiede una nuova verifica. Il login non rimuove una quarantena del provider.
 
 ## Migrazione senza spostare credenziali
 
@@ -45,7 +67,7 @@ Gli account RC5 senza policy vengono arricchiti al primo accesso al catalogo. Pe
 
 I grant storici sono conservati nel record per ispezione, ma non autorizzano più un collega a usare un profilo Antigravity personale. Il titolare può revocarli; non può crearne di nuovi. Le preferenze di progetto e le pool storiche non vengono riscritte silenziosamente: una scelta non più ammissibile viene spiegata e deve essere sostituita da una connessione autorizzata.
 
-Prima del cutover:
+La procedura seguente documenta il cutover storico RC5 → RC6, prima dell’introduzione delle concessioni isolate. Per una release corrente si applicano anche la concessione e la qualifica descritte sopra:
 
 1. Eseguire il backup offline previsto dal prodotto.
 2. Inventariare gli account Antigravity, i titolari e le assegnazioni del progetto. La presenza di un dominio Workspace non dimostra una licenza Enterprise.
@@ -111,7 +133,7 @@ Discovery, login Codex e backend nativi usano `NATIVE_CLIENT_INFO` con nome `yed
 ## Prove ripetibili e limiti
 
 ```sh
-node --test tests/provider-access-rc6.test.ts tests/connection-health.test.ts tests/connections.test.ts tests/verified-admission.test.ts tests/adapters-native.test.ts tests/routing.test.ts tests/facade.test.ts
+node --test tests/provider-access-rc6.test.ts tests/connection-health.test.ts tests/connections.test.ts tests/verified-admission.test.ts tests/adapters-native.test.ts tests/routing.test.ts tests/facade.test.ts tests/isolated-mission-access.test.ts tests/web-isolated-missions.test.ts tests/team-orchestration.test.ts
 ```
 
 La suite RC6 aggiunge HTTP reale su loopback, Store SQLite e processi ACP locali per policy, anti-escalation, migrazione, quote/enforcement, revisione CAS, credenziale Gemini API effettiva, separazione chat/tool e metadata della release. Le fixture non dimostrano che un account Google reale sia stato sbloccato né qualificano il contratto del team. Il collaudo del runtime ufficiale installato, della sandbox sul coordinator e dei piani effettivi resta nel handoff sul cluster.

@@ -11,7 +11,7 @@ export type InvokeWithCredit = <T extends CreditResult>(tokens: number, dispatch
 /** One hardware lease can serve several inference rounds. Each dispatch consumes
  * its own credit, independently of the caller's release of the scheduler lease. */
 export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected: Account, routeId: string, estimate: number, signal: AbortSignal,
-    access: { use?: ProviderAccessUse; automaticSelection?: boolean; isolatedChat?: boolean } = {}) {
+    access: { use?: ProviderAccessUse; automaticSelection?: boolean; isolatedChat?: boolean; isolatedMission?: boolean } = {}) {
     const credits = catalog.credits;
     const id = credits.reserve(selected,selected.quota,actorId,routeId,estimate);
     let pending: string | undefined = id;
@@ -22,9 +22,10 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
         if (released) throw new AppError(409,'CREDIT_STATE','La prenotazione della rotta è scaduta.');
         const actor = catalog.store.require<User>('user',actorId);
         if (actor.role === 'viewer') throw new AppError(403,'FORBIDDEN','Il profilo lettore non può inviare richieste.');
-        const {account,route,provider} = catalog.resolve(actor,routeId);
+        const {account,route,provider} = catalog.resolve(actor,routeId,{isolatedMission:access.isolatedMission});
         const denied = accessPolicyDenial(provider, account, actorId, access.use, access.automaticSelection,
-            access.isolatedChat === true && catalog.teamSubscription(actor, provider, account));
+            access.isolatedChat === true && catalog.teamSubscription(actor, provider, account),
+            {includedUsageOnly:catalog.config.includedUsageOnly,isolatedMissionAllowed:access.isolatedMission===true && catalog.isolatedMissionAllowed(actor,provider,account)});
         if (denied) throw new AppError(403, 'PROVIDER_ACCESS_POLICY', denied);
         if (['codex', 'antigravity'].includes(provider.kind) && !['admin', 'operator'].includes(actor.role))
             throw new AppError(403, 'TRUSTED_EXECUTION', 'La CLI richiede ancora un operatore fidato al momento dell’invio.');

@@ -1,5 +1,5 @@
 import type { Catalog } from './catalog.ts';
-import type { AgentTask, ModelRoute, Project, Provider, Run, User } from './contracts.ts';
+import type { Account, AgentTask, ModelRoute, Project, Provider, Run, User } from './contracts.ts';
 import type { Store } from './store.ts';
 import type { RoleAuthority, RoleDefinition, TeamLimits, TeamProfile } from './team-contracts.ts';
 import { assert, hash, now, object, str } from './util.ts';
@@ -91,11 +91,12 @@ export function updateTeamProfile(catalog: Catalog, user: User, projectId: strin
                 const route: ModelRoute | undefined = visible.find(model => model.id === routeId);
                 assert(route, 404, 'TEAM_MODEL', 'Uno dei modelli del ruolo non è accessibile.');
                 const provider = catalog.store.require<Provider>('provider', route.providerId);
+                const account=catalog.store.require<Account>('account',route.accountId),isolatedMission=catalog.isolatedMissionAllowed(actor,provider,account);
                 const native = ['codex', 'antigravity'].includes(provider.kind);
                 const capabilities = route.effectiveCapabilities ?? route.capabilities;
-                assert(!native || local, 400, 'TEAM_MODEL', 'Il modello nativo richiede un target locale.');
-                assert(provider.kind !== 'antigravity' || authority === 'write', 400, 'TEAM_MODEL', 'Questo runtime non garantisce il ruolo in sola lettura.');
-                assert(authority !== 'write' || native || capabilities.includes('tools') && capabilities.includes('chat'), 400, 'TEAM_MODEL', 'Il writer richiede strumenti e conversazione.');
+                assert(!native || local || isolatedMission, 400, 'TEAM_MODEL', 'Il modello nativo richiede un target locale o una missione isolata autorizzata.');
+                assert(provider.kind !== 'antigravity' || authority === 'write' || isolatedMission, 400, 'TEAM_MODEL', 'Questo runtime non garantisce il ruolo in sola lettura.');
+                assert(authority !== 'write' || native || isolatedMission || capabilities.includes('tools') && capabilities.includes('chat'), 400, 'TEAM_MODEL', 'Il writer richiede strumenti e conversazione.');
             }
             const permitted = authority === 'write' ? WRITE_TOOLS : READ_TOOLS;
             const tools = role.tools === undefined ? [...permitted] : strings(role.tools, WRITE_TOOLS.length, 'Strumenti');

@@ -22,7 +22,7 @@ export const ATTACHMENT_IMAGE_TOKENS = 1600;
 function webSourceScope(research: WebResearch): string {
     const hasPage = research.sources.some(source => source.retrieval === 'page');
     if (hasPage)
-        return 'The receipt records a page read for the entries marked as pages. Cite observed passages or an explicitly attributed provider synthesis for technical claims. Other entries are index results; the provider label alone does not identify which reader opened a page.';
+        return 'The receipt records a page read for the entries marked as pages. Cite observed passages or an explicitly attributed provider synthesis for technical claims. document.method identifies static text, PDF extraction or JavaScript rendering. document.settled=false means the snapshot was captured while the page was still loading: state that limitation and do not claim a complete page read. Other entries are index results; the provider label alone does not identify which reader opened a page.';
     if (research.provider === 'GitHub')
         return 'GitHub supplies public repository metadata. A search result alone does not establish page contents or official ownership. A relevant public source can be read with open_web_source.';
     return research.sources.length ? 'These are index results, not page reads. Provider labels do not establish that a page was read. A relevant public source can be read with open_web_source.'

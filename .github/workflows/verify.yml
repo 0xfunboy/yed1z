@@ -25,7 +25,17 @@ jobs:
       - name: Install document extraction tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap poppler-utils
+          sudo apt-get install -y --no-install-recommends bubblewrap poppler-utils meson ninja-build libcap-dev
+      - name: Build the pinned unprivileged bubblewrap with descriptor mounts
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --proto '=https' --tlsv1.2 --output bubblewrap-0.11.2.tar.xz \
+            https://github.com/containers/bubblewrap/releases/download/v0.11.2/bubblewrap-0.11.2.tar.xz
+          echo '69abc30005d2186baf7737feacd8da35633b93cf5af38838ecff17c5f8e924f6  bubblewrap-0.11.2.tar.xz' | sha256sum --check
+          tar --extract --file bubblewrap-0.11.2.tar.xz
+          meson setup bubblewrap-build bubblewrap-0.11.2 -Dsupport_setuid=false -Dselinux=disabled -Dman=disabled -Dtests=false -Dbash_completion=disabled -Dzsh_completion=disabled
+          meson compile -C bubblewrap-build
+          sudo install -m 755 bubblewrap-build/bwrap /usr/bin/bwrap
       - name: Enable Ubuntu's confined bubblewrap profile for the test runner
         working-directory: ${{ runner.temp }}
         run: |
@@ -44,6 +54,16 @@ jobs:
             --ro-bind-try /usr/lib64 /usr/lib64 --symlink usr/lib64 /lib64 \
             --ro-bind /usr/bin/prlimit /runtime/prlimit --ro-bind /usr/bin/pdftotext /runtime/pdftotext \
             -- /runtime/prlimit --as=536870912 --cpu=8 -- /runtime/pdftotext -v
+      - name: Enable the isolated test user's resource controller
+        run: |
+          runner_uid="$(id -u)"
+          runner_user="$(id -un)"
+          sudo loginctl enable-linger "$runner_user"
+          sudo systemctl start "user@${runner_uid}.service"
+          echo "XDG_RUNTIME_DIR=/run/user/${runner_uid}" >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR="/run/user/${runner_uid}" systemd-run --user --scope --quiet \
+            --property=MemoryMax=2147483648 --property=MemorySwapMax=0 \
+            --property=TasksMax=128 --property=CPUQuota=100% --property=RuntimeMaxSec=10 /usr/bin/true
       - run: npm run check
       - run: npm run smoke
       - run: npm run package:vsix

@@ -131,11 +131,11 @@ export function webSourceTool(currentEvidenceId: string | undefined,observations
         const source=item.sources.flatMap((value,index)=>canOpenWebSource(value.url) && index<maximumObservedSources ? [index+1] : []);
         return source.length ? [{required:['source','evidenceId'],properties:{evidenceId:{const:evidenceId},source:{enum:source}},not:{required:['url']}}] : [];
     });
-    return [{ name:'open_web_source', description:'Read a public HTTPS document using its URL, or a numbered source with its evidenceId. Returned links can be opened as URLs. Use query to locate a public topic in the document or startLine to continue at readWindow.nextLine. The result is a bounded excerpt, never a claim that the entire document was read. Never send credentials, private paths or workspace contents.',
+    return [{ name:'open_web_source', description:'Read a public HTTPS document using its URL, or a numbered source with its evidenceId. Supports static pages, text PDF and isolated JavaScript rendering when available. render auto tries static extraction first; use javascript for content that requires rendering, or static to prohibit scripts. Returned links can be opened as URLs. Use query to locate a public topic or startLine to continue at readWindow.nextLine. The result is a bounded excerpt; inspect document and readWindow for the observed method and coverage. Never send credentials, private paths or workspace contents.',
         parameters:{type:'object',properties:{
             source:{type:'integer',minimum:1,maximum:maximumObservedSources}, evidenceId:{type:'string',minLength:1,maxLength:120},
             url:{type:'string',minLength:1,maxLength:2000}, query:{type:'string',minLength:2,maxLength:webSearchQueryLimit},
-            startLine:{type:'integer',minimum:1,maximum:262144}
+            startLine:{type:'integer',minimum:1,maximum:262144}, render:{type:'string',enum:['auto','static','javascript']}
         },additionalProperties:false,anyOf:[
             ...receiptBranches,
             ...(available.length ? [{required:['source'],properties:{source:{enum:available}},not:{anyOf:[{required:['url']},{required:['evidenceId']}]}}] : []),
@@ -216,12 +216,14 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
     try {
         authorize?.();
         assert(!run.spec?.webSearchDisabled && permitsWebResearch(run.goal),403,'WEB_SOURCE_DISABLED','La consultazione web è disabilitata per questo turno.');
-        assert(parsed && Object.keys(parsed).every(key=>['source','evidenceId','url','query','startLine'].includes(key)) &&
+        assert(parsed && Object.keys(parsed).every(key=>['source','evidenceId','url','query','startLine','render'].includes(key)) &&
             (direct ? parsed.source === undefined && parsed.evidenceId === undefined :
                 research && typeof number === 'number' && Number.isSafeInteger(number)),
             400,'WEB_SOURCE_ARGUMENTS','Indica un URL HTTPS pubblico oppure una fonte con la sua ricevuta.');
         assert(parsed.startLine === undefined || typeof parsed.startLine === 'number' && Number.isSafeInteger(parsed.startLine) && parsed.startLine >= 1 && parsed.startLine <= 262144,
             400,'WEB_SOURCE_ARGUMENTS','La riga iniziale deve essere un intero positivo entro il limite della pagina.');
+        assert(parsed.render === undefined || ['auto','static','javascript'].includes(String(parsed.render)),
+            400,'WEB_SOURCE_ARGUMENTS','La modalità di consultazione deve essere auto, static o javascript.');
         const defaultQuery = research?.query ?? run.webQuery;
         const query = typeof parsed.query === 'string' ? publicToolResearchQuery(parsed.query) : defaultQuery ? publicToolResearchQuery(defaultQuery) : undefined;
         assert(parsed.query === undefined || query,403,'WEB_SOURCE_PRIVATE_QUERY','Usa soltanto parole chiave pubbliche per selezionare una sezione.');
@@ -232,7 +234,7 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
         // Every URL, including model-supplied links and redirects, goes through
         // the same bounded public-DNS/pinned transport. No ambient credentials.
         action.title = 'open_web_source' + (source ? ' · '+source.title : '');
-        const received = await openWebSource(requestedUrl, signal, {query,startLine:parsed.startLine as number|undefined});
+        const received = await openWebSource(requestedUrl, signal, {query,startLine:parsed.startLine as number|undefined,render:parsed.render as 'auto'|'static'|'javascript'|undefined});
         signal.throwIfAborted();
         this.assertExecutionAuthority(run);
         authorize?.();
@@ -253,13 +255,13 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
         output = JSON.stringify({ok:false,source:typeof number==='number' ? number : undefined,error:safeError(error),code:(error as {code?:string})?.code});
         action.status = signal.aborted ? 'cancelled' : 'failed';
         observed = undefined;
-        if (!(error instanceof AppError) || !/^WEB_(SOURCE|SEARCH)_/.test(error.code)) failure=error;
+        if (!(error instanceof AppError) || !/^WEB_(SOURCE|SEARCH|BROWSER)_/.test(error.code)) failure=error;
     }
     const sourceEvidenceId = archived ? historical!.id : research?.evidenceId;
     const parentReceipt = archived ? historical : sourceEvidenceId ? this.store.get<Evidence>('evidence',sourceEvidenceId) : undefined;
     const searchEvidenceId = parentReceipt?.title === 'open_web_source' ? parentReceipt.details?.searchEvidenceId : sourceEvidenceId;
     const proof = this.evidence(run, task, 'tool', 'open_web_source', action.status === 'succeeded', output,
-        {action:provenance,query:research?.query,url,searchEvidenceId,sourceEvidenceId,...(observed ? {requestedUrl,readQuery,startLine:parsed?.startLine,webResearch:structuredClone(observed)} : {})});
+        {action:provenance,query:research?.query,url,searchEvidenceId,sourceEvidenceId,...(observed ? {requestedUrl,readQuery,startLine:parsed?.startLine,render:parsed?.render,webResearch:structuredClone(observed)} : {})});
     action.evidenceId = proof.id;
     // Existing receipts never change. Reading the selected snapshot advances
     // its projection even with an explicit ID; reading an older one cannot

@@ -24,6 +24,8 @@ interface Pending {
 interface Channel {
     id: string;
     seen: number;
+    commandSandbox?: 'linux-bwrap-v1';
+    filenameSearch?: boolean;
     pending?: Pending;
     wake?: () => void;
 }
@@ -58,7 +60,8 @@ export class EditorWorkspaces {
             assert(typeof fields[field] === 'string' && /^[a-f0-9]{64}$/u.test(fields[field]),400,'EDITOR_MOUNT','Identità della cartella o della sessione non valida.');
             return fields[field];
         };
-        return {platform,path:directory,...(fields.deviceRoot === true ? {deviceRoot:true} : {}),host:str(fields.host,'Nome del computer',120),device:digest('device'),
+        return {platform,path:directory,...(fields.deviceRoot === true ? {deviceRoot:true} : {}),
+            ...(platform==='linux' && fields.commandSandbox==='linux-bwrap-v1' ? {commandSandbox:'linux-bwrap-v1' as const} : {}),host:str(fields.host,'Nome del computer',120),device:digest('device'),
             directoryIdentity:digest('directoryIdentity'),keyDigest:digest('keyDigest')};
     }
 
@@ -107,6 +110,9 @@ export class EditorWorkspaces {
         const channel = previous?.id === id ? previous : {id,seen:Date.now()};
         assert(!channel.wake,409,'EDITOR_BUSY','La sessione sta già attendendo un’operazione.');
         this.channels.set(projectId,channel);
+        const mount=this.store.require<BoundMount>('editor-mount',mountId(projectId));
+        if ('commandSandbox' in input) channel.commandSandbox=mount.platform==='linux' && input.commandSandbox==='linux-bwrap-v1' ? 'linux-bwrap-v1' : undefined;
+        if ('filenameSearch' in input) channel.filenameSearch=input.filenameSearch===true;
         channel.seen = Date.now();
         if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
             await new Promise<void>(resolve => {
@@ -146,13 +152,16 @@ export class EditorWorkspaces {
     async confirm(user: User, projectId: string, input: Record<string, unknown>): Promise<void> {
         const id = this.authorize(user,projectId,input);
         const channel = this.channels.get(projectId), pending = channel?.pending;
+        const heartbeat=input.heartbeat===true;
         assert(channel?.id === id && pending?.claimed && pending.job.id === input.jobId &&
-            pending.job.approvalDigest && !pending.confirmed && Date.now() < pending.job.expiresAt,
+            pending.job.approvalDigest && (heartbeat ? pending.confirmed===true && pending.job.operation.kind==='process' : !pending.confirmed) && Date.now() < pending.job.expiresAt,
             409,'EDITOR_JOB','L’approvazione non è più valida.');
+        if(pending.job.operation.kind==='process') assert(channel.commandSandbox==='linux-bwrap-v1',409,'COMMAND_SANDBOX_UNAVAILABLE','Il sandbox del PC non è più disponibile.');
         await pending.authorizeWrite?.();
         this.authorize(user,projectId,input);
-        assert(channel.pending === pending && !pending.confirmed && Date.now() < pending.job.expiresAt,409,'EDITOR_JOB','L’approvazione è scaduta.');
+        assert(channel.pending === pending && (heartbeat ? pending.confirmed===true : !pending.confirmed) && Date.now() < pending.job.expiresAt,409,'EDITOR_JOB','L’approvazione è scaduta.');
         pending.confirmed = true;
+        channel.seen=Date.now();
     }
 
     disconnect(user: User, projectId: string, input: Record<string, unknown>): void {
@@ -210,12 +219,15 @@ export class EditorWorkspaces {
         const mount = this.store.get<BoundMount>('editor-mount',mountId(project.id));
         if (!project.editorFolder || !mount) return;
         return { id:editorTargetId(project.id), nodeId:'editor', kind:'editor', workspaceRoot:resourcePath(mount),editorPath:selection?.path ?? mount.path,
-            resourceMachineId:'editor:'+mount.device, commands:[], editorExecute:request=>this.execute(project.id,session,request,selection && this.checkedFolder(mount,selection)) };
+            resourceMachineId:'editor:'+mount.device,commandSandbox:this.channels.get(project.id)?.commandSandbox,
+            editorFindFiles:this.channels.get(project.id)?.filenameSearch, commands:[], editorExecute:request=>this.execute(project.id,session,request,selection && this.checkedFolder(mount,selection)) };
     }
 
     private async execute(projectId: string, session: string | undefined, request: ExecutionRequest, folder?: EditorChatFolder) {
         const operation = request.operation;
         assert(editorOperation(operation) && (request.workspace || '.') === (folder?.workspace ?? '.'),403,'EDITOR_OPERATION','Strumento non disponibile per la cartella dell’editor.');
+        if(operation.kind==='process') assert(request.target.commandSandbox==='linux-bwrap-v1',409,'COMMAND_SANDBOX_UNAVAILABLE','Il PC non offre il terminale confinato.');
+        const lifetime=operation.kind==='process' ? Math.min(300000,Math.max(50,operation.timeoutMs??90000))+20000 : 25000;
         const dispatch = async (approvalDigest?: string) => {
             request.signal.throwIfAborted();
             const channel = this.channels.get(projectId);
@@ -239,8 +251,8 @@ export class EditorWorkspaces {
                     reject(uncertain ? new RemoteExecutionUncertainError('L’editor si è scollegato durante una scrittura. Verifica la cartella prima di riprovare.',request.operationId) : error);
                 };
                 const abort = () => fail(request.signal.reason);
-                const timer = setTimeout(()=>fail(new AppError(409,'EDITOR_OFFLINE','La sessione di VS Code non risponde.')),25_000).unref();
-                channel.pending = {job:{id:randomUUID(),operation,...(folder ? {folder} : {}),operationId:request.operationId,approvalDigest,expiresAt:Date.now()+25_000},
+                const timer = setTimeout(()=>fail(new AppError(409,'EDITOR_OFFLINE','La sessione di VS Code non risponde.')),lifetime).unref();
+                channel.pending = {job:{id:randomUUID(),operation,...(folder ? {folder} : {}),operationId:request.operationId,approvalDigest,expiresAt:Date.now()+lifetime},
                     finished,authorizeWrite:request.assertWritable,claimed:false,
                     resolve:value=>{
                         if ('error' in value) { fail(new AppError(409,'EDITOR_FILE',value.error.slice(0,500)));return; }
@@ -253,7 +265,7 @@ export class EditorWorkspaces {
         await request.assertReadable?.();
         const prepared = await dispatch();
         if (!prepared.approval) return prepared.result;
-        assert(prepared.approval.kind === 'write' && prepared.approval.targetId === request.target.id &&
+        assert((operation.kind==='process' ? prepared.approval.kind==='command' && prepared.approval.requiresExplicitApproval===true : prepared.approval.kind==='write') && prepared.approval.targetId === request.target.id &&
             prepared.approval.workspace === (folder?.workspace ?? '.') && /^[a-f0-9]{64}$/u.test(prepared.approval.digest),
             409,'EDITOR_APPROVAL','L’editor ha restituito un’approvazione non valida.');
         if (!await request.approve(prepared.approval)) return prepared.result;

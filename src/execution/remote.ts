@@ -32,6 +32,9 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
   const gitOperation = isRemoteGit(request.operation.kind);
   const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
   if (request.operation.kind === 'create-directory') requiredCapabilities.push('create-directory');
+  if (request.operation.kind === 'process') requiredCapabilities.push('controlled-process-v1');
+  if (request.operation.kind === 'command-capability') requiredCapabilities.push('command-capability-v1');
+  if (request.operation.kind === 'scan-workbench' && request.operation.path) requiredCapabilities.push('workbench-scan-path-v1');
   if (request.operation.kind === 'inspect-terminal') requiredCapabilities.push('terminal-inspection-v1');
   if ((request.operation.kind === 'write' || request.operation.kind === 'create-directory') && request.operation.boundedPath) requiredCapabilities.push('bounded-workbench-write-v1');
   if (request.operation.kind === 'prepare' && request.operation.parentIdentity !== undefined) requiredCapabilities.push('workbench-folder-create');
@@ -66,6 +69,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
         if(typeof value.id!=='string'||value.id.length>200||pending.has(value.id)||pending.size>8)throw new Error('Invalid remote approval correlation.');
         const approval=value.approval as ExecutionApproval;
         if(!approval||!['write','command','deployment'].includes(approval.kind)||typeof approval.detail!=='string'||approval.detail.length>1_200_000||approval.targetId!==request.target.id||approval.workspace!==(request.workspace??'.'))throw new Error('Invalid remote approval request.');
+        if(request.operation.kind==='process' && (approval.kind!=='command' || approval.requiresExplicitApproval!==true))throw new Error('Proposed process requires an explicit command approval.');
         pending.add(value.id);let allowed=false;
         try{
           allowed=await request.approve(approval)===true&&!request.signal.aborted;

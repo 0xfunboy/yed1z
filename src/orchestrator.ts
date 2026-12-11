@@ -12,7 +12,7 @@ import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
 import { uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIONS } from './orchestration/policy.ts';
 import { assertRunAuthority, currentActor } from './orchestration/authority.ts';
-import { availableTaskModels, offeredTaskModels } from './task-model-pool.ts';
+import { availableTaskModels, offeredTaskModels, taskAccountSelection } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import { validateReasoningSelection } from './model-reasoning.ts';
 import { saveRunWithNotice } from './delivery-notices.ts';
@@ -264,7 +264,19 @@ export class Orchestrator {
                 403,'PROJECT_OWNER','Il cestino è disponibile al proprietario del progetto e agli amministratori.');
         }
         if (intent.terminal) assert(project.targetId, 409, 'TERMINAL_WORKSPACE', 'Collega la cartella di lavoro prima di usare il terminale.');
-        const terminalRequest = intent.terminal && resolveTerminalRequest(intent.terminal, this.target(project), project, restrictedCommands);
+        let terminalRequest: RunSpec['terminal'];
+        if(intent.terminal) {
+            const target=this.target(project);
+            try { terminalRequest=resolveTerminalRequest(intent.terminal,target,project,restrictedCommands); }
+            catch(error) {
+                // A missing recipe is not a missing tool. Route the original
+                // request through structured proposals; never parse prose into
+                // executable argv or bypass the new command's approval.
+                const mayPropose=workspaceAvailable && !workspaceActionRestriction && ['admin','operator'].includes(user.role) &&
+                    (target.kind!=='editor' || target.commandSandbox==='linux-bwrap-v1');
+                if(!(error instanceof AppError) || error.code!=='TERMINAL_COMMAND_UNAVAILABLE' || intent.terminal.kind!=='recipe' || !mayPropose)throw error;
+            }
+        }
         const trash = terminalRequest?.kind === 'trash';
         const lookup = input.webSearch !== true && !intent.service && intent.mode==='chat' ?
             conversationLookup(this.store,project,conversation,text) : undefined;
@@ -329,9 +341,10 @@ export class Orchestrator {
         }
         if (intent.mode === 'mission') {
             const provider = route && this.store.require<Provider>('provider', route.providerId);
-            if (provider?.claudeSubscription && workspaceWriter !== 'text')
+            const isolatedMission = !!provider && !!route && this.catalog.isolatedMissionAllowed(user,provider,this.store.require<Account>('account',route.accountId));
+            if (provider?.claudeSubscription && workspaceWriter !== 'text' && !isolatedMission)
                 throw new AppError(409, 'PROVIDER_ACCESS_POLICY', 'Claude Code personale è disponibile per Chat diretta. Per la missione scegli un modello disponibile per la squadra.');
-            if (this.config.includedUsageOnly && provider?.kind === 'codex' && workspaceWriter !== 'text')
+            if (this.config.includedUsageOnly && provider?.kind === 'codex' && workspaceWriter !== 'text' && !isolatedMission)
                 throw new AppError(409, 'PROVIDER_ACCESS_POLICY', 'Questo profilo Codex è disponibile per Chat diretta. Per eseguire una missione scegli un modello abilitato alla squadra.');
             assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'Le missioni eseguono codice del progetto: è richiesto un operatore fidato.');
             assert(project.targetId, 409, 'WORKSPACE', 'Configura il target di esecuzione del progetto.');
@@ -340,6 +353,9 @@ export class Orchestrator {
             if (this.config.isolatedAntigravityText && this.antigravityRoute(project.routes.reviewer ?? routeId) &&
                 !(workspaceWriter === 'text' && (project.routes.reviewer ?? routeId) === routeId)) {
                 const reviewer = models.find(model => model.id === (project.routes.reviewer ?? routeId));
+                const reviewerProvider = reviewer && this.store.get<Provider>('provider',reviewer.providerId);
+                const reviewerAccount = reviewer && this.store.get<Account>('account',reviewer.accountId);
+                const isolatedReview = !!reviewerProvider && !!reviewerAccount && this.catalog.isolatedMissionAllowed(user,reviewerProvider,reviewerAccount);
                 const candidates = !reviewer ? [] : routing?.accountSelection === 'same-model'
                     ? accountsForModel(this.catalog,reviewer,models)
                     : routing?.strategy === 'auto' ? models.filter(model => routing.fallbackRouteIds.includes(model.id)) : [];
@@ -350,7 +366,7 @@ export class Orchestrator {
                         provider?.enabled && provider.kind !== 'antigravity' && (provider.kind !== 'codex' || localTarget && !this.config.includedUsageOnly) &&
                         ((model.effectiveCapabilities ?? model.capabilities).includes('chat') || (!(model.effectiveCapabilities ?? model.capabilities).length && (!model.capabilitySource || model.capabilitySource === 'unknown')));
                 });
-                assert(compatible,409,'ACP_REVIEW','Apri Agenti → Revisore e seleziona Codex su un workspace locale oppure un modello HTTP autorizzato a leggere il contesto del progetto.');
+                assert(isolatedReview || compatible,409,'ACP_REVIEW','Apri Agenti → Revisore e seleziona un account autorizzato alle missioni isolate oppure un modello HTTP autorizzato a leggere il contesto del progetto.');
             }
         }
         if (input.permissions?.deploy) assert(['admin', 'operator'].includes(user.role), 403, 'FORBIDDEN', 'Il rilascio richiede il ruolo operatore.');
@@ -935,7 +951,7 @@ export class Orchestrator {
                     const task = this.task(run,p.title,p.role,p.instruction,routeId,p.dependsOn.map(d=>mapping.get(d)!));
                     task.id = mapping.get(p.id)!;
                     if (p.roleDefinition) { task.roleId = p.roleId; task.roleVersion = teamProfile.version; task.roleDefinition = p.roleDefinition; }
-                    if (p.assignedModel) {task.plannerModel = p.assignedModel; task.accountSelection = 'same-model';}
+                    if (p.assignedModel) {task.plannerModel = p.assignedModel; task.accountSelection = taskAccountSelection(this.catalog,user,task.routeId);}
                     return task;
                 });
                 admitTaskCalls(run, tasks, teamProfile.limits.maxTasks);
@@ -1551,7 +1567,13 @@ export class Orchestrator {
         catch(error){this.emit(run,'artifact.warning','Report non salvato; evidenze conservate nel registro.',{error:safeError(error)});}
     }
     async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall): Promise<boolean> { if (a.kind === 'deployment')
-        return false; const granted = a.kind === 'write' ? run.permissions.write : run.permissions.commands; if (granted) {
+        return false;
+        let explicitCommand = false;
+        if (call?.name === 'run_command') {
+            try { explicitCommand = typeof JSON.parse(call.arguments).executable === 'string'; }
+            catch { return false; }
+        }
+        const granted = !a.requiresExplicitApproval && !explicitCommand && (a.kind === 'write' ? run.permissions.write : run.permissions.commands); if (granted) {
         this.emit(run, 'approval.granted', a.title, { kind: a.kind, digest: a.digest, source: 'run-grant' }, task.id);
         if (operation) this.updateOperation(run, operation, 'running');
         return true;
