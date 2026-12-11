@@ -2,7 +2,7 @@
 
 **11 dicembre 2026 · Registro unico delle macchine in Gestisci server.**
 
-Gestisci server raggruppa le registrazioni per macchina. Ogni riga presenta il nome del server e l’azione per verificarne il collegamento. Dal commit `85fc93df19ad` si ricostruisce il runtime `4a6c33d37347`. Superati 1054 test locali e 71 controlli Chromium. Verificato il VSIX in VS Code Server e Desktop Linux 1.146.0. La consegna è qualificata per il rollout. [Prove](release/evidence/yed1z-unified-server-page-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+Gestisci server raggruppa le registrazioni per macchina. Ogni riga presenta il nome del server e l’azione per verificarne il collegamento. Dal commit `85fc93df19ad` si ricostruisce il runtime `4a6c33d37347`. Superati 1054 test locali e 71 controlli Chromium. Verificato il VSIX in VS Code Server e Desktop Linux 1.146.0. Il sito serve questa build. Su 01-evo-x3, un client VS Code Server 1.146.0 ha attivato il pacchetto installato alle 01:35:16 (ora italiana). Su sito e webview VS Code la pagina elenca cinque macchine in ordine alfabetico, ciascuna con il pulsante di verifica. Le sette registrazioni e le deleghe sono state confrontate prima e dopo la pubblicazione. Ogni comando Apri file ha mostrato la radice della macchina selezionata. Le cinque verifiche del collegamento hanno confermato la macchina attesa. GitHub Actions ha completato la verifica. [Prove](release/evidence/yed1z-unified-server-page-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 **11 dicembre 2026 · Collegamento del VPS e accesso del team alle radici.**
 

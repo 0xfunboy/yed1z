@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T01:32:59+01:00",
+  "generatedAt": "2026-12-11T01:37:24+01:00",
   "revision": "85fc93df19adb07ef61b28faf29e2e9f0d34bc2e",
   "qualificationRevision": "85fc93df19adb07ef61b28faf29e2e9f0d34bc2e",
   "sourceRevision": "85fc93df19adb07ef61b28faf29e2e9f0d34bc2e",
@@ -40,12 +40,31 @@
     },
     "chromium": 71,
     "editorVersion": "1.146.0",
-    "productionVerified": false,
+    "productionVerified": true,
     "detail": "release/evidence/yed1z-unified-server-page-2026-12-11/validation.json"
   },
   "deployment": {
-    "status": "pending",
-    "detail": "release/evidence/yed1z-unified-server-page-2026-12-11/validation.json"
+    "deployedAt": "2026-12-11T01:33:45.223659+01:00",
+    "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+    "previousDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+    "publicAndLoopbackAssetsVerified": true,
+    "persistedKeysUnchanged": true,
+    "configurationUnchanged": true,
+    "backupDbQuickCheck": true,
+    "bootstrapMatchesRegistry": true,
+    "registryAndPermissionsUnchanged": true,
+    "registeredServers": 7,
+    "modelsListed": 37,
+    "serverConversationsEnabled": true,
+    "status": "running",
+    "vsixSha256": "21d172dee1332ffd0cbf2b2d14232154dae5a4dc400c4e889d4f129b1e34d7f7",
+    "detail": "release/evidence/yed1z-unified-server-page-2026-12-11/validation.json",
+    "installedExtension": {
+      "host": "01-evo-x3",
+      "vsCodeServer": "1.146.0",
+      "vsixSha256": "21d172dee1332ffd0cbf2b2d14232154dae5a4dc400c4e889d4f129b1e34d7f7",
+      "activatedAt": "2026-12-11T01:35:16.788+01:00"
+    }
   },
   "sourceHistory": {
     "kind": "git",
@@ -120,5 +139,11 @@
     "includedUsageOnly": true,
     "backupId": "team-cloud-settings-w5jk8np1",
     "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json"
+  },
+  "ci": {
+    "status": "completed",
+    "conclusion": "success",
+    "run": 48682609970,
+    "details": "release/evidence/yed1z-unified-server-page-2026-12-11/validation.json"
   }
 }

@@ -105,6 +105,271 @@
     "fullPageRowCountMeasured": true
   },
   "production": {
-    "status": "pending"
+    "status": "running",
+    "web": {
+      "deployedAt": "2026-12-11T01:33:45.223659+01:00",
+      "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+      "previousDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+      "publicAndLoopbackAssetsVerified": true,
+      "persistedKeysUnchanged": true,
+      "configurationUnchanged": true,
+      "backupDbQuickCheck": true,
+      "bootstrapMatchesRegistry": true,
+      "registryAndPermissionsUnchanged": true,
+      "registeredServers": 7,
+      "modelsListed": 37,
+      "serverConversationsEnabled": true
+    },
+    "extension": {
+      "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+      "vsixSha256": "21d172dee1332ffd0cbf2b2d14232154dae5a4dc400c4e889d4f129b1e34d7f7",
+      "host": "01-evo-x3",
+      "installedVerified": {
+        "web/index.html": "39574534d913baa879fe1b781bceba7567e16abdb03dc8e5ca6b94d9ee16c424",
+        "web/app.js": "f65e4b1a53ab7a76c14d4fc4a7efde3c3be1a43f28bfa30fc0d99cf9ba55487b",
+        "dist/extension.cjs": "f14f72d1872430b35d081a9494b4096b64e8436ab82c1af16577ed9e8fe6f834",
+        "web/style.css": "45c94f3a3294fbdd0ed5a4f6c3a9470d5be29260c6762730e3249f3d12f544e7"
+      },
+      "executionHostPid": 673124,
+      "activated": "2026-12-11T01:35:16.788+01:00",
+      "activationEvent": "onCommand:yed1z.configure",
+      "mode": "fresh-vscode-server-client",
+      "vsCodeServer": "1.146.0",
+      "installCliVersion": "1.150.0",
+      "installedBundleVerified": "f14f72d1872430b35d081a9494b4096b64e8436ab82c1af16577ed9e8fe6f834",
+      "originalClientPresent": false,
+      "originalClientActivationObserved": false,
+      "homeServerCount": 5,
+      "registryPageRows": 5,
+      "physicalServerOrder": [
+        "01-EVO-X3",
+        "02-EVO-X3",
+        "Server-Dev-RPC",
+        "Server-Prod-GPU",
+        "Server-VPS"
+      ],
+      "verifyButtonsEnabled": 5,
+      "rawTargetRows": 0,
+      "readOnlyProductionBootstrap": true,
+      "workspaceMutations": 0,
+      "modelCalls": 0,
+      "testClientClosedAfterVerification": true
+    },
+    "ingressHealth": [
+      {
+        "url": "https://yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13"
+      },
+      {
+        "url": "https://inference.yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13"
+      },
+      {
+        "url": "http://127.0.0.1:8081/health",
+        "status": 200,
+        "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13"
+      }
+    ],
+    "serverManagementPage": {
+      "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+      "path": "/control#view=servers",
+      "publicClient": true,
+      "browser": "159.0.8154.6",
+      "apiCredentialScope": "GET on coordinator loopback",
+      "writes": 0,
+      "models": 0,
+      "names": [
+        "01-EVO-X3",
+        "02-EVO-X3",
+        "Server-Dev-RPC",
+        "Server-Prod-GPU",
+        "Server-VPS"
+      ],
+      "pageRows": 5,
+      "rawTargetRows": 0,
+      "enabledVerifyButtons": 5,
+      "supersededLabelsOrRawIdsVisible": false,
+      "screenshots": [
+        {
+          "device": "desktop",
+          "viewportWidth": 1366,
+          "selector": ".servers-page",
+          "file": "registry-desktop.png",
+          "width": 1120,
+          "height": 532,
+          "sha256": "59141d4b19d9e804daeed5b3ab1bd2f866e71b19290467e407c0c5da850a139b"
+        },
+        {
+          "device": "mobile",
+          "viewportWidth": 390,
+          "selector": ".servers-page",
+          "file": "registry-mobile.png",
+          "width": 362,
+          "height": 815,
+          "sha256": "0c51bdf4b6aab4efe2147150231eab2233525922979e2c3ae8126666b61244dd"
+        }
+      ],
+      "bootstrapReads": 2,
+      "registryReads": 1,
+      "retainedActiveRegistrations": 7,
+      "fullPageRowCountMeasured": true
+    },
+    "openServerFiles": {
+      "servers": [
+        {
+          "server": "01-EVO-X3",
+          "path": "/home/funboy",
+          "status": 200,
+          "selectedRegistrationMatched": true,
+          "filePaneMatched": true,
+          "sshAttestation": false
+        },
+        {
+          "server": "02-EVO-X3",
+          "path": "/home/funboy",
+          "status": 200,
+          "selectedRegistrationMatched": true,
+          "filePaneMatched": true,
+          "sshAttestation": true
+        },
+        {
+          "server": "Server-Dev-RPC",
+          "path": "/home/funboy",
+          "status": 200,
+          "selectedRegistrationMatched": true,
+          "filePaneMatched": true,
+          "sshAttestation": true
+        },
+        {
+          "server": "Server-Prod-GPU",
+          "path": "/home/funboy",
+          "status": 200,
+          "selectedRegistrationMatched": true,
+          "filePaneMatched": true,
+          "sshAttestation": true
+        },
+        {
+          "server": "Server-VPS",
+          "path": "/home/cooper",
+          "status": 200,
+          "selectedRegistrationMatched": true,
+          "filePaneMatched": true,
+          "sshAttestation": true
+        }
+      ],
+      "trees": 5,
+      "sshConnectionAttestations": 4,
+      "privateFilenamesRecorded": 0,
+      "workspaceWrites": 0
+    },
+    "serverVerificationActions": {
+      "artifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+      "checkedAt": "2026-12-11T00:36:29.485Z",
+      "verifyActions": 5,
+      "treeRequests": 0,
+      "filesystemWrites": 0,
+      "grantChanges": 0,
+      "servers": [
+        {
+          "label": "01-EVO-X3",
+          "root": "/home/funboy",
+          "httpStatus": 200,
+          "registrationMatches": true,
+          "groupMatches": true,
+          "machineMatches": true,
+          "directoryMatches": true,
+          "targetMatches": true,
+          "homeMatches": true,
+          "runnerReportedHome": true,
+          "uiConfirmsResponse": true
+        },
+        {
+          "label": "02-EVO-X3",
+          "root": "/home/funboy",
+          "httpStatus": 200,
+          "registrationMatches": true,
+          "groupMatches": true,
+          "machineMatches": true,
+          "directoryMatches": true,
+          "targetMatches": true,
+          "homeMatches": true,
+          "runnerReportedHome": false,
+          "uiConfirmsResponse": true
+        },
+        {
+          "label": "Server-Dev-RPC",
+          "root": "/home/funboy",
+          "httpStatus": 200,
+          "registrationMatches": true,
+          "groupMatches": true,
+          "machineMatches": true,
+          "directoryMatches": true,
+          "targetMatches": true,
+          "homeMatches": true,
+          "runnerReportedHome": true,
+          "uiConfirmsResponse": true
+        },
+        {
+          "label": "Server-Prod-GPU",
+          "root": "/home/funboy",
+          "httpStatus": 200,
+          "registrationMatches": true,
+          "groupMatches": true,
+          "machineMatches": true,
+          "directoryMatches": true,
+          "targetMatches": true,
+          "homeMatches": true,
+          "runnerReportedHome": false,
+          "uiConfirmsResponse": true
+        },
+        {
+          "label": "Server-VPS",
+          "root": "/home/cooper",
+          "httpStatus": 200,
+          "registrationMatches": true,
+          "groupMatches": true,
+          "machineMatches": true,
+          "directoryMatches": true,
+          "targetMatches": true,
+          "homeMatches": true,
+          "runnerReportedHome": true,
+          "uiConfirmsResponse": true
+        }
+      ]
+    }
+  },
+  "githubActions": {
+    "repository": "0xfunboy/yed1z",
+    "commit": "48637acf326ce9461ed760765d6aea97afe385d6",
+    "workflow": "Verify source and deliverables",
+    "workflowRun": 48682609970,
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48682609970",
+    "status": "completed",
+    "conclusion": "success",
+    "job": {
+      "id": 149637088032,
+      "name": "verify",
+      "startedAt": "2026-12-11T00:33:26Z",
+      "completedAt": "2026-12-11T00:35:33Z"
+    },
+    "tests": {
+      "total": 1054,
+      "passed": 1054,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "check": "success",
+    "build": "success",
+    "smoke": "success",
+    "packaging": {
+      "conclusion": "success",
+      "artifact": "yed1z-1.0.0-rc.6.vsix",
+      "files": 30,
+      "reportedSize": "2.15 MB"
+    }
   }
 }
