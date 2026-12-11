@@ -1,0 +1,118 @@
+{
+  "sourceRevision": "65a46d6188564863e79a0ea343b0943ea220e3fa",
+  "sourceTree": "d3791b5f3689a50021855c028c21ca1f218e1ac6",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+  "runtimeFileCount": 41,
+  "sourceBuildReproduced": true,
+  "comparedBuildFiles": {
+    "dist": 42,
+    "vscode/dist": 1,
+    "vscode/web": 23
+  },
+  "vsixSha256": "5f4ccf13b8bb1409125b3803c0d035036fa88d3d8ea78186f97cf1729007ad17",
+  "vsixBytes": 2253024,
+  "vsixContentEntriesCompared": 28,
+  "tests": {
+    "tests": 1048,
+    "pass": 1048,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "architecture": {
+    "modules": 260,
+    "dependencies": 987,
+    "cycles": 0,
+    "violations": 0
+  },
+  "typecheck": true,
+  "smoke": true,
+  "chromium": {
+    "version": "159.0.8154.6",
+    "checks": 71,
+    "passed": 71,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "webAssets": {
+      "app.js": "47df4d18e755ac78cdab20146ebc6fd72db426b4816a128167ed5326d1696671",
+      "style.css": "de2b1db218fd832505c2c53fdf7c359f282327bc695b37dc8b87b5d8b3fb3e2b",
+      "index.html": "3a45d960ae3e1763218e33019fd754b4ec4ee0fc09d85ec8f4732968a4f4b9c9"
+    },
+    "modelCalls": 0,
+    "currentCoordinatorServerConversations": {
+      "checks": 2,
+      "widths": [
+        1366,
+        360
+      ]
+    },
+    "previousCoordinatorBootstrapCompatibility": {
+      "checks": 69
+    }
+  },
+  "editor": {
+    "version": "1.146.0",
+    "hostSha256": "f14f72d1872430b35d081a9494b4096b64e8436ab82c1af16577ed9e8fe6f834",
+    "installedBundleByteForByte": true,
+    "realVsCodeWeb": true,
+    "width": 297,
+    "homeSorted": true,
+    "registrySorted": true,
+    "deduplicatedCards": true,
+    "selectionPreserved": true,
+    "modelCalls": 0,
+    "homeOrder": [
+      "Àlfa",
+      "servidor 2",
+      "Servidor 10",
+      "Zeta"
+    ],
+    "registryOrder": [
+      "Àlfa",
+      "servidor 2",
+      "servidor 2",
+      "Servidor 10",
+      "Zeta"
+    ],
+    "coordinatorAliasImport": {
+      "bulkSelection": 2,
+      "alreadyRegisteredDisabled": true,
+      "newRegistrationsPending": true
+    },
+    "adminRootConsent": {
+      "enabledReaderAccess": true,
+      "readerRevoked": true,
+      "panelWidth": 297
+    }
+  },
+  "desktopEditor": {
+    "version": "1.146.0",
+    "linuxElectron": true,
+    "sortedIncludingLocalPc": true,
+    "desktopHomeListed": true,
+    "beforeChatExplorerEnabled": true,
+    "realDesktopLocalTree": true,
+    "opensNativeExplorerWhenAlreadyAtHome": true,
+    "twoLocalConversationsShareSingleDeviceContext": true,
+    "runnerReadAfterSecondChat": true,
+    "localDeviceChatIdentityAndHistory": true,
+    "modelCalls": 0
+  },
+  "teamHome": {
+    "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+    "browser": "159.0.8154.6",
+    "adminConsent": true,
+    "grantedRootVisible": true,
+    "nestedPrivateAreaHidden": true,
+    "privateTranscriptHidden": true,
+    "revocationRestoredPrivacy": true,
+    "initialRootHttp": 403,
+    "grantedRootHttp": 200,
+    "revokedRootHttp": 403,
+    "modelCalls": 0
+  },
+  "production": {
+    "status": "pending"
+  }
+}

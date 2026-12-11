@@ -7543,21 +7543,42 @@
           wrap.append(owner);
           body.append(wrap);
         }
-        const save = button(t("Salva accessi", "Save access"), () => {
-          void (async () => {
-            save.disabled = true;
-            try {
-              await api.request("PATCH", `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version, memberIds: [...selected].filter(([, role]) => role === "read").map(([id]) => id), developerIds: [...selected].filter(([, role]) => role === "develop").map(([id]) => id), ...owner.value && owner.value !== server.ownerId ? { ownerId: owner.value } : {} });
-              if (valid(captured)) {
-                modal.close();
-                void renderServers();
-              }
-            } catch (reason) {
-              if (valid(captured) && modal.isConnected) error(body, reason);
-            } finally {
-              save.disabled = false;
+        let shareRoot;
+        if (data?.user.role === "admin" && server.rootFilesShared !== void 0) {
+          shareRoot = el("input");
+          shareRoot.type = "checkbox";
+          shareRoot.checked = server.rootFilesShared;
+          const row = el("label", void 0, "wb-alias");
+          row.append(shareRoot, el("span", t("Condividi i file della radice registrata", "Share files in the registered root")));
+          const help = el("p", t(
+            "Salvando, applichi alla radice gli accessi scelti qui. Le sottocartelle riservate e le chat private conservano i propri permessi.",
+            "Saving applies the access selected here to the root. Restricted subfolders and private chats keep their own permissions."
+          ), "wb-help");
+          help.id = "wb-root-sharing-help-" + server.id;
+          shareRoot.setAttribute("aria-describedby", help.id);
+          body.append(row, help);
+        }
+        const save = button(t("Salva accessi", "Save access"), async () => {
+          if (save.disabled) return;
+          save.disabled = true;
+          try {
+            await api.request("PATCH", `/api/workbench/servers/${encodeURIComponent(server.id)}`, {
+              expectedVersion: server.version,
+              memberIds: [...selected].filter(([, role]) => role === "read").map(([id]) => id),
+              developerIds: [...selected].filter(([, role]) => role === "develop").map(([id]) => id),
+              ...owner.value && owner.value !== server.ownerId ? { ownerId: owner.value } : {},
+              ...shareRoot && { shareRootFiles: shareRoot.checked }
+            });
+            if (valid(captured) && modal.isConnected) {
+              modal.close();
+              await options.refresh();
+              void renderServers();
             }
-          })();
+          } catch (reason) {
+            if (valid(captured) && modal.isConnected) error(body, reason);
+          } finally {
+            save.disabled = false;
+          }
         });
         save.classList.add("primary");
         body.append(save);

@@ -21775,13 +21775,30 @@ function canonicalProjectPath(directory) {
     return directory;
   }
 }
+function rootFileAccess(config2, records2, store) {
+  const byProject = /* @__PURE__ */ new Map();
+  for (const record3 of records2) {
+    const grant2 = record3.rootFileGrant, observed = record3.observation;
+    if (!grant2 || record3.state !== "verified" || record3.targetId !== grant2.targetId || record3.rootPath !== grant2.path || observed?.path !== grant2.path || observed.targetId !== grant2.targetId || observed.machineIdentity !== grant2.machineIdentity || observed.directoryIdentity !== grant2.directoryIdentity || !config2.targets.some((target) => target.id === grant2.targetId && target.workspaceRoot === grant2.workspaceRoot)) continue;
+    const current = /* @__PURE__ */ new Set([record3.ownerId, ...record3.memberIds, ...record3.developerIds ?? []]);
+    if (store.get("user", grant2.approvedBy)?.role === "admin") current.add(grant2.approvedBy);
+    const users = new Set(grant2.userIds.filter((id2) => current.has(id2)));
+    for (const id2 of grant2.projectIds) {
+      const entries = byProject.get(id2) ?? [];
+      entries.push({ serverId: record3.id, grant: grant2, users });
+      byProject.set(id2, entries);
+    }
+  }
+  return (project, userId, serverId) => !project.serverId && !!byProject.get(project.id)?.some((entry) => (!serverId || serverId === entry.serverId) && project.targetId === entry.grant.targetId && path25.posix.resolve("/", project.workspace || ".") === path25.posix.resolve("/", entry.grant.workspace) && entry.users.has(userId));
+}
 function privateFolderIndex(store, config2, user) {
-  const projects = store.all("project").filter((project) => project.targetId && !project.serverId && !canSeeProject(user, project));
+  const observations = store.all("workbench-server");
+  const shared2 = rootFileAccess(config2, observations, store);
+  const projects = store.all("project").filter((project) => project.targetId && !project.serverId && !canSeeProject(user, project) && !shared2(project, user.id));
   if (!projects.length) {
     const empty = /* @__PURE__ */ new Set();
     return () => empty;
   }
-  const observations = store.all("workbench-server");
   const roots = /* @__PURE__ */ new Map();
   for (const record3 of observations)
     if (record3.targetId && record3.observation?.targetId === record3.targetId && !roots.has(record3.targetId))
@@ -21822,11 +21839,13 @@ function assertWorkspaceRebindable(store, projectId) {
     ) LIMIT 1`).get(projectId);
   assert(!pending, 409, "WORKSPACE_BUSY", "Concludi o riconcilia le operazioni aperte sul workspace del progetto.");
 }
-async function assertWorkspaceCompatibility(store, config2, project, actor) {
+async function assertWorkspaceCompatibility(store, config2, project, actor, fileServerId) {
   if (!project.targetId) return;
   const target = config2.targets.find((target2) => target2.id === project.targetId);
   assert(target, 400, "TARGET", "Target di esecuzione sconosciuto.");
-  const family = physicalTargets(target, config2, store.all("workbench-server"));
+  const records2 = store.all("workbench-server");
+  const family = physicalTargets(target, config2, records2);
+  const shared2 = rootFileAccess(config2, records2, store);
   const local = [...family].some((alias) => alias.kind === "local");
   const resource = (bound, relative2) => canonicalWorkspaceResource(local ? { ...bound, kind: "local" } : bound, relative2);
   const requested = await resource(target, project.workspace);
@@ -21841,7 +21860,8 @@ async function assertWorkspaceCompatibility(store, config2, project, actor) {
     const sameAudience = audience.size === otherAudience.size && [...audience].every((id2) => otherAudience.has(id2));
     const sameTeam = project.visibility === "team" && other.visibility === "team" && sameAudience;
     const sharedServerAccess = project.serverId && other.serverId && (project.serverId === other.serverId || sameAudience);
-    const coveredLegacyFolder = project.serverId && !other.serverId && [...audience].every((id2) => otherAudience.has(id2));
+    const selected = project.serverId || fileServerId;
+    const coveredLegacyFolder = selected && !other.serverId && [...audience].every((id2) => project.serverId && otherAudience.has(id2) || shared2(other, id2, selected));
     if (sharedServerAccess || coveredLegacyFolder || sameTeam) {
       const [writer, otherWriter] = await Promise.all([
         canonicalWorkspaceResource(target, project.workspace),
@@ -23495,19 +23515,30 @@ import { open as open4, readFile as readFile5 } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 // src/workbench-provision-programs.ts
-var SERVER_PROBE_PROGRAM = `const fs=require('node:fs'),p=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto');const input=JSON.parse(fs.readFileSync(0,'utf8'));const home=fs.realpathSync(os.homedir()),machine=fs.readFileSync('/etc/machine-id','utf8').trim().toLowerCase();if(!/^[a-f0-9]{32}$/.test(machine))throw Error('MACHINE_IDENTITY');let candidates=[process.execPath,'/usr/bin/node','/usr/local/bin/node',...(input.knownNodePaths||[]).filter(q=>typeof q==='string'&&p.isAbsolute(q))];try{for(const n of fs.readdirSync(p.join(home,'.local')))if(/^node-v24[.][0-9.]+-linux-[a-z0-9_]+$/.test(n))candidates.push(p.join(home,'.local',n,'bin/node'));}catch{}let node;for(const candidate of [...new Set(candidates)]){try{const v=cp.execFileSync(candidate,['--version'],{encoding:'utf8',timeout:3000}).trim();const m=/^v24[.]([0-9]+)[.]/.exec(v);if(m&&Number(m[1])>=15){node={path:fs.realpathSync(candidate),version:v};break;}}catch{}}if(!node)throw Error('NODE24_REQUIRED');const requested=input.rootPath||home;if(!p.isAbsolute(requested)||requested.split('/').includes('..')||requested.includes(String.fromCharCode(92)))throw Error('ROOT_INVALID');const root=fs.realpathSync(requested);if(root!==home&&!root.startsWith(home+'/'))throw Error('ROOT_OUTSIDE_HOME');if(!fs.statSync(root).isDirectory())throw Error('ROOT_INVALID');const base=p.join(home,'.local/share/yed1z-runner');let journals=[];function scan(d,depth){if(depth>3)return;try{for(const entry of fs.readdirSync(d,{withFileTypes:true})){if(journals.length>20)throw Error('JOURNAL_AMBIGUOUS');const q=p.join(d,entry.name);if(entry.isSymbolicLink())continue;if(entry.isFile()&&entry.name==='receipts.sqlite')journals.push(fs.realpathSync(p.dirname(q)));else if(entry.isDirectory())scan(q,depth+1);}}catch(e){if(e.code!=='ENOENT')throw e;}}scan(base,0);for(const dir of input.journalDirectories||[]){if(typeof dir!=='string'||!p.isAbsolute(dir))throw Error('JOURNAL_PATH');try{if(fs.lstatSync(p.join(dir,'receipts.sqlite')).isFile())journals.push(fs.realpathSync(dir));}catch(e){if(e.code!=='ENOENT')throw e;}}journals=[...new Set(journals)];const journalIdentities=Object.fromEntries(journals.map(j=>{const s=fs.lstatSync(p.join(j,'receipts.sqlite'));return[j,[s.dev,s.ino,s.birthtimeMs].join(':')];}));console.log('YED1Z_PROVISION_JSON:'+JSON.stringify({home,rootPath:root,nodePath:node.path,nodeVersion:node.version,hostname:os.hostname(),machineIdentity:'machine-sha256:'+crypto.createHash('sha256').update('yed1z-machine-v1'+String.fromCharCode(0)+machine).digest('hex'),journals,journalIdentities}));`;
+var SERVER_PROBE_PROGRAM = `const fs=require('node:fs'),p=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto');const input=JSON.parse(fs.readFileSync(0,'utf8'));const home=fs.realpathSync(os.homedir()),machine=fs.readFileSync('/etc/machine-id','utf8').trim().toLowerCase();if(!/^[a-f0-9]{32}$/.test(machine))throw Error('MACHINE_IDENTITY');let candidates=[process.execPath,p.join(home,'.local/bin/node'),'/usr/bin/node','/usr/local/bin/node',...(input.knownNodePaths||[]).filter(q=>typeof q==='string'&&p.isAbsolute(q))];try{for(const n of fs.readdirSync(p.join(home,'.local')))if(/^node-v24[.][0-9.]+-linux-[a-z0-9_]+$/.test(n))candidates.push(p.join(home,'.local',n,'bin/node'));}catch{}let node;for(const candidate of [...new Set(candidates)]){try{const v=cp.execFileSync(candidate,['--version'],{encoding:'utf8',timeout:3000}).trim();const m=/^v24[.]([0-9]+)[.]/.exec(v);if(m&&Number(m[1])>=15){node={path:fs.realpathSync(candidate),version:v};break;}}catch{}}if(!node)throw Error('NODE24_REQUIRED');const requested=input.rootPath||home;if(!p.isAbsolute(requested)||requested.split('/').includes('..')||requested.includes(String.fromCharCode(92)))throw Error('ROOT_INVALID');const root=fs.realpathSync(requested);if(root!==home&&!root.startsWith(home+'/'))throw Error('ROOT_OUTSIDE_HOME');if(!fs.statSync(root).isDirectory())throw Error('ROOT_INVALID');const base=p.join(home,'.local/share/yed1z-runner');let journals=[];function scan(d,depth){if(depth>3)return;try{for(const entry of fs.readdirSync(d,{withFileTypes:true})){if(journals.length>20)throw Error('JOURNAL_AMBIGUOUS');const q=p.join(d,entry.name);if(entry.isSymbolicLink())continue;if(entry.isFile()&&entry.name==='receipts.sqlite')journals.push(fs.realpathSync(p.dirname(q)));else if(entry.isDirectory())scan(q,depth+1);}}catch(e){if(e.code!=='ENOENT')throw e;}}scan(base,0);for(const dir of input.journalDirectories||[]){if(typeof dir!=='string'||!p.isAbsolute(dir))throw Error('JOURNAL_PATH');try{if(fs.lstatSync(p.join(dir,'receipts.sqlite')).isFile())journals.push(fs.realpathSync(dir));}catch(e){if(e.code!=='ENOENT')throw e;}}journals=[...new Set(journals)];const journalIdentities=Object.fromEntries(journals.map(j=>{const s=fs.lstatSync(p.join(j,'receipts.sqlite'));return[j,[s.dev,s.ino,s.birthtimeMs].join(':')];}));console.log('YED1Z_PROVISION_JSON:'+JSON.stringify({home,rootPath:root,nodePath:node.path,nodeVersion:node.version,hostname:os.hostname(),machineIdentity:'machine-sha256:'+crypto.createHash('sha256').update('yed1z-machine-v1'+String.fromCharCode(0)+machine).digest('hex'),journals,journalIdentities}));`;
 var SERVER_INSTALL_PROGRAM = `const fs=require('node:fs'),p=require('node:path'),os=require('node:os'),crypto=require('node:crypto');const i=JSON.parse(fs.readFileSync(0,'utf8'));const home=fs.realpathSync(os.homedir()),machine=fs.readFileSync('/etc/machine-id','utf8').trim().toLowerCase(),fingerprint='machine-sha256:'+crypto.createHash('sha256').update('yed1z-machine-v1'+String.fromCharCode(0)+machine).digest('hex');if(fingerprint!==i.machineIdentity||home!==i.home)throw Error('MACHINE_CHANGED');if(!/^v24[.]/.test(process.version)||Number(process.versions.node.split('.')[1])<15)throw Error('NODE24_REQUIRED');const root=fs.realpathSync(i.rootPath);if(root!==i.rootPath||(root!==home&&!root.startsWith(home+'/')))throw Error('ROOT_CHANGED');const bytes=Buffer.from(i.bundle,'base64');if(bytes.length>16000000||crypto.createHash('sha256').update(bytes).digest('hex')!==i.runnerDigest)throw Error('BUNDLE_CHANGED');const base=p.join(home,'.local/share/yed1z-runner'),runner=p.join(base,'installs',i.runnerDigest,'runner.mjs');if(runner!==i.runnerPath||!/^[a-f0-9]{64}$/.test(i.runnerDigest)||!/^[a-f0-9]{64}$/.test(i.configDigest))throw Error('INSTALL_PATH');const configPath=p.join(base,'targets',i.target.id,i.configDigest+'.json');if(configPath!==i.configPath||!/^ssh_[a-f0-9]{24}$/.test(i.target.id))throw Error('INSTALL_PATH');const configBytes=Buffer.from(JSON.stringify({stateDirectory:i.journalDirectory,targets:[i.target]})+String.fromCharCode(10));if(crypto.createHash('sha256').update(configBytes).digest('hex')!==i.configDigest)throw Error('CONFIG_CHANGED');function directory(dir){let cursor='/';for(const part of dir.split('/').filter(Boolean)){cursor=p.join(cursor,part);try{if(!fs.lstatSync(cursor).isDirectory()||fs.lstatSync(cursor).isSymbolicLink())throw Error('SYMLINK_DIRECTORY');}catch(e){if(e.code!=='ENOENT')throw e;fs.mkdirSync(cursor,{mode:448});}}}directory(base);if(!p.isAbsolute(i.journalDirectory))throw Error('JOURNAL_PATH');directory(i.journalDirectory);const dbfile=p.join(i.journalDirectory,'receipts.sqlite');if(fs.existsSync(dbfile)){const s=fs.lstatSync(dbfile);if(!i.existingJournal&&!i.reusesExistingJournal)throw Error('JOURNAL_APPEARED');if(i.journalIdentity&&i.journalIdentity!==[s.dev,s.ino,s.birthtimeMs].join(':'))throw Error('JOURNAL_REPLACED');const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync(dbfile,{readOnly:true});try{const generation=db.prepare('SELECT generation FROM controller WHERE id=1').get()?.generation;if(generation!==undefined&&generation!==i.target.runnerGeneration)throw Error('JOURNAL_GENERATION');}finally{db.close();}}else if(i.existingJournal)throw Error('JOURNAL_DISAPPEARED');function immutable(file,content){directory(p.dirname(file));try{const s=fs.lstatSync(file);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||!fs.readFileSync(file).equals(content))throw Error('IMMUTABLE_CONFLICT');return;}catch(e){if(e.code!=='ENOENT')throw e;}const temporary=file+'.'+crypto.randomBytes(8).toString('hex')+'.tmp';const fd=fs.openSync(temporary,'wx',384);try{fs.writeFileSync(fd,content);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}try{fs.linkSync(temporary,file);}catch(e){if(e.code!=='EEXIST'||!fs.readFileSync(file).equals(content))throw e;}finally{fs.unlinkSync(temporary);}}immutable(runner,bytes);immutable(configPath,configBytes);console.log('YED1Z_PROVISION_JSON:'+JSON.stringify({machineIdentity:fingerprint,rootPath:root,runnerPath:runner,configPath,runnerDigest:i.runnerDigest,configDigest:i.configDigest}));`;
 
 // src/workbench-provision.ts
 var recordKind = "workbench-provision";
 var targetKind = "workbench-target";
+var probeLauncher = [
+  'configured=$(command -v "$1");',
+  "shift;",
+  'for candidate in "$configured" "$(command -v node)" "$HOME/.local/bin/node" "$HOME"/.local/node-v24.*-linux-*/bin/node; do',
+  '  [ -f "$candidate" ] && [ -x "$candidate" ] || continue;',
+  `  "$candidate" -e 'require("node:fs")' </dev/null >/dev/null 2>&1 || continue;`,
+  '  exec "$candidate" "$@";',
+  "done;",
+  "echo NODE24_REQUIRED >&2; exit 127"
+].join(" ");
 async function sshProvisionTransport(alias, nodePath, program, input, signal, sshPort) {
   assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,249}$/u.test(alias), 400, "SSH_ALIAS", "Alias SSH non valido.");
-  const command = [nodePath, "-e", program].map(quoteRemote).join(" ");
+  const args2 = program === SERVER_PROBE_PROGRAM ? ["/bin/sh", "-c", probeLauncher, "yed1z-probe", nodePath, "-e", program] : [nodePath, "-e", program];
+  const command = args2.map(quoteRemote).join(" ");
   assert(sshPort === void 0 || Number.isInteger(sshPort) && sshPort > 0 && sshPort <= 65535, 400, "SSH_PORT", "Porta SSH configurata non valida.");
   const result2 = await runProcess(["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=2", ...sshPort ? ["-p", String(sshPort)] : [], "--", alias, command], { signal, timeoutMs: 6e4, input: JSON.stringify(input) });
   if (!result2.ok) {
-    if (/NODE24_REQUIRED|node:.*not found|node: command not found/u.test(result2.output)) throw new AppError(409, "NODE24_REQUIRED", "Installa Node.js 24.15+ sul server (PATH o ~/.local/node-v24.*-linux-*/bin/node), poi ripeti la preparazione.");
+    if (/NODE24_REQUIRED|node:.*not found|node: command not found/u.test(result2.output)) throw new AppError(409, "NODE24_REQUIRED", "Installa Node.js 24.15+ sul server (PATH, ~/.local/bin/node o ~/.local/node-v24.*-linux-*/bin/node), poi ripeti la preparazione.");
     if (/Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED/u.test(result2.output)) throw new AppError(409, "SSH_HOST_KEY", "Host SSH non verificato. Verifica la fingerprint nel known_hosts del coordinator prima della preparazione.");
     if (/Permission denied|Authentication failed/u.test(result2.output)) throw new AppError(409, "SSH_AUTH", "Autenticazione SSH non disponibile al coordinator. Configura una chiave o un agent autorizzato per questo alias; nessuna chiave privata viene importata dal browser.");
     if (/JOURNAL_GENERATION|JOURNAL_DISAPPEARED|JOURNAL_APPEARED|JOURNAL_REPLACED|IMMUTABLE_CONFLICT|MACHINE_CHANGED|ROOT_CHANGED|SYMLINK_DIRECTORY/u.test(result2.output)) throw new AppError(409, "PROVISION_CHANGED", "Identit\xE0, journal, generazione o file di installazione non coincidono con l\u2019anteprima. Verifica il nodo senza cancellare ricevute o abbassare generazioni.");
@@ -23743,6 +23774,10 @@ function includesFolder(root, directory) {
   const suffix = path29.posix.relative(root, directory);
   return suffix !== ".." && !suffix.startsWith("../") && !path29.posix.isAbsolute(suffix);
 }
+function legacyRootProjects(projects, targetId, workspace) {
+  const root = path29.posix.resolve("/", workspace);
+  return projects.filter((project) => !project.serverId && project.targetId === targetId && path29.posix.resolve("/", project.workspace || ".") === root);
+}
 function defaultDirectory(record3, target) {
   const root = record3.rootPath ?? target?.workspaceRoot, home = record3.observation?.homePath;
   return root && home && includesFolder(root, home) ? home : root;
@@ -23817,7 +23852,7 @@ var WorkbenchServers = class {
     if (manage) assert(this.manageable(actor, record3), 403, "SERVER_OWNER", "Modifica riservata al proprietario del server.");
     return record3;
   }
-  view(user, record3, verified, folders) {
+  view(user, record3, verified, folders, projects) {
     const target = this.config.targets.find((t) => t.id === record3.targetId);
     const configured = configuredMachineKey(target, record3);
     const inherited = verified?.get(configured);
@@ -23848,8 +23883,11 @@ var WorkbenchServers = class {
         if (!(error instanceof AppError) || error.code !== "TOPOLOGY_UNVERIFIED") throw error;
       }
     }
+    const { rootFileGrant, ...publicRecord } = record3;
+    const showRootShare = user.role === "admin" && target && record3.state !== "archived" && (rootFileGrant || legacyRootProjects(projects ?? this.store.all("project"), target.id, this.root(record3, target).workspace).length);
     return {
-      ...record3,
+      ...publicRecord,
+      ...showRootShare ? { rootFilesShared: !!rootFileGrant } : {},
       machineKey,
       ...target?.kind === "ssh" && { sshAlias: target.sshHost },
       defaultPath,
@@ -23871,7 +23909,8 @@ var WorkbenchServers = class {
       verified.set(configured, verified.has(configured) && verified.get(configured) !== observed ? null : observed);
     }
     const folders = includeRootAccess ? privateFolderIndex(this.store, this.config, actor) : void 0;
-    return { servers: records2.map((s) => this.view(actor, s, verified, folders)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
+    const projects = actor.role === "admin" ? this.store.all("project") : void 0;
+    return { servers: records2.map((s) => this.view(actor, s, verified, folders, projects)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
   }
   conversationProjects(user, serverId, device) {
     const actor = this.actor(user), servers = this.list(actor, false).servers.filter((server) => server.canBrowse);
@@ -23986,7 +24025,7 @@ var WorkbenchServers = class {
     return this.view(actor, record3);
   }
   async apply(user, record3, input) {
-    const allowed = /* @__PURE__ */ new Set(["label", "ownerId", "memberIds", "developerIds", "targetId", "rootPath", "sshAlias", "expectedVersion", "archived"]);
+    const allowed = /* @__PURE__ */ new Set(["label", "ownerId", "memberIds", "developerIds", "targetId", "rootPath", "sshAlias", "expectedVersion", "archived", "shareRootFiles"]);
     assert(Object.keys(input).every((k) => allowed.has(k)), 400, "SERVER_INPUT", "Campo server non riconosciuto. Host, comandi e chiavi non vengono importati dal browser.");
     if (input.label !== void 0) record3.label = str(input.label, "Nome server", 120);
     if (input.ownerId !== void 0) {
@@ -24020,6 +24059,7 @@ var WorkbenchServers = class {
       record3.targetId = target.id;
       record3.kind = target.kind;
       record3.sshAlias = target.sshHost;
+      delete record3.rootFileGrant;
       record3.rootPath = attestation.path;
       record3.observation = attestation;
       record3.state = "verified";
@@ -24029,13 +24069,49 @@ var WorkbenchServers = class {
       assert(typeof input.archived === "boolean", 400, "SERVER_INPUT", "archived deve essere booleano.");
       record3.state = input.archived ? "archived" : record3.targetId ? "configured" : "pending";
     }
+    if (record3.state === "archived") delete record3.rootFileGrant;
+    if (record3.rootFileGrant) {
+      const current = /* @__PURE__ */ new Set([record3.ownerId, ...record3.memberIds, ...record3.developerIds ?? [], record3.rootFileGrant.approvedBy]);
+      record3.rootFileGrant.userIds = record3.rootFileGrant.userIds.filter((id2) => current.has(id2));
+    }
+    if (input.shareRootFiles !== void 0) {
+      assert(user.role === "admin", 403, "ADMIN_REQUIRED", "Solo un amministratore pu\xF2 condividere i file della radice registrata.");
+      assert(typeof input.shareRootFiles === "boolean", 400, "SERVER_INPUT", "Indica se condividere i file della radice.");
+      if (input.shareRootFiles) await this.shareRootFiles(user, record3);
+      else delete record3.rootFileGrant;
+    }
     if (!record3.targetId) record3.diagnostics = ["Alias personale salvato. Il coordinator deve disporre dell\u2019alias SSH, dell\u2019host verificato e del runner con una root autorizzata. Associa il target da Gestione server."];
+  }
+  async shareRootFiles(user, record3) {
+    const target = this.target(record3), scope2 = this.root(record3, target);
+    const proof = await this.run(target, scope2.workspace, { kind: "attest-workspace" }, () => {
+      assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
+    });
+    this.checkAttestation(record3, target, scope2.workspace, proof);
+    assert(proof.path === scope2.absolute && !!proof.directoryIdentity, 409, "WORKSPACE_CHANGED", "La radice registrata \xE8 cambiata.");
+    const projects = legacyRootProjects(this.store.all("project"), target.id, scope2.workspace);
+    assert(projects.length, 409, "SERVER_ROOT_ACCESS", "Nessun vincolo precedente sui file della radice registrata.");
+    record3.rootPath = proof.path;
+    record3.observation = proof;
+    record3.state = "verified";
+    record3.rootFileGrant = {
+      targetId: target.id,
+      workspaceRoot: target.workspaceRoot,
+      path: proof.path,
+      workspace: scope2.workspace,
+      machineIdentity: proof.machineIdentity,
+      directoryIdentity: proof.directoryIdentity,
+      projectIds: projects.map((p) => p.id),
+      approvedBy: user.id,
+      userIds: [.../* @__PURE__ */ new Set([user.id, ...record3.ownerId ? [record3.ownerId] : [], ...record3.memberIds, ...record3.developerIds ?? []])]
+    };
   }
   async update(user, serverId, input) {
     const original = this.record(user, serverId, true), record3 = structuredClone(original);
     assert(input.expectedVersion === original.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato: aggiorna prima di salvarlo.");
     await this.apply(this.actor(user), record3, input);
     const current = this.record(user, serverId, true);
+    if (input.shareRootFiles !== void 0) assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
     assert(current.version === original.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato durante la verifica.");
     record3.version++;
     this.store.put(serverKind, record3);
@@ -24045,6 +24121,7 @@ var WorkbenchServers = class {
     const record3 = this.record(user, serverId, true);
     assert(expectedVersion === record3.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato: aggiorna prima di archiviarlo.");
     record3.state = "archived";
+    delete record3.rootFileGrant;
     record3.version++;
     this.store.put(serverKind, record3);
     return this.view(this.actor(user), record3);
@@ -24114,6 +24191,7 @@ var WorkbenchServers = class {
     if (original.targetId === target.id) return this.view(this.actor(user), original);
     const updated = { ...original, targetId: target.id, rootPath: target.workspaceRoot, kind: "ssh", state: "configured", version: original.version + 1, diagnostics: [] };
     delete updated.observation;
+    delete updated.rootFileGrant;
     this.store.put(serverKind, updated);
     return this.view(this.actor(user), updated);
   }
@@ -24128,6 +24206,11 @@ var WorkbenchServers = class {
     }, signal);
     const current = this.record(user, serverId);
     assert(current.version === record3.version && this.target(current) === target, 409, "SERVER_CHANGED", "Configurazione server cambiata durante la verifica.");
+    this.checkAttestation(current, target, workspace, attestation);
+    if (!proposed || selected === scope2.absolute) this.store.put(serverKind, { ...current, rootPath: attestation.path, observation: attestation, state: "verified" });
+    return attestation;
+  }
+  checkAttestation(current, target, workspace, attestation) {
     assert(
       attestation?.schema === "yed1z.workspace.v1" && attestation.targetId === target.id && /^machine-sha256:[a-f0-9]{64}$/u.test(attestation.machineIdentity) && attestation.relativePath === workspace && path29.posix.isAbsolute(attestation.rootPath) && attestation.path === path29.posix.resolve(attestation.rootPath, workspace) && (!target.resourceMachineId || !attestation.resourceMachineId || target.resourceMachineId === attestation.resourceMachineId),
       409,
@@ -24135,8 +24218,6 @@ var WorkbenchServers = class {
       "Il runner ha risposto per una destinazione diversa da quella selezionata."
     );
     assert(!current.observation || current.observation.machineIdentity === attestation.machineIdentity && current.observation.rootPath === attestation.rootPath, 409, "SERVER_CHANGED", "La macchina o la radice registrata \xE8 cambiata. Verifica il target in Gestisci server.");
-    if (!proposed || selected === scope2.absolute) this.store.put(serverKind, { ...current, rootPath: attestation.path, observation: attestation, state: "verified" });
-    return attestation;
   }
   assertDestination(user, serverId, targetId, directory, includeChildren = true) {
     const actor = this.actor(user), record3 = this.record(actor, serverId), target = this.target(record3);
@@ -24295,7 +24376,7 @@ var WorkbenchServers = class {
         targetId: target.id,
         workspace,
         ...input.rebind && "serverId" in project && project.serverId ? { serverId } : {}
-      }, currentActor2);
+      }, currentActor2, serverId);
       await assertWorkspaceNotQuarantined(target, workspace, this.store.all("run"), (id2) => this.config.targets.find((t) => t.id === id2), workspaceEffects(this.store));
       check();
       signal.throwIfAborted();

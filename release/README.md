@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Collegamento VPS e radici del team](evidence/yed1z-server-team-access-2026-12-11/validation.json) | Rilevamento di Node su SSH, accesso alle radici registrate e verifica degli alberi delle cinque macchine. |
 | [Catalogo server in ordine alfabetico](evidence/yed1z-server-order-2026-12-11/validation.json) | Ordine naturale nella Home e nel registro, identità di selezione e riscontro degli ingressi del coordinator. |
 | [Accesso alla cartella iniziale del server](evidence/yed1z-server-root-access-2026-12-11/validation.json) | Segnalazione delle radici private, accesso allo storico e rifiuto della creazione sulle destinazioni riservate. |
 | [Conversazioni e file per server](evidence/yed1z-server-conversations-2026-12-10/validation.json) | Accesso diretto alle conversazioni, recupero dello storico e verifica degli alberi delle macchine. |
