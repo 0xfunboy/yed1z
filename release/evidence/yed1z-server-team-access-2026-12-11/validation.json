@@ -113,7 +113,289 @@
     "modelCalls": 0
   },
   "production": {
-    "status": "pending"
+    "status": "running",
+    "web": {
+      "deployedAt": "2026-12-11T01:03:04.339556+01:00",
+      "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+      "previousDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821",
+      "publicAndLoopbackAssetsVerified": true,
+      "persistedKeysUnchanged": true,
+      "configurationUnchanged": true,
+      "backupDbQuickCheck": true,
+      "bootstrapMatchesRegistry": true,
+      "registeredServers": 7,
+      "modelsListed": 37,
+      "serverConversationsEnabled": true
+    },
+    "extension": {
+      "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+      "sourceRevision": "65a46d6188564863e79a0ea343b0943ea220e3fa",
+      "host": "01-evo-x3",
+      "extension": "funboy.haloforge",
+      "vsCodeServer": "1.150.0",
+      "vsixSha256": "5f4ccf13b8bb1409125b3803c0d035036fa88d3d8ea78186f97cf1729007ad17",
+      "installedVerified": {
+        "web/app.js": "47df4d18e755ac78cdab20146ebc6fd72db426b4816a128167ed5326d1696671",
+        "dist/extension.cjs": "f14f72d1872430b35d081a9494b4096b64e8436ab82c1af16577ed9e8fe6f834",
+        "web/style.css": "de2b1db218fd832505c2c53fdf7c359f282327bc695b37dc8b87b5d8b3fb3e2b",
+        "web/index.html": "3a45d960ae3e1763218e33019fd754b4ec4ee0fc09d85ec8f4732968a4f4b9c9"
+      },
+      "previousExecutionHostPid": 591882,
+      "executionHostPid": 627389,
+      "executionHostStarted": "2026-12-11T01:05:29.729+01:00",
+      "activationEvent": "onView:haloforge.chat",
+      "activated": "2026-12-11T01:05:30.015+01:00",
+      "serverParentPreserved": true,
+      "otherWindowHostPreserved": 104126
+    },
+    "ingressHealth": [
+      {
+        "url": "https://yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693"
+      },
+      {
+        "url": "https://inference.yed1z.ai/health",
+        "status": 200,
+        "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693"
+      },
+      {
+        "url": "http://127.0.0.1:8081/health",
+        "status": 200,
+        "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693"
+      }
+    ],
+    "finalServiceRestart": {
+      "status": "verified",
+      "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+      "restartedAt": "2026-12-11T01:05:09+01:00",
+      "publicAssetsAndLoopbackVerified": true
+    },
+    "teamAccessMatrix": {
+      "sourceRevision": "65a46d6188564863e79a0ea343b0943ea220e3fa",
+      "runtimeArtifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+      "capturedAt": "2026-12-11T00:05:52.272Z",
+      "method": "Read-only projection of deployed registry, user roles and legacy filesystem ACLs. The released application evaluates each actual actor, lists its initial directory and attests the destination for new-chat creation on its configured runner. Verification observations live only in process memory.",
+      "credentialsOfOtherUsersRead": 0,
+      "modelCalls": 0,
+      "transcriptsRead": 0,
+      "temporaryChatsCreated": 0,
+      "productionRegistryOrDataWrites": 0,
+      "physicalMachines": 5,
+      "matrix": [
+        {
+          "server": "01-EVO-X3",
+          "user": "cooper",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "02-EVO-X3",
+          "user": "cooper",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "Server-Dev-RPC",
+          "user": "cooper",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "Server-Prod-GPU",
+          "user": "cooper",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "Server-VPS",
+          "user": "cooper",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "01-EVO-X3",
+          "user": "funboy",
+          "role": "admin",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "02-EVO-X3",
+          "user": "funboy",
+          "role": "admin",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "Server-Dev-RPC",
+          "user": "funboy",
+          "role": "admin",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "Server-Prod-GPU",
+          "user": "funboy",
+          "role": "admin",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "Server-VPS",
+          "user": "funboy",
+          "role": "admin",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "01-EVO-X3",
+          "user": "math",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "02-EVO-X3",
+          "user": "math",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "Server-Dev-RPC",
+          "user": "math",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "Server-Prod-GPU",
+          "user": "math",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        },
+        {
+          "server": "Server-VPS",
+          "user": "math",
+          "role": "operator",
+          "visible": true,
+          "allRegistrationsDelegated": true,
+          "authorizedToBind": true,
+          "initialRootAccessible": true,
+          "tree": true,
+          "chatDestination": true
+        }
+      ],
+      "privateTranscriptPolicy": {
+        "privateExamplesChecked": 1,
+        "deniedCrossUserReads": 2,
+        "queryReturnedNoMessagesOrTitles": true
+      }
+    },
+    "serverAccessCheck": {
+      "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+      "readOnlyAccount": "Funboy",
+      "homeAlphabetical": true,
+      "physicalServerRows": 5,
+      "activeRegistrations": 7,
+      "servers": [
+        {
+          "label": "01-EVO-X3",
+          "defaultPath": "/home/funboy",
+          "httpStatus": 200,
+          "explorerMatchesSelectedRoot": true
+        },
+        {
+          "label": "02-EVO-X3",
+          "defaultPath": "/home/funboy",
+          "httpStatus": 200,
+          "explorerMatchesSelectedRoot": true
+        },
+        {
+          "label": "Server-Dev-RPC",
+          "defaultPath": "/home/funboy",
+          "httpStatus": 200,
+          "explorerMatchesSelectedRoot": true
+        },
+        {
+          "label": "Server-Prod-GPU",
+          "defaultPath": "/home/funboy",
+          "httpStatus": 200,
+          "explorerMatchesSelectedRoot": true
+        },
+        {
+          "label": "Server-VPS",
+          "defaultPath": "/home/cooper",
+          "httpStatus": 200,
+          "explorerMatchesSelectedRoot": true
+        }
+      ],
+      "workspaceMutations": 0,
+      "modelInvocations": 0
+    }
   },
   "registrationChanges": {
     "method": "administrative workbench HTTP PATCH with expectedVersion",
@@ -151,6 +433,76 @@
       "accessGrantsPreserved": true,
       "treeHttpStatus": 200,
       "historyHttpStatus": 200
+    }
+  },
+  "githubActions": {
+    "status": "completed",
+    "conclusion": "failure",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48677972868",
+    "job": "https://github.com/0xfunboy/yed1z/actions/runs/48677972868/job/149620931576",
+    "packageRevision": "76257bcb2ffcbe41b96bb55e38b82df836fbbd57",
+    "counts": {
+      "tests": 1048,
+      "pass": 1042,
+      "fail": 4,
+      "cancelled": 0,
+      "skipped": 2
+    },
+    "tests": 1048,
+    "passed": 1042,
+    "failed": 4,
+    "skipped": 2,
+    "cancelled": 0,
+    "failedTests": [
+      "tests/attachment-documents.test.ts:128:1",
+      "tests/attachment-documents.test.ts:63:1",
+      "tests/attachment-documents.test.ts:68:1",
+      "tests/attachment-documents.test.ts:74:1"
+    ],
+    "failedTestNames": [
+      "PDF text comes from the actual page and pages without selectable text return nothing",
+      "compressed DOCX uses Word namespace semantics, preserving Unicode text and paragraph breaks",
+      "document extraction rejects corrupt containers and DOCX entities without leaking converter output",
+      "document uploads preserve original bytes and put extracted PDF and DOCX text into the selected chat"
+    ],
+    "sameFailuresAsPreviousQualification": true,
+    "previousWorkflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48674722319",
+    "previousPackageRevision": "29a27e7a1a80dc814cc4af344f9962e128552c57",
+    "testComparison": [
+      {
+        "name": "PDF text comes from the actual page and pages without selectable text return nothing",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:63:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:63:1"
+      },
+      {
+        "name": "compressed DOCX uses Word namespace semantics, preserving Unicode text and paragraph breaks",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:68:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:68:1"
+      },
+      {
+        "name": "document extraction rejects corrupt containers and DOCX entities without leaking converter output",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:74:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:74:1"
+      },
+      {
+        "name": "document uploads preserve original bytes and put extracted PDF and DOCX text into the selected chat",
+        "previous": "fail",
+        "current": "fail",
+        "previousFailureLocation": "tests/attachment-documents.test.ts:128:1",
+        "currentFailureLocation": "tests/attachment-documents.test.ts:128:1"
+      }
+    ],
+    "diagnostic": "ATTACHMENT_DOCUMENT_UNAVAILABLE",
+    "steps": {
+      "Run npm run check": "failure",
+      "Run npm run smoke": "skipped",
+      "Run npm run package:vsix": "skipped"
     }
   }
 }

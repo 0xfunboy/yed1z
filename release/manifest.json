@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T01:02:00+01:00",
+  "generatedAt": "2026-12-11T01:06:27+01:00",
   "revision": "65a46d6188564863e79a0ea343b0943ea220e3fa",
   "qualificationRevision": "65a46d6188564863e79a0ea343b0943ea220e3fa",
   "sourceRevision": "65a46d6188564863e79a0ea343b0943ea220e3fa",
@@ -40,12 +40,31 @@
     },
     "chromium": 71,
     "editorVersion": "1.146.0",
-    "productionVerified": false,
+    "productionVerified": true,
     "detail": "release/evidence/yed1z-server-team-access-2026-12-11/validation.json"
   },
   "deployment": {
-    "status": "pending",
-    "detail": "release/evidence/yed1z-server-team-access-2026-12-11/validation.json"
+    "deployedAt": "2026-12-11T01:03:04.339556+01:00",
+    "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+    "previousDigest": "04c610e59213c157b2067ac9bd04ed550f6cc68a8db0651c4d10060ff5426821",
+    "publicAndLoopbackAssetsVerified": true,
+    "persistedKeysUnchanged": true,
+    "configurationUnchanged": true,
+    "backupDbQuickCheck": true,
+    "bootstrapMatchesRegistry": true,
+    "registeredServers": 7,
+    "modelsListed": 37,
+    "serverConversationsEnabled": true,
+    "status": "running",
+    "vsixSha256": "5f4ccf13b8bb1409125b3803c0d035036fa88d3d8ea78186f97cf1729007ad17",
+    "detail": "release/evidence/yed1z-server-team-access-2026-12-11/validation.json",
+    "installedExtension": {
+      "host": "01-evo-x3",
+      "vsCodeServer": "1.150.0",
+      "vsixSha256": "5f4ccf13b8bb1409125b3803c0d035036fa88d3d8ea78186f97cf1729007ad17",
+      "activatedAt": "2026-12-11T01:05:30.015+01:00"
+    },
+    "finalServiceRestartedAt": "2026-12-11T01:05:09+01:00"
   },
   "sourceHistory": {
     "kind": "git",
@@ -120,5 +139,11 @@
     "includedUsageOnly": true,
     "backupId": "team-cloud-settings-w5jk8np1",
     "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json"
+  },
+  "ci": {
+    "status": "completed",
+    "conclusion": "failure",
+    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48677972868",
+    "details": "release/evidence/yed1z-server-team-access-2026-12-11/validation.json"
   }
 }
