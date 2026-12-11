@@ -58,6 +58,14 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
   try{
    let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body),schema=request.response_format?.json_schema?.schema;
    assert.equal(request.response_format?.type,'json_schema');assert.equal(request.response_format.json_schema.strict,true);assert.deepEqual(request.tools,undefined);
+   const inventoryLine=request.messages.at(-1).content.split('\n').find((line:string)=>line.startsWith('Allowed tools and schemas: '));
+   assert(inventoryLine,'A compatible engine may apply grammar without putting its schema into model context');
+   const inventory=JSON.parse(inventoryLine.slice('Allowed tools and schemas: '.length));
+   for(const tool of inventory){
+    const branch=schema.anyOf.find((item:any)=>item.properties.tool?.enum.includes(tool.name));assert(branch);
+    assert.deepEqual(tool.parameters,branch.properties.arguments,'HTTP prompt and decoding schema must expose identical argument contracts');
+   }
+
    const role=request.messages.find((m:any)=>m.role==='system')?.content.match(/Your role: ([a-z]+)/)?.[1];observedRoles.push(role);
    let value:unknown;
    if(role==='primary'){

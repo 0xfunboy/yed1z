@@ -81,11 +81,11 @@ test('all bridge transports use their prepared messages/schema; image bytes rema
     }
 });
 
-test('deduplicating structured schemas preserves every offered argument constraint and leaves Codex/AG parameters in text',()=>{
+test('only Claude deduplicates schemas; compatible HTTP grammar still receives all argument contracts in prompt text',()=>{
     for(const kind of ['claude-cli','openai-compatible','codex','antigravity'] as const){
         const prepared=prepareWorkspaceText({connection:{id:kind,label:kind,kind},messages:[],tools},{kind:'answer'},false,true);
         const instruction=prepared.messages.at(-1)!.content;
-        if(kind==='codex'||kind==='antigravity'){
+        if(kind!=='claude-cli'){
             assert(instruction.includes('Allowed tools and schemas: '+JSON.stringify(tools)));
         }else{
             const branches=(prepared.outputSchema!.anyOf as Array<{properties:{tool?:{enum:string[]};arguments?:unknown}}>);

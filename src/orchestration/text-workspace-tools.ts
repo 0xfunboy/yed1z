@@ -78,7 +78,9 @@ export function prepareWorkspaceText(request: Pick<InferenceRequest,'connection'
     const {connection, tools} = request;
     const purpose=purposeOf(purposeInput),review=purpose.kind==='review';
     const schemaOutput = structuredOutput || connection.kind === 'claude-cli' || connection.kind === 'codex';
-    const parametersInSchema = schemaOutput && connection.kind !== 'codex' && connection.kind !== 'antigravity';
+    // Claude exposes the schema through StructuredOutput. Compatible HTTP
+    // engines may use it only as a decoding grammar, without model-visible text.
+    const parametersInSchema = connection.kind === 'claude-cli';
     const workspaceTools=tools?.some(tool=>['list_files','find_files','read_file','search_files','write_file','apply_patch','create_directory','run_command','query_typescript'].includes(tool.name));
     const historyContext=!workspaceTools && tools?.some(tool=>tool.name==='read_turn_evidence');
     const instruction: Message = { role:'system', content: [
