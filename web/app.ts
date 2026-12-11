@@ -3814,7 +3814,6 @@ export class ControlRoom {
     };
     assign(name,nameText); assign(machine,machineText); assign(details,text); assign(path,workspacePath);
     machine.hidden = !machineText; details.hidden = !text; path.hidden = !!chat || !workspacePath;
-    this.q('.workspace-context-caption').hidden = !chat;
     if (chat?.machineKey) {
       let hue = 0;
       for (const char of chat.machineKey) hue = (31*hue + char.codePointAt(0)!) % 360;

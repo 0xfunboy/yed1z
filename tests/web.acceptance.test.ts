@@ -1023,6 +1023,7 @@ test('the chat badge pins the exact server registration and folder and blocks ch
   assert.ok(label.hasAttribute('data-chat-workspace'));
   assert.equal(machine.textContent,'Server B');
   assert.equal(path.textContent,'/home/dev/app');
+  assert.doesNotMatch(label.textContent ?? '',/\bWorkspace\b/u);
   assert.equal(label.parentElement?.querySelector('#page-title')?.textContent,chat.title);
   const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
   input.value='Controlla i file'; input.dispatchEvent(new f.dom.window.Event('input'));
