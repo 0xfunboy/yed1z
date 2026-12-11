@@ -144,6 +144,9 @@ test('an explicit workspace change cannot finish from invented success or a fabr
     assert.equal(f.tools(run.id).length,0,'A completion check must not invent a tool receipt.');
     assert.equal(f.app.store.all<Approval>('approval').length,0);
     assert.ok(f.calls[1].messages.some(message=>message.content.includes('COMPLETION NOT OBSERVED')));
+    const protocol=f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id&&event.type==='inference.protocol_observed');
+    assert.equal(protocol.length,2);
+    for(const event of protocol) assert.deepEqual(event.data,{transport:'native-tools',format:'valid',proposalCount:0,finalAnswerOnly:true});
 });
 
 test('a read receipt cannot fulfill a requested workspace mutation',async t=>{
@@ -180,6 +183,10 @@ for(const bridge of [false,true]) test(`completion repair accepts a real ${bridg
     assert.equal(await readFile(path.join(f.workspace,'corrected.txt'),'utf8'),'Corrected exact bytes.\n');
     assert.equal(f.tools(run.id).filter(item=>item.title==='write_file'&&item.ok).length,1);
     assert.equal(f.calls.length,3);
+    const protocol=f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id&&event.type==='inference.protocol_observed');
+    assert.deepEqual(protocol.map(event=>event.data?.proposalCount),[0,1,0]);
+    assert.deepEqual(protocol[1].data,{transport:bridge?'json-proposals':'native-tools',format:'valid',proposalCount:1,finalAnswerOnly:false});
+    assert.equal(protocol.length,f.calls.length,'Approval replay must not be recorded as another model response.');
 });
 
 test('a denied write cannot become completion and is never retried by the final-answer repair',async t=>{

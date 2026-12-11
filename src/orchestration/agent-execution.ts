@@ -753,7 +753,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 summaries = appendProviderSummary(summaries, result.reasoningSummary);
                 task.reasoningSummary = summaries;
             }
-            let reply = approved ? {text:'',calls:[approved.call],recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, workspaceTextReview,isChat && route.harnessToolTransport!=='json-proposals') : localToolProtocol(provider)
+            let reply = approved ? {text:'',calls:[approved.call],recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, workspaceTextReview,isChat && provider.kind!=='codex' && route.harnessToolTransport!=='json-proposals') : localToolProtocol(provider)
                 ? localToolReply(answer, result.toolCalls, tools) : { text: answer, calls: result.toolCalls, recovered: false, malformed: false };
             const last: Metrics = { ...(result.metrics ? resultMetrics({metrics:result.metrics,usage:result.usage}) : {source:'unknown'}), queueMs, contextMs, loadMs };
             if (!approved) {
@@ -777,6 +777,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             } else {
                 this.emit(run,'approval.resumed','Ripresa della proposta registrata',{approvalId:approved.approval.id},task.id);
             }
+            if (!approved) this.emit(run,'inference.protocol_observed','Formato della risposta del modello osservato',{
+                transport:workspaceTextTools ? 'json-proposals' : 'native-tools',
+                format:reply.malformed ? 'malformed' : 'valid',proposalCount:reply.calls.length,
+                finalAnswerOnly:!reply.malformed && !reply.calls.length && !!reply.text.trim(),
+            },task.id);
             // A standalone lookup has one unambiguous operation. Use the runner's answer
             // even if the provider returns only prose or proposes an unrelated operation.
             let coordinatorLookup = false;

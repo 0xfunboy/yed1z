@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectNative, loginNative, runNativeAgent, normalizeNativeQuota } from '../src/adapters/native.ts';
 import type { AdapterConnection, RuntimeEvent } from '../src/adapters/types.ts';
+import {codexWorkspaceSchema} from '../src/orchestration/text-workspace-tools.ts';
+import {toolDefinitions} from '../src/execution/index.ts';
 
 const fixture = fileURLToPath(new URL('./adapters-cli-fixture.ts', import.meta.url));
 async function account(mode = 'run') {
@@ -15,6 +17,30 @@ async function account(mode = 'run') {
   return { home, connection, close: () => rm(home, { recursive: true, force: true }) };
 }
 const signal = () => AbortSignal.timeout(5000);
+
+test('Codex enforces the requested output contract on the turn and returns only a completed final message',async()=>{
+  const tool=toolDefinitions({id:'fixture',kind:'local',workspaceRoot:'/fixture',commands:[]},false,true,true,true).find(tool=>tool.name==='write_file')!;
+  for(const mode of ['phase','legacy','commentary-only','delta-only']){
+    const a=await account('subscription-structured-'+mode),events:RuntimeEvent[]=[];
+    try{
+      const invocation=runNativeAgent({connection:{...a.connection,includedUsageOnly:true,codexNoReloadIdentity:createHash('sha256').update('private_email').digest('hex')},
+        isolatedText:true,model:{id:'fixture-model'},cwd:a.home,readOnly:true,prompt:'Request a workspace proposal.',
+        outputSchema:codexWorkspaceSchema([tool],false),signal:signal(),requestTimeoutMs:1500,turnTimeoutMs:3000,
+        approve:async()=>assert.fail('The text protocol must not gain native write authority'),onEvent:event=>events.push(event)});
+      if(mode==='commentary-only'||mode==='delta-only'){
+        await assert.rejects(invocation,{code:'NATIVE_STRUCTURED_OUTPUT_MISSING'});
+        assert.deepEqual(events.filter(event=>event.type==='text'),[]);
+      }else{
+        const result=await invocation;
+        const parsed=JSON.parse(result.text);
+        assert.equal(parsed.response.tool,'write_file');
+        assert.deepEqual(JSON.parse(parsed.response.arguments_json),{path:'test.txt',content:'café\t\r\n'});
+        assert.deepEqual(events.filter(event=>event.type==='text').map(event=>event.text),[result.text]);
+        assert(!result.text.includes('Interim narration'));
+      }
+    }finally{await a.close();}
+  }
+});
 
 test('Codex keeps trusted coordinator instructions separate from user and tool history on the wire', async () => {
   for (const included of [false,true]) {

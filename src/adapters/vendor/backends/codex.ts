@@ -83,6 +83,8 @@ export class CodexBackend implements ExternalBackend {
     // Thread totals must never be charged again when resuming a saved thread.
     let baseline: Usage | undefined = request.resumeId ? undefined : { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
     const messages = new Map<string, string>();
+    const messagePhases = new Map<string,string>();
+    const completedMessages = new Map<string,{text:string;phase?:string}>();
     const toolItems = new Map<string, Data>();
     const early: Array<[string, Data]> = [];
     const workspaceTools = request.workspaceTools;
@@ -97,7 +99,22 @@ export class CodexBackend implements ExternalBackend {
         return;
       }
       messages.set(id, (messages.get(id) ?? '') + text);
-      request.onEvent({ type: 'text', text });
+      if (!request.outputSchema) request.onEvent({ type: 'text', text });
+    };
+
+    const observeMessage = (item:Data, completed:boolean) => {
+      const id=string(item.id);
+      if (item.type!=='agentMessage' || !id) return;
+      if (request.outputSchema && typeof item.phase==='string') messagePhases.set(id,item.phase);
+      if (!completed) return;
+      const text=typeof item.text==='string' ? item.text : messages.get(id) ?? '';
+      if (!messages.has(id)) append(id,text);
+      else if (request.outputSchema && messages.get(id)!==text) {
+        textBytes+=Buffer.byteLength(text);
+        if (textBytes>8*1024*1024) {completion.reject(new Error('Codex response exceeded the 8 MiB limit.'));return;}
+        messages.set(id,text);
+      }
+      if (request.outputSchema) completedMessages.set(id,{text,phase:messagePhases.get(id)});
     };
 
     const finish = (turn: Data) => {
@@ -113,8 +130,7 @@ export class CodexBackend implements ExternalBackend {
           }
           recordSummaryItem(data);
           observeWebSearch(data);
-          const id = string(data.id);
-          if (data.type === 'agentMessage' && id && !messages.has(id)) append(id, string(data.text));
+          observeMessage(data,true);
         }
       }
       finished = true;
@@ -183,7 +199,7 @@ export class CodexBackend implements ExternalBackend {
         if (method === 'item/completed' && recordSummaryItem(item)) {
           request.onEvent({ type: 'summary', summary: publicSummary() });
         }
-        if (type === 'agentMessage' && method === 'item/completed' && id && !messages.has(id)) append(id, string(item.text));
+        observeMessage(item,method==='item/completed');
         if (supportedTools.includes(type)) {
           if (forbiddenTextTool(type)) {
             completion.reject(new Error('Codex ha richiesto uno strumento fuori dalla chat testuale.'));
@@ -353,6 +369,7 @@ export class CodexBackend implements ExternalBackend {
       const started = record(await rpc.request('turn/start', {
         threadId, cwd: request.cwd, input: [{ type: 'text', text: request.prompt, text_elements: [] }],
         approvalPolicy: policy.approvalPolicy, approvalsReviewer: 'user', sandboxPolicy, ...modelOverride,
+        ...(request.outputSchema !== undefined ? {outputSchema:request.outputSchema} : {}),
         ...(request.profile.reasoningEffort ? { effort: request.profile.reasoningEffort } : {}),
         summary: 'auto',
       }, { signal }));
@@ -364,8 +381,16 @@ export class CodexBackend implements ExternalBackend {
       early.length = 0;
       if (turn.status !== 'inProgress') finish(turn);
       await completion.promise;
+      let text=[...messages.values()].join('\n\n');
+      if (request.outputSchema) {
+        const terminal=[...completedMessages.values()];
+        const final=terminal.filter(item=>item.phase==='final_answer').at(-1) ?? terminal.filter(item=>item.phase===undefined).at(-1);
+        if (!final?.text.trim()) throw Object.assign(new Error('Codex non ha restituito un messaggio finale per il contratto strutturato.'),{code:'NATIVE_STRUCTURED_OUTPUT_MISSING'});
+        text=final.text;
+        request.onEvent({type:'text',text});
+      }
       return {
-        text: [...messages.values()].join('\n\n'),
+        text,
         ...(webSearchCompleted && { webResearch:providerWebReceipt('Codex',webSources.values(),[...messages.values()].at(-1) ?? '') }),
         sessionId: threadId,
         ...(usage ? { usage } : {}),

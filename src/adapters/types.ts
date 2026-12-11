@@ -111,6 +111,8 @@ export interface NativeRequest {
   prompt: string;
   /** Trusted coordinator instructions, separate from conversation and tool data. */
   systemInstructions?: string;
+  /** Native structured output contract, supported by the Codex app-server. */
+  outputSchema?: Record<string, unknown>;
   readOnly: boolean;
   workspaceTools?: import('./vendor/core/types.ts').ExternalWorkspaceTools;
   signal: AbortSignal;

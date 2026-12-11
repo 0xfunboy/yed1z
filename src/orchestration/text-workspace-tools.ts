@@ -3,6 +3,7 @@ import { normalizeNativeQuota, runNativeAgent } from '../adapters/index.ts';
 import type { InferenceRequest, InferenceResult, Message, QuotaObservation, ToolCall, ToolDefinition } from '../adapters/types.ts';
 import { parseReview } from './structured-output.ts';
 import { localToolReply } from './local-tool-reply.ts';
+import { validateActionArguments } from '../action-validation.ts';
 
 /** Generate the constrained response from the same authorized registry used by dispatch. */
 export function workspaceProposalSchema(tools: readonly ToolDefinition[], review: boolean): Record<string, unknown> {
@@ -11,6 +12,35 @@ export function workspaceProposalSchema(tools: readonly ToolDefinition[], review
         methodCandidate:{anyOf:[{type:'null'},object({title:{type:'string'},content:{type:'string'}})]}},['approved','issues','summary'])
         : object({answer:{type:'string',minLength:1}});
     return {type:'object',anyOf:[...tools.map(tool=>object({tool:{type:'string',enum:[tool.name]},arguments:tool.parameters})),final]};
+}
+
+/** Codex requires every object property to be required. Arguments stay a JSON
+ * string, like native ToolCall.arguments, so optional fields keep their values. */
+export function codexWorkspaceSchema(tools: readonly ToolDefinition[], review: boolean): Record<string, unknown> {
+    const object=(properties:Record<string,unknown>)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
+    const final=object(review ? {review_json:{type:'string'}} : {answer:{type:'string'}});
+    const branches=tools.length ? [object({tool:{type:'string',enum:tools.map(tool=>tool.name)},arguments_json:{type:'string'}}),final] : [final];
+    return object({response:{anyOf:branches}});
+}
+
+/** Decode only the negotiated transport envelope. Original argument schemas
+ * remain mandatory in the common action kernel; no values are coerced here. */
+export function codexWorkspaceReply(raw: string, tools: readonly ToolDefinition[], review: boolean): string | undefined {
+    try {
+        const envelope=validateActionArguments({name:'codex_workspace_response',parameters:codexWorkspaceSchema(tools,review)},JSON.parse(raw));
+        const response=envelope.response as Record<string,unknown>;
+        if (typeof response.tool==='string') {
+            const args:unknown=JSON.parse(response.arguments_json as string);
+            if(!args || typeof args!=='object' || Array.isArray(args)) return;
+            return JSON.stringify({tool:response.tool,arguments:args});
+        }
+        if(review) {
+            const assessment=response.review_json as string;
+            parseReview(assessment);
+            return assessment;
+        }
+        return JSON.stringify({answer:response.answer});
+    } catch { return; }
 }
 
 export async function completeWorkspaceText(
@@ -23,7 +53,7 @@ export async function completeWorkspaceText(
     structuredOutput = false,
 ): Promise<InferenceResult> {
     const {connection, model, tools, signal} = request;
-    const schemaOutput = structuredOutput || connection.kind === 'claude-cli';
+    const schemaOutput = structuredOutput || connection.kind === 'claude-cli' || connection.kind === 'codex';
     const workspaceTools=tools?.some(tool=>['list_files','find_files','read_file','search_files','write_file','apply_patch','create_directory','run_command','query_typescript'].includes(tool.name));
     const historyContext=!workspaceTools && tools?.some(tool=>tool.name==='read_turn_evidence');
     const instruction: Message = { role:'system', content: [
@@ -50,11 +80,15 @@ export async function completeWorkspaceText(
     if (connection.kind !== 'codex' && connection.kind !== 'antigravity')
         return complete({...request, messages, tools: [], ...(schemaOutput ? {outputSchema:workspaceProposalSchema(tools ?? [],review)} : {}), onText: () => {}, onToolDelta: undefined});
     const started = performance.now();
-    const nativeSystem = messages.filter(message=>message.role==='system').map(message=>message.content).join('\n\n');
+    const codexSchema=connection.kind==='codex' ? codexWorkspaceSchema(tools ?? [],review) : undefined;
+    const codexInstruction=codexSchema ? 'The Codex structured-output transport uses one envelope: {"response":{"tool":"offered_name","arguments_json":"JSON-encoded argument object"}}. Encode exactly the argument object specified by the original tool schema; preserve all values and omit optional fields only when they were not supplied. This replaces only the wire form of {tool,arguments} above. '+
+        (review ? 'For the final review use {"response":{"review_json":"JSON-encoded requested review object"}}.' : 'For the final answer use {"response":{"answer":"your final answer"}}.') : undefined;
+    const nativeSystem = [...messages.filter(message=>message.role==='system').map(message=>message.content),...(codexInstruction ? [codexInstruction] : [])].join('\n\n');
     const nativeHistory = nativeSystem ? messages.filter(message=>message.role!=='system') : messages;
     const result = await runNativeAgent({
         connection, model, signal, isolatedText:true, readOnly:true, cwd:'.', observedQuotaReservePercent,
         prompt: JSON.stringify(nativeHistory), ...(nativeSystem && {systemInstructions:nativeSystem}),
+        ...(codexSchema && {outputSchema:codexSchema}),
         approve: async () => false,
         onEvent: event => {
             if (event.type === 'quota') onQuota(normalizeNativeQuota(event.quota));
@@ -63,7 +97,7 @@ export async function completeWorkspaceText(
         turnTimeoutMs:request.timeoutMs
     });
     return {
-        text:result.text, usage:result.usage, quota:result.quota, reasoningSummary:result.reasoningSummary, toolCalls:[],
+        text:codexSchema ? codexWorkspaceReply(result.text,tools ?? [],review) ?? '' : result.text, usage:result.usage, quota:result.quota, reasoningSummary:result.reasoningSummary, toolCalls:[],
         metrics: {totalMs:performance.now()-started, sources:{usage:result.usage ? 'provider' : 'unknown', ttft:'gateway', prefill:'unknown', decode:'unknown', context:'unknown'}}
     };
 }

@@ -3,7 +3,7 @@ import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const mode = process.argv[2] ?? 'run';
-const subscriptionTurn = ['subscription', 'subscription-system-instructions', 'subscription-search', 'subscription-search-command', 'subscription-research-chat', 'subscription-near-reserve', 'subscription-extra', 'subscription-extra-exhausted', 'subscription-extra-upstream-limit'].includes(mode);
+const subscriptionTurn = ['subscription', 'subscription-system-instructions', 'subscription-search', 'subscription-search-command', 'subscription-research-chat', 'subscription-near-reserve', 'subscription-extra', 'subscription-extra-exhausted', 'subscription-extra-upstream-limit'].includes(mode) || mode.startsWith('subscription-structured-');
 const systemContract = mode === 'system-instructions' || mode === 'subscription-system-instructions';
 let developerInstructions = '';
 const availableCredits = mode.startsWith('subscription-extra');
@@ -80,6 +80,7 @@ async function handle(message: Data): Promise<void> {
   if (message.method === 'account/login/cancel') return void reply(message.id, {});
   if (message.method === 'thread/start' || message.method === 'thread/resume') {
     developerInstructions = typeof p.developerInstructions === 'string' ? p.developerInstructions : '';
+    if (mode.startsWith('subscription-structured-') && Object.hasOwn(p,'outputSchema')) process.exit(34);
     if (systemContract && (p.developerInstructions !== 'Trusted coordinator scope: server B /home/team.\nUse registered tools. ✓' || Object.hasOwn(p,'baseInstructions'))) process.exit(31);
     if (mode === 'workspace-tools' && p.dynamicTools?.[0]?.name !== 'yed1z_read_file') process.exit(15);
     if (isolated) {
@@ -96,6 +97,21 @@ async function handle(message: Data): Promise<void> {
     if (isolated) {
       if (!subscriptionTurn || p.approvalPolicy !== 'never' || p.sandboxPolicy?.type !== 'readOnly' || p.sandboxPolicy?.networkAccess !== false) process.exit(19);
       reply(message.id, { turn: { id: turnId, status: 'inProgress' } });
+      if (mode.startsWith('subscription-structured-')) {
+        const schema=p.outputSchema, proposal=schema?.properties?.response?.anyOf?.[0];
+        if (schema?.type!=='object' || schema.additionalProperties!==false || !schema.required?.includes('response') ||
+            proposal?.properties?.arguments_json?.type!=='string' || !proposal.properties.tool.enum.includes('write_file')) process.exit(35);
+        const text=JSON.stringify({response:{tool:'write_file',arguments_json:JSON.stringify({path:'test.txt',content:'café\t\r\n'})}});
+        notify('item/started',{item:{id:'comment',type:'agentMessage',phase:'commentary'}});
+        notify('item/agentMessage/delta',{itemId:'comment',delta:'Interim narration must not become structured output.'});
+        notify('item/completed',{item:{id:'comment',type:'agentMessage',phase:'commentary',text:'Interim narration must not become structured output.'}});
+        if(mode!=='subscription-structured-commentary-only'){
+          notify('item/started',{item:{id:'final',type:'agentMessage',...(mode==='subscription-structured-legacy'?{}:{phase:'final_answer'})}});
+          notify('item/agentMessage/delta',{itemId:'final',delta:'{"response":'});
+          if(mode!=='subscription-structured-delta-only')notify('item/completed',{item:{id:'final',type:'agentMessage',text,...(mode==='subscription-structured-legacy'?{}:{phase:'final_answer'})}});
+        }
+        notify('turn/completed',{turn:{id:turnId,status:'completed',items:[]}});return;
+      }
       if (mode === 'subscription-extra-upstream-limit') {
         notify('turn/completed', { turn: { id: turnId, status: 'failed', error: { codexErrorInfo: 'usageLimitExceeded', message: 'PRIVATE_UPSTREAM_DETAILS' } } });
         return;
@@ -136,11 +152,13 @@ async function handle(message: Data): Promise<void> {
       }
       const workspace = developerInstructions.includes('Use the YED1Z workspace through proposals');
       if (workspace && (!developerInstructions.includes('Allowed tools and schemas:') || input.includes('Use the YED1Z workspace through proposals'))) process.exit(33);
-      const delta = workspace
-        ? JSON.stringify(input.includes('workspaceResult') ? {answer:'Cartella creata.'} : {tool:'create_directory',arguments:{path:'codex-test'}})
-        : p.effort === 'xhigh' ? 'Included plan confirmed with xhigh.' : 'Included plan confirmed.';
+      const replyValue = workspace
+        ? input.includes('workspaceResult') ? {answer:'Cartella creata.'} : {tool:'create_directory',arguments:{path:'codex-test'}}
+        : {answer:p.effort === 'xhigh' ? 'Included plan confirmed with xhigh.' : 'Included plan confirmed.'};
+      const wireValue='tool' in replyValue ? {tool:replyValue.tool,arguments_json:JSON.stringify(replyValue.arguments)} : replyValue;
+      const delta = p.outputSchema ? JSON.stringify({response:wireValue}) : workspace ? JSON.stringify(replyValue) : replyValue.answer!;
       notify('item/agentMessage/delta', { itemId: 'answer', delta });
-      notify('turn/completed', { turn: { id: turnId, status: 'completed', items: [] } });
+      notify('turn/completed', { turn: { id: turnId, status: 'completed', items: p.outputSchema ? [{id:'answer',type:'agentMessage',text:delta,phase:'final_answer'}] : [] } });
       return;
     }
     reply(message.id, { turn: { id: turnId, status: 'inProgress' } });

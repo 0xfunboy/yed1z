@@ -123,6 +123,7 @@ export interface ExternalRequest {
   prompt: string;
   /** Trusted host instructions; never derive this field from user/history text. */
   systemInstructions?: string;
+  outputSchema?: Record<string, unknown>;
   resumeId?: string;
   readOnly: boolean;
   includedUsageOnly?: boolean;

@@ -31,6 +31,8 @@ export class AntigravityBackend implements ExternalBackend {
 
   async run(request: ExternalRequest): Promise<ExternalResult> {
     if (request.signal.aborted) throw cancelled();
+    if (request.outputSchema !== undefined)
+      throw Object.assign(new Error('Antigravity ACP non offre il contratto di output strutturato richiesto.'), {code:'NATIVE_OUTPUT_SCHEMA_UNSUPPORTED'});
     // ACP permission callbacks are not a filesystem boundary: persistent
     // allow rules can let the runtime write without requesting a permission.
     // Refuse before constructing JsonRpcProcess (which starts the CLI).
