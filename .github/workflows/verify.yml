@@ -26,6 +26,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap poppler-utils
+      - name: Enable Ubuntu's confined bubblewrap profile for the test runner
+        working-directory: ${{ runner.temp }}
+        run: |
+          if /usr/bin/bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 -- /usr/bin/true; then
+            exit 0
+          fi
+          mkdir -p yed1z-apparmor
+          cd yed1z-apparmor
+          apt-get download apparmor-profiles
+          dpkg-deb --extract ./apparmor-profiles_*.deb package
+          sudo apparmor_parser --replace package/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
       - name: Verify the document converter sandbox
         run: |
           /usr/bin/bwrap --die-with-parent --unshare-all --new-session --clearenv \
