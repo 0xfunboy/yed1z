@@ -29,7 +29,7 @@ import { sha256, Workspace, workspaceDigest } from '../execution/workspace.ts';
 import { fileChange, previousTurnFiles } from '../delivery.ts';
 import { compareFileSnapshots, isFileObservation, previousTextSnapshot, observedPatches } from '../execution/file-changes.ts';
 import { confirmReviewReads, observedRead } from './review-evidence.ts';
-import { readReviewEvidence, reviewContext, reviewEvidenceTool } from './review-context.ts';
+import { queryReviewEvidence, reviewContext, reviewEvidenceTool } from './review-context.ts';
 import { automaticContextSourceAllowed, runContextProvenance } from './context-provenance.ts';
 import { canonicalToolArguments } from './structured-output.ts';
 import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
@@ -467,13 +467,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             recordContext(assembled,chosen);
             return assembled;
         };
-        const historicalReceipt = (evidenceId:unknown, action?:PreparedAction['provenance']) => {
+        const historicalReceipt = (args:Record<string,unknown>, action?:PreparedAction['provenance']) => {
             const thread = this.store.own<Conversation>(user,'conversation',conversation.id);
             try {
                 const receipt = workspaceTextReview && run.mode==='mission'
-                    ? readReviewEvidence(this.store,thread,run,task,evidenceId) : readTurnEvidence(this.store,thread,run,evidenceId);
+                    ? queryReviewEvidence(this.store,thread,run,task,args) : readTurnEvidence(this.store,thread,run,args.evidenceId);
                 const output = JSON.stringify(receipt);
-                const proof = this.evidence(run,task,'tool','Ricevuta · '+receipt.title,true,output,{action,sourceEvidenceId:receipt.id});
+                const title = 'title' in receipt ? 'Ricevuta · '+receipt.title : 'Indice ricevute della revisione';
+                const proof = this.evidence(run,task,'tool',title,true,output,
+                    {action,...('id' in receipt ? {sourceEvidenceId:receipt.id} : {reviewEvidenceIndex:true})});
                 (task.actions ??= []).push({kind:'tool',title:proof.title,status:'succeeded',evidenceId:proof.id});
                 return {ok:true,output};
             } catch (error) {
@@ -540,7 +542,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         const prepared = prepareActionBatch([{id:callId,name:tool,arguments:JSON.stringify(args)}],nativeDefinitions,actionScope('native-callback'))[0]!;
                         args = prepared.arguments;
                         this.assertCurrentInputs(user, conversation, compiled.report, run);
-                        if (receiptTools.length && tool===historicalEvidenceTool.name) return historicalReceipt(args.evidenceId,prepared.provenance);
+                        if (receiptTools.length && tool===historicalEvidenceTool.name) return historicalReceipt(args,prepared.provenance);
                         const currentRole = effectiveTaskRole(this.store, run, task);
                         if (TEAM_TOOLS.includes(tool)) {
                             const output = JSON.stringify(executeTeamTool.call(this, user, run, task, tool, args));
@@ -1005,7 +1007,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (selectedWriter) checkAssignment(route.id);
                 assert(tools.some(tool => tool.name === call.name) && scopedTools().some(tool => tool.name === call.name), 403, 'TEAM_TOOL_REVOKED', 'Lo strumento non è più autorizzato per il ruolo.');
                 if (call.name === historicalEvidenceTool.name) {
-                    const content = historicalReceipt(args.evidenceId,preparedAction.provenance).output;
+                    const content = historicalReceipt(args,preparedAction.provenance).output;
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }

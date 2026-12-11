@@ -51,7 +51,7 @@ test('Claude plan transport advertises a plan final object instead of an answer 
 
 async function eventually(predicate:()=>boolean){const end=Date.now()+10000;while(!predicate()){assert(Date.now()<end,'Expected state did not appear');await new Promise(r=>setTimeout(r,5));}}
 
-test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain approvals and reviewer reads canonical evidence',async t=>{
+test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain approvals and reviewer discovers canonical evidence',async t=>{
  const bytes='exact worker output\r\n東京\n';let plans=0,workerCalls=0,reviewCalls=0,searches=0;const observedRoles:string[]=[];
  let app:Application;
  const engine=createServer(async(req,res)=>{
@@ -92,9 +92,19 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
     assert(metadata);assert.match(metadata.content,/canonical command output/);assert.doesNotMatch(metadata.content,/INVENTED/);
     assert(schema.anyOf.some((branch:any)=>branch.properties.tool?.enum.includes('read_turn_evidence')));
     assert(!schema.anyOf.some((branch:any)=>['write_file','run_command'].includes(branch.properties.tool?.enum[0])));
-    if(reviewCalls===1)value={tool:'read_turn_evidence',arguments:{evidenceId:receipt.id}};
+    if(reviewCalls===1)value={tool:'read_turn_evidence',arguments:{}};
+    else if(reviewCalls===2){
+      const observed=request.messages.filter((m:any)=>m.content.startsWith('{"workspaceResult"')).at(-1);
+      assert(observed,'The reviewer must receive the actual discovery result');
+      const observation=JSON.parse(observed.content).workspaceResult;
+      const index=typeof observation==='string'?JSON.parse(observation):observation;
+      assert.equal(index.kind,'index');
+      const command=index.receipts.find((item:any)=>item.tool==='run_command');assert(command);
+      assert.equal(command.evidenceId,receipt.id);assert.equal(command.ok,true);
+      value={tool:'read_turn_evidence',arguments:{evidenceId:command.evidenceId}};
+    }
     else {
-      const observed=request.messages.find((m:any)=>m.content.startsWith('{"workspaceResult"'));
+      const observed=request.messages.filter((m:any)=>m.content.startsWith('{"workspaceResult"')).at(-1);
       assert(observed,'The reviewer must receive the actual reader tool result');
       const observation=JSON.parse(observed.content).workspaceResult;
       const canonical=typeof observation==='string'?JSON.parse(observation):observation;
@@ -132,12 +142,14 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
  assert(pending(),app.store.require<Run>('run',started.data.id).error);assert.equal(pending()!.kind,'command');
  assert.equal((await api('/api/approvals/'+pending()!.id,{approved:true})).status,200);
  await app.orchestrator.idle(started.data.id);const run=app.store.require<Run>('run',started.data.id);assert.equal(run.status,'succeeded',run.error);
- assert.deepEqual(await readFile(path.join(workspace,'product.txt')),Buffer.from(bytes));assert.equal(workerCalls,7);assert.equal(reviewCalls,2);
- assert.deepEqual(observedRoles,['primary','primary',...Array(7).fill('coder'),'reviewer','reviewer']);assert.equal(app.store.replay(owner.user.id).filter(e=>e.runId===run.id&&e.type==='plan.rejected').length,1);
+ assert.deepEqual(await readFile(path.join(workspace,'product.txt')),Buffer.from(bytes));assert.equal(workerCalls,7);assert.equal(reviewCalls,3);
+ assert.deepEqual(observedRoles,['primary','primary',...Array(7).fill('coder'),'reviewer','reviewer','reviewer']);assert.equal(app.store.replay(owner.user.id).filter(e=>e.runId===run.id&&e.type==='plan.rejected').length,1);
  const repacks=app.store.replay(owner.user.id).filter(event=>event.runId===run.id&&event.type==='context.repacked');
  assert(repacks.some(event=>event.taskId===run.tasks.find(task=>task.role==='coder')!.id),'Current worker receipts must reclaim optional history budget');
  const manifests=app.store.contextManifests(owner.user,run.id,{includeMessages:true});
  assert(manifests.some(manifest=>manifest.taskId===run.tasks.find(task=>task.role==='coder')!.id&&manifest.report.coverage!.omittedMessages>0));
  assert.equal(run.tasks.filter(task=>task.role==='coder').length,1);assert.equal(app.store.all<Approval>('approval').filter(a=>a.runId===run.id).length,2);
  assert.equal(app.store.all<any>('evidence').filter(proof=>proof.runId===run.id&&proof.title==='run_command').length,1,'Reading a receipt never repeats its command');
+ const index=app.store.all<any>('evidence').find(proof=>proof.runId===run.id&&proof.details?.reviewEvidenceIndex);
+ assert(index);assert.equal(index.details.sourceEvidenceId,undefined,'An index is not evidence that any individual receipt was read');
 });

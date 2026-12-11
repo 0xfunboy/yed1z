@@ -7,12 +7,13 @@ import { Store } from '../src/store.ts';
 import type { AgentTask, Artifact, ChatMessage, Conversation, Evidence, Project, Run } from '../src/contracts.ts';
 import type { Retrieved } from '../src/knowledge.ts';
 import { compileContext } from '../src/context.ts';
-import { readReviewEvidence, reviewContext } from '../src/orchestration/review-context.ts';
+import { queryReviewEvidence, readReviewEvidence, reviewContext, reviewEvidenceTool } from '../src/orchestration/review-context.ts';
 import { currentReceiptDetails, readTurnEvidence } from '../src/turn-evidence.ts';
 import { observedRead } from '../src/orchestration/review-evidence.ts';
 import { executeTool, type ExecutionTarget } from '../src/execution/index.ts';
 import { sha256 } from '../src/execution/workspace.ts';
 import { now } from '../src/util.ts';
+import { validateActionArguments } from '../src/action-validation.ts';
 
 const project: Project = { id: 'project', ownerId: 'owner', memberIds: [], name: 'Synthetic review', description: '', routes: {}, verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
 function task(runId: string, role: AgentTask['role'], attempt = 1): AgentTask {
@@ -147,4 +148,81 @@ test('bounded receipt output preserves stored hash, redaction and truncation wit
     assert.equal(result.outputSha256,sha256(output));assert.equal(result.excerptSha256,sha256(result.output));assert.notEqual(result.outputSha256,result.excerptSha256);
     assert.equal(result.partial,true);assert.equal(result.exitCode,7);assert.equal(result.ok,false);assert.equal(result.recordedOutputCharacters,output.length);assert.equal(JSON.stringify(proof),before);
     const empty=currentReceiptDetails({...proof,output:'',details:{}});assert.equal(empty.output,'');assert.equal(empty.outputSha256,sha256(''));assert.equal(empty.partial,false);
+});
+
+test('review discovery survives omitted observations and retrieves the immutable command without relying on teammate prose',async t=>{
+    const directory=await mkdtemp(path.join(tmpdir(),'yed1z-review-discovery-')),store=new Store(directory);
+    t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+    const current=run('discovery'),writer=current.tasks[0],reviewer=current.tasks[1];
+    const thread={id:current.conversationId,ownerId:current.ownerId,projectId:project.id} as Conversation;
+    for(let i=0;i<6;i++){
+        const proof:Evidence={id:'proof-'+i,projectId:project.id,runId:current.id,taskId:writer.id,kind:'tool',title:i===3?'run_command':i===5?'open_web_source':'read_file',ok:true,
+            output:i===3?'canonical command output\n':'observation '+i,createdAt:new Date(1000+i).toISOString(),details:{attemptId:writer.attempts!.at(-1)!.id}};
+        writer.evidenceIds.push(proof.id);store.put('evidence',proof);
+    }
+    writer.output='Teammate claims cannot replace observations';store.put('run',current);
+    const scope=reviewContext(store,current,reviewer,[])!;
+    const context=compileContext({project,goal:'Review current candidate.',instructions:'Use actual receipts.',memories:[],history:[],retrieved:[],dependencies:[writer],reviewScope:scope,contextWindow:16384}, {omitOptionalSources:true});
+    assert.equal(context.report.sources.filter(source=>source.title==='Ricevuta del run in revisione'&&source.included).length,0);
+    const mandatory=context.messages.find(message=>message.content.startsWith('CURRENT REVIEW SCOPE'))!;
+    assert.match(mandatory.content,/proof-3/);assert.match(mandatory.content,/run_command/);assert.match(mandatory.content,/proof-5/);
+    assert.doesNotMatch(mandatory.content,/canonical command output/);assert.match(mandatory.content,/read_turn_evidence with \{\}/);
+    const index=queryReviewEvidence(store,thread,current,reviewer,{});
+    assert.ok('kind' in index&&index.kind==='index');assert.equal(index.snapshotCount,6);assert.equal(index.nextCursor,null);
+    assert.deepEqual(index.receipts,scope.receiptIndex!.receipts);
+    const observed=queryReviewEvidence(store,thread,current,reviewer,{evidenceId:index.receipts.find(item=>item.tool==='run_command')!.evidenceId});
+    assert.ok('output' in observed);assert.equal(observed.output,'canonical command output\n');
+    assert.equal(observed.outputSha256,sha256(observed.output));assert.equal(writer.evidenceIds.length,6);
+});
+
+test('review receipt discovery paginates a bound snapshot and rejects stale or transplanted cursors',async t=>{
+    const directory=await mkdtemp(path.join(tmpdir(),'yed1z-review-pages-')),store=new Store(directory);
+    t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+    const current=run('pages'),writer=current.tasks[0],reviewer=current.tasks[1];
+    const thread={id:current.conversationId,ownerId:current.ownerId,projectId:project.id} as Conversation;
+    for(let i=0;i<35;i++){
+        const proof:Evidence={id:'proof-'+i,projectId:project.id,runId:current.id,taskId:writer.id,kind:'tool',title:'read_file',ok:i%2===0,
+            output:'not in discovery '+i,createdAt:new Date(1000+i).toISOString(),details:{attemptId:writer.attempts!.at(-1)!.id}};
+        writer.evidenceIds.push(proof.id);store.put('evidence',proof);
+    }
+    store.put('run',current);
+    const before=JSON.stringify(store.all<Evidence>('evidence'));
+    const first=queryReviewEvidence(store,thread,current,reviewer,{});
+    assert.ok('kind' in first);assert.equal(first.receipts.length,16);assert.equal(first.snapshotCount,35);assert.ok(first.nextCursor);
+    assert.doesNotMatch(JSON.stringify(first),/not in discovery/);
+    const ownProof:Evidence={id:'index-read',projectId:project.id,runId:current.id,taskId:reviewer.id,kind:'tool',title:'Indice ricevute',ok:true,
+        output:'new receipt after first page',createdAt:new Date(2000).toISOString(),details:{attemptId:reviewer.attempts!.at(-1)!.id}};
+    reviewer.evidenceIds.push(ownProof.id);store.put('evidence',ownProof);store.put('run',current);
+    const second=queryReviewEvidence(store,thread,current,reviewer,{cursor:first.nextCursor});
+    assert.ok('kind' in second);assert.equal(second.offset,16);assert.equal(second.snapshotCount,35);assert.equal(second.snapshotSha256,first.snapshotSha256);assert.ok(second.nextCursor);
+    const third=queryReviewEvidence(store,thread,current,reviewer,{cursor:second.nextCursor});
+    assert.ok('kind' in third);assert.equal(third.receipts.length,3);assert.equal(third.nextCursor,null);
+    assert.deepEqual([...first.receipts,...second.receipts,...third.receipts].map(item=>item.evidenceId),writer.evidenceIds);
+    assert.equal(JSON.stringify(store.all<Evidence>('evidence').filter(item=>item.id!==ownProof.id)),before);
+    const scope=reviewContext(store,current,reviewer,[])!;
+    assert.equal(scope.receiptIndex!.receipts.length,8);assert.equal(scope.receiptIndex!.total,36);assert.equal(scope.receiptIndex!.omitted,28);
+    const cursor=JSON.parse(Buffer.from(first.nextCursor!,'base64url').toString('utf8'));
+    for(const invalid of ['malformed',Buffer.from('{}').toString('base64url'),Buffer.from(JSON.stringify({...cursor,offset:-1})).toString('base64url'),Buffer.from(JSON.stringify({...cursor,offset:36})).toString('base64url')])
+        assert.throws(()=>queryReviewEvidence(store,thread,current,reviewer,{cursor:invalid}),{code:'TURN_EVIDENCE'});
+    const saved=structuredClone(current);
+    current.tasks[1].dependencies=[];store.put('run',current);
+    assert.throws(()=>queryReviewEvidence(store,thread,saved,saved.tasks[1],{cursor:first.nextCursor}),{code:'TURN_EVIDENCE'});
+    assert.throws(()=>queryReviewEvidence(store,thread,saved,saved.tasks[1],{evidenceId:'proof-0'}),{code:'TURN_EVIDENCE'});
+    store.put('run',saved);
+    const changed=store.get<Evidence>('evidence','proof-0')!;store.put('evidence',{...changed,details:{...changed.details,attemptId:'old'}});
+    assert.throws(()=>queryReviewEvidence(store,thread,saved,saved.tasks[1],{cursor:first.nextCursor}),{code:'TURN_EVIDENCE'});
+    store.put('evidence',changed);
+    const foreign=run('other');store.put('run',foreign);
+    assert.throws(()=>queryReviewEvidence(store,thread,foreign,foreign.tasks[1],{cursor:first.nextCursor}),{code:'TURN_EVIDENCE'});
+    for(const mutation of [{ownerId:'another'},{projectId:'another'},{id:'another'}])assert.throws(()=>queryReviewEvidence(store,{...thread,...mutation},saved,saved.tasks[1],{}),{code:'TURN_EVIDENCE'});
+    const advanced=structuredClone(saved);advanced.tasks[1].attempts!.push({...advanced.tasks[1].attempts![0],id:'next-review-attempt'});store.put('run',advanced);
+    assert.throws(()=>queryReviewEvidence(store,thread,saved,saved.tasks[1],{}),{code:'TURN_EVIDENCE'});
+    advanced.tasks[1].attempts=[];store.put('run',advanced);
+    assert.throws(()=>queryReviewEvidence(store,thread,advanced,advanced.tasks[1],{}),{code:'TURN_EVIDENCE'},'Missing attempts deny discovery instead of returning or dereferencing an unscoped index');
+});
+
+test('review discovery arguments preserve explicit reading and reject ambiguous or authority-bearing input',()=>{
+    for(const args of [{},{evidenceId:'proof'},{cursor:'encoded'}])assert.doesNotThrow(()=>validateActionArguments(reviewEvidenceTool,args));
+    for(const args of [{evidenceId:'proof',cursor:'encoded'},{runId:'other'},{evidenceId:''},{cursor:''},{cursor:42},{cursor:'x'.repeat(1025)}])
+        assert.throws(()=>validateActionArguments(reviewEvidenceTool,args));
 });

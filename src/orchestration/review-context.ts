@@ -1,9 +1,10 @@
 import type { AgentTask, Artifact, Conversation, Evidence, Run } from '../contracts.ts';
 import type { ToolDefinition } from '../adapters/types.ts';
-import type { ReviewContextScope } from '../context.ts';
+import type { ReviewContextScope, ReviewReceiptReference } from '../context.ts';
 import type { Retrieved } from '../knowledge.ts';
 import type { Store } from '../store.ts';
 import { currentReceiptDetails } from '../turn-evidence.ts';
+import { sha256 } from '../execution/workspace.ts';
 import { assert } from '../util.ts';
 
 function reviewReceipts(store:Store,run:Run,task:AgentTask):Evidence[] {
@@ -20,18 +21,65 @@ function reviewReceipts(store:Store,run:Run,task:AgentTask):Evidence[] {
 }
 
 export const reviewEvidenceTool:ToolDefinition={name:'read_turn_evidence',
-    description:'Read the recorded output, command result or diff of a current-run receipt belonging to this review task or its direct dependencies. Use a supplied evidenceId. This observes an immutable receipt; it never executes the command again. Output may be partial; inspect current files separately with read_file.',
-    parameters:{type:'object',properties:{evidenceId:{type:'string',minLength:1,maxLength:120}},required:['evidenceId'],additionalProperties:false}};
+    description:'Discover current-run receipts with {} (follow nextCursor with {cursor}), or read recorded output, command result or diff with {evidenceId}. Only this review task and its direct dependencies, current attempts, are visible. Discovery lists references, not output. This never executes a command. Output may be partial; inspect current files separately with read_file.',
+    parameters:{type:'object',properties:{evidenceId:{type:'string',minLength:1,maxLength:120},cursor:{type:'string',minLength:1,maxLength:1024}},additionalProperties:false,
+        oneOf:[{required:['evidenceId'],not:{required:['cursor']}},{not:{required:['evidenceId']}}]}};
 
-export function readReviewEvidence(store:Store,thread:Conversation,run:Run,task:AgentTask,evidenceId:unknown) {
+function currentReview(store:Store,thread:Conversation,run:Run,task:AgentTask) {
     const current=store.get<Run>('run',run.id),assigned=current?.tasks.find(item=>item.id===task.id);
     assert(current && assigned?.role==='reviewer' && current.mode==='mission' && current.ownerId===run.ownerId &&
         current.ownerId===thread.ownerId && current.projectId===run.projectId && current.projectId===thread.projectId &&
-        current.conversationId===run.conversationId && current.conversationId===thread.id && assigned.attempts?.at(-1)?.id===task.attempts?.at(-1)?.id,
+        current.conversationId===run.conversationId && current.conversationId===thread.id && !!assigned.attempts?.at(-1)?.id && assigned.attempts.at(-1)!.id===task.attempts?.at(-1)?.id,
         404,'TURN_EVIDENCE','Ricevuta non disponibile in questa revisione.');
-    const proof=typeof evidenceId==='string' && evidenceId.length<=120 ? reviewReceipts(store,current,assigned).find(item=>item.id===evidenceId) : undefined;
+    return {current,assigned,receipts:reviewReceipts(store,current,assigned)};
+}
+
+export function readReviewEvidence(store:Store,thread:Conversation,run:Run,task:AgentTask,evidenceId:unknown) {
+    const {receipts}=currentReview(store,thread,run,task);
+    const proof=typeof evidenceId==='string' && evidenceId.length<=120 ? receipts.find(item=>item.id===evidenceId) : undefined;
     assert(proof,404,'TURN_EVIDENCE','Ricevuta non disponibile in questa revisione.');
     return currentReceiptDetails(proof,2200);
+}
+
+const REVIEW_INDEX_PAGE_SIZE=16, REVIEW_SCOPE_INDEX_SIZE=8;
+function receiptReference(proof:Evidence):ReviewReceiptReference {
+    const tool=proof.title.slice(0,96).replace(/[\uD800-\uDBFF]$/u,'');
+    return {evidenceId:proof.id,tool,ok:proof.ok,...(tool!==proof.title ? {toolTruncated:true as const} : {})};
+}
+function receiptSnapshot(receipts:readonly Evidence[]) {
+    return sha256(JSON.stringify(receipts.map(proof=>[proof.id,proof.taskId,proof.details?.attemptId,proof.title,proof.ok,proof.createdAt,sha256(proof.output)])));
+}
+export interface ReviewEvidenceIndex {
+    kind:'index';runId:string;taskId:string;attemptId:string;snapshotSha256:string;snapshotCount:number;offset:number;
+    receipts:ReviewReceiptReference[];nextCursor:string|null;
+}
+
+/** A cursor selects a page, never authority. Recheck the stored assignment and every receipt on every request. */
+export function queryReviewEvidence(store:Store,thread:Conversation,run:Run,task:AgentTask,args:unknown):ReturnType<typeof currentReceiptDetails>|ReviewEvidenceIndex {
+    assert(args && typeof args==='object' && !Array.isArray(args),404,'TURN_EVIDENCE','Richiesta di ricevute non valida.');
+    const input=args as Record<string,unknown>,keys=Object.keys(input);
+    assert(keys.every(key=>key==='evidenceId'||key==='cursor') && !(keys.includes('evidenceId')&&keys.includes('cursor')),404,'TURN_EVIDENCE','Richiesta di ricevute non valida.');
+    if(keys.includes('evidenceId'))return readReviewEvidence(store,thread,run,task,input.evidenceId);
+    const {current,assigned,receipts}=currentReview(store,thread,run,task);
+    const scope=sha256(JSON.stringify([current.ownerId,current.projectId,current.conversationId,current.id,assigned.id,assigned.attempts?.at(-1)?.id,
+        current.tasks.filter(item=>item.id===assigned.id||assigned.dependencies.includes(item.id)).map(item=>[item.id,item.attempts?.at(-1)?.id])]));
+    let offset=0,count=receipts.length,snapshot=receiptSnapshot(receipts);
+    if(keys.includes('cursor')){
+        assert(typeof input.cursor==='string' && input.cursor.length>0 && input.cursor.length<=1024 && /^[A-Za-z0-9_-]+$/.test(input.cursor),404,'TURN_EVIDENCE','Cursore ricevute non valido; ripeti la scoperta con {}.');
+        let parsed:unknown;
+        try { parsed=JSON.parse(Buffer.from(input.cursor,'base64url').toString('utf8')); } catch { /* Deny malformed cursors without interpreting their text. */ }
+        const cursor=parsed && typeof parsed==='object' && !Array.isArray(parsed) ? parsed as Record<string,unknown> : {};
+        assert(cursor.scope===scope && Number.isSafeInteger(cursor.offset) && Number.isSafeInteger(cursor.count) &&
+            Number(cursor.offset)>0 && Number(cursor.offset)<Number(cursor.count) && Number(cursor.count)<=receipts.length &&
+            typeof cursor.snapshot==='string' && /^[a-f0-9]{64}$/.test(cursor.snapshot),404,'TURN_EVIDENCE','Cursore ricevute non valido; ripeti la scoperta con {}.');
+        offset=Number(cursor.offset);count=Number(cursor.count);snapshot=cursor.snapshot;
+        assert(receiptSnapshot(receipts.slice(0,count))===snapshot,404,'TURN_EVIDENCE','Le ricevute disponibili sono cambiate; ripeti la scoperta con {}.');
+    }
+    const page=receipts.slice(offset,Math.min(count,offset+REVIEW_INDEX_PAGE_SIZE));
+    const next=offset+page.length;
+    return {kind:'index',runId:current.id,taskId:assigned.id,attemptId:assigned.attempts!.at(-1)!.id,
+        snapshotSha256:snapshot,snapshotCount:count,offset,receipts:page.map(receiptReference),
+        nextCursor:next<count ? Buffer.from(JSON.stringify({scope,snapshot,count,offset:next})).toString('base64url') : null};
 }
 
 /** Durable provenance for review; prior runs remain history and never become the current candidate. */
@@ -69,5 +117,7 @@ export function reviewContext(store: Store, run: Run, task: AgentTask, retrieved
     }
     return { runId: run.id, taskId: task.id, attemptId: task.attempts?.at(-1)?.id, iteration: run.iteration,
         planRevision: run.planRevision, candidateDigest: run.checkpoint?.reviewWorkspaceDigest,
-        candidateCommit: run.worktree?.candidateCommit, observations, omittedObservations: receipts.length - bounded.length, sourceRuns };
+        candidateCommit: run.worktree?.candidateCommit,
+        receiptIndex:{receipts:receipts.slice(-REVIEW_SCOPE_INDEX_SIZE).map(receiptReference),total:receipts.length,omitted:Math.max(0,receipts.length-REVIEW_SCOPE_INDEX_SIZE)},
+        observations, omittedObservations: receipts.length - bounded.length, sourceRuns };
 }

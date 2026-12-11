@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+<!-- yed1z-harness-review-discovery-2026-12-11:start -->
+**11 dicembre 2026 · Individuazione delle ricevute del revisore, verifica in corso.**
+
+Sul runtime `8c0e7c6d347c` le cinque letture attraverso quattro provider e il worker della missione sono riusciti. La revisione è fallita: il contesto ridotto ometteva gli identificativi delle ricevute, richiesti dal lettore. La correzione conserva un indice compatto e offre la scoperta paginata nello scope corrente, senza ripetere gli effetti o modificare il verdetto precedente. L'estensione originale deve ancora essere aggiornata; il browser JavaScript resta indisponibile. [Difetto e criteri](docs/evidence/HARNESS-REVIEW-DISCOVERY-2026-12-11.md).
+<!-- yed1z-harness-review-discovery-2026-12-11:end -->
+
 <!-- yed1z-harness-context-floor-2026-12-11:start -->
 **11 dicembre 2026 · Contesto minimo e ricevute senza codifica ridondante, verifica in corso.**
 

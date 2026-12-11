@@ -70,10 +70,13 @@ export interface ReviewContextScope {
     planRevision?: number;
     candidateDigest?: string;
     candidateCommit?: string;
+    /** Bounded discovery references; complete observations remain optional context. */
+    receiptIndex?: { receipts: ReviewReceiptReference[]; total: number; omitted: number };
     observations: Array<Record<string, unknown>>;
     omittedObservations: number;
     sourceRuns: Record<string, string>;
 }
+export interface ReviewReceiptReference { evidenceId: string; tool: string; ok: boolean; toolTruncated?: true; }
 export function historyDigest(history: ChatMessage[]): string {
     return sha256(JSON.stringify(history.filter(message => message.status !== 'streaming').map(message => [message.id, message.role, sha256(message.text)])));
 }
@@ -117,10 +120,10 @@ export function compileContext(input: ContextInput, options: { omitOptionalSourc
     if (input.reviewScope) {
         const { sourceRuns: _origins, observations, ...scope } = input.reviewScope;
         add('review:' + scope.taskId, 'instruction', 'Candidato e ricevute della revisione',
-            'CURRENT REVIEW SCOPE\n' + JSON.stringify({ ...scope, availableObservationCount: observations.length }) +
+            'CURRENT REVIEW SCOPE\n' + JSON.stringify({ ...scope, availableObservationCount: scope.receiptIndex?.total ?? observations.length + scope.omittedObservations }) +
             '\nReview only this run and candidate. These are timestamped observations from the current tasks, not a promise that earlier reads remain current. Inspect the candidate with read_file before judging it. ' +
             'Historical assistant reports and artifacts below describe earlier states; their hashes can legitimately differ after an edit. Do not compare an old hash to a new hash as if both identified the current bytes. ' +
-            'A teammate report is not an execution receipt. Use the current receipt IDs and their before/after hashes. recordedResult contains bounded output from the durable receipt, with separate hashes for recorded output and delivered excerpt; partial means it is not the complete output. Consult read_turn_evidence for a current receipt when needed; never rerun a command to recover its output. Inspect current files with read_file before citing missing file evidence, or report its actual denial. Report concrete missing evidence without substituting historical test results. Receipt metadata can be omitted for budget; absence is not a failed operation. Never infer approval from this scope.', 'system', true);
+            'A teammate report is not an execution receipt. receiptIndex supplies bounded references, not receipt contents or approval. Call read_turn_evidence with {} to discover current receipts, then follow nextCursor with {"cursor":"..."} or read a receipt with {"evidenceId":"..."}. Use this discovery before declaring a receipt unavailable; omitted metadata is not a failed operation. recordedResult contains bounded output from the durable receipt, with separate hashes for recorded output and delivered excerpt; partial means it is not complete. Never rerun a command to recover its output. Inspect current files with read_file before citing missing file evidence, or report its actual denial. Historical reports describe earlier states; never substitute them for current evidence or infer approval from this scope.', 'system', true);
         const firstObservation = messages.length;
         for (const [index, observation] of [...observations].reverse().entries())
             add(String(observation.evidenceId ?? scope.taskId + ':observation:' + index), 'task', 'Ricevuta del run in revisione',
