@@ -73,6 +73,20 @@ export interface InferenceResult {
   quota: QuotaObservation;
 }
 export interface InferenceRequest {
+  /** Safe terminal protocol metadata; never provider text, arguments or reasoning. */
+  onProtocolObservation?: (observation: {
+    provider: 'claude-cli';
+    status: 'success' | 'error' | 'missing-result';
+    subtype: 'success' | 'error_max_turns' | 'error_max_structured_output_retries' | 'error_during_execution' | 'error_max_budget_usd' | 'other';
+    numTurns?: number;
+    apiStatus?: number;
+    structuredOutputPresent: boolean;
+    outputSchema: boolean;
+    maxTurns: number;
+    outputTokensPerTurn?: number;
+    outputTokensReserved?: number;
+    usage?: Usage;
+  }) => void;
   /** Coordinator-generated output schema for an explicitly selected harness transport. */
   outputSchema?: Record<string, unknown>;
   /** Dedicated provider research turn containing only the authorized public lookup. */

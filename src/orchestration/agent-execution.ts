@@ -713,6 +713,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             let result: (Omit<InferenceResult,'quota'|'metrics'> & {metrics?:InferenceResult['metrics']}) | undefined = approved
                 ? {text:'',toolCalls:[approved.call]} : undefined;
             let startedHttp = false;
+            let protocolOutputTokens: number | undefined;
             let fallbackRouteIds: string[] = [];
             const maximum = approved ? 0 : this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, isChat ? 4096 : Number.MAX_SAFE_INTEGER), task);
             try {
@@ -735,6 +736,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const display = visibleAnswerStream(wire?.write ?? deliver);
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
                         secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
+                        onProtocolObservation:observation=>{
+                            protocolOutputTokens=observation.usage?.outputTokens;
+                            this.emit(run,'inference.provider_protocol','Esito del protocollo del provider osservato',
+                                {routeId:route.id,accountId:account.id,...observation},task.id);
+                        },
                         onReasoning: () => { sawNonTextOutput = true; reasoningActivity(); },
                         onReasoningActivity: reasoningActivity, onToolDelta: () => { sawNonTextOutput = true; },
                         onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
@@ -749,6 +755,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
             }
             catch (error) {
+                if(protocolOutputTokens !== undefined) run.budget.outputTokensUsed+=protocolOutputTokens;
                 const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
                 const capacity = startedHttp && providerAtCapacity(error);
                 if (capacity) this.catalog.markSaturated(route.id);

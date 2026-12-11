@@ -159,6 +159,16 @@ if (process.argv[2] === 'auth') {
         console.log(JSON.stringify({ type: 'result', is_error: true, api_error_status: 429 }));
         process.exit(0);
     }
+    if (currentRequest.includes('fixture-protocol-error')) {
+        console.log(JSON.stringify({type:'result',is_error:true,subtype:'error_max_turns',num_turns:3,usage:{input_tokens:100,output_tokens:90},
+            result:'Do not publish this provider text',structured_output:{response:{tool:'write_file',arguments:{path:'must-not-exist',content:'ignored'}}}}));
+        process.exit(0);
+    }
+    if(currentRequest.includes('fixture-invalid-structure')) {
+        console.log(JSON.stringify({type:'result',is_error:false,subtype:'success',num_turns:2,
+            usage:{input_tokens:100,output_tokens:90},structured_output:{response:{tool:'invalid'}}}));
+        process.exit(0);
+    }
     console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: {
         status: 'allowed', rateLimitType: 'five_hour', utilization: 0.25, resetsAt: Math.floor(Date.now() / 1000) + 3600,
     } }));
@@ -198,7 +208,7 @@ if (process.argv[2] === 'auth') {
         try { structured_output = {response:JSON.parse(response)}; }
         catch { structured_output = {response:{answer:response}}; }
     }
-    console.log(JSON.stringify({ type: 'result', is_error: false, result: response, structured_output }));
+    console.log(JSON.stringify({ type: 'result', is_error: false, result: response, structured_output,usage:{input_tokens:40,output_tokens:10} }));
 }
 `, { mode: 0o700 });
     f.app.config.includedUsageOnly = true;
@@ -304,12 +314,48 @@ if (process.argv[2] === 'auth') {
         assert.equal(run.mode,'chat');
         assert.equal(run.spec.workspaceInspection,true);
         assert.equal(run.budget.callsUsed,2);
+        assert.equal(run.budget.outputTokensUsed,20,'Successful provider usage is charged once per completion.');
         assert.equal(run.operations?.length ?? 0,0);
         const reply:ChatMessage|undefined = (await f.request(thread)).data.messages.find((message:ChatMessage) =>
             message.role === 'assistant' && message.runId === accepted.data.id);
         assert.equal(reply?.routeId,route.id);
         assert.equal(reply?.text,readMarker);
         assert.equal(await readFile(path.join(workspace,'README.md'),'utf8'),readMarker + '\n');
+        const protocol=f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id&&event.type==='inference.provider_protocol');
+        assert.equal(protocol.length,2);
+        assert.ok(protocol.every(event=>event.data?.routeId===route.id&&event.data?.accountId===account.id&&
+            event.data?.status==='success'&&event.data?.structuredOutputPresent===true));
+    });
+    await t.test('Claude protocol failure is observable and never dispatches residual structured output',async()=>{
+        const accepted=await f.request(thread+'/messages',{mode:'chat',routeId:route.id,text:'fixture-protocol-error',
+            routing:{strategy:'pinned',fallbackRouteIds:[]}});
+        assert.equal(accepted.status,202);
+        await f.app.orchestrator.idle(accepted.data.id);
+        const run=(await f.request('/api/runs/'+accepted.data.id)).data;
+        assert.equal(run.status,'failed');
+        assert.equal(run.budget.callsUsed,1);
+        assert.equal(run.budget.outputTokensUsed,90,'Failed protocol still consumes the reported usage.');
+        assert.equal(run.operations?.length ?? 0,0);
+        assert.ok(run.tasks.every((task:{evidenceIds:string[]})=>task.evidenceIds.length===0));
+        const events=f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id);
+        const protocol=events.filter(event=>event.type==='inference.provider_protocol');
+        assert.equal(protocol.length,1);
+        assert.deepEqual(protocol[0]?.data,{routeId:route.id,accountId:account.id,provider:'claude-cli',status:'error',
+            subtype:'error_max_turns',numTurns:3,structuredOutputPresent:true,outputSchema:true,maxTurns:2,
+            outputTokensPerTurn:2048,outputTokensReserved:4096,usage:{inputTokens:100,outputTokens:90}});
+        assert.doesNotMatch(JSON.stringify(events),/Do not publish this provider text|must-not-exist/);
+    });
+    await t.test('a terminal success with invalid structured output is charged but never dispatched',async()=>{
+        const accepted=await f.request(thread+'/messages',{mode:'chat',routeId:route.id,text:'fixture-invalid-structure',
+            routing:{strategy:'pinned',fallbackRouteIds:[]}});
+        assert.equal(accepted.status,202);
+        await f.app.orchestrator.idle(accepted.data.id);
+        const run=(await f.request('/api/runs/'+accepted.data.id)).data;
+        assert.equal(run.status,'failed');
+        assert.equal(run.budget.callsUsed,1);
+        assert.equal(run.budget.outputTokensUsed,90);
+        assert.equal(run.operations?.length ?? 0,0);
+        assert.ok(run.tasks.every((task:{evidenceIds:string[]})=>task.evidenceIds.length===0));
     });
     const write = await f.request(thread + '/messages', {mode:'auto',routeId:route.id,text:'Crea una cartella vuota chiamata claude-test.',permissions:{write:true}});
     assert.equal(write.status, 202, JSON.stringify(write.data));

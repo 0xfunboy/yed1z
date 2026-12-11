@@ -35,9 +35,14 @@ if (args[0] === 'auth') {
     } else {
         appendFileSync(join(profile, 'calls.jsonl'), JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME,
             paidAuth: Object.keys(process.env).some(key => key.startsWith('ANTHROPIC_') || key.startsWith('CLAUDE_CODE_USE_')),
-            prompt }) + '\\n');
+            outputTokenCap:process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS,prompt }) + '\\n');
         for (const event of JSON.parse(readFileSync(join(profile, 'turn.json'), 'utf8'))) {
-            if (event.type === 'fixture_wait_for_text') {
+            if (event.type === 'fixture_formatter_continuation') {
+                if (Number(args[args.indexOf('--max-turns')+1]) < 2) {
+                    console.log(JSON.stringify({type:'result',is_error:true,subtype:'error_max_turns',num_turns:2}));
+                    process.exit(0);
+                }
+            } else if (event.type === 'fixture_wait_for_text') {
                 for (let i = 0; i < 200 && !existsSync(join(profile, 'first-text')); i++)
                     await new Promise(resolve => setTimeout(resolve, 10));
                 if (!existsSync(join(profile, 'first-text'))) process.exit(2);
@@ -160,7 +165,7 @@ test('Claude structured output preserves arguments and ignores unvalidated narra
     assert.deepEqual(result.toolCalls,[],'The adapter returns a proposal, never a dispatched tool.');
     const {args} = JSON.parse(await readFile(f.logPath,'utf8'));
     assert.deepEqual(JSON.parse(args[args.indexOf('--json-schema')+1]),{type:'object',properties:{response:outputSchema},required:['response'],additionalProperties:false});
-    assert.equal(args[args.indexOf('--max-turns')+1],'1');
+    assert.equal(args[args.indexOf('--max-turns')+1],'2');
     assert.equal(args[args.indexOf('--tools')+1],'');
     for (const structured_output of [undefined,null,[],proposal,{response:proposal,extra:true},
         {response:{tool:'write_file',arguments:{path:'report.txt',content:7}}},
@@ -169,8 +174,79 @@ test('Claude structured output preserves arguments and ignores unvalidated narra
         await assert.rejects(completeClaudeSubscription({...f.request,outputSchema}),{providerCode:'CLAUDE_STRUCTURED_OUTPUT'});
     }
     await writeFile(f.turnPath,JSON.stringify([{type:'result',is_error:true,subtype:'error_max_turns',result:''}]));
-    await assert.rejects(completeClaudeSubscription({...f.request,outputSchema}),{providerCode:'CLAUDE_STRUCTURED_OUTPUT'});
+    await assert.rejects(completeClaudeSubscription({...f.request,outputSchema}),{providerCode:'CLAUDE_MAX_TURNS'});
     assert.deepEqual(f.output,[JSON.stringify(proposal)],'Missing or invalid structured output must not leak a false proposal.');
+});
+
+test('Claude protocol failures retain only allowlisted terminal metadata and never expose internal output', async t => {
+    const f=await fixture(t);
+    const observations:Parameters<NonNullable<InferenceRequest['onProtocolObservation']>>[0][]=[];
+    const outputSchema=workspaceProposalSchema([],false);
+    const request={...f.request,outputSchema,onProtocolObservation:(event:typeof observations[number])=>observations.push(event)};
+    for (const [subtype,providerCode] of [
+        ['error_max_turns','CLAUDE_MAX_TURNS'],
+        ['error_max_structured_output_retries','CLAUDE_STRUCTURED_OUTPUT_RETRIES'],
+        ['error_during_execution','CLAUDE_STRUCTURED_OUTPUT'],
+        ['untrusted-provider-text','CLAUDE_STRUCTURED_OUTPUT'],
+    ]) {
+        await writeFile(f.turnPath,JSON.stringify([
+            {type:'assistant',message:{content:[{type:'tool_use',name:'StructuredOutput',input:{response:{answer:'INTERNAL_ARGUMENTS'}}}]}},
+            {type:'result',is_error:true,subtype,num_turns:1,result:'PRIVATE_PROVIDER_RESULT',errors:['PRIVATE_ERROR'],
+                api_error_status:503,usage:{input_tokens:17,output_tokens:12}},
+        ]));
+        await assert.rejects(completeClaudeSubscription(request),{providerCode});
+        assert.deepEqual(observations.at(-1),{provider:'claude-cli',status:'error',
+            subtype:subtype === 'untrusted-provider-text' ? 'other' : subtype,numTurns:1,apiStatus:503,
+            structuredOutputPresent:false,outputSchema:true,maxTurns:2,outputTokensPerTurn:2048,outputTokensReserved:4096,
+            usage:{inputTokens:17,outputTokens:12,cachedInputTokens:undefined}});
+    }
+    await writeFile(f.turnPath,JSON.stringify([{type:'assistant',message:{content:[]}}]));
+    await assert.rejects(completeClaudeSubscription(request),{providerCode:'CLAUDE_STRUCTURED_OUTPUT'});
+    assert.deepEqual(observations.at(-1),{provider:'claude-cli',status:'missing-result',subtype:'other',
+        structuredOutputPresent:false,outputSchema:true,maxTurns:2,outputTokensPerTurn:2048,outputTokensReserved:4096});
+    for (const subtype of ['error_max_structured_output_retries','unknown_terminal_state']) {
+        await writeFile(f.turnPath,JSON.stringify([{...reply,subtype,
+            structured_output:{response:{answer:'Retracted output is not success'}}}]));
+        await assert.rejects(completeClaudeSubscription(request),{providerCode:subtype === 'error_max_structured_output_retries'
+            ? 'CLAUDE_STRUCTURED_OUTPUT_RETRIES' : 'CLAUDE_STRUCTURED_OUTPUT'});
+        assert.equal(observations.at(-1)?.status,'error');
+        assert.equal(observations.at(-1)?.structuredOutputPresent,true);
+    }
+    await writeFile(f.turnPath,JSON.stringify([{...reply,subtype:'success',num_turns:1,
+        structured_output:{response:{answer:'Validated final'}}}]));
+    assert.deepEqual(JSON.parse((await completeClaudeSubscription(request)).text),{answer:'Validated final'});
+    assert.deepEqual(observations.at(-1),{provider:'claude-cli',status:'success',subtype:'success',numTurns:1,
+        structuredOutputPresent:true,outputSchema:true,maxTurns:2,outputTokensPerTurn:2048,outputTokensReserved:4096,
+        usage:{inputTokens:9,outputTokens:2,cachedInputTokens:undefined}});
+    assert.deepEqual(f.output,[JSON.stringify({answer:'Validated final'})]);
+    assert.doesNotMatch(JSON.stringify(observations),/PRIVATE_|INTERNAL_|untrusted-provider-text/);
+});
+
+test('Claude formatter may continue inside one isolated process within its total reserved output budget',async t=>{
+    const f=await fixture(t);
+    const outputSchema=workspaceProposalSchema([],false);
+    await writeFile(f.turnPath,JSON.stringify([
+        {type:'fixture_formatter_continuation'},
+        {type:'assistant',message:{content:[{type:'tool_use',id:'internal',name:'StructuredOutput',input:{response:{answer:'Not final'}}}]}},
+        {type:'user',message:{content:[{type:'tool_result',tool_use_id:'internal',content:'Untrusted internal result'}]}},
+        {...reply,subtype:'success',num_turns:2,usage:{input_tokens:15,cache_read_input_tokens:10,output_tokens:30},
+            structured_output:{response:{answer:'Validated after continuation'}}},
+    ]));
+    const result=await completeClaudeSubscription({...f.request,outputSchema,model:{...f.request.model,maxOutputTokens:1001}});
+    const calls=(await readFile(f.logPath,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+    assert.equal(calls.length,1,'Formatting continues internally; no new native request is replayed.');
+    const {args,outputTokenCap}=calls[0];
+    assert.equal(args[args.indexOf('--max-turns')+1],'2');
+    assert.equal(outputTokenCap,'500');
+    assert.equal(args[args.indexOf('--tools')+1],'');
+    assert.equal(args[args.indexOf('--mcp-config')+1],'{"mcpServers":{}}');
+    assert.deepEqual(result.usage,{inputTokens:25,outputTokens:30,cachedInputTokens:10});
+    assert.deepEqual(result.toolCalls,[]);
+    assert.deepEqual(f.output,[JSON.stringify({answer:'Validated after continuation'})]);
+    for (const maxOutputTokens of [0,255,1.5,NaN])
+        await assert.rejects(completeClaudeSubscription({...f.request,outputSchema,model:{...f.request.model,maxOutputTokens}}),
+            {providerCode:'CLAUDE_PROTOCOL_BUDGET'});
+    assert.equal((await readFile(f.logPath,'utf8')).trim().split('\n').length,1,'Insufficient budget fails before native generation.');
 });
 
 test('Claude Console uses the same system separation and schema without subscription credentials', async t => {
@@ -224,18 +300,22 @@ test('Claude exposes only WebSearch for isolated research and retains only match
     await writeFile(f.turnPath,JSON.stringify([stream('Intermediate text.'), tool, results('other','https://unrelated.example.org'),
         results('lookup','file:///private'), results('lookup','https://docs.example.org/ref'), reply]));
     let active = 0;
-    const search = {...f.request,webSearch:true as const,onWebSearchActivity:()=>active++};
+    const search = {...f.request,model:{...f.request.model,maxOutputTokens:1200},webSearch:true as const,onWebSearchActivity:()=>active++};
     const result = await completeClaudeSubscription(search);
     assert.equal(active,1);
     assert.deepEqual(f.output,['native reply']);
     assert.equal(result.webResearch?.provider,'Claude Code');
     assert.deepEqual(result.webResearch.sources,[{title:'Published docs',url:'https://docs.example.org/ref',excerpt:''}]);
     assert.equal(result.webResearch.summary,'native reply');
-    const {args} = JSON.parse(await readFile(f.logPath,'utf8'));
+    const {args,outputTokenCap} = JSON.parse(await readFile(f.logPath,'utf8'));
+    assert.equal(args[args.indexOf('--max-turns')+1],'3');
+    assert.equal(outputTokenCap,'400','Native research shares one total output reservation across its bounded turns.');
     assert.equal(args[args.indexOf('--tools')+1],'WebSearch');
     assert.equal(args[args.indexOf('--allowedTools')+1],'WebSearch');
     assert.equal(args[args.indexOf('--permission-mode')+1],'dontAsk');
     assert.equal(args[args.indexOf('--disallowedTools')+1],'mcp__*');
+    await assert.rejects(completeClaudeSubscription({...search,model:{...search.model,maxOutputTokens:383}}),
+        {providerCode:'CLAUDE_PROTOCOL_BUDGET'});
     await writeFile(f.turnPath,JSON.stringify([tool, {...results('lookup','https://bad.example.org'),
         message:{content:[{type:'tool_result',tool_use_id:'lookup',is_error:true}]}},reply]));
     assert.equal((await completeClaudeSubscription(search)).webResearch,undefined);
