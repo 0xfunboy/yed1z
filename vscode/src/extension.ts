@@ -271,11 +271,11 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       let editorSelection: Parameters<EditorSessions['remember']>[2] | undefined;
       const client = await this.client();
       if (method === 'PATCH' && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/editor-folder$/.test(endpointPath)) {
-        const input = body as {projectId?:string;action?:string} | undefined;
+        const input = body as {projectId?:string;action?:string;expectedWorkspace?:unknown} | undefined;
         if (!input?.projectId || !['choose','create','reset'].includes(input.action ?? '')) throw new Error('Selezione cartella non valida.');
         const selected = await this.editorSessions.selectChatFolder(client,input.projectId,input.action!);
         if (!selected) { await this.post({type:'api.result',id,ok:true,status:200,data:{cancelled:true}}); return; }
-        body = selected;
+        body = {...selected,...(input.expectedWorkspace !== undefined && {expectedWorkspace:input.expectedWorkspace})};
       }
       if (method === 'POST' && body && typeof body === 'object' && !Array.isArray(body)) {
         const input = body as Record<string, unknown>;

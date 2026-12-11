@@ -21,6 +21,8 @@ flowchart TD
 
 Per esempio, **Qwen su aireward CPU** indica dove viene generata una risposta. **Server-Dev-RPC · /home/funboy** indica dove deve avvenire la lettura. Se al turno successivo scegli Codex per analizzare un file trovato da Qwen, restano la stessa conversazione, lo stesso server e la stessa cartella. Per sapere dove si trova un file conta il percorso restituito dal server in quel turno. Il modello può riprendere una lettura precedente identificandola come tale.
 
+**Come riconoscere la destinazione.** Accanto al titolo trovi l’etichetta colorata **Workspace** con il nome del server e la cartella della conversazione. Su schermi stretti va a capo e il percorso resta leggibile. Se il collegamento è riservato o non verificabile, leggi lo stato prima di agire. Se qualcuno cambia la cartella mentre scrivi, la bozza resta disponibile e richiede una scelta esplicita sul nuovo workspace. Le versioni distribuite e i risultati del collaudo sono nel registro delle consegne. [Handoff](../HANDOFF.md)
+
 **Stato della qualifica.** Il registro e l’Explorer delle cinque macchine hanno un collaudo distribuito. L’11 dicembre 2026 una chat con Qwen ha dichiarato di aver trovato un file senza una ricevuta. La parità fra ciò che l’Explorer può leggere, ciò che il modello sa di poter chiedere e ciò che la risposta dichiara è un obiettivo di produzione ancora aperto. La guida descrive l’uso delle superfici esistenti. Il piano stabilisce quando si potrà fare affidamento su questa garanzia. [Handoff di rilascio](../HANDOFF.md) · [Diagnosi e criteri di accettazione](PIANO-PRODOTTO-1.0.md)
 
 <a id="ingressi"></a>

@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
+import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { Application } from '../src/server.ts';
 import { candidateOutput, previousTurnFiles } from '../src/delivery.ts';
 import { Store } from '../src/store.ts';
@@ -2417,4 +2418,46 @@ test('a chat at the registered home lists the server and reads a public file bes
   assert.equal(ls.tasks[0].actions?.[0].terminal?.output,'public.txt');
   await send('Leggi public.txt nella cartella e dimmi il contenuto.');
   assert.equal(observed.length,2);
+});
+
+test('a stale workspace shown to the user cannot admit, queue or rewrite a server turn', async t => {
+  const f = await fixture(t);
+  const serverId = 'configured:fixture-target';
+  await mkdir(path.join(f.workspace, 'review'));
+  const made = await f.api('/api/workbench/servers/'+encodeURIComponent(serverId)+'/conversations', {body:{routeId:f.routes.coder.id}});
+  assert.equal(made.status,201);
+  const chat = made.data.conversation as Conversation;
+  const project = f.app.store.require<Project>('project', chat.projectId);
+  const prefix = '/api/conversations/'+chat.id;
+  const originalScope = conversationDestination(project, chat);
+  const text = 'Spiega il significato di una media aritmetica.';
+  const login = await f.api('/api/login', {token:null,body:{token:f.alice.token},headers:{Origin:f.url}});
+  const headers = {Cookie:login.response.headers.get('set-cookie')!.split(';')[0],Origin:f.url};
+  const missing = await f.api(prefix+'/messages',{token:null,headers,body:{text}});
+  assert.equal(missing.status,428);
+  assert.equal(missing.data.code,'WORKSPACE_REQUIRED');
+  const admitted = await f.api(prefix+'/messages', {body:{text, routeId:f.routes.coder.id, expectedWorkspace:originalScope}});
+  assert.equal(admitted.status,202);
+  await f.app.orchestrator.idle(admitted.data.id);
+  const changed = await f.api(prefix+'/workspace-scope', {method:'PATCH', body:{serverId,path:path.join(f.workspace,'review')}});
+  assert.equal(changed.status,200,JSON.stringify(changed.data));
+  const staleReset = await f.api(prefix+'/workspace-scope',{method:'PATCH',body:{path:null,expectedWorkspace:originalScope}});
+  assert.equal(staleReset.status,409);
+  assert.equal(staleReset.data.code,'WORKSPACE_CHANGED');
+  const history = f.app.store.require<Conversation>('conversation', chat.id);
+  const rewrite = {messageId:history.messages[0].id, expectedLastMessageId:history.messages.at(-1)!.id, expectedHistoryRevision:history.historyRevision ?? 0};
+  for (const [endpoint,options] of [
+    ['/messages', {}], ['/messages', {queue:{id:'stale-destination',afterRunId:admitted.data.id}}], ['/rewrite', rewrite]
+  ] as const) {
+    const rejected = await f.api(prefix+endpoint, {body:{text, routeId:f.routes.coder.id, expectedWorkspace:originalScope, ...options}});
+    assert.equal(rejected.status,409);
+    assert.equal(rejected.data.code,'WORKSPACE_CHANGED');
+  }
+  assert.deepEqual(f.app.store.require<Conversation>('conversation',chat.id).messages,history.messages);
+  assert.equal(f.app.followups.read(f.alice.user,chat.id).items.length,0);
+  const currentScope = conversationDestination(project,changed.data);
+  assert.notEqual(currentScope, originalScope);
+  const accepted = await f.api(prefix+'/messages', {body:{text, routeId:f.routes.coder.id, expectedWorkspace:currentScope}});
+  assert.equal(accepted.status,202);
+  await f.app.orchestrator.idle(accepted.data.id);
 });

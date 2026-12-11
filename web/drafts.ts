@@ -1,10 +1,10 @@
 import type { ConversationDraft } from '../src/session-types.ts';
 import type { ClientApi } from './api.ts';
 
-export type DraftContent = Pick<ConversationDraft, 'text' | 'attachmentIds' | 'routeId' | 'routing' | 'reasoningEffort'>;
-const content = (draft: DraftContent): DraftContent => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId,
+export type DraftContent = Pick<ConversationDraft, 'text' | 'attachmentIds' | 'routeId' | 'routing' | 'reasoningEffort' | 'expectedWorkspace'>;
+const content = (draft: DraftContent): DraftContent => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId, ...(draft.expectedWorkspace && {expectedWorkspace:draft.expectedWorkspace}),
     ...(draft.routing && {routing:structuredClone(draft.routing)}), ...(draft.reasoningEffort !== undefined && {reasoningEffort:draft.reasoningEffort}) });
-const same = (a: DraftContent, b: DraftContent) => a.text === b.text && a.routeId === b.routeId && a.reasoningEffort === b.reasoningEffort &&
+const same = (a: DraftContent, b: DraftContent) => a.text === b.text && a.expectedWorkspace === b.expectedWorkspace && a.routeId === b.routeId && a.reasoningEffort === b.reasoningEffort &&
   JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
 
 /** Per-conversation optimistic concurrency. Never replace another client's unsent text silently. */
@@ -92,7 +92,7 @@ export class DraftSync {
     if (this.unavailable(key) || this.conflicts.has(key)) return;
     const current = this.values.get(key);
     if (!current || !same(current, sent)) return;
-    const empty = { ...current, text: '', attachmentIds: [] };
+    const empty = { ...current, text: '', attachmentIds: [], expectedWorkspace:undefined };
     this.values.set(key, empty); this.dirty.add(key); this.changed(key, empty);
     await this.save(key);
   }

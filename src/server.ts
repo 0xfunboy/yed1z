@@ -1,3 +1,4 @@
+import { checkTurnDestination } from './destination-precondition.ts';
 import {createDiffAttachment} from './turn-evidence.ts';
 import { existsSync,readFileSync,realpathSync } from 'node:fs';
 import { createServer,type IncomingMessage,type Server,type ServerResponse } from 'node:http';
@@ -312,7 +313,7 @@ export class Application {
             projectVisibility: this.config.workspaceTeamUserIds?.includes(user.id) === true,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
             followupQueues: this.followups.summaries(user, ids),
-            workbenchFeatures: { contextCompaction:true, serverExplorer:true, serverConversations:true, editorWorkspace:true, editorSessions:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
+            workbenchFeatures: { turnWorkspaceBinding:true, contextCompaction:true, serverExplorer:true, serverConversations:true, editorWorkspace:true, editorSessions:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
             registeredServers: this.workbench.list(user).servers,
             workspaces: visibleWorkspaces(projects,this.store),
@@ -1056,6 +1057,7 @@ export class Application {
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'editor-folder' && method === 'PATCH') {
             assert(!session && !isGuest,403,'EDITOR_ACCESS','Usa la finestra locale di VS Code.');
             const input = await body(req);
+            checkTurnDestination(this.store,user,key,input.expectedWorkspace);
             const conversation = this.store.own<Conversation>(user,'conversation',key);
             assert(!Array.from(this.orchestrator.active.values()).some(activity => activity.run.conversationId === key),
                 409,'RUN_ACTIVE','Attendi la conclusione del turno prima di cambiare cartella.');
@@ -1255,14 +1257,14 @@ export class Application {
                         b.editorScope = this.editorWorkspaces.launch(user, project, proof,conversation.editorChatFolder).proof;
                     } else b.editorScope = editorProposal(proof);
                 }
-                json(res, 202, this.followups.enqueue(user, key, b)); return;
+                json(res, 202, this.followups.enqueue(user, key, b, !!session)); return;
             }
             const disconnected = new AbortController();
             const onClose = () => disconnected.abort();
             res.once('close', onClose);
             try {
                 const signal = AbortSignal.any([disconnected.signal, this.shutdown.signal]);
-                if (!res.destroyed) json(res, 202, await admitMessage(this, user, key, b, {editorAuthorized, rewrite:segments[3] === 'rewrite', signal}));
+                if (!res.destroyed) json(res, 202, await admitMessage(this, user, key, b, {editorAuthorized, fromBrowser:!!session, rewrite:segments[3] === 'rewrite', signal}));
             } finally { res.removeListener('close', onClose); }
             return;
         }

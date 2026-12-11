@@ -1126,6 +1126,9 @@ summary:focus-visible {
   background: #292318;
   margin-bottom: 12px;
 }
+.approval-workspace, .turn-workspace { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.turn-workspace { color: var(--muted); font-size: 11px; }
+.inline-approval > .approval-workspace { flex: 1 1 100%; }
 .approval-card h3 {
   font-size: 11px;
   color: var(--amber);

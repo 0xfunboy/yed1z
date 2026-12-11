@@ -4,6 +4,8 @@ Una persona apre una conversazione su un server. Può cambiare modello o account
 
 Questo riferimento descrive il codice esaminato alla revisione `7323c36`. La sezione finale indica le condizioni ancora da soddisfare per il rilascio del nuovo contratto del turno. Nei cinque turni segnalati di Server-Dev-RPC i metadati mostrano chat ordinaria e zero ricevute tool. Il difetto di selezione si riproduce con le stesse domande sull’adapter HTTP di prova. [Esiti del caso](PIANO-PRODOTTO-1.0.md) · [Riproduzione](evidence/SERVER-CHAT-2026-12-11.md)
 
+Il client conserva la destinazione osservata con la bozza. All’invio, alla riscrittura e al prelievo dalla coda il coordinatore confronta la registrazione e le identità della cartella con la destinazione corrente. L’approvazione mostra server e percorso acquisiti per il turno. I grant dell’utente e l’attestazione del runner continuano a determinare l’accesso. [Precondizione](../src/destination-precondition.ts) · [Ammissione](../src/server/admit-message.ts)
+
 ## Persone, server e conversazioni
 
 | Oggetto | Identità e responsabilità |

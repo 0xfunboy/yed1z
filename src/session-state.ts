@@ -102,7 +102,7 @@ export class SessionState {
 
   saveDraft(user: User, projectId: string, conversationId: string, raw: unknown): ConversationDraft {
     const key = this.draftId(user, projectId, conversationId), b = object(raw);
-    assert(Object.keys(b).every(k => ['text', 'attachmentIds', 'routeId', 'routing', 'reasoningEffort', 'expectedRevision'].includes(k)), 400, 'DRAFT', 'Bozza non valida.');
+    assert(Object.keys(b).every(k => ['text', 'attachmentIds', 'routeId', 'routing', 'reasoningEffort', 'expectedWorkspace', 'expectedRevision'].includes(k)), 400, 'DRAFT', 'Bozza non valida.');
     assert(Number.isSafeInteger(b.expectedRevision) && Number(b.expectedRevision) >= 0, 400, 'DRAFT_REVISION', 'Revisione della bozza richiesta.');
     const text = str(b.text, 'Bozza', MAX_MESSAGE_CHARS, true), attachmentIds = textList(b.attachmentIds ?? [], 32);
     const routeId = b.routeId ? str(b.routeId, 'Modello', 200) : '';
@@ -126,7 +126,9 @@ export class SessionState {
       const route = typeof desiredEffort === 'string' ? this.catalog?.models(user).find(model => model.id === routeId) : undefined;
       const reasoningEffort = desiredEffort === null || typeof desiredEffort === 'string' && route?.supportedReasoningEfforts?.includes(desiredEffort)
         ? desiredEffort : undefined;
-      const saved = { id: key, ownerId: user.id, projectId, conversationId, ...(routing ? {routing} : {}),
+      // An older client can edit a draft without knowing about workspace preconditions.
+      const expectedWorkspace = b.expectedWorkspace === undefined ? current?.expectedWorkspace : str(b.expectedWorkspace, 'Destinazione della bozza', 65536);
+      const saved = { id: key, ownerId: user.id, projectId, conversationId, ...(expectedWorkspace && (text || attachmentIds.length) ? {expectedWorkspace} : {}), ...(routing ? {routing} : {}),
         ...(reasoningEffort !== undefined && {reasoningEffort}), text, attachmentIds, routeId, revision: Number(b.expectedRevision) + 1, updatedAt: now() };
       this.store.put('ui-draft', saved);
       return saved;

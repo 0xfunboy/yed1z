@@ -443,6 +443,25 @@ try {
                 const link=new URLSearchParams({view:'control',server:'configured:studio',conversation:payload.conversation.id});
                 await ui.goto(address+'/control#'+link);
                 await ui.locator('#message-input').waitFor({state:'visible'});
+                const badge=ui.locator('#workspace-context[data-chat-workspace]');
+                await badge.waitFor();
+                assert.equal(await badge.locator('#workspace-context-machine').innerText(),'studio');
+                assert.equal(await badge.locator('#workspace-context-name').innerText(),serverRoot);
+                const badgeLayout = await badge.evaluate((element: HTMLElement) => {
+                    const box = element.getBoundingClientRect();
+                    const heading = document.querySelector('#page-title')!.getBoundingClientRect();
+                    const path = element.querySelector<HTMLElement>('#workspace-context-name')!;
+                    const machine = element.querySelector<HTMLElement>('#workspace-context-machine')!;
+                    return {font:parseFloat(getComputedStyle(machine).fontSize),fullWidth:path.clientWidth>=path.scrollWidth,
+                        nameVisible:heading.width>0 && heading.height>0,onscreen:box.left>=0 && box.right<=innerWidth+1,
+                        highlighted:getComputedStyle(element).backgroundColor !== getComputedStyle(element.closest('.topbar')!).backgroundColor};
+                });
+                assert.ok(badgeLayout.font>=(width>720 ? 22 : 20) && badgeLayout.fullWidth && badgeLayout.nameVisible &&
+                    badgeLayout.onscreen && badgeLayout.highlighted,JSON.stringify(badgeLayout));
+                if (screenshotDirectory) {
+                    await mkdir(screenshotDirectory,{recursive:true});
+                    await ui.screenshot({path:path.join(screenshotDirectory,'server-chat-workspace-'+width+'.png')});
+                }
                 if (width > 720) {
                     const draft=ui.locator('#message-input');
                     await draft.fill('Bozza del server');

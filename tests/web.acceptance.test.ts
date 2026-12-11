@@ -1002,6 +1002,51 @@ test('Home and the server picker sort displayed machine names naturally in both 
   }
 });
 
+test('the chat badge pins the exact server registration and folder and blocks changed or restricted bindings', async t => {
+  const api = new FixtureApi();
+  api.state.workbenchFeatures = {...api.state.workbenchFeatures,serverConversations:true};
+  const registration = (id: string, label: string) => ({
+    id, label, machineKey:'same-machine', rootPath:'/home/dev', targetId:id, kind:'ssh' as const,
+    source:'configured' as const, state:'verified' as const, memberIds:[], version:1,
+    canBrowse:true, canBind:true, canManage:false, diagnostics:[],
+  });
+  const a = registration('a','Server A'), b = registration('b','Server B');
+  api.state.registeredServers=[a,b];
+  const project=api.state.projects[0]!, chat=api.state.conversations[0]!;
+  Object.assign(project,{serverConversationHome:true,serverId:b.id,targetId:b.id,workspace:'.',
+    serverDirectory:{path:'/home/dev',machineIdentity:'machine',directoryIdentity:'base'}});
+  Object.assign(chat,{serverId:b.id,serverScope:{serverId:b.id,targetId:b.id,projectWorkspace:'.',workspace:'app',
+    path:'/home/dev/app',machineIdentity:'machine',directoryIdentity:'directory'}});
+  const f=await setup(t,api,undefined,'#view=control&server=b&conversation=c1');
+  const label=f.root.querySelector<HTMLElement>('#workspace-context')!;
+  const machine=label.querySelector('#workspace-context-machine')!, path=label.querySelector('#workspace-context-name')!;
+  assert.ok(label.hasAttribute('data-chat-workspace'));
+  assert.equal(machine.textContent,'Server B');
+  assert.equal(path.textContent,'/home/dev/app');
+  assert.equal(label.parentElement?.querySelector('#page-title')?.textContent,chat.title);
+  const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Controlla i file'; input.dispatchEvent(new f.dom.window.Event('input'));
+  const send=f.root.querySelector<HTMLButtonElement>('#send')!;
+  assert.equal(send.disabled,false);
+  a.label=b.label; a.machineKey='other-machine';
+  await f.app.refresh();
+  assert.equal(machine.textContent,'Server B · b');
+  a.label='Server A';
+  chat.serverScope!.targetId=a.id;
+  await f.app.refresh();
+  assert.equal(label.dataset.kind,'missing');
+  assert.equal(path.textContent,'Destinazione della chat da verificare');
+  assert.equal(label.textContent!.includes('/home/dev'),false);
+  assert.equal(send.disabled,true);
+  chat.serverScope!.targetId=b.id;
+  Object.assign(b,{rootAccess:'restricted'});
+  await f.app.refresh();
+  assert.equal(machine.textContent,'Server B');
+  assert.equal(path.textContent,'Cartella iniziale riservata');
+  assert.equal(label.title.includes('/home/dev'),false);
+  assert.equal(send.disabled,true);
+});
+
 test('Home and sidebar group verified machines while project creation pins the selected registration and root', async t => {
   const api = new FixtureApi();
   const root = (id: string, machineKey: string, rootPath: string) => ({

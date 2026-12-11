@@ -1,3 +1,4 @@
+import { checkTurnDestination } from '../../destination-precondition.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Project, User } from '../../contracts.ts';
 import type { WorkbenchServers } from '../../workbench-servers.ts';
@@ -19,7 +20,10 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
     if(parts[0]!=='api') return false;
     if (parts[1] === 'conversations' && parts.length === 4 && parts[3] === 'workspace-scope' && method === 'PATCH') {
         const input = await body(req);
-        const conversation = await context.serializeWorkspaceEdit(() => context.workbench.setConversationScope(user,parts[2],input,signal));
+        const conversation = await context.serializeWorkspaceEdit(() => {
+            checkTurnDestination(context.workbench.store,user,parts[2],input.expectedWorkspace);
+            return context.workbench.setConversationScope(user,parts[2],input,signal);
+        });
         json(res,200,conversation);
         context.changed(user,conversation.projectId);
         return true;

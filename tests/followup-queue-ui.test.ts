@@ -62,3 +62,29 @@ for (const native of [false,true]) test('queue composer supports send, edit, res
     assert.deepEqual(retry?.queue,first?.queue);
     retry!.clear(); assert.equal(followupRequest(dom.window,'test/reload',draft,false),undefined);
 });
+
+test('a draft survives a workspace change and requires an explicit destination choice before sending', async t => {
+    const api = new FixtureApi();
+    api.state.workbenchFeatures = {...api.state.workbenchFeatures,turnWorkspaceBinding:true};
+    const {dom,root,buttonText,flush} = await setup(t,api);
+    const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    input.value='Spiegami la complessità delle ricerche.';
+    input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    api.state.projects[0].workspace='another-folder';
+    api.emit({type:'state.changed'});
+    await new Promise(resolve=>setTimeout(resolve,300));
+    await flush();
+    const composer = root.querySelector('#composer')!;
+    assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,true);
+    composer.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+    await flush();
+    assert.equal(api.calls.filter(call=>call.path.endsWith('/messages')).length,0);
+    assert.equal(input.value,'Spiegami la complessità delle ricerche.');
+    buttonText('Usa il workspace mostrato',root.querySelector('#composer-next')!).click();
+    assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
+    composer.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+    await flush();
+    const submitted = api.calls.filter(call=>call.path.endsWith('/messages'));
+    assert.equal(submitted.length,1);
+    assert.match(submitted[0].body.expectedWorkspace,/another-folder/);
+});

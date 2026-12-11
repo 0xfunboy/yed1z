@@ -1,3 +1,4 @@
+import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { followupRequest, renderFollowups } from './chat/followup-queue.ts';
 import { diffView } from './chat/diff-view.ts';
 import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation } from '../src/contracts.ts';
@@ -71,6 +72,15 @@ type TeamRole = 'primary' | 'researcher' | 'coder' | 'reviewer';
 type ElementTag = keyof HTMLElementTagNameMap;
 interface ServerChoice extends ServerRootChoice { status: string; }
 interface ServerEntry { id: string; key: string; label: string; path?: string; ids: string[]; canOpen: boolean; canCreate: boolean; status?: string; rootRestricted?: boolean; }
+interface ChatWorkspace {
+  kind: 'local' | 'ssh' | 'editor' | 'missing';
+  machine?: string;
+  path?: string;
+  notice?: string;
+  blocked?: boolean;
+  machineKey?: string;
+}
+
 interface DeliveryState { key: string; conversationId: string; manifest?: ConversationDeliveries; error?: string; }
 interface Delegates { eligible: Array<{ id: string; name: string; role: string }>; userIds: string[]; shared: boolean; }
 interface UsageRow { account?: string | null; route?: string | null; requests: number; measuredRequests: number; inputTokens?: number | null; outputTokens?: number | null; }
@@ -80,6 +90,8 @@ const roleLabels: Record<string, string> = { primary: 'Orchestratore', coder: 'S
 
 
 export function mountApp(root: HTMLElement, api: ClientApi): ControlRoom { return new ControlRoom(root, api); }
+
+const displayWorkspacePart = (value: string) => value.replace(/[\p{Cc}\p{Bidi_Control}]/gu, c => '\\u{' + c.codePointAt(0)!.toString(16).toUpperCase() + '}');
 
 export class ControlRoom {
   private readonly t: ReturnType<typeof translator>;
@@ -137,6 +149,7 @@ export class ControlRoom {
   private autonomy = { maxIterations: 3, maxParallel: 3 };
   private nextApproval?: { key: string; permissions: Run['permissions'] };
   private inlineApprovalKey = '';
+  private composerBlockerKey = '';
   private nextWorkspaceIsolation?: 'shared' | 'git-worktree';
   private nextBackground?: { key: string; durationMinutes: number; acceptanceCriteria: string };
   private customParallel = false;
@@ -2808,6 +2821,7 @@ export class ControlRoom {
         ? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
       inferenceBadge: inference && message.role === 'assistant' && message.source !== 'service'
         ? this.inferenceBadge(inference.origin) : undefined,
+      observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : undefined,
       localInference: inference?.origin === 'local', turnMetrics,
       artifacts: this.data?.artifacts ?? [], run, evidence, reasoningStartedAt, labels: this.labels,
       copyText: async text => {
@@ -2856,6 +2870,7 @@ export class ControlRoom {
     const last = chat?.messages.at(-1);
     if (!chat || !message || !last || chat.ownerId !== this.data?.user.id || !this.canWrite) return;
     const epoch = this.identityEpoch;
+    const expectedWorkspace = this.turnWorkspace();
     const { dialog, body } = this.modal(this.english ? 'Edit message' : 'Modifica messaggio', this.english
       ? 'The conversation continues from this message. Later messages leave the chat. Files and completed tasks remain available.'
       : 'La conversazione riparte da qui. I messaggi successivi escono dalla chat. I file e le attività già eseguite rimangono disponibili.', 'message-rewrite-dialog');
@@ -2888,7 +2903,7 @@ export class ControlRoom {
         try {
           const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
           const run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
-            ...this.turnSettings(intent), text: text.value, mode, ...(workspaceIsolation ? { workspaceIsolation } : {}),
+            ...this.turnSettings(intent), expectedWorkspace, text: text.value, mode, ...(workspaceIsolation ? { workspaceIsolation } : {}),
             messageId, expectedHistoryRevision: chat.historyRevision ?? 0, expectedLastMessageId: last.id
           });
           if ((run.mode === 'mission' || intent.terminal?.kind === 'recipe') && this.nextApproval === approval) this.nextApproval = undefined;
@@ -3113,11 +3128,12 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
     const next = this.q('#composer-next');
     next.hidden = !blocker || this.data?.user.id === 'guest';
-    if (blocker && next.dataset.blocker !== blocker.text) {
-      next.dataset.blocker = blocker.text;
+    const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label]) : '';
+    if (blocker && this.composerBlockerKey !== blockerKey) {
       next.replaceChildren(this.el('span', '', blocker.text));
       if (blocker.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
     }
+    this.composerBlockerKey = blockerKey;
     this.composerShortcuts.sync();
     this.renderInlineApprovals();
     this.resizeComposer?.();
@@ -3158,6 +3174,22 @@ export class ControlRoom {
     if (this.choosingHome) return { text:this.t('Scegli un server e una conversazione.'), label:'' };
     if (!this.project && this.serverConversationMode()) return { text:this.t('Scegli un server e una conversazione.'), label:this.t('Scegli un server'), action:()=>this.openHome() };
     if (!this.project) return { text: this.t('Scegli un server e crea un progetto per iniziare.'), label: this.t('Crea progetto'), action: this.canWrite ? () => this.projectDialog() : undefined };
+    const workspace = this.chatWorkspace();
+    if (workspace?.blocked) return {text:workspace.notice!,label:''};
+    const key = this.routingKey, draft = this.drafts.get(key), current = this.turnWorkspace();
+    if (text.trim() && current && draft?.expectedWorkspace && draft.expectedWorkspace !== current) {
+      return {
+        text:draft.expectedWorkspace === 'unverified'
+          ? (this.english ? 'This draft has no recorded workspace. Check the server and folder above.' : 'Questa bozza non ha un workspace registrato. Controlla server e cartella nella testata.')
+          : (this.english ? 'The workspace changed after you started this draft. Check the server and folder above.' : 'Il workspace è cambiato dopo la creazione della bozza. Controlla server e cartella nella testata.'),
+        label:this.english ? 'Use the displayed workspace' : 'Usa il workspace mostrato',
+        action:() => {
+          if (this.routingKey !== key || this.turnWorkspace() !== current) { this.updateComposer(); return; }
+          this.drafts.set(key,{...draft,expectedWorkspace:current});
+          this.saveDraft(); this.updateComposer();
+        }
+      };
+    }
     const route = this.route(this.routeId);
     if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return {text: this.english ? 'This shared mission has a private conversation. Use task discussions or open your own conversation.' : 'La conversazione di questa missione condivisa è privata. Usa le discussioni delle attività o apri una tua conversazione.', label: this.t('Nuova conversazione'), action: () => { void this.newConversation(); }};
     const maxChars = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
@@ -3336,9 +3368,21 @@ export class ControlRoom {
     return this.canControlRun(run, capability);
   }
 
+  private observedRunWorkspace(run?: Run): string | undefined {
+    const spec = run?.spec;
+    const directory = spec?.serverScope?.path ?? spec?.serverDirectory?.path ?? spec?.editorWorkspace?.path ?? spec?.resource?.path;
+    if (!spec || !directory) return;
+    const serverId = spec.serverScope?.serverId ?? spec.serverId;
+    const label = this.data?.registeredServers?.find(server => server.id === serverId)?.label ??
+      (serverId || this.data?.targets.find(target => target.id === spec.targetId)?.label || spec.targetId || spec.editorWorkspace?.machineIdentity);
+    return label ? displayWorkspacePart(label) + ' · ' + displayWorkspacePart(directory) : displayWorkspacePart(directory);
+  }
+
   private approvalElement(approval: Approval, inline = false): HTMLElement {
     const card = this.el('div', inline ? 'approval-card inline-approval' : 'approval-card'); card.dataset.approvalId = approval.id;
     if (!inline && this.canApproveInComposer(approval)) card.dataset.inComposer = 'true';
+    const workspace = this.observedRunWorkspace(this.data?.runs.find(run => run.id === approval.runId));
+    if (workspace) card.append(this.el('strong','approval-workspace','Workspace · '+workspace));
     const detail = this.el('pre', 'tool-code', approval.detail);
     if (inline) {
       const disclosure = this.el('details');
@@ -3695,39 +3739,97 @@ export class ControlRoom {
     return { kind: location.kind, text: `${label} · ${location.server}`, path: location.path, machine: location.server };
   }
 
+  private chatWorkspace(): ChatWorkspace | undefined {
+    if (!this.serverConversationMode() || this.choosingHome || this.view !== 'control') return;
+    const chat = this.conversation, project = this.project;
+    const unavailable = (notice: string, machine?: string): ChatWorkspace => ({kind:'missing', notice, machine, blocked:true});
+    if (this.conversationId && (!chat || project && chat.projectId !== project.id))
+      return unavailable(this.t('Caricamento…'));
+
+    const scope = chat?.serverScope;
+    const serverId = scope?.serverId ?? project?.serverId ?? chat?.serverId;
+    const registration = serverId ? this.data?.registeredServers?.find(server => server.id === serverId) : this.linkedServer(project);
+    if (this.readingSharedChat) return unavailable(this.t('Trascrizione condivisa in sola lettura'), registration?.label);
+    if (!project) return;
+
+    if (serverId || registration) {
+      if (!registration || registration.state === 'archived') return unavailable(this.t('Server archiviato o non disponibile'), registration?.label);
+      const machineKey = registration.machineKey ?? registration.id;
+      const duplicateName = this.data?.registeredServers?.some(other => other.state !== 'archived' && other.canBrowse &&
+        other.label === registration.label && (other.machineKey ?? other.id) !== machineKey);
+      const machine = duplicateName ? registration.label + ' · ' + registration.id : registration.label;
+      if (registration.state === 'pending' || registration.state === 'unavailable')
+        return unavailable(this.t('Server non disponibile'), machine);
+      if (!registration.canBrowse) return unavailable(this.t('Accesso ai file riservato'), machine);
+      const proof = scope ?? project.serverDirectory, observed = registration.observation;
+      if (proof && observed && (proof.machineIdentity !== observed.machineIdentity ||
+          proof.path === observed.path && proof.directoryIdentity !== observed.directoryIdentity))
+        return unavailable(this.t('Destinazione della chat da verificare'), machine);
+      if (!project.targetId || project.targetId !== registration.targetId ||
+          project.serverId && project.serverId !== registration.id || chat?.serverId && chat.serverId !== registration.id ||
+          scope && (scope.targetId !== project.targetId || scope.projectWorkspace !== (project.workspace ?? '.') ||
+            project.serverDirectory && scope.machineIdentity !== project.serverDirectory.machineIdentity))
+        return unavailable(this.t('Destinazione della chat da verificare'), machine);
+      const execution = this.data?.executionContexts?.find(context => context.projectId === project.id && context.target?.id === project.targetId);
+      const path = scope?.path ?? project.serverDirectory?.path ?? execution?.directory;
+      if (restrictedServerPath(registration,path)) return unavailable(this.t('Cartella iniziale riservata'), machine);
+      if (!path) return unavailable(this.t('Cartella della chat non disponibile'), machine);
+      return {kind:registration.kind, machine, path, machineKey};
+    }
+    const desktop = project.editorFolder;
+    if (desktop && !project.targetId) {
+      const machine = desktop.deviceRoot ? this.t('Questo PC') + ' · ' + desktop.host : desktop.host;
+      if (desktop.deviceRoot && (!this.usesEditorWorkspace || this.host?.localDevice !== desktop.device))
+        return unavailable(this.t('Apri questa chat sul PC collegato'), machine);
+      const destination = this.workspaceDestination(project,this.usesEditorWorkspace);
+      if (destination.kind === 'missing') return unavailable(destination.text, machine);
+      return {kind:'editor',machine,path:chat?.editorChatFolder?.path ?? desktop.path,machineKey:desktop.device ?? desktop.host};
+    }
+    if (!project.targetId) return {kind:'missing',notice:this.t('Nessuna cartella collegata')};
+    return unavailable(this.t('Server archiviato o non disponibile'));
+  }
+
   private renderWorkspaceContext(): void {
     const context = this.q('#workspace-context');
-    const visible = !!this.data && this.data.user.id !== 'guest';
-    const project = visible ? this.project : undefined;
+    const project = this.data && this.data.user.id !== 'guest' ? this.project : undefined;
     const background = this.operator && this.nextBackground?.key === this.routingKey;
     const editor = this.usesEditorWorkspace && !background;
     const destination = project && this.workspaceDestination(project, editor);
-    context.hidden = !project && !(this.serverConversationMode() && this.readingSharedChat);
-    context.dataset.kind = destination ? destination.kind : 'unbound';
+    const chat = this.chatWorkspace();
+    context.hidden = !project && !chat;
+    context.toggleAttribute('data-chat-workspace',!!chat);
+    context.dataset.kind = chat?.kind ?? destination?.kind ?? 'unbound';
     const name = this.q('#workspace-context-name');
-    const workspacePath = this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path;
-    const restricted = restrictedServerPath(this.linkedServer(project),workspacePath);
-    const nameText = this.serverConversationMode() ? restricted ? this.t('Cartella iniziale riservata') : workspacePath ?? '' : project?.name ?? '';
-    if (name.textContent !== nameText) name.textContent = nameText;
-    const machine = this.q('#workspace-context-machine');
-    const machineText = this.serverConversationMode() ? this.activeServerEntry()?.label ?? destination?.machine ?? '' : destination?.machine ?? '';
-    machine.hidden = !machineText;
-    if (machine.textContent !== machineText) machine.textContent = machineText;
-    const details = this.q('#workspace-context-destination');
-    const text = destination ? (background ? this.t`Background · ${destination.text}` : destination.text) : '';
-    details.hidden = !text;
-    if (details.textContent !== text) details.textContent = text;
     const path = this.q('#workspace-context-path');
-    const pathText = restricted ? '' : workspacePath ?? '';
-    path.hidden = !pathText;
-    if (path.textContent !== pathText) path.textContent = pathText;
+    const machine = this.q('#workspace-context-machine');
+    const details = this.q('#workspace-context-destination');
+    const restricted = restrictedServerPath(this.linkedServer(project),this.conversation?.serverScope?.path ?? destination?.path);
+    const workspacePath = chat ? chat.path : restricted ? undefined :
+      this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path;
+    const nameText = chat ? chat.notice ?? chat.path ?? '' : (this.serverConversationMode() ? restricted ? this.t('Cartella iniziale riservata') : workspacePath ?? '' : project?.name ?? '');
+    const machineText = chat ? chat.machine : destination?.machine;
+    const text = chat ? '' : destination ? (background ? this.t`Background · ${destination.text}` : destination.text) : '';
+    // Keep literal controls in remote names and paths distinguishable from layout and reading direction.
+    const display = displayWorkspacePart;
+    const assign = (node: HTMLElement,value?: string) => {
+      const shown = display(value ?? '');
+      if (node.textContent !== shown) node.textContent = shown;
+    };
+    assign(name,nameText); assign(machine,machineText); assign(details,text); assign(path,workspacePath);
+    machine.hidden = !machineText; details.hidden = !text; path.hidden = !!chat || !workspacePath;
+    this.q('.workspace-context-caption').hidden = !chat;
+    if (chat?.machineKey) {
+      let hue = 0;
+      for (const char of chat.machineKey) hue = (31*hue + char.codePointAt(0)!) % 360;
+      context.style.setProperty('--workspace-hue',String(hue));
+    } else context.style.removeProperty('--workspace-hue');
     const folderButton = this.q<HTMLButtonElement>('#chat-folder-scope');
-    folderButton.hidden = restricted || !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== 'control';
+    folderButton.hidden = !!chat?.blocked || restricted || !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== 'control';
     const folderLabel=this.t('Cartella della chat');
-    folderButton.setAttribute('aria-label',folderLabel+(pathText ? ' · '+pathText : ''));
+    folderButton.setAttribute('aria-label',folderLabel+(workspacePath ? ' · '+display(workspacePath) : ''));
     if (!folderButton.firstChild) folderButton.append(this.icon('folder'));
-    folderButton.title = pathText;
-    context.title = [nameText, text, pathText].filter(Boolean).join('\n');
+    folderButton.title = display(workspacePath ?? '');
+    context.title = (chat ? [machineText,nameText] : [nameText,text,workspacePath]).filter(Boolean).map(s=>display(s!)).join('\n');
   }
 
   private chatFolderDialog(): void {
@@ -3735,10 +3837,13 @@ export class ControlRoom {
     const linked=this.linkedServer(project);
     if (!chat || !project || !(project.serverId || linked?.canBind || project.editorFolder?.deviceRoot)) return;
     const base = this.workspaceLocation(project).path;
+    const expectedWorkspace = this.turnWorkspace();
     const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
     if (restrictedServerPath(linked,scoped ?? base)) { this.toast(this.t(restrictedRootMessage)); return; }
-    const {dialog,body} = this.modal(this.t('Cartella della chat'),this.serverConversationMode() ? this.activeServerEntry()?.label : project.name);
-    const machine = this.workspaceLocation(project).server;
+    const destination = this.chatWorkspace();
+    if (destination?.blocked) return;
+    const machine = destination?.machine ?? this.workspaceLocation(project).server;
+    const {dialog,body} = this.modal(this.t('Cartella della chat'),this.serverConversationMode() ? machine : project.name);
     body.append(this.el('strong','chat-folder-server',machine));
     const description = this.el('p','fine-print',scoped ? this.t('Questa chat lavora nella cartella selezionata.') : this.serverConversationMode() ? (this.english ? 'This conversation starts in the server directory.' : 'Questa conversazione parte dalla cartella del server.') : this.t('Questa chat lavora nella radice del progetto.'));
     body.append(description,this.el('code','server-root-path',scoped ?? base));
@@ -3755,7 +3860,7 @@ export class ControlRoom {
       if (this.identityEpoch!==epoch || this.conversationId!==chat.id) throw new Error(this.t('La conversazione è cambiata.'));
       const url='/api/conversations/'+encodeURIComponent(chat.id);
       const result = await this.api.request<Conversation | {cancelled:true}>('PATCH',url+(local ? '/editor-folder' : '/workspace-scope'),
-        local ? {action:choice,projectId:project.id} : choice==='reset' ? {path:null} : {serverId,path});
+        {...(local ? {action:choice,projectId:project.id} : choice==='reset' ? {path:null} : {serverId,path}), ...(expectedWorkspace && {expectedWorkspace})});
       if ('cancelled' in result || this.identityEpoch!==epoch) return;
       await this.loading; await this.refresh(); dialog.close();
     };
@@ -6014,7 +6119,7 @@ export class ControlRoom {
     for (const id of ['history', 'messages', 'team-body', 'page-view', 'task-detail', 'attachments-preview', 'activity-strip', 'composer-next', 'native-start']) this.q(`#${id}`).replaceChildren();
     this.renderWorkingFolderTrigger();
     this.q('#manage-workspace').hidden = true;
-    this.q('#composer-next').removeAttribute('data-blocker');
+    this.composerBlockerKey = '';
     this.q<HTMLTextAreaElement>('#message-input').value = '';
     this.q<HTMLInputElement>('#history-search').value = '';
     this.q('.conversation').setAttribute('aria-label', this.t('Conversazione'));
@@ -6051,7 +6156,7 @@ export class ControlRoom {
   private serverIdForConversation(conversation?: Conversation): string {
     if (!conversation) return '';
     const id = conversation.serverId ?? conversation.serverScope?.serverId;
-    if (id && this.data?.registeredServers?.some(server => server.id === id && server.canBrowse && server.state !== 'archived')) return id;
+    if (id) return this.data?.registeredServers?.some(server => server.id === id && server.canBrowse && server.state !== 'archived') ? id : 'archive';
     return this.serverIdForProject(this.data?.projects.find(project => project.id === conversation.projectId));
   }
 
@@ -7415,6 +7520,11 @@ export class ControlRoom {
     finally { if (epoch === this.identityEpoch) this.creatingConversation = false; }
   }
 
+  private turnWorkspace(): string | undefined {
+    return this.project && this.data?.workbenchFeatures?.turnWorkspaceBinding
+      ? conversationDestination(this.project, this.conversation) : undefined;
+  }
+
   private turnSettings(intent: RequestIntent) {
     const mission = intent.mode === 'mission';
     const background = mission && this.nextBackground?.key === this.routingKey ? this.nextBackground : undefined;
@@ -7425,6 +7535,7 @@ export class ControlRoom {
     const linkedEditor = this.project?.editorFolder && !this.project.targetId ? this.project.id : undefined;
     const editorRootHint = execution && !linkedEditor ? this.editorHostFolder()?.path : undefined;
     return {
+      expectedWorkspace: this.turnWorkspace(),
       routeId: auto ? '' : this.routeId,
       ...(mission && route && (this.q<HTMLSelectElement>('#mode-select').value !== 'mission' || background && this.workspaceTextTools(route)) ? {useSelectedWorkspaceModel:true} : {}),
       ...(reasoningEffort ? {reasoningEffort} : {}),
@@ -7452,14 +7563,14 @@ export class ControlRoom {
     const mission = this.activeMission;
     const steer = mode === 'steer' && intent.kind !== 'service' ? mission : undefined;
     const blocker = this.composerBlocker(intent, !!steer);
-    if (blocker) { blocker.action?.(); return; }
+    if (blocker) { this.updateComposer(); return; }
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const auto = this.automaticModel;
     const settings = this.turnSettings(intent);
     const approval = this.nextApproval, background = this.nextBackground;
     const { routeId, routing } = settings;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
-    const sentDraft = { text: input.value, attachmentIds, routeId:this.routeId, ...this.personalPickerDraft() };
+    const sentDraft = { text: input.value, attachmentIds, routeId:this.routeId, expectedWorkspace:settings.expectedWorkspace, ...this.personalPickerDraft() };
     this.saveDraft();
     const branch = this.conversation?.branch;
     let parentId = branch && this.data?.conversations.find(item => item.id === branch.conversationId)?.messages.find(message => message.id === branch.messageId)?.runId;
@@ -7480,8 +7591,8 @@ export class ControlRoom {
       else {
         if (!thread) {
           const conversation = await this.api.request<Conversation>('POST', '/api/conversations', { projectId, routeId, ...(auto ? {intentRouting:true} : routeId ? {accountSelection:routing.strategy === 'pinned' ? 'pinned' : routing.accountSelection} : {}) });
-          if (epoch !== this.identityEpoch) return;
-          if (viewing()) this.conversationId = conversation.id;
+          if (!viewing()) return;
+          this.conversationId = conversation.id;
           thread = conversation.id;
           if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
         }
@@ -7516,8 +7627,12 @@ export class ControlRoom {
         this.savePosition();
       }
       await this.refresh();
-    } catch (error) { if (epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true); }
-    finally { if (!this.disposed && epoch === this.identityEpoch) { this.sending = false; this.updateComposer(); } }
+    } catch (error) {
+      if (epoch === this.identityEpoch) {
+        if (error instanceof ApiError && error.code === 'WORKSPACE_CHANGED') await this.refresh();
+        if (viewing()) this.showBanner(this.errorMessage(error), true);
+      }
+    } finally { if (!this.disposed && epoch === this.identityEpoch) { this.sending = false; this.updateComposer(); } }
   }
 
   private async runAction(run: Run, action: 'pause' | 'resume' | 'cancel'): Promise<void> { try { await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/${action}`, this.controlRevision(run)); await this.refresh(); } catch (error) { this.showBanner(this.errorMessage(error), true); } }
@@ -7528,7 +7643,8 @@ export class ControlRoom {
     const epoch = this.identityEpoch;
     this.draftSync = new DraftSync(this.api, (key, draft) => {
       if (epoch !== this.identityEpoch || this.disposed) return;
-      this.drafts.set(key, draft);
+      const legacy = this.data?.workbenchFeatures?.turnWorkspaceBinding && !draft.expectedWorkspace && (draft.text || draft.attachmentIds.length);
+      this.drafts.set(key, legacy ? {...draft,expectedWorkspace:'unverified'} : draft);
       if (this.data?.workbenchFeatures?.personalPicker) {
         if (draft.routing) this.routingOverrides.set(key,structuredClone(draft.routing));
         else this.routingOverrides.delete(key);
@@ -7575,7 +7691,10 @@ export class ControlRoom {
   private saveDraft(): void {
     if (!this.projectId || !this.canWrite || this.choosingHome || this.readingSharedChat) return;
     const key = `${this.projectId}/${this.conversationId || 'new'}`;
-    const draft = { text: this.q<HTMLTextAreaElement>('#message-input').value, attachmentIds: this.selectedAttachments.map(item => item.id), routeId: this.routeId, ...this.personalPickerDraft() };
+    const text = this.q<HTMLTextAreaElement>('#message-input').value;
+    const previous = this.drafts.get(key);
+    const expectedWorkspace = text || this.selectedAttachments.length ? previous?.expectedWorkspace ?? this.turnWorkspace() : undefined;
+    const draft = { text, attachmentIds: this.selectedAttachments.map(item => item.id), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
     this.drafts.set(key, draft); this.draftSync?.change(key, draft);
     if (this.drafts.size > 100) this.drafts.delete(this.drafts.keys().next().value!);
     if (this.draftTimer) { clearTimeout(this.draftTimer); if (this.draftTimerKey && this.draftTimerKey !== key) void this.draftSync?.save(this.draftTimerKey); }

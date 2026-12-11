@@ -1377,5 +1377,11 @@
   "Voglio realizzare una nuova funzionalità. Aiutami a definire il risultato, poi organizza sviluppo e verifica.": "Help me define the outcome of a new feature, then plan its development and verification.",
   "Analizza il codice nella cartella della chat. Individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.": "Analyze the code in the conversation folder. Identify the architecture, issues and priorities, then give me a verifiable plan.",
   "Controlla cosa manca per la consegna. Verifica il lavoro ed evidenzia ciò che blocca il rilascio.": "Check what remains for delivery. Verify the work and identify release blockers.",
-  "Apri prima una conversazione": "Open a conversation first"
+  "Apri prima una conversazione": "Open a conversation first",
+  "Trascrizione condivisa in sola lettura": "Shared read-only transcript",
+  "Server archiviato o non disponibile": "Server archived or unavailable",
+  "Destinazione della chat da verificare": "Chat destination needs verification",
+  "Cartella della chat non disponibile": "Chat folder unavailable",
+  "Apri questa chat sul PC collegato": "Open this chat on the connected PC",
+  "Server non disponibile": "Server unavailable"
 }
