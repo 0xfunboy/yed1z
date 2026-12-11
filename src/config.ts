@@ -30,6 +30,8 @@ export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt' | '
         aliases?: string[];
         contextWindow?: number;
         capabilities?: string[];
+        /** Use an explicitly qualified JSON-schema transport for harness actions. */
+        harnessToolTransport?: ModelRoute['harnessToolTransport'];
         supportedReasoningEfforts?: string[];
         reasoningEffortFormat?: ModelRoute['reasoningEffortFormat'];
         routingEstimate?: import('./routing-types.ts').RouteCostEstimate;
@@ -222,6 +224,11 @@ export function loadConfig(file: string): Config {
             p.baseUrl = endpoint(p.baseUrl);
         for (const model of p.models ?? []) if (model.aliases !== undefined)
             model.aliases = textList(model.aliases,64).map(alias=>str(alias,'Alias modello',200));
+        for (const model of p.models ?? []) if (model.harnessToolTransport !== undefined) {
+            assert(['native','json-proposals'].includes(model.harnessToolTransport),400,'CONFIG','Trasporto strumenti harness non valido.');
+            assert(model.harnessToolTransport !== 'json-proposals' || p.kind === 'openai-compatible',400,'CONFIG',
+                'Il trasporto JSON degli strumenti richiede un endpoint OpenAI-compatible qualificato per response_format JSON Schema.');
+        }
         const profiles = p.models?.filter(m => m.mayaAbliteration !== undefined) ?? [];
         if (profiles.length) {
             assert(p.kind === 'openai-compatible' && (p.tag === 'local' || p.tag === 'cluster'), 400, 'CONFIG', 'I profili Project Maya richiedono un motore locale OpenAI-compatible.');

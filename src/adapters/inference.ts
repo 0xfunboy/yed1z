@@ -38,7 +38,7 @@ export async function complete(request: InferenceRequest): Promise<InferenceResu
   const started = performance.now(); let first: number | undefined;
   try {
     const result = await createHttpCompleter({ requestTimeoutMs: request.timeoutMs ?? 15 * 60_000 }).complete({ profile: profile(request.connection, request.model), apiKey: request.secret,
-      messages: request.messages, tools: request.tools ?? [], signal: request.signal,
+      messages: request.messages, tools: request.tools ?? [], signal: request.signal, outputSchema:request.outputSchema,
       onReasoning: request.onReasoning, onToolDelta: request.onToolDelta,
       onText: text => { first ??= performance.now(); request.onText(text); } });
     const metrics = baseMetrics(started, first, request.model);

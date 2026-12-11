@@ -73,6 +73,8 @@ export interface InferenceResult {
   quota: QuotaObservation;
 }
 export interface InferenceRequest {
+  /** Coordinator-generated output schema for an explicitly selected harness transport. */
+  outputSchema?: Record<string, unknown>;
   /** Dedicated provider research turn containing only the authorized public lookup. */
   webSearch?: true;
   onWebSearchActivity?: () => void;

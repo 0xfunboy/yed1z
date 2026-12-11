@@ -27,6 +27,8 @@ La disponibilità degli strumenti e il completamento della richiesta sono contro
 
 La ricerca automatica di file e report archiviati è limitata alla destinazione attestata del turno, prima del ranking e dopo eventuali attese. Stesso server e stesso nome di file non rendono equivalenti due cartelle. La cronologia conserva anche risposte inesatte, etichettate come testo storico e affiancate alle ricevute realmente registrate. Documenti allegati esplicitamente e memoria approvata restano fonti documentali, senza diventare prove del filesystem corrente.
 
+La dichiarazione di supporto ai tool del provider non certifica la fedeltà dei valori stringa. Il profilo di trasporto dell’harness può selezionare chiamate native o proposte JSON con schema per un modello, mantenendo lo stesso catalogo, coordinator e runner. La scelta è configurata e persistente, non dedotta dal nome commerciale del modello o dalla frase dell’utente. Il contenuto proposto non viene corretto in silenzio per farlo coincidere con la richiesta.
+
 ## Dimensioni della qualifica
 
 | Dimensione | Copertura richiesta |
@@ -85,6 +87,10 @@ Quel collaudo complessivo rimane **fallito**:
 La correzione della provenienza e l’ammissione orizzontale degli strumenti affrontano questi difetti. I test sul sorgente non bastano a dichiararli risolti in produzione: il nuovo artefatto deve superare la catena operativa sul proprio digest. Codex, diniego, comando e web non completati nel vecchio collaudo rimangono esplicitamente non qualificati da quella prova.
 
 Anche il successivo runtime `87cebce6c2e7632469ba78efd1770a6ba39a9ca09c97c9d5174de6719c86ca83` ha fallito la catena completa, dopo letture reali riuscite con Qwen e Antigravity. Questa volta il controllo esatto della proposta ha rifiutato i byte senza LF **prima della scrittura**, lasciando il file assente. Nel turno di correzione Qwen ha poi dichiarato una proposta pendente e inventato un ID di ricevuta senza emettere tool; il run risultava `succeeded`. Il test si è fermato, conservando prima proposta, correzione e diagnosi come esiti negativi. Il contesto conteneva inoltre report automatici di una cartella diversa dello stesso server. Il filtro per destinazione e il controllo del completamento affrontano questi due difetti; una nuova qualifica deve dimostrarne l’effetto sul nuovo digest, senza attribuire al collaudo fallito i test non completati.
+
+Sul runtime `0131cb1d158e8e733e179bf688c3b96777213c7fcbc2c469f72977dcb2d2d993` le due letture sono riuscite e i manifest primari hanno escluso gli artefatti di altre cartelle presenti nel corpus. La proposta di creazione è stata nuovamente rifiutata perché mancava LF. Una diagnostica separata, con due generazioni locali e **nessun tool eseguito**, ha confrontato lo stesso modello/account e lo stesso testo sintetico di 19 byte: la risposta HTTP nativa conteneva già 18 byte senza LF, mentre la proposta JSON con schema preservava tutti i 19 byte. La catena YED1Z JSON/SSE → validazione → runner ha preservato LF nelle fixture. Queste prove identificano un contratto di trasporto inadeguato a monte del coordinator; non isolano da sole la responsabilità tra generazione del modello e parser del backend.
+
+Il backend osservato era `llama-server b13046`. L’[issue upstream 33752](https://github.com/ggml-org/llama.cpp/issues/33752), chiusa il 7 dicembre, descrive un diverso problema di delimitazione dei parametri vuoti in `b12974`: è contesto sull’ambiguità del formato XML Qwen, non la prova della causa del nostro caso. La scelta del trasporto JSON deve essere qualificata sulla catena reale, conservando gli esiti negativi precedenti.
 
 ## Gate di consegna
 

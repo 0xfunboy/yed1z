@@ -62,6 +62,7 @@ export interface Message {
 export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; strict?: boolean; }
 export interface Usage { inputTokens: number; outputTokens: number; cachedInputTokens?: number; reasoningTokens?: number; }
 export interface CompletionRequest {
+  outputSchema?: Record<string, unknown>;
   profile: Profile;
   apiKey?: string;
   messages: Message[];

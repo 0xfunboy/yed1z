@@ -139,7 +139,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let initialRouteId = task.routeId;
         const selectedWriter = !!run.spec?.workspaceWriter && task.routeId === run.routeId;
         const writerTextTools = selectedWriter && run.spec?.workspaceWriter === 'text';
-        const workspaceTextReview = writerTextTools && readOnly && task.role === 'reviewer';
+        const workspaceTextReview = readOnly && task.role === 'reviewer';
         const selected = writerTextTools ? this.store.require<ModelRoute>('model', initialRouteId) : undefined;
         const interactiveWorkspace = !!selected && this.catalog.isolatedConversationRoute(
             this.store.require<Provider>('provider', selected.providerId), this.store.require<Account>('account', selected.accountId));
@@ -267,6 +267,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         };
         let handoff = handoffFor(route.id);
         const useWorkspaceText = () => {
+            if(route.harnessToolTransport==='json-proposals') return true;
             if (writerTextTools) return true;
             if (!canInspect && !workspaceActions && (!webAllowed || !isChat)) {
                 if (!handoff || run.mode !== 'chat') return false;
@@ -298,7 +299,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const web = webAllowed && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))
                 ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch : undefined)].filter(tool=>!role || role.tools.includes(tool.name)) : [];
             const history = handoff ? [historicalEvidenceTool] : [];
-            return role && !isChat && !workspaceTextTools ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
+            return role && !isChat && (!workspaceTextTools || route.harnessToolTransport==='json-proposals')
+                ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
         };
         const effectiveTools = () => workspaceTextTools || (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools() : [];
         const actionScope = (transport: ActionScope['transport']): ActionScope => ({
@@ -699,7 +701,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
                     result = await reservation.invoke(packed.inputTokens + imageTokens + maximum, onQuota => {
                         assertRoundAuthorized(round);
-                        return workspaceTextTools ? completeWorkspaceText(request, this.completion, observedQuotaReservePercent(route, provider), onQuota, workspaceTextReview,isChat)
+                        return workspaceTextTools ? completeWorkspaceText(request, this.completion, observedQuotaReservePercent(route, provider), onQuota, workspaceTextReview,isChat,route.harnessToolTransport==='json-proposals')
                             : this.completion(request);
                     });
                     display.finish();
@@ -749,7 +751,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 summaries = appendProviderSummary(summaries, result.reasoningSummary);
                 task.reasoningSummary = summaries;
             }
-            let reply = approved ? {text:'',calls:[approved.call],recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, workspaceTextReview,isChat) : localToolProtocol(provider)
+            let reply = approved ? {text:'',calls:[approved.call],recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, workspaceTextReview,isChat && route.harnessToolTransport!=='json-proposals') : localToolProtocol(provider)
                 ? localToolReply(answer, result.toolCalls, tools) : { text: answer, calls: result.toolCalls, recovered: false, malformed: false };
             const last: Metrics = { ...(result.metrics ? resultMetrics({metrics:result.metrics,usage:result.usage}) : {source:'unknown'}), queueMs, contextMs, loadMs };
             if (!approved) {

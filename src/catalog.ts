@@ -337,7 +337,7 @@ export class Catalog {
         return route ? {embedding:route.id} : {};
     }
     withObservedCapabilities(route: ModelRoute): ModelRoute {
-        const {effectiveCapabilities:_,...stored}=route;
+        const {effectiveCapabilities:_,harnessToolTransport:_transport,...stored}=route;
         const provider = this.store.get<Provider>('provider', route.providerId);
         const claude = provider?.claudeSubscription && claudeModelVersion(stored.model);
         if (claude && (stored.label === claude.familyLabel || stored.label === claude.id ||
@@ -349,7 +349,8 @@ export class Catalog {
         const reasoning = configured && configured.supportedReasoningEfforts !== undefined
             ? {supportedReasoningEfforts: configured.supportedReasoningEfforts, reasoningEffortFormat: configured.reasoningEffortFormat}
             : localReasoning;
-        const declared = reasoning ? {...stored, ...reasoning} : stored;
+        const transport = this.config.providers.find(candidate=>candidate.id===route.providerId)?.models?.find(model=>model.model===route.model)?.harnessToolTransport;
+        const declared = {...stored,...reasoning,...(transport ? {harnessToolTransport:transport} : {})};
         const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
         const claudeVision = !!claude || provider?.claudeSubscription && /^claude-/u.test(stored.model);
         const effective = this.config.includedUsageOnly && provider?.kind === 'codex' ? observed.filter(capability => capability === 'chat')

@@ -61,6 +61,8 @@ Questo controllo dimostra gli effetti osservati; non certifica che il modello ab
 
 Le API con tool calling, i callback delle CLI e il bridge testuale convergono sulla stessa validazione. I runtime nativi delle missioni mantengono le proprie condizioni di isolamento e autorizzazione. L'importazione di un nuovo SDK non deve creare un secondo proprietario dei permessi, del journal o della conversazione.
 
+La configurazione del modello può dichiarare `harnessToolTransport: "json-proposals"` su un endpoint OpenAI-compatible qualificato per `response_format` JSON Schema. Il coordinator costruisce lo schema dall'inventario autorizzato e riceve proposte JSON attraverso lo stesso kernel. Il parser nativo degli strumenti dell'endpoint non interviene. La scelta persiste ai refresh del catalogo, conserva capacità, modello, account e budget, e compare nella provenienza delle ricevute. Non cambia l'API di inferenza usata dai client esterni e non corregge silenziosamente i byte proposti.
+
 Il riuso effettivo comprende **Pi Schema**, con versione fissata e licenze distribuite. Da T3 e Orca sono adottati i confini adapter/sessione e gli eventi del ciclo di vita, mantenendo lo stato YED1Z. La [decisione upstream](evidence/HARNESS-UPSTREAM-2026-12-11.md) riporta sorgenti, revisioni, componenti riutilizzati e dipendenze escluse. Le prove degli upstream non attestano automaticamente la nostra integrazione.
 
 ## Concorrenza, continuità e sicurezza

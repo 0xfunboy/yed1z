@@ -265,6 +265,7 @@ function prepareHistory(request: CompletionRequest, url: URL): Message[] {
 }
 function requestBody(request: CompletionRequest, messages: Message[], url: URL): JsonObject {
   const profile = request.profile;
+  if(request.outputSchema && profile.kind!=='openai-compatible') throw new HttpProviderError('This endpoint has no configured JSON-schema harness transport.');
   if (profile.kind === 'anthropic') return claudeBody(request, messages);
   if (profile.kind === 'openai-compatible') {
     const body: JsonObject = { model: profile.maya?.baseModel ?? profile.model,
@@ -281,6 +282,7 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
     } }));
     if (profile.toolChoice !== undefined) body.tool_choice = profile.toolChoice;
     if (profile.parallelToolCalls !== undefined) body.parallel_tool_calls = profile.parallelToolCalls;
+    if(request.outputSchema) body.response_format={type:'json_schema',json_schema:{name:'yed1z_harness_action',strict:true,schema:request.outputSchema}};
     if (profile.maxOutputTokens !== undefined) body[url.hostname === 'api.openai.com' ? 'max_completion_tokens' : 'max_tokens'] = profile.maxOutputTokens;
     if (profile.temperature !== undefined) body.temperature = profile.temperature;
     if (profile.topP !== undefined) body.top_p = profile.topP;

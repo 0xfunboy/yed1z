@@ -143,6 +143,33 @@ test('a configured read-only role does not acquire new web or filename grants wh
     assert.deepEqual(getTeamProfile(f.app.store,f.owner,f.project.id).roles[0].tools,['read_file']);
 });
 
+test('a configured JSON transport preserves team role eligibility, delegation inventory and strict reviewer reads',async t=>{
+    const observedRoles=new Set<string>();
+    const f=await fixture(t,async request=>{
+        const role=roleOf(request)!;observedRoles.add(role);
+        assert.deepEqual(request.tools,[],'Native engine argument parsing is bypassed only at the declared harness boundary.');
+        assert.ok(request.outputSchema);
+        const variants=request.outputSchema.anyOf as Array<{properties:{tool?:{enum:string[]}}}>;
+        const names=variants.flatMap(item=>item.properties.tool?.enum??[]);
+        const observed=request.messages.some(message=>message.content.includes('"workspaceResult"'));
+        if(role==='primary')return reply(JSON.stringify({answer:JSON.stringify({tasks:[{id:'write',title:'Write',role:'writer',instruction:'Create exact source bytes.',dependsOn:[]}]})}));
+        if(role==='reviewer') {
+            assert.ok(names.includes('read_file'));assert.ok(!names.includes('write_file'));
+            return observed ? review() : reply(JSON.stringify({tool:'read_file',arguments:{path:'exact.txt'}}));
+        }
+        assert.equal(role,'coder');
+        assert.ok(names.includes('write_file'));assert.ok(names.includes('delegate_task'));
+        return reply(JSON.stringify(observed ? {answer:'Implemented and observed.'} : {tool:'write_file',arguments:{path:'exact.txt',content:'Team exact bytes\r\n'}}));
+    });
+    for(const model of f.app.config.providers[0].models!)model.harnessToolTransport='json-proposals';
+    f.configure([f.role('writer','write',true)]);
+    const run=await f.done(f.start('Create exact.txt and verify the source through the assigned team.'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual([...observedRoles].sort(),['coder','primary','reviewer']);
+    assert.equal(await readFile(path.join(f.workspace,'exact.txt'),'utf8'),'Team exact bytes\r\n');
+    assert.equal(run.tasks.find(task=>task.role==='coder')?.routeId,f.models.worker.id);
+});
+
 test('128 logical tasks complete with a shared configured budget and bounded active workers',async t=>{
     let active=0,peak=0,calls=0;
     const f=await fixture(t,async request=>{

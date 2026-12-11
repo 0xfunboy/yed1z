@@ -208,6 +208,8 @@ export interface AccountRoutingPolicy {
     updatedAt: string;
 }
 export interface ModelRoute {
+    /** Coordinator-configured harness transport; does not change public inference wire capabilities. */
+    harnessToolTransport?: 'native' | 'json-proposals';
     /** Computed at read time from fresh capability probes and the configured declaration. */
     effectiveCapabilities?: string[];
     supportedReasoningEfforts?: string[];
