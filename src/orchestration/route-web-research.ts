@@ -228,9 +228,10 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
     const proof = this.evidence(run, task, 'tool', 'open_web_source', action.status === 'succeeded', output,
         {action:provenance,query:research?.query,url,searchEvidenceId,sourceEvidenceId,...(observed ? {requestedUrl,readQuery,startLine:parsed?.startLine,webResearch:structuredClone(observed)} : {})});
     action.evidenceId = proof.id;
-    // Existing search receipts never change. A successful direct read or read
-    // of the current list gets its own immutable source list for later calls.
-    if (observed && (direct || !explicitReceipt && receiptId===run.webResearch?.evidenceId)) run.webResearch = {...observed,evidenceId:proof.id};
+    // Existing receipts never change. Reading the selected snapshot advances
+    // its projection even with an explicit ID; reading an older one cannot
+    // replace a more recently selected search or page snapshot.
+    if (observed && (direct || receiptId===run.webResearch?.evidenceId)) run.webResearch = {...observed,evidenceId:proof.id};
     this.store.put('run',run);
     this.emit(run,'tool.completed',action.title,{url,evidenceId:proof.id,status:action.status},task.id);
     signal.throwIfAborted();

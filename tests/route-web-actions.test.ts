@@ -12,20 +12,22 @@ import { publicToolResearchQuery } from '../src/shared/web-research.ts';
 import { fetchPublicDocument, publicDocumentTransport } from '../src/public-web-fetch.ts';
 import { openTurnSource, webSourceTool } from '../src/orchestration/route-web-research.ts';
 import { validateActionArguments } from '../src/action-validation.ts';
+import type { searchWeb } from '../src/web-search.ts';
+import type { WebResearch } from '../src/shared/web-research.ts';
 
 const answer=(text:string, name?:string,args?:Record<string,unknown>,callId='call'):InferenceResult=>({text,toolCalls:name?[{id:callId,name,arguments:JSON.stringify(args)}]:[],
     usage:{inputTokens:10,outputTokens:10},quota:{state:'unknown',source:'unknown',observedAt:now()},
     metrics:{totalMs:1,sources:{usage:'provider',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}}});
 
 async function fixture(t:test.TestContext, complete:(request:InferenceRequest)=>Promise<InferenceResult>, searchError?:AppError,
-    searchSources?:Array<{url:string;title:string;excerpt:string}>) {
+    searchSources?:Array<{url:string;title:string;excerpt:string}>, searchOverride?:typeof searchWeb) {
     const root=await mkdtemp(path.join(tmpdir(),'yed1z-web-actions-'));
     const searches:string[]=[], calls:InferenceRequest[]=[];
     const app=new Application({directory:root,staticDir:root,config:{...defaultConfig(),port:0,telemetryIntervalMs:300000,targets:[],
         providers:[{id:'http',label:'HTTP',kind:'openai-compatible',tag:'local',baseUrl:'http://127.0.0.1:1/v1',nodeIds:[],resourceGroupIds:[],enabled:true,
             models:[{model:'chat',label:'Chat',contextWindow:32000,capabilities:['chat','tools']}]}]},
         complete:async request=>{calls.push(request);return complete(request);},
-        webSearch:async query=>{searches.push(query);if(searchError)throw searchError;return {query,provider:'GitHub',observedAt:now(),sources:searchSources ?? [{
+        webSearch:async (query,signal,expand,references)=>{searches.push(query);if(searchError)throw searchError;if(searchOverride)return searchOverride(query,signal,expand,references);return {query,provider:'GitHub',observedAt:now(),sources:searchSources ?? [{
             url:'https://github.com/example/'+(query.includes('first')?'first':'second'),title:query,excerpt:'Observed '+query}]};}});
     t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});
     const owner=app.store.createUser('Operator','admin');app.catalog.seed(owner.user);
@@ -319,6 +321,51 @@ test('a run ID is rejected before fetching and only a new proposal with the obse
     assert.equal(receipts.filter(item=>item.ok).length,1);
     assert.equal(receipts.filter(item=>!item.ok).length,1);
     assert.equal(receipts.find(item=>!item.ok)?.details?.actionRejected,true);
+});
+
+test('reading the current explicit receipt advances the final message and follow-up context without changing the original snapshot',async t=>{
+    const url='https://docs.example.org/reference';
+    let fetched=0, followup=false, original:Evidence|undefined;
+    t.mock.method(publicDocumentTransport,'fetch',async(input)=>{
+        assert.equal(String(input),url);fetched++;
+        return {url,response:new Response('<main><h1>Reference</h1><p>Observed full reference body.</p><pre>example()</pre></main>',{headers:{'Content-Type':'text/html'}})};
+    });
+    const f=await fixture(t,async request=>{
+        const envelope=JSON.parse(request.messages.find(message=>message.content.startsWith('WEB SEARCH EXCERPTS'))!.content.split('\n')[1]) as WebResearch & {sources:Array<WebResearch['sources'][number]&{source:number}>};
+        if(followup){
+            assert.equal(envelope.sources[0].retrieval,'page');assert.match(envelope.sources[0].excerpt,/Observed full reference body/);
+            return answer('The follow-up retains the observed page as its public reference.');
+        }
+        if(!request.messages.some(message=>message.role==='tool')){
+            original=structuredClone(f.app.store.require<Evidence>('evidence',envelope.evidenceId!));
+            const args={source:envelope.sources[0].source,evidenceId:envelope.evidenceId};
+            assert.deepEqual(validateActionArguments(request.tools!.find(tool=>tool.name==='open_web_source')!,args),args);
+            return answer('','open_web_source',args,'read-current');
+        }
+        return answer('The public reference was read.');
+    },undefined,undefined,async(query,_signal,expand,references)=>{
+        if(followup){
+            assert.equal(expand,true);assert.equal(references?.[0].url,url);
+            assert.equal(references?.[0].retrieval,'page','The next lookup must receive the observed page from the prior message.');
+            assert.match(references?.[0].excerpt??'',/Observed full reference body/);
+            return {query,provider:'Documentation',observedAt:now(),sources:structuredClone(references!)};
+        }
+        return {query,provider:'Documentation',observedAt:now(),sources:[{url,title:'Example reference documentation',excerpt:'Public index excerpt.'}]};
+    });
+    const first=await f.send('Cerca sul web: Example reference documentation');
+    assert.equal(first.status,'succeeded',first.error);assert.equal(fetched,1);assert.ok(original);
+    const receipt=f.app.store.all<Evidence>('evidence').find(item=>item.runId===first.id&&item.title==='open_web_source'&&item.ok)!;
+    assert.equal(receipt.details?.sourceEvidenceId,original.id);
+    assert.equal(first.webResearch?.evidenceId,receipt.id);assert.equal(first.webResearch?.sources[0].retrieval,'page');
+    const conversation=f.app.store.require<Conversation>('conversation',first.conversationId);
+    const message=conversation.messages.find(item=>item.runId===first.id&&item.role==='assistant')!;
+    assert.deepEqual(message.webResearch,first.webResearch);
+    assert.deepEqual(f.app.store.require<Evidence>('evidence',original.id),original,'The search receipt remains byte-for-byte unchanged.');
+    followup=true;
+    const second=await f.send('Sfoglia la documentazione per approfondire.');
+    assert.equal(second.status,'succeeded',second.error);assert.equal(second.webExpandDocumentation,true);
+    assert.equal(fetched,1);assert.equal(f.searches.length,2);
+    assert.deepEqual(f.app.store.require<Evidence>('evidence',original.id),original);
 });
 
 test('search snippets and prose cannot complete a turn after every proposed page read failed',async t=>{
