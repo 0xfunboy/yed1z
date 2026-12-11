@@ -341,11 +341,67 @@ test('registered chat lists and locates from receipts across models and keeps th
   const lastPage=await send(chat,'pagina successiva',f.routes.planner.id);
   assert.match(lastPage.answer.text,/p-200\.txt/u);
   assert.doesNotMatch(lastPage.answer.text,/p-199\.txt/u);
+  const inline = await send(chat,'Scrivimi solo in chat un esempio chiamato main.ts');
+  assert.equal(inline.run.status,'succeeded',inline.run.error);
+  assert.equal(inline.evidence.length,0);
   const ordinary = await send(chat,'Raccontami una storia breve');
   assert.equal(ordinary.run.status,'succeeded',ordinary.run.error);
   assert.equal(ordinary.run.budget.callsUsed,1);
   assert.equal(ordinary.evidence.length,0);
   assert.deepEqual(calls.at(-1)!.tools!.map(tool=>tool.name),names);
+});
+
+test('a compound file-content question reads the actual nested file even when the model fabricates a tool and content', async t => {
+  const fabricated = 'yed1z\nread_file\n{"path":"base.txt"}\nIl file contiene ciao.';
+  const f = await fixture(t,{completion:async request=>{request.onText(fabricated);return result(fabricated);}});
+  await mkdir(path.join(f.workspace,'nested'));
+  await writeFile(path.join(f.workspace,'nested/base.txt'),'base');
+  const created = await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const chat = created.data.conversation.id;
+  const accepted = await f.api('/api/conversations/'+chat+'/messages',{body:{text:"C'è un file base.txt in questo workspace ? cosa c'è scritto dentro ?",routeId:f.routes.coder.id}});
+  assert.equal(accepted.status,202);
+  await f.app.orchestrator.idle(accepted.data.id);
+  const run = f.app.store.require<Run>('run',accepted.data.id);
+  const answer = f.app.store.require<Conversation>('conversation',chat).messages.at(-1)!;
+  assert.equal(run.status,'succeeded',run.error);
+  assert.match(answer.text,/nested\/base\.txt/u);
+  assert.match(answer.text,/1: base/u);
+  assert.doesNotMatch(answer.text,/ciao|read_file/u);
+  const evidence = f.app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.kind==='tool');
+  assert.deepEqual(evidence.map(item=>[item.title,item.ok]).sort(),[['find_files',true],['read_file',true]]);
+  const other = path.join(f.workspace,'second');await mkdir(other);await writeFile(path.join(other,'base.txt'),'other');
+  const duplicate = await f.api('/api/conversations/'+chat+'/messages',{body:{text:"C'è un file base.txt? Cosa contiene?",routeId:f.routes.coder.id}});
+  await f.app.orchestrator.idle(duplicate.data.id);
+  const ambiguous = f.app.store.require<Conversation>('conversation',chat).messages.at(-1)!;
+  assert.match(ambiguous.text,/nested\/base\.txt/u);
+  assert.match(ambiguous.text,/second\/base\.txt/u);
+  assert.match(ambiguous.text,/Quale/u);
+  assert.doesNotMatch(ambiguous.text,/ciao|1: base/u);
+  assert.equal(f.app.store.all<Evidence>('evidence').filter(item=>item.runId===duplicate.data.id && item.title==='read_file').length,0);
+});
+
+test('file analysis repairs a missing root read with a unique located basename and preserves its observed path', async t => {
+  const f = await fixture(t,{completion:async request=>{
+    const replies = request.messages.filter(message=>message.role==='tool');
+    const calls = [
+      {id:'root',name:'read_file',arguments:'{"path":"settings.json"}'},
+      {id:'find',name:'find_files',arguments:'{"query":"settings.json"}'},
+      {id:'nested',name:'read_file',arguments:'{"path":"nested/settings.json"}'}
+    ];
+    if (replies.length < calls.length) return {...result(''),toolCalls:[calls[replies.length]!]};
+    assert.match(replies.at(-1)!.content,/verified-setting/u);
+    return result('nested/settings.json usa verified-setting.');
+  }});
+  await mkdir(path.join(f.workspace,'nested'));await writeFile(path.join(f.workspace,'nested/settings.json'),'verified-setting');
+  const created = await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const chat = created.data.conversation.id;
+  const accepted = await f.api('/api/conversations/'+chat+'/messages',{body:{text:'Analizza settings.json e spiegami la configurazione.',routeId:f.routes.coder.id}});
+  await f.app.orchestrator.idle(accepted.data.id);
+  const run = f.app.store.require<Run>('run',accepted.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.match(f.app.store.require<Conversation>('conversation',chat).messages.at(-1)!.text,/nested\/settings\.json/u);
+  const proofs = run.tasks.flatMap(task=>task.evidenceIds).map(key=>f.app.store.require<Evidence>('evidence',key)).filter(item=>item.kind==='tool');
+  assert.deepEqual(proofs.map(item=>[item.title,item.ok]),[['read_file',false],['find_files',true],['read_file',true]]);
 });
 
 test('an ordinary server chat rechecks private grants before publishing an autonomous read', async t => {

@@ -1,5 +1,5 @@
 /** Only unambiguous single operations may be completed directly from the runner's receipt. */
-export type WorkspaceLookup = {kind:'list'; directory:string; cursor?:string} | {kind:'find'; query:string};
+export type WorkspaceLookup = {kind:'list'; directory:string; cursor?:string} | {kind:'find'; query:string} | {kind:'read'; path:string};
 
 function requestText(text:string): string {
     return text.normalize('NFC').trim().replace(/[?!]+$/u,'').trim()
@@ -8,6 +8,13 @@ function requestText(text:string): string {
 
 export function workspaceLookup(text:string): WorkspaceLookup | undefined {
     const value = requestText(text);
+    const files = namedWorkspacePaths(value);
+    // A request for source text can be answered from the read receipt itself.
+    // Analysis and changes continue through the agent loop with those receipts.
+    const rawContent = /(?:cosa|che cosa) (?:c['’]è scritto|contiene|dice)|(?:what|show)(?:['’]s| is)? (?:written|inside|in it|the (?:file )?contents)|(?:mostra(?:mi)?|dammi|riporta) (?:il )?contenuto/iu.test(value);
+    const bareRead = /^(?:leggi|leggimi|read|open)\s+(?:(?:il|the)\s+file\s+)?[`"']?[^\s`"']+[`"']?[.!?]*$/iu.test(value);
+    const otherWork = /\b(?:analizza|spiega|riassumi|confronta|modifica|scrivi|elimina|esegui|analy[sz]e|explain|summari[sz]e|compare|modify|write|delete|run)\b/iu.test(value);
+    if (files.length === 1 && (rawContent || bareRead) && !otherWork) return {kind:'read',path:files[0]!};
     const list = /^(?:(?:mi (?:fai|mostri|dai)|fammi|dammi|mostrami|vorrei|voglio)\s+(?:l['’]|un\s+)?(?:elenco|lista)\s+(?:de[il](?:le)?\s+)?|(?:elenca(?:mi)?|mostra(?:mi)?|lista)\s+(?:(?:tutt[ie]|i|le|gli)\s+)*|(?:list|show)(?: me)?\s+(?:(?:all|the)\s+)*|(?:quali|che)\s+)(?:file(?:s)?(?:\s+(?:e|and)\s+(?:cartelle|folders|directories))?|cartelle|folders|directories)(?:\s+(?:ci sono|contiene|vedi))?(?:\s+(?:di|su|in|nel|nella|della|del|on|from|inside)\s+(?:(?:quest[oa]|questo stesso|this|the|our|il|la)\s+)?(?:server|workspace|home|root|cartella|directory|folder|repository|repo))?\s*[.]?$/iu;
     if (list.test(value)) return {kind:'list', directory:'.'};
     const folder = /^(?:elenca(?:mi)?|mostra(?:mi)?|list|show)(?: me)?\s+(?:i |the )?files?\s+(?:in|sotto|nella cartella|in folder)\s+[`"']?([\p{L}\p{N}_.-]+(?:\/[\p{L}\p{N}_.-]+)*)[`"']?$/iu.exec(value);

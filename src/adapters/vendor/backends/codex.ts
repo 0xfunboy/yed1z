@@ -240,6 +240,8 @@ export class CodexBackend implements ExternalBackend {
           if (params.threadId !== threadId || params.turnId !== turnId || finished) return reply(false, 'Workspace tool request is outside the active turn.');
           const tool = toolNames.get(string(params.tool));
           if (!tool || workspaceCalls >= 64) return reply(false, 'Workspace tool is unavailable or its call limit was reached.');
+          if (!params.arguments || typeof params.arguments !== 'object' || Array.isArray(params.arguments))
+            return reply(false, 'Workspace tool arguments must be a JSON object.');
           workspaceCalls++;
           const result = await workspaceTools.execute(tool.name, record(params.arguments), signal);
           return reply(result.ok, result.output);

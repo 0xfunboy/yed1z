@@ -39,7 +39,7 @@ import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts
 import { reasoningDispatch, validateReasoningSelection } from '../model-reasoning.ts';
 import { inferenceProvenance } from '../model-identity.ts';
 import { asksForToolInventory, namedWorkspacePaths } from '../shared/workspace-lookup.ts';
-import { workspaceObservationAnswer } from './workspace-observation.ts';
+import { workspaceObservationAnswer, workspaceReadAnswer } from './workspace-observation.ts';
 import type { WorkspaceFileObservation } from '../workbench-types.ts';
 import { simpleDirectoryRequest } from '../shared/intent.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../shared/provider-status.ts';
@@ -320,7 +320,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const workspacePath = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
                 instructions.push(`The conversation workspace is ${JSON.stringify({server:serverLabel, target:executionTarget?.id, directory:workspacePath})}. Use workspace-relative paths for tools. The inference host is separate from this workspace.`);
                 if (isChat) instructions.push('Current coordinator tools: ' + JSON.stringify(effectiveTools().map(tool=>tool.name)) +
-                    '. For an actual workspace question consult the offered tools and report their observations or the error. Ordinary conversation requires no filesystem access.');
+                    '. For an actual workspace question consult the offered tools and report their observations or the error. A bare filename may be nested: use find_files before assuming a root path. Preserve the observed relative path. If multiple files match, ask which path to use. Ordinary conversation requires no filesystem access.');
                 else if (registeredRecipes) instructions.push('For commands, use only a recipe offered by the runner.');
             }
             if (!editorRoot && executionTarget && (run.mode === 'mission' || workspaceInspection) && (!isolatedText || workspaceTextTools)) {
@@ -561,6 +561,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const expectedFiles = workspaceInspection ? namedWorkspacePaths(run.goal) : [];
         const filesRead = new Set<string>();
         const lookup = serverReadTools ? run.spec?.workspaceLookup : undefined;
+        let lookupReadPath = lookup?.kind === 'read' && lookup.path.includes('/') ? lookup.path : undefined;
+        let partialLookupSearch = false;
+        let requestedReadRepair = false;
+        const readMatches = (requested:string, observed:string) => {
+            const base = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
+            const relative = base && path.posix.isAbsolute(requested) ? path.posix.relative(base,requested) : path.posix.normalize(requested);
+            if (relative === observed) return true;
+            if (relative.includes('/')) return false;
+            const matches = successfulReads.flatMap(read=>read.observation?.kind === 'find_files'
+                ? read.observation.entries.filter(entry=>entry.kind==='file' && path.posix.basename(entry.path)===relative).map(entry=>entry.path) : []);
+            return new Set(matches).size === 1 && matches[0] === observed;
+        };
         const assertReadsCurrent = async () => {
             if (!successfulReads.length) return;
             try {
@@ -623,7 +635,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
                     this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
                     startedHttp = true;
-                    const deliver = (delta: string) => { if (workspaceInspection || successfulReads.length || failedInspections.size) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                    const deliver = (delta: string) => { if (canInspect) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                     const display = visibleAnswerStream(wire?.write ?? deliver);
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
@@ -711,16 +723,23 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             // even if the provider returns only prose or proposes an unrelated operation.
             let coordinatorLookup = false;
             if (lookup) {
-                const name = lookup.kind === 'find' ? 'find_files' : 'list_files';
-                const args = lookup.kind === 'find' ? {query:lookup.query} : {directory:lookup.directory, ...(lookup.cursor && {cursor:lookup.cursor})};
+                let name:string;
+                let args:Record<string,unknown>;
+                switch (lookup.kind) {
+                    case 'read':
+                        name = lookupReadPath ? 'read_file' : 'find_files';
+                        args = lookupReadPath ? {path:lookupReadPath} : {query:lookup.path};
+                        break;
+                    case 'find': name = 'find_files'; args = {query:lookup.query}; break;
+                    case 'list': name = 'list_files'; args = {directory:lookup.directory, ...(lookup.cursor && {cursor:lookup.cursor})}; break;
+                }
                 const call = reply.calls[0];
                 const proposed = call && canonicalToolArguments(call.arguments);
                 const sameLookup = reply.calls.length === 1 && call.name === name && proposed &&
-                    (proposed.directory ?? '.') === (lookup.kind === 'list' ? lookup.directory : '.') &&
-                    proposed.cursor === (lookup.kind==='list' ? lookup.cursor : undefined) && (lookup.kind !== 'find' || proposed.query === lookup.query);
+                    Object.keys(proposed).every(key=>key in args) && Object.entries(args).every(([key,value])=>proposed[key]===value);
                 coordinatorLookup = !sameLookup;
                 assert(tools.some(tool=>tool.name===name),409,'WORKSPACE_TOOL_UNAVAILABLE','La consultazione richiesta non è disponibile per questo turno.');
-                reply = {text:'', calls:sameLookup ? [call] : [{id:run.id+'_lookup',name,arguments:JSON.stringify(args)}], recovered:false, malformed:false};
+                reply = {text:'', calls:sameLookup ? [call] : [{id:run.id+'_lookup_'+round,name,arguments:JSON.stringify(args)}], recovered:false, malformed:false};
             }
             if (reply.malformed) {
                 if (repairRound < 0 && tools.length && !partialOutput.trim() && !output.trim() && !reply.text.trim() &&
@@ -743,8 +762,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!canInspect || !reply.calls.length) output += reply.text;
             if (!reply.calls.length) {
                 await assertReadsCurrent();
-                if (workspaceInspection || failedInspections.size) {
-                    const missing = expectedFiles.filter(file=>!filesRead.has(file));
+                if (workspaceInspection || expectedFiles.length || failedInspections.size) {
+                    const missing = expectedFiles.filter(file=>![...filesRead].some(observed=>readMatches(file,observed)));
+                    if (!requestedReadRepair && (missing.length || !successfulReads.length) && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
+                        requestedReadRepair = true;
+                        output = '';
+                        messages.push({role:'system',content:'The workspace question has no successful read for the requested source yet. Use an offered read tool. If only a filename was supplied, find_files locates its exact relative path. Multiple matches require a clarification. Missing sources: '+JSON.stringify(missing)+'. Never report invented content or a tool call as prose.'});
+                        continue;
+                    }
                     assert(successfulReads.length && !failedInspections.size && !missing.length,409,'WORKSPACE_NOT_INSPECTED',
                         failedInspections.values().next().value || (missing.length ? 'Lettura non verificata per '+missing.join(', ')+'.' :
                             'Il modello non ha consultato la cartella di lavoro.'));
@@ -847,7 +872,12 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         successfulReads.push({tool:call.name,args,observation});
                         if (call.name==='read_file' && typeof args?.path==='string') {
                             const base = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
-                            filesRead.add(base && path.posix.isAbsolute(args.path) ? path.posix.relative(base,args.path) : path.posix.normalize(args.path));
+                            const observed = base && path.posix.isAbsolute(args.path) ? path.posix.relative(base,args.path) : path.posix.normalize(args.path);
+                            filesRead.add(observed);
+                            for (const key of failedInspections.keys()) {
+                                const [failedTool,failedArgs] = JSON.parse(key);
+                                if (failedTool === 'read_file' && typeof failedArgs?.path === 'string' && readMatches(failedArgs.path,observed)) failedInspections.delete(key);
+                            }
                         }
                     } else failedInspections.set(inspectionKey,inspectionError);
                 }
@@ -855,8 +885,21 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     outputSha256: sha256(resultTool.output), originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                 action.evidenceId = evidence.id;
                 if (lookup) {
-                    assert(observation,409,'WORKSPACE_NOT_INSPECTED',inspectionError || 'Nessuna osservazione disponibile su questa destinazione.');
-                    return finishReply(workspaceObservationAnswer(observation,serverLabel,lookup.kind==='list' && !!lookup.cursor),round,last);
+                    assert(resultTool.ok,409,'WORKSPACE_NOT_INSPECTED',inspectionError);
+                    await assertReadsCurrent();
+                    if (lookup.kind === 'read' && call.name === 'read_file') {
+                        const root = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path;
+                        assert(root && lookupReadPath,409,'WORKSPACE_NOT_INSPECTED','Destinazione della lettura non verificata.');
+                        return finishReply(workspaceReadAnswer(lookupReadPath,root,serverLabel || target!.id,resultTool.output,resultTool.data,partialLookupSearch),round,last);
+                    }
+                    assert(observation,409,'WORKSPACE_NOT_INSPECTED','Nessuna osservazione disponibile su questa destinazione.');
+                    if (lookup.kind === 'read') {
+                        const matches = observation.entries.filter(entry=>entry.kind==='file' && path.posix.basename(entry.path)===lookup.path);
+                        if (matches.length !== 1) return finishReply(workspaceObservationAnswer({...observation,entries:matches},serverLabel,false) +
+                            (matches.length > 1 ? '\n\nQuale percorso vuoi leggere?' : ''),round,last);
+                        lookupReadPath = matches[0]!.path;
+                        partialLookupSearch = !observation.complete;
+                    } else return finishReply(workspaceObservationAnswer(observation,serverLabel,lookup.kind==='list' && !!lookup.cursor),round,last);
                 }
                 if (operation) this.finishOperation(run, operation, uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed', evidence.id);
                 if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il comando è scaduto o stato interrotto. Verifica lo stato prima di continuare.');

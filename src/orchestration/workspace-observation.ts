@@ -47,3 +47,15 @@ export function workspaceObservationAnswer(result:WorkspaceFileObservation, serv
     else if (!result.complete) lines.push('Risultato parziale. La ricerca o la visibilità delle voci è limitata.');
     return lines.join('\n\n');
 }
+
+/** Display only bytes represented by the runner's bounded, numbered read. */
+export function workspaceReadAnswer(file:string, workspace:string, server:string, output:string, data:unknown, partialSearch=false):string {
+    const read = data as {firstLine?:number;lastLine?:number;totalLines?:number;completeLines?:boolean};
+    const excerpt = output.slice(0,64000);
+    const fence = '`'.repeat(Math.max(3, ...[...excerpt.matchAll(/`+/gu)].map(match=>match[0].length+1)));
+    const partial = excerpt.length !== output.length || !read?.completeLines || read.firstLine !== 1 || read.lastLine !== read.totalLines;
+    return 'Lettura verificata di ' + displayPath(path.posix.resolve(workspace,file)) + ' su ' + displayPath(server) + '.\n\n' +
+        fence + 'text\n' + excerpt + '\n' + fence +
+        (partial ? '\n\nContenuto parziale. Le righe e il limite sono indicati nella ricevuta.' : '') +
+        (partialSearch ? '\n\nLa ricerca per nome ha coperto una parte dell’albero. Questo contenuto proviene dal percorso indicato.' : '');
+}

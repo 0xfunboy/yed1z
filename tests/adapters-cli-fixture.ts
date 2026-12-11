@@ -20,7 +20,7 @@ const textFeatures = [
 let readOnly = true;
 async function handle(message: Data): Promise<void> {
   if (!message.method) {
-    if (['wrong-thread', 'wrong-namespace', 'unknown-tool'].includes(message.id)) {
+    if (['wrong-thread', 'wrong-namespace', 'unknown-tool', 'string-arguments', 'array-arguments', 'null-arguments'].includes(message.id)) {
       if (message.result?.success !== false) process.exit(13);
       return;
     }
@@ -143,6 +143,9 @@ async function handle(message: Data): Promise<void> {
       call('wrong-thread', { threadId: 'unrelated-thread' });
       call('wrong-namespace', { namespace: 'remote' });
       call('unknown-tool', { tool: 'write_file' });
+      call('string-arguments', { arguments: '{"path":"index.js"}' });
+      call('array-arguments', { arguments: [] });
+      call('null-arguments', { arguments: null });
       call('workspace-read', {});
       return;
     }
