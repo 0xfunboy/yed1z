@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { buildRoot } from './build-root.ts';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
+import { acknowledgeDelivery, saveRunWithNotice } from '../src/delivery-notices.ts';
 import type { Conversation, Project, Run } from '../src/contracts.ts';
 import { now } from '../src/util.ts';
 
@@ -450,14 +451,38 @@ try {
                 const badgeLayout = await badge.evaluate((element: HTMLElement) => {
                     const box = element.getBoundingClientRect();
                     const heading = document.querySelector('#page-title')!.getBoundingClientRect();
+                    const folderButton = document.querySelector('#chat-folder-scope')!.getBoundingClientRect();
                     const path = element.querySelector<HTMLElement>('#workspace-context-name')!;
                     const machine = element.querySelector<HTMLElement>('#workspace-context-machine')!;
-                    return {font:parseFloat(getComputedStyle(machine).fontSize),fullWidth:path.clientWidth>=path.scrollWidth,
-                        nameVisible:heading.width>0 && heading.height>0,onscreen:box.left>=0 && box.right<=innerWidth+1,
-                        highlighted:getComputedStyle(element).backgroundColor !== getComputedStyle(element.closest('.topbar')!).backgroundColor};
+                    const topbarBg = getComputedStyle(element.closest('.topbar')!).backgroundColor;
+                    const machineStyle = getComputedStyle(machine);
+                    const pathStyle = getComputedStyle(path);
+                    const folderBg = getComputedStyle(path.parentElement!).backgroundColor;
+                    const selfBg = getComputedStyle(element).backgroundColor;
+                    const singleLine = innerWidth > 720
+                        ? box.left >= heading.right - 2
+                            && Math.abs((box.top + box.bottom) - (heading.top + heading.bottom)) <= 2
+                            && folderButton.left >= box.right - 1
+                            && folderButton.left - box.right <= 24
+                            && Math.abs((box.top + box.bottom) - (folderButton.top + folderButton.bottom)) <= 2
+                        : box.top >= heading.bottom - 2;
+                    return {
+                        machineFont: parseFloat(machineStyle.fontSize),
+                        pathFont: parseFloat(pathStyle.fontSize),
+                        sameFontSize: Math.abs(parseFloat(machineStyle.fontSize) - parseFloat(pathStyle.fontSize)) <= 0.5,
+                        fullWidth: path.clientWidth >= path.scrollWidth,
+                        nameVisible: heading.width > 0 && heading.height > 0,
+                        onscreen: box.left >= 0 && box.right <= innerWidth + 1,
+                        machineBoxed: machineStyle.backgroundColor !== topbarBg && machineStyle.borderTopWidth !== '0px',
+                        pathUnboxed: (selfBg === 'rgba(0, 0, 0, 0)' || selfBg === topbarBg)
+                            && (folderBg === 'rgba(0, 0, 0, 0)' || folderBg === topbarBg),
+                        singleLine,
+                    };
                 });
-                assert.ok(badgeLayout.font>=(width>720 ? 22 : 20) && badgeLayout.fullWidth && badgeLayout.nameVisible &&
-                    badgeLayout.onscreen && badgeLayout.highlighted,JSON.stringify(badgeLayout));
+                assert.ok(badgeLayout.machineFont >= 11 && badgeLayout.machineFont <= 14 && badgeLayout.sameFontSize
+                    && badgeLayout.fullWidth && badgeLayout.nameVisible && badgeLayout.onscreen
+                    && badgeLayout.machineBoxed && badgeLayout.pathUnboxed && badgeLayout.singleLine,
+                    JSON.stringify(badgeLayout));
                 if (screenshotDirectory) {
                     await mkdir(screenshotDirectory,{recursive:true});
                     await ui.screenshot({path:path.join(screenshotDirectory,'server-chat-workspace-'+width+'.png')});
@@ -477,7 +502,41 @@ try {
                 await ui.locator('#view-back').click();
                 await ui.locator('#home-history').waitFor({state:'visible'});
                 assert.equal(await ui.locator('#native-start [data-start-server]').count(),0);
-                return {width,server:payload.project.serverId,directConversation:true,treeBeforeChat:width>720};
+                let deliveryToastVerified = false;
+                if (width > 720) {
+                    const makeDelivery = (id: string, digest: string) => saveRunWithNotice(currentServer.store, {
+                        id, ownerId: owner.user.id, projectId: payload.project.id, conversationId: payload.conversation.id,
+                        goal: 'Crea created.txt', routeId: 'browser-test', mode: 'mission', intent: 'work', status: 'succeeded',
+                        phase: 'Consegnato', tasks: [], iteration: 0, maxIterations: 1, maxParallel: 1,
+                        budget: { callsUsed: 0, outputTokensUsed: 0, maxModelCalls: 1, maxOutputTokens: 128 },
+                        permissions: { write: true, commands: false, deploy: false }, createdAt: now(), updatedAt: now(),
+                        verificationPassed: true,
+                        verification: { digest, workspaceDigest: 'e'.repeat(64), definitionDigest: 'f'.repeat(64),
+                            verifiedAt: now(), evidenceIds: [], outputFiles: [{ path: 'created.txt', artifactId: 'a1', sha256: '1'.repeat(64) }] },
+                    });
+                    makeDelivery('qa-delivery-click', 'd'.repeat(64));
+                    await ui.goto(address + '/control');
+                    const toast = ui.locator('[data-delivery-notice="qa-delivery-click"]');
+                    await toast.waitFor({state:'visible'});
+                    const pointer = await toast.evaluate((element: HTMLElement) => ({
+                        stack: getComputedStyle(element.parentElement!).pointerEvents,
+                        toast: getComputedStyle(element).pointerEvents,
+                    }));
+                    assert.deepEqual(pointer, { stack: 'none', toast: 'auto' });
+                    await toast.getByRole('button', { name: 'Chiudi', exact: true }).click();
+                    await toast.waitFor({state:'detached'});
+
+                    makeDelivery('qa-delivery-nav', 'c'.repeat(64));
+                    await ui.goto(address + '/control');
+                    await ui.locator('[data-delivery-notice="qa-delivery-nav"]').waitFor({state:'visible'});
+                    await ui.locator('#native-start [data-start-server="configured:studio"]').click();
+                    await ui.locator('#home-new-conversation').click();
+                    await ui.locator('#message-input').waitFor({state:'visible'});
+                    assert.equal(await ui.locator('[data-delivery-notice]').count(), 0);
+                    acknowledgeDelivery(currentServer.store, owner.user, 'qa-delivery-nav', 'c'.repeat(64));
+                    deliveryToastVerified = true;
+                }
+                return {width,server:payload.project.serverId,directConversation:true,treeBeforeChat:width>720,deliveryToastVerified};
             } finally { await ctx.close(); }
         });
     } finally { await currentServer.close(); }

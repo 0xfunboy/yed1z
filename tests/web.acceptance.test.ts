@@ -1831,6 +1831,35 @@ test('opening a second client shows the persistent delivery and acknowledges it 
   assert.deepEqual(call.body,{digest:'b'.repeat(64)});assert.equal(root.querySelector('[data-delivery-notice]'),null);
 });
 
+test('navigating from Home to a chat dismisses delivery notices and failed Chiudi never leaves stale notices stuck', async t => {
+  const api = new FixtureApi();
+  const run = runFixture('succeeded'); api.state.runs=[run];
+  api.state.pendingDeliveries=[{runId:run.id,projectId:run.projectId,goal:run.goal,digest:'b'.repeat(64)}];
+  const {root, app, click}=await setup(t,api,undefined,'');
+  assert.ok(root.querySelector('[data-delivery-notice]'));
+  click('#native-start [data-start-project="p1"]');
+  click('#home-history [data-conversation-id="c1"]');
+  assert.equal(root.querySelector('[data-delivery-notice]'),null);
+  await app.refresh();
+  assert.equal(root.querySelector('[data-delivery-notice]'),null);
+
+  const failingApi = new FixtureApi();
+  const second = { ...runFixture('succeeded'), id: 'run-stale' }; failingApi.state.runs=[second];
+  failingApi.state.pendingDeliveries=[{runId:second.id,projectId:second.projectId,goal:second.goal,digest:'c'.repeat(64)}];
+  const originalRequest = failingApi.request.bind(failingApi);
+  failingApi.request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    if (path === '/api/me/deliveries/' + second.id + '/read') throw new Error('Consegna non più presente');
+    return originalRequest(method, path, body);
+  };
+  const next = await setup(t, failingApi, undefined, '');
+  assert.ok(next.root.querySelector('[data-delivery-notice]'));
+  next.click('[data-delivery-notice] button:last-child');
+  await next.flush();
+  assert.equal(next.root.querySelector('[data-delivery-notice]'),null);
+  await next.app.refresh();
+  assert.equal(next.root.querySelector('[data-delivery-notice]'),null);
+});
+
 test('il composer verifica il revisore della missione prima dell’invio e conserva chat, bozza e alternative autorizzate', async t => {
   const api=new FixtureApi(), cloud=api.state.providers[1]!, http=api.state.models[1]!, account=api.state.accounts[1]!;
   api.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,isolatedAntigravityText:true};

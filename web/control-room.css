@@ -549,6 +549,7 @@ body:has(.control-room-interface) { padding: 0; }
 .editor-project-folder > p { margin: 0; overflow-wrap: anywhere; }
 .editor-project-folder > p:empty { display: none; }
 :root[data-theme] .toast-stack { inset-block: 92px auto; inset-inline-end: 12px; max-inline-size: min(360px, calc(100vw - 24px)); pointer-events: none; }
+:root[data-theme] .toast-stack > .toast { pointer-events: auto; }
 :root[data-theme] .dialog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--dialog-gap, 8px); margin-block-start: 12px; }
 :root[data-theme] .dialog :is(.dialog-actions, .dialog-body > form) > .button:not(.small) {
   min-block-size: var(--dialog-control-size); max-inline-size: 100%; margin: 0;
