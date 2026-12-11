@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+<!-- yed1z-harness-context-closure-2026-12-11:start -->
+**11 dicembre 2026 · Correzione del budget dei risultati strutturati, qualifica in corso.**
+
+Il collaudo del runtime `4b6279b55124` ha verificato cinque letture nella stessa conversazione passando da Qwen ad Antigravity, Claude, Codex e di nuovo Qwen, più un comando approvato ed eseguito una sola volta. La successiva ricerca Claude ha fallito con `CONTEXT`: il compattatore gestiva `output` testuale ma non gli estratti web e gli altri risultati JSON strutturati. La correzione conserva ricevute, argomenti e metadati operativi e dichiara gli estratti parziali senza aumentare la finestra del modello. Il nuovo candidato richiede qualifica e collaudo propri; le prove precedenti restano attribuite ai byte originali. Il comando già riuscito non va ripetuto. JavaScript isolato rimane indisponibile; nessun ulteriore intervento amministrativo è richiesto per questa consegna. [Difetto, correzione e criteri di verifica](docs/evidence/HARNESS-CONTEXT-CLOSURE-2026-12-11.md).
+<!-- yed1z-harness-context-closure-2026-12-11:end -->
+
 <!-- yed1z-harness-parity-2026-12-11:start -->
 **11 dicembre 2026 · Completamento della parità: sito e runner aggiornati, collaudo live in corso.**
 
