@@ -5,10 +5,28 @@ import { parseReview } from './structured-output.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { validateActionArguments } from '../action-validation.ts';
 
+export type WorkspaceResponsePurpose = {kind:'answer'} | {kind:'review'} | {
+    kind:'plan'; maxTasks:number; roles:readonly {id:string;modelKeys:readonly string[]}[];
+};
+type PurposeInput = WorkspaceResponsePurpose | boolean;
+const purposeOf = (value:PurposeInput):WorkspaceResponsePurpose => typeof value==='boolean' ? {kind:value ? 'review' : 'answer'} : value;
+
+/** Planning is a domain result, not a conversational answer. Role/model choices
+ * come from the coordinator's offered inventory; DAG admission remains in parsePlan. */
+function planSchema(purpose:Extract<WorkspaceResponsePurpose,{kind:'plan'}>):Record<string,unknown> {
+    const tasks=purpose.roles.map(role=>({type:'object',properties:{
+        id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,60}$'},title:{type:'string',maxLength:200},role:{type:'string',enum:[role.id]},
+        instruction:{type:'string',minLength:1,maxLength:12000},dependsOn:{type:'array',items:{type:'string'}},
+        ...(role.modelKeys.length ? {modelKey:{type:'string',enum:[...role.modelKeys]}} : {})
+    },required:['id','title','role','instruction','dependsOn'],additionalProperties:false}));
+    return {type:'object',properties:{tasks:{type:'array',minItems:1,maxItems:Math.min(128,purpose.maxTasks),items:{anyOf:tasks}}},required:['tasks'],additionalProperties:false};
+}
+
 /** Generate the constrained response from the same authorized registry used by dispatch. */
-export function workspaceProposalSchema(tools: readonly ToolDefinition[], review: boolean): Record<string, unknown> {
+export function workspaceProposalSchema(tools: readonly ToolDefinition[], purposeInput: PurposeInput): Record<string, unknown> {
+    const purpose=purposeOf(purposeInput);
     const object=(properties:Record<string,unknown>,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
-    const final=review ? object({approved:{type:'boolean'},issues:{type:'array',items:{type:'string'}},summary:{type:'string'},
+    const final=purpose.kind==='plan' ? planSchema(purpose) : purpose.kind==='review' ? object({approved:{type:'boolean'},issues:{type:'array',items:{type:'string'}},summary:{type:'string'},
         methodCandidate:{anyOf:[{type:'null'},object({title:{type:'string'},content:{type:'string'}})]}},['approved','issues','summary'])
         : object({answer:{type:'string',minLength:1}});
     return {type:'object',anyOf:[...tools.map(tool=>object({tool:{type:'string',enum:[tool.name]},arguments:tool.parameters})),final]};
@@ -16,25 +34,33 @@ export function workspaceProposalSchema(tools: readonly ToolDefinition[], review
 
 /** Codex requires every object property to be required. Arguments stay a JSON
  * string, like native ToolCall.arguments, so optional fields keep their values. */
-export function codexWorkspaceSchema(tools: readonly ToolDefinition[], review: boolean): Record<string, unknown> {
+export function codexWorkspaceSchema(tools: readonly ToolDefinition[], purposeInput: PurposeInput): Record<string, unknown> {
+    const purpose=purposeOf(purposeInput);
     const object=(properties:Record<string,unknown>)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
-    const final=object(review ? {review_json:{type:'string'}} : {answer:{type:'string'}});
+    const final=object(purpose.kind==='plan' ? {plan_json:{type:'string'}} : purpose.kind==='review' ? {review_json:{type:'string'}} : {answer:{type:'string'}});
     const branches=tools.length ? [object({tool:{type:'string',enum:tools.map(tool=>tool.name)},arguments_json:{type:'string'}}),final] : [final];
     return object({response:{anyOf:branches}});
 }
 
 /** Decode only the negotiated transport envelope. Original argument schemas
  * remain mandatory in the common action kernel; no values are coerced here. */
-export function codexWorkspaceReply(raw: string, tools: readonly ToolDefinition[], review: boolean): string | undefined {
+export function codexWorkspaceReply(raw: string, tools: readonly ToolDefinition[], purposeInput: PurposeInput): string | undefined {
+    const purpose=purposeOf(purposeInput);
     try {
-        const envelope=validateActionArguments({name:'codex_workspace_response',parameters:codexWorkspaceSchema(tools,review)},JSON.parse(raw));
+        const envelope=validateActionArguments({name:'codex_workspace_response',parameters:codexWorkspaceSchema(tools,purpose)},JSON.parse(raw));
         const response=envelope.response as Record<string,unknown>;
         if (typeof response.tool==='string') {
             const args:unknown=JSON.parse(response.arguments_json as string);
             if(!args || typeof args!=='object' || Array.isArray(args)) return;
             return JSON.stringify({tool:response.tool,arguments:args});
         }
-        if(review) {
+        if(purpose.kind==='plan') {
+            const plan=response.plan_json as string;
+            // Validate the advertised shape without materializing any tasks.
+            validateActionArguments({name:'mission_plan',parameters:planSchema(purpose)},JSON.parse(plan));
+            return plan;
+        }
+        if(purpose.kind==='review') {
             const assessment=response.review_json as string;
             parseReview(assessment);
             return assessment;
@@ -48,11 +74,12 @@ export async function completeWorkspaceText(
     complete: (request: InferenceRequest) => Promise<InferenceResult>,
     observedQuotaReservePercent: number,
     onQuota: (value: QuotaObservation) => void,
-    review: boolean,
+    purposeInput: PurposeInput,
     allowFinalText = false,
     structuredOutput = false,
 ): Promise<InferenceResult> {
     const {connection, model, tools, signal} = request;
+    const purpose=purposeOf(purposeInput),review=purpose.kind==='review';
     const schemaOutput = structuredOutput || connection.kind === 'claude-cli' || connection.kind === 'codex';
     const workspaceTools=tools?.some(tool=>['list_files','find_files','read_file','search_files','write_file','apply_patch','create_directory','run_command','query_typescript'].includes(tool.name));
     const historyContext=!workspaceTools && tools?.some(tool=>tool.name==='read_turn_evidence');
@@ -62,7 +89,8 @@ export async function completeWorkspaceText(
             : workspaceTools ? 'Use the YED1Z workspace through proposals in your final text. Your CLI filesystem and its tools are unrelated to this workspace.'
                 : 'Use the offered YED1Z research, history and team tools through structured proposals when needed. This turn has no workspace file tools. Your CLI filesystem is unrelated to the conversation.',
         'Propose a tool with exactly one JSON object: {"tool":"tool_name","arguments":{}}. Serialized tool calls in prose are not actions.',
-        review ? 'When the review is complete, return the requested review JSON object directly, with approved, issues and summary.'
+        purpose.kind==='plan' ? 'This is the mission planning phase. Return the plan JSON object directly: {"tasks":[{"id":"short_id","title":"brief title","role":"offered_role_id","instruction":"bounded worker assignment","dependsOn":[]}]}. Use only the offered roles and optional modelKey values in the final schema. Assign the user objective to workers; do not carry out their work or replace the plan with a completion report. Read tools are optional, only when needed to inform the plan. A plan does not require the workers\' write, command or web receipts.'
+            : review ? 'When the review is complete, return the requested review JSON object directly, with approved, issues and summary.'
             : allowFinalText && !schemaOutput ? 'When done, provide your final answer as ordinary text or {"answer":"your final answer"}. Ordinary conversation needs no tool call.'
                 : 'When done, finish with {"answer":"your final answer"}.',
         historyContext ? 'Consult a receipt ID from the conversation before citing a result that is absent from the supplied observations.'
@@ -70,6 +98,7 @@ export async function completeWorkspaceText(
                 : 'Use only the tools in the offered inventory and respect their individual authority. Never submit private conversation or workspace data in a public search query.',
         'Wait for the result of each proposal before continuing. Describe changes only after receiving successful results. Preserve every character of tool argument strings, including whitespace, line endings and Unicode; JSON escaping does not change the decoded value.',
         'Allowed tools and schemas: ' + JSON.stringify(tools ?? []),
+        ...(purpose.kind==='plan' ? ['Required final plan schema: '+JSON.stringify(planSchema(purpose))] : []),
     ].join('\n') };
     const history: Message[] = request.messages.map(message => {
         if (message.role === 'tool') return {role:'user', content:JSON.stringify({workspaceResult:message.content, id:message.toolCallId})};
@@ -78,11 +107,11 @@ export async function completeWorkspaceText(
     });
     const messages = [...history, instruction];
     if (connection.kind !== 'codex' && connection.kind !== 'antigravity')
-        return complete({...request, messages, tools: [], ...(schemaOutput ? {outputSchema:workspaceProposalSchema(tools ?? [],review)} : {}), onText: () => {}, onToolDelta: undefined});
+        return complete({...request, messages, tools: [], ...(schemaOutput ? {outputSchema:workspaceProposalSchema(tools ?? [],purpose)} : {}), onText: () => {}, onToolDelta: undefined});
     const started = performance.now();
-    const codexSchema=connection.kind==='codex' ? codexWorkspaceSchema(tools ?? [],review) : undefined;
+    const codexSchema=connection.kind==='codex' ? codexWorkspaceSchema(tools ?? [],purpose) : undefined;
     const codexInstruction=codexSchema ? 'The Codex structured-output transport uses one envelope: {"response":{"tool":"offered_name","arguments_json":"JSON-encoded argument object"}}. Encode exactly the argument object specified by the original tool schema; preserve all values and omit optional fields only when they were not supplied. This replaces only the wire form of {tool,arguments} above. '+
-        (review ? 'For the final review use {"response":{"review_json":"JSON-encoded requested review object"}}.' : 'For the final answer use {"response":{"answer":"your final answer"}}.') : undefined;
+        (purpose.kind==='plan' ? 'For the final plan use {"response":{"plan_json":"JSON-encoded plan object matching the required final plan schema"}}.' : review ? 'For the final review use {"response":{"review_json":"JSON-encoded requested review object"}}.' : 'For the final answer use {"response":{"answer":"your final answer"}}.') : undefined;
     const nativeSystem = [...messages.filter(message=>message.role==='system').map(message=>message.content),...(codexInstruction ? [codexInstruction] : [])].join('\n\n');
     const nativeHistory = nativeSystem ? messages.filter(message=>message.role!=='system') : messages;
     const result = await runNativeAgent({
@@ -97,12 +126,13 @@ export async function completeWorkspaceText(
         turnTimeoutMs:request.timeoutMs
     });
     return {
-        text:codexSchema ? codexWorkspaceReply(result.text,tools ?? [],review) ?? '' : result.text, usage:result.usage, quota:result.quota, reasoningSummary:result.reasoningSummary, toolCalls:[],
+        text:codexSchema ? codexWorkspaceReply(result.text,tools ?? [],purpose) ?? '' : result.text, usage:result.usage, quota:result.quota, reasoningSummary:result.reasoningSummary, toolCalls:[],
         metrics: {totalMs:performance.now()-started, sources:{usage:result.usage ? 'provider' : 'unknown', ttft:'gateway', prefill:'unknown', decode:'unknown', context:'unknown'}}
     };
 }
 
-export function workspaceTextReply(raw: string, tools: ToolDefinition[], review: boolean, allowFinalText = false): {text:string; calls:ToolCall[]; recovered:boolean; malformed:boolean} {
+export function workspaceTextReply(raw: string, tools: ToolDefinition[], purposeInput: PurposeInput, allowFinalText = false): {text:string; calls:ToolCall[]; recovered:boolean; malformed:boolean} {
+    const purpose=purposeOf(purposeInput),review=purpose.kind==='review';
     const invalid = {text:'', calls:[], recovered:true, malformed:true};
     const text = raw.trim();
     const fenced = /^\x60{3}(?:json)?\s*\n([\s\S]*?)\n\x60{3}$/iu.exec(text);
@@ -115,17 +145,21 @@ export function workspaceTextReply(raw: string, tools: ToolDefinition[], review:
         const partialProposal = /^\s*\{/u.test(body) && (/"(?:tool|toolCalls|workspaceProposals|answer)"\s*:/u.test(body) ||
             /"name"\s*:/u.test(body) && /"arguments"\s*:/u.test(body)) ||
             /^\s*<(?:function|parameter)=/u.test(text);
-        if (allowFinalText && !review && text && !partialProposal && !localToolReply(text,[],tools).malformed)
+        if (allowFinalText && purpose.kind==='answer' && text && !partialProposal && !localToolReply(text,[],tools).malformed)
             return {text,calls:[],recovered:false,malformed:false};
         return invalid;
     }
     const protocolShape = (value:unknown):boolean => !!value && typeof value==='object' &&
         (Array.isArray(value) ? value.some(protocolShape) : ['tool','toolCalls','workspaceProposals','answer'].some(key=>Object.hasOwn(value,key)) ||
             Object.hasOwn(value,'name') && Object.hasOwn(value,'arguments'));
-    if (allowFinalText && !review && !protocolShape(value))
+    if (allowFinalText && purpose.kind==='answer' && !protocolShape(value))
         return {text,calls:[],recovered:false,malformed:false};
     if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid;
     const reply = value as Record<string, unknown>, keys = Object.keys(reply);
+    // Domain validation, diagnostics and bounded repair happen at plan admission.
+    // Decoding a final object never executes a task or interprets prose as actions.
+    if(purpose.kind==='plan' && keys.length===1 && Array.isArray(reply.tasks))
+        return {text:JSON.stringify(reply),calls:[],recovered:true,malformed:false};
     if (keys.length === 1 && typeof reply.answer === 'string' && reply.answer.trim())
         return {text:reply.answer, calls:[], recovered:true, malformed:false};
     if (review && keys.every(key => ['approved','issues','summary','methodCandidate'].includes(key))) {

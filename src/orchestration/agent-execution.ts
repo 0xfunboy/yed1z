@@ -7,7 +7,7 @@ import { prepareActionBatch, type ActionScope, type PreparedAction } from './act
 import { unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
 import { ActionValidationError } from '../action-validation.ts';
 import { appendProviderSummary, type ProviderSummary } from '../shared/turn-trace.ts';
-import { completeWorkspaceText, workspaceTextReply } from './text-workspace-tools.ts';
+import { completeWorkspaceText, workspaceTextReply, type WorkspaceResponsePurpose } from './text-workspace-tools.ts';
 import { localToolAnswerStream } from '../shared/local-tool-answer.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { Account, AgentTask, Artifact, ChatMessageAction, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
@@ -34,7 +34,7 @@ import { automaticContextSourceAllowed, runContextProvenance } from './context-p
 import { canonicalToolArguments } from './structured-output.ts';
 import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
 import { authorizeNativeAction } from './authority.ts';
-import { effectiveTaskRole, NATIVE_READ_TOOLS, NATIVE_WRITE_TOOLS, projectTeamProfile, TEAM_TOOLS } from '../team-profile.ts';
+import { effectiveTaskRole, NATIVE_READ_TOOLS, NATIVE_WRITE_TOOLS, projectTeamProfile, runTeamProfile, TEAM_TOOLS } from '../team-profile.ts';
 import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
 import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
@@ -128,6 +128,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const registeredRecipes = !!run.spec?.serverId && localTarget?.kind !== 'editor' &&
             (!localTarget?.workspaceSubdirectoriesOnly || (project.workspace ?? '.') !== '.');
         const isChat = run.mode === 'chat';
+        const planning = run.mode==='mission' && task.role==='primary' && (!run.checkpoint?.plannerTaskId || run.checkpoint.plannerTaskId===task.id);
         const webAllowed = !run.spec?.webSearchDisabled && permitsWebResearch(run.goal);
         const workspaceActions = isChat && run.spec?.workspaceActions === true;
         const workspaceChangeRequired = workspaceActions && requestsWorkspaceChange(run.goal);
@@ -140,6 +141,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const selectedWriter = !!run.spec?.workspaceWriter && task.routeId === run.routeId;
         const writerTextTools = selectedWriter && run.spec?.workspaceWriter === 'text';
         const workspaceTextReview = readOnly && task.role === 'reviewer';
+        const responsePurpose = ():WorkspaceResponsePurpose => {
+            if(!planning) return {kind:workspaceTextReview ? 'review' : 'answer'};
+            const profile=runTeamProfile(this.store,run);
+            const roles=profile.source==='configured' ? profile.roles.map(role=>role.id) : ['researcher','coder'];
+            return {kind:'plan',maxTasks:profile.limits.maxTasks,roles:roles.map(id=>({id,modelKeys:(task.offeredModels??[])
+                .filter(model=>(model.roleId??model.role)===id).map(model=>model.key)}))};
+        };
         const selected = writerTextTools ? this.store.require<ModelRoute>('model', initialRouteId) : undefined;
         const interactiveWorkspace = !!selected && this.catalog.isolatedConversationRoute(
             this.store.require<Provider>('provider', selected.providerId), this.store.require<Account>('account', selected.accountId));
@@ -249,11 +257,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const pageObservationRequired = run.webExpandDocumentation === true;
         let webReadAttempted=this.store.all<Evidence>('evidence').some(receipt=>receipt.runId===run.id && receipt.projectId===run.projectId && receipt.taskId===task.id && receipt.title==='open_web_source');
         const needsWebPage = () => {
+            if(planning) return false;
             const observation=observedWebCompletion(this.store,run);
             return !observation.pageObserved && (pageObservationRequired || webReadAttempted ||
                 Boolean(run.webQuery) && observation.sourcesObserved && !observation.nativeSearchObserved);
         };
         const assertWebObservation = () => {
+            if(planning) return;
             const observation=observedWebCompletion(this.store,run);
             if(pageObservationRequired || webReadAttempted || Boolean(run.webQuery) && observation.sourcesObserved && !observation.nativeSearchObserved) {
                 assert(observation.pageObserved,409,'WEB_SOURCE_NOT_OBSERVED',
@@ -264,7 +274,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             assert(observation.pageObserved || observation.nativeSearchObserved,409,'WEB_SEARCH_NOT_OBSERVED','La ricerca richiesta non ha restituito fonti o risultati osservati. La risposta del modello non può sostituire una ricevuta di ricerca.');
         };
         let unavailablePrefetch: string | undefined;
-        if (run.webQuery && run.webResearch?.query !== run.webQuery) {
+        if (!planning && run.webQuery && run.webResearch?.query !== run.webQuery) {
             const selected = reservation;
             const canUseNative = hasNativeWeb(selected) && this.catalog.isolatedConversationRoute(selected.provider, selected.account);
             const canContinueWithWebTools = !['codex','antigravity'].includes(selected.provider.kind) || selected.route.harnessToolTransport === 'json-proposals' ||
@@ -368,6 +378,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const checkpoint = this.store.refreshConversationCheckpoint(user, run.conversationId, { excludeRunId: run.id });
             const role = effectiveTaskRole(this.store, run, task);
             const instructions = [SYSTEM, `Your role: ${task.role}.`];
+            if(planning) instructions.push('Current phase: mission planning. Produce a structured task plan for the workers, not an execution report. The user objective describes their assignment; do not try to fulfill it yourself. Read-only inspection may inform planning when necessary. Do not request broader permissions because worker effects are unavailable to this planning task. Return the plan even when worker file, command or web work has not started; the coordinator admits the plan before workers execute.');
             if(needsWebPage()) instructions.push('This turn has public source candidates but still requires an observed page read. Use open_web_source before the final answer. Index snippets and promises to read do not complete web research. Cite only the actual observed result; if reading cannot succeed, the turn remains incomplete.');
             if (run.spec?.acceptanceCriteria) instructions.push('The operator requires these acceptance criteria for the mission. Verify what applies to your task and report missing evidence.\n'+run.spec.acceptanceCriteria);
             if (role) instructions.push(`Project role: ${role.name} (${role.id}), profile version ${task.roleVersion}. Authority: ${role.authority}.\n${role.instructions}`);
@@ -770,7 +781,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
                     result = await reservation.invoke(packed.inputTokens + imageTokens + maximum, onQuota => {
                         assertRoundAuthorized(round);
-                        return workspaceTextTools ? completeWorkspaceText(request, this.completion, observedQuotaReservePercent(route, provider), onQuota, workspaceTextReview,isChat,route.harnessToolTransport==='json-proposals')
+                        return workspaceTextTools ? completeWorkspaceText(request, this.completion, observedQuotaReservePercent(route, provider), onQuota, responsePurpose(),isChat,route.harnessToolTransport==='json-proposals')
                             : this.completion(request);
                     });
                     display.finish();
@@ -821,7 +832,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 summaries = appendProviderSummary(summaries, result.reasoningSummary);
                 task.reasoningSummary = summaries;
             }
-            let reply = approved ? {text:'',calls:[approved.call],recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, workspaceTextReview,isChat && provider.kind!=='codex' && route.harnessToolTransport!=='json-proposals') : localToolProtocol(provider)
+            let reply = approved ? {text:'',calls:[approved.call],recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, responsePurpose(),isChat && provider.kind!=='codex' && route.harnessToolTransport!=='json-proposals') : localToolProtocol(provider)
                 ? localToolReply(answer, result.toolCalls, tools) : { text: answer, calls: result.toolCalls, recovered: false, malformed: false };
             const last: Metrics = { ...(result.metrics ? resultMetrics({metrics:result.metrics,usage:result.usage}) : {source:'unknown'}), queueMs, contextMs, loadMs };
             if (!approved) {

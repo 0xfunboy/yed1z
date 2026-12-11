@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+<!-- yed1z-harness-mission-contract-2026-12-11:start -->
+**11 dicembre 2026 · Contratto del piano nelle missioni, verifica in corso.**
+
+Il runtime `fd6933fcbeac` ha completato le otto prove funzionali di lettura e ricerca nella stessa conversazione. La missione è fallita con `PLAN_REPAIR_EXHAUSTED`: lo schema del trasporto CLI non rappresentava il piano richiesto dal coordinatore. Nessun worker, approvazione o effetto è stato avviato. La correzione distingue piano, risposta e revisione nel trasporto comune e mantiene l'ammissione e le approvazioni esistenti. Il nuovo candidato deve superare la qualifica e la missione reale prima della chiusura. [Difetto e criteri di verifica](docs/evidence/HARNESS-MISSION-CONTRACT-2026-12-11.md).
+<!-- yed1z-harness-mission-contract-2026-12-11:end -->
+
 <!-- yed1z-harness-context-closure-2026-12-11:start -->
 **11 dicembre 2026 · Correzione del budget dei risultati strutturati, qualifica in corso.**
 
