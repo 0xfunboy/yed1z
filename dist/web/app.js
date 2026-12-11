@@ -9339,7 +9339,8 @@
       link.href = url.href;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      const origin = source.retrieval === "page" ? url.hostname + " \xB7 " + ui.t("Pagina consultata") : url.hostname;
+      const method = source.document?.method === "pdf" ? "PDF" : source.document?.method === "javascript" ? "JavaScript" : void 0;
+      const origin = source.retrieval === "page" ? url.hostname + " \xB7 " + ui.t("Pagina consultata") + (method ? " \xB7 " + method : "") + (source.document?.settled === false ? " \xB7 " + ui.t("Pagina ancora in caricamento") : "") : url.hostname;
       item.append(link, ui.el("small", "", origin));
       if (source.excerpt) item.append(ui.el("p", "web-source-excerpt", source.excerpt));
       list.append(item);
@@ -11336,7 +11337,10 @@
     fixedPersonalChat(route) {
       if (!route) return false;
       const provider = this.provider(route.providerId), account = this.account(route.accountId);
-      return this.includedCodex(provider) || provider?.claudeSubscription === true || provider?.kind === "antigravity" && account?.nativeProfile === "isolated" && account.accessPolicy?.permissions.orchestrate === false;
+      return this.includedCodex(provider) || provider?.claudeSubscription === true || provider?.kind === "antigravity" && account?.nativeProfile === "isolated" && account.accessPolicy?.permissions.rotate === false;
+    }
+    isolatedMission(route) {
+      return !!route && this.operator && this.account(route.accountId)?.isolatedMissionAllowed === true;
     }
     workspaceTextTools(route) {
       const provider = this.provider(route.providerId), modes = route.effectiveCapabilities ?? route.capabilities;
@@ -11375,10 +11379,12 @@
     }
     usableRoute(route, writeRole = false, textOnly = true) {
       const provider = this.provider(route.providerId), kind = provider?.kind;
-      return (!(this.includedCodex(provider) || provider?.claudeSubscription) || textOnly && !writeRole && this.canUseSubscription(this.account(route.accountId))) && !this.account(route.accountId)?.accessIssue && this.account(route.accountId)?.accessPolicy?.permissions.interactive !== false && route.enabled && !route.archived && route.discoveryStatus !== "missing" && !((route.effectiveCapabilities ?? route.capabilities).includes("embedding") && !(route.effectiveCapabilities ?? route.capabilities).includes("chat")) && (this.operator || !["codex", "antigravity"].includes(kind ?? "")) && (!writeRole || ["codex", "antigravity"].includes(kind ?? "") || (route.effectiveCapabilities ?? route.capabilities).includes("tools")) && (kind !== "antigravity" || writeRole || textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true);
+      const mission = this.isolatedMission(route);
+      return (mission || !(this.includedCodex(provider) || provider?.claudeSubscription) || textOnly && !writeRole && this.canUseSubscription(this.account(route.accountId))) && !this.account(route.accountId)?.accessIssue && this.account(route.accountId)?.accessPolicy?.permissions.interactive !== false && route.enabled && !route.archived && route.discoveryStatus !== "missing" && !((route.effectiveCapabilities ?? route.capabilities).includes("embedding") && !(route.effectiveCapabilities ?? route.capabilities).includes("chat")) && (this.operator || !["codex", "antigravity"].includes(kind ?? "")) && (!writeRole || mission || ["codex", "antigravity"].includes(kind ?? "") || (route.effectiveCapabilities ?? route.capabilities).includes("tools")) && (kind !== "antigravity" || mission || writeRole || textOnly && this.data?.workbenchFeatures?.isolatedAntigravityText === true);
     }
     routeCompatible(route, useEditor = this.usesEditorWorkspace) {
       const provider = this.provider(route.providerId), kind = provider?.kind;
+      if (this.isolatedMission(route)) return true;
       if (this.includedCodex(provider) || kind === "antigravity" && this.data?.workbenchFeatures?.isolatedAntigravityText === true && this.account(route.accountId)?.nativeProfile === "isolated") return true;
       return !["codex", "antigravity"].includes(kind ?? "") || (!useEditor || this.editorProjectMatch) && this.data?.targets.some((target) => target.id === this.project?.targetId && target.kind === "local") === true;
     }
@@ -14105,7 +14111,7 @@
       if (!this.data?.workbenchFeatures?.isolatedAntigravityText) return false;
       const reviewer = this.route(this.project?.routes.reviewer || primary.id);
       const source = this.provider(reviewer?.providerId);
-      if (!reviewer || source?.kind !== "antigravity") return false;
+      if (!reviewer || source?.kind !== "antigravity" || this.isolatedMission(reviewer)) return false;
       const policy = this.routing;
       if (policy.strategy === "pinned") return true;
       return !this.data.models.some((route) => {
@@ -17030,7 +17036,7 @@
           if (listed.length) card.append(this.el("p", "fine-print", this.t`Modelli per task · ${listed.join(", ")}`));
         }
         if (this.canConfigureTeam()) {
-          const choices = this.data.models.filter((m) => this.account(m.accountId)?.accessPolicy?.permissions.orchestrate !== false && this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== "error" && !m.archived && m.discoveryStatus !== "missing" && this.usableRoute(m, role === "coder", role === "primary") && this.routeCompatible(m) && (role !== "coder" || ["codex", "antigravity"].includes(this.provider(m.providerId)?.kind ?? "") || m.capabilities.includes("tools")));
+          const choices = this.data.models.filter((m) => this.account(m.accountId)?.accessPolicy?.permissions.orchestrate !== false && this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== "error" && !m.archived && m.discoveryStatus !== "missing" && this.usableRoute(m, role === "coder", role === "primary") && this.routeCompatible(m) && (role !== "coder" || this.isolatedMission(m) || ["codex", "antigravity"].includes(this.provider(m.providerId)?.kind ?? "") || m.capabilities.includes("tools")));
           const editKey = project.id + ":" + role;
           const pending = this.roleEdits.get(editKey);
           const selected = pending && choices.some((m) => m.id === pending) ? pending : model?.id;
@@ -17224,6 +17230,7 @@
           const accessNote = providerAccessNotice(this.document, provider, account, this.data.includedUsageOnly);
           if (accessNote) details.append(accessNote);
           const actions2 = this.el("div", "card-actions");
+          if (this.data.user.role === "admin" && account.canConfigureIsolatedMissions) actions2.append(this.button(this.english ? "Isolated missions" : "Missioni isolate", () => this.isolatedMissionsDialog(account), { className: "button small subtle", icon: "people" }));
           if (googleVerification && owned && this.operator && this.canWrite && account.nativeProfile === "isolated") {
             actions2.append(this.button(
               this.english ? "Complete Google verification" : "Completa verifica Google",
@@ -17412,6 +17419,58 @@
           dialog.close();
           await this.refresh();
           this.toast(this.english ? "Chat access verified. Tool verification is separate." : "Accesso chat verificato. La verifica degli strumenti resta separata.");
+        });
+      });
+    }
+    async isolatedMissionsDialog(account) {
+      const epoch = this.identityEpoch, path = `/api/accounts/${encodeURIComponent(account.id)}/isolated-missions`;
+      const { dialog, body } = this.modal(this.english ? `Isolated missions \xB7 ${account.label}` : `Missioni isolate \xB7 ${account.label}`, this.english ? "Authorize individual team operators to use this profile for missions. Only included quota is allowed. Credentials remain private; workspace tools and approvals stay under coordinator control. A new sign-in revokes these grants." : "Autorizza i singoli operatori del team a usare questo profilo nelle missioni. \xC8 consentita solo la quota inclusa. Le credenziali rimangono private; strumenti e approvazioni del workspace restano sotto il controllo del coordinator. Un nuovo accesso revoca queste autorizzazioni.");
+      const loading = this.el("p", "fine-print", this.t("Caricamento degli accessi\u2026"));
+      body.append(loading);
+      let access;
+      try {
+        access = await this.api.request("GET", path);
+      } catch (error2) {
+        if (dialog.isConnected) {
+          loading.className = "form-error";
+          loading.textContent = this.errorMessage(error2);
+        }
+        return;
+      }
+      if (epoch !== this.identityEpoch || !dialog.isConnected) return;
+      loading.remove();
+      const form = this.el("form"), list = this.el("fieldset", "delegate-list");
+      list.append(this.el("legend", "", this.english ? "Authorized operators" : "Operatori autorizzati"));
+      const selected = new Set(access.userIds.filter((id) => access.eligible.some((user) => user.id === id)));
+      for (const user of access.eligible) {
+        const check = this.input("checkbox");
+        check.checked = selected.has(user.id);
+        check.disabled = !access.eligibleNow && !check.checked;
+        check.addEventListener("change", () => {
+          if (check.checked) selected.add(user.id);
+          else selected.delete(user.id);
+        });
+        list.append(this.field(`${user.name} \xB7 ${this.roleLabels[user.role] ?? user.role}`, check));
+      }
+      if (!access.eligibleNow || !access.bindingCurrent) form.append(this.el("p", "fine-print", this.english ? "This profile needs verification before new grants. Existing selections can be cleared now." : "Il profilo deve essere verificato prima di concedere nuovi accessi. Puoi revocare subito gli accessi esistenti."));
+      const error = this.el("p", "form-error");
+      error.setAttribute("role", "alert");
+      const save = this.el("button", "button primary", this.t("Salva accesso"));
+      save.type = "submit";
+      const revoke = this.button(this.english ? "Revoke all" : "Revoca tutti", () => {
+        selected.clear();
+        for (const check of list.querySelectorAll("input")) check.checked = false;
+      }, { className: "button subtle" });
+      form.append(list, error, revoke, save);
+      body.append(form);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void this.formAction(save, error, async () => {
+          if (epoch !== this.identityEpoch) return;
+          await this.api.request("POST", path, { userIds: [...selected], expectedRevision: access.revision });
+          if (epoch !== this.identityEpoch || this.disposed) return;
+          dialog.close();
+          await this.refresh();
         });
       });
     }
@@ -18627,13 +18686,13 @@
       const compatibilityReason = (model) => {
         const provider = this.provider(model.providerId);
         if (!task && this.quotaLimitedChat(model)) return;
-        if (this.includedCodex(provider) || provider?.claudeSubscription) return this.personalSubscriptionReason(model);
+        if ((!task || !this.isolatedMission(model)) && (this.includedCodex(provider) || provider?.claudeSubscription)) return this.personalSubscriptionReason(model);
         if (!this.routeCompatible(model)) return this.nativeWorkspaceReason();
         if (!task && this.requestIntent().mode === "mission" && !this.fixedPersonalChat(model)) {
           if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
             return this.english ? "Personal chat only; not available for missions" : "Solo chat personale; non disponibile per missioni";
           const tools = this.data?.connectionHealth?.find((value) => value.routeId === model.id)?.checks.tools;
-          if (!["codex", "antigravity"].includes(this.provider(model.providerId)?.kind ?? "") && (!(model.effectiveCapabilities ?? model.capabilities).includes("tools") || tools?.state === "failed" || tools?.state === "unavailable"))
+          if (!this.isolatedMission(model) && !["codex", "antigravity"].includes(this.provider(model.providerId)?.kind ?? "") && (!(model.effectiveCapabilities ?? model.capabilities).includes("tools") || tools?.state === "failed" || tools?.state === "unavailable"))
             return this.english ? "Tools unavailable for this mission. Check the connection or select another model." : "Strumenti non disponibili per questa missione. Verifica la connessione o scegli un altro modello.";
         }
       };
@@ -18651,10 +18710,10 @@
           if (!this.operator || account.ownerId !== this.data?.user.id) return this.english ? "Only the account owner with an operator role can activate it." : "Pu\xF2 attivarlo soltanto il titolare dell\u2019account con ruolo operatore.";
           if (account.status !== "ready" || !account.catalogObservedAt || !Number.isFinite(Date.parse(account.catalogObservedAt)) || model.discoveryStatus !== "present") return this.english ? "Refresh this account\u2019s catalogue before activating this model." : "Aggiorna il catalogo di questo account prima di attivare il modello.";
         }
-        if (task && (provider.claudeSubscription || account.accessPolicy?.permissions.orchestrate === false)) return this.english ? "Personal chat only; not available for missions." : "Solo chat personale; non disponibile per missioni.";
+        if (task && account.accessPolicy?.permissions.orchestrate === false) return this.english ? "Personal chat only; not available for missions." : "Solo chat personale; non disponibile per missioni.";
         if (["codex", "antigravity"].includes(provider.kind) && !this.operator) return this.english ? "This runtime requires an operator role." : "Questo runtime richiede il ruolo operatore.";
         const writes = task?.roleDefinition ? task.roleDefinition.authority === "write" : task?.role === "coder";
-        if (provider.kind === "antigravity" && !writes && (task || this.data?.workbenchFeatures?.isolatedAntigravityText !== true)) return this.english ? "Read-only isolation is unavailable for this runtime." : "Isolamento in sola lettura non disponibile per questo runtime.";
+        if (provider.kind === "antigravity" && !this.isolatedMission(model) && !writes && (task || this.data?.workbenchFeatures?.isolatedAntigravityText !== true)) return this.english ? "Read-only isolation is unavailable for this runtime." : "Isolamento in sola lettura non disponibile per questo runtime.";
         const capabilities = model.effectiveCapabilities ?? model.capabilities;
         if (capabilities.includes("embedding") && !capabilities.includes("chat")) return this.english ? "Embedding model: unavailable for chat." : "Modello embedding: non disponibile per la chat.";
         if (!activating && model.enabled && !model.archived) {

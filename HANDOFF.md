@@ -1,10 +1,14 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
 <!-- yed1z-harness-review-verdict-2026-12-11:start -->
-**11 dicembre 2026 · Contratto del verdetto di revisione, verifica in corso.**
+**11 dicembre 2026 · Harness qualificato con limiti dichiarati.**
 
-Sul runtime `0e0ca0ef6f7c` il revisore ha scoperto le ricevute, letto entrambe le ricevute canoniche del worker e verificato i file con letture indipendenti. La missione è rimasta `REVIEW_FAILED`: il modello ha restituito `approved:true` insieme a una nota nel campo dei difetti bloccanti. Il nuovo contratto distingue `issues` da `notes`; un verdetto contraddittorio richiede una correzione esplicita, limitata e sullo stesso tentativo. Nessuna approvazione automatica e nessun replay degli effetti. Il nuovo candidato deve ancora essere qualificato; l'estensione originale non è ancora aggiornata. [Difetto e criteri](docs/evidence/HARNESS-REVIEW-VERDICT-2026-12-11.md).
+Runtime `dccfb3db4127` dai sorgenti `6a67c8a9771f`: 1339 test sui sorgenti qualificati e ricostruzione verificata. La nuova missione produttiva Codex GPT-6.2-Astra in sola lettura ha qualificato scoperta delle ricevute, letture indipendenti, revisione, riconnessione pubblica e privacy. Le cinque letture fra quattro provider e il worker con scrittura/comando riusciti restano prove del runtime8c0e; la sua missione negativa non è stata riscritta. Le otto prove funzionali precedenti restano attribuite a runtimefd6933. L’estensione originale ha una nuova attivazione verificata in VS Code 1.150.0; Desktop1.146 e runner conservano le prove sui byte identici. Web nativo Claude/Codex qualificato storicamente; Antigravity con fallback e capacità nativa non qualificata. JavaScript resta **indisponibile**. [Prove e limiti](release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 <!-- yed1z-harness-review-verdict-2026-12-11:end -->
+
+## Storico delle consegne
+
+Le consegne sotto appartengono ai rispettivi runtime e non descrivono lo stato attuale.
 
 <!-- yed1z-harness-review-discovery-2026-12-11:start -->
 **11 dicembre 2026 · Individuazione delle ricevute del revisore, verifica in corso.**
@@ -53,10 +57,6 @@ Il candidato applicativo `57d5e116f7a0`, runtime `4b6279b55124`, ha superato 1.2
 
 La chat usa un catalogo comune per letture, ricerche, modifiche, comandi configurati e web. Gli argomenti sono validati prima degli effetti; le proposte manuali attendono approvazione. Ricevute e contesto conservano destinazione, modello e tentativo, separando i report storici dal candidato attuale. Il sorgente `7f7c0115480b` riproduce il runtime `53e561c8411b` osservato sul sito e nell’estensione installata. Il commit dei bundle verificati è `59a948c73ad7`. Superati 1196 test automatici e 71 controlli Chromium; il verbale separa prove live, fixture e restore isolato. Il canary precedente resta registrato come fallito. [Prove](release/evidence/yed1z-harness-kernel-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 <!-- yed1z-harness-kernel-2026-12-11:end -->
-
-## Storico delle consegne
-
-I runtime descritti sotto sono precedenti. Per il runtime attuale fare riferimento alla consegna sopra.
 
 **11 dicembre 2026 · Workspace della conversazione in produzione.**
 
