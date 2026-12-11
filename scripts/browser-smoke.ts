@@ -631,8 +631,13 @@ try {
             assert.equal(await ui.locator('.wb-profile-name').textContent(), user.name);
             assert.equal(await ui.locator('#native-start .control-home-identity, #home-settings').count(), 0);
             await ui.locator(`#native-start [data-start-project="${project.id}"]`).click();
+            const savedConversation = ui.waitForResponse((response: any) => response.url() === origin + '/api/me/position' &&
+                response.request().method() === 'PATCH' && response.request().postDataJSON().conversationId === conversation.id);
             await ui.locator('#home-history').getByText(conversation.title, {exact:true}).click();
             await ui.locator('#message-input').waitFor();
+            const savedPosition = await savedConversation;
+            assert.equal(savedPosition.status(), 200);
+            assert.equal(await savedPosition.finished(), null);
             await ui.reload();
             const reopened = await openViews();
             await reopened.getByRole('button', {name:'Modifica vista «Cooper»'}).click();
