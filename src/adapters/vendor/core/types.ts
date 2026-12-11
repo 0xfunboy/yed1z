@@ -121,6 +121,8 @@ export interface ExternalRequest {
   cwd: string;
   /** Complete instruction plus any context not yet seen by the saved runtime session. */
   prompt: string;
+  /** Trusted host instructions; never derive this field from user/history text. */
+  systemInstructions?: string;
   resumeId?: string;
   readOnly: boolean;
   includedUsageOnly?: boolean;

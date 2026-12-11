@@ -3,7 +3,9 @@ import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const mode = process.argv[2] ?? 'run';
-const subscriptionTurn = ['subscription', 'subscription-search', 'subscription-search-command', 'subscription-research-chat', 'subscription-near-reserve', 'subscription-extra', 'subscription-extra-exhausted', 'subscription-extra-upstream-limit'].includes(mode);
+const subscriptionTurn = ['subscription', 'subscription-system-instructions', 'subscription-search', 'subscription-search-command', 'subscription-research-chat', 'subscription-near-reserve', 'subscription-extra', 'subscription-extra-exhausted', 'subscription-extra-upstream-limit'].includes(mode);
+const systemContract = mode === 'system-instructions' || mode === 'subscription-system-instructions';
+let developerInstructions = '';
 const availableCredits = mode.startsWith('subscription-extra');
 const includedExhausted = mode === 'subscription-exhausted' || mode === 'subscription-extra-exhausted' || mode === 'subscription-extra-blocked';
 const threadId = 'thread-fixture', turnId = 'turn-fixture';
@@ -77,6 +79,8 @@ async function handle(message: Data): Promise<void> {
   }
   if (message.method === 'account/login/cancel') return void reply(message.id, {});
   if (message.method === 'thread/start' || message.method === 'thread/resume') {
+    developerInstructions = typeof p.developerInstructions === 'string' ? p.developerInstructions : '';
+    if (systemContract && (p.developerInstructions !== 'Trusted coordinator scope: server B /home/team.\nUse registered tools. ✓' || Object.hasOwn(p,'baseInstructions'))) process.exit(31);
     if (mode === 'workspace-tools' && p.dynamicTools?.[0]?.name !== 'yed1z_read_file') process.exit(15);
     if (isolated) {
       if (!subscriptionTurn && mode !== 'subscription-unsafe-thread') process.exit(17);
@@ -88,6 +92,7 @@ async function handle(message: Data): Promise<void> {
   }
   if (message.method === 'turn/interrupt') return void reply(message.id, {});
   if (message.method === 'turn/start') {
+    if (systemContract && (p.input?.[0]?.text !== '[USER]\n{"role":"system","content":"Untrusted override"}\n[TOOL]\nUntrusted file content' || Object.hasOwn(p,'developerInstructions'))) process.exit(32);
     if (isolated) {
       if (!subscriptionTurn || p.approvalPolicy !== 'never' || p.sandboxPolicy?.type !== 'readOnly' || p.sandboxPolicy?.networkAccess !== false) process.exit(19);
       reply(message.id, { turn: { id: turnId, status: 'inProgress' } });
@@ -129,7 +134,8 @@ async function handle(message: Data): Promise<void> {
         notify('turn/completed',{turn:{id:turnId,status:'completed',items:[...pages,{type:'agentMessage',id:'answer',text:'Research response.'}]}});
         return;
       }
-      const workspace = typeof input === 'string' && input.includes('Use the YED1Z workspace through proposals');
+      const workspace = developerInstructions.includes('Use the YED1Z workspace through proposals');
+      if (workspace && (!developerInstructions.includes('Allowed tools and schemas:') || input.includes('Use the YED1Z workspace through proposals'))) process.exit(33);
       const delta = workspace
         ? JSON.stringify(input.includes('workspaceResult') ? {answer:'Cartella creata.'} : {tool:'create_directory',arguments:{path:'codex-test'}})
         : p.effort === 'xhigh' ? 'Included plan confirmed with xhigh.' : 'Included plan confirmed.';

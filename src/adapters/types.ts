@@ -109,6 +109,8 @@ export interface NativeRequest {
   model: ModelSelection;
   cwd: string;
   prompt: string;
+  /** Trusted coordinator instructions, separate from conversation and tool data. */
+  systemInstructions?: string;
   readOnly: boolean;
   workspaceTools?: import('./vendor/core/types.ts').ExternalWorkspaceTools;
   signal: AbortSignal;

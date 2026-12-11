@@ -324,6 +324,7 @@ export class CodexBackend implements ExternalBackend {
       };
       const thread = record(await rpc.request(request.resumeId ? 'thread/resume' : 'thread/start', {
         ...policy,
+        ...(request.systemInstructions !== undefined ? {developerInstructions:request.systemInstructions} : {}),
         ...(request.resumeId ? { threadId: request.resumeId, excludeTurns: true } : {}),
         ...(!request.resumeId && workspaceTools ? { dynamicTools: [...toolNames].map(([name, tool]) => ({ type: 'function', name, description: tool.description, inputSchema: tool.parameters, deferLoading: false })) } : {}),
       }, { signal }));

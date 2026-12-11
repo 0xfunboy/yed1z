@@ -487,8 +487,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
             } : undefined;
             try {
+                const nativeSystem = compiled.messages.filter(message=>message.role==='system').map(message=>message.content).join('\n\n');
+                const nativeHistory = nativeSystem ? compiled.messages.filter(message=>message.role!=='system') : compiled.messages;
                 nativeMaximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, compiled.report.reservedOutputTokens), task);
-                const result = await reservation.invoke(compiled.report.estimatedTokens+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: compiled.messages.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), readOnly, workspaceTools, signal, approve: async a => {
+                const result = await reservation.invoke(compiled.report.estimatedTokens+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: nativeHistory.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), ...(nativeSystem && {systemInstructions:nativeSystem}), readOnly, workspaceTools, signal, approve: async a => {
                     const granted = (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
                     const allowed = await authorizeNativeAction({ readOnly, signal, granted,
                         assertAuthorized: async () => {

@@ -129,9 +129,11 @@ if (process.argv[2] === 'auth') {
     for await (const chunk of process.stdin) input += chunk;
     const context = JSON.parse(input);
     if (context.type === 'control_request') process.exit(0);
+    const system = process.argv[process.argv.indexOf('--system-prompt') + 1];
+    if (context.some(turn => turn.role === 'system')) process.exit(12);
     if (process.argv[process.argv.indexOf('--tools') + 1] === 'WebSearch') {
         const query = context.at(-1)?.content;
-        if (context.length !== 2 || context[0].role !== 'system' || context[1].role !== 'user' ||
+        if (context.length !== 1 || context[0].role !== 'user' || !system ||
             input.includes('marker-local') || input.includes(${JSON.stringify(profile)}) ||
             !['la documentazione di Node.js','la docs ufficiale di robinhood chain'].includes(query)) process.exit(9);
         if (query === 'la documentazione di Node.js') {
@@ -148,8 +150,7 @@ if (process.argv[2] === 'auth') {
         process.exit(0);
     }
     if (!context.some(turn => turn.role === 'assistant' && turn.content.startsWith('HISTORICAL ASSISTANT REPORT ') && turn.content.includes('\\nmarker-local\\nEND HISTORICAL REPORT.'))) process.exit(2);
-    // The negotiated action protocol is a system message after the actual user
-    // turn. Route the fake model's reply using role identity, not array position.
+    // Coordinator protocol is the real CLI system prompt, not quoted history.
     const currentRequest = context.findLast(turn => turn.role === 'user' && !turn.content.startsWith('{"workspaceResult":'))?.content ?? '';
     if (currentRequest.includes('documentazione di Node.js') &&
         !context.some(turn => turn.content.startsWith('WEB SEARCH EXCERPTS') && turn.content.includes('Native web context fixture'))) process.exit(4);
@@ -165,7 +166,7 @@ if (process.argv[2] === 'auth') {
         const fresh = context.find(turn => turn.content.startsWith('WEB SEARCH EXCERPTS'));
         if (process.argv[process.argv.indexOf('--model') + 1] !== 'claude-opus-5-5' ||
             !fresh?.content.includes(${JSON.stringify(chainOverview.excerpt)}) ||
-            !context[0].content.includes('YED1Z already performed the requested web lookup')) process.exit(8);
+            !system.includes('YED1Z already performed the requested web lookup')) process.exit(8);
         response = ${JSON.stringify('Consulta ' + chainOverview.url)};
     }
     if (currentRequest === ${JSON.stringify(chainFollowup)}) {
@@ -173,16 +174,16 @@ if (process.argv[2] === 'auth') {
         if (fresh) {
             if (!fresh.content.includes(${JSON.stringify(chainConnection.excerpt)}) ||
                 fresh.content.includes(${JSON.stringify(chainOverview.excerpt)}) ||
-                !context[0].content.includes('YED1Z already performed the requested web lookup')) process.exit(5);
+                !system.includes('YED1Z already performed the requested web lookup')) process.exit(5);
             response = ${JSON.stringify("Consulta " + chainConnection.url)};
         }
     }
-    if (context.at(-1).content.includes('Use the YED1Z workspace through proposals')) {
+    if (system.includes('Use the YED1Z workspace through proposals')) {
         if (process.argv[process.argv.indexOf('--tools') + 1] !== '') process.exit(3);
         const observed = context.findLast(turn => turn.role === 'user' && turn.content.startsWith('{"workspaceResult":'));
         const goal = context.findLast(turn => turn.role === 'user' && !turn.content.startsWith('{"workspaceResult":'));
         if (goal?.content === ${JSON.stringify(inspectionPrompt)}) {
-            const allowed = JSON.parse(context.at(-1).content.split('Allowed tools and schemas: ')[1]).map(item => item.name);
+            const allowed = JSON.parse(system.split('Allowed tools and schemas: ')[1].split('\\n')[0]).map(item => item.name);
             if (!allowed.includes('read_file') || allowed.some(name => !['read_file','list_files','find_files','search_files','query_typescript','search_web','open_web_source'].includes(name))) process.exit(6);
             const read = observed && JSON.parse(JSON.parse(observed.content).workspaceResult);
             if (read && (!read.ok || !read.output.includes(${JSON.stringify(readMarker)}))) process.exit(7);
@@ -191,7 +192,12 @@ if (process.argv[2] === 'auth') {
             response = JSON.stringify(observed ? {answer:'Cartella creata.'} : {tool:'create_directory',arguments:{path:'claude-test'}});
         }
     }
-    console.log(JSON.stringify({ type: 'result', is_error: false, result: response }));
+    let structured_output;
+    if (process.argv.includes('--json-schema')) {
+        try { structured_output = {response:JSON.parse(response)}; }
+        catch { structured_output = {response:{answer:response}}; }
+    }
+    console.log(JSON.stringify({ type: 'result', is_error: false, result: response, structured_output }));
 }
 `, { mode: 0o700 });
     f.app.config.includedUsageOnly = true;

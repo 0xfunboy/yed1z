@@ -131,11 +131,16 @@ export class AntigravityBackend implements ExternalBackend {
         clientInfo: NATIVE_CLIENT_INFO,
       }, { signal }));
       if (initialized.protocolVersion !== 1) throw new Error('Antigravity did not negotiate ACP version 1. Update the CLI or this extension.');
-      if (request.resumeId && record(initialized.agentCapabilities).loadSession !== true) {
+      const capabilities=record(initialized.agentCapabilities);
+      const appendSystem=record(record(record(capabilities._meta).antigravity).systemPrompt).append === true;
+      if (request.systemInstructions !== undefined && !appendSystem)
+        throw Object.assign(new Error('Antigravity non ha confermato il canale per le istruzioni dell’harness. Aggiorna il runtime prima di proseguire.'), {code:'NATIVE_SYSTEM_INSTRUCTIONS_UNSUPPORTED'});
+      if (request.resumeId && capabilities.loadSession !== true) {
         throw new Error('This Antigravity version cannot reload saved ACP sessions. Start a new conversation or update the official CLI.');
       }
       const setup = record(await rpc.request(request.resumeId ? 'session/load' : 'session/new', {
         cwd: request.cwd, mcpServers: [], ...(request.resumeId ? { sessionId: request.resumeId } : {}),
+        ...(request.systemInstructions !== undefined ? {_meta:{antigravity:{systemPrompt:{append:request.systemInstructions}}}} : {}),
       }, { signal }));
       sessionId = request.resumeId || string(setup.sessionId);
       if (!sessionId) throw new Error('Antigravity did not return an ACP session ID.');
