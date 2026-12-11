@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T18:07:14.509074+01:00",
-  "revision": "f16fe6df7aa7449089727e5e22c892d4849642b5",
-  "qualificationRevision": "f16fe6df7aa7449089727e5e22c892d4849642b5",
-  "sourceRevision": "f16fe6df7aa7449089727e5e22c892d4849642b5",
-  "sourceTree": "536c7f1bde662e51b3b250b9e1477256708437e3",
+  "generatedAt": "2026-12-11T18:36:20.240272+01:00",
+  "revision": "d1124330235cd5826ad6ef3f286ecd00edba918a",
+  "qualificationRevision": "d1124330235cd5826ad6ef3f286ecd00edba918a",
+  "sourceRevision": "d1124330235cd5826ad6ef3f286ecd00edba918a",
+  "sourceTree": "c64546591898eb2ba55b81d2ad5c35558d225947",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe",
+  "runtimeArtifactDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "bd17cbde8ad4a3ec8e316ed344f97032e0693fdfef4db69db37dd16d34c5ea15",
-  "vsixBytes": 2267771,
+  "vsixSha256": "979ee71b31eddaf0357c64b0b3078f0513b82c3adb90ee78e9229166b16b829d",
+  "vsixBytes": 2267629,
   "validation": {
     "tests": {
       "tests": 1339,
@@ -41,34 +41,34 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-server-home-cleanup-2026-12-11/validation.json"
+    "detail": "release/evidence/yed1z-workspace-badge-text-2026-12-11/validation.json"
   },
   "deployment": {
     "status": "qualified-for-rollout",
-    "previousDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335",
+    "previousDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe",
     "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "f16fe6df7aa7449089727e5e22c892d4849642b5",
+    "head": "d1124330235cd5826ad6ef3f286ecd00edba918a",
     "branch": "main",
     "qualifiedBranch": "codex/harness-context-closure",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-server-home-cleanup-2026-12-11/validation.json"
+    "release/evidence/yed1z-workspace-badge-text-2026-12-11/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-server-home-cleanup-2026-12-11",
-  "operationalIncrement": "Simplify server Home navigation and starting folder",
+  "evidenceDirectory": "release/evidence/yed1z-workspace-badge-text-2026-12-11",
+  "operationalIncrement": "Simplify the visible workspace badge text",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-server-home-cleanup-2026-12-11/validation.json",
+  "verification": "release/evidence/yed1z-workspace-badge-text-2026-12-11/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
-    "runtimeArtifactDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335",
-    "evidence": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
+    "sourceRevision": "f16fe6df7aa7449089727e5e22c892d4849642b5",
+    "runtimeArtifactDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe",
+    "evidence": "release/evidence/yed1z-server-home-cleanup-2026-12-11/validation.json"
   },
   "limits": [
     "La regressione della compattazione dei risultati strutturati è coperta dai test deterministici. Il collaudo live non ha emesso eventi context.tools_compacted e non viene presentato come esecuzione di quel ramo.",
@@ -143,13 +143,13 @@
   },
   "artifactPublication": {
     "status": "qualified",
-    "sourceCommit": "f16fe6df7aa7449089727e5e22c892d4849642b5",
-    "runtimeArtifactDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe"
+    "sourceCommit": "d1124330235cd5826ad6ef3f286ecd00edba918a",
+    "runtimeArtifactDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9"
   },
   "ci": {
     "status": "pending-publication-verification"
   },
-  "qualificationScope": "server-home-ui",
+  "qualificationScope": "workspace-badge-ui",
   "webQualification": {
     "evidenceSourceRevision": "8dae3b435dc2b8acd5d0ecddccceeb419d3b8bb8",
     "evidenceArtifactDigest": "fd6933fcbeac054106982617794cda5c58cc1c94edbf60a1b361114b677c7c10",

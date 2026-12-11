@@ -3823,7 +3823,7 @@
       keywords: "ssh directory folder path explorer workspace filesystem root cartelle server remoti alberatura",
       summary: c("Scegli una macchina dalla Home per ritrovare le sue conversazioni e navigare fra i file accessibili.", "Choose a machine on Home to find its conversations and browse the files you can access."),
       steps: [
-        c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, l\u2019etichetta colorata Workspace mostra server e cartella. La directory iniziale \xE8 la radice autorizzata.", "Open a server. Resume a chat or choose New conversation. The colored Workspace label by the chat title shows the server and folder. The initial directory is the authorized root."),
+        c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, il riquadro colorato mostra server e cartella. La directory iniziale \xE8 la radice autorizzata.", "Open a server. Resume a chat or choose New conversation. The colored badge by the chat title shows the server and folder. The initial directory is the authorized root."),
         c("Apri Esplora file per espandere una directory, cercare un nome o leggere un file. Il percorso indica la posizione sul server scelto.", "Open Explorer to expand a directory, search for a name or read a file. The path identifies the location on the selected server."),
         c("Per lavorare in una sottocartella, apri Cartella della chat. La scelta si applica ai turni successivi di quella conversazione.", "To work in a subfolder, open Chat folder. Your choice applies to subsequent turns of that conversation.")
       ],
@@ -6453,7 +6453,7 @@
   </details>`;
     const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Workspace" aria-live="polite" aria-atomic="true" hidden>
         <strong id="workspace-context-machine" hidden></strong>
-        <span class="workspace-context-folder"><span id="workspace-context-name"></span></span><span class="workspace-context-caption" aria-hidden="true" hidden>Workspace</span>
+        <span class="workspace-context-folder"><span id="workspace-context-name"></span></span>
         <span id="workspace-context-destination" class="sr-only"></span><span id="workspace-context-path" class="sr-only"></span>
       </div>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
@@ -14898,7 +14898,6 @@
       machine.hidden = !machineText;
       details.hidden = !text;
       path.hidden = !!chat || !workspacePath;
-      this.q(".workspace-context-caption").hidden = !chat;
       if (chat?.machineKey) {
         let hue = 0;
         for (const char of chat.machineKey) hue = (31 * hue + char.codePointAt(0)) % 360;

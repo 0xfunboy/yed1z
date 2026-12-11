@@ -1,0 +1,30 @@
+{
+  "scope": "workspace-badge-ui",
+  "sourceRevision": "d1124330235cd5826ad6ef3f286ecd00edba918a",
+  "sourceTree": "c64546591898eb2ba55b81d2ad5c35558d225947",
+  "runtimeArtifactDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9",
+  "vsixSha256": "979ee71b31eddaf0357c64b0b3078f0513b82c3adb90ee78e9229166b16b829d",
+  "previousArtifactDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe",
+  "qualifiedAt": "2026-12-11T18:36:20.240272+01:00",
+  "sourceTests": {
+    "tests": 1339,
+    "pass": 1339,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "changedVsixEntries": [
+    "extension/web/app.js",
+    "extension/web/index.html",
+    "extension/web/style.css"
+  ],
+  "deploymentVerification": "recorded separately after publication"
+}

@@ -6472,9 +6472,8 @@ body:has(.control-room-interface) { padding: 0; }
 .workspace-context[data-chat-workspace] {
   --badge-ink: oklch(85% .12 var(--workspace-hue, 235));
   --badge-fill: color-mix(in srgb, var(--badge-ink) 23%, var(--bg));
-  display: grid; grid-template-columns: auto minmax(0,1fr);
-  grid-template-areas: "caption machine" "folder folder";
-  align-items: baseline; gap: 2px 8px; max-inline-size: min(62%, 46rem);
+  display: grid; grid-template-columns: minmax(0,1fr);
+  align-items: baseline; gap: 2px; max-inline-size: min(62%, 46rem);
   border: 1px solid color-mix(in srgb, var(--badge-ink) 70%, var(--bg));
   border-inline-start: 5px solid var(--badge-ink);
   padding: 4px 11px 5px 10px; background: var(--badge-fill);
@@ -6485,16 +6484,12 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .workspace-context[data-chat-workspace][data-kind=missing] { --badge-ink: #ffd18b; }
 :root[data-theme=light] .workspace-context[data-chat-workspace][data-kind=missing] { --badge-ink: #753b00; }
-.workspace-context[data-chat-workspace] .workspace-context-caption {
-  grid-area: caption; color: var(--badge-ink); font-size: max(10px, .75rem); font-weight: 750;
-  letter-spacing: .065em; text-transform: uppercase;
-}
 .workspace-context[data-chat-workspace] #workspace-context-machine {
-  grid-area: machine; max-inline-size: none; color: var(--badge-ink);
+  max-inline-size: none; color: var(--badge-ink);
   font-size: max(22px, 1.55rem); line-height: 1.12; font-weight: 750;
 }
 .workspace-context[data-chat-workspace] #workspace-context-machine + .workspace-context-folder {
-  grid-area: folder; padding: 0; border: 0; align-items: baseline;
+  padding: 0; border: 0; align-items: baseline;
 }
 .workspace-context[data-chat-workspace] .workspace-context-folder > .icon {
   display: block; align-self: flex-start; margin-block-start: .2em;
@@ -6519,7 +6514,7 @@ body:has(.control-room-interface) { padding: 0; }
 }
 @media (forced-colors: active) {
   .workspace-context[data-chat-workspace] { border-color: CanvasText; background: Canvas; }
-  .workspace-context[data-chat-workspace] :is(.workspace-context-caption,#workspace-context-machine) { color: CanvasText; }
+  .workspace-context[data-chat-workspace] #workspace-context-machine { color: CanvasText; }
 }
 
 /* The project pages share insets and use the panel width in both hosts. */
