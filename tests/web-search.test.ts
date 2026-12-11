@@ -46,13 +46,14 @@ test('opening an observed publisher page or public repository reads only that fi
     assert.equal(canOpenWebSource(docs), true);
     const page = await openWebSource(docs + '#extra', signal);
     assert.equal(page.url, docs);
-    assert.match(page.excerpt, /Finality — Settlement/);
+    assert.match(page.excerpt, /Finality\nSettlement/);
     for (const url of [github, github + '#readme']) {
         assert.equal(canOpenWebSource(url), true);
         const readme = await openWebSource(url, signal);
         assert.equal(readme.url, github + '#readme');
         assert.match(readme.excerpt, /^Public README/);
-        assert.equal(readme.excerpt.length, 1400);
+        assert.ok(Buffer.byteLength(readme.excerpt)<=12*1024);
+        assert.equal(readme.readWindow?.truncated,false);
     }
     assert.deepEqual(requests, [docs, 'https://api.github.com/repos/openai/codex/readme', 'https://api.github.com/repos/openai/codex/readme']);
 });
@@ -122,7 +123,7 @@ test('repository search and README reading use public GitHub metadata without cr
     assert.deepEqual(discovery.sources, [{title:'anomalyco/opencode', url:'https://github.com/anomalyco/opencode', excerpt:'Public coding agent'}]);
     const read = await searchWeb(webSearchQuery('Read the README of https://github.com/anomalyco/opencode')!, signal);
     assert.equal(read.provider, 'GitHub');
-    assert.deepEqual(read.sources, [{title:'anomalyco/opencode · README', url:'https://github.com/anomalyco/opencode#readme', excerpt:'# OpenCode A coding agent', retrieval:'page'}]);
+    assert.deepEqual(read.sources, [{title:'anomalyco/opencode · README', url:'https://github.com/anomalyco/opencode#readme', excerpt:'# OpenCode\nA coding agent', retrieval:'page',links:[],readWindow:{startLine:1,endLine:2,totalLines:2,truncated:false}}]);
     assert.equal(calls.length, 2);
 });
 
@@ -338,42 +339,41 @@ test('browsing the docs reopens the referenced public topic even after related t
     ]}}]), undefined);
 });
 
-test('identified documentation returns observed metadata from fixed official URLs', async t => {
+test('recognized products search the complete topic and read only actual index results', async t => {
     const fetched: string[] = [];
-    t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
-        fetched.push(input);
+    const query='Robinhood Chain transaction finality documentation';
+    const page='https://docs.robinhood.com/chain/transaction-finality/';
+    t.mock.method(globalThis, 'fetch', async (input: string|URL, init: RequestInit) => {
+        const address=new URL(input);fetched.push(String(input));
         assert.equal(init.redirect, 'error');
-        const parameters = input.endsWith('/connecting/') ? '<table><tr><th>Property</th><th>Example network</th></tr><tr><td>Chain ID</td><td>123</td></tr></table>' : '';
-        return new Response(`<html><head><title>Robinhood Chain Documentation</title></head>
-            <body><a href="https://unrelated.example/path">Unrelated</a>
-            <article><p>Official documentation for Robinhood Chain</p>${parameters}</article></body></html>`, { headers:{'Content-Type':'text/html'} });
+        if(address.hostname==='html.duckduckgo.com'){
+            assert.equal(address.searchParams.get('q'),query);
+            return htmlResults(result('Robinhood Chain transaction finality',page,'Transaction settlement reference'));
+        }
+        assert.equal(String(input),page);
+        return new Response('<title>Robinhood Chain Documentation</title><article><h2>Transaction finality</h2><p>Settlement confirms transactions on the parent chain.</p></article>',{headers:{'Content-Type':'text/html'}});
     });
-    const query = webSearchQuery('cera su internet la docs di robinhood - hain')!;
-    const research = await searchWeb(query, new AbortController().signal);
-    assert.equal(research.query, query);
-    assert.equal(research.provider, 'Documentation');
-    assert.deepEqual(fetched, ['https://docs.robinhood.com/chain/', 'https://docs.robinhood.com/chain/connecting/']);
-    assert.deepEqual(research.sources.map(item => item.url), fetched);
-    assert.ok(research.sources.every(item => /Official documentation for Robinhood Chain/u.test(item.excerpt)));
-    assert.match(research.sources[1]!.excerpt, /Property \| Example network · Chain ID \| 123/u);
+    const research=await searchWeb(query,new AbortController().signal,true);
+    assert.equal(research.query,query);assert.equal(research.provider,'DuckDuckGo');
+    assert.equal(fetched.length,2);assert.deepEqual(research.sources.map(item=>item.url),[page]);
+    assert.match(research.sources[0]!.excerpt,/Transaction finality\nSettlement/);
 });
 
-test('known documentation parses generated reference layouts without fabricating excerpts', async t => {
-    const fetches = t.mock.method(globalThis, 'fetch', async (url: string) => {
-        assert.match(url, /^https:\/\/nodejs\.org\/api\/(?:index|globals)\.html$/);
-        const index = url.endsWith('/index.html');
-        return new Response(`<html><title>${index ? 'Index' : 'Globals'} | Node.js Documentation</title><body>
-            <nav><p>Unrelated navigation inserted before main</p></nav><div role=main id=apicontent>
-            ${index ? '<ul><li>Buffer</li><li>Console</li></ul>' :
-                '<section><p>These objects are available in all modules.<p>Some variables only exist inside CommonJS modules.</section>'}
-            </div></body></html>`, { headers:{'Content-Type':'text/html'} });
+test('a topic-specific API query never becomes the publisher homepage', async t => {
+    const query='the documentation for Node.js path.basename';
+    const fetches=t.mock.method(globalThis,'fetch',async(input:string|URL)=>{
+        const address=new URL(input);
+        if(address.hostname==='html.duckduckgo.com'){
+            assert.equal(address.searchParams.get('q'),query);
+            return htmlResults(result('Node.js path.basename','https://nodejs.org/api/path.html#pathbasenamepathsuffix','Node.js path.basename returns the last portion'));
+        }
+        assert.equal(String(input),'https://nodejs.org/api/path.html');
+        return new Response('<title>Path | Node.js Documentation</title><body><nav>Unrelated navigation</nav><div role=main><h3 id="pathbasenamepathsuffix">path.basename(path[, suffix])</h3><p>Returns the last portion of a path.<p>Suffix removal is case sensitive.</div></body>',{headers:{'Content-Type':'text/html'}});
     });
-    const research = await searchWeb('the documentation for Node.js', new AbortController().signal);
-    assert.equal(research.provider, 'Documentation');
-    assert.equal(fetches.mock.callCount(), 2);
-    assert.deepEqual(research.sources.map(item => item.excerpt), [
-        'Buffer · Console', 'These objects are available in all modules. Some variables only exist inside CommonJS modules.',
-    ]);
+    const research=await searchWeb(query,new AbortController().signal,true);
+    assert.equal(research.provider,'DuckDuckGo');assert.equal(fetches.mock.callCount(),2);
+    assert.match(research.sources[0]!.excerpt,/path.basename.*\nReturns the last portion/);
+    assert.doesNotMatch(research.sources[0]!.excerpt,/Unrelated navigation/);
 });
 
 test('valid empty or irrelevant results get one smaller query without changing the research evidence', async t => {
@@ -400,7 +400,7 @@ test('unknown documentation searches lead with the product and discard unrelated
     t.after(() => { if (token !== undefined) process.env.BRAVE_SEARCH_API_KEY = token; });
     t.mock.method(globalThis, 'fetch', async (url: URL) => {
         assert.equal(url.origin, 'https://html.duckduckgo.com');
-        assert.equal(url.searchParams.get('q'), 'OpenTelemetry JavaScript documentation');
+        assert.equal(url.searchParams.get('q'), 'le docs di OpenTelemetry JavaScript');
         return htmlResults(result('Google Docs', 'https://docs.google.com/', 'Online documents'), relevant);
     });
     const research = await searchWeb('le docs di OpenTelemetry JavaScript', new AbortController().signal);

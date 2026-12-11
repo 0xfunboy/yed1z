@@ -1,34 +1,15 @@
-import { documentationTopic, githubRepository, githubSearchTopic, type WebResearch, type WebSource } from './shared/web-research.ts';
+import { githubRepository, githubSearchTopic, type WebResearch, type WebSource } from './shared/web-research.ts';
 import { publicWebUrl } from './shared/web-source.ts';
 import { publicDocumentTransport, publicDocumentUrl } from './public-web-fetch.ts';
 import { AppError, now } from './util.ts';
+import { htmlDocument, textDocument, type DocumentReadOptions } from './web-document.ts';
 
 const maximumResponseBytes = 256 * 1024;
 const maximumSources = 5;
-const maximumDetailedExcerpt = 1400;
 const duckDuckGoEndpoint = 'https://html.duckduckgo.com/html/';
 const commonWords = new Set(`about also and any are but can could does for from get how into its look most new now only our please search should some tell than that the their them then these this through use using was web were what when where which who why will with would you your
 agli anche cerca cercami che come con dai dal dalla dalle dei del della delle degli dici fammi fare gli hai loro nel nella nelle non per puoi qua quale quali quando quanto qui ricerca riesci senza sono stata stato sul sulla sulle sugli suoi tra una uno voglio
 doc docs documentazione documentation manual manuale official ufficiale ufficiali reference online link links fonti sources pubbliche public modo informazioni maggiori ulteriori sapere details information whether include`.split(/\s+/u));
-
-// Known publisher shortcuts supplement the general reader for observed public sources.
-const documentationSites = [
-    { topic: /\b(?:robinhood|ribunhood)[\s\p{Pd}]+c?hain\b/iu, title: /\brobinhood\s+chain\b/iu, urls: [
-        'https://docs.robinhood.com/chain/',
-        'https://docs.robinhood.com/chain/connecting/',
-    ], detailedUrls: [
-        'https://docs.robinhood.com/chain/differences-from-ethereum/',
-        'https://docs.robinhood.com/chain/gas-and-fees/',
-        'https://docs.robinhood.com/chain/transaction-finality/',
-    ] },
-    { topic: /\bnode\.?js\b/iu, title: /\bnode\.js\b/iu, urls: [
-        'https://nodejs.org/api/index.html',
-        'https://nodejs.org/api/globals.html',
-    ] },
-    { topic: /\bpython\b.*\b(?:asyncio|taskgroup)\b|\basyncio\b.*\bpython\b/iu, title: /\bpython\b/iu, urls: [
-        'https://docs.python.org/3/library/asyncio-task.html',
-    ] },
-] as const;
 
 function searchConfiguration() {
     const token = process.env.BRAVE_SEARCH_API_KEY?.trim();
@@ -137,7 +118,7 @@ async function publicGitHub(endpoint: URL, signal: AbortSignal): Promise<Respons
     return (await publicDocumentTransport.fetch(endpoint, signal, {accept:'application/vnd.github+json'})).response;
 }
 
-async function repositoryReadme(repository: string, signal: AbortSignal): Promise<WebSource> {
+async function repositoryReadme(repository: string, signal: AbortSignal, options: DocumentReadOptions = {}): Promise<WebSource> {
     const response = await publicGitHub(new URL(`https://api.github.com/repos/${repository}/readme`), signal);
     if (response.status === 404) {
         await response.body?.cancel();
@@ -146,11 +127,10 @@ async function repositoryReadme(repository: string, signal: AbortSignal): Promis
     const record = JSON.parse(await responseText(response, /^application\/json\b/iu));
     if (record.encoding !== 'base64' || typeof record.content !== 'string') throw new Error('Invalid public README');
     const markdown = Buffer.from(record.content, 'base64').toString('utf8');
-    const prose = markdown.replace(/\[!\[[^\n]*?\]\([^\n]*?\)\]\([^\n]*?\)|!\[[^\n]*?\]\([^\n]*?\)/gu, '')
-        .replace(/\[([^\]\n]+)\]\([^\s)]+\)/gu, '$1');
-    const item = source(`${repository} · README`, `https://github.com/${repository}#readme`, prose, maximumDetailedExcerpt);
-    if (!item?.excerpt) throw new AppError(404, 'WEB_SEARCH_EMPTY', 'Il README pubblico non contiene testo leggibile.');
-    return { ...item, retrieval:'page' };
+    const url = `https://github.com/${repository}#readme`;
+    const document = textDocument(markdown,url,options);
+    if (!document.excerpt) throw new AppError(404, 'WEB_SEARCH_EMPTY', 'Il README pubblico non contiene testo leggibile.');
+    return {title:`${repository} · README`,url,...document,retrieval:'page'};
 }
 
 async function searchRepositories(topic: string, signal: AbortSignal): Promise<WebSource[]> {
@@ -169,95 +149,21 @@ async function searchRepositories(topic: string, signal: AbortSignal): Promise<W
     });
 }
 
-function expandedDocumentationExcerpt(content: string): string {
-    const body = content.replace(/<(nav|script|style|pre)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, '');
-    const technical = /\b(?:architectur\w*|sequenc\w*|finality|transactions?|gas|fees?|validat\w*|data availability|fraud proofs?|consensus|account abstraction|L[12])\b/iu;
-    const passages: Array<{ heading: string; text: string; priority: number }> = [];
-    let heading = '';
-    for (const [, headingText, paragraph] of body.matchAll(/<h[2-6]\b[^>]*>([\s\S]*?)<\/h[2-6]\s*>|<(?:p|li)\b[^>]*>([\s\S]*?)(?=<\/?(?:p|li|h[1-6]|ul|ol|div|table|blockquote|section|nav|hr)\b|$)/giu)) {
-        if (headingText !== undefined) {
-            heading = plainText(headingText);
-            continue;
-        }
-        const text = plainText(paragraph!);
-        if (text.length < 35) continue;
-        passages.push({ heading, text, priority: Number(technical.test(text)) + Number(technical.test(heading)) });
-    }
-    // Keep source order with the technical paragraphs chosen first for the budget.
-    const selected = new Set(passages.toSorted((a, b) => b.priority - a.priority).slice(0, 6));
-    let lastHeading = '';
-    return passages.filter(passage => selected.has(passage)).map(({ heading, text }) => {
-        const label = heading && heading !== lastHeading ? heading + ' — ' : '';
-        lastHeading = heading;
-        return label + text.slice(0, 280);
-    }).join(' · ');
-}
-
-function documentationExcerpt(html: string, head: string, expanded?: true): string {
-    const descriptionTag = [...head.matchAll(/<meta\b[^>]*>/giu)].find(([tag]) =>
-        /\b(?:name|property)\s*=\s*["']?(?:description|og:description)\b/iu.test(tag))?.[0];
-    const meta = descriptionTag && /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/iu.exec(descriptionTag);
-    const description = meta ? plainText(meta[1] ?? meta[2] ?? meta[3] ?? '') : '';
-
-    // Node's generated reference uses role=main and omits many optional </p> tags.
-    const article = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1\s*>/iu.exec(html)?.[2];
-    const main = /<div\b[^>]*\brole\s*=\s*["']?main\b[^>]*>/iu.exec(html);
-    const body = /<body\b[^>]*>([\s\S]*?)<\/body\s*>/iu.exec(html)?.[1] ?? html.replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/giu, '');
-    const content = (article ?? (main ? html.slice(main.index + main[0].length) : body))
-        .replace(/<(script|style|noscript|nav|header|footer)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, '').slice(0, 24_000);
-    const firstTable = /<table\b[^>]*>([\s\S]*?)<\/table\s*>/iu.exec(content)?.[1] ?? '';
-    const rows = [...firstTable.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/giu)].slice(0, expanded ? 6 : 4)
-        .map(([, row]) => [...row!.matchAll(/<(td|th)\b[^>]*>([\s\S]*?)<\/\1\s*>/giu)]
-            .map(([, , cell]) => plainText(cell!).slice(0, 100)).join(' | '))
-        .filter(Boolean);
-    if (expanded) {
-        const excerpt = expandedDocumentationExcerpt(content);
-        const technicalTable = rows.length >= 2 && /\b(?:stage|property|status|gas|fees?|finality|proof|chain id)\b/iu.test(rows[0]!);
-        if (excerpt) return technicalTable ? rows.join(' · ').slice(0, 650) + ' · ' + excerpt : excerpt;
-    }
-    const paragraphs = [...content.matchAll(/<p\b[^>]*>([\s\S]*?)(?=<\/?(?:p|h[1-6]|ul|ol|div|table|blockquote|section|nav|hr)\b|$)/giu)]
-        .map(([, text]) => plainText(text!)).filter(text => text.length >= 30);
-    if (rows.length >= 2) return [...rows, expanded ? paragraphs[0] : description || paragraphs[0]].filter(Boolean).join(' · ');
-    if (!expanded && description) return description;
-    if (paragraphs.length) return paragraphs.slice(0, 3).join(' ');
-    return [...content.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/giu)]
-        .slice(0, 12).map(([, text]) => plainText(text!)).filter(Boolean).join(' · ');
-}
-
-const publisherTitles = new Map<string, RegExp>();
-for (const site of documentationSites) {
-    for (const url of site.urls) publisherTitles.set(url, site.title);
-    if ('detailedUrls' in site) for (const url of site.detailedUrls) publisherTitles.set(url, site.title);
-}
-
-async function publisherPage(url: string, signal: AbortSignal, expanded?: true): Promise<WebSource | undefined> {
-    const publisher = publisherTitles.get(url);
-    if (!publisher) return;
-    return documentPage(url, signal, expanded, publisher);
-}
-
-async function documentPage(url: string, signal: AbortSignal, expanded?: true, publisher?: RegExp): Promise<WebSource | undefined> {
-    const received = await publicDocumentTransport.fetch(url, signal), response = received.response;
+async function documentPage(url: string, signal: AbortSignal, options: DocumentReadOptions): Promise<WebSource | undefined> {
+    const requestUrl=new URL(url),fragment=requestUrl.hash;
+    requestUrl.hash='';
+    const received = await publicDocumentTransport.fetch(requestUrl.href, signal), response = received.response;
     const type = response.headers.get('content-type') ?? '';
+    const selection = new URL(received.url);
+    selection.hash = fragment;
     if (/^text\/(?:plain|markdown)\b/iu.test(type)) {
         const text = await responseText(response, /^text\/(?:plain|markdown)\b/iu);
-        const parsed = new URL(received.url);
-        const item = source(parsed.hostname + parsed.pathname, received.url, text, maximumDetailedExcerpt);
-        return item?.excerpt ? {...item, retrieval:'page'} : undefined;
+        const document = textDocument(text,selection.href,options);
+        return document.excerpt ? {title:selection.hostname+selection.pathname,url:received.url,...document,retrieval:'page'} : undefined;
     }
     const html = await responseText(response, /^(?:text\/html|application\/xhtml\+xml)\b/iu);
-    const head = html.split(/<\/head\s*>|<body\b/iu, 1)[0] ?? '';
-    const title = /<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/iu.exec(head)?.[1];
-    if (publisher && (!title || !publisher.test(plainText(title)))) return;
-    const item = source(title ?? new URL(received.url).hostname, received.url, documentationExcerpt(html, head, expanded), expanded ? maximumDetailedExcerpt : undefined);
-    return item?.excerpt ? { ...item, retrieval:'page' } : undefined;
-}
-
-// A section reference identifies the same document. Only the exact registered
-// URL goes on the wire, never the received link or its fragment.
-function publisherUrl(reference: string): string | undefined {
-    const url = reference.split('#', 1)[0]!;
-    return publisherTitles.has(url) ? url : undefined;
+    const document = htmlDocument(html,selection.href,options);
+    return document.excerpt ? {url:received.url,...document,retrieval:'page'} : undefined;
 }
 
 /** GitHub's README citation is also an exact reference to the repository root. */
@@ -269,17 +175,17 @@ export function canOpenWebSource(url: string): boolean {
     return publicDocumentUrl(url) !== undefined;
 }
 
-export async function openWebSource(url: string, signal: AbortSignal): Promise<WebSource> {
+export async function openWebSource(url: string, signal: AbortSignal, options: DocumentReadOptions = {}): Promise<WebSource> {
     signal.throwIfAborted();
-    const repository = repositorySource(url);
-    const publisher = publisherUrl(url);
-    const publicUrl = publicDocumentUrl(url);
-    if (!publicUrl)
-        throw new AppError(403, 'WEB_SOURCE_UNSUPPORTED', 'Questo indirizzo non è abilitato alla lettura diretta.');
+    const repository = repositorySource(url), publicUrl = publicDocumentUrl(url);
+    if (!publicUrl) throw new AppError(403, 'WEB_SOURCE_UNSUPPORTED', 'Questo indirizzo non è abilitato alla lettura diretta.');
+    if (options.startLine !== undefined && (!Number.isSafeInteger(options.startLine) || options.startLine < 1))
+        throw new AppError(400,'WEB_SOURCE_RANGE','Indica una riga iniziale positiva.');
+    publicUrl.hash = new URL(url).hash;
     try {
-        const page = repository ? await repositoryReadme(repository, signal) : publisher ? await publisherPage(publisher, signal, true) : await documentPage(publicUrl.href, signal, true);
+        const page = repository ? await repositoryReadme(repository, signal,options) : await documentPage(publicUrl.href, signal,options);
         signal.throwIfAborted();
-        if (!page?.excerpt) throw new AppError(404, 'WEB_SOURCE_EMPTY', 'La fonte non ha restituito un estratto leggibile.');
+        if (!page?.excerpt) throw new AppError(404, 'WEB_SOURCE_EMPTY', 'La fonte non ha restituito testo leggibile nella finestra richiesta.');
         return page;
     } catch (error) {
         signal.throwIfAborted();
@@ -288,25 +194,20 @@ export async function openWebSource(url: string, signal: AbortSignal): Promise<W
     }
 }
 
-async function officialDocumentation(topic: string, signal: AbortSignal, expanded?: true, references: readonly WebSource[] = []): Promise<WebSource[]> {
-    const knownUrls = new Set(references.map(item => publisherUrl(item.url)).filter(Boolean));
-    let matches = documentationSites.filter(site => site.topic.test(topic));
-    if (!matches.length && expanded && knownUrls.size)
-        matches = documentationSites.filter(site => [...site.urls, ...('detailedUrls' in site ? site.detailedUrls : [])].some(url => knownUrls.has(url)));
-    if (matches.length !== 1) return [];
-    const site = matches[0]!;
-    const extra = expanded && 'detailedUrls' in site ? site.detailedUrls : [];
-    const urls = [...site.urls, ...extra].slice(0, maximumSources);
-    const observed = await Promise.allSettled(urls.map(url => publisherPage(url, signal, expanded)));
-    signal.throwIfAborted();
-    return observed.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
-}
-
-async function readSearchSources(sources: readonly WebSource[], signal: AbortSignal): Promise<WebSource[]> {
-    const urls = [...new Set(sources.map(item => publisherUrl(item.url) ?? item.url).filter(canOpenWebSource))].slice(0, maximumSources);
-    const pages = await Promise.allSettled(urls.map(url => openWebSource(url, signal)));
+async function readSearchSources(sources: readonly WebSource[], signal: AbortSignal, query: string): Promise<WebSource[]> {
+    const urls = [...new Set(sources.map(item => item.url).filter(canOpenWebSource))].slice(0, maximumSources);
+    const pages = await Promise.allSettled(urls.map(url => openWebSource(url, signal,{query})));
     signal.throwIfAborted();
     return pages.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+}
+
+function relevantReferences(query: string, references: readonly WebSource[]): WebSource[] {
+    const keywords = searchKeywords(query);
+    if (!keywords.length) return [];
+    return references.filter(item=>{
+        const observed = new Set(terms(item.title+' '+item.url+' '+item.excerpt));
+        return keywords.every(word=>observed.has(word));
+    });
 }
 
 async function providerSources(query: string, lookup: string, token: string | undefined, signal: AbortSignal): Promise<WebSource[]> {
@@ -336,59 +237,49 @@ async function providerSources(query: string, lookup: string, token: string | un
 /** Queries go only to public indexes; page reads use observed sources and a pinned public-only transport. */
 export async function searchWeb(query: string, signal: AbortSignal, expandDocumentation?: true, references: readonly WebSource[] = []): Promise<WebResearch> {
     signal.throwIfAborted();
-    const repository = githubRepository(query);
-    const githubTopic = githubSearchTopic(query);
-    if (repository || githubTopic) {
+    const repository = githubRepository(query), githubTopic = githubSearchTopic(query);
+    if (repository) return {provider:'GitHub',query,observedAt:now(),sources:[await repositoryReadme(repository,signal)]};
+    const direct = publicDocumentUrl(query.trim());
+    if (direct) return {provider:'Documentation',query,observedAt:now(),sources:[await openWebSource(query.trim(),signal)]};
+    if (githubTopic) {
         try {
-            let sources = repository ? [await repositoryReadme(repository, signal)] : await searchRepositories(githubTopic!, signal);
-            if (expandDocumentation && !repository) sources = await readSearchSources(sources, signal);
-            signal.throwIfAborted();
-            if (sources.length) return {provider: 'GitHub', query, observedAt: now(), sources};
-        } catch (error) {
-            signal.throwIfAborted();
-            if (repository) {
-                if (error instanceof AppError) throw error;
-                throw new AppError(502, 'WEB_SEARCH_UNAVAILABLE', 'Lettura del README pubblico su GitHub non riuscita.');
-            }
-            // Public repository discovery can also use the configured web index.
-        }
+            let sources = await searchRepositories(githubTopic,signal);
+            if (expandDocumentation) sources = await readSearchSources(sources,signal,githubTopic);
+            if (sources.length) return {provider:'GitHub',query,observedAt:now(),sources};
+        } catch { signal.throwIfAborted(); }
     }
-    const topic = documentationTopic(query);
-    const documentation = topic || expandDocumentation ? await officialDocumentation(topic ?? query, signal, expandDocumentation, references) : [];
-    const documentationResult = () => ({provider:'Documentation' as const, observedAt:now(), query, sources:documentation});
-    if (documentation.some(item => item.excerpt)) return documentationResult();
-    if (expandDocumentation) {
-        const pages = await readSearchSources(references, signal);
-        if (pages.length) return {provider:pages.every(item=>repositorySource(item.url)) ? 'GitHub' : 'Documentation', query, observedAt:now(), sources:pages};
-    }
-
-    const { token, provider } = searchConfiguration();
+    const {token,provider} = searchConfiguration();
     try {
-        const lookup = topic ? `${topic} documentation${expandDocumentation ? ' technical guide' : ''}` : query;
-        const searchIndex = async (term: string) => {
-            const sources = await providerSources(githubTopic ?? query, term, token, signal);
-            return githubTopic ? sources.filter(item => githubRepository(item.url)) : sources;
+        const searchIndex = async (term:string)=>{
+            const sources=await providerSources(githubTopic??query,term,token,signal);
+            return githubTopic?sources.filter(item=>githubRepository(item.url)):sources;
         };
-        let sources = await searchIndex(lookup);
-        // A valid but empty results page often comes from a long question.
-        // Retry once with keywords from the same authorized turn.
-        if (!sources.length) {
-            const keywords = searchKeywords(githubTopic ?? topic ?? query).slice(0, 5);
-            const shorter = (githubTopic ? 'site:github.com ' : '') + keywords.concat(topic ? ['documentation'] : []).join(' ');
-            if (keywords.length && terms(shorter).length < terms(lookup).length)
-                sources = await searchIndex(shorter);
+        // Preserve the authorized topic, symbols, versions and qualifiers. A
+        // known publisher never substitutes an unrelated homepage for the query.
+        let sources=await searchIndex(query);
+        if(!sources.length){
+            const keywords=searchKeywords(githubTopic??query);
+            const shorter=(githubTopic?'site:github.com ':'')+keywords.join(' ');
+            if(keywords.length&&terms(shorter).length<terms(query).length)sources=await searchIndex(shorter);
         }
-        if (!sources.length) throw new AppError(404, 'WEB_SEARCH_EMPTY', 'La ricerca web non ha restituito fonti pertinenti. Prova con una domanda più specifica.');
-        if (expandDocumentation) {
-            const pages = await readSearchSources(sources, signal);
-            if (!pages.length) throw new AppError(502, 'WEB_SEARCH_PAGE_UNAVAILABLE', 'Ho trovato risultati di ricerca, ma non sono riuscito ad aprire le pagine della documentazione.');
-            return { provider, observedAt:now(), query, sources:pages };
+        if(!sources.length)throw new AppError(404,'WEB_SEARCH_EMPTY','La ricerca web non ha restituito fonti pertinenti. Prova con una domanda più specifica.');
+        if(expandDocumentation){
+            const pages=await readSearchSources(sources,signal,query);
+            if(!pages.length)throw new AppError(502,'WEB_SEARCH_PAGE_UNAVAILABLE','Ho trovato risultati di ricerca, ma non sono riuscito ad aprire le pagine della documentazione.');
+            return {provider,query,observedAt:now(),sources:pages};
         }
-        return { provider, observedAt: now(), query, sources };
-    } catch (error) {
+        return {provider,query,observedAt:now(),sources};
+    } catch(error) {
         signal.throwIfAborted();
-        if (documentation.length) return documentationResult();
-        if (error instanceof AppError) throw error;
-        throw new AppError(502, 'WEB_SEARCH_UNAVAILABLE', 'Il servizio di ricerca web non ha risposto. Riprova tra poco.');
+        // Prior receipts may help only when every meaningful query term is
+        // represented. Their origin and the failed index stay explicit.
+        const relevant=relevantReferences(query,references);
+        if(expandDocumentation&&relevant.length){
+            const pages=relevantReferences(query,await readSearchSources(relevant,signal,query));
+            if(pages.length)return {provider:'Documentation',query,observedAt:now(),sources:pages,
+                summary:'Indice di ricerca non disponibile o senza risultati pertinenti; lette nuovamente fonti già osservate e attinenti alla query.'};
+        }
+        if(error instanceof AppError)throw error;
+        throw new AppError(502,'WEB_SEARCH_UNAVAILABLE','Il servizio di ricerca web non ha risposto. Riprova tra poco.');
     }
 }

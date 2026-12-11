@@ -7,22 +7,24 @@ import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
 import type { Conversation, Evidence, Project, Run } from '../src/contracts.ts';
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
-import { id, now } from '../src/util.ts';
+import { AppError, id, now } from '../src/util.ts';
 import { publicToolResearchQuery } from '../src/shared/web-research.ts';
-import { publicDocumentTransport } from '../src/public-web-fetch.ts';
+import { fetchPublicDocument, publicDocumentTransport } from '../src/public-web-fetch.ts';
+import { openTurnSource, webSourceTool } from '../src/orchestration/route-web-research.ts';
+import { validateActionArguments } from '../src/action-validation.ts';
 
 const answer=(text:string, name?:string,args?:Record<string,unknown>,callId='call'):InferenceResult=>({text,toolCalls:name?[{id:callId,name,arguments:JSON.stringify(args)}]:[],
     usage:{inputTokens:10,outputTokens:10},quota:{state:'unknown',source:'unknown',observedAt:now()},
     metrics:{totalMs:1,sources:{usage:'provider',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}}});
 
-async function fixture(t:test.TestContext, complete:(request:InferenceRequest)=>Promise<InferenceResult>) {
+async function fixture(t:test.TestContext, complete:(request:InferenceRequest)=>Promise<InferenceResult>, searchError?:AppError) {
     const root=await mkdtemp(path.join(tmpdir(),'yed1z-web-actions-'));
     const searches:string[]=[], calls:InferenceRequest[]=[];
     const app=new Application({directory:root,staticDir:root,config:{...defaultConfig(),port:0,telemetryIntervalMs:300000,targets:[],
         providers:[{id:'http',label:'HTTP',kind:'openai-compatible',tag:'local',baseUrl:'http://127.0.0.1:1/v1',nodeIds:[],resourceGroupIds:[],enabled:true,
             models:[{model:'chat',label:'Chat',contextWindow:32000,capabilities:['chat','tools']}]}]},
         complete:async request=>{calls.push(request);return complete(request);},
-        webSearch:async query=>{searches.push(query);return {query,provider:'GitHub',observedAt:now(),sources:[{
+        webSearch:async query=>{searches.push(query);if(searchError)throw searchError;return {query,provider:'GitHub',observedAt:now(),sources:[{
             url:'https://github.com/example/'+(query.includes('first')?'first':'second'),title:query,excerpt:'Observed '+query}]};}});
     t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});
     const owner=app.store.createUser('Operator','admin');app.catalog.seed(owner.user);
@@ -36,7 +38,7 @@ async function fixture(t:test.TestContext, complete:(request:InferenceRequest)=>
         const admitted=await reply.json() as {id:string};assert.equal(reply.status,202,JSON.stringify(admitted));
         await app.orchestrator.idle(admitted.id);return app.store.require<Run>('run',admitted.id);
     };
-    return {app,route,calls,searches,send};
+    return {app,route,calls,searches,send,owner,project};
 }
 
 test('a composite turn searches through the common registry and reopens its first immutable receipt after a second search',async t=>{
@@ -75,7 +77,7 @@ test('a composite turn searches through the common registry and reopens its firs
 
 test('the common registry respects an explicit no-web instruction without silently searching',async t=>{
     const f=await fixture(t,async request=>{
-        assert.ok(!request.tools?.some(tool=>tool.name==='search_web'));
+        assert.ok(!request.tools?.some(tool=>['search_web','open_web_source'].includes(tool.name)));
         return answer('Offline response.');
     });
     const run=await f.send('Ragioniamo senza usare internet.');
@@ -84,7 +86,7 @@ test('the common registry respects an explicit no-web instruction without silent
 
 test('the explicit API web-search opt-out removes the same capability',async t=>{
     const f=await fixture(t,async request=>{
-        assert.ok(!request.tools?.some(tool=>tool.name==='search_web'));
+        assert.ok(!request.tools?.some(tool=>['search_web','open_web_source'].includes(tool.name)));
         return answer('Offline response.');
     });
     const run=await f.send('Aiutami a ragionare sulla prossima attività.',{webSearch:false});
@@ -113,4 +115,176 @@ test('search retries have a durable per-turn limit and retain the rejected actio
     assert.equal(run.status,'succeeded',run.error);assert.equal(f.searches.length,3);
     const evidence=f.app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='search_web');
     assert.equal(evidence.length,4);assert.equal(evidence.filter(item=>item.ok).length,3);assert.match(evidence.find(item=>!item.ok)?.output??'',/WEB_SEARCH_LIMIT/);
+});
+
+
+test('direct public reads observe sources only after retrieval and preserve numbered snapshots across a later search',async t=>{
+    const urls:string[]=[];
+    const root='https://docs.example.org/reference';
+    const detail='https://docs.example.org/details#contract';
+    t.mock.method(publicDocumentTransport,'fetch',async(input,signal)=>{
+        signal.throwIfAborted();urls.push(String(input));
+        const body=String(input)===root ? '<html><head><title>Reference</title></head><body><main><h1>Overview</h1><p>Observed reference body.</p><a href="/details#contract">Contract details</a></main></body></html>' :
+            '<html><head><title>Details</title></head><body><main><h1 id="contract">Contract</h1><p>Observed exact contract content.</p></main></body></html>';
+        return {url:String(input),response:new Response(body,{headers:{'Content-Type':'text/html'}})};
+    });
+    const f=await fixture(t,async request=>{
+        const results=request.messages.filter(item=>item.role==='tool').map(item=>JSON.parse(item.content));
+        assert.ok(request.tools?.some(tool=>tool.name==='open_web_source'));
+        if(!results.length)return answer('','open_web_source',{url:root},'direct');
+        if(results.length===1){assert.match(results[0].excerpt,/Observed reference/);assert.equal(results[0].source,1);return answer('','open_web_source',{url:detail,query:'Contract'},'follow-link');}
+        if(results.length===2)return answer('','search_web',{query:'second public reference'},'another-search');
+        if(results.length===3)return answer('','open_web_source',{source:2,evidenceId:results[1].evidenceId,startLine:1},'prior-page');
+        assert.match(results[3].excerpt,/Observed exact contract/);return answer('The page was actually read.');
+    });
+    const run=await f.send();assert.equal(run.status,'succeeded',run.error);
+    assert.equal(urls.length,3);assert.equal(urls[0],root);
+    const reads=f.app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='open_web_source');
+    assert.equal(reads.length,3);assert.ok(reads.every(item=>item.ok));
+    const original=reads.find(item=>(item.details?.action as {callId:string}).callId==='direct')!;
+    const followed=reads.find(item=>(item.details?.action as {callId:string}).callId==='follow-link')!;
+    const reopened=reads.find(item=>(item.details?.action as {callId:string}).callId==='prior-page')!;
+    const firstSources=(original.details!.webResearch as {sources:{url:string}[]}).sources;
+    assert.deepEqual(firstSources.map(item=>item.url),[root]);
+    assert.equal((followed.details!.webResearch as {sources:unknown[]}).sources.length,2);
+    assert.equal(reopened.details?.sourceEvidenceId,followed.id);
+    assert.equal(run.webResearch?.sources[0].url,'https://github.com/example/second');
+    assert.equal(f.searches.length,1);
+});
+
+test('direct document tools are removed by explicit no-web permission and a forged proposal never fetches',async t=>{
+    let fetched=0;
+    t.mock.method(publicDocumentTransport,'fetch',async()=>{fetched++;throw Error('must not fetch');});
+    const f=await fixture(t,async request=>{
+        assert.ok(!request.tools?.some(tool=>tool.name==='open_web_source'));
+        return answer('','open_web_source',{url:'https://docs.example.org/reference'},'forbidden');
+    });
+    const run=await f.send('Ragioniamo senza usare internet.');
+    assert.equal(run.status,'failed');assert.equal(fetched,0);assert.equal(f.searches.length,0);assert.equal(run.webResearch,undefined);
+    assert.ok(f.app.store.all<Evidence>('evidence').some(item=>item.runId===run.id && item.ok===false && item.details?.actionRejected));
+});
+
+test('direct document reads refuse private destinations without publishing them as observed sources',async t=>{
+    for(const url of ['http://docs.example.org/reference','https://127.0.0.1/reference','https://metadata.google.internal/reference','https://operator:password@docs.example.org/reference','https://docs.example.org/reference?token=private']) {
+        await t.test(url.split('?')[0],async child=>{
+            let fetched=0;
+            child.mock.method(publicDocumentTransport,'fetch',async()=>{fetched++;throw Error('must not fetch');});
+            const f=await fixture(child,async request=>request.messages.some(item=>item.role==='tool') ? answer('Destination unavailable.') : answer('','open_web_source',{url},'private'));
+            const run=await f.send();assert.equal(run.status,'succeeded',run.error);assert.equal(fetched,0);assert.equal(run.webResearch,undefined);
+            const receipt=f.app.store.all<Evidence>('evidence').find(item=>item.runId===run.id && item.title==='open_web_source');
+            assert.equal(receipt?.ok,false);assert.equal(receipt?.details?.webResearch,undefined);assert.equal(receipt?.details?.url,undefined);
+        });
+    }
+});
+
+test('the direct URL path uses the pinned reader and rejects a private DNS answer before network access',async t=>{
+    let socketRequests=0, resolutions=0;
+    t.mock.method(publicDocumentTransport,'fetch',async(input,signal)=>fetchPublicDocument(input,signal,{
+        resolve:async()=>{resolutions++;return [{address:'127.0.0.1',family:4}];},
+        fetch:async(url,_init,policy)=>{await policy!.resolve!(new URL(String(url)).hostname);socketRequests++;return new Response('unreachable');}
+    }));
+    const f=await fixture(t,async request=>request.messages.some(item=>item.role==='tool') ? answer('Public address requirement prevented the read.') :
+        answer('','open_web_source',{url:'https://docs.example.org/reference'},'private-dns'));
+    const run=await f.send();assert.equal(run.status,'succeeded',run.error);
+    assert.equal(resolutions,1);assert.equal(socketRequests,0);assert.equal(run.webResearch,undefined);
+    const receipt=f.app.store.all<Evidence>('evidence').find(item=>item.runId===run.id && item.title==='open_web_source');
+    assert.equal(receipt?.ok,false);assert.match(receipt?.output??'',/WEB_SOURCE_ADDRESS/);
+});
+
+test('unavailable eager search records its failure and still permits a real direct page read',async t=>{
+    let fetched=0;
+    t.mock.method(publicDocumentTransport,'fetch',async(input)=>{fetched++;return {url:String(input),response:new Response('Observed independent public reference.',{headers:{'Content-Type':'text/plain'}})};});
+    const f=await fixture(t,async request=>{
+        const tool=request.messages.find(item=>item.role==='tool');
+        if(tool){assert.match(tool.content,/Observed independent public/);return answer('Read the public source after search was unavailable.');}
+        assert.match(request.messages.filter(item=>item.role==='system').map(item=>item.content).join('\n'),/initial public search failed with WEB_SEARCH_UNAVAILABLE/);
+        return answer('','open_web_source',{url:'https://docs.example.org/reference'},'after-failure');
+    },new AppError(502,'WEB_SEARCH_UNAVAILABLE','Public index unavailable.'));
+    const run=await f.send('Cerca sul web informazioni su public topic');
+    assert.equal(run.status,'succeeded',run.error);assert.equal(fetched,1);assert.equal(f.searches.length,1);
+    const receipts=f.app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id);
+    assert.ok(receipts.some(item=>item.title==='Ricerca sul web' && !item.ok && item.details?.prefetch));
+    assert.ok(receipts.some(item=>item.title==='open_web_source' && item.ok));
+    assert.equal(run.webResearch?.sources.length,1);
+});
+
+test('security failures in eager research remain fatal before model inference',async t=>{
+    const f=await fixture(t,async()=>{throw Error('No inference may follow an authority failure.');},new AppError(403,'WEB_SEARCH_UNAUTHORIZED','Not authorized.'));
+    const run=await f.send('Cerca sul web informazioni su public topic');
+    assert.equal(run.status,'failed');assert.equal(f.calls.length,0);assert.equal(run.webResearch,undefined);
+});
+
+
+test('direct document arguments use the common strict schema, including an empty source inventory',()=>{
+    const definition=webSourceTool(undefined)[0];
+    const valid={url:'https://docs.example.org/reference',query:'public contract',startLine:73};
+    assert.deepEqual(validateActionArguments(definition,valid),valid);
+    assert.doesNotMatch(JSON.stringify(definition.parameters),/"enum":\[\]/);
+    for(const input of [{source:1},{...valid,source:1},{...valid,evidenceId:'other'}, {...valid,startLine:'73'}, {...valid,extra:true}])
+        assert.throws(()=>validateActionArguments(definition,input),{code:'ACTION_ARGUMENTS_INVALID'});
+});
+
+test('page-read authority is checked before fetching and again before source publication',async t=>{
+    for(const revokeAt of [1,2]) await t.test('permission check '+revokeAt,async child=>{
+        let fetched=0, checks=0;
+        child.mock.method(publicDocumentTransport,'fetch',async(input)=>{fetched++;return {url:String(input),response:new Response('Public text observed before revocation.',{headers:{'Content-Type':'text/plain'}})};});
+        const f=await fixture(child,async()=>answer('Ready.'));
+        const run=await f.send();
+        await assert.rejects(openTurnSource.call(f.app.orchestrator,run,run.tasks[0],JSON.stringify({url:'https://docs.example.org/reference'}),new AbortController().signal,undefined,
+            ()=>{checks++;if(checks===revokeAt)throw new AppError(403,'TEAM_TOOL_REVOKED','Page-read permission revoked.');}),{code:'TEAM_TOOL_REVOKED'});
+        assert.equal(fetched,revokeAt-1);assert.equal(run.webResearch,undefined);
+        const receipt=f.app.store.all<Evidence>('evidence').find(item=>item.runId===run.id && item.title==='open_web_source');
+        assert.equal(receipt?.ok,false);assert.equal(receipt?.details?.webResearch,undefined);
+    });
+});
+
+test('a direct read can continue a long observed document through its receipt and next line',async t=>{
+    const text=Array.from({length:500},(_,index)=>'Line '+(index+1)+' '+('example public document content '.repeat(6))).join('\n');
+    t.mock.method(publicDocumentTransport,'fetch',async(input)=>({url:String(input),response:new Response(text,{headers:{'Content-Type':'text/plain'}})}));
+    let next=0;
+    const f=await fixture(t,async request=>{
+        const results=request.messages.filter(item=>item.role==='tool').map(item=>JSON.parse(item.content));
+        if(!results.length)return answer('','open_web_source',{url:'https://docs.example.org/long-reference'},'first-window');
+        if(results.length===1){assert.equal(results[0].readWindow.truncated,true);next=results[0].readWindow.nextLine;assert.ok(next>1);return answer('','open_web_source',{source:1,evidenceId:results[0].evidenceId,startLine:next},'next-window');}
+        assert.equal(results[1].readWindow.startLine,next);assert.match(results[1].excerpt,new RegExp('Line '+next+' '));
+        assert.ok(results[1].readWindow.endLine>results[0].readWindow.endLine);return answer('Two bounded windows were observed.');
+    });
+    const run=await f.send();assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.tasks[0].actions?.filter(action=>action.status==='succeeded').length,2);
+});
+
+test('numbered page receipts from an earlier turn cannot authorize a different turn',async t=>{
+    let fetches=0, step=0, priorReceipt='';
+    t.mock.method(publicDocumentTransport,'fetch',async(input)=>{fetches++;return {url:String(input),response:new Response('Observed only in the first turn.',{headers:{'Content-Type':'text/plain'}})};});
+    const f=await fixture(t,async request=>{
+        step++;
+        if(step===1)return answer('','open_web_source',{url:'https://docs.example.org/reference'},'first-turn');
+        if(step===2)return answer('Read in the first turn.');
+        if(step===3)return answer('','open_web_source',{source:1,evidenceId:priorReceipt},'foreign-turn');
+        assert.match(request.messages.filter(message=>message.role==='tool').at(-1)?.content??'',/WEB_SOURCE_ARGUMENTS/);
+        return answer('The earlier source ID is not a current-turn permission.');
+    });
+    const first=await f.send();assert.equal(first.status,'succeeded',first.error);
+    priorReceipt=f.app.store.all<Evidence>('evidence').find(item=>item.runId===first.id && item.title==='open_web_source')!.id;
+    const second=await f.send();assert.equal(second.status,'succeeded',second.error);
+    assert.equal(fetches,1);assert.equal(second.webResearch,undefined);
+    const rejected=f.app.store.all<Evidence>('evidence').find(item=>item.runId===second.id && item.title==='open_web_source');
+    assert.equal(rejected?.ok,false);assert.equal(rejected?.details?.webResearch,undefined);assert.equal(rejected?.details?.sourceEvidenceId,undefined);
+});
+
+
+test('an explicit web request cannot succeed with prose after its initial search failed',async t=>{
+    const f=await fixture(t,async()=>answer('Fatto, ho letto tutto e verificato i risultati.'),new AppError(502,'WEB_SEARCH_UNAVAILABLE','Public index unavailable.'));
+    const run=await f.send('Cerca sul web informazioni su public topic');
+    assert.equal(run.status,'failed');assert.match(run.error??'',/ricerca richiesta non ha restituito/);
+    assert.equal(run.webResearch,undefined);assert.equal(f.calls.length,1);
+    assert.ok(!f.app.store.all<Evidence>('evidence').some(item=>item.runId===run.id && item.ok && ['Ricerca sul web','search_web','open_web_source'].includes(item.title)));
+});
+
+test('a documentation browsing request requires a page receipt, not search snippets alone',async t=>{
+    const f=await fixture(t,async()=>answer('Ho letto la documentazione completa.'));
+    const run=await f.send('Sfoglia la documentazione di Example');
+    assert.equal(run.webExpandDocumentation,true);assert.equal(run.status,'failed');
+    assert.match(run.error??'',/ricevuta di lettura di una pagina pubblica/);
+    assert.ok(run.webResearch?.sources.length);assert.ok(run.webResearch?.sources.every(source=>source.retrieval!== 'page'));
 });

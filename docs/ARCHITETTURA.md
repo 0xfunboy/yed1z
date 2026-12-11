@@ -56,7 +56,7 @@ Questo controllo dimostra gli effetti osservati; non certifica che il modello ab
 | Elenco, ricerca e lettura | Percorsi del workspace, filtri di visibilità, pagine e copertura esplicite; lettura con hash e righe. Le ricevute restano associate alla macchina. |
 | Cartelle, scrittura e patch | Proposta esatta, approvazione, controllo del contenuto precedente, risultato e diff quando disponibili. Una patch richiede hash e frammenti univoci. |
 | Terminale | Ricette registrate sul target, ereditate nelle sottocartelle ammesse. Nessun argv arbitrario proveniente dal modello. Ricette di infrastruttura e rilascio restano ai rispettivi controller. Output, directory e codice di uscita provengono dal runner. |
-| Web | Query pubblica, ricerca del provider compatibile oppure servizio del coordinator dichiarato, fonti osservate e lettura delle fonti autorizzate. La ricerca riceve la query, senza invio implicito della storia o del workspace. |
+| Web | Query pubblica preservata, ricerca del provider compatibile oppure indice del coordinator dichiarato. Lettura di fonti osservate o URL HTTPS pubblici, finestre per query/frammento/riga con copertura esplicita e link osservati. La ricerca riceve la query, senza invio implicito della storia o del workspace. |
 | Storia e collaborazione | Ricevute accessibili, deleghe e messaggi attribuiti a run e task. Il revisore distingue candidato e tentativo correnti da documenti o rapporti storici. |
 
 Le API con tool calling, i callback delle CLI e il bridge testuale convergono sulla stessa validazione. I runtime nativi delle missioni mantengono le proprie condizioni di isolamento e autorizzazione. L'importazione di un nuovo SDK non deve creare un secondo proprietario dei permessi, del journal o della conversazione.

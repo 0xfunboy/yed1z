@@ -5,10 +5,10 @@ import { estimateTokens } from '../context.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { RouteReservation } from '../routing.ts';
 import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts';
-import { publicToolResearchQuery, webSearchQueryLimit, type WebResearch } from '../shared/web-research.ts';
+import { permitsWebResearch, publicToolResearchQuery, webSearchQueryLimit, type WebResearch } from '../shared/web-research.ts';
 import type { ActionScope, PreparedAction } from './action-kernel.ts';
 import { canOpenWebSource, openWebSource } from '../web-search.ts';
-import { AppError, assert, safeError } from '../util.ts';
+import { AppError, assert, now, safeError } from '../util.ts';
 import { canonicalToolArguments } from './structured-output.ts';
 
 export function hasNativeWeb({connection}: RouteReservation) {
@@ -70,12 +70,20 @@ export function citesOpenedDocumentation(research: WebResearch | undefined): boo
     });
 }
 
+const maximumObservedSources = 20;
+
 export function webSourceTool(research: WebResearch | undefined): ToolDefinition[] {
     const available = research?.sources.flatMap((source,index) => canOpenWebSource(source.url) ? [index+1] : []) ?? [];
-    if (!research) return [];
-    return [{ name:'open_web_source', description:'Read a longer excerpt from a numbered public search result. Include the search evidenceId to keep the source bound to its original search when another search follows.',
-        parameters:{type:'object',properties:{source:{type:'integer',minimum:1,maximum:5},evidenceId:{type:'string',minLength:1,maxLength:120}},required:['source'],additionalProperties:false,
-            anyOf:[{required:['evidenceId']},{properties:{source:{enum:available}}}]} }];
+    return [{ name:'open_web_source', description:'Read a public HTTPS document using its URL, or a numbered source with its evidenceId. Returned links can be opened as URLs. Use query to locate a public topic in the document or startLine to continue at readWindow.nextLine. The result is a bounded excerpt, never a claim that the entire document was read. Never send credentials, private paths or workspace contents.',
+        parameters:{type:'object',properties:{
+            source:{type:'integer',minimum:1,maximum:maximumObservedSources}, evidenceId:{type:'string',minLength:1,maxLength:120},
+            url:{type:'string',minLength:1,maxLength:2000}, query:{type:'string',minLength:2,maxLength:webSearchQueryLimit},
+            startLine:{type:'integer',minimum:1,maximum:262144}
+        },additionalProperties:false,anyOf:[
+            {required:['source','evidenceId'],not:{required:['url']}},
+            ...(available.length ? [{required:['source'],properties:{source:{enum:available}},not:{anyOf:[{required:['url']},{required:['evidenceId']}]}}] : []),
+            {required:['url'],not:{anyOf:[{required:['source']},{required:['evidenceId']}]}}
+        ]} }];
 }
 
 export const searchWebTool: ToolDefinition = {
@@ -131,43 +139,71 @@ export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, 
 export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask, args:string, signal:AbortSignal, provenance?:ActionScope & {callId:string}, authorize?:()=>void) {
     const parsed = canonicalToolArguments(args);
     const historical = typeof parsed?.evidenceId === 'string' ? this.store.get<Evidence>('evidence',parsed.evidenceId) : undefined;
-    const archived = historical?.runId === run.id && historical.projectId === run.projectId && historical.ok && ['search_web','Ricerca sul web'].includes(historical.title)
+    const archived = historical?.runId === run.id && historical.projectId === run.projectId && historical.ok && ['search_web','Ricerca sul web','open_web_source'].includes(historical.title)
         ? historical.details?.webResearch as WebResearch|undefined : undefined;
     const research = parsed?.evidenceId ? archived ?? (parsed.evidenceId === run.webResearch?.evidenceId ? run.webResearch : undefined) : run.webResearch;
-    const number = parsed?.source;
+    const direct = typeof parsed?.url === 'string';
+    let number = parsed?.source;
     this.assertExecutionAuthority(run);
     const action: ChatMessageAction = {kind:'tool',title:'open_web_source',status:'running'};
     (task.actions ??= []).push(action);
     this.store.put('run',run);
     this.emit(run,'tool.started',action.title,undefined,task.id);
-    let output: string, url: string|undefined, failure: unknown;
+    let output: string, url: string|undefined, requestedUrl: string|undefined, readQuery:string|undefined, failure: unknown, observed:WebResearch|undefined;
     try {
         authorize?.();
-        assert(research && (archived || research.query === run.webQuery) && parsed && Object.keys(parsed).every(key=>['source','evidenceId'].includes(key)) &&
-            typeof number === 'number' && Number.isSafeInteger(number), 400, 'WEB_SOURCE', 'Indica il numero di una fonte del turno.');
-        const source = research.sources[number - 1];
-        assert(source && canOpenWebSource(source.url), 403, 'WEB_SOURCE', 'Questa fonte non è disponibile per la lettura diretta.');
-        action.title = 'open_web_source · '+source.title;
-        url = source.url;
-        const received = await openWebSource(source.url, signal);
+        assert(!run.spec?.webSearchDisabled && permitsWebResearch(run.goal),403,'WEB_SOURCE_DISABLED','La consultazione web è disabilitata per questo turno.');
+        assert(parsed && Object.keys(parsed).every(key=>['source','evidenceId','url','query','startLine'].includes(key)) &&
+            (direct ? parsed.source === undefined && parsed.evidenceId === undefined :
+                research && (archived || research.query === run.webQuery) && typeof number === 'number' && Number.isSafeInteger(number)),
+            400,'WEB_SOURCE_ARGUMENTS','Indica un URL HTTPS pubblico oppure una fonte con la sua ricevuta.');
+        assert(parsed.startLine === undefined || typeof parsed.startLine === 'number' && Number.isSafeInteger(parsed.startLine) && parsed.startLine >= 1 && parsed.startLine <= 262144,
+            400,'WEB_SOURCE_ARGUMENTS','La riga iniziale deve essere un intero positivo entro il limite della pagina.');
+        const defaultQuery = research?.query ?? run.webQuery;
+        const query = typeof parsed.query === 'string' ? publicToolResearchQuery(parsed.query) : defaultQuery ? publicToolResearchQuery(defaultQuery) : undefined;
+        assert(parsed.query === undefined || query,403,'WEB_SOURCE_PRIVATE_QUERY','Usa soltanto parole chiave pubbliche per selezionare una sezione.');
+        readQuery = query;
+        const source = direct ? undefined : research!.sources[(number as number)-1];
+        requestedUrl = direct ? parsed.url as string : source?.url;
+        assert(requestedUrl && canOpenWebSource(requestedUrl),403,'WEB_SOURCE_UNSUPPORTED','Questa destinazione non è una fonte HTTPS pubblica consentita.');
+        // Every URL, including model-supplied links and redirects, goes through
+        // the same bounded public-DNS/pinned transport. No ambient credentials.
+        action.title = 'open_web_source' + (source ? ' · '+source.title : '');
+        const received = await openWebSource(requestedUrl, signal, {query,startLine:parsed.startLine as number|undefined});
         signal.throwIfAborted();
         this.assertExecutionAuthority(run);
         authorize?.();
-        if (!archived) research.sources[number-1] = received;
+        const basis = archived ?? (research?.query === run.webQuery ? research : undefined);
+        observed = structuredClone(basis ?? {provider:'Documentation',observedAt:now(),query:run.webQuery,sources:[]} satisfies WebResearch);
+        if (direct) {
+            const existing = observed.sources.findIndex(item=>item.url === received.url);
+            number = existing >= 0 ? existing+1 : observed.sources.length+1;
+            assert((number as number) <= maximumObservedSources,409,'WEB_SOURCE_LIMIT','Limite delle fonti osservate per turno raggiunto. Usa le ricevute già disponibili.');
+        }
+        observed.sources[(number as number)-1] = received;
+        observed.observedAt = now();
         url = received.url;
+        action.title = 'open_web_source · '+received.title;
         output = JSON.stringify({source:number,...received});
         action.status = 'succeeded';
     } catch (error) {
-        output = JSON.stringify({source:number,error:safeError(error)});
+        output = JSON.stringify({ok:false,source:typeof number==='number' ? number : undefined,error:safeError(error),code:(error as {code?:string})?.code});
         action.status = signal.aborted ? 'cancelled' : 'failed';
+        observed = undefined;
         if (!(error instanceof AppError) || !/^WEB_(SOURCE|SEARCH)_/.test(error.code)) failure=error;
     }
+    const sourceEvidenceId = archived ? historical!.id : research?.evidenceId;
+    const parentReceipt = archived ? historical : sourceEvidenceId ? this.store.get<Evidence>('evidence',sourceEvidenceId) : undefined;
+    const searchEvidenceId = parentReceipt?.title === 'open_web_source' ? parentReceipt.details?.searchEvidenceId : sourceEvidenceId;
     const proof = this.evidence(run, task, 'tool', 'open_web_source', action.status === 'succeeded', output,
-        { action:provenance, query:research?.query, url, searchEvidenceId:historical?.id ?? research?.evidenceId });
+        {action:provenance,query:research?.query,url,searchEvidenceId,sourceEvidenceId,...(observed ? {requestedUrl,readQuery,startLine:parsed?.startLine,webResearch:structuredClone(observed)} : {})});
     action.evidenceId = proof.id;
+    // Existing search receipts never change. A successful direct read or read
+    // of the current list gets its own immutable source list for later calls.
+    if (observed && (direct || !archived)) run.webResearch = {...observed,evidenceId:proof.id};
     this.store.put('run',run);
     this.emit(run,'tool.completed',action.title,{url,evidenceId:proof.id,status:action.status},task.id);
     signal.throwIfAborted();
     if(failure) throw failure;
-    return output;
+    return observed ? JSON.stringify({...JSON.parse(output),ok:true,status:'succeeded',evidenceId:proof.id}) : output;
 }

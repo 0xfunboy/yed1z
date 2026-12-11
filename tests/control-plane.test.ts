@@ -23,7 +23,8 @@ import { topics } from '../web/manual-topics.ts';
 import { machineFingerprint } from '../src/execution/workbench-fs.ts';
 import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDirectory } from '../src/execution/editor-files.ts';
 import type { EditorJob, EditorMount } from '../src/editor-workspace-protocol.ts';
-import type { searchWeb } from '../src/web-search.ts';
+import { openWebSource, type searchWeb } from '../src/web-search.ts';
+import { publicDocumentTransport } from '../src/public-web-fetch.ts';
 
 const signal=()=>new AbortController().signal;
 const execFileAsync = promisify(execFile);
@@ -304,7 +305,7 @@ test('registered chat lists and locates from receipts across models and keeps th
   assert.equal(first.evidence[0]?.title,'list_files');
   assert.equal(first.evidence[0]?.details?.requestedBy,'coordinator');
   const names = calls[0].tools!.map(tool=>tool.name);
-  assert.deepEqual(names,['list_files','read_file','search_files','find_files','create_directory','write_file','apply_patch','run_command','search_web']);
+  assert.deepEqual(names,['list_files','read_file','search_files','find_files','create_directory','write_file','apply_patch','run_command','search_web','open_web_source']);
   assert.doesNotMatch(calls[0].messages.filter(message=>message.role==='system').map(message=>message.content).join(' '),/use create_directory/u);
   const repeat = await send(chat,"si fammi l'elenco",f.routes.planner.id);
   assert.equal(repeat.answer.text,first.answer.text);
@@ -439,7 +440,7 @@ test('direct workspace inspection feeds verified file output to the chosen local
   const marker = 'observed fixture version 42';
   const f = await fixture(t, { completion: async request => {
     prompts.push(request);
-    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','search_files','query_typescript','search_web']);
+    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','search_files','query_typescript','search_web','open_web_source']);
     const observed = request.messages.find(message => message.role === 'tool');
     if (observed) {
       assert.equal(observed.toolCallId, 'open-readme');
@@ -624,7 +625,7 @@ test('an authorized fallback receives the same search evidence without repeating
   assert.equal(excerpt(requests[0]!),excerpt(requests[1]!));
 });
 
-test('unavailable web search reports a terminal error before inference',async t=>{
+test('unavailable web search retains its failed receipt and rejects unobserved model completion',async t=>{
   let calls=0;
   const f=await fixture(t,{webSearch:async()=>{throw new AppError(502,'WEB_SEARCH_UNAVAILABLE','Il servizio di ricerca web non ha risposto. Riprova tra poco.');},
     completion:async()=>{calls++;return result('Unexpected inference');}});
@@ -634,10 +635,20 @@ test('unavailable web search reports a terminal error before inference',async t=
   assert.equal(response.status,202,JSON.stringify(response.data));
   const runId=response.data.id;
   await eventually(()=>f.app.store.get<Run>('run',runId)?.status==='failed');
-  assert.equal(f.app.store.require<Run>('run',runId).errorCode,'WEB_SEARCH_UNAVAILABLE');
+  const run=f.app.store.require<Run>('run',runId);
+  assert.equal(run.errorCode,'WEB_SEARCH_NOT_OBSERVED');
+  assert.equal(run.webResearch,undefined);
+  assert.equal(run.operations?.length??0,0);
+  const receipts=f.app.store.all<Evidence>('evidence').filter(item=>item.runId===runId && item.kind==='tool');
+  assert.equal(receipts.length,1);
+  assert.equal(receipts[0].ok,false);
+  assert.equal(receipts[0].title,'Ricerca sul web');
+  assert.match(receipts[0].output,/WEB_SEARCH_UNAVAILABLE/);
+  assert.equal(receipts[0].details?.prefetch,true);
   const saved=f.app.store.require<Conversation>('conversation',conversation.id);
   assert.equal(saved.messages.at(-1)?.status,'error');
-  assert.equal(calls,0);
+  assert.doesNotMatch(saved.messages.at(-1)?.text??'',/Unexpected inference/);
+  assert.equal(calls,1);
 });
 
 test('a search result marked for a different query is never published or passed to the model', async t => {
@@ -1077,12 +1088,18 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const coordinatorQueries: string[] = [];
   const technicalUrl = 'https://docs.robinhood.com/chain/connecting/';
   const technicalFact = 'Fresh testnet connection parameters from the technical guide.';
+  const observedPages:string[]=[];
+  t.mock.method(publicDocumentTransport,'fetch',async input=>{
+    assert.equal(String(input),'https://opentelemetry.io/docs/');
+    observedPages.push(String(input));
+    return {url:String(input),response:new Response('Fresh OpenTelemetry technical documentation.',{headers:{'Content-Type':'text/plain'}})};
+  });
   const f = await fixture(t, { webSearch: async (query, _signal, expanded, references) => {
     coordinatorQueries.push(query);
     if (expanded && query.includes('OpenTelemetry')) {
       assert.deepEqual(references,[]);
       return {provider:'Documentation', observedAt:now(),query,
-        sources:[{title:'OpenTelemetry', url:'https://opentelemetry.io/docs/',excerpt:'Fresh OpenTelemetry technical documentation.'}]};
+        sources:[await openWebSource('https://opentelemetry.io/docs/',_signal)]};
     }
     if (expanded) {
       assert.ok(references?.some(source => source.url === url));
@@ -1205,6 +1222,8 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.equal(readAfterSearch.webResearch?.provider,'Documentation');
   assert.match(readAfterSearch.webResearch?.sources[0]?.excerpt ?? '',/Fresh OpenTelemetry technical documentation/);
   assert.equal(readAfterSearch.webResearch?.summary,undefined);
+  assert.equal(readAfterSearch.webResearch?.sources[0]?.retrieval,'page');
+  assert.deepEqual(observedPages,['https://opentelemetry.io/docs/']);
   const fallback = await send('Cerca sul web: public fallback lookup',route.id);
   assert.equal(fallback.webResearch?.provider,'Documentation');
   assert.deepEqual(coordinatorQueries,[researched.webQuery,searchOnly.webQuery,'public fallback lookup']);

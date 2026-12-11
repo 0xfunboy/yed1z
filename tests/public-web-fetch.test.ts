@@ -82,6 +82,7 @@ test('redirect count and an already cancelled request bound outbound work', asyn
 });
 
 test('an observed HTTPS source outside publisher shortcuts yields actual page text and final URL', async t => {
+    t.mock.method(globalThis,'fetch',async()=>{throw new Error('Public index unavailable in this fixture');});
     t.mock.method(publicDocumentTransport,'fetch',async(input:string|URL) => {
         assert.equal(String(input),'https://opentelemetry.io/docs/languages/js/');
         return {url:'https://opentelemetry.io/docs/languages/js/getting-started/',response:new Response(
@@ -92,7 +93,7 @@ test('an observed HTTPS source outside publisher shortcuts yields actual page te
     const page=await openWebSource('https://opentelemetry.io/docs/languages/js/#setup',signal());
     assert.equal(page.retrieval,'page');assert.equal(page.url,'https://opentelemetry.io/docs/languages/js/getting-started/');
     assert.match(page.excerpt,/JavaScript SDK collects traces/);assert.doesNotMatch(page.excerpt,/SECRET_SCRIPT|Navigation/);
-    const followup=await searchWeb('OpenTelemetry JavaScript',signal(),true,[{url:'https://opentelemetry.io/docs/languages/js/',title:'Observed source',excerpt:'index excerpt'}]);
+    const followup=await searchWeb('OpenTelemetry JavaScript',signal(),true,[{url:'https://opentelemetry.io/docs/languages/js/',title:'OpenTelemetry JavaScript',excerpt:'index excerpt'}]);
     assert.equal(followup.provider,'Documentation');assert.equal(followup.sources[0].retrieval,'page');
 });
 

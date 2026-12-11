@@ -112,7 +112,8 @@ test('owner changes Claude model in the same chat and can keep it selected acros
         expandedSearches.push(expandDocumentation);
         const source = /robinhood\s+chain/iu.test(query) ? (++chainSearches === 1 ? chainOverview : chainConnection)
             : {title:'Node.js documentation',url:'https://nodejs.org/api/',excerpt:'Native web context fixture'};
-        return {provider:'Documentation', observedAt:new Date().toISOString(), query, sources:[source]};
+        return {provider:'Documentation', observedAt:new Date().toISOString(), query,
+            sources:[expandDocumentation ? {...source, retrieval:'page' as const} : source]};
     });
     const profile = path.join(f.directory, 'claude-profile');
     const binary = path.join(f.directory, 'fixture-claude');
@@ -279,7 +280,7 @@ if (process.argv[2] === 'auth') {
         assert.equal(chainSearches, 2);
         assert.equal(searches.at(-1), initial.webResearch.query);
         assert.equal(expandedSearches.at(-1), true);
-        assert.deepEqual(researched.webResearch?.sources, [chainConnection]);
+        assert.deepEqual(researched.webResearch?.sources, [{...chainConnection, retrieval:'page'}]);
         assert.equal(researched.webResearch?.query, searches.at(-1));
         assert.match(researched.text, /https:\/\/docs\.robinhood\.com\/chain\/connecting\//u);
         const withoutSearch = await send(chainFollowup, false);

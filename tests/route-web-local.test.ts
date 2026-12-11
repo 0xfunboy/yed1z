@@ -10,7 +10,7 @@ import type { Conversation, Evidence, Project, Run } from '../src/contracts.ts';
 import { id, now } from '../src/util.ts';
 import { publicDocumentTransport } from '../src/public-web-fetch.ts';
 
-test('a selected local model can read only a numbered public source returned for the current turn', async t => {
+test('a selected local model binds numbered public sources to the current turn', async t => {
     const root = await mkdtemp(path.join(tmpdir(), 'yed1z-local-web-'));
     t.after(() => rm(root,{recursive:true,force:true}));
     const inputs: {model:string;tools?:{function:{name:string;parameters:{anyOf?:({properties?:{source:{enum:number[]}}})[];properties:{source:{maximum:number}}}}}[];messages:{role:string;content:string;tool_call_id?:string}[]}[] = [];
@@ -26,7 +26,7 @@ test('a selected local model can read only a numbered public source returned for
         const request: typeof inputs[number] = JSON.parse(body);
         inputs.push(request);
         const evidence = request.messages.findLast(message => message.role === 'tool');
-        const requestSource = !evidence && request.tools?.some(tool => tool.function.name === 'open_web_source');
+        const requestSource = !evidence && request.tools?.some(tool => tool.function.name === 'open_web_source' && tool.function.parameters.anyOf?.some(branch=>branch.properties?.source.enum?.includes(1)));
         const message = requestSource ? {role:'assistant',content:null,tool_calls:[{id:'call_read_source',type:'function',
             function:{name:'open_web_source',arguments:JSON.stringify({source:invalid ? 2 : 1})}}]} :
             {role:'assistant',content:evidence?.content.includes(marker) ? 'Read '+marker : 'Hello'};
@@ -102,7 +102,7 @@ test('a selected local model can read only a numbered public source returned for
 
     const unrelated = await send('Salutami.');
     assert.equal(unrelated.status,'succeeded',unrelated.error);
-    assert.deepEqual(inputs[2].tools?.map(tool=>tool.function.name),['search_web']);
+    assert.deepEqual(inputs[2].tools?.map(tool=>tool.function.name),['search_web','open_web_source']);
     assert.equal(searches.length,1);
     invalid = true;
     const denied = await send('Cerca su GitHub public-repo');

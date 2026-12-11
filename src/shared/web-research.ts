@@ -8,6 +8,10 @@ export interface WebSource {
     excerpt: string;
     /** A page read was observed. Search listings and model-supplied links omit this field. */
     retrieval?: 'page';
+    /** Public links actually observed in the fetched document; never fetched implicitly. */
+    links?: Array<{title:string;url:string}>;
+    /** One bounded window of extracted document lines, not complete-page coverage. */
+    readWindow?: {startLine:number;endLine:number;totalLines:number;truncated:boolean;nextLine?:number};
 }
 
 export interface WebResearch {
