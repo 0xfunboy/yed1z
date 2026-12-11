@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+<!-- yed1z-harness-context-floor-2026-12-11:start -->
+**11 dicembre 2026 · Contesto minimo e ricevute senza codifica ridondante, verifica in corso.**
+
+Il runtime `50f386a1caac` ha verificato cinque letture attraverso quattro provider. La missione successiva ha completato scrittura e comando approvati, ma il worker si è fermato dopo la settima ricevuta. La riproduzione esatta distingue due cause: il calcolo saltava il prefisso minimo e il trasporto codificava ripetutamente il JSON delle osservazioni. La correzione verifica il minimo obbligatorio ed elimina una codifica solo quando il contenuto è preservato byte per byte. Nessun aumento della finestra o della riserva di risposta. Gli effetti precedenti restano conservati. [Diagnosi e criteri](docs/evidence/HARNESS-CONTEXT-FLOOR-2026-12-11.md).
+<!-- yed1z-harness-context-floor-2026-12-11:end -->
+
 <!-- yed1z-harness-rolling-context-2026-12-11:start -->
 **11 dicembre 2026 · Budget del contesto a ogni passaggio, verifica in corso.**
 

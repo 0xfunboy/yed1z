@@ -96,7 +96,8 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
     else {
       const observed=request.messages.find((m:any)=>m.content.startsWith('{"workspaceResult"'));
       assert(observed,'The reviewer must receive the actual reader tool result');
-      const canonical=JSON.parse(JSON.parse(observed.content).workspaceResult);
+      const observation=JSON.parse(observed.content).workspaceResult;
+      const canonical=typeof observation==='string'?JSON.parse(observation):observation;
       assert.equal(canonical.id,receipt.id);assert.equal(canonical.output,'canonical command output\n');assert.equal(canonical.exitCode,0);assert.equal(canonical.partial,false);
       value={approved:true,issues:[],summary:'Verified the actual command receipt, not the teammate narrative.',methodCandidate:null};
     }

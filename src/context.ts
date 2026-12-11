@@ -86,7 +86,7 @@ export function checkpointDraft(history: ChatMessage[]): Pick<ContextCheckpoint,
         coversThroughMessageId: completed.at(-1)?.id, semanticCoverage: 'user-intents-only' };
 }
 /** Deterministic, inspectable packing. Original turns remain in storage and every omission is reported. */
-export function compileContext(input: ContextInput): { messages: ContextMessage[]; report: ContextReport } {
+export function compileContext(input: ContextInput, options: { omitOptionalSources?: boolean } = {}): { messages: ContextMessage[]; report: ContextReport } {
     const window = input.contextWindow ?? 16384;
     if (!Number.isFinite(window) || window < 128) throw new AppError(400, 'CONTEXT', 'Finestra di contesto non valida.');
     const reserved = Math.min(input.maxOutputTokens ?? 4096, Math.floor(window / 3));
@@ -99,7 +99,7 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
     let used = 0;
     const add = (id: string, kind: ContextSource['kind'], title: string, text: string, role: ContextMessage['role'], mandatory = false,
         identity?: Pick<ContextSource, 'revision' | 'sha256' | 'citation'>, imageTokens = 0) => {
-        const tokens = estimateTokens(text) + imageTokens, included = used + tokens <= budget;
+        const tokens = estimateTokens(text) + imageTokens, included = (mandatory || !options.omitOptionalSources) && used + tokens <= budget;
         sources.push({ id, kind, title, estimatedTokens: tokens, included, reason: included ? 'Incluso' : mandatory ? 'Istruzione obbligatoria eccede il budget' : 'Escluso per budget; sorgente conservata', sha256: sha256(text), ...identity });
         if (!included && mandatory) throw new AppError(413, 'CONTEXT', 'La richiesta o le istruzioni obbligatorie superano il budget di contesto. Riduci il testo o scegli una finestra maggiore.');
         if (included) { messages.push({ role, content: text }); used += tokens; }
@@ -204,7 +204,7 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
     };
     const groupTokens = (group: ChatMessage[]) => group.reduce((total, message) => total + estimateTokens(representedText(message)), 0);
     const lastTurn = groupTokens(groups.at(-1) ?? []);
-    const keptForHistory = used + lastTurn <= budget ? lastTurn : 0;
+    const keptForHistory = !options.omitOptionalSources && used + lastTurn <= budget ? lastTurn : 0;
     used += keptForHistory;
     const fullSources = new Set(sources.filter(source => source.included).map(source => source.id));
     const seenPassages = new Set<string>();
@@ -226,13 +226,13 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
     const compacted: Array<{ id: string; text: string }> = [];
     // Save the newest whole turn before the older extractive intent ledger.
     const newest = groups.at(-1);
-    if (newest && used + groupTokens(newest) <= budget) {
+    if (!options.omitOptionalSources && newest && used + groupTokens(newest) <= budget) {
         used += groupTokens(newest);
         for (const message of newest) included.add(message.id);
     }
     const remainingGroups = groups.filter(group => group !== newest || !included.has(group[0].id));
     const allFit = used + remainingGroups.reduce((total, group) => total + groupTokens(group), 0) <= budget;
-    if (!allFit && checkpointValid && checkpoint) {
+    if (!options.omitOptionalSources && !allFit && checkpointValid && checkpoint) {
         const ids = new Set(checkpoint.intentMessageIds);
         // Current corrections get first claim on the remaining budget. Text is copied exactly from validated originals.
         for (const group of [...remainingGroups].reverse()) {
@@ -250,7 +250,7 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
             continue;
         }
         const tokens = groupTokens(group);
-        if (used + tokens <= budget) { used += tokens; for (const message of group) included.add(message.id); }
+        if (!options.omitOptionalSources && used + tokens <= budget) { used += tokens; for (const message of group) included.add(message.id); }
         else for (const message of group) excluded.set(message.id, 'Turno completo escluso per budget; originale conservato');
     }
     const compactedById = new Map(compacted.map(item => [item.id, item.text]));

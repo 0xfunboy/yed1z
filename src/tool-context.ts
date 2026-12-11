@@ -158,16 +158,33 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
 export function packRollingContext(input: ContextInput, continuation: Message[], tools: ToolDefinition[],
     contextWindow: number, reservedOutputTokens: number, measureTokens?: (messages: Message[]) => number) {
     let inputTokenLimit = input.inputTokenLimit;
+    const pack = (context: ReturnType<typeof compileContext>) => ({
+        ...packToolContext([...context.messages, ...continuation], tools, contextWindow, reservedOutputTokens,
+            { measureTokens, allowOverflow: true }), context
+    });
+    let minimum: ReturnType<typeof pack> | undefined;
     for (;;) {
-        const context = compileContext({ ...input, ...(inputTokenLimit !== undefined && { inputTokenLimit }) });
-        const packed = packToolContext([...context.messages, ...continuation], tools, contextWindow, reservedOutputTokens,
-            { measureTokens, allowOverflow: true });
-        if (packed.inputTokens <= packed.inputBudgetTokens) return { ...packed, context };
+        let context: ReturnType<typeof compileContext>;
+        try { context = compileContext({ ...input, ...(inputTokenLimit !== undefined && { inputTokenLimit }) }); }
+        catch (error) {
+            // Optional sources precede some mandatory attachments. At a smaller
+            // limit they can consume space needed later; the explicitly compiled
+            // mandatory variant remains authoritative, with truthful omissions.
+            if (minimum && error instanceof AppError && error.code === 'CONTEXT') return minimum;
+            throw error;
+        }
+        const packed = pack(context);
+        if (packed.inputTokens <= packed.inputBudgetTokens) return packed;
+        minimum ??= pack(compileContext(input, { omitOptionalSources: true }));
+        if (minimum.inputTokens > minimum.inputBudgetTokens)
+            throw new AppError(413, 'CONTEXT', 'Le istruzioni obbligatorie, gli argomenti e le ricevute correnti superano il budget. Nessuna nuova inferenza è stata inviata.');
         // The serialized transport can cost more than the logical prefix. Use
-        // its measured excess, not an invented model window or fixed allowance.
+        // its measured excess as a proposal, never as proof that the mandatory
+        // prefix cannot fit. Escaping may amplify an optional source, so this
+        // subtraction can otherwise overshoot a feasible mandatory boundary.
         const excess = packed.inputTokens - packed.inputBudgetTokens;
         const next = Math.min(context.report.estimatedTokens, inputTokenLimit ?? Number.MAX_SAFE_INTEGER) - excess;
-        if (next < 1) throw new AppError(413, 'CONTEXT', 'Le istruzioni obbligatorie, gli argomenti e le ricevute correnti superano il budget. Nessuna nuova inferenza è stata inviata.');
+        if (next <= minimum.context.report.estimatedTokens) return minimum;
         inputTokenLimit = next;
     }
 }

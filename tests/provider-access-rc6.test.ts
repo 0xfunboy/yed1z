@@ -186,7 +186,8 @@ if (process.argv[2] === 'auth') {
             !system.includes('YED1Z already performed the requested web lookup')) process.exit(8);
         const snapshot=JSON.parse(fresh.content.split('\\n')[1]);
         const resultMessage=context.findLast(turn=>turn.role==='user' && turn.content.startsWith('{"workspaceResult":'));
-        const read=resultMessage && JSON.parse(JSON.parse(resultMessage.content).workspaceResult);
+        const observation=resultMessage && JSON.parse(resultMessage.content).workspaceResult;
+        const read=typeof observation==='string'?JSON.parse(observation):observation;
         if(read && (read.retrieval!=='page' || read.url!==${JSON.stringify(chainOverview.url)}))process.exit(13);
         response=JSON.stringify(read ? {answer:${JSON.stringify('Consulta ' + chainOverview.url)}} :
             {tool:'open_web_source',arguments:{source:snapshot.sources[0].source,evidenceId:snapshot.evidenceId}});
@@ -208,7 +209,8 @@ if (process.argv[2] === 'auth') {
             const contract = JSON.parse(process.argv[process.argv.indexOf('--json-schema') + 1]);
             const allowed = contract.properties.response.anyOf.flatMap(branch => branch.properties.tool?.enum ?? []);
             if (!allowed.includes('read_file') || allowed.some(name => !['read_file','list_files','find_files','search_files','query_typescript','search_web','open_web_source'].includes(name))) process.exit(6);
-            const read = observed && JSON.parse(JSON.parse(observed.content).workspaceResult);
+            const observation = observed && JSON.parse(observed.content).workspaceResult;
+            const read = typeof observation==='string'?JSON.parse(observation):observation;
             if (read && (!read.ok || !read.output.includes(${JSON.stringify(readMarker)}))) process.exit(7);
             response = JSON.stringify(read ? {answer:${JSON.stringify(readMarker)}} : {tool:'read_file',arguments:{path:'README.md'}});
         } else {

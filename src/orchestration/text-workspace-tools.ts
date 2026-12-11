@@ -72,6 +72,16 @@ export function codexWorkspaceReply(raw: string, tools: readonly ToolDefinition[
     } catch { return; }
 }
 
+/** Remove one escaping layer only when JSON round-tripping is byte-exact.
+ * Noncanonical JSON and ordinary text retain their original string, including
+ * duplicate keys, numeric spelling, whitespace and every original character. */
+function workspaceObservation(content: string): unknown {
+    try {
+        const value: unknown = JSON.parse(content);
+        return value !== null && typeof value === 'object' && JSON.stringify(value) === content ? value : content;
+    } catch { return content; }
+}
+
 /** One pure preparation path for dispatch and context accounting. */
 export function prepareWorkspaceText(request: Pick<InferenceRequest,'connection'|'messages'|'tools'>,
     purposeInput: PurposeInput, allowFinalText = false, structuredOutput = false) {
@@ -103,7 +113,7 @@ export function prepareWorkspaceText(request: Pick<InferenceRequest,'connection'
         ...(purpose.kind==='plan' && !parametersInSchema ? ['Required final plan schema: '+JSON.stringify(planSchema(purpose))] : []),
     ].join('\n') };
     const history: Message[] = request.messages.map(message => {
-        if (message.role === 'tool') return {role:'user', content:JSON.stringify({workspaceResult:message.content, id:message.toolCallId})};
+        if (message.role === 'tool') return {role:'user', content:JSON.stringify({workspaceResult:workspaceObservation(message.content), id:message.toolCallId})};
         if (message.toolCalls?.length) return {role:'assistant', content:JSON.stringify({workspaceProposals:message.toolCalls, text:message.content})};
         return {role:message.role, content:message.content, ...(message.contentParts && { contentParts: message.contentParts })};
     });

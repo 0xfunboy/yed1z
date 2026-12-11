@@ -106,3 +106,80 @@ test('mandatory authority or original arguments that cannot fit still fail befor
     input.instructions='Mandatory authority';suffix[0].toolCalls![0].arguments=JSON.stringify({original:'不可変'.repeat(30000)});
     assert.throws(()=>packRollingContext(input,suffix,tools,16384,4096),{code:'CONTEXT'});
 });
+
+test('wire amplification cannot skip a feasible mandatory prefix when optional history is dropped',()=>{
+    const input:ContextInput={project,goal:'Preserve this mandatory goal. '.repeat(30),history:[],memories:[],retrieved:[],
+        instructions:'Preserve authority and original arguments. '.repeat(10),contextWindow:4096,maxOutputTokens:1024};
+    const connection:AdapterConnection={id:'claude',kind:'claude-cli',label:'Fixture',claudeSubscription:{identityHash:'fixture'}};
+    const measure=(messages:Message[])=>workspaceTextRequestTokens({connection,messages,tools:[]},{kind:'answer'},false,true);
+    const withoutHistory=compileContext(input),budget=Math.floor(4096*.85)-1024;
+    input.history=[{id:'escaped-prior-turn',role:'user',runId:'past',text:'\\"'.repeat(2110),status:'complete',createdAt}];
+    const initialPrefix=compileContext(input),initialWire=measure(initialPrefix.messages);
+    assert(initialWire>budget);assert(measure(withoutHistory.messages)<=budget);
+    assert(initialPrefix.report.estimatedTokens-(initialWire-budget)<estimateTokens(input.instructions)+estimateTokens(input.goal),
+        'The measured wire excess overshoots the mandatory logical prefix');
+    const original=structuredClone(input);
+    const packed=packRollingContext(input,[],[],4096,1024,measure);
+    assert(packed.inputTokens<=budget);
+    assert.equal(packed.context.messages.at(-1)!.content,input.goal);
+    assert.equal(packed.context.messages[0].content,input.instructions);
+    assert.equal(packed.context.report.sources.find(source=>source.id==='escaped-prior-turn')!.included,false);
+    assert.deepEqual(input,original);
+});
+
+test('the mandatory floor preserves every required source and records optional omissions without changing originals',()=>{
+    const input=initial();input.contextWindow=65536;
+    input.web={id:'required-web',research:{provider:'Documentation',observedAt:createdAt,evidenceId:'web-evidence',sources:[
+        {url:'https://example.org/source',title:'Observed source',excerpt:'Original observed passage.',retrieval:'page'}]}};
+    input.terminal={id:'required-terminal',title:'Canonical command',output:'exit=0; observed output'};
+    input.reviewScope={runId:'current',taskId:'review-task',iteration:1,observations:[{evidenceId:'optional-receipt',ok:true}],omittedObservations:0,sourceRuns:{}};
+    input.attachmentText=[{id:'required-image',name:'image.png',content:'Image supplied.',image:true},
+        {id:'required-diff',name:'selection.diff',content:'Exact selected diff.',diffSelection:true},
+        {id:'optional-document',name:'reference.txt',content:'Optional reference.'}];
+    const original=structuredClone(input),full=compileContext(input),minimum=compileContext(input,{omitOptionalSources:true});
+    const required=new Set(['system','goal','provenance:current','review:review-task','required-web','required-terminal','required-image','required-diff']);
+    assert.deepEqual(new Set(minimum.report.sources.filter(source=>source.included).map(source=>source.id)),required);
+    for(const source of minimum.report.sources.filter(source=>source.included))
+        assert.deepEqual(source,full.report.sources.find(row=>row.id===source.id),'Mandatory content, identity and cost remain unchanged');
+    assert(minimum.messages.every(message=>full.messages.some(original=>JSON.stringify(original)===JSON.stringify(message))));
+    assert.equal(minimum.messages.find(message=>message.imageAttachmentId==='required-image')?.imageAttachmentId,'required-image');
+    assert.equal(minimum.report.coverage!.omittedMessages,input.history.length);
+    assert(minimum.report.sources.filter(source=>!required.has(source.id)).every(source=>!source.included));
+    assert.deepEqual(input,original);
+});
+
+test('an actually oversized mandatory wire still fails with immutable original arguments and receipts',()=>{
+    const input:ContextInput={project,goal:'Preserve the goal.',history:[],memories:[],retrieved:[],instructions:'Authority remains required.',contextWindow:4096,maxOutputTokens:1024};
+    const suffix:Message[]=[{role:'assistant',content:'',toolCalls:[{id:'call',name:'read_file',arguments:JSON.stringify({path:'\\"'.repeat(1500)})}]},
+        {role:'tool',toolCallId:'call',content:JSON.stringify({ok:false,evidenceId:'evidence',error:'PATH_DENIED'})}];
+    const connection:AdapterConnection={id:'claude',kind:'claude-cli',label:'Fixture',claudeSubscription:{identityHash:'fixture'}};
+    const measure=(messages:Message[])=>workspaceTextRequestTokens({connection,messages,tools:[]},{kind:'answer'},false,true);
+    const minimum=compileContext(input,{omitOptionalSources:true}),original=structuredClone(suffix);
+    assert(measure([...minimum.messages,...suffix])>Math.floor(4096*.85)-1024);
+    assert.throws(()=>packRollingContext(input,suffix,[],4096,1024,measure),{code:'CONTEXT'});
+    assert.deepEqual(suffix,original);
+});
+
+test('every bridge carries canonical observations without repeated escaping and preserves noncanonical data verbatim',()=>{
+    const body={ok:true,evidenceId:'receipt',action:{runId:'run',argumentDigest:hash('original arguments')},
+        output:'Unicode 東京, quotes "value", backslash \\, newline\n',outputSha256:hash('recorded output'),
+        contextExcerpt:{coverage:'partial',originalObservationSha256:hash('original receipt')}};
+    const canonical=JSON.stringify(body);
+    const strings=['plain tool output','"foo"','null','true','42',' {"ok":true}', '{"same":1,"same":2}', '{"number":9007199254740993}', '{"number":-0}', '{"escaped":"\\u6771"}'];
+    const args='{ "path" : "literal\\\\path", "line": 1 }';
+    for(const kind of ['claude-cli','codex','antigravity','openai-compatible'] as const){
+        const connection:AdapterConnection={id:kind,label:kind,kind,...(kind==='claude-cli'?{claudeSubscription:{identityHash:'fixture'}}:{})};
+        const source:Message[]=[{role:'assistant',content:'',toolCalls:[{id:'call',name:'read_file',arguments:args}]},
+            ...[canonical,...strings].map((content,index):Message=>({role:'tool',toolCallId:'result-'+index,content}))];
+        const original=structuredClone(source),prepared=prepareWorkspaceText({connection,messages:source,tools},{kind:'answer'},false,true);
+        const wireHistory=prepared.native?JSON.parse(prepared.native.prompt) as Message[]:
+            kind==='claude-cli'?JSON.parse(prepareClaudePrompt(prepared.messages,prepared.outputSchema,true).prompt) as Message[]:prepared.messages;
+        const delivered=wireHistory.filter(message=>message.role!=='system').map(message=>JSON.parse(message.content));
+        assert.equal(delivered[0].workspaceProposals[0].arguments,args);
+        assert.deepEqual(delivered[1].workspaceResult,body);
+        assert.equal(JSON.stringify(delivered[1].workspaceResult),canonical);
+        for(let index=0;index<strings.length;index++)assert.equal(delivered[index+2].workspaceResult,strings[index]);
+        assert.deepEqual(delivered.slice(1).map(item=>item.id),source.slice(1).map(message=>message.toolCallId));
+        assert.deepEqual(source,original);
+    }
+});

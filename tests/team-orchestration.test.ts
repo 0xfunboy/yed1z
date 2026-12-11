@@ -224,7 +224,9 @@ test('a CLI mission mounts public research and file tools in the same authorized
         const names=(request.outputSchema.anyOf as Array<{properties:{tool?:{enum:string[]}}}>).flatMap(item=>item.properties.tool?.enum??[]);
         const role=roleOf(request);
         if(role==='primary')return reply(JSON.stringify({answer:JSON.stringify({tasks:[{id:'reference',title:'Reference',role:'analyst',instruction:'Inspect the assigned input and public reference.',dependsOn:[]}]})}));
-        const results=request.messages.filter(message=>message.role==='user' && message.content.startsWith('{"workspaceResult":')).map(message=>JSON.parse(JSON.parse(message.content).workspaceResult));
+        const results=request.messages.filter(message=>message.role==='user' && message.content.startsWith('{"workspaceResult":')).map(message=>{
+            const observation=JSON.parse(message.content).workspaceResult;return typeof observation==='string'?JSON.parse(observation):observation;
+        });
         assert.ok(names.includes('read_file'));assert.ok(names.includes('search_web'));assert.ok(names.includes('open_web_source'));
         assert.ok(!names.includes('write_file'));assert.ok(!names.includes('run_command'));
         if(role==='reviewer')return review();
