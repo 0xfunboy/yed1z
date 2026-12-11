@@ -17,6 +17,7 @@ import { inspectBrowserProcesses } from './web-browser-inspect.ts';
 
 const directory=await mkdtemp(join(tmpdir(),'yed1z-browser-proof-'));
 const report:Record<string,unknown>={kind:'actual-isolated-chromium-synthetic-inputs',externalNetworkCalls:0,modelCalls:0};
+let inspectionFailure:Error|undefined,renderFailure:Error|undefined;
 let hostRequests=0;
 const server=createServer((_request,response)=>{hostRequests++;response.writeHead(200,{'Access-Control-Allow-Origin':'*'});response.end('host loopback sentinel');});
 await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -59,7 +60,7 @@ try{
         const file=join(directory,'host-file.txt');await writeFile(file,'Host-only synthetic marker');
         const navigation=await pipe.call('Page.navigate',{url:'file://'+file},session);
         assert.match(String(navigation.errorText),/ERR_FILE_NOT_FOUND|ERR_ACCESS_DENIED/u);report.hostFileInaccessible=true;
-        if(process.argv.includes('--root-inspector')){
+        try{if(process.argv.includes('--root-inspector')){
             const answer=new Promise<unknown>((resolve,reject)=>{
                 let input='';
                 const timer=setTimeout(()=>{process.stdin.off('data',read);process.stdin.pause();reject(new Error('Administrative inspection timed out.'));},5000);
@@ -73,6 +74,11 @@ try{
             process.stdout.write('YED1Z_INSPECT '+JSON.stringify({pid:child.pid})+'\n');
             report.processBoundaries=await answer;
         }else report.processBoundaries=await inspectBrowserProcesses(child.pid!,process.getuid!(),process.pid);
+            report.processInspection={passed:true};
+        }catch(error){
+            inspectionFailure=error instanceof Error?error:new Error(String(error));
+            report.processInspection={passed:false,error:inspectionFailure.message};
+        }
     }catch(error){throw new Error((error instanceof Error?error.message:String(error))+'\nBrowser diagnostics: '+diagnostic);}
     finally{
         controller.abort();pipe.close();child.kill('SIGKILL');
@@ -98,9 +104,15 @@ try{
         assert.match(extracted.excerpt,/JavaScript public fixture observed/);assert.doesNotMatch(extracted.excerpt,/forged realm output/);
         assert.deepEqual(calls,['https://docs.example.com/proof','https://docs.example.com/fixture.json']);
         assert.equal(rendered.documentSha256,createHash('sha256').update(body).digest('hex'));assert.ok(rendered.blockedRequests>=1);
-        report.render={requests:rendered.requests,bytes:rendered.bytes,blockedRequests:rendered.blockedRequests,settled:rendered.settled,
+        report.render={passed:true,requests:rendered.requests,bytes:rendered.bytes,blockedRequests:rendered.blockedRequests,settled:rendered.settled,
             originalSha256:rendered.documentSha256,excerptSha256:createHash('sha256').update(extracted.excerpt).digest('hex'),actualJavascriptExecuted:true,isolatedWorldVerified:true};
+    }catch(error){
+        renderFailure=error instanceof Error?error:new Error(String(error));report.render={passed:false,error:renderFailure.message};
     }finally{publicDocumentTransport.fetch=originalTransport;}
+    if(inspectionFailure||renderFailure)throw new Error([
+        inspectionFailure?'Process inspection: '+inspectionFailure.message:undefined,
+        renderFailure?'Synthetic JavaScript rendering: '+renderFailure.message:undefined,
+    ].filter(Boolean).join('\n'));
     report.passed=true;process.stdout.write(JSON.stringify(report,null,2)+'\n');
 }catch(error){
     report.passed=false;report.failure=error instanceof Error?error.message:String(error);

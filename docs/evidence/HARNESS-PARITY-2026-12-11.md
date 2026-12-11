@@ -1,6 +1,20 @@
 # Completamento delle capacità dell’harness
 
-**Stato: implementazione e prove deterministiche in corso; qualifica di produzione del candidato non ancora eseguita.** L’utente ha richiesto il completamento dei tre blocchi residui e del collaudo aggiuntivo dopo la consegna `bd1e9a55b52f70863189f85c9e63275b974656db`. La baseline distribuita è il runtime `53e561c8411bcca4f89387eb905179a7a66733615bf037330c68205ab5b04792`, costruito dai sorgenti `7f7c0115480b28f4e135ca8777467b4885fdbc06`. Le sue 1.196 prove e i precedenti scenari reali restano evidenze della baseline, non del nuovo candidato.
+**Stato: candidato applicativo qualificato; browser amministrativo e qualifica di produzione ancora da completare.** L’utente ha richiesto il completamento dei tre blocchi residui e del collaudo aggiuntivo dopo la consegna `bd1e9a55b52f70863189f85c9e63275b974656db`. La baseline distribuita è il runtime `53e561c8411bcca4f89387eb905179a7a66733615bf037330c68205ab5b04792`, costruito dai sorgenti `7f7c0115480b28f4e135ca8777467b4885fdbc06`. Le sue 1.196 prove e i precedenti scenari reali restano evidenze della baseline, non del nuovo candidato.
+
+## Stato verificato prima del cutover
+
+Il candidato congelato proviene da `57d5e116f7a0242be69380805e7f20213a2b9574`: runtime `4b6279b551245dc4ac09c943162e430393cd71157efa39018badb5aaf1b21431`, VSIX `814d65f67f316effa3a519cfe82b5f652a63f04f9916ea2f339ee7a7c23a878e` e runner `9fecdeb4e7c8b25176718795c1cb6aaff698d2e0ef2350bc53f6c55e08233062`.
+
+- `check`, smoke e packaging: **1.241/1.241 test**, senza salti; CI del sorgente superata.
+- Interfaccia Chromium reale: **71/71 controlli**, senza errori client o richieste fallite.
+- Riproduzione dei bundle e sequenza baseline → upgrade → rollback → riapplicazione: superate su istanze isolate, conservando dati e ricevute sintetici.
+- Desktop Linux reale: **P1/P2/S2 superati**, con ricerca file, comando confinato, diniego, cancellazione, revoca e ripresa SSE senza ripetere l'effetto. Approvazioni gestite dalla fixture, nessuna generazione LLM reale attribuita a questa prova.
+- SSH: sei registrazioni su quattro macchine hanno superato il probe delle capacità del nuovo runner; **quattro canary filesystem su quattro** superati e file sintetici rimossi. I puntatori di produzione non sono stati cambiati.
+
+La migrazione del browser Chromium 160.0.8195.19 ha superato avvio, sandbox nativa, limiti di risorse e inaccessibilità di file/rete host, ma ha ripristinato l'installazione precedente perché l'inspector pretendeva capacità zero anche dal processo zygote. Il [codice ufficiale della stessa versione](https://github.com/chromium/chromium/blob/160.0.8195.19/sandbox/policy/linux/sandbox_linux.cc#L621-L654) mantiene intenzionalmente `CAP_SYS_ADMIN` nel namespace utente ulteriormente annidato dello zygote. Il verificatore corretto richiede eseguibile installato, ruolo, parentela dei namespace, mappe UID/GID ristrette, profilo AppArmor e `NoNewPrivs`; tutti gli altri processi devono avere capacità zero e i renderer un filtro seccomp. Le **50 prove dedicate**, inclusi 48 casi negativi, sono superate; insieme alla suite applicativa il totale è **1.291/1.291**. Queste prove non sostituiscono la nuova ispezione amministrativa dei processi effettivi.
+
+Restano da concludere il browser installato e la lettura pubblica PDF/JavaScript, l'attivazione coordinata di sito e runner, i grant amministrativi delle missioni per i tre operatori, i quattro provider nella medesima conversazione, ricerca nativa, SSE pubblico/privacy, compatibilità API Cooper e riavvio verificato dell'estensione originale. Non sono ancora risultati di produzione del nuovo candidato.
 
 ## Ambito e responsabilità
 
