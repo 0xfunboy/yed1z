@@ -1,111 +1,78 @@
 # Architettura di YED1Z
 
-Una persona apre una conversazione su un server. Può cambiare modello o account nello stesso filo, chiedere una lettura, poi affidare una modifica a una squadra. Il lavoro conserva autore, destinazione, autorizzazioni e risultati. Il coordinator è responsabile di questi dati. Il modello interpreta la richiesta o propone un’azione. Il runner incaricato osserva i file ed esegue le operazioni ammesse. Quando il file si trova su `Server-Dev-RPC` e Qwen gira su un’altra macchina, l’elenco richiesto deve arrivare dal runner di `Server-Dev-RPC`.
+YED1Z è un harness di lavoro condiviso. La persona sceglie un server, apre una conversazione e può restringere la cartella. Modelli locali e account cloud autorizzati lavorano nello stesso contesto attraverso gli strumenti del coordinator. Il cambio di modello conserva destinazione, storia, approvazioni ed effetti già osservati.
 
-La baseline del difetto è la revisione `7323c36`. Nei cinque turni segnalati di Server-Dev-RPC il coordinatore ha registrato zero ricevute tool. [Esiti del caso](PIANO-PRODOTTO-1.0.md) · [Riproduzione](evidence/SERVER-CHAT-2026-12-11.md)
+Questa pagina descrive il contratto architetturale del sorgente. Revisione costruita, prove, installazione e runtime effettivamente attivo sono registrati in [HANDOFF](../HANDOFF.md) e nel [manifest di release](../release/manifest.json). Il [piano di qualifica](PIANO-PRODOTTO-1.0.md) distingue implementazione, prove e criteri di rilascio.
 
-In produzione la revisione `57bb420` lega la bozza e l’invio alla destinazione visibile. Due chat reali su macchine diverse con home omonime hanno restituito colori distinti, un invio incrociato respinto e zero turni avviati. Il coordinatore mantiene i controlli sui grant e l’attestazione della directory. [Prova di produzione](../release/evidence/yed1z-workspace-safety-2026-12-11/validation.json)
+## Identità separate e un solo contesto
 
-Il candidato strumenti `4a905f9` aggiunge l’inventario delle letture ammesse, risultati strutturati per elenco e ricerca per nome e la verifica delle ricevute per le ispezioni riconosciute. La qualifica distingue runner, protocollo dell’adapter e modello realmente chiamato. [Qualifica del candidato](../release/evidence/yed1z-workspace-turns-2026-12-11/validation.json) · [Letture del runner](../src/workbench-servers.ts) · [Flusso del turno](../src/orchestration/agent-execution.ts)
-
-## Persone, server e conversazioni
-
-| Oggetto | Identità e responsabilità |
+| Entità | Responsabilità |
 | --- | --- |
-| Persona | La sessione Web o VS Code identifica un utente YED1Z. Il ruolo globale è `admin`, `operator`, `member` o `viewer`. L’account del provider scelto per generare una risposta è un’identità separata. |
-| Server e macchina | La registrazione identifica il server selezionabile. Il target identifica il canale di esecuzione e la sua root consentita. Il registro può raggruppare alias della stessa macchina nella lista per l’utente. Ogni azione deve ancora risolvere la registrazione e il target concessi. |
-| Cartella di lavoro | La conversazione parte dalla home osservata quando è compresa nella radice autorizzata, altrimenti dalla radice ammessa. L’utente può restringerla a una sottocartella dello stesso server. L’attestazione conserva percorso, target e identità osservate di macchina e directory. Lo stesso percorso assoluto può esistere su più macchine. |
-| Conversazione | Ha proprietario, server, eventuale sottocartella e storia. L’archivio è privato per impostazione iniziale. Il titolare può condividere la trascrizione con gli utenti ammessi. Il lettore condiviso riceve una proiezione dei messaggi. Ricevute dettagliate, interventi sulla missione e accesso ai file seguono i rispettivi permessi. |
-| Workspace nel codice | Il tipo storico `Project` e `projectId` restano chiavi per autorizzazioni, impostazioni, memoria, allegati e compatibilità. `serverConversationHome` indica il contenitore delle chat del server. Nel percorso normale la persona sceglie **server → conversazione → eventuale sottocartella**. |
-| Turno e azioni | Un messaggio avvia un `Run`, con modalità, obiettivo, destinazione, route, budget e permessi. Un task identifica l’incarico e i suoi tentativi. Un’operazione registra un possibile effetto. Una ricevuta descrive l’esito osservato e il suo ambito. |
+| Persona e team | La chiave identifica autore e ruolo. I grant decidono server, file, conversazioni e interventi consentiti. Un account di inferenza condiviso non concede accesso ai dati di un altro utente. |
+| Server | Registrazione, target e identità osservata della macchina. Più alias possono rappresentare la stessa macchina; il nome visualizzato non decide dove eseguire. |
+| Workspace | Macchina, percorso canonico e identità della directory. La home è la destinazione iniziale autorizzata; una sottocartella restringe la conversazione. |
+| Conversazione | Proprietario, visibilità, destinazione, messaggi, fonti e riferimenti alle ricevute. Parte privata. Il cambio di modello non crea un nuovo archivio. |
+| Route di inferenza | Modello, provider, account e capacità osservate. La macchina su cui gira Qwen non diventa il server dei file. |
+| Run, task e tentativo | Una richiesta, gli incarichi necessari e le loro esecuzioni. Ogni tentativo conserva budget, contesto, route e risultati. |
+| Azione e operazione | La proposta validata e l'eventuale effetto persistente. ID, digest, approvazioni e journal permettono di riconciliare senza ripetere una scrittura. |
+| Ricevuta | Esito osservato, origine, destinazione e contenuti verificabili. Una frase del modello non sostituisce una ricevuta. |
 
-I controlli sono indipendenti. Due utenti possono lavorare sulla stessa home e mantenere private le rispettive conversazioni. Per una missione condivisa il titolare può delegare capacità distinte, soggette anche al ruolo corrente. La concessione dei file radice riguarda gli utenti e l’identità attestata della directory. Cambiare permessi, revisione o destinazione può quindi invalidare un’operazione già proposta. [Contratti](../src/contracts.ts) · [Registro e ambiti delle chat](../src/workbench-servers.ts) · [Compatibilità delle radici](../src/project-workspaces.ts) · [Proiezione della trascrizione](../src/chat-archive.ts) · [Deleghe per run](../src/run-access.ts)
+Il tipo storico `Project` resta un contenitore tecnico di permessi, configurazione, memoria e compatibilità. La navigazione del prodotto è **server → conversazione → eventuale sottocartella**. I cinque nomi dell'installazione sono `01-EVO-X3`, `02-EVO-X3`, `Server-Dev-RPC`, `Server-Prod-GPU` e `Server-VPS`, ordinati alfabeticamente. Le identità operative del registro restano distinte dalle etichette.
 
-## Dove gira ciascuna cosa
-
-Nell’installazione descritta il coordinator gira su `01-EVO-X3`. Il registro qualificato presenta, in ordine alfabetico, `01-EVO-X3`, `02-EVO-X3`, `Server-Dev-RPC`, `Server-Prod-GPU` e `Server-VPS`. I nomi sono dati di questa installazione. Il prodotto usa le identità del registro per scegliere la destinazione. L’evidenza di rilascio della pagina server documenta la lista e le prove eseguite su quella superficie. [Registro nel client](../web/server-groups.ts) · [Qualifica della pagina server](../release/evidence/yed1z-unified-server-page-2026-12-11/validation.json)
-
-| Componente | Cosa gli compete |
-| --- | --- |
-| Web e VS Code | Mostrare server, percorso, chat, autore, modello, approvazioni e risultati nello stesso contesto di lavoro. La webview usa il client comune. In un desktop VS Code locale attendibile compare **Questo PC**, con home dell’utente su Linux e `C:\Users` su Windows. In Remote SSH, WSL, container e VS Code Web si usano i server registrati. Il bridge verifica dispositivo e sessione per le operazioni affidate all’editor. |
-| Coordinator | Autenticare la persona, risolvere il server e il percorso, ammettere il run, assemblare il contesto, selezionare la route, verificare i permessi e registrare eventi, stato, ricevute e riferimenti agli artefatti. SQLite conserva lo stato operativo. La coda e le prenotazioni sono legate al processo attivo. |
-| Provider e host di inferenza | Una route combina modello, provider e account autorizzato. Il provider può essere un servizio cloud, una CLI con profilo dedicato o un motore locale su CPU/GPU. Lo scheduler ammette l’uso in base a risorse, disponibilità e politica dell’account. La posizione fisica del modello non determina il filesystem di lavoro. |
-| Runner | `execute` sceglie il trasporto configurato per il target. I percorsi supportati comprendono runner locale al coordinator, runner SSH sul server e sessione editor abilitata. Il runner riceve l’operazione con il workspace già risolto e restituisce dati, esito ed eventuali effetti osservati. |
-
-La facciata di inferenza `/v1` serve anche client esterni. Una richiesta a un endpoint di generazione e un messaggio inviato alla Control Room entrano da percorsi distinti. Per collaudare la chat servono l’ammissione del messaggio, il runner e la ricevuta visualizzata nel client. [Ammissione della chat](../src/server/admit-message.ts) · [Facciata di inferenza](../src/server/inference-facade.ts) · [Trasporti di esecuzione](../src/execution/index.ts) · [Sessioni editor](../src/editor-workspaces.ts) · [Persistenza e scheduler](ARCHITETTURA-RC6.md)
-
-## Il percorso di un turno
+## Il percorso comune delle azioni
 
 ```mermaid
 flowchart TD
-    U["Persona · Web o VS Code"] --> A["Coordinator · autentica e apre la conversazione"]
-    A --> B["Risolve server, target, root e ambito della chat"]
-    B --> C["Classifica la richiesta e registra il run"]
-    C --> D["Chat · risposta, consultazione o terminale"]
-    C --> E["Missione · piano, ruoli e task"]
-    D --> F["Contesto autorizzato, route e strumenti offerti"]
-    E --> F
-    F --> G["Adapter del modello"]
-    G -->|proposta di strumento| H["Coordinator · verifica schema, permessi e approvazione"]
-    D -->|terminale riconosciuto| H
-    H --> I["Runner sul workspace selezionato"]
-    I --> J["Risultato osservato o errore"]
-    J -->|ricevuta e stato| K["Archivio del turno e interfaccia"]
-    J -->|risultato al task| F
-    G -->|risposta o riepilogo| K
+  U[Persona · Web o VS Code] --> D[Destinazione visibile e revisione della conversazione]
+  D --> C[Coordinator · identità, grant, budget, lease]
+  C --> R[Registro effettivo degli strumenti]
+  R --> P[Adapter del modello autorizzato]
+  P --> V[Proposta strutturata · validazione dell'intero gruppo]
+  V --> A[Controllo corrente e approvazione]
+  A --> X[Runner locale, SSH o editor / ricerca della route]
+  X --> E[Ricevuta, evento e stato persistente]
+  E --> P
+  E --> UI[Attività, diff, file, terminale e fonti]
+  P --> UI
 ```
 
-1. **Ammissione.** `admitMessage` valida modalità e opzioni. `Orchestrator.start` risolve il contesto della conversazione, verifica la destinazione e registra intento, budget e permessi. Il classificatore distingue anche consultazione, richiesta web, terminale e consegna su file. L’abilitazione del modello o del classificatore per il routing del carico è un passaggio distinto dalla classificazione di queste azioni. [Ingresso HTTP](../src/server/admit-message.ts) · [Classificazione](../src/shared/intent.ts) · [Avvio del run](../src/orchestrator.ts)
-2. **Contesto e route.** Il coordinator seleziona una combinazione ammessa di modello e account, verifica la capacità richiesta e compila istruzioni, obiettivo, storia accessibile, fonti recuperate ed eventuali ricevute storiche. Tiene conto del costo degli schemi e dello spazio necessario alla risposta. Registra le fonti incluse e quelle escluse. [Router](../src/routing.ts) · [Compilatore del contesto](../src/context.ts) · [Budget degli strumenti](../src/tool-context.ts)
-3. **Offerta e proposta.** Per una chat di consultazione `workspaceInspection` abilita strumenti di lettura come `list_files`, `read_file` e `search_files`. Nel ciclo del modello `executeAgent` calcola l’offerta in base a modalità, target, ruolo, adapter e capacità effettive. Una chat classificata come conversazione semplice può ricevere zero strumenti filesystem. L’Explorer conserva un proprio endpoint di lettura. [Ciclo del modello](../src/orchestration/agent-execution.ts) · [Definizione degli strumenti](../src/execution/index.ts) · [API dell’Explorer](../src/server/routes/workbench.ts)
-4. **Esecuzione.** Il coordinator valida nome e argomenti, ricontrolla l’autorità corrente e l’identità del workspace, applica la politica di approvazione e invoca il trasporto. Le scritture e i comandi seguono controlli diversi dalla lettura. Una ricetta del runner, un’ispezione terminale riconosciuta e un’azione nativa hanno contratti diversi. Il testo di un blocco `bash` scritto dal modello è solo testo. [Controllo autorità](../src/orchestration/authority.ts) · [Terminale del workspace](../src/orchestration/workspace-terminal.ts) · [Esecutore](../src/execution/index.ts)
-5. **Esito.** Il runner restituisce successo, rifiuto, errore o dati per riconciliare un effetto incerto. Il coordinator registra stato dell’azione e ricevuta e può fornire il risultato al modello per la risposta successiva. Il client può mostrare comando, output, codice di uscita, percorsi modificati e diff effettivamente raccolti. L’elaborazione può avere un riepilogo pubblico quando il protocollo del provider ne fornisce uno. [Ricevute e riepiloghi](../src/shared/turn-trace.ts) · [Evidenza tra turni](../src/turn-evidence.ts)
+1. Il coordinator risolve autore, conversazione, server, cartella e modello. Confronta la destinazione vista dal client e quella registrata. Il badge Workspace mostra server e percorso; una bozza preparata altrove richiede una nuova scelta esplicita.
+2. Il registro deriva da destinazione, permessi, ruolo e trasporto. In una chat su un workspace attestato gli strumenti sono disponibili anche per seguiti brevi o richieste composite. Il classificatore può scegliere un workflow o anticipare una lettura semplice; non concede autorità e non abilita gli strumenti mediante parole chiave.
+3. La proposta entra nel kernel comune. Schema, tipo degli argomenti, campi aggiuntivi, limiti e ID sono verificati prima del primo effetto del gruppo. Gli argomenti non vengono convertiti implicitamente. Codice o XML stampati in una risposta restano testo. Un bridge JSON deve essere negoziato esplicitamente con l'adapter.
+4. Prima dell'effetto si ricontrollano permessi, configurazione e identità del workspace. Le modifiche richiedono approvazione manuale salvo concessione automatica esplicita dell'operatore. Il rilascio ha il proprio percorso. Un ruolo di revisione conserva la sola lettura.
+5. Il runner restituisce risultato, errore, diniego o esito incerto. Il modello riceve quella risposta strutturata. La UI presenta le ricevute e distingue una generazione conclusa da un'azione eseguita.
+6. Il ciclo termina con risposta, errore esplicito, limite di budget o intervento umano. Gli errori di formato correggibili hanno tentativi limitati. Un effetto incerto conserva journal e quarantena: non viene ripetuto automaticamente.
 
-La ricerca web ha un canale dedicato. `hasNativeWeb` identifica specifiche configurazioni Codex, Claude CLI e Antigravity. Il run può usare la ricerca nativa compatibile oppure un servizio di ricerca configurato, registrando provider e fonti. Un’operazione di ricerca, l’apertura di una pagina e la lettura di un documento ricevuto in chat sono osservazioni diverse. [Ricerca della route](../src/orchestration/route-web-research.ts) · [Ricerca e apertura di fonti](../src/web-search.ts)
+[Kernel](../src/orchestration/action-kernel.ts) · [Validazione Pi](../src/action-validation.ts) · [Inventario ed esecuzione](../src/execution/index.ts) · [Ciclo](../src/orchestration/agent-execution.ts) · [Autorità](../src/orchestration/authority.ts)
 
-## Modelli e continuità del lavoro
+## Strumenti, trasporti e prove
 
-| Percorso effettivo | Come parte un’azione | Vincolo da conservare |
-| --- | --- | --- |
-| API HTTP con tool calling | Il coordinator invia lo schema delle funzioni offerte, riceve una proposta, la valida e restituisce l’output dello strumento al modello. Nell’installazione del team questo percorso serve i motori locali dichiarati. Gli abbonamenti cloud passano per le rispettive CLI ufficiali. | Le capacità osservate valgono per la combinazione concreta di route, account, adapter e modalità. |
-| Proposte testuali strutturate | Sui percorsi supportati `completeWorkspaceText` richiede una proposta JSON con nome e argomenti o una risposta conclusiva. Per il protocollo locale `localToolReply` tratta le forme previste. Il coordinator verifica l’offerta effettiva prima dell’esecuzione. | Un JSON malformato ha una gestione esplicita. Una risposta testuale ben formata può ancora descrivere un fatto senza averlo osservato. |
-| Sessione CLI nativa | Quando ruolo, target e isolamento lo consentono, l’adapter può usare un checkout assegnato e il protocollo nativo di eventi e approvazioni. Una CLI può anche essere usata in modalità testo isolata e passare proposte attraverso il coordinator. | Il percorso va deciso al momento dell’ammissione. La disponibilità degli strumenti nella CLI installata non garantisce il loro impiego in una chat su un altro server. |
+| Famiglia | Contratto comune |
+| --- | --- |
+| Elenco, ricerca e lettura | Percorsi del workspace, filtri di visibilità, pagine e copertura esplicite; lettura con hash e righe. Le ricevute restano associate alla macchina. |
+| Cartelle, scrittura e patch | Proposta esatta, approvazione, controllo del contenuto precedente, risultato e diff quando disponibili. Una patch richiede hash e frammenti univoci. |
+| Terminale | Ricette registrate sul target, ereditate nelle sottocartelle ammesse. Nessun argv arbitrario proveniente dal modello. Ricette di infrastruttura e rilascio restano ai rispettivi controller. Output, directory e codice di uscita provengono dal runner. |
+| Web | Query pubblica, ricerca del provider compatibile oppure servizio del coordinator dichiarato, fonti osservate e lettura delle fonti autorizzate. La ricerca riceve la query, senza invio implicito della storia o del workspace. |
+| Storia e collaborazione | Ricevute accessibili, deleghe e messaggi attribuiti a run e task. Il revisore distingue candidato e tentativo correnti da documenti o rapporti storici. |
 
-I dettagli aggiornabili dei provider e dei protocolli restano nei moduli e nei riferimenti specifici. [Adapter](../src/adapters/index.ts) · [Schema delle proposte testuali](../src/orchestration/text-workspace-tools.ts) · [Protocollo locale](../src/orchestration/local-tool-reply.ts) · [Contratti dei provider](RC6-PROVIDERS.md)
+Le API con tool calling, i callback delle CLI e il bridge testuale convergono sulla stessa validazione. I runtime nativi delle missioni mantengono le proprie condizioni di isolamento e autorizzazione. L'importazione di un nuovo SDK non deve creare un secondo proprietario dei permessi, del journal o della conversazione.
 
-**Cambio di modello nella stessa chat.** La trascrizione resta nel coordinator. Per la nuova generazione `compileContext` la ricompone entro la finestra effettiva. Se cambia la route o la richiesta cita esiti precedenti, `evidenceHandoff` può fornire ricevute autorizzate della stessa conversazione e dello stesso workspace. `read_turn_evidence` ne legge i dettagli. Una ricevuta storica identifica un’osservazione passata. Per sapere cosa contiene la cartella adesso serve una nuova consultazione. [Contesto](../src/context.ts) · [Trasferimento delle ricevute](../src/turn-evidence.ts)
+Il riuso effettivo comprende **Pi Schema**, con versione fissata e licenze distribuite. Da T3 e Orca sono adottati i confini adapter/sessione e gli eventi del ciclo di vita, mantenendo lo stato YED1Z. La [decisione upstream](evidence/HARNESS-UPSTREAM-2026-12-11.md) riporta sorgenti, revisioni, componenti riutilizzati e dipendenze escluse. Le prove degli upstream non attestano automaticamente la nostra integrazione.
 
-**Cambio imposto dalla quota.** Il runtime verifica eleggibilità, disponibilità, account e vincoli di selezione prima del fallback. Il ramo interattivo per quota tratta in modo conservativo lo stream già avviato e le azioni già osservate. Se il terminale ha già prodotto un risultato, il run lo conserva anche quando la sintesi del modello fallisce. Quando nessuna alternativa ammessa soddisfa i requisiti, la condizione d’attesa o l’errore va esposta all’utente. Il prodotto non può garantire capacità d’inferenza illimitata. [Fallback della chat](../src/orchestrator.ts) · [Politiche di selezione](../src/routing.ts)
+## Concorrenza, continuità e sicurezza
 
-**Scritture, ripresa e conflitti.** Il coordinator associa operazione, tentativo e digest. Il runner dispone di un journal per le operazioni previste dal suo protocollo. Effetti già applicati nelle condizioni riconosciute vengono riutilizzati o verificati. Dopo una caduta di connessione con esito incerto, la riconciliazione e la quarantena della risorsa proteggono la ripresa. Per gli stessi file tra più persone servono identità di macchina e percorso canonico, lock sulle risorse sovrapposte e controllo della revisione. [Journal del runner](../src/execution/runner-journal.ts) · [Lease di workspace](../src/execution/leases.ts) · [Quarantena](../src/resource-quarantine.ts) · [Riconciliazione](../src/orchestrator.ts)
+I turni abilitati agli effetti acquisiscono il lease del workspace; risorse sovrapposte sulla stessa macchina si serializzano. I worktree delle missioni seguono il percorso di isolamento e integrazione verificato. Le scritture conservano comunque i controlli dell'hash precedente. Directory private sotto una radice condivisa limitano le capacità: la lettura filtrata resta possibile, mentre le operazioni sull'intero albero richiedono una sottocartella disgiunta.
 
-## Squadra, memoria e consegna
+Ruolo e grant sono ricontrollati anche dopo attese e approvazioni. Un lettore della trascrizione non diventa esecutore. Riavvio e cambio provider conservano operazioni, ricevute e limiti di costo. Nessuna alternativa fuori politica viene ammessa per mascherare quota esaurita o capacità assenti.
 
-- **Mandato umano.** Il proprietario sceglie gli accessi alla missione. Il coordinator controlla la capacità necessaria per osservare, indirizzare, approvare o rilasciare. Le deleghe si verificano anche dopo l’avvio. [Permessi del run](../src/run-access.ts)
-- **Piano e delega fra agenti.** La missione può usare un writer dedicato o un piano con task dipendenti, ricercatori e sviluppatori. Il profilo di squadra è versionato. Ogni ruolo dichiara autorità di lettura, scrittura o revisione, modelli, strumenti e capacità di delegare. I limiti riguardano anche profondità, parallelismo, durata e chiamate. Un task può scambiare messaggi con riferimenti alle evidenze della missione. L’effetto di una revoca si calcola sul profilo catturato e sul profilo corrente. [Profili dei ruoli](../src/team-profile.ts) · [Task e deleghe](../src/orchestration/team-runtime.ts) · [Assegnazione dei lavori](../src/orchestration/task-dispatch.ts)
-- **Integrazione e verifica.** Quando applicabile, il lavoro parallelo usa worktree Git gestiti e registra esito dell’integrazione o conflitto. La revisione deve riguardare il candidato corrente. I test configurati hanno un esito distinto dal giudizio del revisore. Dove è configurato un rilascio, l’autorizzazione e le relative prove si riferiscono alla revisione verificata. [Worktree dei task](../src/orchestration/worktree-runtime.ts) · [Controlli di revisione](../src/orchestration/review-evidence.ts) · [Ciclo di missione](../src/orchestrator.ts)
-- **Memoria e contesto.** La storia dei messaggi conserva ciò che i partecipanti si sono detti. Artefatti e ricevute conservano ciò che una fonte o un runner ha prodotto. Una memoria proposta nasce candidata privata e ha stato, ambito e revisione. Il recupero applica visibilità e pertinenza, con ricerca testuale e vettoriale quando configurata. Il checkpoint del contesto copre un prefisso della storia e registra riferimenti e digest. Una nuova route riceve solo il materiale autorizzato che rientra nella sua finestra. [Conoscenza e stati della memoria](../src/knowledge.ts) · [Checkpoint e compilazione](../src/context.ts)
+Il compilatore del contesto include le fonti consentite entro il budget e segnala le omissioni. Per la revisione conserva obbligatoriamente identità del run, tentativo e candidato; le osservazioni correnti hanno priorità rispetto ai rapporti precedenti. Il giudizio semantico del modello resta distinto dalla verifica eseguibile dei byte e dei comandi.
 
-## Contratto verificato nel candidato 4a905f9
+[Lease](../src/execution/leases.ts) · [Journal](../src/execution/runner-journal.ts) · [Quarantena](../src/resource-quarantine.ts) · [Contesto](../src/context.ts) · [Revisione](../src/orchestration/review-context.ts) · [Invarianti](PRODUCT-INVARIANTS.md)
 
-Quando l’utente apre la conversazione, Web e VS Code ricavano il badge dalla destinazione di quella chat. Il nome della macchina resta accanto al titolo anche quando il percorso va a capo. Le registrazioni omonime mostrano un identificativo aggiuntivo. Se l’utente consulta una trascrizione condivisa senza accesso ai file, l’interfaccia presenta lo stato di accesso e protegge il percorso.
+## Client e superfici
 
-I client aggiornati inviano con il testo una descrizione della destinazione vista dall’utente. Il coordinatore la confronta con conversazione, registrazione, macchina e identità della directory, anche dopo le operazioni asincrone di ammissione. Per una sessione web autenticata, un vecchio client deve aggiornarsi prima di inviare nella chat del server. Le integrazioni API con chiave possono adottare la stessa precondizione. I controlli su permessi e destinazione del runner valgono per ogni client. Una bozza registrata per un’altra cartella richiede una scelta esplicita nella UI.
+Web desktop e mobile usano il workbench responsive. VS Code usa la stessa chat e aggiunge editor, diff, terminali e integrazioni native. In una finestra desktop locale attendibile può collegare Questo PC; in Remote SSH, WSL, container e Web la destinazione resta quella registrata. La presenza di una finestra SSH non prova l'identità di un runner.
 
-Quando la domanda chiede un elenco o un percorso riconosciuto, il risultato visibile si costruisce dalle voci del runner. L’elenco dichiara filtri e paginazione. Le sintesi di contenuti letti restano testo generato dal modello. Il verbale distingue la prova del servizio file, la generazione con il provider e l’esecuzione in produzione. [Precondizione](../src/destination-precondition.ts) · [Osservazioni del runner](../src/orchestration/workspace-observation.ts) · [Qualifica](../release/evidence/yed1z-workspace-turns-2026-12-11/validation.json)
+Il gateway `/v1` serve anche client esterni e conserva le chiavi e gli alias autorizzati, compreso `qwen38-uncensored-gufo`. Le prove della chat e quelle del gateway qualificano ingressi diversi. La distribuzione confronta sorgenti, bundle, VSIX installato e digest del servizio osservato.
 
-## Dalla baseline 7323c36 al contratto di produzione
-
-| Superficie | Riscontro nel codice o nell’interfaccia | Condizione di accettazione |
-| --- | --- | --- |
-| Destinazione | Il Workbench attesta la directory e l’Explorer può elencarla. Il flusso del modello determina separatamente se offrire il filesystem. | Ogni turno espone a persona, modello e registri la stessa identità di server e radice autorizzata. Un target errato o scaduto ferma l’azione con una causa visibile. |
-| Conoscenza degli strumenti | Eseguendo `classifyRequest` sul checkout, «mi fai l’elenco dei file di questo server?» e «si fammi l’elenco» entrano in chat ordinaria. «elenca i file del workspace» attiva `workspaceInspection`. `scopedTools` usa questa scelta per costruire l’offerta. | Una domanda come «quali strumenti hai qui?» usa l’offerta effettiva del turno. Disponibilità, divieto e necessità di approvazione risultano distinguibili. Le richieste di consultazione e i loro seguiti mantengono l’ambito corretto. |
-| Risposte sui file | `inspectionAttempted` è impostato dopo i controlli preliminari, prima che l’esecutore restituisca `ok`. Il controllo finale richiede un tentativo. L’esito concreto è registrato separatamente nella ricevuta. | Un elenco riuscito deriva da una ricevuta positiva del runner per la directory richiesta. Un errore produce la causa osservata. Un percorso attribuito a un file deriva da un risultato che lo contiene. |
-| Cambio di route | Sono presenti vincoli di ammissione, tutela degli effetti e trasferimento selettivo delle ricevute. | Ripetere lo stesso scenario su una route cloud e una locale autorizzata. Esaurimento quota, approvazione pendente, errore del runner e cambio manuale preservano destinazione, storia e stato dell’effetto. |
-| Uso collaborativo e client | Esistono visibilità della chat, concessioni ai file, permessi per missione e verifiche su risorse concorrenti. | Due utenti con conversazioni private sulla stessa home, un lettore con sola trascrizione e due scrittori sullo stesso file producono esiti ripetibili in Web e VS Code. Ogni azione ammessa ha autore e ricevuta consultabile nei limiti del suo ruolo. |
-
-Il caso guida è una nuova chat `Server-Dev-RPC → /home/funboy`. Alla richiesta «mi fai l’elenco dei file di questo server?» una route abilitata deve restituire voci osservate nella directory e, se l’elenco è limitato, segnalarlo. Alla domanda successiva «dove si trova `rpc_clients.py`?» deve consultare un risultato che riporti il percorso. Se la directory è inaccessibile, l’utente deve vedere quale operazione è fallita e su quale server. La prova passa dal composer fino alla ricevuta, confrontata con l’Explorer a parità di utente, scope e regole di visibilità.
-
-## Riferimenti e storia
-
-Per l’uso del prodotto consultare la guida e gli invarianti. I documenti di release restano riferimenti storici per l’evoluzione di continuità, routing, esecuzione e squadra. La precedente descrizione 0.4 di questo file è recuperabile con `git show 7323c36:docs/ARCHITETTURA.md`. [Guida prodotto](GUIDA-PRODOTTO.md) · [Invarianti](PRODUCT-INVARIANTS.md) · [Continuità RC2](RC2-CONTINUITY.md) · [Esecuzione RC2](RC2-EXECUTION.md) · [Routing RC3](RC3-ROUTING.md) · [Architettura RC5](ARCHITETTURA-RC5.md) · [Architettura RC6](ARCHITETTURA-RC6.md) · [Indice documentazione](README.md)
+[Guida](GUIDA-PRODOTTO.md) · [Piano e matrice](PIANO-PRODOTTO-1.0.md) · [Indice](README.md) · [Documentazione tecnica storica RC6](ARCHITETTURA-RC6.md)

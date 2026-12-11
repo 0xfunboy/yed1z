@@ -8,11 +8,12 @@ import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
 import type { Conversation, Evidence, Project, Run } from '../src/contracts.ts';
 import { id, now } from '../src/util.ts';
+import { publicDocumentTransport } from '../src/public-web-fetch.ts';
 
 test('a selected local model can read only a numbered public source returned for the current turn', async t => {
     const root = await mkdtemp(path.join(tmpdir(), 'yed1z-local-web-'));
     t.after(() => rm(root,{recursive:true,force:true}));
-    const inputs: {model:string;tools?:{function:{name:string;parameters:{properties:{source:{enum:number[]}}}}}[];messages:{role:string;content:string;tool_call_id?:string}[]}[] = [];
+    const inputs: {model:string;tools?:{function:{name:string;parameters:{anyOf?:({properties?:{source:{enum:number[]}}})[];properties:{source:{maximum:number}}}}}[];messages:{role:string;content:string;tool_call_id?:string}[]}[] = [];
     const marker = 'public-readme-proof-4317';
     const readme = 'https://api.github.com/repos/example/public-repo/readme';
     const repository = 'https://github.com/example/public-repo';
@@ -46,6 +47,7 @@ test('a selected local model can read only a numbered public source returned for
         assert.equal(new Headers(init?.headers).get('authorization'),null);
         return Promise.resolve(Response.json({encoding:'base64',content:Buffer.from('# Readme\n'+marker).toString('base64')}));
     });
+    t.mock.method(publicDocumentTransport,'fetch',async(input,signal,options)=>({response:await fetch(input,{redirect:'error',signal,headers:{Accept:options?.accept??'text/html'}}),url:String(input)}));
     const searches: string[] = [];
     const app = new Application({directory:root,staticDir:root,config:{...defaultConfig(),port:0,telemetryIntervalMs:300_000,
         targets:[],providers:[{id:'local-reader',label:'Local',kind:'openai-compatible',baseUrl:modelUrl+'/v1',tag:'cluster',
@@ -77,8 +79,9 @@ test('a selected local model can read only a numbered public source returned for
     assert.equal(first.status,'succeeded',first.error);
     assert.equal(first.budget.callsUsed,2);
     assert.deepEqual(inputs.map(request => request.model),['reader','reader']);
-    assert.deepEqual(inputs[0].tools?.map(tool=>tool.function.name),['open_web_source']);
-    assert.deepEqual(inputs[0].tools[0].function.parameters.properties.source.enum,[1]);
+    assert.deepEqual(inputs[0].tools?.map(tool=>tool.function.name),['search_web','open_web_source']);
+    const sourceTool=inputs[0].tools.find(tool=>tool.function.name==='open_web_source')!;
+    assert.deepEqual(sourceTool.function.parameters.anyOf?.[1]?.properties?.source.enum,[1]);
     const toolOutput = JSON.parse(inputs[1].messages.find(message=>message.tool_call_id==='call_read_source')!.content);
     assert.equal(toolOutput.source,1);
     assert.equal(toolOutput.url,repository+'#readme');
@@ -99,12 +102,13 @@ test('a selected local model can read only a numbered public source returned for
 
     const unrelated = await send('Salutami.');
     assert.equal(unrelated.status,'succeeded',unrelated.error);
-    assert.equal(inputs[2].tools?.length ?? 0,0);
+    assert.deepEqual(inputs[2].tools?.map(tool=>tool.function.name),['search_web']);
     assert.equal(searches.length,1);
     invalid = true;
     const denied = await send('Cerca su GitHub public-repo');
-    assert.equal(denied.status,'interrupted',denied.error);
-    assert.match(denied.error ?? '',/fonte non è disponibile/u);
+    assert.equal(denied.status,'succeeded',denied.error);
+    assert.ok(denied.tasks[0].actions?.some(action=>action.status==='failed'));
+    assert.ok(app.store.all<Evidence>('evidence').some(proof=>proof.runId===denied.id && !proof.ok && proof.details?.actionRejected));
     assert.equal(foreignRequests,0);
     assert.deepEqual(readmeCalls,[readme]);
 });

@@ -2631,7 +2631,7 @@ export class ControlRoom {
       }
       const evidenceByRun = new Map<string,Evidence[]>();
       for (const evidence of this.data?.evidence ?? []) {
-        if (!lastTurnByRun.has(evidence.runId) || !Array.isArray(evidence.details?.fileChanges)) continue;
+        if (!lastTurnByRun.has(evidence.runId)) continue;
         const records = evidenceByRun.get(evidence.runId);
         if (records) records.push(evidence); else evidenceByRun.set(evidence.runId,[evidence]);
       }
@@ -2642,23 +2642,23 @@ export class ControlRoom {
         const turnMetrics = message.role === 'user' && message.runId
           ? measuresByRun.get(message.runId) ?? (run?.mode === 'chat' ? run.tasks[0]?.metrics : undefined)
           : undefined;
-        const fileReceipts = run && evidenceByRun.get(run.id);
+        const turnReceipts = run && evidenceByRun.get(run.id);
         const activityKey = run ? [
           run.operations?.map(op => [op.id, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
           run.worktree?.reviewArtifactId, run.worktree?.changedFiles,
           run.tasks.map(task => [task.label, task.reasoningSummary, reasoningStarts.get(task.id), task.thinkingMs, task.worktree?.reviewArtifactId, task.worktree?.changedFiles, task.actions, !!task.context]),
-          run.webQuery, run.webResearch, run.phase, fileReceipts?.map(proof => proof.id)
+          run.webQuery, run.webResearch, run.phase, turnReceipts?.map(proof => proof.id)
         ] : undefined;
         const restoreTurn = !run && message.runId !== undefined && lastTurnByRun.get(message.runId) === message.id
           && conversation.ownerId === this.data?.user.id;
         const key = JSON.stringify([message, restoreTurn, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
-          run?.mode === 'chat' ? activityKey : undefined,
+          message.role === 'assistant' || run?.mode === 'chat' ? activityKey : undefined,
           this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
-          const element = this.messageElement(message, turnMetrics, reauthAccountId, fileReceipts, run?.mode === 'chat' && run.tasks[0] ? reasoningStarts.get(run.tasks[0].id) : undefined, restoreTurn);
+          const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, run?.mode === 'chat' && run.tasks[0] ? reasoningStarts.get(run.tasks[0].id) : undefined, restoreTurn);
           if (rendered) replaceMessagePreservingTables(rendered.element, element);
           rendered = { key, element }; this.renderedMessages.set(message.id, rendered);
         }
@@ -2668,7 +2668,7 @@ export class ControlRoom {
           const activityRevision = JSON.stringify([this.document.documentElement.lang, activityKey]);
           let previous = this.renderedMessages.get(id);
           if (!previous || previous.key !== activityRevision) {
-            const element = missionActivity(run,fileReceipts ?? [], {
+            const element = missionActivity(run,turnReceipts ?? [], {
               ...this.viewControls(), openArtifact:this.openArtifact.bind(this),
               askAboutDiff:this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
               readEvidence:key => this.api.request<Evidence>('GET','/api/evidence/' + encodeURIComponent(key))
@@ -2822,6 +2822,7 @@ export class ControlRoom {
       inferenceBadge: inference && message.role === 'assistant' && message.source !== 'service'
         ? this.inferenceBadge(inference.origin) : undefined,
       observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : undefined,
+      workspaceConversation: !!project?.targetId || !!project?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
       localInference: inference?.origin === 'local', turnMetrics,
       artifacts: this.data?.artifacts ?? [], run, evidence, reasoningStartedAt, labels: this.labels,
       copyText: async text => {

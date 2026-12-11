@@ -12,7 +12,7 @@ export function currentActor(store: Store, userId: string, scope: { projectId?: 
 }
 
 export function assertRunAuthority(store: Store, run: Run): User {
-    return currentActor(store, run.ownerId, { projectId: run.projectId, trustedExecution: run.mode === 'mission' });
+    return currentActor(store, run.ownerId, { projectId: run.projectId, trustedExecution: run.mode === 'mission' || run.spec?.workspaceActions === true });
 }
 
 /** Native approval callbacks must enforce the same pre-effect authority as HTTP tools. */

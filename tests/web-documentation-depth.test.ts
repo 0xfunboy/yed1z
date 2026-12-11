@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openWebSource, searchWeb } from '../src/web-search.ts';
+import { publicDocumentTransport } from '../src/public-web-fetch.ts';
+
+test.beforeEach(t => {
+    t.mock.method(publicDocumentTransport, 'fetch', async (input: string | URL, signal: AbortSignal) => ({
+        response: await fetch(input, {redirect:'error', signal, headers:{Accept:'text/html'}}), url:String(input),
+    }));
+});
 
 const publisher = 'https://docs.robinhood.com/chain/';
 const publisherPages = new Map([

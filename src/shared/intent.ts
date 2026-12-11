@@ -108,7 +108,7 @@ function asksToInspectWorkspace(value: string): boolean {
 
 /** Conservative, deterministic dispatch. This module is shared with the UI.
  * It selects a workflow, never grants tool or deployment permissions. */
-export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean; webHistory?: WebSearchHistory; serverConversation?: boolean } = {}): RequestIntent {
+export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean; webHistory?: WebSearchHistory; serverConversation?: boolean; workspaceTools?: boolean } = {}): RequestIntent {
   const terminal = workspaceTerminalRequest(text);
   if (terminal?.kind === 'trash') return {mode:'chat',kind:'work',terminal,reason:'Richiesta di spostare una voce nel cestino della cartella di lavoro.'};
   if (options.mode === 'mission') return { mode: 'mission', kind: 'work', reason: 'Squadra selezionata esplicitamente.' };
@@ -148,7 +148,9 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
     });
     if (asksForWorkspace && options.mode !== 'chat') return { mode: 'mission', kind: 'work', reason: options.webSearch === false
       ? 'Richiesta di lavorare nella cartella associata.' : 'Ricerca sul web e lavoro nella cartella associata.' };
-    if (asksForWorkspace) return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
+    if (asksForWorkspace) return options.workspaceTools
+      ? {mode:'chat',kind:'work',reason:'Ricerca e azioni nel workspace attraverso gli strumenti autorizzati.'}
+      : { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
     if (workspaceSteps.some(asksToInspectWorkspace)) return {
       mode:'chat', kind:'work', workspaceInspection:true, reason:'Ricerca e consultazione dei file della cartella associata.'
     };
@@ -159,7 +161,9 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
   if (output !== 'workspace' && output !== 'directory' && asksToInspectWorkspace(splitRequestSteps(value)[0]!))
     return { mode:'chat', kind:'work', workspaceInspection:true, reason:'Consultazione dei file della cartella associata.' };
   if (options.mode === 'chat') {
-    if (output === 'workspace' || output === 'directory') return { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
+    if (output === 'workspace' || output === 'directory') return options.workspaceTools
+      ? {mode:'chat',kind:'work',reason:'Azioni nella cartella associata con il modello selezionato.'}
+      : { mode: 'chat', kind: 'service', service: 'delivery-guidance', reason: 'Indica come avviare un lavoro nel workspace.' };
     return { mode: 'chat', kind: 'conversation', reason: 'Conversazione selezionata esplicitamente.' };
   }
   if (output === 'inline') return { mode: 'chat', kind: 'conversation', reason: 'Risposta richiesta in chat.' };

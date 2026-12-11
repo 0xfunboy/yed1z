@@ -219,6 +219,112 @@ test('providers without a public summary disclose only measured reasoning activi
   assert.doesNotMatch(actual.textContent!,/private|Sintesi del ragionamento/);
 });
 
+for (const native of [false, true]) test(`workspace replies separate prose from operational state in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  const run = runFixture('succeeded');
+  run.mode = 'chat';
+  run.tasks = [run.tasks[0]!];
+  run.spec = {capturedAt:now, targetId:'coordinator', resource:{machineId:'original',path:'/home/operator/original'},
+    routes:{primary:'qwen',reviewer:'remote'},verifyRecipeIds:[]};
+  api.state.runs.push(run);
+  const answer = api.state.conversations[0]!.messages[1]!;
+  Object.assign(answer, {runId:run.id,status:'complete',text:'Fatto! Ho letto e modificato tutti i file.'});
+  const {root,app,setLanguage} = await setup(t, api);
+  const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
+  const summary = () => reply().querySelector<HTMLElement>('.message-operation-summary')!;
+  assert.equal(summary().dataset.state,'empty');
+  assert.match(summary().textContent!,/Nessuno strumento eseguito/);
+  assert.equal(summary().nextElementSibling?.className,'message-body');
+  assert.equal(summary().querySelector('button'),null);
+  assert.match(reply().querySelector('.turn-workspace')!.textContent!,/original/);
+  assert.equal(reply().querySelectorAll('.turn-workspace').length,1);
+  assert.doesNotMatch(summary().textContent!,/Fatto|modificato/);
+
+  run.tasks[0]!.actions = [{title:'read_file',kind:'tool',status:'succeeded',evidenceId:'same-proof'}];
+  run.operations = [{id:'operation',taskId:run.tasks[0]!.id,kind:'write',state:'succeeded',label:'write_file',
+    digest:'proof',startedAt:now,evidenceId:'same-proof'}];
+  api.state.projects[0]!.workspace = 'changed-after-turn';
+  await app.refresh();
+  assert.match(summary().textContent!,/1 azione con ricevuta/);
+  assert.doesNotMatch(summary().textContent!,/2 azioni/);
+  assert.match(reply().querySelector('.turn-workspace')!.textContent!,/\/home\/operator\/original/);
+  summary().querySelector<HTMLButtonElement>('.operation-summary-details')!.click();
+  const details = reply().querySelector<HTMLDetailsElement>('.message-tool-activity')!;
+  assert.equal(details.open,true);
+  assert.equal(root.ownerDocument.activeElement, details.querySelector('summary'));
+  assert.equal(api.calls.filter(call=>call.path.startsWith('/api/evidence/')).length,0);
+
+  run.tasks[0]!.actions![0]!.status = 'denied';
+  run.operations[0]!.state = 'uncertain';
+  await app.refresh();
+  assert.equal(summary().dataset.state,'uncertain');
+  assert.match(summary().textContent!,/Esito incerto.*Proposta rifiutata/);
+  assert.doesNotMatch(summary().textContent!,/Nessuno strumento|con ricevuta/);
+  setLanguage('en');
+  assert.match(summary().textContent!,/Uncertain outcome.*Proposal denied/);
+});
+
+test('activity summary distinguishes pending approval, rejected arguments and unavailable history', async t => {
+  const api = new FixtureApi();
+  const run = runFixture('executing');
+  run.mode = 'chat'; run.tasks = [run.tasks[0]!];
+  run.tasks[0]!.actions = [{title:'write_file',kind:'tool',status:'running'}];
+  run.operations = [{id:'operation',taskId:run.tasks[0]!.id,kind:'write',state:'awaiting_approval',label:'write_file',digest:'proof',startedAt:now}];
+  api.state.runs.push(run);
+  const answer = api.state.conversations[0]!.messages[1]!;
+  Object.assign(answer,{runId:run.id,status:'streaming',text:'Fatto!'});
+  const {root,app} = await setup(t,api);
+  const summary = () => root.querySelector<HTMLElement>('[data-message-id="m2"] .message-operation-summary')!;
+  assert.match(summary().textContent!,/In attesa di approvazione/);
+  assert.doesNotMatch(summary().textContent!,/Nessuno strumento|con ricevuta|Azione in corso/);
+  run.operations = [];
+  run.status = 'failed'; answer.status = 'error';
+  run.tasks[0]!.actions = [{title:'write_file',kind:'tool',status:'failed',evidenceId:'rejected'}];
+  api.state.evidence.push({id:'rejected',runId:run.id,taskId:run.tasks[0]!.id,kind:'tool',title:'write_file',ok:false,
+    output:'Invalid arguments',createdAt:now,details:{actionRejected:true}});
+  await app.refresh();
+  assert.match(summary().textContent!,/Chiamata rifiutata/);
+  assert.doesNotMatch(summary().textContent!,/con ricevuta|Nessuno strumento/);
+  api.state.runs = []; api.state.evidence = [];
+  answer.status = 'complete';
+  await app.refresh();
+  assert.equal(summary().dataset.state,'unavailable');
+  assert.match(summary().textContent!,/Attività del turno non caricata/);
+  assert.equal(root.querySelectorAll('.load-turn-activity').length,1);
+});
+
+test('operational summary counts prefetched research once and excludes a stale search from the current turn', async t => {
+  const api = new FixtureApi(), run = runFixture('succeeded');
+  run.mode = 'chat'; run.tasks = [run.tasks[0]!];
+  run.webQuery = 'public release';
+  run.webResearch = {provider:'Brave',query:run.webQuery,evidenceId:'search-receipt',observedAt:now,
+    sources:[{title:'Published release',url:'https://example.com/release',excerpt:'Public release'}]};
+  api.state.runs.push(run);
+  const message = api.state.conversations[0]!.messages[1]!;
+  Object.assign(message,{runId:run.id,status:'complete',text:'Research returned.',webResearch:run.webResearch});
+  const {root,app} = await setup(t,api);
+  const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
+  const summary = () => reply().querySelector<HTMLElement>('.message-operation-summary')!;
+  assert.match(summary().textContent!,/1 azione con ricevuta/);
+  summary().querySelector<HTMLButtonElement>('.operation-summary-details')!.click();
+  assert.equal(reply().querySelector<HTMLDetailsElement>('.message-web-sources')!.open,true);
+  run.tasks[0]!.actions = [{title:'search_web',kind:'tool',status:'succeeded',evidenceId:'search-receipt'}];
+  await app.refresh();
+  assert.match(summary().textContent!,/1 azione con ricevuta/);
+  assert.doesNotMatch(summary().textContent!,/2 azioni/);
+  run.tasks[0]!.actions = []; run.webQuery = 'another release';
+  run.status = 'executing'; run.phase = 'Ricerca sul web'; message.status = 'streaming';
+  await app.refresh();
+  assert.match(summary().textContent!,/Azione in corso/);
+  assert.doesNotMatch(summary().textContent!,/con ricevuta|Nessuno strumento/);
+  run.tasks[0]!.actions = [{title:'search_web',kind:'tool',status:'cancelled'}];
+  run.status = 'cancelled'; message.status = 'cancelled';
+  await app.refresh();
+  assert.match(summary().textContent!,/Azione annullata/);
+  assert.doesNotMatch(summary().textContent!,/Azione in corso|Attività senza ricevuta/);
+});
+
 test('selecting a diff range attaches the coordinator snapshot to the active chat draft', async t => {
   const api=new FixtureApi(), run=runFixture('succeeded'), chat=api.state.conversations[0]!;
   run.mode='chat';

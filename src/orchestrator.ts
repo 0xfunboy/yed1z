@@ -6,7 +6,7 @@ import { admitTaskCalls, taskPage, taskMessages, delegateTask, sendTaskMessage, 
 import { effectiveTaskRole, projectTeamProfile, runTeamProfile } from './team-profile.ts';
 import { assertRunAccess } from './run-access.ts';
 import { presentRun } from './run-presentation.ts';
-import { executeAgent, WORKSPACE_INSPECTION_ROUNDS } from './orchestration/agent-execution.ts';
+import { executeAgent, WORKSPACE_ACTION_ROUNDS, WORKSPACE_INSPECTION_ROUNDS } from './orchestration/agent-execution.ts';
 import { citesOpenedDocumentation } from './orchestration/route-web-research.ts';
 import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
@@ -201,8 +201,8 @@ export class Orchestrator {
         const editorRoot = editor?.proof?.windowRoot === true;
         if (editorRoot && storedProject.targetId) assert(editor.targetId===storedProject.targetId,
             409,'WORKSPACE_CHANGED','La finestra di VS Code è collegata a un altro server.');
-        const restrictedCommands = editorRoot || !!conversation.serverScope;
-        const boundedWorkspace = restrictedCommands || !!storedProject.serverId;
+        const restrictedCommands = editorRoot || !!editor?.proof?.sessionId;
+        const boundedWorkspace = restrictedCommands || !!conversation.serverScope || !!storedProject.serverId;
         const models = this.catalog.models(user).filter(model => {
             if (!boundedWorkspace) return true;
             const provider = this.store.get<Provider>('provider', model.providerId);
@@ -239,8 +239,22 @@ export class Orchestrator {
             (input.routing?.intentRouting ?? conversationIntentRouting(conversation,
                 projectConversationIntentRouting(resolvedRouting, Boolean(this.config.defaultConversationModel))) ?? false);
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
+        const workspaceAvailable = !!project.targetId && (!!project.serverId || !!editor?.proof);
+        let workspaceActionRestriction: RunSpec['workspaceActionRestriction'];
+        if (workspaceAvailable) {
+            if (!['admin','operator'].includes(user.role)) workspaceActionRestriction = 'untrusted-role';
+            else if (project.serverId) {
+                try { this.workbench.assertDestination(user,project.serverId,project.targetId,
+                    conversation.serverScope?.path ?? project.serverDirectory?.path,true); }
+                catch (error) {
+                    if (!(error instanceof AppError) || error.code !== 'WORKSPACE_OVERLAP') throw error;
+                    workspaceActionRestriction = 'private-descendants';
+                }
+            }
+        }
         const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId,
-            webSearch: input.webSearch, webHistory: conversation.messages, serverConversation:storedProject.serverConversationHome });
+            webSearch: input.webSearch, webHistory: conversation.messages, serverConversation:storedProject.serverConversationHome,
+            workspaceTools:workspaceAvailable && !workspaceActionRestriction });
         if (storedProject.serverId && (storedProject.serverConversationHome || intent.mode === 'mission' || intent.terminal || intent.workspaceInspection))
             this.workbench.assertDestination(user,storedProject.serverId,project.targetId,conversation.serverScope?.path ?? project.serverDirectory?.path,
                 !storedProject.serverConversationHome || intent.mode === 'mission' || !!intent.terminal && intent.terminal.kind !== 'inspect');
@@ -257,6 +271,7 @@ export class Orchestrator {
         if (lookup) intent.kind = 'work';
         const workspaceInspection = lookup ? true : intent.workspaceInspection;
         const serverReadTools = intent.mode === 'chat' && !!project.serverConversationHome && !!project.serverId && !terminalRequest;
+        const workspaceActions = intent.mode === 'chat' && !intent.service && !terminalRequest && workspaceAvailable && !workspaceActionRestriction;
         if (workspaceInspection) {
             assert(project.targetId, 409, 'WORKSPACE_INSPECTION', 'Collega la cartella di lavoro per consultare i suoi file.');
             this.target({ ...project, editorSessionId:editor?.proof?.sessionId });
@@ -361,19 +376,23 @@ export class Orchestrator {
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project),
                 ...(editor?.proof?.sessionId && conversation.editorChatFolder ? {editorChatFolder:structuredClone(conversation.editorChatFolder)} : {}),
                 ...(conversation.serverScope ? {serverScope:structuredClone(conversation.serverScope)} : {}),
-                workspaceIsolation: restrictedCommands ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
+                workspaceIsolation: restrictedCommands || conversation.serverScope ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
                 ...(editor?.proof ? { editorWorkspace: editor.proof } : {}), ...(workspaceWriter ? {workspaceWriter} : {}),
                 ...(terminalRequest ? {terminal:terminalRequest} : {}), ...(workspaceInspection ? {workspaceInspection} : {}), ...(lookup ? {workspaceLookup:lookup} : {}),
+                ...(workspaceActions ? {workspaceActions:true} : {}), ...(workspaceActionRestriction ? {workspaceActionRestriction} : {}),
+                ...(input.webSearch === false ? {webSearchDisabled:true} : {}),
                 ...(background ? {acceptanceCriteria:background.acceptanceCriteria} : {}) },
             ...(background ? {background:{deadlineAt:new Date(Date.now()+background.durationMinutes*60000).toISOString()}} : {}),
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
-            budget: { maxModelCalls: intent.mode === 'chat' ? (workspaceInspection || serverReadTools ? WORKSPACE_INSPECTION_ROUNDS : 1) + Math.max(0, chatReselections) + (research ? 2 : 0) : team.limits.maxModelCalls,
-                maxOutputTokens: intent.mode === 'chat' ? (workspaceInspection || serverReadTools ? 8192 : 4096) : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
-            permissions: { write: !serverReadTools && !workspaceInspection && !terminalRequest && input.permissions?.write === true,
-                commands: !serverReadTools && !workspaceInspection && !restrictedCommands && input.permissions?.commands === true,
-                deploy: !serverReadTools && !workspaceInspection && !terminalRequest && !restrictedCommands && input.permissions?.deploy === true },
+            budget: { maxModelCalls: intent.mode === 'chat' ? (workspaceActions ? Math.min(WORKSPACE_ACTION_ROUNDS,team.limits.maxModelCalls)
+                    : workspaceInspection || serverReadTools ? WORKSPACE_INSPECTION_ROUNDS : Math.min(WORKSPACE_ACTION_ROUNDS,team.limits.maxModelCalls)) + Math.max(0, chatReselections) + (research ? 2 : 0) : team.limits.maxModelCalls,
+                maxOutputTokens: intent.mode === 'chat' ? (workspaceActions ? Math.min(16384,team.limits.maxOutputTokens)
+                    : 8192) : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
+            permissions: { write: (workspaceActions || !serverReadTools && !workspaceInspection && !terminalRequest) && input.permissions?.write === true,
+                commands: (workspaceActions || !serverReadTools && !workspaceInspection) && !restrictedCommands && input.permissions?.commands === true,
+                deploy: !workspaceActions && !serverReadTools && !workspaceInspection && !terminalRequest && !restrictedCommands && input.permissions?.deploy === true },
             webQuery: research?.query,
             ...(research?.expandDocumentation && { webExpandDocumentation: true }),
             createdAt: now(), updatedAt: now()
@@ -526,7 +545,7 @@ export class Orchestrator {
         const project = this.store.projectFor(user, run.projectId);
         const spec = run.spec ??= this.runSpec(project);
         const effective = { ...project, releaseProfile:spec.releaseProfile, taskModelPool:spec.taskModelPool, targetId: spec.targetId, workspace: spec.workspace, workspaceIsolation: spec.workspaceIsolation, routes: spec.routes, verifyRecipeIds: spec.verifyRecipeIds, deploymentRecipeId: spec.deploymentRecipeId, editorSessionId:spec.editorWorkspace?.sessionId, editorChatFolder:spec.editorChatFolder };
-        if (run.mode === 'mission') assert(spec.definitionDigest === this.definitionDigest(effective), 409, 'CONFIG_CHANGED', 'La configurazione del target è cambiata. Avvia un nuovo run con la configurazione attuale.');
+        if (run.mode === 'mission' || spec.workspaceActions) assert(spec.definitionDigest === this.definitionDigest(effective), 409, 'CONFIG_CHANGED', 'La configurazione del target è cambiata. Avvia un nuovo run con la configurazione attuale.');
         return effective;
     }
     executionProject(project: Project, run: Run): Project {
@@ -534,7 +553,7 @@ export class Orchestrator {
     }
     async assertEditorWorkspace(user: User, project: Project, run: Run, signal: AbortSignal, readingServerFiles = false): Promise<void> {
         const spec = run.spec;
-        if ((spec?.serverScope || spec?.serverId) && (run.mode === 'mission' || spec.terminal || spec.workspaceInspection || readingServerFiles)) {
+        if ((spec?.serverScope || spec?.serverId) && (run.mode === 'mission' || spec.terminal || spec.workspaceInspection || spec.workspaceActions || readingServerFiles)) {
             const base = this.store.projectFor(user,run.projectId);
             this.assertRunScope(user,base,run);
             const servers = this.workbench;
@@ -596,12 +615,13 @@ export class Orchestrator {
             matchesConfiguredModel(this.store.get<ModelRoute>('model',run.routeId),teamDefault));
         const terminal = run.spec?.terminal;
         const terminalBudget = terminal?.kind === 'recipe' ? 600_000 + Math.min(1_800_000, terminal.timeoutMs) : terminal?.kind === 'trash' ? 600_000 : 0;
-        const chatBudget = terminalBudget + (usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS)
+        const chatBudget = terminalBudget + (run.spec?.workspaceActions ? runTeamProfile(this.store,run).limits.maxDurationMs
+            : usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS)
             : 120_000 + (run.webQuery ? 15_000 : 0));
         const remaining = run.background ? Date.parse(run.background.deadlineAt)-started : runTeamProfile(this.store, run).limits.maxDurationMs;
         assert(!run.background || remaining > 0, 409, 'MISSION_DEADLINE', 'Durata della missione terminata.');
         let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : remaining).unref();
-        if (active && run.mode === 'chat' && !usesTeamChatBudget) {
+        if (active && run.mode === 'chat' && !usesTeamChatBudget && !run.spec?.workspaceActions) {
             active.extendChatDeadline = () => {
                 // Keep one absolute deadline for routing, inference and quota retries.
                 const budget = terminalBudget + LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? 0);
@@ -625,8 +645,17 @@ export class Orchestrator {
                 await this.captureResource(execution, run);
                 await this.mission(user, execution, run, signal);
             }
-            else
+            else {
+                if (run.spec?.workspaceActions) {
+                    run.phase = 'Attesa del workspace per il turno';
+                    this.save(run);
+                    releaseWorkspace = await acquireWorkspace(this.target(project),project.workspace ?? '.',signal);
+                    await confirmEditorWorkspace();
+                    await this.assertExecutionWritable(project,run);
+                    await this.captureResource(project,run);
+                }
                 await this.chat(user, project, run, signal);
+            }
         }
         finally {
             clearTimeout(deadline);
@@ -685,7 +714,7 @@ export class Orchestrator {
         run.phase = previousPhase;
         const proof = this.evidence(run, undefined, 'tool', 'Ricerca sul web', true,
             [...research.sources.map(item => `${item.title}\n${item.url}\n${item.excerpt}`), ...(research.summary ? ['Sintesi del provider\n' + research.summary] : [])].join('\n\n'), {
-                query, provider:research.provider, observedAt:research.observedAt,
+                query, provider:research.provider, observedAt:research.observedAt, webResearch:structuredClone(research),
                 ...(native && native !== response && {nativeProvider:native.provider,nativeSourceUrls:native.sources.map(item => item.url)})
             });
         research.evidenceId = proof.id;
@@ -1219,18 +1248,18 @@ export class Orchestrator {
         const servers = this.workbench;
         const effective = servers.conversationProject(user,base,spec.serverScope);
         if (spec.serverId) servers.assertDestination(user,spec.serverId,effective.targetId,spec.serverScope?.path ?? base.serverDirectory?.path,
-            !base.serverConversationHome || run.mode === 'mission' || !!spec.terminal && spec.terminal.kind !== 'inspect');
+            !base.serverConversationHome || run.mode === 'mission' || spec.workspaceActions === true || !!spec.terminal && spec.terminal.kind !== 'inspect');
         assert(effective.targetId === spec.targetId && effective.workspace === spec.workspace,409,'WORKSPACE_CHANGED','La cartella di lavoro è cambiata.');
         return effective;
     }
 
     assertCurrentInputs(user: User, conversation: Conversation, report: import('./contracts.ts').ContextReport, run?: Run): User {
-        const current = currentActor(this.store, user.id, { projectId: conversation.projectId, trustedExecution: run?.mode === 'mission' });
+        const current = currentActor(this.store, user.id, { projectId: conversation.projectId, trustedExecution: run?.mode === 'mission' || run?.spec?.workspaceActions === true });
         if (run?.spec?.serverId && run.mode === 'chat' && !run.spec.workspaceInspection && !run.spec.terminal) {
             const base = this.store.projectFor(current,run.projectId);
             if (base.serverConversationHome) this.assertRunScope(current,base,run);
         }
-        if (run?.spec?.workspaceInspection && !run.spec.editorWorkspace) {
+        if ((run?.spec?.workspaceInspection || run?.spec?.workspaceActions) && !run.spec.editorWorkspace) {
             const project = this.assertRunScope(current,this.store.projectFor(current,run.projectId),run);
             assert(project.targetId === run.spec.targetId && project.workspace === run.spec.workspace &&
                 this.definitionDigest(project) === run.spec.definitionDigest, 409, 'WORKSPACE_CHANGED',

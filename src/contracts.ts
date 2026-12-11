@@ -475,6 +475,12 @@ export interface RunSpec {
     workspaceWriter?: 'text' | 'tools';
     /** A direct chat can inspect the authorized workspace through read-only tools. */
     workspaceInspection?: true;
+    /** Interactive proposals on an attested workspace. Effects still require approval and current grants. */
+    workspaceActions?: true;
+    /** Explains why an otherwise readable workspace does not expose mutating actions. */
+    workspaceActionRestriction?: 'private-descendants' | 'untrusted-role';
+    /** A caller's explicit no-web choice also removes model-initiated research. */
+    webSearchDisabled?: true;
     /** A single directory or filename lookup rendered from the runner's observed entries. */
     workspaceLookup?: import('./shared/workspace-lookup.ts').WorkspaceLookup;
     teamProfile?: import('./team-contracts.ts').TeamProfile;

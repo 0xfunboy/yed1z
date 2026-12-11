@@ -148,9 +148,12 @@ if (process.argv[2] === 'auth') {
         process.exit(0);
     }
     if (!context.some(turn => turn.role === 'assistant' && turn.content.trim() === 'marker-local')) process.exit(2);
-    if (context.at(-1).content.includes('documentazione di Node.js') &&
+    // The negotiated action protocol is a system message after the actual user
+    // turn. Route the fake model's reply using role identity, not array position.
+    const currentRequest = context.findLast(turn => turn.role === 'user' && !turn.content.startsWith('{"workspaceResult":'))?.content ?? '';
+    if (currentRequest.includes('documentazione di Node.js') &&
         !context.some(turn => turn.content.startsWith('WEB SEARCH EXCERPTS') && turn.content.includes('Native web context fixture'))) process.exit(4);
-    if (context.at(-1).content.includes('fixture-runtime-limit')) {
+    if (currentRequest.includes('fixture-runtime-limit')) {
         console.log(JSON.stringify({ type: 'result', is_error: true, api_error_status: 429 }));
         process.exit(0);
     }
@@ -158,14 +161,14 @@ if (process.argv[2] === 'auth') {
         status: 'allowed', rateLimitType: 'five_hour', utilization: 0.25, resetsAt: Math.floor(Date.now() / 1000) + 3600,
     } }));
     let response = 'marker-claude';
-    if (context.at(-1).content === ${JSON.stringify(chainInitial)}) {
+    if (currentRequest === ${JSON.stringify(chainInitial)}) {
         const fresh = context.find(turn => turn.content.startsWith('WEB SEARCH EXCERPTS'));
         if (process.argv[process.argv.indexOf('--model') + 1] !== 'claude-opus-5-5' ||
             !fresh?.content.includes(${JSON.stringify(chainOverview.excerpt)}) ||
             !context[0].content.includes('YED1Z already performed the requested web lookup')) process.exit(8);
         response = ${JSON.stringify('Consulta ' + chainOverview.url)};
     }
-    if (context.at(-1).content === ${JSON.stringify(chainFollowup)}) {
+    if (currentRequest === ${JSON.stringify(chainFollowup)}) {
         const fresh = context.find(turn => turn.content.startsWith('WEB SEARCH EXCERPTS'));
         if (fresh) {
             if (!fresh.content.includes(${JSON.stringify(chainConnection.excerpt)}) ||
@@ -180,7 +183,7 @@ if (process.argv[2] === 'auth') {
         const goal = context.findLast(turn => turn.role === 'user' && !turn.content.startsWith('{"workspaceResult":'));
         if (goal?.content === ${JSON.stringify(inspectionPrompt)}) {
             const allowed = JSON.parse(context.at(-1).content.split('Allowed tools and schemas: ')[1]).map(item => item.name);
-            if (!allowed.includes('read_file') || allowed.some(name => !['read_file','list_files','search_files','query_typescript'].includes(name))) process.exit(6);
+            if (!allowed.includes('read_file') || allowed.some(name => !['read_file','list_files','find_files','search_files','query_typescript','search_web','open_web_source'].includes(name))) process.exit(6);
             const read = observed && JSON.parse(JSON.parse(observed.content).workspaceResult);
             if (read && (!read.ok || !read.output.includes(${JSON.stringify(readMarker)}))) process.exit(7);
             response = JSON.stringify(read ? {answer:${JSON.stringify(readMarker)}} : {tool:'read_file',arguments:{path:'README.md'}});

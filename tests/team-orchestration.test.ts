@@ -14,6 +14,7 @@ import type { RoleDefinition } from '../src/team-contracts.ts';
 import { id, now } from '../src/util.ts';
 import { Store } from '../src/store.ts';
 import { assertRunRevision, replaceRunGrants } from '../src/run-access.ts';
+import type { searchWeb } from '../src/web-search.ts';
 
 const reply = (text: string, toolCalls: ToolCall[] = []): InferenceResult => ({ text, toolCalls,
     usage: { inputTokens: 10, outputTokens: 10 }, finishReason: toolCalls.length ? 'tool_calls' : 'stop',
@@ -21,7 +22,7 @@ const reply = (text: string, toolCalls: ToolCall[] = []): InferenceResult => ({ 
 const roleOf = (request: InferenceRequest) => request.messages.find(message => message.role === 'system')?.content.match(/Your role: ([a-z]+)/u)?.[1];
 const review = () => reply('{"approved":true,"issues":[],"summary":"Fixture inspected the candidate","methodCandidate":null}');
 
-async function fixture(t: test.TestContext, complete: Completion, options: { git?: boolean; verification?: string } = {}) {
+async function fixture(t: test.TestContext, complete: Completion, options: { git?: boolean; verification?: string; webSearch?:typeof searchWeb } = {}) {
     const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-rc6-team-'));
     const workspace = path.join(root, 'workspace');
     await mkdir(workspace);
@@ -41,7 +42,7 @@ async function fixture(t: test.TestContext, complete: Completion, options: { git
         targets:[{id:'target',nodeId:'node',kind:'local',workspaceRoot:workspace,commands:[{id:'verify',label:'Real executable verification',verification:true,
             argv:[process.execPath,'-e',options.verification ?? 'console.log("fixture verified")']}],deployments:[]}] };
     const directory=path.join(root,'state');
-    const app=new Application({directory,config,complete});
+    const app=new Application({directory,config,complete,webSearch:options.webSearch});
     t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});
     const owner=app.store.createUser('Alice','admin').user;
     app.catalog.seed(owner);
@@ -74,6 +75,72 @@ test('team profile is a non-destructive legacy projection, versions edits and re
     const run={projectId:f.project.id} as Run;
     f.configure([f.role('security','review')]);
     assert.throws(()=>effectiveTaskRole(f.app.store,run,task),{code:'TEAM_ROLE_REVOKED'});
+});
+
+test('a mission researcher uses the common web action registry while reviewers retain read authority',async t=>{
+    const searches:string[]=[];
+    const f=await fixture(t,async request=>{
+        const role=roleOf(request);
+        if(role==='primary')return reply(JSON.stringify({tasks:[{id:'research',title:'Research',role:'analyst',instruction:'Ground the assessment in a public reference.',dependsOn:[]}]}));
+        if(role==='reviewer') {
+            assert.ok(!request.tools?.some(tool=>['write_file','apply_patch','create_directory','run_command'].includes(tool.name)));
+            return review();
+        }
+        assert.equal(role,'researcher');
+        assert.ok(request.tools?.some(tool=>tool.name==='search_web'));
+        assert.ok(!request.tools?.some(tool=>tool.name==='write_file'));
+        const result=request.messages.findLast(message=>message.role==='tool');
+        if(!result)return reply('',[{id:'public-reference',name:'search_web',arguments:JSON.stringify({query:'TypeScript compiler reference'})}]);
+        assert.match(result.content,/observed compiler documentation/);
+        return reply('Assessment based on the observed public reference.');
+    },{webSearch:async query=>{
+        searches.push(query);return {query,provider:'Documentation',observedAt:now(),sources:[{url:'https://www.typescriptlang.org/docs/',title:'TypeScript',excerpt:'observed compiler documentation'}]};
+    }});
+    const profile=f.configure([f.role('analyst')]);
+    assert.ok(profile.roles[0].tools.includes('find_files'));
+    const run=await f.done(f.start('Assess the technical approach using authoritative evidence.'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(searches,['TypeScript compiler reference']);
+    const task=run.tasks.find(task=>task.role==='researcher')!;
+    assert.ok(task.actions?.some(action=>action.title.startsWith('search_web') && action.status==='succeeded'));
+});
+
+test('a selected mission writer can search and then write through the same bounded action loop',async t=>{
+    const searches:string[]=[];
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='reviewer') {
+            assert.ok(!request.tools?.some(tool=>tool.name==='write_file'));
+            return review();
+        }
+        assert.equal(roleOf(request),'coder');
+        const results=request.messages.filter(message=>message.role==='tool');
+        if(!results.length)return reply('',[{id:'writer-research',name:'search_web',arguments:JSON.stringify({query:'TypeScript module reference'})}]);
+        if(results.length===1)return reply('',[{id:'write-report',name:'write_file',arguments:JSON.stringify({path:'report.md',content:'# Verified reference\n'})}]);
+        return reply('Report created using the observed reference.');
+    },{webSearch:async query=>{
+        searches.push(query);return {query,provider:'Documentation',observedAt:now(),sources:[{url:'https://www.typescriptlang.org/docs/',title:'Modules',excerpt:'observed module documentation'}]};
+    }});
+    f.configure([f.role('writer','write')]);
+    const run=await f.done(f.start('Create report.md with the verified reference.',{mode:'auto',routeId:f.models.worker.id,useSelectedWorkspaceModel:true}));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.spec?.workspaceWriter,'tools');
+    assert.deepEqual(searches,['TypeScript module reference']);
+    assert.equal(await readFile(path.join(f.workspace,'report.md'),'utf8'),'# Verified reference\n');
+    assert.ok(run.tasks.find(task=>task.role==='coder')?.actions?.some(action=>action.title.startsWith('search_web')));
+});
+
+test('a configured read-only role does not acquire new web or filename grants when defaults expand',async t=>{
+    const searches:string[]=[];
+    const f=await fixture(t,async request=>{
+        if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[{id:'restricted',title:'Restricted',role:'analyst',instruction:'Inspect the assigned input.',dependsOn:[]}]}));
+        if(roleOf(request)==='reviewer')return review();
+        assert.ok(!request.tools?.some(tool=>['search_web','open_web_source','find_files','write_file'].includes(tool.name)));
+        return reply('',[{id:'ungranted-search',name:'search_web',arguments:JSON.stringify({query:'TypeScript reference'})}]);
+    },{webSearch:async query=>{searches.push(query);throw new Error('Unapproved tool must not reach network.');}});
+    f.configure([{...f.role('analyst'),tools:['read_file']}]);
+    const run=await f.done(f.start());
+    assert.notEqual(run.status,'succeeded');assert.deepEqual(searches,[]);
+    assert.deepEqual(getTeamProfile(f.app.store,f.owner,f.project.id).roles[0].tools,['read_file']);
 });
 
 test('128 logical tasks complete with a shared configured budget and bounded active workers',async t=>{

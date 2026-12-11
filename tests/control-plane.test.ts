@@ -256,7 +256,7 @@ test('direct chat searches with the current query, attributes observed excerpts,
   assert.equal(prompts[1]?.tools?.length??0,0);
   assert.equal(request.tools?.length??0,0);
   assert.match(request.messages.find(message=>message.content?.startsWith('WEB SEARCH EXCERPTS'))?.content??'',/Observed JavaScript introduction/);
-  assert.equal(request.messages.at(-1)?.content,'Cerca sul web: OpenTelemetry JavaScript');
+  assert.ok(request.messages.some(message=>message.role==='user' && message.content==='Cerca sul web: OpenTelemetry JavaScript'));
   assert.ok(run.tasks[0]?.context?.sources.some(item=>item.kind==='web'&&item.included&&item.sha256));
   assert.ok(f.app.store.all<Evidence>('evidence').some(item=>item.runId===run.id&&item.kind==='tool'));
   const history=await f.api(`/api/conversations/${conversation.id}`);
@@ -304,7 +304,7 @@ test('registered chat lists and locates from receipts across models and keeps th
   assert.equal(first.evidence[0]?.title,'list_files');
   assert.equal(first.evidence[0]?.details?.requestedBy,'coordinator');
   const names = calls[0].tools!.map(tool=>tool.name);
-  assert.deepEqual(names,['list_files','read_file','search_files','find_files']);
+  assert.deepEqual(names,['list_files','read_file','search_files','find_files','create_directory','write_file','apply_patch','run_command','search_web']);
   assert.doesNotMatch(calls[0].messages.filter(message=>message.role==='system').map(message=>message.content).join(' '),/use create_directory/u);
   const repeat = await send(chat,"si fammi l'elenco",f.routes.planner.id);
   assert.equal(repeat.answer.text,first.answer.text);
@@ -439,7 +439,7 @@ test('direct workspace inspection feeds verified file output to the chosen local
   const marker = 'observed fixture version 42';
   const f = await fixture(t, { completion: async request => {
     prompts.push(request);
-    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','search_files','query_typescript']);
+    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','search_files','query_typescript','search_web']);
     const observed = request.messages.find(message => message.role === 'tool');
     if (observed) {
       assert.equal(observed.toolCallId, 'open-readme');
@@ -478,7 +478,7 @@ test('direct workspace inspection feeds verified file output to the chosen local
   assert.equal(question.spec?.workspaceInspection,true);
   assert.equal(question.status,'succeeded',question.error);
   const denied = await send('Leggi README.md per il controllo negativo.');
-  assert.equal(denied.errorCode,'TEAM_TOOL_REVOKED');
+  assert.equal(denied.errorCode,'ACTION_TOOL_UNAVAILABLE');
   assert.equal(await readFile(file,'utf8'),marker + '\n');
   assert.equal(denied.operations?.length ?? 0,0);
 });
@@ -535,7 +535,7 @@ test('a repeated call ID stops the whole new tool batch before any additional wr
   const run = f.app.store.require<Run>('run', response.data.id);
   assert.equal(run.status,'interrupted');
   assert.equal(run.operations?.filter(operation=>operation.kind==='write').length,1);
-  assert.match(run.tasks[0]?.error ?? '', /ha ripetuto l’identificativo/u);
+  assert.match(run.tasks[0]?.error ?? '', /Identificativo chiamata mancante o ripetuto/u);
   assert.equal(await readFile(path.join(f.workspace,'first.txt'),'utf8'),'first.txt\n');
   await assert.rejects(readFile(path.join(f.workspace,'second.txt')), {code:'ENOENT'});
 });
@@ -566,7 +566,7 @@ test('a local tool-capable model receives automatically retrieved sources on its
   assert.deepEqual(searches, ['le docs ufficiali di OpenTelemetry JavaScript']);
   assert.equal(requests.length, 1);
   assert.equal(actual.budget.callsUsed, 1);
-  assert.equal(requests[0]?.tools?.length ?? 0, 0);
+  assert.deepEqual(requests[0]?.tools?.map(tool=>tool.name), ['search_web','open_web_source']);
   assert.ok(requests[0]?.messages.some(message =>
     message.content.includes('WEB SEARCH EXCERPTS') && message.content.includes('opentelemetry.io')));
   assert.ok(requests[0]?.messages.some(message => message.role === 'system' &&
@@ -580,11 +580,11 @@ test('a local tool-capable model receives automatically retrieved sources on its
   assert.deepEqual(finalMessage?.webResearch?.sources, sources);
 });
 
-test('a model cannot initiate its own web query through the chat tool protocol', async t => {
+test('an unregistered search action cannot bypass the common capability registry', async t => {
   const searches: string[] = [];
   const f = await fixture(t, {
     webSearch: async input => { searches.push(input); throw new Error('Unexpected search'); },
-    completion: async () => ({...result(''),finishReason:'tool_calls',toolCalls:[{id:'mismatched_tool',name:'web_search',arguments:JSON.stringify({query:'Model-selected query'})}]})
+    completion: async () => ({...result(''),finishReason:'tool_calls',toolCalls:[{id:'mismatched_tool',name:'unregistered_web_search',arguments:JSON.stringify({query:'Model-selected query'})}]})
   });
   const conversation = f.conversation();
   const response = await f.api(`/api/conversations/${conversation.id}/messages`, {
@@ -592,7 +592,7 @@ test('a model cannot initiate its own web query through the chat tool protocol',
   });
   assert.equal(response.status,202);
   await f.app.orchestrator.idle(response.data.id);
-  assert.equal(f.app.store.require<Run>('run',response.data.id).errorCode,'TOOLS');
+  assert.equal(f.app.store.require<Run>('run',response.data.id).errorCode,'ACTION_TOOL_UNAVAILABLE');
   assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.webResearch, undefined);
   assert.deepEqual(searches, []);
 });
@@ -1608,6 +1608,105 @@ test('an operator uses the linked editor project over HTTP with a private runner
   assert.equal((await stat(path.join(pc,'.yed1z-trash',trashRun.operations![0]!.id,'test'))).isDirectory(),true);
   assert.equal((await api(base+'/disconnect',auth)).status,200);
   assert.equal((await api(messages,{...body,editorScope:{sessionId:session,key}})).data.code,'EDITOR_OFFLINE');
+});
+
+test('HTTP editor chat attests every connected turn and shares the action registry, approval and workspace lease', {timeout:15_000}, async t => {
+  const calls:InferenceRequest[]=[];
+  let destination:string|undefined;
+  const f=await fixture(t,{completion:async request=>{
+    calls.push(request);
+    if(destination && !request.messages.some(message=>message.role==='tool')) return {...result(''),toolCalls:[{
+      id:'editor-write',name:'write_file',arguments:JSON.stringify({path:destination,content:'Approved editor bytes.\n'})
+    }],finishReason:'tool_calls'};
+    return result('Risultato osservato.');
+  }});
+  const pc=path.join(f.root,'conversation-pc');await mkdir(pc);
+  const key='a'.repeat(64),session='b'.repeat(32),auth={key,session};
+  const mount:EditorMount={...await selectedDirectory(pc),host:'Conversation PC',platform:'linux',
+    device:'c'.repeat(64),keyDigest:createHash('sha256').update(key).digest('hex')};
+  const created=await f.api('/api/projects',{body:{name:'Conversation PC',routes:{primary:f.routes.coder.id},editorMount:mount}});
+  assert.equal(created.status,201,JSON.stringify(created.data));
+  const project=created.data as Project,base='/api/editor-workspaces/'+project.id;
+  const conversation=(await f.api('/api/conversations',{body:{projectId:project.id}})).data as Conversation;
+  const endpoint='/api/conversations/'+conversation.id+'/messages';
+  const editorScope={key,sessionId:session,path:pc,directoryIdentity:mount.directoryIdentity};
+  const body={text:'Procediamo con calma.',mode:'chat',routeId:f.routes.coder.id,editorScope};
+  assert.equal((await f.api(base+'/poll',{body:{...auth,wait:false}})).status,200);
+  const ordinary=await f.api(endpoint,{body});
+  assert.equal(ordinary.status,202,JSON.stringify(ordinary.data));
+  await f.app.orchestrator.idle(ordinary.data.id);
+  const observed=f.app.store.require<Run>('run',ordinary.data.id);
+  assert.equal(observed.status,'succeeded',observed.error);
+  assert.equal(observed.spec?.workspaceActions,true);
+  assert.equal(observed.spec?.editorWorkspace?.path,pc);
+  assert.equal(observed.spec?.editorWorkspace?.sessionId,session);
+  assert.ok(observed.spec?.resource);
+  const inventory=calls[0].tools?.map(tool=>tool.name).sort();
+  for(const name of ['list_files','read_file','search_files','write_file','apply_patch','create_directory'])
+    assert.ok(inventory?.includes(name),name);
+  assert.equal(inventory?.includes('run_command'),false,'The editor has no registered arbitrary command executor.');
+  assert.equal((await f.api(endpoint,{body:{...body,editorScope:{...editorScope,key:'d'.repeat(64)}}})).data.code,'EDITOR_ACCESS');
+  assert.equal((await f.api(endpoint,{body:{...body,editorScope:{...editorScope,directoryIdentity:'d'.repeat(64)}}})).data.code,'WORKSPACE_CHANGED');
+  const login=await f.api('/api/login',{token:null,body:{token:f.alice.token},headers:{Origin:f.url}});
+  const browser={token:null,headers:{Cookie:login.response.headers.get('set-cookie')!.split(';')[0],Origin:f.url}};
+  const spoofed=await f.api(endpoint,{...browser,body:{...body,expectedWorkspace:conversationDestination(project,conversation)}});
+  assert.equal(spoofed.status,403,JSON.stringify(spoofed.data));
+  assert.equal(spoofed.data.code,'EDITOR_ACCESS');
+  const offline=await f.api(endpoint,{...browser,body:{...body,editorScope:undefined,expectedWorkspace:conversationDestination(project,conversation)}});
+  assert.equal(offline.status,202,JSON.stringify(offline.data));
+  await f.app.orchestrator.idle(offline.data.id);
+  assert.equal(f.app.store.require<Run>('run',offline.data.id).spec?.workspaceActions,undefined);
+  assert.equal(calls.at(-1)?.tools?.some(tool=>tool.name==='write_file'),false);
+
+  destination='approved.txt';
+  const write=await f.api(endpoint,{body:{...body,text:'Crea il file approved.txt con il contenuto concordato.'}});
+  assert.equal(write.status,202,JSON.stringify(write.data));
+  assert.equal(write.data.mode,'chat');
+  assert.equal(write.data.spec.workspaceActions,true);
+  const take=async()=>{
+    const reply=await f.api(base+'/poll',{body:auth});
+    assert.equal(reply.status,200,JSON.stringify(reply.data));
+    assert.ok(reply.data.job);return reply.data.job as EditorJob;
+  };
+  const apply=async(job:EditorJob)=>{
+    const value=await executeEditorJob(mount,project.id,job,AbortSignal.timeout(3000),async()=>{
+      const confirmed=await f.api(base+'/confirm',{body:{...auth,jobId:job.id}});
+      assert.equal(confirmed.status,200,JSON.stringify(confirmed.data));
+    });
+    const receipt=await f.api(base+'/complete',{body:{...auth,jobId:job.id,value}});
+    assert.equal(receipt.status,200,JSON.stringify(receipt.data));
+  };
+  const prepared=await take();assert.equal(prepared.approvalDigest,undefined);await apply(prepared);
+  const pending=(runId:string)=>f.app.store.all<Approval>('approval').find(approval=>approval.runId===runId&&approval.status==='pending');
+  await eventually(()=>!!pending(write.data.id));
+  await assert.rejects(readFile(path.join(pc,destination)),{code:'ENOENT'});
+  assert.deepEqual(calls.at(-1)!.tools?.map(tool=>tool.name).sort(),inventory);
+  const other=(await f.api('/api/conversations',{body:{projectId:project.id}})).data as Conversation;
+  const count=calls.length;
+  destination=undefined;
+  const queued=await f.api('/api/conversations/'+other.id+'/messages',{body});
+  assert.equal(queued.status,202,JSON.stringify(queued.data));
+  await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(calls.length,count,'A second conversation waits on the same editor workspace lease.');
+  f.app.orchestrator.decide(f.alice.user,pending(write.data.id)!.id,true);
+  const approved=await take();assert.ok(approved.approvalDigest);await apply(approved);
+  await Promise.all([f.app.orchestrator.idle(write.data.id),f.app.orchestrator.idle(queued.data.id)]);
+  assert.equal(f.app.store.require<Run>('run',write.data.id).status,'succeeded');
+  assert.equal(f.app.store.require<Run>('run',queued.data.id).status,'succeeded');
+  assert.equal(await readFile(path.join(pc,'approved.txt'),'utf8'),'Approved editor bytes.\n');
+  await assert.rejects(readFile(path.join(f.workspace,'approved.txt')),{code:'ENOENT'});
+
+  destination='revoked.txt';
+  const revoked=await f.api('/api/conversations/'+other.id+'/messages',{body:{...body,text:'Procedi con il prossimo cambiamento.'}});
+  assert.equal(revoked.status,202,JSON.stringify(revoked.data));
+  await apply(await take());
+  await eventually(()=>!!pending(revoked.data.id));
+  assert.equal((await f.api(base+'/disconnect',{body:auth})).status,200);
+  f.app.orchestrator.decide(f.alice.user,pending(revoked.data.id)!.id,true);
+  await f.app.orchestrator.idle(revoked.data.id);
+  assert.notEqual(f.app.store.require<Run>('run',revoked.data.id).status,'succeeded');
+  await assert.rejects(readFile(path.join(pc,'revoked.txt')),{code:'ENOENT'});
+  assert.equal((await f.api(endpoint,{body})).data.code,'EDITOR_OFFLINE');
 });
 
 test('a chat-only model writes through the coordinator without switching models and honors approvals', async t => {
@@ -2629,4 +2728,157 @@ test('a stale workspace shown to the user cannot admit, queue or rewrite a serve
   const accepted = await f.api(prefix+'/messages', {body:{text, routeId:f.routes.coder.id, expectedWorkspace:currentScope}});
   assert.equal(accepted.status,202);
   await f.app.orchestrator.idle(accepted.data.id);
+});
+
+test('workspace capabilities follow grants and registered server scope, with inherited command recipes', async t => {
+  const prompts: InferenceRequest[] = [];
+  const f = await fixture(t,{completion:async request=>{prompts.push(request);return result('Contesto osservato.');}});
+  await mkdir(path.join(f.workspace,'private'));
+  await mkdir(path.join(f.workspace,'shared'));
+  f.app.store.put('project',{...f.project,id:'private-descendant',ownerId:f.bob.user.id,memberIds:[],visibility:'private',workspace:'private'});
+  f.config.targets[0]!.commands.push({id:'scope-proof',label:'Scope proof',argv:[process.execPath,'-e','require("node:fs").writeFileSync("scope-proof.txt",process.cwd())']});
+  const made = await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  assert.equal(made.status,201,JSON.stringify(made.data));
+  const endpoint = '/api/conversations/'+made.data.conversation.id;
+  const send = async (text:string) => {
+    const accepted=await f.api(endpoint+'/messages',{body:{text,mode:'chat',routeId:f.routes.coder.id}});
+    assert.equal(accepted.status,202,JSON.stringify(accepted.data));
+    await f.app.orchestrator.idle(accepted.data.id);
+    return f.app.store.require<Run>('run',accepted.data.id);
+  };
+  const root = await send('Qual è il prossimo passo?');
+  assert.equal(root.status,'succeeded',root.error);
+  assert.equal(root.spec?.workspaceActions,undefined);
+  assert.equal(root.spec?.workspaceActionRestriction,'private-descendants');
+  assert.ok(prompts[0]!.tools?.some(tool=>tool.name==='read_file'));
+  assert.ok(!prompts[0]!.tools?.some(tool=>tool.name==='write_file'));
+  const changed=await f.api(endpoint+'/workspace-scope',{method:'PATCH',body:{serverId:'configured:fixture-target',path:path.join(f.workspace,'shared')}});
+  assert.equal(changed.status,200,JSON.stringify(changed.data));
+  const narrow = await send('Qual è il prossimo passo?');
+  assert.equal(narrow.status,'succeeded',narrow.error);
+  assert.equal(narrow.spec?.workspaceActions,true);
+  assert.ok(prompts[1]!.tools?.some(tool=>tool.name==='write_file'));
+  assert.ok(prompts[1]!.tools?.some(tool=>tool.name==='run_command'));
+  const command = await f.api(endpoint+'/messages',{body:{text:'Esegui scope-proof nel workspace',routeId:f.routes.coder.id}});
+  assert.equal(command.status,202,JSON.stringify(command.data));
+  const proposal = () => f.app.store.all<Approval>('approval').find(item=>item.runId===command.data.id && item.status==='pending');
+  await eventually(()=>!!proposal());
+  await assert.rejects(readFile(path.join(f.workspace,'shared/scope-proof.txt')),{code:'ENOENT'});
+  f.app.orchestrator.decide(f.alice.user,proposal()!.id,true);
+  await f.app.orchestrator.idle(command.data.id);
+  assert.equal(f.app.store.require<Run>('run',command.data.id).status,'succeeded');
+  assert.equal(await readFile(path.join(f.workspace,'shared/scope-proof.txt'),'utf8'),path.join(f.workspace,'shared'));
+  await assert.rejects(readFile(path.join(f.workspace,'scope-proof.txt')),{code:'ENOENT'});
+});
+
+test('a direct chat verifies directory, write, read, patch and command through manual approvals', async t => {
+  const contents='first\n', hash=createHash('sha256').update(contents).digest('hex');
+  const sequence=[
+    {name:'create_directory',arguments:{path:'result'}},
+    {name:'write_file',arguments:{path:'result/note.txt',content:contents}},
+    {name:'read_file',arguments:{path:'result/note.txt'}},
+    {name:'apply_patch',arguments:{path:'result/note.txt',expectedSha256:hash,edits:[{before:'first',after:'verified'}]}},
+    {name:'run_command',arguments:{recipeId:'effect-proof'}}
+  ];
+  const f=await fixture(t,{completion:async request=>{
+    const observed=request.messages.filter(message=>message.role==='tool');
+    if(observed.length===sequence.length)return result('Operazioni osservate.');
+    if(observed.length===3)assert.match(observed[2]!.content,new RegExp(hash));
+    const call=sequence[observed.length]!;
+    return {...result(''),toolCalls:[{id:'step-'+observed.length,name:call.name,arguments:JSON.stringify(call.arguments)}]};
+  }});
+  f.config.targets[0]!.commands.push({id:'effect-proof',label:'Verify exact bytes',argv:[process.execPath,'-e',
+    'const f=require("node:fs");if(f.readFileSync("result/note.txt","utf8")!=="verified\\n")process.exit(4);f.writeFileSync("result/verified.txt","yes\\n");console.log("verified exact bytes")']});
+  const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  assert.equal(made.status,201);
+  const accepted=await f.api('/api/conversations/'+made.data.conversation.id+'/messages',
+    {body:{text:'Prepara e verifica il risultato concordato.',mode:'chat',routeId:f.routes.coder.id,permissions:{write:false,commands:false,deploy:false}}});
+  assert.equal(accepted.status,202,JSON.stringify(accepted.data));
+  assert.deepEqual(accepted.data.permissions,{write:false,commands:false,deploy:false});
+  const approved=new Set<string>();
+  const end=Date.now()+10000;
+  while(!['succeeded','failed','cancelled'].includes(f.app.store.require<Run>('run',accepted.data.id).status)) {
+    assert.ok(Date.now()<end,'Action loop must settle.');
+    const pending=f.app.store.all<Approval>('approval').filter(item=>item.runId===accepted.data.id && item.status==='pending');
+    for(const proposal of pending) {
+      assert.ok(!approved.has(proposal.id));
+      approved.add(proposal.id);
+      f.app.orchestrator.decide(f.alice.user,proposal.id,true);
+    }
+    await new Promise(resolve=>setTimeout(resolve,5));
+  }
+  await f.app.orchestrator.idle(accepted.data.id);
+  const run=f.app.store.require<Run>('run',accepted.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(approved.size,4);
+  assert.equal(run.operations?.length,4);
+  assert.ok(run.operations?.every(operation=>operation.state==='succeeded'));
+  assert.equal(await readFile(path.join(f.workspace,'result/note.txt'),'utf8'),'verified\n');
+  assert.equal(await readFile(path.join(f.workspace,'result/verified.txt'),'utf8'),'yes\n');
+  const receipts=run.tasks[0]!.evidenceIds.map(key=>f.app.store.require<Evidence>('evidence',key)).filter(item=>item.kind==='tool');
+  assert.deepEqual(receipts.map(item=>item.title),sequence.map(item=>item.name));
+  assert.ok(receipts.every(item=>item.ok && item.details?.action));
+  assert.ok(run.tasks[0]!.actions?.some(action=>action.terminal?.exitCode===0));
+});
+
+test('an operator can explicitly authorize automatic chat writes without authorizing release', async t => {
+  const f=await fixture(t,{completion:async request=>request.messages.some(message=>message.role==='tool') ? result('File osservato.')
+    : {...result(''),toolCalls:[{id:'authorized-write',name:'write_file',arguments:JSON.stringify({path:'automatic.txt',content:'approved scope\n'})}]}});
+  const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const accepted=await f.api('/api/conversations/'+made.data.conversation.id+'/messages',
+    {body:{text:'Procedi con il risultato concordato.',mode:'chat',routeId:f.routes.coder.id,permissions:{write:true,commands:false,deploy:true}}});
+  assert.equal(accepted.status,202);
+  await f.app.orchestrator.idle(accepted.data.id);
+  const run=f.app.store.require<Run>('run',accepted.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.deepEqual(run.permissions,{write:true,commands:false,deploy:false});
+  assert.equal(await readFile(path.join(f.workspace,'automatic.txt'),'utf8'),'approved scope\n');
+  assert.equal(f.app.store.all<Approval>('approval').filter(item=>item.runId===run.id).length,0);
+  assert.ok(f.app.store.replay(f.alice.user.id).some(event=>event.runId===run.id && event.type==='approval.granted'));
+});
+
+test('revoking an operator while a chat write awaits approval prevents the effect', async t => {
+  const f=await fixture(t,{completion:async()=>({...result(''),toolCalls:[{id:'pending-write',name:'write_file',arguments:JSON.stringify({path:'revoked.txt',content:'must not appear'})}]})});
+  const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const accepted=await f.api('/api/conversations/'+made.data.conversation.id+'/messages',
+    {body:{text:'Procedi con il risultato concordato.',mode:'chat',routeId:f.routes.coder.id}});
+  assert.equal(accepted.status,202);
+  const pending=()=>f.app.store.all<Approval>('approval').find(item=>item.runId===accepted.data.id && item.status==='pending');
+  await eventually(()=>!!pending());
+  f.app.store.put('user',{...f.alice.user,role:'member'});
+  const decision=await f.api('/api/approvals/'+pending()!.id,{body:{approved:true}});
+  assert.equal(decision.status,403,JSON.stringify(decision.data));
+  f.app.orchestrator.control(f.alice.user,accepted.data.id,'cancel');
+  await f.app.orchestrator.idle(accepted.data.id);
+  await assert.rejects(readFile(path.join(f.workspace,'revoked.txt')),{code:'ENOENT'});
+  assert.ok(!f.app.store.require<Run>('run',accepted.data.id).operations?.some(operation=>operation.state==='succeeded'));
+});
+
+test('interactive action turns serialize overlapping workspaces and release the lease on completion', async t => {
+  let release!:()=>void;
+  const held = new Promise<void>(resolve=>{release=resolve;});
+  let calls=0;
+  const f=await fixture(t,{completion:async()=>{if(++calls===1)await held;return result('Ready.');}});
+  const create=async()=>{
+    const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+    assert.equal(made.status,201);return made.data.conversation.id as string;
+  };
+  const one=await create(),two=await create();
+  const send=(chat:string)=>f.api('/api/conversations/'+chat+'/messages',{body:{text:'Prepariamo il prossimo passo.',mode:'chat',routeId:f.routes.coder.id}});
+  const first=await send(one);assert.equal(first.status,202);
+  try {
+    await eventually(()=>calls===1);
+    const second=await send(two);assert.equal(second.status,202);
+    await eventually(()=>f.app.store.require<Run>('run',second.data.id).phase==='Attesa del workspace per il turno');
+    assert.equal(calls,1);
+    release();
+    await f.app.orchestrator.idle(first.data.id);
+    await f.app.orchestrator.idle(second.data.id);
+    assert.equal(calls,2);
+    for(const entry of [first,second]) {
+      const run=f.app.store.require<Run>('run',entry.data.id);
+      assert.equal(run.status,'succeeded',run.error);
+      assert.equal(run.spec?.resource?.path,f.workspace);
+    }
+  } finally {release();}
 });

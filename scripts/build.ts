@@ -67,6 +67,8 @@ if (path.resolve(root) !== buildRoot) {
   await cp(path.join(buildRoot, 'dist/classic/hud.js'), path.join(root, 'static/hud.js'));
 }
 await cp(path.join(root,'LICENSE.md'),path.join(buildRoot,'vscode/LICENSE.md'));
+await cp(path.join(root,'THIRD_PARTY_NOTICES.md'),path.join(buildRoot,'dist/THIRD_PARTY_NOTICES.md'));
+await cp(path.join(root,'THIRD_PARTY_NOTICES.md'),path.join(buildRoot,'vscode/dist/THIRD_PARTY_NOTICES.md'));
 const manifest=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
 await writeFile(path.join(buildRoot,'dist/build.json'),JSON.stringify({...runtimeIdentity(path.join(buildRoot,'dist')),version:manifest.version,node:process.version,language:'TypeScript',entrypoints:['server.mjs','cli.mjs','runner.mjs','node-bridge.mjs','typescript-worker.cjs']},null,2)+'\n');
 process.stdout.write('Build server, CLI, runner SSH, web e VS Code completata.\n');

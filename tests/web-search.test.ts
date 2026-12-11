@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canOpenWebSource, openWebSource, searchWeb } from '../src/web-search.ts';
+import { publicDocumentTransport } from '../src/public-web-fetch.ts';
 import { classifyRequest } from '../src/shared/intent.ts';
 import { webSearchQuery, webSearchRequest, type WebSearchHistory } from '../src/shared/web-research.ts';
 
@@ -11,6 +12,12 @@ const unrelated = result('Ora esatta', 'https://example.com/time', 'L’ora attu
 const relevant = result('OpenTelemetry JavaScript',
     '//duckduckgo.com/l/?uddg=https%3A%2F%2Fopentelemetry.io%2Fdocs%2Flanguages%2Fjs%2F&amp;rut=fixture',
     'Getting started with the <b>JavaScript SDK</b>');
+
+test.beforeEach(t => {
+    t.mock.method(publicDocumentTransport, 'fetch', async (input: string | URL, signal: AbortSignal) => ({
+        response: await fetch(input, {redirect:'error', signal, headers:{Accept:'text/html'}}), url:String(input),
+    }));
+});
 
 test('opening an observed publisher page or public repository reads only that fixed source', async t => {
     const docs = 'https://docs.robinhood.com/chain/transaction-finality/';
@@ -28,13 +35,14 @@ test('opening an observed publisher page or public repository reads only that fi
         return Response.json({encoding:'base64', content:Buffer.from('Public README '.repeat(500)).toString('base64')});
     });
     const signal = new AbortController().signal;
-    for (const url of [docs + '?secret=one#extra', docs + '?secret=one', 'https://docs.robinhood.com/other/',
-        'http://127.0.0.1/', github + '/blob/main/secret', github + '?token=private', github + '#other',
-        'https://github.com.evil.example/openai/codex', 'https://github.com/owner/..']) {
+    for (const url of [docs + '?secret=one#extra', docs + '?secret=one', 'http://127.0.0.1/', github + '?token=private',
+        'http://docs.example.com/', 'https://metadata.google.internal/', 'https://user:password@docs.example.com/']) {
         assert.equal(canOpenWebSource(url), false, url);
         await assert.rejects(openWebSource(url, signal), {code:'WEB_SOURCE_UNSUPPORTED'});
     }
     assert.deepEqual(requests, []);
+    for (const url of ['https://docs.robinhood.com/other/', github + '/blob/main/README.md', 'https://opentelemetry.io/docs/languages/js/'])
+        assert.equal(canOpenWebSource(url), true, 'An observed public HTTPS document is eligible beyond publisher shortcuts.');
     assert.equal(canOpenWebSource(docs), true);
     const page = await openWebSource(docs + '#extra', signal);
     assert.equal(page.url, docs);

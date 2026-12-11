@@ -501,7 +501,7 @@ test('auto explanatory questions use one completion and no team, workspace comma
     const response = await f.send(conversation, { text: 'Spiegami la differenza fra un modello e un harness', mode: 'auto', permissions: { write: true, commands: true } });
     assert.equal(response.status, 202); const run = await f.done(response.data);
     assert.equal(run.status, 'succeeded'); assert.equal(run.mode, 'chat'); assert.equal(run.intent, 'conversation');
-    assert.equal(f.calls.length, 1); assert.deepEqual(f.calls[0].tools, []); assert.equal(run.tasks.length, 1); assert.equal(run.tasks[0].role, 'primary');
+    assert.equal(f.calls.length, 1); assert.deepEqual(f.calls[0].tools?.map(tool=>tool.name), ['search_web']); assert.equal(run.tasks.length, 1); assert.equal(run.tasks[0].role, 'primary');
     assert.equal(run.budget.callsUsed, 1); assert.deepEqual(await readdir(f.workspace), []);
     assert.equal(f.app.store.all('evidence').length, 0); assert.equal(run.verificationPassed, undefined);
 });

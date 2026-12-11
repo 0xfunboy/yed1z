@@ -1,4 +1,5 @@
 import { fileActivity } from './file-activity.ts';
+import { operationSummary } from './operation-summary.ts';
 import { evidenceOnExpand, processingDetails, savedTerminalDetails, summaryDetails, terminalRow, executionDetails, type TraceAccess } from './turn-activity.ts';
 import type { Artifact, ChatMessage, ChatMessageAction, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
@@ -12,6 +13,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   modelLabel?: string;
   providerLabel?: string;
   observedWorkspace?: string;
+  workspaceConversation?: boolean;
   inferenceBadge?: HTMLElement;
   localInference?: boolean;
   turnMetrics?: ChatMessage['metrics'];
@@ -76,7 +78,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     meta.append(ui.button('', ui.edit, { className: 'icon-button chat-message-edit', icon: 'edit', title }));
   }
   header.append(meta);
-  if (assistant && (service || message.routeId || message.inference)) {
+  if (assistant && (service || message.routeId || message.inference || ui.observedWorkspace)) {
     const route = ui.el('div', 'message-route');
     if (service) route.append(ui.el('span', 'service-label', ui.t('Nessuna inferenza')));
     else {
@@ -101,6 +103,28 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     header.append(route);
   }
   article.append(header);
+  const operationalSummary = assistant && !service && ui.workspaceConversation;
+  if (operationalSummary) {
+    const observed = operationSummary(message, ui.run, ui.evidence ?? [], english);
+    const activity = ui.el('div', 'message-operation-summary');
+    activity.dataset.state = observed.state;
+    const caption = ui.el('span', 'operation-summary-label', english ? 'Turn activity' : 'Attività del turno');
+    const status = ui.el('span', 'operation-summary-status', observed.text);
+    status.setAttribute('role', 'status');
+    activity.append(caption, status);
+    if (observed.hasActivity || ui.loadActivity) {
+      activity.append(ui.button(ui.loadActivity ? (english ? 'Load activity' : 'Carica attività') : (english ? 'Details' : 'Dettagli'), async () => {
+        if (ui.loadActivity) { await ui.loadActivity(); return; }
+        const target = article.querySelector<HTMLDetailsElement>('.message-tool-activity, .turn-trace[data-trace-key="execution"], .message-web-sources');
+        if (target) {
+          target.open = true;
+          target.querySelector<HTMLElement>('summary')?.focus();
+          target.scrollIntoView?.({ block: 'nearest' });
+        } else if (ui.run) ui.openRun(ui.run);
+      }, { className: 'message-footer-action operation-summary-details' + (ui.loadActivity ? ' load-turn-activity' : ''), icon: 'activity' }));
+    }
+    article.append(activity);
+  }
   const actions = (message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions)?.filter(action => !action.terminal);
   const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
   const searching = ui.run?.phase === 'Ricerca sul web' || actions?.some(action => action.title === 'web_search' && action.status === 'running');
@@ -198,12 +222,12 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     article.append(files);
   }
   if (message.status === 'error' || message.status === 'cancelled') { const row = ui.el('div', 'response-metrics'); row.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta'))); article.append(row); }
-  const footer = messageFooter(message, ui);
+  const footer = messageFooter(message, ui, operationalSummary);
   if (footer) article.append(footer);
   return article;
 }
 
-function messageFooter(message: ChatMessage, ui: MessageViewContext): HTMLElement | undefined {
+function messageFooter(message: ChatMessage, ui: MessageViewContext, activityInSummary = false): HTMLElement | undefined {
   const mission = message.runId && ui.run?.mode === 'mission' ? ui.run : undefined;
   const metrics = message.metrics ?? ui.turnMetrics;
   if (!ui.share && !mission && !metrics && !ui.turnContext && !ui.manageRun && !ui.loadActivity) return;
@@ -218,7 +242,7 @@ function messageFooter(message: ChatMessage, ui: MessageViewContext): HTMLElemen
       className: 'message-footer-action message-activity', title: ui.labels[mission.status] ?? ui.t('Missione'), icon: 'activity',
     }));
   }
-  if (ui.loadActivity) actions.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Load turn activity' : 'Carica attività del turno',
+  if (ui.loadActivity && !activityInSummary) actions.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Load turn activity' : 'Carica attività del turno',
     ui.loadActivity, { className:'message-footer-action load-turn-activity', icon:'activity' }));
   if (ui.turnContext) actions.append(ui.button(ui.t('Contesto'), ui.turnContext, { className:'message-footer-action', icon:'layers' }));
   if (ui.manageRun) actions.append(ui.button(ui.t('Accesso all’attività'), ui.manageRun, { className:'message-footer-action', icon:'people' }));

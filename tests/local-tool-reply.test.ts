@@ -30,12 +30,16 @@ test('examples in fenced, indented, inline or quoted Markdown remain visible', (
     assert.equal(localToolReply(examples, [], [listTool]).calls.length, 0);
 });
 
-test('validated structured calls take precedence over compatibility envelopes', () => {
+test('transport calls retain their identity and values for shared kernel validation', () => {
     const calls = [{ id: 'native', name: 'list_files', arguments: '{}' }];
     assert.deepEqual(localToolReply(listing, calls, [listTool]), { text: '', calls, recovered: false, malformed: false });
-    const recovered = localToolReply(listing + '\n' + listing, [], [listTool]);
-    assert.equal(recovered.recovered, true);
-    assert.deepEqual(recovered.calls.map(({ name, arguments: args }) => ({ name, args })), [{ name: 'list_files', args: '{}' }]);
+    assert.equal(localToolReply(listing, calls, [listTool]).calls, calls);
+    const invalidArguments = [{ id: 'native-invalid', name: 'read_file', arguments: '{"path":12}' }];
+    assert.equal(localToolReply('', invalidArguments, [listTool]).calls, invalidArguments);
+    const printed = localToolReply(listing + '\n' + listing, [], [listTool]);
+    assert.equal(printed.recovered, false);
+    assert.equal(printed.malformed, true);
+    assert.deepEqual(printed.calls, []);
 });
 
 test('multiline inline-code examples and quoted prose cannot dispatch a tool', () => {
@@ -46,16 +50,25 @@ test('multiline inline-code examples and quoted prose cannot dispatch a tool', (
     assert.deepEqual(mixed.calls, []);
 });
 
-test('only offered read calls with valid arguments can be recovered from text', () => {
+test('printed read or write calls never become actions even with valid offered schemas', () => {
     const reader = { name: 'read_file', description: 'Read text', parameters: { properties: { path: { type: 'string' }, startLine: { type: 'integer', minimum: 1 } }, required: ['path'] } };
     const block = `<tool_call><function=read_file><parameter=path>README.md</parameter><parameter=startLine>3</parameter></function></tool_call>`;
-    const parsed = localToolReply(block, [], [reader]);
-    assert.deepEqual(JSON.parse(parsed.calls[0]!.arguments), { path: 'README.md', startLine: 3 });
+    assert.deepEqual(localToolReply(block, [], [reader]), { text: '', calls: [], recovered: false, malformed: true });
     assert.equal(localToolReply(block.replace('>3<', '>false<'), [], [reader]).malformed, true);
     assert.equal(localToolReply(block, [], [listTool]).malformed, true);
     assert.equal(localToolReply(listing.replace('</function>', '<parameter=query>Other subject</parameter></function>'), [], [listTool]).malformed, true);
     const writer = { ...reader, name: 'write_file' };
     assert.equal(localToolReply(block.replace('read_file', 'write_file'), [], [writer]).malformed, true);
+    for (const envelope of [
+        { name: 'read_file', arguments: { path: 'README.md' } },
+        { tool: 'read_file', arguments: { path: 'README.md' } }
+    ]) {
+        const json = JSON.stringify(envelope);
+        for (const answer of [json, `<tool_call>${json}</tool_call>`])
+            assert.deepEqual(localToolReply(answer, [], [reader]), { text: '', calls: [], recovered: false, malformed: true });
+    }
+    const example = '```json\n{"name":"read_file","arguments":{"path":"README.md"}}\n```';
+    assert.deepEqual(localToolReply(example, [], [reader]), { text: example, calls: [], recovered: false, malformed: false });
 });
 
 test('truncated and oversized envelopes are suppressed and never partially dispatched', () => {

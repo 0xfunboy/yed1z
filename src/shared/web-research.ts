@@ -25,6 +25,21 @@ export function isNativeWebProvider(provider: WebResearch['provider']): boolean 
 }
 
 export const webSearchQueryLimit = 240;
+/** An explicit no-web instruction removes the outbound capability for the turn. */
+export function permitsWebResearch(text: string): boolean {
+    return !noWeb.test(text.normalize('NFKC').replace(/\s+/gu,' '));
+}
+
+/** Model-selected public keywords, never a concatenated workspace or transcript. */
+export function publicToolResearchQuery(input: string): string | undefined {
+    const query = input.normalize('NFKC').trim();
+    if (!query || query.length > webSearchQueryLimit || /[\r\n\x00-\x1f]/u.test(query) ||
+        namesLocalScope(query) || noWeb.test(query) ||
+        /\b(?:sk-[a-zA-Z0-9_-]{12,}|ghp_[a-zA-Z0-9]+|github_pat_[a-zA-Z0-9_]+)|-----BEGIN [^-]+PRIVATE KEY-----/u.test(query)) return;
+    if (githubRepository(query)) return query;
+    if (privateRepositoryTopic.test(query) || /\b[^\s@]+@[^\s@]+\.[^\s@]+\b/u.test(query)) return;
+    return query;
+}
 export type WebSearchHistory = readonly (Pick<ChatMessage, 'role' | 'status' | 'webResearch'> & Partial<Pick<ChatMessage, 'text'>>)[];
 export interface WebSearchRequest {
     query: string;

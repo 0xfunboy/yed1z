@@ -48,8 +48,13 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         const webHistory = rewrite
             ? conversation.messages.slice(0, Math.max(0, conversation.messages.findIndex(message => message.id === rewrite.messageId)))
             : conversation.messages;
-        const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId, webSearch: b.webSearch, webHistory });
-        const needsExecution = intent.mode === 'mission' || !!intent.terminal || !!intent.workspaceInspection;
+        // A connected editor declares its destination for every turn. Validate that
+        // declaration before allowing the common action registry, independently of
+        // the words in the message; the declaration itself grants no authority.
+        const editorSession = !!project.editorFolder && !project.targetId && b.editorScope != null;
+        const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId,
+            webSearch: b.webSearch, webHistory, workspaceTools: editorSession && options.editorAuthorized });
+        const needsExecution = intent.mode === 'mission' || !!intent.terminal || !!intent.workspaceInspection || editorSession && !intent.service;
         if (project.editorFolder && !project.targetId) {
             if (needsExecution) {
                 const proof = b.editorScope ? object(b.editorScope) : undefined;
@@ -80,7 +85,7 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         const project = app.store.projectFor(user, conversation.projectId);
         const auto = routing?.strategy !== 'pinned' && (routing?.intentRouting ?? conversationIntentRouting(conversation,
             projectConversationIntentRouting(project.routing, Boolean(app.config.defaultConversationModel))));
-        const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length });
+        const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, workspaceTools: !!editorScope?.proof });
         if (auto && !intent.service && intent.terminal?.kind !== 'trash' && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
             classifierWorkload = await app.intentClassifier.classify(b.text, intent.mode === 'mission', options.signal);
         }

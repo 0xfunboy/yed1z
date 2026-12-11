@@ -1,0 +1,83 @@
+# Qualifica dell’harness orizzontale
+
+La consegna deve rendere affidabile l’intero ciclo di lavoro: consultare, cercare, modificare, eseguire, ricercare sul web e riprendere il lavoro con un altro modello o client. Il catalogo degli strumenti deriva da workspace, autorizzazioni e capacità del trasporto. La formulazione della domanda non deve togliere strumenti disponibili al modello.
+
+Il caso del file `base.txt` che la chat descriveva senza averlo letto è una regressione obbligatoria di questo contratto. Una correzione limitata a quel nome di file o a un classificatore di frasi non qualifica il prodotto.
+
+## Contratto comune
+
+```mermaid
+flowchart LR
+    U[Persona e autorizzazioni] --> D[Server e cartella del turno]
+    D --> R[Registro strumenti e schemi]
+    R --> P[Adattatore del modello]
+    P --> V[Validazione delle chiamate strutturate]
+    V --> A[Policy e approvazioni]
+    A --> E[Runner autorizzato]
+    E --> C[Risultato e ricevuta durevole]
+    C --> P
+    C --> H[Cronologia e interfaccia]
+```
+
+La modalità manuale permette letture e proposte, mentre gli effetti attendono la decisione dell’operatore. La scelta esplicita di approvazioni automatiche applica i permessi del turno entro i limiti del ruolo e della destinazione. Il deploy mantiene un’autorizzazione separata. Il coordinator rivalida la destinazione e i permessi anche immediatamente prima dell’effetto.
+
+I blocchi di codice e le descrizioni del modello non vengono interpretati come azioni eseguite. Un’intera risposta con più chiamate supera la validazione degli argomenti prima che una sua chiamata possa richiedere approvazione o partire. Questa validazione preventiva non equivale a una transazione sul filesystem: gli errori successivi durante l’esecuzione devono conservare gli effetti già osservati, senza replay automatici.
+
+## Dimensioni della qualifica
+
+| Dimensione | Copertura richiesta |
+| --- | --- |
+| Inferenza | Locale HTTP, Claude, Antigravity e Codex condividono il contratto di strumenti e ricevute. Le differenze di trasporto e le capacità mancanti restano dichiarate. Ogni trasporto viene verificato sul candidato; il comportamento di un provider non certifica gli altri. |
+| Persone | Funboy, Cooper e Math vedono il catalogo autorizzato. Chat private, contenuti condivisi e grant sul filesystem rimangono distinti. I test HTTP includono ruoli diversi e revoche. |
+| Server | `01-EVO-X3`, `02-EVO-X3`, `Server-Dev-RPC`, `Server-Prod-GPU`, `Server-VPS`, in ordine alfabetico. Home e sottocartella conservano la stessa identità di macchina; due macchine con lo stesso percorso rimangono distinte. |
+| Client | Web desktop, Web mobile e VS Code reale mostrano la stessa conversazione e le stesse ricevute, con indicatore evidente di server e percorso. |
+| Autonomia | Manuale, permesso esplicito, approvazione concessa, negata, scaduta o superata; ruolo o grant revocato prima dell’effetto. |
+| Ciclo di vita | Risposta normale, errore modello o tool, coda, annullamento, rete interrotta, riavvio e riconciliazione. Uno stato incerto impedisce il replay dell’effetto. |
+
+La qualifica combina test deterministici ai confini HTTP/RPC/filesystem e prove reali mirate. Non richiede il prodotto cartesiano di tutte le combinazioni live. Ogni prova reale identifica commit e digest dell’artefatto: un risultato della release precedente non certifica automaticamente quella nuova.
+
+## Matrice dei comportamenti
+
+| Area | Percorso positivo | Confine o fallimento | Evidenza necessaria |
+| --- | --- | --- | --- |
+| Catalogo strumenti | Domanda generica, richiesta di consultazione e richiesta operativa vedono lo stesso catalogo autorizzato. | Tool non supportato, ruolo limitato, permesso revocato; il testo del modello non conferisce autorità. | Schema inviato all’adattatore e inventario registrato dal coordinator. |
+| Lettura | File annidato, Unicode, BOM/CRLF e intervalli di righe. | File assente, binario, troppo grande, protetto o raggiunto tramite collegamento fuori root. | Percorso effettivo, SHA dei byte e output osservato. Un errore non diventa contenuto inventato. |
+| Ricerca | Ricerca per nome e contenuto, percorsi relativi e paginazione coerente. | Nessun risultato, più omonimi, copertura limitata, directory negata. | Risultato o limite esplicito; scelta richiesta quando i percorsi sono ambigui. |
+| Modifica | Lettura → hash → proposta concreta → approvazione → write/patch → riscontro. | Hash superato, patch ambigua, argomenti invalidi, diniego o cambio di server. | File e diff corrispondono ai byte approvati; nessun effetto prima della decisione o dopo un rifiuto. |
+| Comando | Ricetta configurata nel workspace, inclusa una sottocartella della home. | Ricetta inesistente o riservata al controller, shell arbitraria, argomenti aggiuntivi, diniego o cancellazione. | Destinazione, cwd, output, exit code e conteggio degli effetti. |
+| Web | Richiesta naturale, ricerca disponibile per il provider, apertura della fonte e citazione. | URL privato, errore di ricerca, pagina non letta; nessun invio di file o conversazione privata nella query pubblica. | Motore, query pubblica, URL e fonti effettivamente osservate. |
+| Continuità | Cambio modello o client conserva intento, correzioni, tool-call/result e provenienza. | Memoria o chat privata non condivisa; compattazione che perde un risultato o lo separa dalla chiamata. | Stessi run e ricevute, cronologia accessibile correttamente, omissioni dichiarate. |
+| Errori | Errore degli argomenti o del runner restituito al modello e alla UI. | Nessun dispatch per schema invalido; nessuna pseudo-chiamata ricavata dalla prosa. | Errore strutturato, call ID e ricevuta fallita; nessuna falsa attività completata. |
+| Approvazioni | L’operatore vede server, percorso e modifica/comando concreto. | Approvatore non autorizzato, contenuto cambiato, decisione vecchia, effetto incerto. | Decisione associata all’operazione, rivalidazione del runner e journal durevole. |
+| Routing | Cambio provider conserva destinazione e contesto; alternativa autorizzata prima degli effetti. | Quota inclusa sotto riserva, account disabilitato, credenziali personali o risposta già parziale. | Rotta effettiva nella risposta; controllo quota e nessun replay su un altro modello. |
+| Revisione | Revisore identifica run, task, tentativo e candidato correnti e legge i sorgenti. | Report o hash storici confusi con il file modificato; tentativo precedente trattato come corrente. | Ricevute correnti separate dalla storia, provenienza degli artefatti, confronto sul candidato reale. |
+| Attività lunghe | Il lavoro sopravvive al polling o alla riapertura del client; osservazioni recenti hanno priorità nel budget di contesto. | Timeout di trasporto scambiato per fine esecuzione; ripresa senza riconciliazione; contesto troppo grande. | Stato durevole, lease, checkpoint e omissioni tracciate, senza doppio effetto. |
+| Interfaccia | Badge grande con server e percorso; attività, terminale, diff e file modificati derivano dalle ricevute. | Scheda superata, bozza per altra cartella, viewport stretta, reload o cronologia non caricata. | Browser ed editor reali; uno stato non caricato è distinto da nessun tool eseguito. |
+
+## Prove automatiche e operative
+
+Le regressioni [harness-action-contract](../../tests/harness-action-contract.test.ts) attraversano HTTP e filesystem: inventario indipendente dalla frase, lettura manuale con SHA, proposta di scrittura, diniego, approvatore estraneo, argomenti invalidi e rifiuto di un batch completo prima degli effetti. I test [review-context](../../tests/review-context.test.ts) verificano due versioni reali dello stesso file, separazione delle ricevute per tentativo e budget di una revisione lunga. Si affiancano alle suite esistenti di esecuzione, adattatori, destinazioni, concorrenza, continuità e interfaccia; non le sostituiscono.
+
+Lo smoke del nuovo candidato esegue una catena read/create/patch/command con approvazioni manuali concrete, un diniego e una rilettura dopo il cambio di modello. Il contenuto richiesto viene confrontato integralmente con la proposta prima di approvarla e con i byte finali dopo l’effetto. La ricerca web naturale e la lettura Codex reale completano il controllo dei percorsi di inferenza. Il test Codex usa l’identità di un altro operatore autorizzato del team e il vincolo `codexSharedIncludedOnly`, con verifica della quota al dispatch.
+
+Le fixture cloud contengono esclusivamente testi sintetici e fonti con provenienza da quei collaudi. Il solo controllo del caso reale legge tramite il modello locale il file indicato dall’utente. Ogni turno registra versione, modello effettivo, destinazione, tool, esiti, SHA e asserzioni. Le chat sintetiche necessarie al controllo visivo restano disponibili fino al termine della verifica; le altre vengono rimosse tramite le API ordinarie.
+
+Il lettore delle fonti osservate supporta documenti HTTPS pubblici statici HTML, XHTML, testo e Markdown, oltre alle scorciatoie dei publisher già presenti. Il numero della fonte e la ricevuta della ricerca identificano l’URL; il modello non può introdurre un URL arbitrario in `open_web_source`. Il trasporto controlla tutti gli indirizzi DNS e li vincola alla connessione TLS, rifiuta reti private e metadata, rivalida fino a tre redirect e limita tempo e byte. PDF, siti che richiedono JavaScript e documenti oltre il limite di 256 KiB non sono certificati da questo lettore: il fallimento rimane visibile, senza spacciare l’estratto dell’indice per una pagina letta. Le regressioni [public-web-fetch](../../tests/public-web-fetch.test.ts) verificano questi confini senza contattare siti di terzi.
+
+## Risultati storici che restano aperti fino alla nuova qualifica
+
+Sul runtime `7cac957bf6558a1107026b57f5e969839b02eb6a1b1a255936a62341705b9632` sono state osservate letture reali con Qwen, Claude e Antigravity e continuità nella stessa conversazione. La lettura su Server-Prod-GPU ha confermato il percorso indicato e i byte `base\n` tramite hash. Il primo falso negativo del test dipendeva dall’asserzione QA, che non considerava l’intestazione SHA della ricevuta; il rapporto originale è conservato.
+
+Quel collaudo complessivo rimane **fallito**:
+
+- Il modello ha proposto una scrittura senza LF finale nonostante la richiesta. Il QA l’ha approvata con un controllo incompleto. Il runner ha applicato fedelmente i byte approvati, ma la richiesta originale non era soddisfatta.
+- Un turno successivo ha corretto i byte con una proposta verificata integralmente. La revisione ha però confrontato un report/hash precedente con le ricevute nuove e ha restituito `REVIEW_FAILED`.
+- La ricetta `npm-test`, pur configurata sul target, è stata rifiutata prima dell’inferenza con `TERMINAL_COMMAND_UNAVAILABLE` nella cartella della conversazione.
+
+La correzione della provenienza e l’ammissione orizzontale degli strumenti affrontano questi difetti. I test sul sorgente non bastano a dichiararli risolti in produzione: il nuovo artefatto deve superare la catena operativa sul proprio digest. Codex, diniego, comando e web non completati nel vecchio collaudo rimangono esplicitamente non qualificati da quella prova.
+
+## Gate di consegna
+
+La release richiede suite pertinenti e `npm run check` verdi, smoke reale sul candidato, verifica delle superfici Web/VS Code, identità dell’artefatto distribuito e percorso di rollback pronto. Il verbale distingue esiti positivi, negativi, prove non eseguite e capacità non disponibili. Non promette disponibilità illimitata dei provider: a quota esaurita o servizio indisponibile conserva contesto e controllo dell’utente, applicando le alternative autorizzate o un’attesa esplicita.
+
+[Registro delle consegne](../../release/README.md) · [Architettura](../ARCHITETTURA.md) · [Piano di produzione](../PIANO-PRODOTTO-1.0.md)

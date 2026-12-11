@@ -13,7 +13,7 @@ interface TransportOptions {
   /** A test CA; production uses Node's normal verified trust store. */
   ca?: string | Buffer;
 }
-interface FetchOptions { method?: string; headers?: HeadersInit; body?: string; signal?: AbortSignal; redirect?: 'error'; }
+interface FetchOptions { method?: string; headers?: HeadersInit; body?: string; signal?: AbortSignal; redirect?: 'error' | 'manual'; }
 
 const DENIED_HOSTS = new Set(['metadata.google.internal', 'metadata', 'instance-data', 'metadata.tencentyun.com']);
 const resolveAll: Resolver = hostname => dnsLookup(hostname, { all: true, verbatim: true });
@@ -114,7 +114,7 @@ export function pinnedFetch(input: string | URL, init: FetchOptions = {}, transp
         ...(transport.ca ? { ca: transport.ca } : {}), rejectUnauthorized: true } : {}) };
     const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, options, response => {
       const status = response.statusCode ?? 0;
-      if (status >= 300 && status < 400) {
+      if (status >= 300 && status < 400 && init.redirect !== 'manual') {
         response.destroy(); reject(new Error('Provider redirects are not followed. Configure the final inference endpoint.')); return;
       }
       if (status < 200 || status > 599) { response.destroy(); reject(new Error('Provider returned an unsupported HTTP status.')); return; }

@@ -1,11 +1,12 @@
 import { normalizeNativeQuota, runNativeAgent } from '../adapters/index.ts';
 import type { InferenceResult, NativeResult, ToolDefinition } from '../adapters/types.ts';
-import type { AgentTask, ChatMessageAction, Run } from '../contracts.ts';
+import type { AgentTask, ChatMessageAction, Evidence, Run } from '../contracts.ts';
 import { estimateTokens } from '../context.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { RouteReservation } from '../routing.ts';
 import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts';
-import type { WebResearch } from '../shared/web-research.ts';
+import { publicToolResearchQuery, webSearchQueryLimit, type WebResearch } from '../shared/web-research.ts';
+import type { ActionScope, PreparedAction } from './action-kernel.ts';
 import { canOpenWebSource, openWebSource } from '../web-search.ts';
 import { AppError, assert, safeError } from '../util.ts';
 import { canonicalToolArguments } from './structured-output.ts';
@@ -71,43 +72,102 @@ export function citesOpenedDocumentation(research: WebResearch | undefined): boo
 
 export function webSourceTool(research: WebResearch | undefined): ToolDefinition[] {
     const available = research?.sources.flatMap((source,index) => canOpenWebSource(source.url) ? [index+1] : []) ?? [];
-    if (!available.length) return [];
-    return [{ name:'open_web_source', description:'Read a longer excerpt from one numbered public search result. Choose an available source number.',
-        parameters:{type:'object',properties:{source:{type:'integer',enum:available}},required:['source'],additionalProperties:false} }];
+    if (!research) return [];
+    return [{ name:'open_web_source', description:'Read a longer excerpt from a numbered public search result. Include the search evidenceId to keep the source bound to its original search when another search follows.',
+        parameters:{type:'object',properties:{source:{type:'integer',minimum:1,maximum:5},evidenceId:{type:'string',minLength:1,maxLength:120}},required:['source'],additionalProperties:false,
+            anyOf:[{required:['evidenceId']},{properties:{source:{enum:available}}}]} }];
 }
 
-export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask, args:string, signal:AbortSignal) {
-    const parsed = canonicalToolArguments(args);
-    const research = run.webResearch;
-    const number = parsed?.source;
-    assert(research && research.query === run.webQuery && parsed && Object.keys(parsed).length === 1 &&
-        typeof number === 'number' && Number.isSafeInteger(number), 400, 'WEB_SOURCE', 'Indica il numero di una fonte del turno.');
-    const source = research.sources[number - 1];
-    assert(source && canOpenWebSource(source.url), 403, 'WEB_SOURCE', 'Questa fonte non è disponibile per la lettura diretta.');
+export const searchWebTool: ToolDefinition = {
+    name:'search_web',
+    description:'Search public information with the selected provider when supported, otherwise with the coordinator public index. Send only concise public keywords, never workspace contents, private paths, credentials, personal data or conversation history. Maximum three searches per turn. Follow returned evidenceId and numbered sources for page reads.',
+    parameters:{type:'object',properties:{query:{type:'string',minLength:2,maxLength:webSearchQueryLimit}},required:['query'],additionalProperties:false}
+};
+
+export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, action:PreparedAction, signal:AbortSignal, select:()=>Promise<RouteReservation>, authorize?:()=>void) {
     this.assertExecutionAuthority(run);
-    const action: ChatMessageAction = {kind:'tool',title:'open_web_source · ' + source.title,status:'running'};
+    const query = typeof action.arguments.query === 'string' ? publicToolResearchQuery(action.arguments.query) : undefined;
+    const previous = run.tasks.flatMap(item=>item.evidenceIds).map(key=>this.store.get<Evidence>('evidence',key)).filter(item=>item?.title==='search_web');
+    const represented = new Set(previous.map(item=>(item?.details?.webResearch as WebResearch|undefined)?.evidenceId));
+    const eagerSearches = this.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='Ricerca sul web' && !represented.has(item.id)).length;
+    const activity: ChatMessageAction = {kind:'tool',title:query ? 'search_web · '+query : 'search_web',status:'running'};
+    (task.actions ??= []).push(activity);
+    this.emit(run,'tool.started',activity.title,{action:action.provenance},task.id);
+    let selected: RouteReservation | undefined;
+    try {
+        assert(query,403,'WEB_SEARCH_PRIVATE_QUERY','Usa soltanto parole chiave pubbliche. Percorsi privati, credenziali e contenuti della conversazione non possono essere inviati alla ricerca.');
+        assert(previous.length + eagerSearches < 3,409,'WEB_SEARCH_LIMIT','Limite di tre ricerche web per turno raggiunto. Usa le fonti già osservate.');
+        if (run.mode==='chat') this.active.get(run.id)?.extendChatDeadline?.();
+        selected = await select();
+        authorize?.();
+        assert(selected.route.id === action.provenance.routeId && selected.account.id === action.provenance.accountId,
+            409,'WEB_SEARCH_ROUTE_CHANGED','La connessione è cambiata prima della ricerca. Nessun altro provider è stato usato.');
+        run.webQuery = query;
+        run.webExpandDocumentation = undefined;
+        const native = hasNativeWeb(selected) && this.catalog.isolatedConversationRoute(selected.provider,selected.account);
+        const research = await this.researchWeb(run,signal,native ? ()=>searchWithRoute.call(this,selected!,run,task,signal) : undefined);
+        authorize?.();
+        const snapshot = structuredClone(research);
+        const output = JSON.stringify({...snapshot,sources:snapshot.sources.map((source,index)=>({source:index+1,...source}))});
+        const proof = this.evidence(run,task,'tool','search_web',true,output,{action:action.provenance,webResearch:snapshot});
+        activity.status = 'succeeded'; activity.evidenceId=proof.id;
+        run.webResearch = {...structuredClone(snapshot),evidenceId:proof.id};
+        this.store.put('run',run);
+        this.emit(run,'tool.completed',activity.title,{evidenceId:proof.id,status:activity.status,provider:research.provider},task.id);
+        return JSON.stringify({ok:true,status:'succeeded',action:action.provenance,...snapshot,evidenceId:proof.id,
+            searchEvidenceId:proof.id,sources:snapshot.sources.map((source,index)=>({source:index+1,...source}))});
+    } catch (error) {
+        activity.status = signal.aborted ? 'cancelled' : 'failed';
+        const output = JSON.stringify({ok:false,error:safeError(error),code:(error as {code?:string})?.code});
+        const proof = this.evidence(run,task,'tool','search_web',false,output,{action:action.provenance});
+        activity.evidenceId = proof.id; this.store.put('run',run);
+        this.emit(run,'tool.completed',activity.title,{evidenceId:proof.id,status:activity.status},task.id);
+        signal.throwIfAborted();
+        if (!(error instanceof AppError) || !error.code.startsWith('WEB_SEARCH_')) throw error;
+        return output;
+    } finally { selected?.release(); }
+}
+
+export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask, args:string, signal:AbortSignal, provenance?:ActionScope & {callId:string}, authorize?:()=>void) {
+    const parsed = canonicalToolArguments(args);
+    const historical = typeof parsed?.evidenceId === 'string' ? this.store.get<Evidence>('evidence',parsed.evidenceId) : undefined;
+    const archived = historical?.runId === run.id && historical.projectId === run.projectId && historical.ok && ['search_web','Ricerca sul web'].includes(historical.title)
+        ? historical.details?.webResearch as WebResearch|undefined : undefined;
+    const research = parsed?.evidenceId ? archived ?? (parsed.evidenceId === run.webResearch?.evidenceId ? run.webResearch : undefined) : run.webResearch;
+    const number = parsed?.source;
+    this.assertExecutionAuthority(run);
+    const action: ChatMessageAction = {kind:'tool',title:'open_web_source',status:'running'};
     (task.actions ??= []).push(action);
     this.store.put('run',run);
     this.emit(run,'tool.started',action.title,undefined,task.id);
-    let output: string, url = source.url;
+    let output: string, url: string|undefined, failure: unknown;
     try {
+        authorize?.();
+        assert(research && (archived || research.query === run.webQuery) && parsed && Object.keys(parsed).every(key=>['source','evidenceId'].includes(key)) &&
+            typeof number === 'number' && Number.isSafeInteger(number), 400, 'WEB_SOURCE', 'Indica il numero di una fonte del turno.');
+        const source = research.sources[number - 1];
+        assert(source && canOpenWebSource(source.url), 403, 'WEB_SOURCE', 'Questa fonte non è disponibile per la lettura diretta.');
+        action.title = 'open_web_source · '+source.title;
+        url = source.url;
         const received = await openWebSource(source.url, signal);
         signal.throwIfAborted();
         this.assertExecutionAuthority(run);
-        research.sources[number-1] = received;
+        authorize?.();
+        if (!archived) research.sources[number-1] = received;
         url = received.url;
         output = JSON.stringify({source:number,...received});
         action.status = 'succeeded';
     } catch (error) {
-        signal.throwIfAborted();
-        if (!(error instanceof AppError) || !/^WEB_(SOURCE|SEARCH)_/.test(error.code)) throw error;
         output = JSON.stringify({source:number,error:safeError(error)});
-        action.status = 'failed';
+        action.status = signal.aborted ? 'cancelled' : 'failed';
+        if (!(error instanceof AppError) || !/^WEB_(SOURCE|SEARCH)_/.test(error.code)) failure=error;
     }
     const proof = this.evidence(run, task, 'tool', 'open_web_source', action.status === 'succeeded', output,
-        { query:research.query, url, searchEvidenceId:research.evidenceId });
+        { action:provenance, query:research?.query, url, searchEvidenceId:historical?.id ?? research?.evidenceId });
     action.evidenceId = proof.id;
     this.store.put('run',run);
     this.emit(run,'tool.completed',action.title,{url,evidenceId:proof.id,status:action.status},task.id);
+    signal.throwIfAborted();
+    if(failure) throw failure;
     return output;
 }

@@ -83,6 +83,8 @@ Nel composer scegli un modello o lascia **Modello automatico**. Con **Se il mode
 
 Per una modifica circoscritta esplicita nella domanda file, risultato desiderato e verifica. Per lavoro in squadra specifica anche le dipendenze e il criterio di consegna. L’operatore può seguire i task, concedere le approvazioni previste e aprire i risultati. La scheda dell’operazione deve permettere di distinguere una proposta, un’esecuzione, un test riuscito e un rilascio verificato.
 
+In una chat su un workspace autorizzato puoi passare da una domanda a una lettura, una modifica o una ricetta di comando senza cambiare conversazione. Le approvazioni sono manuali per impostazione iniziale; un operatore può scegliere quelle automatiche per le capacità consentite. Controlla server, cartella e proposta prima di approvare. La riga dell’attività distingue azioni con ricevuta, rifiuti, errori ed esiti incerti dalla sola risposta del modello. Se l’attività storica non è caricata, apri i dettagli prima di valutarla.
+
 Due chat possono lavorare sulla stessa macchina. Se toccano gli stessi file occorre coordinare le scritture. Le missioni possono usare worktree isolati dove supportati e verificare il candidato integrato. In caso di connessione interrotta, riapri la stessa attività. Un effetto incerto va riconciliato con il runner prima di ripetere una modifica. [Squadra e approvazioni](https://yed1z.ai/control#view=manual&topic=permissions) · [Consegna](https://yed1z.ai/control#view=manual&topic=delivery) · [Ripresa](https://yed1z.ai/control#view=manual&topic=recovery)
 
 <a id="vscode"></a>

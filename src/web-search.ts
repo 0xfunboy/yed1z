@@ -1,5 +1,6 @@
 import { documentationTopic, githubRepository, githubSearchTopic, type WebResearch, type WebSource } from './shared/web-research.ts';
 import { publicWebUrl } from './shared/web-source.ts';
+import { publicDocumentTransport, publicDocumentUrl } from './public-web-fetch.ts';
 import { AppError, now } from './util.ts';
 
 const maximumResponseBytes = 256 * 1024;
@@ -10,8 +11,7 @@ const commonWords = new Set(`about also and any are but can could does for from 
 agli anche cerca cercami che come con dai dal dalla dalle dei del della delle degli dici fammi fare gli hai loro nel nella nelle non per puoi qua quale quali quando quanto qui ricerca riesci senza sono stata stato sul sulla sulle sugli suoi tra una uno voglio
 doc docs documentazione documentation manual manuale official ufficiale ufficiali reference online link links fonti sources pubbliche public modo informazioni maggiori ulteriori sapere details information whether include`.split(/\s+/u));
 
-// Only these verified publisher URLs can be fetched directly. A query or a
-// result link cannot add a host, path, query parameter or redirect target.
+// Known publisher shortcuts supplement the general reader for observed public sources.
 const documentationSites = [
     { topic: /\b(?:robinhood|ribunhood)[\s\p{Pd}]+c?hain\b/iu, title: /\brobinhood\s+chain\b/iu, urls: [
         'https://docs.robinhood.com/chain/',
@@ -134,8 +134,7 @@ async function responseText(response: Response, subtype: RegExp): Promise<string
 }
 
 async function publicGitHub(endpoint: URL, signal: AbortSignal): Promise<Response> {
-    return fetch(endpoint, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'YED1Z-public-research' } });
+    return (await publicDocumentTransport.fetch(endpoint, signal, {accept:'application/vnd.github+json'})).response;
 }
 
 async function repositoryReadme(repository: string, signal: AbortSignal): Promise<WebSource> {
@@ -203,7 +202,9 @@ function documentationExcerpt(html: string, head: string, expanded?: true): stri
     // Node's generated reference uses role=main and omits many optional </p> tags.
     const article = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1\s*>/iu.exec(html)?.[2];
     const main = /<div\b[^>]*\brole\s*=\s*["']?main\b[^>]*>/iu.exec(html);
-    const content = (article ?? (main ? html.slice(main.index + main[0].length) : '')).slice(0, 24_000);
+    const body = /<body\b[^>]*>([\s\S]*?)<\/body\s*>/iu.exec(html)?.[1] ?? html.replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/giu, '');
+    const content = (article ?? (main ? html.slice(main.index + main[0].length) : body))
+        .replace(/<(script|style|noscript|nav|header|footer)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, '').slice(0, 24_000);
     const firstTable = /<table\b[^>]*>([\s\S]*?)<\/table\s*>/iu.exec(content)?.[1] ?? '';
     const rows = [...firstTable.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/giu)].slice(0, expanded ? 6 : 4)
         .map(([, row]) => [...row!.matchAll(/<(td|th)\b[^>]*>([\s\S]*?)<\/\1\s*>/giu)]
@@ -232,13 +233,23 @@ for (const site of documentationSites) {
 async function publisherPage(url: string, signal: AbortSignal, expanded?: true): Promise<WebSource | undefined> {
     const publisher = publisherTitles.get(url);
     if (!publisher) return;
-    const response = await fetch(url, {redirect:'error', signal:AbortSignal.any([signal, AbortSignal.timeout(3500)]),
-        headers:{Accept:'text/html'}});
-    const html = await responseText(response, /^text\/html\b/iu);
+    return documentPage(url, signal, expanded, publisher);
+}
+
+async function documentPage(url: string, signal: AbortSignal, expanded?: true, publisher?: RegExp): Promise<WebSource | undefined> {
+    const received = await publicDocumentTransport.fetch(url, signal), response = received.response;
+    const type = response.headers.get('content-type') ?? '';
+    if (/^text\/(?:plain|markdown)\b/iu.test(type)) {
+        const text = await responseText(response, /^text\/(?:plain|markdown)\b/iu);
+        const parsed = new URL(received.url);
+        const item = source(parsed.hostname + parsed.pathname, received.url, text, maximumDetailedExcerpt);
+        return item?.excerpt ? {...item, retrieval:'page'} : undefined;
+    }
+    const html = await responseText(response, /^(?:text\/html|application\/xhtml\+xml)\b/iu);
     const head = html.split(/<\/head\s*>|<body\b/iu, 1)[0] ?? '';
     const title = /<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/iu.exec(head)?.[1];
-    if (!title || !publisher.test(plainText(title))) return;
-    const item = source(title, url, documentationExcerpt(html, head, expanded), expanded ? maximumDetailedExcerpt : undefined);
+    if (publisher && (!title || !publisher.test(plainText(title)))) return;
+    const item = source(title ?? new URL(received.url).hostname, received.url, documentationExcerpt(html, head, expanded), expanded ? maximumDetailedExcerpt : undefined);
     return item?.excerpt ? { ...item, retrieval:'page' } : undefined;
 }
 
@@ -255,17 +266,18 @@ function repositorySource(url: string): string | undefined {
 }
 
 export function canOpenWebSource(url: string): boolean {
-    return publisherUrl(url) !== undefined || repositorySource(url) !== undefined;
+    return publicDocumentUrl(url) !== undefined;
 }
 
 export async function openWebSource(url: string, signal: AbortSignal): Promise<WebSource> {
     signal.throwIfAborted();
     const repository = repositorySource(url);
     const publisher = publisherUrl(url);
-    if (!repository && !publisher)
+    const publicUrl = publicDocumentUrl(url);
+    if (!publicUrl)
         throw new AppError(403, 'WEB_SOURCE_UNSUPPORTED', 'Questo indirizzo non è abilitato alla lettura diretta.');
     try {
-        const page = repository ? await repositoryReadme(repository, signal) : await publisherPage(publisher!, signal, true);
+        const page = repository ? await repositoryReadme(repository, signal) : publisher ? await publisherPage(publisher, signal, true) : await documentPage(publicUrl.href, signal, true);
         signal.throwIfAborted();
         if (!page?.excerpt) throw new AppError(404, 'WEB_SOURCE_EMPTY', 'La fonte non ha restituito un estratto leggibile.');
         return page;
@@ -321,7 +333,7 @@ async function providerSources(query: string, lookup: string, token: string | un
     }).slice(0, maximumSources);
 }
 
-/** Search result URLs are never fetched. Known documentation is checked at fixed publishers. */
+/** Queries go only to public indexes; page reads use observed sources and a pinned public-only transport. */
 export async function searchWeb(query: string, signal: AbortSignal, expandDocumentation?: true, references: readonly WebSource[] = []): Promise<WebResearch> {
     signal.throwIfAborted();
     const repository = githubRepository(query);
@@ -346,8 +358,8 @@ export async function searchWeb(query: string, signal: AbortSignal, expandDocume
     const documentationResult = () => ({provider:'Documentation' as const, observedAt:now(), query, sources:documentation});
     if (documentation.some(item => item.excerpt)) return documentationResult();
     if (expandDocumentation) {
-        const readmes = await readSearchSources(references.filter(item => repositorySource(item.url)), signal);
-        if (readmes.length) return {provider:'GitHub', query, observedAt:now(), sources:readmes};
+        const pages = await readSearchSources(references, signal);
+        if (pages.length) return {provider:pages.every(item=>repositorySource(item.url)) ? 'GitHub' : 'Documentation', query, observedAt:now(), sources:pages};
     }
 
     const { token, provider } = searchConfiguration();

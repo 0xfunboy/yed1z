@@ -6,6 +6,7 @@ import { applyTextEdits } from './patch.ts';
 import { executeLocal } from './local.ts';
 import { executeRemote } from './remote.ts';
 import { workbenchProtectedPath } from './workbench-fs.ts';
+import { validateActionArguments } from '../action-validation.ts';
 import type { DirectoryListing } from '../workbench-types.ts';
 import type { ExecutionRequest, ExecutionResult, ExecutionTarget, Operation, ToolCall, ToolDefinition } from './types.ts';
 export * from './types.ts';
@@ -54,10 +55,10 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
   return tools;
 }
 export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false):Promise<ExecutionResult>{
-  if(!toolDefinitions(request.target,readOnly,editorRoot,allowRegisteredRecipes,serverFiles).some(tool=>tool.name===call.name))throw new Error('Tool is unavailable in this task role.');
+  const definition=toolDefinitions(request.target,readOnly,editorRoot,allowRegisteredRecipes,serverFiles).find(tool=>tool.name===call.name);
+  if(!definition)throw new Error('Tool is unavailable in this task role.');
   const raw=typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments;
-  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Tool arguments must be an object.');
-  const args=raw as Record<string,unknown>,str=(key:string,optional=false):string|undefined=>{const value=args[key];if(optional&&value===undefined)return undefined;if(typeof value!=='string')throw new Error(`Invalid ${key}.`);return value;};
+  const args=validateActionArguments(definition,raw),str=(key:string,optional=false):string|undefined=>{const value=args[key];if(optional&&value===undefined)return undefined;if(typeof value!=='string')throw new Error(`Invalid ${key}.`);return value;};
   if(editorRoot && call.name!=='run_command') {
     const key = call.name === 'list_files' || call.name === 'search_files' || call.name === 'find_files' ? 'directory' : 'path';
     const supplied = str(key,key === 'directory') ?? '.';

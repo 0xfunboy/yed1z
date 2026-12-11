@@ -135,7 +135,9 @@ test('model command tools cannot invoke deployment, rollback or controller-only 
   const f=await fixture(t);f.target.deployments=[{id:'prod',label:'Production',verify:['test'],steps:['marker'],rollback:['rollback'],health:{url:'http://127.0.0.1:1/'}}];f.target.commands.push({id:'switch-model',label:'Infrastructure switch',argv:[process.execPath,'-e','console.log("switch")'],controllerOnly:true});
   const tools=toolDefinitions(f.target),command=tools.find(tool=>tool.name==='run_command')!;
   const ids=(command.parameters.properties as Record<string,{enum:string[]}>).recipeId.enum;assert.deepEqual(ids,['test','fail']);
-  for(const recipeId of ['marker','rollback','switch-model'])await assert.rejects(executeTool({name:'run_command',arguments:{recipeId}},{target:f.target,signal:new AbortController().signal,approve:async()=>true}),/reserved/);
+  let approvalCalls=0;
+  for(const recipeId of ['marker','rollback','switch-model'])await assert.rejects(executeTool({name:'run_command',arguments:{recipeId}},{target:f.target,signal:new AbortController().signal,approve:async()=>{approvalCalls++;return true;}}),{code:'ACTION_ARGUMENTS_INVALID'});
+  assert.equal(approvalCalls,0);
   await assert.rejects(readFile(path.join(f.root,'deployed.txt')));await assert.rejects(readFile(path.join(f.root,'rollback.txt')));
 });
 test('workspace lease serializes writers and a cancelled waiter never acquires',async t=>{
