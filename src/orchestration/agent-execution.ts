@@ -432,7 +432,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.');
             }
             const input: ContextInput = {
-                reviewScope:reviewContext(this.store,run,task,retrieved),
+                reviewScope:reviewContext(this.store,run,task,retrieved,effectiveTools().some(tool=>tool.name===reviewEvidenceTool.name)),
                 provenance:runContextProvenance(this.store,run,retrieved,conversation.messages.filter(message=>message.runId!==run.id)),
                 previousFiles, handoff,
                 checkpoint, project, goal: task.role === 'primary' ? task.instruction : `USER OBJECTIVE:\n${run.goal}\nASSIGNED TASK:\n${task.instruction}`,

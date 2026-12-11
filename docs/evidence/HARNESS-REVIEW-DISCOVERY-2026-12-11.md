@@ -18,10 +18,19 @@ conteggio delle ricevute, ma non i loro identificativi. Lo strumento
 offriva un elenco. La ricevuta del comando era presente e consultabile nello
 scope autorizzato: il difetto riguardava la sua individuazione.
 
+La prima correzione, `b24d0fb`, ha superato 1.330 test ed è stata confezionata,
+ma non attivata. Una verifica aggiuntiva con cinque letture consecutive ha
+mostrato che gli estratti web integrali occupavano ancora il contesto minimo
+obbligatorio del revisore. L'indice da solo non chiudeva quindi il difetto.
+
 ## Contratto corretto
 
 - Il contesto minimo conserva un indice limitato delle ricevute correnti,
   distinto dal loro contenuto e dal verdetto.
+- Nella revisione, le fonti web recuperabili conservano un riferimento obbligatorio
+  compatto; gli estratti integrali possono essere omessi e riletti attraverso
+  gli strumenti autorizzati. Le normali chat e i worker mantengono il proprio
+  trattamento delle fonti web.
 - Il lettore permette di scoprire le ricevute a pagine e di aprire un risultato
   specifico. L'assenza di metadati facoltativi non equivale a un'operazione fallita.
 - Ogni richiesta ricontrolla proprietario, conversazione, run, assegnazione,

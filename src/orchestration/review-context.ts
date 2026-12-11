@@ -6,6 +6,7 @@ import type { Store } from '../store.ts';
 import { currentReceiptDetails } from '../turn-evidence.ts';
 import { sha256 } from '../execution/workspace.ts';
 import { assert } from '../util.ts';
+import { isDeepStrictEqual } from 'node:util';
 
 function reviewReceipts(store:Store,run:Run,task:AgentTask):Evidence[] {
     if(task.role!=='reviewer' || task.runId!==run.id || !run.tasks.some(item=>item.id===task.id && item.role==='reviewer'))return [];
@@ -83,7 +84,7 @@ export function queryReviewEvidence(store:Store,thread:Conversation,run:Run,task
 }
 
 /** Durable provenance for review; prior runs remain history and never become the current candidate. */
-export function reviewContext(store: Store, run: Run, task: AgentTask, retrieved: readonly Retrieved[]): ReviewContextScope | undefined {
+export function reviewContext(store: Store, run: Run, task: AgentTask, retrieved: readonly Retrieved[], discoveryAvailable=false): ReviewContextScope | undefined {
     if (task.role !== 'reviewer') return;
     const currentTasks = new Map(run.tasks.filter(item => item.id === task.id || task.dependencies.includes(item.id)).map(item => [item.id, item]));
     const receipts = reviewReceipts(store,run,task);
@@ -115,9 +116,18 @@ export function reviewContext(store: Store, run: Run, task: AgentTask, retrieved
         const artifact = store.get<Artifact>('artifact', source.id);
         if (artifact?.runId && artifact.projectId === run.projectId) sourceRuns[source.id] = artifact.runId;
     }
+    const webId=run.webResearch?.evidenceId;
+    const webReceipt=discoveryAvailable && typeof webId==='string' && webId.length>0 && webId.length<=120
+        ? receipts.find(proof=>proof.id===webId && proof.ok && ['search_web','open_web_source'].includes(proof.title)) : undefined;
+    const storedWeb=webReceipt?.details?.webResearch;
+    // The coordinator replaces only the projection's evidenceId when recording
+    // a new immutable web receipt. A stale/different snapshot is not recoverable.
+    const recoverableWeb=storedWeb && typeof storedWeb==='object' && !Array.isArray(storedWeb) &&
+        isDeepStrictEqual({...storedWeb,evidenceId:undefined},{...run.webResearch,evidenceId:undefined});
     return { runId: run.id, taskId: task.id, attemptId: task.attempts?.at(-1)?.id, iteration: run.iteration,
         planRevision: run.planRevision, candidateDigest: run.checkpoint?.reviewWorkspaceDigest,
         candidateCommit: run.worktree?.candidateCommit,
-        receiptIndex:{receipts:receipts.slice(-REVIEW_SCOPE_INDEX_SIZE).map(receiptReference),total:receipts.length,omitted:Math.max(0,receipts.length-REVIEW_SCOPE_INDEX_SIZE)},
+        ...(discoveryAvailable ? {receiptIndex:{receipts:receipts.slice(-REVIEW_SCOPE_INDEX_SIZE).map(receiptReference),total:receipts.length,omitted:Math.max(0,receipts.length-REVIEW_SCOPE_INDEX_SIZE)},
+            ...(recoverableWeb ? {recoverableWebEvidenceId:webId} : {})} : {}),
         observations, omittedObservations: receipts.length - bounded.length, sourceRuns };
 }

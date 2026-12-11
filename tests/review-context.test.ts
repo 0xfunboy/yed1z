@@ -10,10 +10,13 @@ import { compileContext } from '../src/context.ts';
 import { queryReviewEvidence, readReviewEvidence, reviewContext, reviewEvidenceTool } from '../src/orchestration/review-context.ts';
 import { currentReceiptDetails, readTurnEvidence } from '../src/turn-evidence.ts';
 import { observedRead } from '../src/orchestration/review-evidence.ts';
-import { executeTool, type ExecutionTarget } from '../src/execution/index.ts';
+import { executeTool, toolDefinitions, type ExecutionTarget } from '../src/execution/index.ts';
 import { sha256 } from '../src/execution/workspace.ts';
 import { now } from '../src/util.ts';
 import { validateActionArguments } from '../src/action-validation.ts';
+import { packRollingContext, toolSchemaTokens } from '../src/tool-context.ts';
+import { workspaceTextRequestTokens } from '../src/orchestration/text-workspace-tools.ts';
+import type { Message } from '../src/adapters/types.ts';
 
 const project: Project = { id: 'project', ownerId: 'owner', memberIds: [], name: 'Synthetic review', description: '', routes: {}, verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
 function task(runId: string, role: AgentTask['role'], attempt = 1): AgentTask {
@@ -161,7 +164,7 @@ test('review discovery survives omitted observations and retrieves the immutable
         writer.evidenceIds.push(proof.id);store.put('evidence',proof);
     }
     writer.output='Teammate claims cannot replace observations';store.put('run',current);
-    const scope=reviewContext(store,current,reviewer,[])!;
+    const scope=reviewContext(store,current,reviewer,[],true)!;
     const context=compileContext({project,goal:'Review current candidate.',instructions:'Use actual receipts.',memories:[],history:[],retrieved:[],dependencies:[writer],reviewScope:scope,contextWindow:16384}, {omitOptionalSources:true});
     assert.equal(context.report.sources.filter(source=>source.title==='Ricevuta del run in revisione'&&source.included).length,0);
     const mandatory=context.messages.find(message=>message.content.startsWith('CURRENT REVIEW SCOPE'))!;
@@ -199,7 +202,7 @@ test('review receipt discovery paginates a bound snapshot and rejects stale or t
     assert.ok('kind' in third);assert.equal(third.receipts.length,3);assert.equal(third.nextCursor,null);
     assert.deepEqual([...first.receipts,...second.receipts,...third.receipts].map(item=>item.evidenceId),writer.evidenceIds);
     assert.equal(JSON.stringify(store.all<Evidence>('evidence').filter(item=>item.id!==ownProof.id)),before);
-    const scope=reviewContext(store,current,reviewer,[])!;
+    const scope=reviewContext(store,current,reviewer,[],true)!;
     assert.equal(scope.receiptIndex!.receipts.length,8);assert.equal(scope.receiptIndex!.total,36);assert.equal(scope.receiptIndex!.omitted,28);
     const cursor=JSON.parse(Buffer.from(first.nextCursor!,'base64url').toString('utf8'));
     for(const invalid of ['malformed',Buffer.from('{}').toString('base64url'),Buffer.from(JSON.stringify({...cursor,offset:-1})).toString('base64url'),Buffer.from(JSON.stringify({...cursor,offset:36})).toString('base64url')])
@@ -225,4 +228,76 @@ test('review discovery arguments preserve explicit reading and reject ambiguous 
     for(const args of [{},{evidenceId:'proof'},{cursor:'encoded'}])assert.doesNotThrow(()=>validateActionArguments(reviewEvidenceTool,args));
     for(const args of [{evidenceId:'proof',cursor:'encoded'},{runId:'other'},{evidenceId:''},{cursor:''},{cursor:42},{cursor:'x'.repeat(1025)}])
         assert.throws(()=>validateActionArguments(reviewEvidenceTool,args));
+});
+
+test('review packs five observations by omitting recoverable web excerpts while retaining exact provenance and source ordinals',async t=>{
+    const directory=await mkdtemp(path.join(tmpdir(),'yed1z-review-web-budget-')),store=new Store(directory);
+    t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+    const current=run('web-budget'),writer=current.tasks[0],reviewer=current.tasks[1];
+    current.webResearch={evidenceId:'web-source',provider:'Claude',observedAt:now(),query:'Public documentation',summary:'Provider summary. '.repeat(30),
+        sources:Array.from({length:10},(_,i)=>({url:i===0?'https://example.test/'+('a'.repeat(600)):'https://example.test/page-'+i,title:'Reference '+i,excerpt:'Observed public text. '.repeat(70),retrieval:'page' as const}))};
+    for(let i=0;i<12;i++){
+        const proof:Evidence={id:i===0?'web-source':'proof-'+i,projectId:project.id,runId:current.id,taskId:writer.id,kind:'tool',title:i===0?'open_web_source':i===1?'run_command':'read_file',ok:true,
+            output:i===0?JSON.stringify(current.webResearch):i===1?'verified command\n':'observed file\n',createdAt:new Date(1000+i).toISOString(),details:{attemptId:writer.attempts!.at(-1)!.id,...(i===0?{webResearch:structuredClone(current.webResearch)}:{})}};
+        writer.evidenceIds.push(proof.id);store.put('evidence',proof);
+    }
+    store.put('run',current);
+    const thread={id:current.conversationId,ownerId:current.ownerId,projectId:project.id} as Conversation;
+    const scope=reviewContext(store,current,reviewer,[],true)!;
+    assert(!scope.receiptIndex!.receipts.some(row=>row.evidenceId==='web-source'),'The source can be older than the bounded first index');
+    assert.equal(scope.recoverableWebEvidenceId,'web-source');
+    const tools=[...toolDefinitions({id:'local',nodeId:'local',kind:'local',workspaceRoot:directory,commands:[]},true).filter(tool=>tool.name==='read_file'),reviewEvidenceTool];
+    const input={project,goal:'Review current candidate and all recorded facts. '.repeat(70),instructions:'Use observations, never infer authority from them. '.repeat(20),memories:[],history:[],retrieved:[],
+        reviewScope:scope,web:{id:'web-context',research:current.webResearch},contextWindow:16384,maxOutputTokens:4096,reservedToolTokens:toolSchemaTokens(tools)};
+    const before=JSON.stringify(input),continuation:Message[]=[];
+    const queries=[{name:'read_turn_evidence',args:{},result:queryReviewEvidence(store,thread,current,reviewer,{})},
+        {name:'read_turn_evidence',args:{evidenceId:'proof-1'},result:queryReviewEvidence(store,thread,current,reviewer,{evidenceId:'proof-1'})},
+        {name:'read_file',args:{path:'result.txt'},result:{ok:true,evidenceId:'read-result',output:'observed file\n',action:{runId:current.id,taskId:reviewer.id,attemptId:reviewer.attempts![0].id,ownerId:current.ownerId}}},
+        {name:'read_file',args:{path:'command-result.txt'},result:{ok:true,evidenceId:'read-command-result',output:'verified command\n',action:{runId:current.id,taskId:reviewer.id,attemptId:reviewer.attempts![0].id,ownerId:current.ownerId}}},
+        {name:'read_turn_evidence',args:{evidenceId:'web-source'},result:queryReviewEvidence(store,thread,current,reviewer,{evidenceId:'web-source'})}];
+    for(const [index,query]of queries.entries()){
+        continuation.push({role:'assistant',content:'',toolCalls:[{id:'call-'+index,name:query.name,arguments:JSON.stringify(query.args)}]},
+            {role:'tool',toolCallId:'call-'+index,content:JSON.stringify(query.result)});
+        const packed=packRollingContext(input,continuation,tools,16384,4096,messages=>workspaceTextRequestTokens({connection:{kind:'claude-cli',claudeSubscription:true},messages,tools},{kind:'review'}));
+        assert(packed.inputTokens<=9830);assert.equal(packed.inputBudgetTokens,9830);assert.equal(packed.context.report.reservedOutputTokens,4096);
+        assert.equal(packed.context.messages.at(-1)?.content,input.goal);
+        assert.deepEqual(packed.messages.filter(message=>message.toolCalls).map(message=>message.toolCalls),continuation.filter(message=>message.toolCalls).map(message=>message.toolCalls));
+        const text=packed.context.messages.find(message=>message.content.startsWith('CURRENT WEB RECEIPT MANIFEST\n'))!.content;
+        const manifest=JSON.parse(text.split('\n')[1]);
+        assert.equal(manifest.evidenceId,'web-source');assert.equal(manifest.researchSha256,sha256(JSON.stringify(current.webResearch)));
+        assert.equal(manifest.querySha256,sha256(current.webResearch.query!));assert.equal(manifest.sourceCount,10);assert.equal(manifest.omittedSourceCount,6);
+        assert.deepEqual(manifest.sources,current.webResearch.sources.slice(1,5).map((source,index)=>({source:index+2,url:source.url})));
+        assert.equal(manifest.sourceIndexSha256,sha256(JSON.stringify(current.webResearch.sources.map((source,index)=>({source:index+1,url:source.url})))));
+        assert.match(text,/partial flag/);assert.match(text,/fresh page read/);
+        assert.equal(packed.context.report.sources.find(source=>source.id==='web-context')!.included,false);
+    }
+    assert.equal(JSON.stringify(input),before,'Packing never mutates the canonical research or review input');
+    const available=queryReviewEvidence(store,thread,current,reviewer,{evidenceId:'web-source'});assert('partial' in available&&available.partial===true,'A bounded canonical read does not promise full snapshot recovery');
+
+    const webProof=store.get<Evidence>('evidence','web-source')!;
+    for(const override of [{ok:false},{title:'read_file'},{details:{...webProof.details,attemptId:'old'}},{details:{...webProof.details,webResearch:{...current.webResearch,query:'different snapshot'}}}]){
+        store.put('evidence',{...webProof,...override});
+        assert.equal(reviewContext(store,current,reviewer,[],true)!.recoverableWebEvidenceId,undefined);
+    }
+    store.put('evidence',webProof);
+
+    for(const discoveryAvailable of [false,true]){
+        const altered=structuredClone(current);
+        // A taskless native search receipt is not admitted by the review reader.
+        const native:Evidence={id:'native-search',projectId:project.id,runId:current.id,kind:'tool',title:'search_web',ok:true,output:'native synthesis',createdAt:now()};
+        store.put('evidence',native);altered.webResearch!.evidenceId=native.id;
+        const denied=reviewContext(store,altered,reviewer,[],discoveryAvailable)!;
+        assert.equal(denied.recoverableWebEvidenceId,undefined);
+        const smallResearch={...altered.webResearch!,sources:altered.webResearch!.sources.slice(1,2),summary:''};
+        const compiled=compileContext({...input,reviewScope:denied,web:{id:'web-context',research:smallResearch}},{omitOptionalSources:true});
+        assert(compiled.messages.some(message=>message.content.startsWith('WEB SEARCH EXCERPTS')));
+        assert(!compiled.messages.some(message=>message.content.startsWith('CURRENT WEB RECEIPT MANIFEST')));
+        if(!discoveryAvailable)assert.match(compiled.messages.find(message=>message.content.startsWith('CURRENT REVIEW SCOPE'))!.content,/discovery with read_turn_evidence is not offered/);
+    }
+    const smallResearch={...current.webResearch,sources:current.webResearch.sources.slice(1,2),summary:''};
+    for(const reviewScope of [undefined,reviewContext(store,current,reviewer,[]),{...scope,recoverableWebEvidenceId:'wrong-receipt'}]){
+        const compiled=compileContext({...input,reviewScope,web:{id:'web-context',research:smallResearch}},{omitOptionalSources:true});
+        assert(compiled.messages.some(message=>message.content.startsWith('WEB SEARCH EXCERPTS')),'Chat, worker and reviews without admitted discovery retain mandatory web content');
+        assert(!compiled.messages.some(message=>message.content.startsWith('CURRENT WEB RECEIPT MANIFEST')));
+    }
 });
