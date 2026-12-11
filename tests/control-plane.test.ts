@@ -2809,7 +2809,11 @@ test('a chat at the registered home lists the server and reads a public file bes
   const observed:string[]=[];
   const f=await fixture(t,{completion:async request=>{
     const replies=request.messages.filter(message=>message.role==='tool');
-    if (!request.tools?.length) return result('Terminale consultato.');
+    if (!request.tools?.some(tool=>tool.name==='list_files')) {
+      assert.deepEqual(request.tools?.map(tool=>tool.name),['search_web','open_web_source']);
+      return result('Terminale consultato.');
+    }
+    assert.ok(request.tools.some(tool=>tool.name==='read_file'));
     if (!replies.length) return {...result(''),finishReason:'tool_calls',toolCalls:[{id:'ls',name:'list_files',arguments:'{}'}]};
     const output=replies.at(-1)!.content;observed.push(output);
     assert.doesNotMatch(output,/closed-folder|secret-value/u);

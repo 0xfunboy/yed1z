@@ -15,6 +15,7 @@ import { id, now } from '../src/util.ts';
 import { Store } from '../src/store.ts';
 import { assertRunRevision, replaceRunGrants } from '../src/run-access.ts';
 import type { searchWeb } from '../src/web-search.ts';
+import { publicDocumentTransport } from '../src/public-web-fetch.ts';
 
 const reply = (text: string, toolCalls: ToolCall[] = []): InferenceResult => ({ text, toolCalls,
     usage: { inputTokens: 10, outputTokens: 10 }, finishReason: toolCalls.length ? 'tool_calls' : 'stop',
@@ -79,6 +80,11 @@ test('team profile is a non-destructive legacy projection, versions edits and re
 
 test('a mission researcher uses the common web action registry while reviewers retain read authority',async t=>{
     const searches:string[]=[];
+    const url='https://www.typescriptlang.org/docs/', pages:string[]=[];
+    t.mock.method(publicDocumentTransport,'fetch',async input=>{
+        assert.equal(String(input),url);pages.push(String(input));
+        return {url,response:new Response('Observed compiler documentation from the actual page.',{headers:{'Content-Type':'text/plain'}})};
+    });
     const f=await fixture(t,async request=>{
         const role=roleOf(request);
         if(role==='primary')return reply(JSON.stringify({tasks:[{id:'research',title:'Research',role:'analyst',instruction:'Ground the assessment in a public reference.',dependsOn:[]}]}));
@@ -89,44 +95,58 @@ test('a mission researcher uses the common web action registry while reviewers r
         assert.equal(role,'researcher');
         assert.ok(request.tools?.some(tool=>tool.name==='search_web'));
         assert.ok(!request.tools?.some(tool=>tool.name==='write_file'));
-        const result=request.messages.findLast(message=>message.role==='tool');
-        if(!result)return reply('',[{id:'public-reference',name:'search_web',arguments:JSON.stringify({query:'TypeScript compiler reference'})}]);
-        assert.match(result.content,/observed compiler documentation/);
+        const results=request.messages.filter(message=>message.role==='tool').map(message=>JSON.parse(message.content));
+        if(!results.length)return reply('',[{id:'public-reference',name:'search_web',arguments:JSON.stringify({query:'TypeScript compiler reference'})}]);
+        if(results.length===1)return reply('',[{id:'read-reference',name:'open_web_source',arguments:JSON.stringify({source:results[0].sources[0].source,evidenceId:results[0].evidenceId})}]);
+        assert.equal(results[1].retrieval,'page');assert.match(results[1].excerpt,/Observed compiler documentation from the actual page/);
         return reply('Assessment based on the observed public reference.');
     },{webSearch:async query=>{
-        searches.push(query);return {query,provider:'Documentation',observedAt:now(),sources:[{url:'https://www.typescriptlang.org/docs/',title:'TypeScript',excerpt:'observed compiler documentation'}]};
+        searches.push(query);return {query,provider:'Documentation',observedAt:now(),sources:[{url,title:'TypeScript',excerpt:'Compiler reference index entry.'}]};
     }});
     const profile=f.configure([f.role('analyst')]);
     assert.ok(profile.roles[0].tools.includes('find_files'));
     const run=await f.done(f.start('Assess the technical approach using authoritative evidence.'));
     assert.equal(run.status,'succeeded',run.error);
     assert.deepEqual(searches,['TypeScript compiler reference']);
+    assert.deepEqual(pages,[url]);
     const task=run.tasks.find(task=>task.role==='researcher')!;
     assert.ok(task.actions?.some(action=>action.title.startsWith('search_web') && action.status==='succeeded'));
+    assert.equal(task.actions?.filter(action=>action.title.startsWith('open_web_source') && action.status==='succeeded').length,1);
 });
 
 test('a selected mission writer can search and then write through the same bounded action loop',async t=>{
     const searches:string[]=[];
+    const url='https://www.typescriptlang.org/docs/', pages:string[]=[];
+    t.mock.method(publicDocumentTransport,'fetch',async input=>{
+        assert.equal(String(input),url);pages.push(String(input));
+        return {url,response:new Response('Observed module documentation from the actual page.',{headers:{'Content-Type':'text/plain'}})};
+    });
     const f=await fixture(t,async request=>{
         if(roleOf(request)==='reviewer') {
             assert.ok(!request.tools?.some(tool=>tool.name==='write_file'));
             return review();
         }
         assert.equal(roleOf(request),'coder');
-        const results=request.messages.filter(message=>message.role==='tool');
+        const results=request.messages.filter(message=>message.role==='tool').map(message=>JSON.parse(message.content));
         if(!results.length)return reply('',[{id:'writer-research',name:'search_web',arguments:JSON.stringify({query:'TypeScript module reference'})}]);
-        if(results.length===1)return reply('',[{id:'write-report',name:'write_file',arguments:JSON.stringify({path:'report.md',content:'# Verified reference\n'})}]);
+        if(results.length===1)return reply('',[{id:'writer-read-reference',name:'open_web_source',arguments:JSON.stringify({source:results[0].sources[0].source,evidenceId:results[0].evidenceId})}]);
+        assert.equal(results[1].retrieval,'page');assert.match(results[1].excerpt,/Observed module documentation from the actual page/);
+        if(results.length===2)return reply('',[{id:'write-report',name:'write_file',arguments:JSON.stringify({path:'report.md',content:'# Verified reference\n'})}]);
         return reply('Report created using the observed reference.');
     },{webSearch:async query=>{
-        searches.push(query);return {query,provider:'Documentation',observedAt:now(),sources:[{url:'https://www.typescriptlang.org/docs/',title:'Modules',excerpt:'observed module documentation'}]};
+        searches.push(query);return {query,provider:'Documentation',observedAt:now(),sources:[{url,title:'Modules',excerpt:'Module reference index entry.'}]};
     }});
     f.configure([f.role('writer','write')]);
     const run=await f.done(f.start('Create report.md with the verified reference.',{mode:'auto',routeId:f.models.worker.id,useSelectedWorkspaceModel:true}));
     assert.equal(run.status,'succeeded',run.error);
     assert.equal(run.spec?.workspaceWriter,'tools');
     assert.deepEqual(searches,['TypeScript module reference']);
+    assert.deepEqual(pages,[url]);
     assert.equal(await readFile(path.join(f.workspace,'report.md'),'utf8'),'# Verified reference\n');
-    assert.ok(run.tasks.find(task=>task.role==='coder')?.actions?.some(action=>action.title.startsWith('search_web')));
+    const task=run.tasks.find(task=>task.role==='coder')!;
+    assert.ok(task.actions?.some(action=>action.title.startsWith('search_web')));
+    assert.equal(task.actions?.filter(action=>action.title.startsWith('open_web_source') && action.status==='succeeded').length,1);
+    assert.equal(task.actions?.filter(action=>action.title==='write_file · report.md' && action.status==='succeeded').length,1);
 });
 
 test('a configured read-only role does not acquire new web or filename grants when defaults expand',async t=>{
