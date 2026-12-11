@@ -181,7 +181,7 @@ export class AntigravityBackend implements ExternalBackend {
       return {
         text,
         sessionId,
-        ...(web && {webResearch:web.research()}),
+        ...(web && {webResearch:web.research(text),webDiagnostics:web.diagnostics()}),
         ...(thinkingStart !== undefined ? { thinkingMs: (thinkingEnd ?? performance.now()) - thinkingStart } : {}),
         ...(actions.size ? { actions: [...actions.values()] } : {})
       };

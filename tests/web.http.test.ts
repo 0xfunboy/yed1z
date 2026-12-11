@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
 import { mountApp } from '../web/app.ts';
 import { createBrowserApi } from '../web/api.ts';
-import type { Bootstrap, Project, Conversation, ModelRoute, Account, Provider } from '../src/contracts.ts';
+import type { Bootstrap, Project, Conversation, ModelRoute, Account, Provider, User } from '../src/contracts.ts';
 import { recordDetails } from './fixtures/control-room.ts';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -403,4 +403,203 @@ test('closing the panel while bootstrap is pending ignores a late network error'
   pending.reject(new TypeError('Network connection closed'));
   await assert.doesNotReject(client.ready);
   assert.equal(root.childElementCount, 0);
+});
+
+test('transient refresh banner clears on successful refresh while persistent action errors remain visible', async t => {
+  const f = await realUi(t, 'admin');
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
+  await eventually(() => f.dom.window.location.hash.includes('conversation='), 'Server conversation did not open');
+
+  const banner = f.root.querySelector<HTMLElement>('#banner')!;
+  assert.equal(banner.hidden, true);
+
+  const originalFetch = f.dom.window.fetch;
+  f.dom.window.fetch = async (relative: string, options?: RequestInit) => {
+    if (String(relative).startsWith('/api/bootstrap')) throw new TypeError('Failed to fetch');
+    return originalFetch(relative, options);
+  };
+  await f.client.refresh();
+  assert.equal(banner.hidden, false);
+  assert.equal(banner.classList.contains('error'), true);
+  assert.match(banner.textContent ?? '', /Failed to fetch/u);
+
+  f.dom.window.fetch = originalFetch;
+  await f.client.refresh();
+  assert.equal(banner.hidden, true);
+
+  // A persistent action error (failed message send) must survive a subsequent refresh.
+  const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Trigger persistent send error';
+  input.dispatchEvent(new f.dom.window.Event('input'));
+  f.dom.window.fetch = async (relative: string, options?: RequestInit) => {
+    if (String(relative).includes('/messages') && options?.method === 'POST') {
+      return Response.json({ error: 'Errore esplicito di invio' }, { status: 409 });
+    }
+    return originalFetch(relative, options);
+  };
+  f.submit(f.root.querySelector<HTMLFormElement>('#composer')!);
+  await eventually(() => !banner.hidden && /Errore esplicito di invio/u.test(banner.textContent ?? ''), 'Persistent send banner did not appear');
+
+  f.dom.window.fetch = originalFetch;
+  await f.client.refresh();
+  assert.equal(banner.hidden, false);
+  assert.match(banner.textContent ?? '', /Errore esplicito di invio/u);
+});
+
+test('composer model picker syncs to conversation route unless user picked another draft route and shows active mission badge', async t => {
+  const f = await realUi(t, 'admin');
+  const firstRoute = f.app.store.all<ModelRoute>('model')[0]!;
+  const secondRoute: ModelRoute = {
+    ...firstRoute,
+    id: 'mdl_second_mission',
+    model: 'codex-mission-fixture',
+    label: 'Codex Mission Fixture',
+  };
+  f.app.store.put('model', secondRoute);
+  await f.client.refresh();
+
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
+  await eventually(() => f.dom.window.location.hash.includes('conversation='), 'Server conversation did not open');
+
+  const chat = f.app.store.all<Conversation>('conversation')[0]!;
+  const project = f.app.store.require<Project>('project', chat.projectId);
+  f.app.store.put<Conversation>('conversation', { ...chat, routeId: secondRoute.id, accountSelection: 'pinned', intentRouting: false });
+  f.app.store.put('run', {
+    id: 'run_active_mission',
+    ownerId: f.identity.user.id,
+    projectId: project.id,
+    conversationId: chat.id,
+    goal: 'Active mission on second route',
+    mode: 'mission',
+    requestedMode: 'mission',
+    intent: 'mission',
+    status: 'running',
+    phase: 'Esecuzione',
+    routeId: secondRoute.id,
+    tasks: [],
+    iteration: 0,
+    maxIterations: 3,
+    maxParallel: 1,
+    planRevision: 0,
+    budget: { maxModelCalls: 8, maxOutputTokens: 4000, callsUsed: 0, outputTokensUsed: 0 },
+    permissions: { write: false, commands: false, deploy: false },
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+
+  await f.client.refresh();
+  assert.match(f.root.querySelector('#model-label')!.textContent ?? '', /^Codex Mission Fixture/u);
+  const missionBadge = f.root.querySelector<HTMLElement>('#active-mission-model')!;
+  assert.equal(missionBadge.hidden, true);
+
+  // User explicitly chooses firstRoute for the next draft while the mission is still running on secondRoute.
+  f.root.querySelector<HTMLButtonElement>('#model-picker')!.click();
+  const dialog = f.root.querySelector<HTMLDialogElement>('.model-choice-dialog[open]')!;
+  assert.ok(dialog);
+  dialog.querySelector<HTMLButtonElement>(`[data-route-id="${firstRoute.id}"]`)!.click();
+  await eventually(() => !f.root.querySelector('.model-choice-dialog[open]'), 'Model dialog did not close');
+
+  assert.match(f.root.querySelector('#model-label')!.textContent ?? '', new RegExp('^' + firstRoute.label));
+  assert.equal(missionBadge.hidden, false);
+  assert.match(missionBadge.textContent ?? '', /Missione attiva: Codex Mission Fixture/u);
+
+  // Refresh preserves explicit user draft choice and keeps showing the active mission model badge.
+  await f.client.refresh();
+  assert.match(f.root.querySelector('#model-label')!.textContent ?? '', new RegExp('^' + firstRoute.label));
+  assert.equal(missionBadge.hidden, false);
+});
+
+test('server selector and Explorer quick actions support folder creation, relative path copy, and server terminal view; restricted for non-operators', async t => {
+  const f = await realUi(t, 'admin');
+  const rootPath = f.app.config.targets[0]!.workspaceRoot;
+  await mkdir(path.join(rootPath, 'existing-dir'), { recursive: true });
+  const copied: string[] = [];
+  Object.defineProperty(f.dom.window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text: string) => { copied.push(text); } },
+  });
+
+  // Select the server on Home and inspect #project-select right-click & Shift+F10 menu
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  await eventually(() => !f.root.querySelector<HTMLButtonElement>('#project-select')!.disabled, 'Server trigger did not activate');
+
+  const trigger = f.root.querySelector<HTMLButtonElement>('#project-select')!;
+  trigger.dispatchEvent(new f.dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 80 }));
+  await eventually(() => !!f.root.querySelector('.wb-context-menu'), 'Context menu did not open on #project-select');
+  const labels = [...f.root.querySelectorAll('.wb-context-menu button')].map(b => b.textContent?.trim());
+  assert.ok(labels.includes('Nuova cartella…'));
+  assert.ok(labels.includes('Copia percorso'));
+  assert.ok(labels.includes('Copia percorso dalla root'));
+  assert.ok(labels.includes('Apri terminale qui'));
+  assert.ok(labels.includes('Esplora file'));
+
+  f.button('Copia percorso dalla root', f.root.querySelector('.wb-context-menu')!).click();
+  await eventually(() => copied.at(-1) === '.', 'Root relative path copy failed');
+
+  // Shift+F10 also opens the quick actions menu
+  trigger.focus();
+  trigger.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }));
+  await eventually(() => !!f.root.querySelector('.wb-context-menu'), 'Shift+F10 did not open quick actions on #project-select');
+  f.button('Esplora file', f.root.querySelector('.wb-context-menu')!).click();
+
+  // In Explorer, right-click directory `existing-dir` -> Copia percorso dalla root, Nuova cartella…, Apri terminale qui
+  const findButton = (text: string, parent: ParentNode = f.root) =>
+    [...parent.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.trim() === text);
+  await eventually(() => !!findButton('existing-dir', f.root.querySelector('#navigation-sidebar')!), 'Explorer tree missing existing-dir');
+  const dirRow = f.button('existing-dir', f.root.querySelector('#navigation-sidebar')!);
+  dirRow.dispatchEvent(new f.dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 120 }));
+  await eventually(() => !!f.root.querySelector('.wb-context-menu'), 'Directory context menu did not open');
+  f.button('Copia percorso dalla root', f.root.querySelector('.wb-context-menu')!).click();
+  await eventually(() => copied.at(-1) === 'existing-dir', 'Directory relative path copy failed');
+
+  // Create a folder inside `existing-dir` via quick action dialog
+  dirRow.dispatchEvent(new f.dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 120 }));
+  await eventually(() => !!f.root.querySelector('.wb-context-menu'), 'Directory context menu did not reopen');
+  f.button('Nuova cartella…', f.root.querySelector('.wb-context-menu')!).click();
+  const folderInput = f.root.querySelector<HTMLInputElement>('dialog[open] input');
+  assert.ok(folderInput);
+  folderInput.value = 'created-from-menu';
+  f.root.querySelector<HTMLFormElement>('dialog[open] form')!.dispatchEvent(new f.dom.window.Event('submit', { cancelable: true }));
+  await eventually(() => !f.root.querySelector('dialog[open]'), 'Create folder dialog did not close');
+  const createdStat = await stat(path.join(rootPath, 'existing-dir', 'created-from-menu'));
+  assert.equal(createdStat.isDirectory(), true);
+
+  // Open terminal directly in `existing-dir`
+  await eventually(() => !!findButton('existing-dir', f.root.querySelector('#navigation-sidebar')!), 'Explorer tree missing existing-dir after folder creation');
+  const currentDirRow = f.button('existing-dir', f.root.querySelector('#navigation-sidebar')!);
+  currentDirRow.dispatchEvent(new f.dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 120 }));
+  await eventually(() => !!f.root.querySelector('.wb-context-menu'), 'Directory context menu missing for terminal open');
+  f.button('Apri terminale qui', f.root.querySelector('.wb-context-menu')!).click();
+
+  await eventually(() => !!f.root.querySelector('#page-view .wb-terminal-page .wb-terminal-viewport'), 'Terminal page did not mount');
+  assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('view'), 'terminal');
+  await eventually(() => /existing-dir$/.test(f.root.querySelector('#page-view .wb-terminal-cwd')?.textContent ?? ''), 'Terminal cwd did not update to subdirectory');
+  await eventually(() => f.app.terminals.list(f.identity.user).some(s => s.cwd.endsWith('/existing-dir')), 'Live terminal session not opened in subdirectory');
+
+  // Close terminal cleanly before test cleanup
+  f.button('Chiudi terminale', f.root.querySelector('#page-view .wb-terminal-page')!).click();
+  await eventually(() => f.app.terminals.list(f.identity.user).length === 0, 'Terminal did not close');
+});
+
+test('non-operator user cannot access server terminal UI or terminal quick action', async t => {
+  const f = await realUi(t, 'member');
+  const admin = f.app.store.all<User>('user').find(u => u.role === 'admin')!;
+  const srv = f.app.workbench.list(admin).servers[0]!;
+  f.app.store.put('workbench-server', { ...srv, memberIds: [f.identity.user.id], updatedAt: new Date().toISOString() });
+  await f.client.refresh();
+
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  await eventually(() => !f.root.querySelector<HTMLButtonElement>('#project-select')!.disabled, 'Server trigger did not activate for member');
+  const trigger = f.root.querySelector<HTMLButtonElement>('#project-select')!;
+  trigger.dispatchEvent(new f.dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 80 }));
+  await eventually(() => !!f.root.querySelector('.wb-context-menu'), 'Context menu did not open for member');
+  const labels = [...f.root.querySelectorAll('.wb-context-menu button')].map(b => b.textContent?.trim());
+  assert.equal(labels.includes('Apri terminale qui'), false);
+  assert.equal(labels.includes('Nuova cartella…'), false);
+
+  const termTab = f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="terminal"]')!;
+  assert.equal(termTab.disabled, true);
+  assert.match(termTab.title, /Terminale riservato agli operatori/u);
 });

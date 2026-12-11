@@ -1382,5 +1382,20 @@
   "Destinazione della chat da verificare": "Chat destination needs verification",
   "Cartella della chat non disponibile": "Chat folder unavailable",
   "Apri questa chat sul PC collegato": "Open this chat on the connected PC",
-  "Server non disponibile": "Server unavailable"
+  "Server non disponibile": "Server unavailable",
+  "Missione attiva: ": "Active mission: ",
+  "Terminale": "Terminal",
+  "Terminale server": "Server terminal",
+  "Terminale riservato agli operatori": "Terminal requires operator access",
+  "Nuova cartella…": "New folder…",
+  "Copia percorso dalla root": "Copy path from root",
+  "Apri terminale qui": "Open terminal here",
+  "Apri terminale nella cartella": "Open terminal in folder",
+  "Esplora file": "Explore files",
+  "Nuovo terminale": "New terminal",
+  "Aggiorna sessioni": "Refresh sessions",
+  "Apri terminale": "Open terminal",
+  "Chiudi terminale": "Close terminal",
+  "Riconnetti": "Reconnect",
+  "Pulisci": "Clear"
 }

@@ -80,3 +80,13 @@ export interface ConversationServerScope {
     serverId: string; targetId: string; projectWorkspace: string; workspace: string; path: string;
     directoryIdentity: string; machineIdentity: string;
 }
+
+export interface WorkbenchTerminalSession {
+    id: string; serverId: string; serverLabel: string; kind: 'local' | 'ssh';
+    cwd: string; cols: number; rows: number; status: 'running' | 'closed';
+    createdAt: string; updatedAt: string; exitCode?: number | null; signal?: string | null;
+}
+
+export interface WorkbenchTerminalSnapshot extends WorkbenchTerminalSession {
+    buffer: string; seq: number;
+}

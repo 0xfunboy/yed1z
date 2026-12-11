@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {lstat,open,readFile,readlink,stat} from 'node:fs/promises';
+import {lstat,open,readFile,readlink,realpath,stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
@@ -11,7 +11,7 @@ const expectedLabel='yed1z-public-browser//sandbox (enforce)';
 const zeroCaps='0000000000000000',zygoteCaps='0000000000200000';
 export const chromiumNamespacePolicySource='https://github.com/chromium/chromium/blob/160.0.8195.19/sandbox/policy/linux/sandbox_linux.cc#L646';
 
-export function browserProcessStatus(status:string):{uid:number;gid:number;capEff:string;capPrm:string;capInh:string;noNewPrivs:string;seccomp:string} {
+export function browserProcessStatus(status:string):{uid:number;gid:number;capEff:string;capPrm:string;capInh:string;noNewPrivs:string;seccomp:string;nsPidDepth?:number;innerPid?:number} {
     const lines=status.split('\n');
     const value=(key:string)=>lines.find(line=>line.startsWith(key+':'))?.slice(key.length+1).trim()??'';
     const identity=(key:string)=>{
@@ -20,13 +20,20 @@ export function browserProcessStatus(status:string):{uid:number;gid:number;capEf
         const ids=fields.map(Number);assert.ok(ids.every(id=>id===ids[0]),`Real/effective/saved/filesystem ${key} identities differ`);
         return ids[0];
     };
-    return {uid:identity('Uid'),gid:identity('Gid'),capEff:value('CapEff'),capPrm:value('CapPrm'),capInh:value('CapInh'),noNewPrivs:value('NoNewPrivs'),seccomp:value('Seccomp')};
+    const nsPidRaw=value('NSpid');
+    let nsPid:{nsPidDepth:number;innerPid:number}|undefined;
+    if(nsPidRaw){
+        const fields=nsPidRaw.split(/\s+/u).filter(Boolean);
+        assert.ok(fields.length>=1&&fields.every(field=>/^\d+$/u.test(field)&&Number.isSafeInteger(Number(field))&&Number(field)>0),'Invalid NSpid process fields');
+        nsPid={nsPidDepth:fields.length,innerPid:Number(fields.at(-1))};
+    }
+    return {uid:identity('Uid'),gid:identity('Gid'),capEff:value('CapEff'),capPrm:value('CapPrm'),capInh:value('CapInh'),noNewPrivs:value('NoNewPrivs'),seccomp:value('Seccomp'),...nsPid};
 }
 
-export interface BrowserProcessFacts extends Record<string,string|number> {
+export interface BrowserProcessFacts extends Record<string,string|number|undefined> {
     pid:number;name:string;role:string;uid:number;gid:number;capEff:string;capPrm:string;capInh:string;
     noNewPrivs:string;seccomp:string;label:string;user:string;net:string;mount:string;uidMap:string;gidMap:string;
-    executableVerified:number;disabledSandbox:number;noZygoteSandbox:number;
+    executableVerified:number;disabledSandbox:number;noZygoteSandbox:number;nsPidDepth?:number;innerPid?:number;
 }
 export interface BrowserBoundary {
     uid:number;gid:number;hostUser:string;hostNet:string;hostMount:string;parents:Record<string,string>;
@@ -59,9 +66,11 @@ function oneMappedId(mapping:string,id:number):boolean {
  * nested user namespace to create each child's PID namespace. It is not a host
  * capability. All other Chrome roles must remain capability-free. */
 export function qualifyBrowserProcesses(processes:BrowserProcessFacts[],boundary:BrowserBoundary):BrowserProcessFacts[] {
-    const browsers=processes.filter(process=>process.role==='browser');
-    assert.equal(browsers.length,1,'Exactly one verified browser process is required.');
-    const browser=browsers[0];
+    const browserCandidates=processes.filter(process=>process.role==='browser');
+    const primaryBrowsers=browserCandidates.filter(process=>!browserCandidates.some(other=>
+        other.pid!==process.pid&&other.user!==process.user&&descendsFrom(process.user,other.user,boundary.parents)));
+    assert.equal(primaryBrowsers.length,1,'Exactly one verified browser process is required.');
+    const browser=primaryBrowsers[0];
     assert.ok(descendsFrom(browser.user,boundary.hostUser,boundary.parents),'Browser user namespace must descend from the host namespace.');
     assert.ok(processes.some(process=>process.role==='renderer'&&process.seccomp==='2'),'A renderer with a seccomp filter is required.');
     return processes.map(process=>{
@@ -76,6 +85,14 @@ export function qualifyBrowserProcesses(processes:BrowserProcessFacts[],boundary
         check(process.capInh===zeroCaps,'inheritable capabilities');
         const proof={namespaceParentageVerified:1,userNamespaceAncestry:ancestryPath(process.user,boundary.hostUser,boundary.parents),
             browserUserNamespace:browser.user,hostUserNamespace:boundary.hostUser};
+        if(process.role==='browser'&&process.pid!==browser.pid){
+            check(process.capEff===zeroCaps&&process.capPrm===zeroCaps,'nested namespace-sandbox init must have zero capabilities');
+            check(descendsFrom(process.user,browser.user,boundary.parents),'nested namespace-sandbox init must descend from browser user namespace');
+            check(process.net!==browser.net,'nested namespace-sandbox init has its own network namespace');
+            check(process.noZygoteSandbox===0,'zygote sandbox enabled for namespace-sandbox init');
+            check(process.innerPid===1&&(process.nsPidDepth??0)>(browser.nsPidDepth??0),'nested namespace-sandbox init must be PID 1 in a deeper PID namespace');
+            return {...process,...proof,capabilityScope:'none',namespaceRole:'namespace-sandbox-init'};
+        }
         if(process.capEff===zeroCaps){
             check(process.capPrm===zeroCaps,'permitted capabilities');
             if(process.role==='renderer')check(process.seccomp==='2','renderer seccomp filter');
@@ -127,9 +144,76 @@ export function namespaceParentTree(listing:unknown):Record<string,string> {
     visit(listing.namespaces,0);return parents;
 }
 
+export function mergeNamespaceParents(base:Record<string,string>,extra:Record<string,string>):Record<string,string> {
+    const merged:Record<string,string>={};
+    const assign=(source:Record<string,string>)=>{
+        for(const [id,parent]of Object.entries(source)){
+            assert.ok(/^\d+$/u.test(id)&&Number(id)>0&&/^\d+$/u.test(parent),'Invalid namespace parent map entry');
+            const current=merged[id];
+            if(current===undefined)merged[id]=parent;
+            else if(current!==parent){
+                if(current==='0'&&parent!=='0')merged[id]=parent;
+                else if(parent!=='0')throw new Error(`Conflicting namespace parents for ${id}: ${current} vs ${parent}`);
+            }
+        }
+    };
+    assign(base);assign(extra);return merged;
+}
+
+const NS_PARENT_WALK=`
+import errno, fcntl, json, os, sys
+NS_GET_PARENT = 0xb702
+parents = {}
+for raw_pid in sys.argv[1:]:
+    try:
+        pid = int(raw_pid)
+        if pid <= 0:
+            continue
+        fd = os.open(f"/proc/{pid}/ns/user", os.O_RDONLY)
+    except OSError:
+        continue
+    try:
+        cur_ino = str(os.fstat(fd).st_ino)
+        for _ in range(32):
+            try:
+                pfd = fcntl.ioctl(fd, NS_GET_PARENT)
+            except OSError as exc:
+                if exc.errno in (errno.EPERM, errno.ENOENT):
+                    parents.setdefault(cur_ino, "0")
+                break
+            p_ino = str(os.fstat(pfd).st_ino)
+            os.close(fd)
+            fd = pfd
+            if cur_ino in parents and parents[cur_ino] not in ("0", p_ino):
+                raise RuntimeError(f"Conflicting parent for {cur_ino}")
+            parents[cur_ino] = p_ino
+            cur_ino = p_ino
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+sys.stdout.write(json.dumps(parents))
+`;
+
+async function kernelNamespaceParents(pids:number[]):Promise<Record<string,string>> {
+    const uniquePids=[...new Set(pids.filter(pid=>Number.isSafeInteger(pid)&&pid>0))];
+    if(!uniquePids.length)return {};
+    const link=await lstat('/usr/bin/python3');
+    assert.ok(link.uid===0&&(link.isFile()||link.isSymbolicLink()));
+    const pyBin=await realpath('/usr/bin/python3');
+    assert.ok(pyBin.startsWith('/usr/bin/python3'));
+    const info=await lstat(pyBin);
+    assert.ok(info.isFile()&&!info.isSymbolicLink()&&info.uid===0&&!(info.mode&0o022));
+    const result=await execute(pyBin,['-c',NS_PARENT_WALK,...uniquePids.map(String)],{env:{PATH:'/usr/bin:/bin',LC_ALL:'C'},timeout:3000,maxBuffer:64000});
+    const parsed=JSON.parse(result.stdout) as unknown;
+    assert.ok(parsed&&typeof parsed==='object'&&!Array.isArray(parsed));
+    return parsed as Record<string,string>;
+}
+
 /** Read-only administrative inspector. No command lines or environment values
  * enter the report; only role flags and kernel process/namespace facts do. */
-export async function inspectBrowserProcesses(pid:number,uid:number,ancestor:number):Promise<Array<Record<string,string|number>>> {
+export async function inspectBrowserProcesses(pid:number,uid:number,ancestor:number):Promise<Array<Record<string,string|number|undefined>>> {
     let check='request',current=pid;
     const observations:Record<string,unknown>={pid,uid,ancestor};
     const processes:BrowserProcessFacts[]=[];
@@ -157,6 +241,7 @@ export async function inspectBrowserProcesses(pid:number,uid:number,ancestor:num
                 check='process executable identity';const identity=await stat(`/proc/${current}/exe`);
                 if(identity.dev===executable.dev&&identity.ino===executable.ino){
                     check='Chrome status';const status=browserProcessStatus(await readFile(`/proc/${current}/status`,'utf8'));
+                    assert.ok(status.innerPid!==undefined&&status.nsPidDepth!==undefined,'Missing NSpid in /proc status');
                     check='Chrome label';const label=(await readFile(`/proc/${current}/attr/current`,'utf8')).trim();
                     check='Chrome role';const role=await chromeRole(current);
                     check='Chrome namespace facts';const user=await readlink(`/proc/${current}/ns/user`),net=await readlink(`/proc/${current}/ns/net`),mount=await readlink(`/proc/${current}/ns/mnt`);
@@ -173,7 +258,8 @@ export async function inspectBrowserProcesses(pid:number,uid:number,ancestor:num
         // util-linux uses NS_GET_PARENT and includes ancestor namespaces without
         // remaining processes. No COMMAND/USER columns or private data are read.
         const listing=await execute('/usr/bin/lsns',['--type','user','--json','--tree=parent','--output','NS,PNS'],{env:{PATH:'/usr/bin:/bin',LC_ALL:'C'},timeout:3000,maxBuffer:64000});
-        const parents=namespaceParentTree(JSON.parse(listing.stdout));
+        const kernelParents=await kernelNamespaceParents(processes.map(process=>process.pid));
+        const parents=mergeNamespaceParents(namespaceParentTree(JSON.parse(listing.stdout)),kernelParents);
         const boundary:BrowserBoundary={uid,gid:scopeStatus.gid,hostUser:await readlink('/proc/self/ns/user'),hostNet:await readlink('/proc/self/ns/net'),hostMount:await readlink('/proc/self/ns/mnt'),parents};
         observations.boundary=boundary;check='process boundary policy';return qualifyBrowserProcesses(processes,boundary);
     } catch(error) {

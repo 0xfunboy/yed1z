@@ -63,11 +63,12 @@ try{
         try{if(process.argv.includes('--root-inspector')){
             const answer=new Promise<unknown>((resolve,reject)=>{
                 let input='';
-                const timer=setTimeout(()=>{process.stdin.off('data',read);process.stdin.pause();reject(new Error('Administrative inspection timed out.'));},5000);
+                const cleanupStdin=()=>{process.stdin.off('data',read);process.stdin.pause();process.stdin.destroy();process.stdin.unref();};
+                const timer=setTimeout(()=>{cleanupStdin();reject(new Error('Administrative inspection timed out.'));},5000);
                 const read=(bytes:Buffer)=>{
-                    input+=bytes.toString();if(input.length>64000){clearTimeout(timer);process.stdin.off('data',read);process.stdin.pause();reject(new Error('Invalid inspection size.'));return;}
+                    input+=bytes.toString();if(input.length>64000){clearTimeout(timer);cleanupStdin();reject(new Error('Invalid inspection size.'));return;}
                     if(!input.includes('\n'))return;
-                    clearTimeout(timer);process.stdin.off('data',read);process.stdin.pause();
+                    clearTimeout(timer);cleanupStdin();
                     try{const parsed=JSON.parse(input);if(parsed.error)reject(new Error('Administrative process inspection failed: '+String(parsed.error)));else resolve(parsed.processes);}catch(error){reject(error);}
                 };process.stdin.on('data',read);process.stdin.resume();
             });
@@ -117,4 +118,4 @@ try{
 }catch(error){
     report.passed=false;report.failure=error instanceof Error?error.message:String(error);
     process.stdout.write(JSON.stringify(report,null,2)+'\n');throw error;
-}finally{await new Promise<void>(resolve=>server.close(()=>resolve()));await rm(directory,{recursive:true,force:true});}
+}finally{server.closeAllConnections?.();await new Promise<void>(resolve=>server.close(()=>resolve()));await rm(directory,{recursive:true,force:true});}

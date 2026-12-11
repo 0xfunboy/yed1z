@@ -517,6 +517,21 @@ export class WorkbenchServers {
         },signal);
         return {...this.filterPrivateEntries(user,target,data),serverId};
     }
+    terminalTarget(user: User, serverId: string, requestedPath?: string): { serverId: string; label: string; target: ExecutionTarget; cwd: string } {
+        const actor = this.actor(user);
+        operator(actor);
+        const record = this.record(actor, serverId);
+        assert(this.usable(actor, record), 403, 'SERVER_USE', 'Serve l’accesso developer per aprire il terminale su questo server.');
+        const target = this.target(record);
+        assert(target.kind === 'local' || target.kind === 'ssh', 409, 'TERMINAL_UNAVAILABLE', 'Questo server non supporta il terminale interattivo.');
+        const scope = this.root(record, target);
+        const defaultDir = defaultDirectory(record, target) ?? scope.absolute;
+        const cwd = requestedPath ? path.posix.resolve(scope.absolute, relative(scope.absolute, requestedPath)) : defaultDir;
+        relative(scope.absolute, cwd);
+        assert(!workbenchProtectedPath(cwd), 403, 'PROTECTED_PATH', 'Cartella protetta non consentita per il terminale.');
+        this.assertVisibleFolder(actor, target, cwd, true, record);
+        return { serverId: record.id, label: record.label, target, cwd };
+    }
     async createFolder(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal): Promise<ServerAttestation> {
         assert(Object.keys(input).every(key => ['parent','name','projectId','rebind'].includes(key)) &&
             (input.rebind===undefined || input.rebind===true && input.projectId!==undefined),400,'FOLDER_INPUT','Indica la cartella superiore e il nome della nuova cartella.');

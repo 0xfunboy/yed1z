@@ -8,16 +8,30 @@ import { sha256 } from '../execution/workspace.ts';
 import { assert } from '../util.ts';
 import { isDeepStrictEqual } from 'node:util';
 
+function receiptAttemptId(proof: Evidence): string | undefined {
+    return typeof proof.details?.attemptId === 'string' ? proof.details.attemptId : undefined;
+}
+function isAdmittedPriorAttemptReceipt(run: Run, source: AgentTask, proof: Evidence): boolean {
+    const attemptId = receiptAttemptId(proof);
+    if (!attemptId || !source.attempts?.some(attempt => attempt.id === attemptId)) return false;
+    const operationId = typeof proof.details?.operationId === 'string' ? proof.details.operationId : undefined;
+    return (run.operations ?? []).some(op =>
+        op.taskId === source.id &&
+        op.attemptId === attemptId &&
+        (op.state === 'succeeded' || op.reconciliation?.outcome === 'applied') &&
+        (op.evidenceId === proof.id || (!!operationId && op.id === operationId)));
+}
 function reviewReceipts(store:Store,run:Run,task:AgentTask):Evidence[] {
     if(task.role!=='reviewer' || task.runId!==run.id || !run.tasks.some(item=>item.id===task.id && item.role==='reviewer'))return [];
     const currentTasks=new Map(run.tasks.filter(item=>item.runId===run.id && (item.id===task.id || task.dependencies.includes(item.id))).map(item=>[item.id,item]));
     return [...new Set([...currentTasks.values()].flatMap(item=>item.evidenceIds))]
         .map(id=>store.get<Evidence>('evidence',id)).filter((proof):proof is Evidence=>{
             if(!proof || proof.runId!==run.id || proof.projectId!==run.projectId || !proof.taskId || !['tool','test'].includes(proof.kind))return false;
-            const source=currentTasks.get(proof.taskId),attemptId=source?.attempts?.at(-1)?.id;
+            const source=currentTasks.get(proof.taskId),latestAttemptId=source?.attempts?.at(-1)?.id;
             const action=proof.details?.action as {ownerId?:unknown}|undefined;
-            return !!source && source.evidenceIds.includes(proof.id) && !!attemptId && proof.details?.attemptId===attemptId &&
-                (action?.ownerId===undefined || action.ownerId===run.ownerId);
+            if (!source || !source.evidenceIds.includes(proof.id) || !latestAttemptId) return false;
+            if (action?.ownerId !== undefined && action.ownerId !== run.ownerId) return false;
+            return receiptAttemptId(proof) === latestAttemptId || (source.id !== task.id && isAdmittedPriorAttemptReceipt(run, source, proof));
         }).sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
 }
 
@@ -43,9 +57,11 @@ export function readReviewEvidence(store:Store,thread:Conversation,run:Run,task:
 }
 
 const REVIEW_INDEX_PAGE_SIZE=16, REVIEW_SCOPE_INDEX_SIZE=8;
-function receiptReference(proof:Evidence):ReviewReceiptReference {
+function receiptReference(proof:Evidence, run?:Run):ReviewReceiptReference {
     const tool=proof.title.slice(0,96).replace(/[\uD800-\uDBFF]$/u,'');
-    return {evidenceId:proof.id,tool,ok:proof.ok,...(tool!==proof.title ? {toolTruncated:true as const} : {})};
+    const source=run?.tasks.find(item=>item.id===proof.taskId);
+    const resumedFromPriorAttempt = !!source && !!receiptAttemptId(proof) && receiptAttemptId(proof) !== source.attempts?.at(-1)?.id;
+    return {evidenceId:proof.id,tool,ok:proof.ok,...(tool!==proof.title ? {toolTruncated:true as const} : {}),...(resumedFromPriorAttempt ? {resumedFromPriorAttempt:true as const} : {})};
 }
 function receiptSnapshot(receipts:readonly Evidence[]) {
     return sha256(JSON.stringify(receipts.map(proof=>[proof.id,proof.taskId,proof.details?.attemptId,proof.title,proof.ok,proof.createdAt,sha256(proof.output)])));
@@ -79,7 +95,7 @@ export function queryReviewEvidence(store:Store,thread:Conversation,run:Run,task
     const page=receipts.slice(offset,Math.min(count,offset+REVIEW_INDEX_PAGE_SIZE));
     const next=offset+page.length;
     return {kind:'index',runId:current.id,taskId:assigned.id,attemptId:assigned.attempts!.at(-1)!.id,
-        snapshotSha256:snapshot,snapshotCount:count,offset,receipts:page.map(receiptReference),
+        snapshotSha256:snapshot,snapshotCount:count,offset,receipts:page.map(proof => receiptReference(proof, current)),
         nextCursor:next<count ? Buffer.from(JSON.stringify({scope,snapshot,count,offset:next})).toString('base64url') : null};
 }
 
@@ -101,7 +117,10 @@ export function reviewContext(store: Store, run: Run, task: AgentTask, retrieved
                 ...(typeof change.sha256 === 'string' || change.sha256 === null ? { sha256: change.sha256 } : {}),
             }];
         });
-        return { evidenceId: proof.id, runId: proof.runId, taskId: proof.taskId, attemptId: source.attempts?.at(-1)?.id,
+        const proofAttemptId = receiptAttemptId(proof) ?? source.attempts?.at(-1)?.id;
+        const resumedFromPriorAttempt = !!proofAttemptId && proofAttemptId !== source.attempts?.at(-1)?.id;
+        return { evidenceId: proof.id, runId: proof.runId, taskId: proof.taskId, attemptId: proofAttemptId,
+            ...(resumedFromPriorAttempt ? { resumedFromPriorAttempt: true as const } : {}),
             tool: proof.title, ok: proof.ok, observedAt: proof.createdAt,
             ...(source.worktree ? { taskCommit: source.worktree.candidateCommit, integratedCommit: source.worktree.integratedCommit } : {}),
             ...(sourceRead && typeof sourceRead.path === 'string' && typeof sourceRead.sha256 === 'string'
@@ -127,7 +146,7 @@ export function reviewContext(store: Store, run: Run, task: AgentTask, retrieved
     return { runId: run.id, taskId: task.id, attemptId: task.attempts?.at(-1)?.id, iteration: run.iteration,
         planRevision: run.planRevision, candidateDigest: run.checkpoint?.reviewWorkspaceDigest,
         candidateCommit: run.worktree?.candidateCommit,
-        ...(discoveryAvailable ? {receiptIndex:{receipts:receipts.slice(-REVIEW_SCOPE_INDEX_SIZE).map(receiptReference),total:receipts.length,omitted:Math.max(0,receipts.length-REVIEW_SCOPE_INDEX_SIZE)},
+        ...(discoveryAvailable ? {receiptIndex:{receipts:receipts.slice(-REVIEW_SCOPE_INDEX_SIZE).map(proof => receiptReference(proof, run)),total:receipts.length,omitted:Math.max(0,receipts.length-REVIEW_SCOPE_INDEX_SIZE)},
             ...(recoverableWeb ? {recoverableWebEvidenceId:webId} : {})} : {}),
         observations, omittedObservations: receipts.length - bounded.length, sourceRuns };
 }

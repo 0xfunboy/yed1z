@@ -2,6 +2,7 @@ import { checkTurnDestination } from '../../destination-precondition.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Project, User } from '../../contracts.ts';
 import type { WorkbenchServers } from '../../workbench-servers.ts';
+import type { WorkbenchTerminals } from '../../workbench-terminal.ts';
 import { editorProposal } from '../../workbench-servers.ts';
 import { previewSshImport } from '../../workbench-server-import.ts';
 import { assert, str } from '../../util.ts';
@@ -11,6 +12,7 @@ import { canSeeProject } from '../../project-access.ts';
 
 interface WorkbenchRoutes {
     workbench: WorkbenchServers;
+    terminals: WorkbenchTerminals;
     changed(user:User,projectId?:string):void;
     serializeWorkspaceEdit<T>(action:()=>Promise<T>):Promise<T>;
 }
@@ -76,6 +78,20 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         assert(['admin','operator'].includes(context.workbench.store.require<User>('user',user.id).role),403,'OPERATOR_REQUIRED','Import riservato agli operatori.');
         json(res,200,previewSshImport((await body(req)).text));return true;
     }
+    if(parts[2]==='terminals') {
+        if(parts.length===3 && method==='GET') {json(res,200,{sessions:context.terminals.list(user)});return true;}
+        if(parts.length===4) {
+            const sessionId=parts[3];
+            if(method==='GET') {json(res,200,context.terminals.snapshot(user,sessionId));return true;}
+            if(method==='DELETE') {await context.terminals.remove(user,sessionId);json(res,200,{ok:true});return true;}
+        }
+        if(parts.length===5 && method==='POST') {
+            const sessionId=parts[3];
+            if(parts[4]==='input') {const input=await body(req);context.terminals.write(user,sessionId,input.data);json(res,200,{ok:true});return true;}
+            if(parts[4]==='resize') {const input=await body(req);json(res,200,context.terminals.resize(user,sessionId,input.cols,input.rows));return true;}
+        }
+        return false;
+    }
     if(parts[2]!=='servers') return false;
     const registryChanged = () => {
         for (const actor of context.workbench.store.all<User>('user')) context.changed(actor);
@@ -101,6 +117,7 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         if(parts[4]==='repositories' && method==='GET') {json(res,200,await context.workbench.repositories(user,serverId,signal));return true;}
         if(parts[4]==='file' && method==='GET') {json(res,200,await context.workbench.file(user,serverId,str(url.searchParams.get('path'),'File',4096),signal));return true;}
         if(parts[4]==='verify' && method==='POST') {const input=await body(req);json(res,200,await context.workbench.verify(user,serverId,input.path===undefined?undefined:str(input.path,'Cartella',4096),signal));return true;}
+        if(parts[4]==='terminals' && method==='POST') {const input=await body(req);json(res,201,context.terminals.open(user,serverId,input));return true;}
     }
     return false;
 }

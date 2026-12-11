@@ -62,7 +62,7 @@ test('workbench file context menu copies absolute or relative path and supports 
   const f=setup(t,()=>listing);await tick(); const row=f.button('src');
   row.focus();row.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));assert.equal(f.dom.window.document.activeElement?.textContent,'README.md');
   row.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true})); f.button('Copia percorso').click(); assert.equal(f.copied.at(-1),'/home/dev/app/src');
-  row.dispatchEvent(new f.dom.window.MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));f.button('Copia percorso relativo').click();assert.equal(f.copied.at(-1),'src');
+  row.dispatchEvent(new f.dom.window.MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));f.button('Copia percorso dalla root').click();assert.equal(f.copied.at(-1),'src');
 });
 test('workbench keeps the file context menu inside the compact sidebar and handles its own Escape', async t => {
   const f = setup(t, () => listing);

@@ -67,7 +67,7 @@ import type { ViewControls } from './ui/controls.ts';
 type View = WorkspacePosition['view'];
 type HomePhase = 'project' | 'conversation' | 'done';
 const projectViews = new Set<View>(['control','agents','journey','knowledge','releases','workspace']);
-const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'infrastructure', 'servers', 'manual', 'settings'];
+const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'terminal', 'infrastructure', 'servers', 'manual', 'settings'];
 type TeamRole = 'primary' | 'researcher' | 'coder' | 'reviewer';
 type ElementTag = keyof HTMLElementTagNameMap;
 interface ServerChoice extends ServerRootChoice { status: string; }
@@ -109,6 +109,8 @@ export class ControlRoom {
   private readonly savedWorkspaceSelections = new Set<string>();
   private conversationId = '';
   private routeId = '';
+  private draftRouteScope?: string;
+  private bannerKind: 'none' | 'transient-refresh' | 'persistent' = 'none';
   private shortcutProvider = '';
   private shortcutModel = '';
   private runId = '';
@@ -439,7 +441,7 @@ export class ControlRoom {
     const ids: Record<string, IconName> = { 'open-home': 'home', 'chat-options': 'more', 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'folder-options-trigger': 'folder', 'project-settings': 'sliders', 'manage-workspace': 'folder', 'add-developer': 'people', 'folder-visibility': 'eye', 'folder-rename': 'edit', 'folder-delete': 'trash', 'close-banner': 'close', 'attach-file': 'paperclip', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'login' };
     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
     this.q('#team-title').prepend(this.icon('people'));
-    const navigation: Record<View, IconName> = { control: 'conversations', journey: 'git', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'git', servers: 'remote', manual: 'info', settings: 'settings' };
+    const navigation: Record<View, IconName> = { control: 'conversations', journey: 'git', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'git', terminal: 'terminal', servers: 'remote', manual: 'info', settings: 'settings' };
     for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
     const previous = this.q('#view-back');
     previous.append(this.icon('back'));
@@ -565,7 +567,7 @@ export class ControlRoom {
     this.document.addEventListener('keydown', drawerKey); this.disposers.push(() => this.document.removeEventListener('keydown', drawerKey));
     this.q('#close-team').addEventListener('click', () => this.setTeamDrawer(false));
     this.q('#team-backdrop').addEventListener('click', () => this.setTeamDrawer(false));
-    this.q('#close-banner').addEventListener('click', () => { this.q('#banner').hidden = true; });
+    this.q('#close-banner').addEventListener('click', () => { this.clearBanner(false); });
   }
 
   private syncNavigation(): void {
@@ -1179,17 +1181,22 @@ export class ControlRoom {
         if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
         if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
         if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
-        if (!this.shortcutProvider && !this.data.models.some(item => item.id === this.routeId && this.usableRoute(item))) {
+        if (!this.shortcutProvider && this.draftRouteScope !== this.routingKey && !this.automaticModel &&
+          this.conversation?.routeId && this.data.models.some(item => item.id === this.conversation!.routeId && this.usableRoute(item))) {
+          this.routeId = this.conversation.routeId;
+        } else if (!this.shortcutProvider && !this.data.models.some(item => item.id === this.routeId && this.usableRoute(item))) {
           const suggested = this.routeId || this.conversation?.routeId || this.project?.routes.primary;
           this.routeId = suggested || data.models.find(item => this.usableRoute(item))?.id || '';
         }
         this.loginDialog?.close(); this.loginDialog = undefined;
+        this.clearBanner(true);
         this.render();
         for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-managed-conversation][open]')) {
           if (!incomingIds.has(dialog.dataset.managedConversation!)) dialog.close();
         }
         this.loadJournalIfVisible();
         if (!this.subscription) this.subscription = this.api.subscribe(event => { if (epoch === this.identityEpoch && !this.disposed) this.onEvent(event); }, connected => { if (epoch !== this.identityEpoch || this.disposed) return; const reconnected=connected&&!this.connected;this.connected = connected; this.renderConnection();
+          if (reconnected) this.clearBanner(true);
           if(!connected || reconnected) this.scheduleRefresh(); if(reconnected && this.view==='journey') this.teamJourney?.panel.refresh(); });
         if (previousUser !== data.user.id) this.applyShortcut();
         if (initial && data.demo) this.showBanner(this.t('MODALITÀ DEMO · Dati di esempio dichiarati. Nessuna connessione ai nodi reali.'));
@@ -1200,7 +1207,7 @@ export class ControlRoom {
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
           this.requireLogin();
         } else if (this.interface.hidden) this.startupError(error);
-        else this.showBanner(this.errorMessage(error), true);
+        else this.showBanner(this.errorMessage(error), true, 'transient-refresh');
       } finally { if (epoch === this.identityEpoch) this.loading = undefined; }
     })();
     return this.loading;
@@ -1334,7 +1341,7 @@ export class ControlRoom {
     }
     if (!provider && view==='infrastructure'){this.setView('infrastructure');return;}
     if (!provider && view === 'control') { if (this.enterChatFromHome()) this.setView('control', false); return; }
-    if (!provider && view && ['models', 'agents', 'knowledge', 'releases', 'workspace', 'servers', 'manual', 'settings'].includes(view)) {
+    if (!provider && view && ['models', 'agents', 'knowledge', 'releases', 'workspace', 'terminal', 'servers', 'manual', 'settings'].includes(view)) {
       const requestedProject = hash.get('project');
       if (requestedProject && projectViews.has(view as View)) {
         if (!this.data?.projects.some(project => project.id === requestedProject)) {
@@ -1538,6 +1545,7 @@ export class ControlRoom {
         this.scheduleRefresh();
       return;
     }
+    if (event.type === 'terminal.output' || event.type === 'terminal.closed') { this.workbench?.onTerminalEvent(event); return; }
     if (event.type === 'account.login') { this.loginEvent(event); return; }
     if (event.type === 'state.changed' && event.data?.knowledgeChanged === true && (!event.projectId || event.projectId === this.projectId)) {
       this.knowledgeEpoch++;
@@ -1755,6 +1763,19 @@ export class ControlRoom {
     trigger.addEventListener('click', () => {
       if (panel.hidden) this.openWorkingFolderPicker();
       else this.closeWorkingFolderPicker(true);
+    });
+    trigger.addEventListener('contextmenu', event => {
+      if (!this.workbench.openServerQuickActions(trigger, event.clientX, event.clientY)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeWorkingFolderPicker(false);
+    });
+    trigger.addEventListener('keydown', event => {
+      if ((event.key !== 'F10' || !event.shiftKey) && event.key !== 'ContextMenu') return;
+      if (!this.workbench.openServerQuickActions(trigger)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeWorkingFolderPicker(false);
     });
     picker.addEventListener('keydown', event => {
       const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button[data-start-server]:enabled,button[data-start-project],button[data-create-on-server]')];
@@ -3122,6 +3143,21 @@ export class ControlRoom {
         modelLabel.before(indicator);
       }
     }
+    const activeMissionBadge = this.q<HTMLElement>('#active-mission-model');
+    const activeMissionRoute = this.activeMission && this.activeMission.routeId && this.activeMission.routeId !== 'service'
+      ? this.route(this.activeMission.routeId)
+      : undefined;
+    if (activeMissionRoute && (automatic || activeMissionRoute.id !== this.routeId)) {
+      const missionProvider = this.provider(activeMissionRoute.providerId);
+      const missionLabel = missionProvider ? modelPresentation(activeMissionRoute, missionProvider).label : activeMissionRoute.label;
+      activeMissionBadge.textContent = (this.english ? 'Active mission: ' : 'Missione attiva: ') + missionLabel;
+      activeMissionBadge.title = activeMissionBadge.textContent;
+      activeMissionBadge.hidden = false;
+    } else {
+      activeMissionBadge.textContent = '';
+      activeMissionBadge.removeAttribute('title');
+      activeMissionBadge.hidden = true;
+    }
     this.q<HTMLButtonElement>('#send').hidden = false; this.q<HTMLButtonElement>('#stop').hidden = !active;
     const sendButton = this.q<HTMLButtonElement>('#send');
     const enqueue = this.queueAvailable && (!!this.activeChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
@@ -3488,7 +3524,7 @@ export class ControlRoom {
       id === 'desktop' ? this.host?.localServerRoot : undefined);
   }
   private syncView(): void {
-    const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
+    const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), terminal: this.t('Terminale'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
     const home = this.choosingHome && this.view === 'control';
     const folder = projectViews.has(this.view) ? this.project : undefined;
     const chat = this.view === 'control' && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
@@ -4222,6 +4258,10 @@ export class ControlRoom {
       this.renderProjectJourney(page,this.project);return;
     }
     if (this.view === 'settings') { this.renderSettings(page); return; }
+    if (this.view === 'terminal') {
+      if (page.firstElementChild !== this.workbench.terminalView) page.replaceChildren(this.workbench.terminalView);
+      return;
+    }
     if (this.view === 'servers') {
       const guest = this.data.user.id === 'guest';
       const key = JSON.stringify([this.identityEpoch, this.data.user.id, language]);
@@ -5210,6 +5250,7 @@ export class ControlRoom {
   private useCatalogChat(model: ModelRoute): void {
     if (!this.navigateToChat()) return;
     this.routeId = model.id;
+    this.draftRouteScope = this.routingKey;
     this.setShortcutScope(true);
     this.recordShortcutSelection(model);
     this.q<HTMLSelectElement>('#mode-select').value = 'chat';
@@ -6132,7 +6173,7 @@ export class ControlRoom {
     this.subscription?.(); this.subscription = undefined;
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
     this.loading = undefined; this.data = undefined; this.connected = undefined; this.sending = false; this.creatingConversation = false;
-    this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
+    this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.draftRouteScope = undefined; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
     this.view = 'control'; this.events = []; this.selectedAttachments = []; this.journeyEventId = undefined;
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
@@ -6150,7 +6191,7 @@ export class ControlRoom {
     this.q<HTMLTextAreaElement>('#message-input').value = '';
     this.q<HTMLInputElement>('#history-search').value = '';
     this.q('.conversation').setAttribute('aria-label', this.t('Conversazione'));
-    this.q('#banner').hidden = true; this.q('#task-detail').hidden = true;
+    this.clearBanner(false); this.q('#task-detail').hidden = true;
     this.q('#toasts').replaceChildren(); this.renderConnection(); this.updateComposer(); this.syncView();
   }
 
@@ -6749,7 +6790,7 @@ export class ControlRoom {
           if (accountId && (this.view === 'connections' || this.view === 'models')) {
             if (!this.navigateToChat()) { accessDialog?.close(); dialog.close(); return; }
           }
-          this.routeId=model.id; this.routingOverrides.set(this.routingKey,policy);
+          this.routeId=model.id; this.draftRouteScope=this.routingKey; this.routingOverrides.set(this.routingKey,policy);
           this.recordShortcutSelection(model); this.saveDraft();
         }
         accessDialog?.close(); dialog.close();
@@ -7731,6 +7772,7 @@ export class ControlRoom {
     this.draftTimer = setTimeout(() => { this.draftTimer = undefined; void this.draftSync?.save(key); }, 500);
   }
   private restoreDraft(loadRemote = true): void {
+    if (loadRemote) this.draftRouteScope = undefined;
     const key = `${this.projectId}/${this.conversationId || 'new'}`, draft = this.drafts.get(key);
     this.q<HTMLTextAreaElement>('#message-input').value = draft?.text ?? '';
     this.selectedAttachments = this.data?.artifacts.filter(item => item.projectId === this.projectId && draft?.attachmentIds.includes(item.id)) ?? [];
@@ -8250,7 +8292,15 @@ export class ControlRoom {
   }
 
   private toast(text: string, error = false): void { const toast = this.el('div', `toast ${error ? 'error' : ''}`, text); this.q('#toasts').append(toast); setTimeout(() => toast.remove(), 5500); }
-  private showBanner(message: string, error = false): void { const banner = this.q('#banner'); banner.hidden = false; banner.classList.toggle('error', error); this.q('#banner > span').textContent = message; }
+  private showBanner(message: string, error = false, kind: 'transient-refresh' | 'persistent' = 'persistent'): void {
+    this.bannerKind = kind;
+    const banner = this.q('#banner'); banner.hidden = false; banner.classList.toggle('error', error); this.q('#banner > span').textContent = message;
+  }
+  private clearBanner(onlyTransient = false): void {
+    if (onlyTransient && this.bannerKind !== 'transient-refresh') return;
+    this.bannerKind = 'none';
+    const banner = this.q('#banner'); banner.hidden = true; banner.classList.remove('error');
+  }
   private async downloadJson(name: string, value: unknown): Promise<void> { await this.downloadText(name, JSON.stringify(value, null, 2), 'application/json'); }
   private async downloadText(name: string, text: string, mime: string): Promise<void> { if (this.api.native && this.api.saveFile) { await this.api.saveFile(name, text, mime); this.toast(this.t('Esportazione salvata.')); return; } const url = URL.createObjectURL(new Blob([text], { type: mime })); const link = this.el('a'); link.href = url; link.download = safeFilename(name); this.root.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
   dispose(): void { this.disposed = true; this.messageHistory.clear(); this.renderedMessages.clear(); this.clearTeamJourney(); this.conversationHistory.clear(); this.homeHistory?.clear(); clearTimeout(this.threadSearchTimer); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }

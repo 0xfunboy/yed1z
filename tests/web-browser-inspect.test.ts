@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
-import {browserProcessStatus,browserRoleFromProcessTitle,namespaceParentTree,qualifyBrowserProcesses,type BrowserProcessFacts,type BrowserBoundary} from '../scripts/web-browser-inspect.ts';
+import {browserProcessStatus,browserRoleFromProcessTitle,mergeNamespaceParents,namespaceParentTree,qualifyBrowserProcesses,type BrowserProcessFacts,type BrowserBoundary} from '../scripts/web-browser-inspect.ts';
 
 const zero='0000000000000000',sysAdmin='0000000000200000';
 test('Chromium flattened process titles and ordinary NUL argv preserve observed roles',()=>{
@@ -88,4 +88,96 @@ const rejected:Array<[string,(processes:BrowserProcessFacts[],boundary:BrowserBo
 ];
 for(const [name,mutate]of rejected)test('browser boundary rejects '+name,()=>{
     const {processes,boundary}=fixture();mutate(processes,boundary);assert.throws(()=>qualifyBrowserProcesses(processes,boundary));
+});
+
+test('browser boundary qualifies a realistic 12-process tree including Chromium NamespaceSandbox PID-1 init and rejects forged secondary browser roles', () => {
+    const { processes, boundary } = fixture();
+    const browser = { ...processes[0]!, nsPidDepth: 2, innerPid: 2 };
+    const zygote = { ...processes[1]!, nsPidDepth: 3, innerPid: 2 };
+    const renderer = { ...processes[2]!, pid: 103, user: 'user:[103]', net: 'net:[203]', mount: 'mnt:[302]', nsPidDepth: 3, innerPid: 4 };
+    // Chromium NamespaceSandbox PID-1 reaper forked inside zygote's nested user/pid/net ns before execve
+    const nsInit: BrowserProcessFacts = {
+        ...browser,
+        pid: 104,
+        name: 'chrome',
+        role: 'browser',
+        user: 'user:[103]',
+        net: 'net:[203]',
+        mount: 'mnt:[302]',
+        seccomp: '0',
+        nsPidDepth: 3,
+        innerPid: 1,
+    };
+    const gpu: BrowserProcessFacts = { ...browser, pid: 105, role: 'gpu-process', nsPidDepth: 2, innerPid: 5 };
+    const netUtil: BrowserProcessFacts = { ...renderer, pid: 106, role: 'utility', seccomp: '2', innerPid: 6 };
+    const storageUtil: BrowserProcessFacts = { ...renderer, pid: 107, role: 'utility', seccomp: '2', innerPid: 7 };
+    const extraRenderers = Array.from({ length: 5 }, (_, idx): BrowserProcessFacts => ({
+        ...renderer, pid: 108 + idx, innerPid: 8 + idx,
+    }));
+    const fullTree = [browser, zygote, renderer, nsInit, gpu, netUtil, storageUtil, ...extraRenderers];
+    const qualified = qualifyBrowserProcesses(fullTree, boundary);
+    assert.equal(qualified.length, 12);
+    assert.equal(qualified.find(p => p.pid === 104)?.namespaceRole, 'namespace-sandbox-init');
+
+    // Parsing NSpid line from /proc status
+    const parsed = browserProcessStatus('Uid:\t1000 1000 1000 1000\nGid:\t1000 1000 1000 1000\nCapEff:\t0000000000000000\nCapPrm:\t0000000000000000\nCapInh:\t0000000000000000\nNoNewPrivs:\t1\nSeccomp:\t0\nNSpid:\t719380\t12\t1\n');
+    assert.equal(parsed.nsPidDepth, 3);
+    assert.equal(parsed.innerPid, 1);
+
+    // Negative security checks: any forged secondary browser must fail qualification
+    assert.throws(() => qualifyBrowserProcesses([browser, zygote, renderer, { ...nsInit, user: browser.user }], boundary));
+    assert.throws(() => qualifyBrowserProcesses([browser, zygote, renderer, { ...nsInit, capEff: '0000000000200000', capPrm: '0000000000200000' }], boundary));
+    assert.throws(() => qualifyBrowserProcesses([browser, zygote, renderer, { ...nsInit, net: browser.net }], boundary));
+    assert.throws(() => qualifyBrowserProcesses([browser, zygote, renderer, { ...nsInit, innerPid: 2 }], boundary));
+    assert.throws(() => qualifyBrowserProcesses([browser, zygote, renderer, { ...nsInit, nsPidDepth: 2 }], boundary));
+});
+
+test('mergeNamespaceParents resolves empty intermediate bwrap/Chromium user namespaces and rejects conflicting parents', () => {
+    const lsnsParents = namespaceParentTree({
+        namespaces: [
+            {
+                ns: 4026531837, pns: 0,
+                children: [
+                    { ns: 4026532985, pns: 4026531837 },
+                    // Empty intermediate userns omitted by lsns so subtrees detach with raw pns
+                    { ns: 4026533143, pns: 4026532996 },
+                    { ns: 4026533202, pns: 4026533148 },
+                ],
+            },
+        ],
+    });
+    const kernelParents = {
+        '4026533202': '4026533148',
+        '4026533148': '4026533143',
+        '4026533143': '4026532996',
+        '4026532996': '4026531837',
+        '4026531837': '0',
+    };
+    const merged = mergeNamespaceParents(lsnsParents, kernelParents);
+    assert.equal(merged['4026532996'], '4026531837');
+    assert.equal(merged['4026533148'], '4026533143');
+
+    const { processes, boundary } = fixture();
+    const browser: BrowserProcessFacts = {
+        ...processes[0]!, pid: 719371, user: 'user:[4026533143]', net: 'net:[4026533005]', mount: 'mnt:[301]', nsPidDepth: 2, innerPid: 2,
+    };
+    const nsInit: BrowserProcessFacts = {
+        ...browser, pid: 719380, role: 'browser', user: 'user:[4026533202]', net: 'net:[4026533150]', mount: 'mnt:[302]', seccomp: '0', nsPidDepth: 3, innerPid: 1,
+    };
+    const zygote: BrowserProcessFacts = {
+        ...processes[1]!, pid: 719382, user: 'user:[4026533202]', net: 'net:[4026533150]', mount: 'mnt:[302]', nsPidDepth: 3, innerPid: 2,
+    };
+    const renderer: BrowserProcessFacts = {
+        ...processes[2]!, pid: 719425, user: 'user:[4026533202]', net: 'net:[4026533150]', mount: 'mnt:[302]', nsPidDepth: 3, innerPid: 5,
+    };
+    const mergedBoundary: BrowserBoundary = {
+        ...boundary,
+        hostUser: 'user:[4026531837]',
+        hostNet: 'net:[4026531833]',
+        hostMount: 'mnt:[4026531832]',
+        parents: merged,
+    };
+    const qualified = qualifyBrowserProcesses([browser, nsInit, zygote, renderer], mergedBoundary);
+    assert.equal(qualified.find(p => p.pid === 719380)?.namespaceRole, 'namespace-sandbox-init');
+    assert.throws(() => mergeNamespaceParents(lsnsParents, { '4026533143': '4026539999' }), /Conflicting namespace parents/u);
 });

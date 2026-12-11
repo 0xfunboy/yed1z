@@ -78,3 +78,55 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
         t.skip('Host lacks isolated namespace or channels: '+error.prerequisite);
     }
 });
+
+test('Antigravity 1.5.29 completed search_web without rawOutput returns grounded summary, never scrapes markdown links from prose, and exposes safe diagnostics', () => {
+    const query = 'SQLite WAL mode official docs';
+    const lookup = new AntigravityWebLookup(query);
+    lookup.observe({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_1',
+        kind: 'search',
+        name: 'search_web',
+        title: '"SQLite WAL mode official docs" on Web',
+        status: 'in_progress',
+        rawInput: { query },
+    });
+    lookup.observe({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_1',
+        kind: 'search',
+        name: 'search_web',
+        title: '"SQLite WAL mode official docs" on Web',
+        status: 'completed',
+        rawInput: { query },
+    });
+    const proseWithLink = 'SQLite WAL mode lets readers and writers proceed concurrently ([SQLite WAL](https://sqlite.org/wal.html)).';
+    const receipt = lookup.research(proseWithLink);
+    assert.ok(receipt);
+    assert.equal(receipt.provider, 'Antigravity');
+    assert.equal(receipt.query, query);
+    assert.equal(receipt.summary, proseWithLink);
+    assert.deepEqual(receipt.sources, []);
+    const diag = lookup.diagnostics();
+    assert.equal(diag.framesSeen, 2);
+    assert.equal(diag.matchedCalls, 2);
+    assert.equal(diag.completed, true);
+    assert.equal(diag.sourcesCount, 0);
+    assert.equal(diag.hasToolOutput, false);
+    assert.deepEqual(diag.seenToolNames, ['search_web']);
+    assert.deepEqual(diag.seenInputKeys, ['query']);
+    assert.equal(JSON.stringify(diag).includes(query), false);
+
+    // Uncompleted call never promotes assistant prose even when observed
+    const incomplete = new AntigravityWebLookup(query);
+    incomplete.observe({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_2',
+        kind: 'search',
+        name: 'search_web',
+        status: 'in_progress',
+        rawInput: { query },
+    });
+    assert.equal(incomplete.research(proseWithLink), undefined);
+    assert.equal(incomplete.diagnostics().completed, false);
+});

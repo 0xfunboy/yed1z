@@ -669,3 +669,81 @@ test('a dependent reader waits for integration while an isolated writer sibling 
     assert.equal(run.status,'succeeded',run.error);assert.equal(readerCalls,1);
     assert.equal(run.tasks.find(task=>task.label==='Writer B')?.attempts?.length,1);
 });
+
+test('reviewer zero-read rejection triggers bounded coverage retry once and accepts receipt-backed approval or verified rejection', async t => {
+    // Case 1: Reviewer initially rejects with 0 reads -> coverage retry -> reads worker receipt via read_turn_evidence({evidenceId}) -> approves
+    let reviewerCalls = 0;
+    const events: string[] = [];
+    const f1 = await fixture(t, async request => {
+        if (roleOf(request) === 'primary') {
+            return reply(JSON.stringify({ tasks: [{ id: 'w', title: 'Write note', role: 'developer', instruction: 'Write note.txt', dependsOn: [] }] }));
+        }
+        if (roleOf(request) === 'reviewer') {
+            reviewerCalls++;
+            if (reviewerCalls === 1) {
+                return reply(JSON.stringify({ approved: false, issues: ['Premature guess without reading files or receipts.'], summary: 'Rejected prematurely', methodCandidate: null }));
+            }
+            if (reviewerCalls === 2) {
+                assert.ok(request.messages.some(m => m.content.includes('REVIEW EVIDENCE NOT INSPECTED')));
+                return reply('', [{ id: id('tool'), name: 'read_turn_evidence', arguments: '{}' }]);
+            }
+            const toolMessages = request.messages.filter(m => m.role === 'tool');
+            const lastTool = JSON.parse(toolMessages.at(-1)!.content) as { kind?: string; receipts?: Array<{ evidenceId: string }> };
+            if (lastTool.kind === 'index' && lastTool.receipts?.length) {
+                return reply('', [{ id: id('tool'), name: 'read_turn_evidence', arguments: JSON.stringify({ evidenceId: lastTool.receipts[0]!.evidenceId }) }]);
+            }
+            return review();
+        }
+        if (request.messages.some(m => m.role === 'tool')) return reply('Wrote note.txt.');
+        return reply('', [{ id: id('tool'), name: 'write_file', arguments: JSON.stringify({ path: 'note.txt', content: 'verified\n' }) }]);
+    });
+    f1.configure([f1.role('developer', 'write')]);
+    f1.app.store.events.on('event', ev => { events.push(ev.type); });
+    const run1 = await f1.done(f1.start('Create note.txt with verified content.'));
+    assert.equal(run1.status, 'succeeded', run1.error);
+    assert.equal(events.filter(type => type === 'review.coverage_retry').length, 1);
+
+    // Case 2: Reviewer refuses to read even after retry -> bounded termination without looping
+    let stubbornCalls = 0;
+    const f2 = await fixture(t, async request => {
+        if (roleOf(request) === 'primary') {
+            return reply(JSON.stringify({ tasks: [{ id: 'w', title: 'Write note', role: 'developer', instruction: 'Write note.txt', dependsOn: [] }] }));
+        }
+        if (roleOf(request) === 'reviewer') {
+            stubbornCalls++;
+            return reply(JSON.stringify({ approved: false, issues: ['Still did not inspect.'], summary: 'Rejected without reads', methodCandidate: null }));
+        }
+        if (request.messages.some(m => m.role === 'tool')) return reply('Wrote note.txt.');
+        return reply('', [{ id: id('tool'), name: 'write_file', arguments: JSON.stringify({ path: 'note.txt', content: 'verified\n' }) }]);
+    });
+    f2.configure([f2.role('developer', 'write')]);
+    const run2 = await f2.done(f2.start('Create note.txt.', { maxIterations: 1 }));
+    assert.equal(run2.status, 'failed');
+    assert.equal(stubbornCalls, 2);
+});
+
+test('contradictory positive review with blocking issues triggers single format retry without coercing approval', async t => {
+    let reviewerCalls = 0;
+    const events: string[] = [];
+    const f = await fixture(t, async request => {
+        if (roleOf(request) === 'primary') {
+            return reply(JSON.stringify({ tasks: [{ id: 'w', title: 'Write note', role: 'developer', instruction: 'Write note.txt', dependsOn: [] }] }));
+        }
+        if (roleOf(request) === 'reviewer') {
+            reviewerCalls++;
+            if (reviewerCalls === 1) {
+                return reply(JSON.stringify({ approved: true, issues: ['Missing verification step'], summary: 'Contradictory verdict', methodCandidate: null }));
+            }
+            assert.ok(request.messages.some(m => m.content.includes('review decision is contradictory')));
+            return review();
+        }
+        if (request.messages.some(m => m.role === 'tool')) return reply('Wrote note.txt.');
+        return reply('', [{ id: id('tool'), name: 'write_file', arguments: JSON.stringify({ path: 'note.txt', content: 'verified\n' }) }]);
+    });
+    f.configure([f.role('developer', 'write')]);
+    f.app.store.events.on('event', ev => { events.push(ev.type); });
+    const result = await f.done(f.start('Create note.txt cleanly.'));
+    assert.equal(result.status, 'succeeded', result.error);
+    assert.equal(reviewerCalls, 2);
+    assert.equal(events.filter(type => type === 'review.format_retry').length, 1);
+});

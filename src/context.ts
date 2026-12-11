@@ -78,7 +78,7 @@ export interface ReviewContextScope {
     omittedObservations: number;
     sourceRuns: Record<string, string>;
 }
-export interface ReviewReceiptReference { evidenceId: string; tool: string; ok: boolean; toolTruncated?: true; }
+export interface ReviewReceiptReference { evidenceId: string; tool: string; ok: boolean; toolTruncated?: true; resumedFromPriorAttempt?: true; }
 export function historyDigest(history: ChatMessage[]): string {
     return sha256(JSON.stringify(history.filter(message => message.status !== 'streaming').map(message => [message.id, message.role, sha256(message.text)])));
 }

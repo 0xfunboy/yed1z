@@ -74,9 +74,9 @@ if(!apply){
                 if(!line.startsWith('YED1Z_INSPECT ')||inspected)continue;inspected=true;
                 void(async()=>{try{const request=JSON.parse(line.slice('YED1Z_INSPECT '.length));
                     const processes=await inspectBrowserProcesses(request.pid,uid,running.child.pid!);
-                    running.child.stdin?.write(JSON.stringify({processes})+'\n');
+                    running.child.stdin?.end(JSON.stringify({processes})+'\n');
                 }catch(error){inspectionFailure=error instanceof Error?error.message:'Unknown inspection failure';
-                    running.child.stdin?.write(JSON.stringify({error:inspectionFailure})+'\n');}})();
+                    running.child.stdin?.end(JSON.stringify({error:inspectionFailure})+'\n');}})();
             }
         });
         const smoke=await running;

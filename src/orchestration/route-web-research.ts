@@ -21,8 +21,9 @@ export function hasNativeWeb({connection}: RouteReservation) {
 /** Created only by the coordinator after the native adapter has observed its
  * tool protocol. Provider labels and assistant synthesis are not attestations. */
 export interface NativeWebLookup {
-    research:WebResearch;
-    observation:{kind:'native-web-search';ownerId:string;routeId:string;accountId:string;taskId:string;operationObserved:true};
+    research?:WebResearch;
+    diagnostics?:Record<string,unknown>;
+    observation?:{kind:'native-web-search';ownerId:string;routeId:string;accountId:string;taskId:string;operationObserved:true};
 }
 
 /** A fresh provider session receives the public search topic only. Both inference
@@ -62,8 +63,15 @@ export async function searchWithRoute(this: Orchestrator, selection: RouteReserv
                 } });
         });
         run.budget.outputTokensUsed += response.usage?.outputTokens ?? estimateTokens(response.text);
-        return started && response.webResearch ? {research:response.webResearch,
-            observation:{kind:'native-web-search',ownerId:run.ownerId,routeId:route.id,accountId:selection.account.id,taskId:task.id,operationObserved:true}} satisfies NativeWebLookup : undefined;
+        const webDiagnostics = 'webDiagnostics' in response ? response.webDiagnostics : undefined;
+        if (started && response.webResearch) {
+            return {
+                research: response.webResearch,
+                ...(webDiagnostics && { diagnostics: webDiagnostics }),
+                observation: { kind: 'native-web-search', ownerId: run.ownerId, routeId: route.id, accountId: selection.account.id, taskId: task.id, operationObserved: true },
+            } satisfies NativeWebLookup;
+        }
+        return webDiagnostics ? { diagnostics: webDiagnostics } satisfies NativeWebLookup : undefined;
     } catch (error) {
         if(protocolOutputTokens !== undefined) run.budget.outputTokensUsed+=protocolOutputTokens;
         signal.throwIfAborted();

@@ -301,3 +301,62 @@ test('review packs five observations by omitting recoverable web excerpts while 
         assert(!compiled.messages.some(message=>message.content.startsWith('CURRENT WEB RECEIPT MANIFEST')));
     }
 });
+
+test('resumed mission dependency exposes reconciled prior-attempt receipts while rejecting unreconciled old attempts', async t => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-review-resume-')), store = new Store(directory);
+    t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
+    const current = run('resume-run');
+    const writer = current.tasks[0], reviewer = current.tasks[1];
+    writer.attempts = [
+        { id: 'coder-att-1', number: 1, status: 'interrupted', requestedRouteId: 'route', startedAt: now() },
+        { id: 'coder-att-2', number: 2, status: 'succeeded', requestedRouteId: 'route', startedAt: now() },
+    ];
+    writer.attempt = 2;
+    const thread = { id: current.conversationId, ownerId: current.ownerId, projectId: project.id } as Conversation;
+
+    const priorApplied = store.put<Evidence>('evidence', {
+        id: 'prior-applied', projectId: project.id, runId: current.id, taskId: writer.id,
+        kind: 'tool', title: 'write_file', ok: true, output: 'Applied write_file on prior attempt',
+        createdAt: new Date(1000).toISOString(), details: { attemptId: 'coder-att-1', operationId: 'op-1' },
+    });
+    const priorUnreconciled = store.put<Evidence>('evidence', {
+        id: 'prior-stale', projectId: project.id, runId: current.id, taskId: writer.id,
+        kind: 'tool', title: 'write_file', ok: true, output: 'Unreconciled stale attempt',
+        createdAt: new Date(1001).toISOString(), details: { attemptId: 'coder-att-1', operationId: 'op-stale' },
+    });
+    const latestProof = store.put<Evidence>('evidence', {
+        id: 'latest-read', projectId: project.id, runId: current.id, taskId: writer.id,
+        kind: 'tool', title: 'read_file', ok: true, output: 'Resumed check ok',
+        createdAt: new Date(2000).toISOString(), details: { attemptId: 'coder-att-2' },
+    });
+    writer.evidenceIds.push(priorApplied.id, priorUnreconciled.id, latestProof.id);
+    current.operations = [
+        {
+            id: 'op-1', taskId: writer.id, attemptId: 'coder-att-1', kind: 'write', label: 'write_file · app.ts',
+            digest: sha256('op-1'), state: 'reconciled', startedAt: now(), evidenceId: priorApplied.id,
+            reconciliation: { outcome: 'applied', note: 'Verified present on resume', actorId: 'owner', decidedAt: now() },
+        },
+        {
+            id: 'op-stale', taskId: writer.id, attemptId: 'coder-att-1', kind: 'write', label: 'write_file · dead.ts',
+            digest: sha256('op-stale'), state: 'uncertain', startedAt: now(), evidenceId: priorUnreconciled.id,
+        },
+    ];
+    store.put('run', current);
+
+    const scope = reviewContext(store, current, reviewer, [], true)!;
+    assert.deepEqual(scope.observations.map(item => [item.evidenceId, item.attemptId, item.resumedFromPriorAttempt ?? false]), [
+        ['prior-applied', 'coder-att-1', true],
+        ['latest-read', 'coder-att-2', false],
+    ]);
+    assert.deepEqual(scope.receiptIndex?.receipts.map(item => [item.evidenceId, item.resumedFromPriorAttempt ?? false]), [
+        ['prior-applied', true],
+        ['latest-read', false],
+    ]);
+
+    const index = queryReviewEvidence(store, thread, current, reviewer, {});
+    assert.ok('kind' in index && index.kind === 'index');
+    assert.deepEqual(index.receipts.map(r => r.evidenceId), ['prior-applied', 'latest-read']);
+    const priorDetail = queryReviewEvidence(store, thread, current, reviewer, { evidenceId: 'prior-applied' });
+    assert.ok('output' in priorDetail && priorDetail.output === 'Applied write_file on prior attempt');
+    assert.throws(() => queryReviewEvidence(store, thread, current, reviewer, { evidenceId: 'prior-stale' }), { code: 'TURN_EVIDENCE' });
+});

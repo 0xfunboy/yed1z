@@ -139,6 +139,7 @@ export interface NativeRequest {
 export interface NativeResult {
   text: string;
   webResearch?: import('../shared/web-research.ts').WebResearch;
+  webDiagnostics?: Record<string, unknown>;
   sessionId: string;
   usage?: Usage;
   quota: QuotaObservation;

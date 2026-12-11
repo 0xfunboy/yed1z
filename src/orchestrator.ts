@@ -707,7 +707,8 @@ export class Orchestrator {
         assert(!native?.query || native.query === query, 409, 'WEB_SEARCH_CHANGED', 'La ricerca restituita non corrisponde alla domanda corrente.');
         let response = native?.sources.length || native?.summary?.trim() ? native : undefined;
         if (lookup && (!response || run.webExpandDocumentation && !response.sources.length))
-            this.emit(run, 'web.native_unavailable', 'Il provider non ha restituito fonti citabili. Ricerca dal coordinatore.');
+            this.emit(run, 'web.native_unavailable', 'Il provider non ha restituito fonti citabili. Ricerca dal coordinatore.',
+                nativeLookup?.diagnostics ? { diagnostics: nativeLookup.diagnostics } : undefined);
         if (run.webExpandDocumentation && !citesOpenedDocumentation(response)) {
             this.emit(run, 'web.reading_pages', 'Lettura della documentazione pubblica');
             const conversation = this.store.require<Conversation>('conversation', run.conversationId);
@@ -732,7 +733,7 @@ export class Orchestrator {
         const proof = this.evidence(run, undefined, 'tool', 'Ricerca sul web', true,
             [...research.sources.map(item => `${item.title}\n${item.url}\n${item.excerpt}`), ...(research.summary ? ['Sintesi del provider\n' + research.summary] : [])].join('\n\n'), {
                 query, provider:research.provider, observedAt:research.observedAt, webResearch:structuredClone(research),
-                ...(nativeLookup && native === response && {nativeWebObservation:structuredClone(nativeLookup.observation)}),
+                ...(nativeLookup?.observation && native === response && {nativeWebObservation:structuredClone(nativeLookup.observation)}),
                 ...(native && native !== response && {nativeProvider:native.provider,nativeSourceUrls:native.sources.map(item => item.url)})
             });
         research.evidenceId = proof.id;
@@ -1078,8 +1079,11 @@ export class Orchestrator {
             catch (error) {
                 if (run.background && !checkpoint.reviewFormatRetried) {
                     checkpoint.reviewFormatRetried = true;
-                    review.instruction += '\nThe previous review format failed. Recheck the relevant source. End with a single valid JSON object containing approved, issues, summary and methodCandidate. Set methodCandidate to null and keep summary under 250 characters.';
-                    this.emit(run,'review.format_retry','Riprovo la revisione sullo stesso candidato',{reviewTaskId:review.id},review.id);
+                    const conflict = error instanceof AppError && error.code === 'REVIEW_DECISION_CONFLICT';
+                    review.instruction += conflict
+                        ? '\nThe previous review decision was contradictory (approved:true with blocking issues). Reassess the existing observations and return one consistent JSON object: set approved:true only with issues:[] (move nonblocking remarks to notes), or use approved:false when blocking issues exist. Set methodCandidate to null and keep summary under 250 characters.'
+                        : '\nThe previous review format failed. Recheck the relevant source. End with a single valid JSON object containing approved, issues, summary and methodCandidate. Set methodCandidate to null and keep summary under 250 characters.';
+                    this.emit(run,'review.format_retry','Riprovo la revisione sullo stesso candidato',{reviewTaskId:review.id,...(conflict ? {code:error.code} : {})},review.id);
                     this.save(run);
                     reviewResult=(await this.agent(user,project,run,review,true,signal)).text;
                     assert((await snapshot()).digest===checkpoint.reviewWorkspaceDigest,409,'REVIEW_SOURCE_CHANGED','I sorgenti sono cambiati durante la revisione.');

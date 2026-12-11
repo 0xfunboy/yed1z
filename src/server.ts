@@ -44,6 +44,7 @@ import { connectionRoutes } from './server/routes/connections.ts';
 import { teamRoutes } from './server/routes/team.ts';
 import { workbenchRoutes } from './server/routes/workbench.ts';
 import { WorkbenchServers, editorProposal } from './workbench-servers.ts';
+import { WorkbenchTerminals } from './workbench-terminal.ts';
 import { FollowupQueues } from './followup-queue.ts';
 import { admitMessage } from './server/admit-message.ts';
 import { IntentClassifier } from './intent-classifier.ts';
@@ -72,6 +73,7 @@ export class Application {
     knowledge: Knowledge;
     connections: Connections;
     workbench: WorkbenchServers;
+    terminals: WorkbenchTerminals;
     scheduler: Scheduler;
     orchestrator: Orchestrator;
     server: Server;
@@ -150,6 +152,7 @@ export class Application {
         this.knowledge = new Knowledge(this.store);
         this.connections = new Connections(this.catalog);
         this.workbench = new WorkbenchServers(this.store, this.config);
+        this.terminals = new WorkbenchTerminals(this.store, this.workbench);
         this.store.conversationServerIds = actor => this.workbench.list(actor,false).servers.filter(server => server.canBrowse).map(server => server.id);
         this.orchestrator = new Orchestrator({
             workbench: this.workbench,
@@ -685,7 +688,7 @@ export class Application {
         if (await teamRoutes({store:this.store, catalog:this.catalog, orchestrator:this.orchestrator,
             changed:(actor, projectId) => this.changed(actor, projectId)}, req, res, user, url)) return;
 
-        if (await workbenchRoutes({workbench:this.workbench,changed:(actor,projectId)=>this.changed(actor,projectId),
+        if (await workbenchRoutes({workbench:this.workbench,terminals:this.terminals,changed:(actor,projectId)=>this.changed(actor,projectId),
             serializeWorkspaceEdit:action=>this.serializeWorkspaceEdit(action)},req,res,user,url)) return;
 
         if (method === 'POST' && segments.length === 4 && segments[1] === 'targets' && segments[3] === 'inspect-ssh') {
@@ -1715,6 +1718,7 @@ export class Application {
         for (const set of this.streams.values())
             for (const stream of set)
                 stream.end();
+        await this.terminals.close();
         await this.followups.close();
         await this.orchestrator.close();
         await this.closeHttpServers();

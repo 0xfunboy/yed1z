@@ -46,10 +46,18 @@ export class CodexBackend implements ExternalBackend {
     const observeWebSearch = (item: Data) => {
       if (!webSearch || item.type !== 'webSearch' || !string(item.id)) return;
       webSearchCompleted = true;
+      if (Array.isArray(item.results)) {
+        for (const entry of item.results.slice(0, 20)) {
+          if (webSources.size >= 8) break;
+          const row = record(entry);
+          const source = providerWebSource(row.url ?? row.uri ?? row.link, row.title, row.snippet ?? row.description ?? row.excerpt);
+          if (source && !webSources.has(source.url)) webSources.set(source.url, source);
+        }
+      }
       const action = record(item.action);
-      if (webSources.size >= 8 || (action.type !== 'openPage' && action.type !== 'findInPage')) return;
+      if (action.type !== 'openPage' && action.type !== 'findInPage') return;
       const source = providerWebSource(action.url);
-      if (source) webSources.set(source.url,{...source, retrieval:'page'});
+      if (source && (webSources.has(source.url) || webSources.size < 8)) webSources.set(source.url, { ...source, retrieval: 'page' });
     };
     if (includedUsage && (!request.readOnly || request.resumeId || request.workspaceTools))
       throw Object.assign(new Error('Il piano Codex è disponibile per chat testuale senza strumenti del progetto.'), { code: 'INCLUDED_USAGE_ONLY' });

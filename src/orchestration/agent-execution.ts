@@ -472,6 +472,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             try {
                 const receipt = workspaceTextReview && run.mode==='mission'
                     ? queryReviewEvidence(this.store,thread,run,task,args) : readTurnEvidence(this.store,thread,run,args.evidenceId);
+                if (workspaceTextReview && run.mode === 'mission' && 'id' in receipt) reviewerObservedReceipts.add(receipt.id);
                 const output = JSON.stringify(receipt);
                 const title = 'title' in receipt ? 'Ricevuta · '+receipt.title : 'Indice ricevute della revisione';
                 const proof = this.evidence(run,task,'tool',title,true,output,
@@ -673,6 +674,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let reselections = 0;
         let repairRound = -1;
         let reviewDecisionRepaired = false;
+        let reviewCoverageRepaired = false;
+        let reviewerFileReads = 0;
+        const reviewerObservedReceipts = new Set<string>();
         let invalidActionRounds = 0;
         const failedInspections = new Map<string,string>();
         const successfulReads: { tool:string; args:Record<string,unknown>|undefined; observation?:WorkspaceFileObservation }[] = [];
@@ -962,7 +966,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!reply.calls.length) {
                 await assertReadsCurrent();
                 if (workspaceTextReview) {
-                    try { parseReview(output); }
+                    let assessment: ReturnType<typeof parseReview> | undefined;
+                    try { assessment = parseReview(output); }
                     catch (error) {
                         // Other format errors retain their existing admission
                         // and background-review repair path in the orchestrator.
@@ -972,6 +977,20 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             output = '';
                             messages.push({role:'system',content:'The review decision is contradictory: approved:true cannot contain blocking issues. Reassess the existing observations and return one consistent final review. If any concrete defect or required evidence is unresolved, use approved:false and describe it in issues. If the goal is verified, use approved:true, issues:[], and put only nonblocking observations in optional notes. Do not ignore a genuine defect to obtain approval. Use the existing tool results; do not repeat writes or commands.'});
                             this.emit(run,'review.format_retry','Il revisore sta chiarendo un verdetto contraddittorio.',{code:error.code,attemptId:task.attempts?.at(-1)?.id},task.id);
+                            continue;
+                        }
+                    }
+                    if (assessment && !assessment.approved && !reviewCoverageRepaired && reviewerFileReads === 0 && reviewerObservedReceipts.size === 0 &&
+                        round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
+                        const reviewScope = reviewContext(this.store, run, task, retrieved, effectiveTools().some(tool => tool.name === reviewEvidenceTool.name));
+                        const hasReviewTools = effectiveTools().some(tool => tool.name === 'read_file' || tool.name === reviewEvidenceTool.name);
+                        const hasInspectableEvidence = !!reviewScope && (reviewScope.observations.length > 0 || (reviewScope.receiptIndex?.total ?? 0) > 0 ||
+                            !!run.operations?.some(op => op.state === 'succeeded' || op.reconciliation?.outcome === 'applied'));
+                        if (hasReviewTools && hasInspectableEvidence) {
+                            reviewCoverageRepaired = true;
+                            output = '';
+                            messages.push({role:'system',content:'REVIEW EVIDENCE NOT INSPECTED. You returned approved:false without reading any current workspace file (read_file) or recorded worker receipt (read_turn_evidence with {evidenceId}). Inspect the relevant file(s) or recorded worker receipt(s) before issuing a blocking rejection, then return one JSON review grounded in your observations. Keep approved:false if a concrete defect or unmet requirement is verified; return approved:true with issues:[] only if verified.'});
+                            this.emit(run,'review.coverage_retry','Il revisore deve verificare file o ricevute prima di respingere il candidato.',{attemptId:task.attempts?.at(-1)?.id},task.id);
                             continue;
                         }
                     }
@@ -1096,6 +1115,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     }
                     resultTool = { ok: false, output: safeError(error), evidence: [] };
                 }
+                if (call.name === 'read_file' && resultTool.ok) reviewerFileReads++;
                 if (inspectingFiles) {
                     if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal, serverReadTools);
                     if (resultTool.ok) this.workbench.inspectConversationTool(user,project,call.name,args,resultTool);
@@ -1115,6 +1135,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     ? resultTool.data as WorkspaceFileObservation : undefined;
                 const inspectionKey = JSON.stringify([call.name,args]);
                 const inspectionError = resultTool.ok ? '' : 'Consultazione non riuscita. ' + resultTool.output.slice(0,600);
+                if (call.name === 'read_file' && resultTool.ok) reviewerFileReads++;
                 if (inspectingFiles) {
                     if (resultTool.ok) {
                         failedInspections.delete(inspectionKey);
