@@ -134,6 +134,8 @@ La navigazione rapida offre Conversazioni, Esplora file e Controllo sorgente. Im
 
 Durante l’avvio entrambi i client mostrano il caricamento fino a quando la prima schermata è pronta. Dalla Home si sceglie un server. Lo storico mostra le conversazioni personali e condivise accessibili su quella macchina. L’Explorer legge la radice autorizzata anche prima di avviare una chat. Se l’utente può vedere la macchina ma la cartella iniziale è riservata, il client spiega la limitazione e mantiene consultabile lo storico. Le operazioni sui file verificano nuovamente i permessi sulla destinazione al momento dell’uso.
 
+Dallo storico del server si torna al catalogo con la freccia Indietro della barra superiore. La pagina usa la cartella iniziale del server senza mostrare un selettore di radici.
+
 La testata della chat indica la macchina e la cartella in uso. L’ingranaggio apre le impostazioni globali. I tre puntini della conversazione aprono **Impostazioni chat**, dove si può anche scegliere una sottocartella. I dettagli della conversazione mostrano autore, visibilità e ultimo aggiornamento. Aprire i dettagli conserva la selezione corrente. Quote e consumi sono in **Account e connessioni**. Il contatore nel composer apre budget, fonti, compattazione e stato del lavoro.
 
 Su `/control`, senza una sessione, è visibile soltanto il dialogo di accesso con chiave personale. Il bootstrap che segue il login deve restituire l’identità della chiave prima di mostrare contenuti privati. Il monitor hardware pubblico è disponibile alla radice del sito. La Engine Room usa la propria chiave esplicita per ripristinare l’accesso e per le letture autenticate, senza riscrivere il cookie della Control Room.

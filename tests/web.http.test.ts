@@ -130,14 +130,15 @@ test('a restricted starting folder keeps history, suppresses file actions, and p
   const sibling = await mkdtemp(path.join(path.dirname(current.workspaceRoot),'usable-'));
   f.app.config.targets.push({...current,id:'available',workspaceRoot:sibling});
   await f.client.refresh();
-  const roots = f.root.querySelector<HTMLSelectElement>('#home-server-root')!;
-  assert.equal(roots.value,id);
+  assert.equal(f.root.querySelector('#home-server-root, .server-home-back'),null);
   assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('server'),id);
-  roots.value = 'configured:available'; roots.dispatchEvent(new f.dom.window.Event('change'));
+  const back = f.root.querySelector<HTMLButtonElement>('#view-back')!;
+  assert.equal(back.disabled,false);
+  back.click();
+  assert.ok(select('configured:available')); assert.equal(select(id),null);
+  select('configured:available')!.click();
   assert.ok(f.root.querySelector('#home-new-conversation'));
   assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('server'),'configured:available');
-  f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
-  assert.ok(select('configured:available')); assert.equal(select(id),null);
 });
 
 test('a shared transcript opens read-only from its server and disappears on revocation without exposing the private backing project', async t => {

@@ -3636,8 +3636,7 @@ export class ControlRoom {
 
   private renderServerHome(pane: HTMLElement): void {
     const entries = this.serverEntries(), active = this.homePhase === 'conversation' ? this.activeServerEntry(entries) : undefined;
-    const roots = active ? active.ids.map(id => this.serverEntry(id,entries)).filter((root): root is ServerEntry => !!root?.canOpen) : [];
-    const key = JSON.stringify(['servers',this.english,this.homeServerId,entries,roots,this.operator]);
+    const key = JSON.stringify(['servers',this.english,entries,active,this.operator]);
     if (key === this.homeKey) return;
     const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
     const query = this.historySearch.value;
@@ -3654,22 +3653,13 @@ export class ControlRoom {
         this.setView('servers');
       },{className:'button subtle',icon:'settings'}));
     }
+    inner.append(head);
     if (active) {
-      const back = this.button(this.t('Tutti i server'),() => this.openHome(),{className:'text-button server-home-back',icon:'back'});
-      inner.append(back,head);
-      if (roots.length > 1) {
-        const choices = roots.map((root,i) => ({value:root.id,label:root.rootRestricted ? this.t('Cartella iniziale riservata') :
-          root.path ?? this.t('Cartella iniziale') + ' ' + (i+1)}));
-        const select = this.select(choices,active.id); select.id = 'home-server-root';
-        select.addEventListener('change',() => this.selectHomeServer(select.value));
-        inner.append(this.field(this.t('Cartella iniziale'),select));
-      }
       if (active.rootRestricted) {
         const note = this.el('p','fine-print',this.t(restrictedRootMessage)); note.dataset.serverRootAccess = 'restricted'; inner.append(note);
       }
       this.mountHomeHistory(pane,inner,query);
     } else {
-      inner.append(head);
       if (entries.length) inner.append(this.serverDirectory(entries));
       else inner.append(this.el('p','empty',this.t('Nessun server registrato.')));
       pane.replaceChildren(inner);
