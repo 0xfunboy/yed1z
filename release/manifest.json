@@ -142,8 +142,9 @@
   },
   "ci": {
     "status": "completed",
-    "conclusion": "failure",
-    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48677972868",
+    "conclusion": "success",
+    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48679349211",
+    "revision": "dba325cae872f4e382712dd8b480822aa81aa6f5",
     "details": "release/evidence/yed1z-server-team-access-2026-12-11/validation.json"
   }
 }

@@ -437,6 +437,25 @@
   },
   "githubActions": {
     "status": "completed",
+    "conclusion": "success",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48679349211",
+    "workflowRevision": "dba325cae872f4e382712dd8b480822aa81aa6f5",
+    "counts": {
+      "tests": 1048,
+      "pass": 1048,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0
+    },
+    "steps": {
+      "Verify the document converter sandbox": "success",
+      "Run npm run check": "success",
+      "Run npm run smoke": "success",
+      "Run npm run package:vsix": "success"
+    }
+  },
+  "packageWorkflowBeforeDependencyFix": {
+    "status": "completed",
     "conclusion": "failure",
     "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48677972868",
     "job": "https://github.com/0xfunboy/yed1z/actions/runs/48677972868/job/149620931576",
