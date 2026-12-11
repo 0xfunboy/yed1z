@@ -4,6 +4,8 @@
 
 ## Stato verificato prima del cutover
 
+**Aggiornamento operativo, 11 dicembre alle 12:25 Europe/Rome:** sito pubblico e loopback sono sul candidato sotto, con sei puntatori dei runner aggiornati in modo coordinato. Chiavi persistenti, alias Cooper, registro e autorizzazioni delle macchine sono invariati; backup verificato. I grant di missione sui tre profili cloud già attivi sono stati applicati ai tre operatori tramite API amministrativa con revisione e rilettura. Sono riuscite letture reali HTML IANA e PDF W3C con hash e testo osservato. Su indicazione dell'utente, il browser JavaScript viene trattato come capacità **indisponibile**, con prova negativa del renderer effettivo (`WEB_BROWSER_UNAVAILABLE`, zero richieste documenti); non è certificato come funzionante. Il suo verificatore ha ulteriori correzioni offline, ma non sono stati richiesti altri tentativi amministrativi. Il collaudo dei provider e l'attivazione dell'estensione proseguono separatamente.
+
 Il candidato congelato proviene da `57d5e116f7a0242be69380805e7f20213a2b9574`: runtime `4b6279b551245dc4ac09c943162e430393cd71157efa39018badb5aaf1b21431`, VSIX `814d65f67f316effa3a519cfe82b5f652a63f04f9916ea2f339ee7a7c23a878e` e runner `9fecdeb4e7c8b25176718795c1cb6aaff698d2e0ef2350bc53f6c55e08233062`.
 
 - `check`, smoke e packaging: **1.241/1.241 test**, senza salti; CI del sorgente superata.

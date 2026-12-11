@@ -1,9 +1,30 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
-import {browserProcessStatus,qualifyBrowserProcesses,type BrowserProcessFacts,type BrowserBoundary} from '../scripts/web-browser-inspect.ts';
+import {browserProcessStatus,browserRoleFromProcessTitle,namespaceParentTree,qualifyBrowserProcesses,type BrowserProcessFacts,type BrowserBoundary} from '../scripts/web-browser-inspect.ts';
 
 const zero='0000000000000000',sysAdmin='0000000000200000';
+test('Chromium flattened process titles and ordinary NUL argv preserve observed roles',()=>{
+    for(const separator of ['\0',' '])for(const role of ['zygote','renderer','utility','gpu-process']){
+        const title=['/browser/chrome','--type='+role,'--lang=en-US'].join(separator)+'\0';
+        assert.equal(browserRoleFromProcessTitle(title).role,role);
+    }
+    assert.equal(browserRoleFromProcessTitle('/browser/chrome --headless\0').role,'browser');
+    assert.throws(()=>browserRoleFromProcessTitle('/browser/chrome --type=zygote --type=renderer\0'),/Ambiguous/u);
+    assert.throws(()=>browserRoleFromProcessTitle('/browser/chrome --type renderer\0'),/Ambiguous/u);
+});
+test('sandbox disabling markers are detected in flattened titles and NUL argv',()=>{
+    for(const separator of ['\0',' '])for(const flag of ['--no-sandbox','--disable-namespace-sandbox','--disable-seccomp-filter-sandbox','--disable-setuid-sandbox'])
+        assert.equal(browserRoleFromProcessTitle(['/browser/chrome','--type=renderer',flag].join(separator)).disabledSandbox,1);
+    assert.equal(browserRoleFromProcessTitle('/browser/chrome --type=zygote --no-zygote-sandbox').noZygoteSandbox,1);
+});
+test('lsns parent tree preserves ancestor namespaces with no processes and rejects malformed relations',()=>{
+    const tree={namespaces:[{ns:100,pns:0,children:[{ns:101,pns:100,children:[{ns:102,pns:101,children:[{ns:103,pns:102}]}]}]}]};
+    assert.deepEqual(namespaceParentTree(tree),{'100':'0','101':'100','102':'101','103':'102'});
+    assert.throws(()=>namespaceParentTree({namespaces:[{ns:101,pns:100},{ns:101,pns:999}]}),/Conflicting/u);
+    assert.throws(()=>namespaceParentTree({namespaces:[{ns:101,pns:null}]}));
+    assert.throws(()=>namespaceParentTree({namespaces:[{ns:101,pns:100,children:{}}]}));
+});
 function fixture():{processes:BrowserProcessFacts[];boundary:BrowserBoundary} {
     const base:BrowserProcessFacts={pid:100,name:'chrome',role:'browser',uid:1000,gid:1000,capEff:zero,capPrm:zero,capInh:zero,noNewPrivs:'1',seccomp:'0',
         label:'yed1z-public-browser//sandbox (enforce)',user:'user:[101]',net:'net:[201]',mount:'mnt:[301]',uidMap:'1000 1000 1',gidMap:'1000 1000 1',executableVerified:1,disabledSandbox:0,noZygoteSandbox:0};

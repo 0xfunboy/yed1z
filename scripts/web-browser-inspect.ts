@@ -90,18 +90,41 @@ export function qualifyBrowserProcesses(processes:BrowserProcessFacts[],boundary
     });
 }
 
-async function chromeRole(pid:number):Promise<{role:string;disabledSandbox:number;noZygoteSandbox:number}> {
-    const file=await open(`/proc/${pid}/cmdline`,'r');
-    try {
-        const buffer=Buffer.alloc(65537),{bytesRead}=await file.read(buffer,0,buffer.length,0);assert.ok(bytesRead>0&&bytesRead<=65536,'Chrome argv size');
-        const args=buffer.subarray(0,bytesRead).toString('utf8').split('\0');
+export function browserRoleFromProcessTitle(title:string):{role:string;disabledSandbox:number;noZygoteSandbox:number} {
+        // Chromium SetProcessTitleFromCommandLine replaces argv with one
+        // space-separated title. Ordinary exec argv still uses NUL separators.
+        // This is classification only; no token is ever executed or logged.
+        const args=title.split(/[\0\s]+/u).filter(Boolean);
+        assert.ok(!args.includes('--type'),'Ambiguous Chrome process role');
         const types=args.filter(arg=>arg.startsWith('--type='));assert.ok(types.length<=1,'Ambiguous Chrome process role');
         const role=types.length?types[0].slice('--type='.length):'browser';
         assert.ok(['browser','zygote','renderer','utility','gpu-process','broker'].includes(role),'Unknown Chrome process role');
         const disabled=['--no-sandbox','--disable-namespace-sandbox','--disable-seccomp-filter-sandbox','--disable-setuid-sandbox'];
         return {role,disabledSandbox:Number(args.some(arg=>disabled.some(flag=>arg===flag||arg.startsWith(flag+'=')))),
             noZygoteSandbox:Number(args.some(arg=>arg==='--no-zygote-sandbox'||arg.startsWith('--no-zygote-sandbox=')))};
+}
+async function chromeRole(pid:number):Promise<{role:string;disabledSandbox:number;noZygoteSandbox:number}> {
+    const file=await open(`/proc/${pid}/cmdline`,'r');
+    try {
+        const buffer=Buffer.alloc(65537),{bytesRead}=await file.read(buffer,0,buffer.length,0);assert.ok(bytesRead>0&&bytesRead<=65536,'Chrome argv size');
+        return browserRoleFromProcessTitle(buffer.subarray(0,bytesRead).toString('utf8'));
     } finally {await file.close();}
+}
+
+export function namespaceParentTree(listing:unknown):Record<string,string> {
+    assert.ok(listing&&typeof listing==='object'&&'namespaces' in listing&&Array.isArray(listing.namespaces));
+    const parents:Record<string,string>={};let count=0;
+    const visit=(nodes:unknown[],depth:number)=>{
+        assert.ok(depth<32);
+        for(const entry of nodes){
+            assert.ok(++count<=1024&&entry&&typeof entry==='object');
+            const node=entry as {ns:number;pns:number;children?:unknown[]};
+            assert.ok(Number.isSafeInteger(node.ns)&&node.ns>0&&Number.isSafeInteger(node.pns)&&node.pns>=0);
+            const id=String(node.ns),parent=String(node.pns);assert.ok(!(id in parents)||parents[id]===parent,'Conflicting namespace parents');parents[id]=parent;
+            if(node.children!==undefined){assert.ok(Array.isArray(node.children));visit(node.children,depth+1);}
+        }
+    };
+    visit(listing.namespaces,0);return parents;
 }
 
 /** Read-only administrative inspector. No command lines or environment values
@@ -149,11 +172,8 @@ export async function inspectBrowserProcesses(pid:number,uid:number,ancestor:num
         check='namespace parent inspector';const lsns=await lstat('/usr/bin/lsns');assert.ok(lsns.isFile()&&lsns.uid===0&&!(lsns.mode&0o022));
         // util-linux uses NS_GET_PARENT and includes ancestor namespaces without
         // remaining processes. No COMMAND/USER columns or private data are read.
-        const listing=await execute('/usr/bin/lsns',['--type','user','--json','--list','--output','NS,PNS'],{env:{PATH:'/usr/bin:/bin',LC_ALL:'C'},timeout:3000,maxBuffer:64000});
-        const nodes=JSON.parse(listing.stdout).namespaces as Array<{ns:number;pns:number}>;
-        assert.ok(Array.isArray(nodes)&&nodes.length<=1024);
-        const parents:Record<string,string>={};
-        for(const node of nodes){assert.ok(Number.isSafeInteger(node.ns)&&node.ns>0&&Number.isSafeInteger(node.pns)&&node.pns>=0);parents[String(node.ns)]=String(node.pns);}
+        const listing=await execute('/usr/bin/lsns',['--type','user','--json','--tree=parent','--output','NS,PNS'],{env:{PATH:'/usr/bin:/bin',LC_ALL:'C'},timeout:3000,maxBuffer:64000});
+        const parents=namespaceParentTree(JSON.parse(listing.stdout));
         const boundary:BrowserBoundary={uid,gid:scopeStatus.gid,hostUser:await readlink('/proc/self/ns/user'),hostNet:await readlink('/proc/self/ns/net'),hostMount:await readlink('/proc/self/ns/mnt'),parents};
         observations.boundary=boundary;check='process boundary policy';return qualifyBrowserProcesses(processes,boundary);
     } catch(error) {

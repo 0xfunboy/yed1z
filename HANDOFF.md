@@ -1,9 +1,9 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
 <!-- yed1z-harness-parity-2026-12-11:start -->
-**11 dicembre 2026 · Completamento della parità: candidato qualificato, rilascio ancora in attesa.**
+**11 dicembre 2026 · Completamento della parità: sito e runner aggiornati, collaudo live in corso.**
 
-Il candidato applicativo `57d5e116f7a0`, runtime `4b6279b55124`, ha superato 1.241 test, 71 controlli Chromium, riproduzione dei bundle, upgrade/rollback isolato e prove Desktop reali P1/P2/S2. I runner candidati sono stati verificati su quattro macchine remote, senza cambiare i puntatori live. La migrazione del browser ha ripristinato la precedente installazione dopo un controllo errato sui privilegi dello zygote Chromium: il nuovo verificatore distingue il namespace annidato, con 50 prove dedicate. La suite complessiva con queste prove ha superato 1.291 test. L'ispezione amministrativa del browser installato, i collaudi pubblici dei provider, il cutover e il riavvio dell'estensione **non sono ancora conclusi**. Il runtime in produzione resta quello della consegna sotto. [Matrice e stato del lavoro](docs/evidence/HARNESS-PARITY-2026-12-11.md).
+Il candidato applicativo `57d5e116f7a0`, runtime `4b6279b55124`, ha superato 1.241 test, 71 controlli Chromium, riproduzione dei bundle, upgrade/rollback isolato e prove Desktop reali P1/P2/S2. Sito e sei registrazioni dei runner su quattro macchine remote sono stati aggiornati alle 12:25 Europe/Rome, preservando chiavi, registro, permessi e journal. I tre operatori hanno ricevuto la concessione amministrativa alle missioni sui tre profili cloud già connessi, senza nuovi login o crediti. HTML e PDF pubblici sono qualificati. Il browser JavaScript resta **indisponibile e non qualificato**; il suo fallimento non blocca più il rilascio del nucleo dell'harness. Il collaudo pubblico dei provider e il riavvio dell'estensione originale restano da concludere. La consegna sotto documenta la baseline precedente, ancora installata nell'estensione. [Matrice e stato del lavoro](docs/evidence/HARNESS-PARITY-2026-12-11.md).
 <!-- yed1z-harness-parity-2026-12-11:end -->
 
 <!-- yed1z-harness-kernel-2026-12-11:start -->
