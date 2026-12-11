@@ -1,5 +1,5 @@
 import {evidenceHandoff, historicalEvidenceTool, readTurnEvidence, validateDiffAttachment} from '../turn-evidence.ts';
-import { hasNativeWeb, openTurnSource, searchWithRoute, webSourceTool, searchWebTool, searchTurnWeb } from './route-web-research.ts';
+import { hasNativeWeb, openTurnSource, searchWithRoute, webSourceTool, searchWebTool, searchTurnWeb, turnWebSourceSnapshots } from './route-web-research.ts';
 import { isNativeWebProvider, permitsWebResearch, type WebResearch } from '../shared/web-research.ts';
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
 import { localToolReply } from './local-tool-reply.ts';
@@ -247,18 +247,22 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         }
         const webObservationRequired = Boolean(run.webQuery);
         const pageObservationRequired = run.webExpandDocumentation === true;
+        let webReadAttempted=this.store.all<Evidence>('evidence').some(receipt=>receipt.runId===run.id && receipt.projectId===run.projectId && receipt.taskId===task.id && receipt.title==='open_web_source');
+        const hasObservedWebPage=()=>turnWebSourceSnapshots(this.store,run).some(item=>item.sources.some(source=>source.retrieval==='page'));
         const assertWebObservation = () => {
+            if(pageObservationRequired || webReadAttempted) {
+                assert(hasObservedWebPage(),409,'WEB_SOURCE_NOT_OBSERVED',
+                    'La consultazione web non ha una ricevuta di lettura riuscita. Una ricerca o una proposta non certificano la lettura di una pagina.');
+                return;
+            }
             if (!webObservationRequired) return;
             const observations = this.store.all<Evidence>('evidence').filter(receipt=>receipt.runId === run.id && receipt.projectId === run.projectId && receipt.ok &&
                 ['Ricerca sul web','search_web','open_web_source'].includes(receipt.title)).flatMap(receipt=>{
                     const observed = receipt.details?.webResearch as WebResearch|undefined;
                     return observed ? [observed] : [];
                 });
-            const observed = pageObservationRequired ? observations.some(item=>item.sources.some(source=>source.retrieval === 'page')) :
-                observations.some(item=>item.sources.length > 0 || isNativeWebProvider(item.provider) && !!item.summary?.trim());
-            assert(observed,409,'WEB_SEARCH_NOT_OBSERVED',pageObservationRequired
-                ? 'La consultazione richiesta non ha una ricevuta di lettura di una pagina pubblica. Nessuna dichiarazione del modello certifica quella lettura.'
-                : 'La ricerca richiesta non ha restituito fonti o risultati osservati. La risposta del modello non può sostituire una ricevuta di ricerca.');
+            const observed = observations.some(item=>item.sources.length > 0 || isNativeWebProvider(item.provider) && !!item.summary?.trim());
+            assert(observed,409,'WEB_SEARCH_NOT_OBSERVED','La ricerca richiesta non ha restituito fonti o risultati osservati. La risposta del modello non può sostituire una ricevuta di ricerca.');
         };
         let unavailablePrefetch: string | undefined;
         if (run.webQuery && run.webResearch?.query !== run.webQuery) {
@@ -331,7 +335,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const workspace = target && (!isChat || canInspect || workspaceActions)
                 ? toolDefinitions(target, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId).filter(tool => !role || role.tools.includes(tool.name)) : [];
             const web = webAllowed && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))
-                ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch : undefined)].filter(tool=>!role || role.tools.includes(tool.name)) : [];
+                ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : undefined,turnWebSourceSnapshots(this.store,run))].filter(tool=>!role || role.tools.includes(tool.name)) : [];
             const history = handoff ? [historicalEvidenceTool] : [];
             return role && !isChat && (!workspaceTextTools || route.harnessToolTransport==='json-proposals')
                 ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
@@ -640,6 +644,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let partialLookupSearch = false;
         let requestedReadRepair = false;
         let completionRepaired = false;
+        let webCompletionRepaired=this.store.replay(user.id).some(event=>event.runId===run.id && event.taskId===task.id && event.type==='task.web_completion_retry');
         const completionState = () => workspaceCompletion(run,task,task.evidenceIds.flatMap(id=>{
             const receipt=this.store.get<Evidence>('evidence',id);return receipt ? [receipt] : [];
         }));
@@ -706,6 +711,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             assertRoundAuthorized(round);
             if (!reservation) reservation = await selectRoute(route.id, false);
             const tools = effectiveTools();
+            const offeredWebSnapshot=turnWebSourceSnapshots(this.store,run).find(item=>item.evidenceId===run.webResearch?.evidenceId && item.query===run.webQuery);
             if (round === 0 && workspaceTools.length && !tools.length) {
                 this.emit(run, 'capability.text_only', 'Questo passaggio utilizza il contesto testuale: la route non dichiara supporto tool.', { routeId: route.id }, task.id);
             }
@@ -731,7 +737,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
                     this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
                     startedHttp = true;
-                    const deliver = (delta: string) => { if (canInspect || workspaceChangeRequired) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                    const deliver = (delta: string) => { if (canInspect || workspaceChangeRequired || pageObservationRequired || webReadAttempted) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                     const display = visibleAnswerStream(wire?.write ?? deliver);
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
@@ -865,6 +871,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             // Every adapter enters the same prepare/validate/authorize boundary.
             // An invalid suffix cannot execute an otherwise valid batch prefix.
             let preparedActions: PreparedAction[];
+            if(reply.calls.some(call=>call.name==='open_web_source')) webReadAttempted=true;
             try {
                 preparedActions = prepareActionBatch(reply.calls, tools, actionScope(approved ? 'approved-proposal' : coordinatorLookup ? 'coordinator' : workspaceTextTools ? 'json-proposals' : 'native-tools'), attemptedToolCalls);
             } catch (error) {
@@ -892,6 +899,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!canInspect || !reply.calls.length) output += reply.text;
             if (!reply.calls.length) {
                 await assertReadsCurrent();
+                if((pageObservationRequired || webReadAttempted) && !hasObservedWebPage() && !webCompletionRepaired &&
+                    round+1<maximumRounds && run.budget.callsUsed<run.budget.maxModelCalls) {
+                    webCompletionRepaired=true;
+                    output='';
+                    const sources=turnWebSourceSnapshots(this.store,run).map(item=>({evidenceId:item.evidenceId,
+                        sources:item.sources.map((_source,index)=>index+1)}));
+                    messages.push({role:'system',content:'WEB PAGE READ NOT OBSERVED. This turn has attempted or requires a document read, but no page-read receipt succeeded. A search snippet, prose or a proposed call is not a read. Use open_web_source with a public URL or a source and its exact observed evidenceId. Never substitute a run ID. Current source receipts: '+JSON.stringify(sources)});
+                    this.emit(run,'task.web_completion_retry','Nessuna pagina letta: il modello deve consultare una fonte verificabile.',{},task.id);
+                    continue;
+                }
                 if (workspaceChangeRequired) {
                     const state=completionState();
                     if (!state.completed.length && !completionRepaired && state.mayRepair && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
@@ -945,7 +962,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const content = await openTurnSource.call(this, run, task, call.arguments, signal,preparedAction.provenance,()=>{
                         assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run);
                         assert(scopedTools().some(tool=>tool.name===call.name),403,'TEAM_TOOL_REVOKED','Permesso di consultazione web revocato.');
-                    });
+                    },{current:offeredWebSnapshot});
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }

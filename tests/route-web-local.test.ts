@@ -106,7 +106,8 @@ test('a selected local model binds numbered public sources to the current turn',
     assert.equal(searches.length,1);
     invalid = true;
     const denied = await send('Cerca su GitHub public-repo');
-    assert.equal(denied.status,'succeeded',denied.error);
+    assert.equal(denied.status,'interrupted',denied.error);
+    assert.match(denied.error??'',/ricevuta di lettura riuscita/);
     assert.ok(denied.tasks[0].actions?.some(action=>action.status==='failed'));
     assert.ok(app.store.all<Evidence>('evidence').some(proof=>proof.runId===denied.id && !proof.ok && proof.details?.actionRejected));
     assert.equal(foreignRequests,0);

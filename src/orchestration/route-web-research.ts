@@ -10,6 +10,7 @@ import type { ActionScope, PreparedAction } from './action-kernel.ts';
 import { canOpenWebSource, openWebSource } from '../web-search.ts';
 import { AppError, assert, now, safeError } from '../util.ts';
 import { canonicalToolArguments } from './structured-output.ts';
+import type { Store } from '../store.ts';
 
 export function hasNativeWeb({connection}: RouteReservation) {
     return connection.kind === 'codex' && connection.includedUsageOnly === true ||
@@ -79,15 +80,31 @@ export function citesOpenedDocumentation(research: WebResearch | undefined): boo
 
 const maximumObservedSources = 20;
 
-export function webSourceTool(research: WebResearch | undefined): ToolDefinition[] {
-    const available = research?.sources.flatMap((source,index) => canOpenWebSource(source.url) ? [index+1] : []) ?? [];
+/** Only successful, immutable observations from this run may name source indexes. */
+export function turnWebSourceSnapshots(store:Store,run:Run):WebResearch[] {
+    return store.all<Evidence>('evidence').flatMap(receipt=>{
+        const research=receipt.details?.webResearch as WebResearch|undefined;
+        return receipt.runId===run.id && receipt.projectId===run.projectId && receipt.ok &&
+            ['search_web','Ricerca sul web','open_web_source'].includes(receipt.title) && research
+            ? [{...research,evidenceId:receipt.id}] : [];
+    });
+}
+
+export function webSourceTool(currentEvidenceId: string | undefined,observations:readonly WebResearch[]=[]): ToolDefinition[] {
+    const snapshots=new Map(observations.filter(item=>item.evidenceId).map(item=>[item.evidenceId!,item]));
+    const research=currentEvidenceId ? snapshots.get(currentEvidenceId) : undefined;
+    const available = research?.sources.flatMap((source,index) => canOpenWebSource(source.url) && index<maximumObservedSources ? [index+1] : []) ?? [];
+    const receiptBranches=[...snapshots].flatMap(([evidenceId,item])=>{
+        const source=item.sources.flatMap((value,index)=>canOpenWebSource(value.url) && index<maximumObservedSources ? [index+1] : []);
+        return source.length ? [{required:['source','evidenceId'],properties:{evidenceId:{const:evidenceId},source:{enum:source}},not:{required:['url']}}] : [];
+    });
     return [{ name:'open_web_source', description:'Read a public HTTPS document using its URL, or a numbered source with its evidenceId. Returned links can be opened as URLs. Use query to locate a public topic in the document or startLine to continue at readWindow.nextLine. The result is a bounded excerpt, never a claim that the entire document was read. Never send credentials, private paths or workspace contents.',
         parameters:{type:'object',properties:{
             source:{type:'integer',minimum:1,maximum:maximumObservedSources}, evidenceId:{type:'string',minLength:1,maxLength:120},
             url:{type:'string',minLength:1,maxLength:2000}, query:{type:'string',minLength:2,maxLength:webSearchQueryLimit},
             startLine:{type:'integer',minimum:1,maximum:262144}
         },additionalProperties:false,anyOf:[
-            {required:['source','evidenceId'],not:{required:['url']}},
+            ...receiptBranches,
             ...(available.length ? [{required:['source'],properties:{source:{enum:available}},not:{anyOf:[{required:['url']},{required:['evidenceId']}]}}] : []),
             {required:['url'],not:{anyOf:[{required:['source']},{required:['evidenceId']}]}}
         ]} }];
@@ -143,13 +160,19 @@ export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, 
     } finally { selected?.release(); }
 }
 
-export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask, args:string, signal:AbortSignal, provenance?:ActionScope & {callId:string}, authorize?:()=>void) {
+export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask, args:string, signal:AbortSignal, provenance?:ActionScope & {callId:string}, authorize?:()=>void,
+    binding?:{current:WebResearch|undefined}) {
     const parsed = canonicalToolArguments(args);
-    const historical = typeof parsed?.evidenceId === 'string' ? this.store.get<Evidence>('evidence',parsed.evidenceId) : undefined;
+    const direct = typeof parsed?.url === 'string';
+    // Source-only compatibility binds to the list offered to this model call,
+    // never to a later search in the same batch or another turn.
+    const implicit = !direct && binding ? binding.current : run.webResearch;
+    const explicitReceipt=typeof parsed?.evidenceId === 'string';
+    const receiptId=explicitReceipt ? parsed!.evidenceId as string : implicit?.evidenceId;
+    const historical = receiptId ? this.store.get<Evidence>('evidence',receiptId) : undefined;
     const archived = historical?.runId === run.id && historical.projectId === run.projectId && historical.ok && ['search_web','Ricerca sul web','open_web_source'].includes(historical.title)
         ? historical.details?.webResearch as WebResearch|undefined : undefined;
-    const research = parsed?.evidenceId ? archived ?? (parsed.evidenceId === run.webResearch?.evidenceId ? run.webResearch : undefined) : run.webResearch;
-    const direct = typeof parsed?.url === 'string';
+    const research = archived;
     let number = parsed?.source;
     this.assertExecutionAuthority(run);
     const action: ChatMessageAction = {kind:'tool',title:'open_web_source',status:'running'};
@@ -162,7 +185,7 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
         assert(!run.spec?.webSearchDisabled && permitsWebResearch(run.goal),403,'WEB_SOURCE_DISABLED','La consultazione web è disabilitata per questo turno.');
         assert(parsed && Object.keys(parsed).every(key=>['source','evidenceId','url','query','startLine'].includes(key)) &&
             (direct ? parsed.source === undefined && parsed.evidenceId === undefined :
-                research && (archived || research.query === run.webQuery) && typeof number === 'number' && Number.isSafeInteger(number)),
+                research && typeof number === 'number' && Number.isSafeInteger(number)),
             400,'WEB_SOURCE_ARGUMENTS','Indica un URL HTTPS pubblico oppure una fonte con la sua ricevuta.');
         assert(parsed.startLine === undefined || typeof parsed.startLine === 'number' && Number.isSafeInteger(parsed.startLine) && parsed.startLine >= 1 && parsed.startLine <= 262144,
             400,'WEB_SOURCE_ARGUMENTS','La riga iniziale deve essere un intero positivo entro il limite della pagina.');
@@ -180,7 +203,7 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
         signal.throwIfAborted();
         this.assertExecutionAuthority(run);
         authorize?.();
-        const basis = archived ?? (research?.query === run.webQuery ? research : undefined);
+        const basis = archived;
         observed = structuredClone(basis ?? {provider:'Documentation',observedAt:now(),query:run.webQuery,sources:[]} satisfies WebResearch);
         if (direct) {
             const existing = observed.sources.findIndex(item=>item.url === received.url);
@@ -207,7 +230,7 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
     action.evidenceId = proof.id;
     // Existing search receipts never change. A successful direct read or read
     // of the current list gets its own immutable source list for later calls.
-    if (observed && (direct || !archived)) run.webResearch = {...observed,evidenceId:proof.id};
+    if (observed && (direct || !explicitReceipt && receiptId===run.webResearch?.evidenceId)) run.webResearch = {...observed,evidenceId:proof.id};
     this.store.put('run',run);
     this.emit(run,'tool.completed',action.title,{url,evidenceId:proof.id,status:action.status},task.id);
     signal.throwIfAborted();
