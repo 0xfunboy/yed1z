@@ -475,6 +475,8 @@ export interface RunSpec {
     workspaceWriter?: 'text' | 'tools';
     /** A direct chat can inspect the authorized workspace through read-only tools. */
     workspaceInspection?: true;
+    /** A single directory or filename lookup rendered from the runner's observed entries. */
+    workspaceLookup?: import('./shared/workspace-lookup.ts').WorkspaceLookup;
     teamProfile?: import('./team-contracts.ts').TeamProfile;
     releaseProfile?: Project['releaseProfile'];
     teamModelGuidance?: boolean;
@@ -875,7 +877,7 @@ export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { contextCompaction?: boolean; serverExplorer?: boolean; serverConversations?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { turnWorkspaceBinding?: boolean; contextCompaction?: boolean; serverExplorer?: boolean; serverConversations?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

@@ -190,6 +190,29 @@ test('protocol 2 transports a verified binary delivery larger than the default S
   assert.equal(data.sha256, sha256(bytes));
   assert.deepEqual(Buffer.from(data.content, 'base64'), bytes);
 });
+test('SSH filename lookup uses the selected runner directory and rechecks authorizations before returning entries', async t => {
+  const f = await fixture(t);
+  const marker = 'filename-observation.txt';
+  await mkdir(path.join(f.root,'repo'));
+  await writeFile(path.join(f.root,'repo',marker),'observed');
+  const config = path.join(f.root,'node.json');
+  await writeFile(config, JSON.stringify({targets:[f.target]}));
+  const argv = [process.execPath,path.resolve(import.meta.dirname,'../src/execution/runner-entry.ts'),'--config',config,'--target',f.target.id];
+  await writeFile(path.join(f.root,'ssh'), '#!/bin/sh\nexec '+argv.map(quoteRemote).join(' ')+'\n', {mode:0o700});
+  const previous = process.env.PATH;
+  process.env.PATH = f.root + path.delimiter + (previous ?? '');
+  t.after(() => { process.env.PATH = previous; });
+  const request = {target:{...f.target,kind:'ssh' as const,sshHost:'fixture-host'}, workspace:'.', signal:AbortSignal.timeout(10000), approve:async()=>false};
+  const call = {name:'find_files',arguments:{query:marker,directory:'repo'}};
+  const result = await executeTool(call,request,true,true,false,true);
+  assert.equal(result.ok,true,result.output);
+  assert.deepEqual((result.data as {entries:{path:string}[]}).entries.map(entry=>entry.path),[path.join(f.root,'repo',marker)]);
+  let checks = 0;
+  await assert.rejects(executeTool(call,{...request,assertReadable:()=>{
+    if (++checks === 2) throw new Error('Access revoked before result delivery.');
+  }},true,true,false,true),/Access revoked before result delivery/);
+  assert.equal(checks,2);
+});
 test('SSH rechecks writable authority after approval before releasing a remote write', async t => {
   const f = await fixture(t), config = path.join(f.root, 'node.json');
   await writeFile(config, JSON.stringify({ targets: [f.target] }));

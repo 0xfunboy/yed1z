@@ -31,12 +31,16 @@ export function agentCommandRecipes(target:ExecutionTarget){
   const protectedIds=new Set((target.deployments??[]).flatMap(recipe=>[...recipe.steps,...recipe.rollback??[]]));
   return target.commands.filter(command=>!command.controllerOnly&&!protectedIds.has(command.id));
 }
-export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot=false,allowRegisteredRecipes=false):ToolDefinition[]{
+export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false):ToolDefinition[]{
   const tools:ToolDefinition[]=[
-    {name:'list_files',description:editorRoot?'List the files and subdirectories of one directory in the open editor workspace.':'List up to 500 safe text workspace paths. Dependencies, symlinks and credential files are excluded.',parameters:schema({directory:string('Relative directory; defaults to .')})},
+    {name:'list_files',description:editorRoot?'List one page of visible files and subdirectories in the selected workspace. Continue in the same directory with the returned cursor.':'List up to 500 safe text workspace paths. Dependencies, symlinks and credential files are excluded.',parameters:schema({directory:string('Relative directory; defaults to .'), ...(editorRoot && {cursor:string('Next page cursor returned by list_files for this directory')})})},
     {name:'read_file',description:'Read bounded workspace text with its hash and line numbers.',parameters:schema({path:string('Relative file path'),startLine:{type:'integer',minimum:1},endLine:{type:'integer',minimum:1}},['path'])},
   ];
   tools.push({name:'search_files',description:'Literal text search in a bounded workspace scan, up to 100 matches.',parameters:schema({query:string('Literal text'),directory:string('Relative directory')},['query'])});
+  if(serverFiles && editorRoot && target.kind !== 'editor') tools.push({
+    name:'find_files',description:'Find visible files and directories by name using the server Explorer search. Results have workspace-relative paths. The search skips protected, dependency and generated directories and reports traversal limits.',
+    parameters:schema({query:{type:'string',minLength:2,maxLength:120,description:'Case-insensitive fragment of the file or directory name'},directory:string('Relative search directory; defaults to .')},['query'])
+  });
   if(!editorRoot) tools.push({name:'query_typescript',description:'Read-only TS/JS analysis of the explicitly supplied workspace files. List symbols or diagnostics, or look up definitions/references at a one-based line and UTF-16 column. Include related files to resolve local imports.',
     parameters:schema({path:string('TS/JS source path'),mode:{type:'string',enum:['symbols','diagnostics','definition','references']},line:{type:'integer',minimum:1},column:{type:'integer',minimum:1},files:{type:'array',maxItems:23,items:string('Related TS/JS source path')}},['path','mode'])});
   if(!readOnly){
@@ -49,13 +53,13 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
   }
   return tools;
 }
-export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false):Promise<ExecutionResult>{
-  if(!toolDefinitions(request.target,readOnly,editorRoot,allowRegisteredRecipes).some(tool=>tool.name===call.name))throw new Error('Tool is unavailable in this task role.');
+export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false):Promise<ExecutionResult>{
+  if(!toolDefinitions(request.target,readOnly,editorRoot,allowRegisteredRecipes,serverFiles).some(tool=>tool.name===call.name))throw new Error('Tool is unavailable in this task role.');
   const raw=typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments;
   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Tool arguments must be an object.');
   const args=raw as Record<string,unknown>,str=(key:string,optional=false):string|undefined=>{const value=args[key];if(optional&&value===undefined)return undefined;if(typeof value!=='string')throw new Error(`Invalid ${key}.`);return value;};
   if(editorRoot && call.name!=='run_command') {
-    const key = call.name === 'list_files' || call.name === 'search_files' ? 'directory' : 'path';
+    const key = call.name === 'list_files' || call.name === 'search_files' || call.name === 'find_files' ? 'directory' : 'path';
     const supplied = str(key,key === 'directory') ?? '.';
     const root = request.target.editorPath ?? path.posix.resolve(request.target.workspaceRoot, request.workspace ?? '.');
     const paths = /^[a-z]:\\/i.test(root) ? path.win32 : path.posix;
@@ -64,12 +68,20 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
       throw new Error('The path is outside the open workspace or contains private editor or gateway data.');
     const journal = request.target.runnerStateDirectory;
     if(journal && (absolute === journal || absolute.startsWith(journal+'/'))) throw new Error('The persistent runner journal is private.');
+    if(call.name === 'find_files') {
+      const query = str('query')!.trim();
+      if(query.length < 2 || query.length > 120) throw new Error('The filename fragment must have between 2 and 120 characters.');
+      const workspace = paths.join(request.workspace ?? '.', relative);
+      return execute({...request, workspace, operation:{kind:'scan-workbench',query}});
+    }
     if(call.name === 'list_files') {
-      const observed = await execute({...request,operation:{kind:'browse-directory',path:relative}});
+      const cursor = str('cursor',true);
+      if(cursor !== undefined && (!cursor || cursor.length > 4096)) throw new Error('Invalid directory cursor.');
+      const observed = await execute({...request,operation:{kind:'browse-directory',path:relative,cursor}});
       if(!observed.ok) return observed;
       const listing = observed.data as DirectoryListing;
       const names = listing.entries.map(entry => entry.name + (entry.kind === 'directory' ? '/' : ''));
-      return {...observed, output: names.join('\n') + (listing.nextCursor ? '\n[Listing truncated]' : '')};
+      return {...observed, output: names.join('\n') + (listing.nextCursor ? '\nNext page cursor: ' + listing.nextCursor : '')};
     }
     args[key] = relative;
   }

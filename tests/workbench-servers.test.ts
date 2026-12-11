@@ -8,6 +8,8 @@ import { Store } from '../src/store.ts';
 import { defaultConfig, type Config } from '../src/config.ts';
 import type { Project, Run, User } from '../src/contracts.ts';
 import type { DirectoryListing, WorkspaceBindingPreview, WorkbenchServersView, ServerAttestation, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
+import { executeTool, toolDefinitions } from '../src/execution/index.ts';
+import type { WorkspaceFileObservation } from '../src/workbench-types.ts';
 import { WorkbenchServers } from '../src/workbench-servers.ts';
 import { workbenchRoutes } from '../src/server/routes/workbench.ts';
 import { sendHttpError } from '../src/server/http.ts';
@@ -374,4 +376,73 @@ test('the runner proposes its observed account home only when the registered roo
     const restricted=await f.workbench.projectDestination(f.admin.user,serverId);
     assert.equal(restricted.path,path.join(f.root,'empty'));assert.equal(restricted.relativePath,'empty');
     await assert.rejects(f.workbench.projectDestination(f.admin.user,serverId,home.path),{code:'WORKSPACE_ROOT'});
+});
+
+test('server chat filename observations and pages match Explorer on the selected registration', async t => {
+    const f = await fixture(t);
+    const local = f.config.targets[0]!;
+    const secondRoot = path.join(f.directory, 'second', 'home');
+    await mkdir(secondRoot, {recursive:true});
+    const second = {...local, id:'second', workspaceRoot:secondRoot};
+    f.config.targets.push(second);
+    const actor = f.admin.user;
+    const project = {...f.project(actor), serverConversationHome:true as const, workspace:'.'};
+    const signal = AbortSignal.timeout(15000);
+    async function read(target:typeof local, name:string, args:Record<string,string>) {
+        const scope = {...project, serverId:'configured:' + target.id, targetId:target.id};
+        const inspect = () => f.workbench.inspectConversationTool(actor,scope,name,args);
+        inspect();
+        const result = await executeTool({name,arguments:JSON.stringify(args)}, {
+            target, workspace:'.', signal, assertReadable:inspect, approve:async()=>false
+        }, true, true, false, true);
+        assert.equal(result.ok,true,result.output);
+        f.workbench.inspectConversationTool(actor,scope,name,args,result);
+        assert.deepEqual(JSON.parse(result.output),result.data);
+        return result.data as WorkspaceFileObservation;
+    }
+    const names = (registered:boolean) => toolDefinitions(local,true,true,false,registered).map(tool=>tool.name);
+    assert.ok(names(true).includes('find_files'));
+    assert.ok(!names(false).includes('find_files'));
+
+    const needle = 'rpc_clients.py';
+    await mkdir(path.join(f.root, 'repo', 'rpc'));
+    await writeFile(path.join(f.root, 'repo', 'rpc', needle), 'visible');
+    await writeFile(path.join(f.root, '.ssh', needle), 'protected');
+    await writeFile(path.join(secondRoot, 'unique.txt'), 'second server');
+    const found = await read(local,'find_files',{query:needle,directory:'repo'});
+    assert.deepEqual(found.entries,[{path:'repo/rpc/'+needle,name:needle,kind:'file'}]);
+    assert.equal(found.serverId,'configured:local');
+    assert.equal(found.directory,'repo'); assert.equal(found.query,needle); assert.equal(found.complete,true);
+    const explorer = await f.workbench.findServerFiles(actor,found.serverId,undefined,needle,signal);
+    assert.deepEqual((await read(local,'find_files',{query:needle})).entries.map(e=>e.path),
+        explorer.entries.map(e=>path.relative(f.root,e.path)));
+    const elsewhere = await read(second,'find_files',{query:needle});
+    assert.equal(elsewhere.serverId,'configured:second'); assert.deepEqual(elsewhere.entries,[]);
+    await assert.rejects(read(local,'find_files',{query:needle,directory:secondRoot}));
+    await assert.rejects(read(local,'find_files',{query:needle,directory:'.ssh'}));
+    await assert.rejects(read(local,'find_files',{query:needle,directory:'innocent'}));
+
+    const pageDir = path.join(f.root,'empty');
+    await Promise.all(Array.from({length:205},(_,i)=>writeFile(path.join(pageDir,'sample-'+i),'')));
+    const first = await read(local,'list_files',{directory:'empty'});
+    const webFirst = await f.workbench.tree(actor,found.serverId,pageDir,undefined,signal);
+    assert.deepEqual(first.entries.map(e=>e.path),webFirst.entries.map(e=>path.relative(f.root,e.path)));
+    assert.equal(first.nextCursor,webFirst.nextCursor); assert.equal(first.complete,false);
+    const more = await read(local,'list_files',{directory:'empty',cursor:first.nextCursor!});
+    assert.equal(more.entries.length,5); assert.equal(more.nextCursor,undefined);
+    assert.equal(new Set([...first.entries,...more.entries].map(e=>e.path)).size,205);
+    await assert.rejects(read(second,'list_files',{cursor:first.nextCursor!}));
+    await writeFile(path.join(pageDir,'added'),'');
+    await assert.rejects(read(local,'list_files',{directory:'empty',cursor:first.nextCursor!}));
+
+    await mkdir(path.join(secondRoot,'vendor'));
+    await writeFile(path.join(secondRoot,'vendor',needle),'outside default name-scan coverage');
+    assert.equal((await read(second,'find_files',{query:needle})).complete,false);
+    const earlierRunner = {ok:true, data:{rootPath:secondRoot,truncated:false,entries:[]},output:'',evidence:[]};
+    f.workbench.inspectConversationTool(actor,{...project,targetId:second.id,serverId:'configured:second'},'find_files',{query:needle},earlierRunner);
+    assert.equal(JSON.parse(earlierRunner.output).complete,false);
+
+    const wrong = {ok:true, data:{rootPath:secondRoot,truncated:false,entries:[]},output:'',evidence:[]};
+    assert.throws(()=>f.workbench.inspectConversationTool(actor,{...project,targetId:local.id,serverId:found.serverId},
+        'find_files',{query:needle},wrong),{code:'WORKSPACE_CHANGED'});
 });

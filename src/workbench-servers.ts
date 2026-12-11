@@ -14,7 +14,7 @@ import { WorkbenchProvisioner } from './workbench-provision.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
 import { canSeeProject } from './project-access.ts';
 import { validFolderName } from './shared/folder-name.ts';
-import type { ConversationServerScope, DirectoryListing, EditorExecutionScope, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
+import type { ConversationServerScope, DirectoryListing, EditorExecutionScope, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile, WorkspaceFileObservation } from './workbench-types.ts';
 
 type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind' | 'machineKey' | 'rootFilesShared'> & { rootFileGrant?: ServerRootFileGrant };
 interface BindingRecord extends WorkspaceBindingPreview {
@@ -211,24 +211,55 @@ export class WorkbenchServers {
     }
     filterPrivateEntries<T extends DirectoryListing | WorkbenchScan>(user: User, target: ExecutionTarget, result: T): T {
         const hidden = privateProjectFolders(this.store, this.config, this.actor(user), target);
-        return {...result,entries:result.entries.filter(entry=>!folderHidden(hidden,entry.path))};
+        return {...result,entries:result.entries.filter(entry=>
+            !workbenchProtectedPath(entry.path) && !folderHidden(hidden,entry.path))};
     }
     inspectConversationTool(user: User, project: Project, name: string, args: Record<string,unknown> | undefined, result?: ExecutionResult): void {
         if (!project.serverConversationHome || !project.serverId) return;
         const record = this.record(user,project.serverId), target = this.target(record);
         const root = path.posix.resolve(record.observation?.rootPath ?? target.workspaceRoot,project.workspace ?? '.');
-        assert(['list_files','read_file','search_files'].includes(name),403,'SERVER_READ','Strumento non disponibile per questa lettura.');
+        assert(['list_files','read_file','search_files','find_files'].includes(name),403,'SERVER_READ','Strumento non disponibile per questa lettura.');
         const supplied = (name === 'read_file' ? args?.path : args?.directory ?? '.');
         assert(typeof supplied === 'string' && !supplied.split(/[\\/]/u).includes('..'),400,'WORKSPACE_PATH','Percorso non valido.');
         const directory = path.posix.resolve(root,supplied);
         relative(root,directory);
         this.assertDestination(user,project.serverId,project.targetId,directory,name === 'search_files');
-        if (result?.ok && name === 'list_files') {
-            const listing = this.filterPrivateEntries(user,target,result.data as DirectoryListing);
-            result.data = listing;
-            result.output = listing.entries.map(entry => entry.name + (entry.kind === 'directory' ? '/' : '')).join('\n') +
-                (listing.nextCursor ? '\n[Listing truncated]' : '');
-        }
+        if (!result?.ok || name !== 'list_files' && name !== 'find_files') return;
+        const observed = this.filterPrivateEntries(user,target,result.data as DirectoryListing | WorkbenchScan);
+        const listing = 'path' in observed ? observed : undefined;
+        const scan = 'truncated' in observed ? observed : undefined;
+        assert(name === 'list_files' ? listing?.path === directory && listing.rootPath === root : scan?.rootPath === directory,
+            409,'WORKSPACE_CHANGED','La lettura restituita riguarda una directory diversa da quella richiesta.');
+        const entries = observed.entries.map(entry => {
+            assert(includesFolder(directory,entry.path) && entry.path !== directory && entry.name === path.posix.basename(entry.path) &&
+                (!listing || path.posix.dirname(entry.path) === directory) && (entry.kind === 'file' || entry.kind === 'directory'),
+                409,'WORKSPACE_CHANGED','Una voce restituita non corrisponde alla directory richiesta.');
+            return {name:entry.name, path:relative(root,entry.path), kind:entry.kind};
+        });
+        const projection: WorkspaceFileObservation = {
+            kind:name, serverId:record.id, targetId:target.id, workspacePath:root, directory:relative(root,directory), entries,
+            complete:listing ? !args?.cursor && !listing.nextCursor && !listing.omitted : scan?.coverageVerified === true && !scan.truncated,
+            ...(listing?.nextCursor && {nextCursor:listing.nextCursor}),
+            ...(listing && {omitted:listing.omitted}),
+            ...(scan && typeof args?.query === 'string' && {query:args.query.trim()})
+        };
+        result.data = projection;
+        result.output = JSON.stringify(projection);
+    }
+    assertObservationVisible(user: User, project: Project, observation: WorkspaceFileObservation): void {
+        assert(project.serverConversationHome && project.serverId === observation.serverId && project.targetId === observation.targetId,
+            409,'WORKSPACE_CHANGED','La destinazione della conversazione è cambiata.');
+        const record = this.record(user,observation.serverId), target = this.target(record);
+        const root = path.posix.resolve(record.observation?.rootPath ?? target.workspaceRoot,project.workspace ?? '.');
+        assert(root === observation.workspacePath,409,'WORKSPACE_CHANGED','La cartella della conversazione è cambiata.');
+        const directory = path.posix.resolve(root,observation.directory);
+        relative(root,directory);
+        this.assertDestination(user,record.id,target.id,directory,false);
+        const hidden = privateProjectFolders(this.store,this.config,this.actor(user),target);
+        assert(observation.entries.every(entry => {
+            const fullPath = path.posix.resolve(root,entry.path);
+            return includesFolder(directory,fullPath) && !workbenchProtectedPath(fullPath) && !folderHidden(hidden,fullPath);
+        }),403,'SERVER_READ','La visibilità dei file è cambiata. Ripeti la consultazione.');
     }
     private async run<T>(target:ExecutionTarget, workspace:string, operation:Operation, readable:()=>void, signal?:AbortSignal):Promise<T> {
         readable();

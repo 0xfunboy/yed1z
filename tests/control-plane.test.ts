@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
+import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { Application } from '../src/server.ts';
 import { candidateOutput, previousTurnFiles } from '../src/delivery.ts';
 import { Store } from '../src/store.ts';
@@ -262,6 +263,119 @@ test('direct chat searches with the current query, attributes observed excerpts,
   const research=history.data.messages.find((item:Conversation['messages'][number])=>item.role==='assistant'&&item.runId===run.id)?.webResearch;
   assert.deepEqual(research?.sources,sources);
   assert.equal(research?.query,'OpenTelemetry JavaScript');
+});
+
+test('registered chat lists and locates from receipts across models and keeps the inventory and failed reads truthful', async t => {
+  const calls:InferenceRequest[] = [];
+  let readPath:string|undefined;
+  const fabricated = 'FAKE_OUTPUT: rpc_clients.py is in the root';
+  const f = await fixture(t,{completion:async request => {
+    calls.push(request);
+    if (readPath && !request.messages.some(message=>message.role==='tool'))
+      return {...result(''),toolCalls:[{id:'check-read',name:'read_file',arguments:JSON.stringify({path:readPath})}]};
+    request.onText(fabricated);
+    return result(fabricated);
+  }});
+  await mkdir(path.join(f.workspace,'RPC_GATEWAY'));
+  await writeFile(path.join(f.workspace,'RPC_GATEWAY','rpc_clients.py'),'observed data');
+  const secondRoot = path.join(f.root,'second-home');
+  await mkdir(secondRoot);
+  await writeFile(path.join(secondRoot,'second-marker.txt'),'second machine');
+  f.config.targets.push({id:'another-target',kind:'local',nodeId:'strix02',workspaceRoot:secondRoot,commands:[]});
+  const create = async (target:string) => {
+    const reply = await f.api('/api/workbench/servers/'+encodeURIComponent('configured:'+target)+'/conversations',{body:{routeId:f.routes.coder.id}});
+    assert.equal(reply.status,201,JSON.stringify(reply.data));
+    return reply.data.conversation.id as string;
+  };
+  const chat = await create('fixture-target'), otherChat = await create('another-target');
+  const send = async (thread:string, text:string, routeId=f.routes.coder.id) => {
+    const accepted=await f.api('/api/conversations/'+thread+'/messages',{body:{text,routeId}});
+    assert.equal(accepted.status,202,JSON.stringify(accepted.data));
+    await f.app.orchestrator.idle(accepted.data.id);
+    const run = f.app.store.require<Run>('run',accepted.data.id);
+    const answer = f.app.store.require<Conversation>('conversation',thread).messages.at(-1)!;
+    const evidence = f.app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.kind==='tool');
+    return {run,answer,evidence};
+  };
+  const first = await send(chat,"mi fai l'elenco dei file di questo server ?");
+  assert.equal(first.run.status,'succeeded',first.run.error);
+  assert.match(first.answer.text,/RPC_GATEWAY\//);
+  assert.doesNotMatch(first.answer.text,/FAKE_OUTPUT|rpc_clients|second-marker/);
+  assert.equal(first.evidence[0]?.title,'list_files');
+  assert.equal(first.evidence[0]?.details?.requestedBy,'coordinator');
+  const names = calls[0].tools!.map(tool=>tool.name);
+  assert.deepEqual(names,['list_files','read_file','search_files','find_files']);
+  assert.doesNotMatch(calls[0].messages.filter(message=>message.role==='system').map(message=>message.content).join(' '),/use create_directory/u);
+  const repeat = await send(chat,"si fammi l'elenco",f.routes.planner.id);
+  assert.equal(repeat.answer.text,first.answer.text);
+  assert.equal(repeat.run.routeId,f.routes.planner.id);
+  const beforeInventory = calls.length;
+  const inventory = await send(chat,'mi serve l’elenco dei tools a tua disposizione',f.routes.planner.id);
+  assert.equal(calls.length,beforeInventory);
+  assert.equal(inventory.answer.source,'service');
+  assert.deepEqual([...inventory.answer.text.matchAll(/`(\w+)`/gu)].map(match=>match[1]),names);
+  const nested = await send(chat,'Dove si trova rpc_clients.py?');
+  assert.match(nested.answer.text,/RPC_GATEWAY\/rpc_clients\.py/u);
+  assert.doesNotMatch(nested.answer.text,/FAKE_OUTPUT/u);
+  assert.equal(nested.evidence[0]?.title,'find_files');
+  const other = await send(otherChat,'Elenca tutti i file');
+  assert.match(other.answer.text,/second-marker\.txt/u);
+  assert.doesNotMatch(other.answer.text,/RPC_GATEWAY/u);
+  for (const filename of ['missing.py','RPC_GATEWAY/rpc_clients.py']) {
+    readPath=filename;
+    const failed = await send(chat,'Leggi missing.py e dimmi la versione.');
+    assert.equal(failed.run.status,'failed');
+    assert.equal(failed.run.errorCode,'WORKSPACE_NOT_INSPECTED');
+    assert.equal(failed.evidence[0]?.ok,filename!=='missing.py');
+    assert.match(failed.answer.text,/missing\.py/u);
+    assert.doesNotMatch(failed.answer.text,/FAKE_OUTPUT/u);
+  }
+  readPath=undefined;
+  const pages=path.join(f.workspace,'pages');
+  await mkdir(pages);
+  await Promise.all(Array.from({length:202},(_,i)=>writeFile(path.join(pages,'p-'+String(i).padStart(3,'0')+'.txt'),'test')));
+  const firstPage=await send(chat,'Elenca i file in pages');
+  assert.match(firstPage.answer.text,/p-199\.txt/u);
+  assert.match(firstPage.answer.text,/pagina successiva/u);
+  assert.doesNotMatch(firstPage.answer.text,/p-200\.txt/u);
+  const lastPage=await send(chat,'pagina successiva',f.routes.planner.id);
+  assert.match(lastPage.answer.text,/p-200\.txt/u);
+  assert.doesNotMatch(lastPage.answer.text,/p-199\.txt/u);
+  const ordinary = await send(chat,'Raccontami una storia breve');
+  assert.equal(ordinary.run.status,'succeeded',ordinary.run.error);
+  assert.equal(ordinary.run.budget.callsUsed,1);
+  assert.equal(ordinary.evidence.length,0);
+  assert.deepEqual(calls.at(-1)!.tools!.map(tool=>tool.name),names);
+});
+
+test('an ordinary server chat rechecks private grants before publishing an autonomous read', async t => {
+  let began!:()=>void, proceed!:()=>void;
+  const observed = new Promise<void>(resolve=>{began=resolve;});
+  const release = new Promise<void>(resolve=>{proceed=resolve;});
+  const f = await fixture(t,{completion:async request => {
+    if (!request.messages.some(message=>message.role==='tool'))
+      return {...result(''),toolCalls:[{id:'proof',name:'read_file',arguments:'{"path":"candidate/marker.txt"}'}]};
+    began();
+    await release;
+    request.onText('private payload after revocation');
+    return result('private payload after revocation');
+  }});
+  await mkdir(path.join(f.workspace,'candidate'));
+  await writeFile(path.join(f.workspace,'candidate','marker.txt'),'original value');
+  const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const thread=made.data.conversation.id;
+  const accepted=await f.api('/api/conversations/'+thread+'/messages',{body:{text:'Qual è il prossimo passo?',routeId:f.routes.coder.id}});
+  assert.equal(accepted.status,202);
+  try {
+    await observed;
+    f.app.store.put('project',{...f.project,id:'private-during-read',ownerId:f.bob.user.id,memberIds:[],visibility:'private',workspace:'candidate'});
+  } finally { proceed(); }
+  await f.app.orchestrator.idle(accepted.data.id);
+  const run=f.app.store.require<Run>('run',accepted.data.id);
+  assert.equal(run.spec?.workspaceInspection,undefined);
+  assert.equal(run.status,'failed');
+  assert.equal(run.errorCode,'WORKSPACE_READ_REVOKED');
+  assert.doesNotMatch(f.app.store.require<Conversation>('conversation',thread).messages.at(-1)!.text,/private payload|original value/u);
 });
 
 test('direct workspace inspection feeds verified file output to the chosen local model and cannot write', async t => {
@@ -2417,4 +2531,46 @@ test('a chat at the registered home lists the server and reads a public file bes
   assert.equal(ls.tasks[0].actions?.[0].terminal?.output,'public.txt');
   await send('Leggi public.txt nella cartella e dimmi il contenuto.');
   assert.equal(observed.length,2);
+});
+
+test('a stale workspace shown to the user cannot admit, queue or rewrite a server turn', async t => {
+  const f = await fixture(t);
+  const serverId = 'configured:fixture-target';
+  await mkdir(path.join(f.workspace, 'review'));
+  const made = await f.api('/api/workbench/servers/'+encodeURIComponent(serverId)+'/conversations', {body:{routeId:f.routes.coder.id}});
+  assert.equal(made.status,201);
+  const chat = made.data.conversation as Conversation;
+  const project = f.app.store.require<Project>('project', chat.projectId);
+  const prefix = '/api/conversations/'+chat.id;
+  const originalScope = conversationDestination(project, chat);
+  const text = 'Spiega il significato di una media aritmetica.';
+  const login = await f.api('/api/login', {token:null,body:{token:f.alice.token},headers:{Origin:f.url}});
+  const headers = {Cookie:login.response.headers.get('set-cookie')!.split(';')[0],Origin:f.url};
+  const missing = await f.api(prefix+'/messages',{token:null,headers,body:{text}});
+  assert.equal(missing.status,428);
+  assert.equal(missing.data.code,'WORKSPACE_REQUIRED');
+  const admitted = await f.api(prefix+'/messages', {body:{text, routeId:f.routes.coder.id, expectedWorkspace:originalScope}});
+  assert.equal(admitted.status,202);
+  await f.app.orchestrator.idle(admitted.data.id);
+  const changed = await f.api(prefix+'/workspace-scope', {method:'PATCH', body:{serverId,path:path.join(f.workspace,'review')}});
+  assert.equal(changed.status,200,JSON.stringify(changed.data));
+  const staleReset = await f.api(prefix+'/workspace-scope',{method:'PATCH',body:{path:null,expectedWorkspace:originalScope}});
+  assert.equal(staleReset.status,409);
+  assert.equal(staleReset.data.code,'WORKSPACE_CHANGED');
+  const history = f.app.store.require<Conversation>('conversation', chat.id);
+  const rewrite = {messageId:history.messages[0].id, expectedLastMessageId:history.messages.at(-1)!.id, expectedHistoryRevision:history.historyRevision ?? 0};
+  for (const [endpoint,options] of [
+    ['/messages', {}], ['/messages', {queue:{id:'stale-destination',afterRunId:admitted.data.id}}], ['/rewrite', rewrite]
+  ] as const) {
+    const rejected = await f.api(prefix+endpoint, {body:{text, routeId:f.routes.coder.id, expectedWorkspace:originalScope, ...options}});
+    assert.equal(rejected.status,409);
+    assert.equal(rejected.data.code,'WORKSPACE_CHANGED');
+  }
+  assert.deepEqual(f.app.store.require<Conversation>('conversation',chat.id).messages,history.messages);
+  assert.equal(f.app.followups.read(f.alice.user,chat.id).items.length,0);
+  const currentScope = conversationDestination(project,changed.data);
+  assert.notEqual(currentScope, originalScope);
+  const accepted = await f.api(prefix+'/messages', {body:{text, routeId:f.routes.coder.id, expectedWorkspace:currentScope}});
+  assert.equal(accepted.status,202);
+  await f.app.orchestrator.idle(accepted.data.id);
 });

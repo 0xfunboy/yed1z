@@ -1,3 +1,4 @@
+import { checkTurnDestination } from './destination-precondition.ts';
 import { isPrivateConversation } from './chat-archive.ts';
 import type { Conversation, FollowupQueueView, Project, Run, User } from './contracts.ts';
 import { MAX_MESSAGE_CHARS } from './message-limits.ts';
@@ -28,7 +29,7 @@ const receiptKind = 'followup-receipt';
 const queueId = (chatId: string) => 'followup-queue:' + chatId;
 const inactive = new Set(['failed', 'cancelled', 'paused', 'interrupted', 'blocked']);
 const fields = ['text', 'mode', 'routeId', 'routing', 'attachmentIds', 'permissions', 'maxIterations', 'maxParallel',
-    'workspaceIsolation', 'useSelectedWorkspaceModel', 'webSearch', 'reasoningEffort', 'background', 'parentRunId', 'editorScope'];
+    'workspaceIsolation', 'useSelectedWorkspaceModel', 'webSearch', 'reasoningEffort', 'background', 'parentRunId', 'editorScope', 'expectedWorkspace'];
 
 function requestDigest(body: Body): string {
     if (!body.editorScope) return hash(JSON.stringify(body));
@@ -121,7 +122,7 @@ export class FollowupQueues {
         assert(!this.store.get<Queue>(kind, queueId(chatId))?.entries.length, 409, 'QUEUE_PENDING', 'Sono presenti messaggi in coda. Accoda la richiesta o svuota la coda.');
     }
 
-    enqueue(user: User, chatId: string, input: Body): { queued: true; id: string } {
+    enqueue(user: User, chatId: string, input: Body, fromBrowser = false): { queued: true; id: string } {
         const chat = this.authorize(user, chatId);
         const scope = this.scope(user, chat);
         const options = object(input.queue);
@@ -136,6 +137,7 @@ export class FollowupQueues {
             assert(previous.digest === digest, 409, 'QUEUE_DUPLICATE', 'Identificativo già usato per un altro messaggio.');
             return {queued:true, id};
         }
+        checkTurnDestination(this.store, user, chatId, input.expectedWorkspace, fromBrowser);
         let queue = this.store.get<Queue>(kind, queueId(chatId));
         if (!queue) {
             const predecessor = this.store.own<Run>(user, 'run', str(options.afterRunId, 'Turno precedente', 150));

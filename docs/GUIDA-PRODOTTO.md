@@ -21,7 +21,7 @@ flowchart TD
 
 Per esempio, **Qwen su aireward CPU** indica dove viene generata una risposta. **Server-Dev-RPC · /home/funboy** indica dove deve avvenire la lettura. Se al turno successivo scegli Codex per analizzare un file trovato da Qwen, restano la stessa conversazione, lo stesso server e la stessa cartella. Per sapere dove si trova un file conta il percorso restituito dal server in quel turno. Il modello può riprendere una lettura precedente identificandola come tale.
 
-**Stato della qualifica.** Il registro e l’Explorer delle cinque macchine hanno un collaudo distribuito. L’11 dicembre 2026 una chat con Qwen ha dichiarato di aver trovato un file senza una ricevuta. La parità fra ciò che l’Explorer può leggere, ciò che il modello sa di poter chiedere e ciò che la risposta dichiara è un obiettivo di produzione ancora aperto. La guida descrive l’uso delle superfici esistenti. Il piano stabilisce quando si potrà fare affidamento su questa garanzia. [Handoff di rilascio](../HANDOFF.md) · [Diagnosi e criteri di accettazione](PIANO-PRODOTTO-1.0.md)
+**Come riconoscere la destinazione.** Accanto al titolo trovi l’etichetta colorata **Workspace** con il nome del server e la cartella della conversazione. Su schermi stretti va a capo e il percorso resta leggibile. Se il collegamento è riservato o non verificabile, leggi lo stato prima di agire. Se qualcuno cambia la cartella mentre scrivi, la bozza resta disponibile e richiede una scelta esplicita sul nuovo workspace. Le versioni distribuite e i risultati del collaudo sono nel registro delle consegne. [Handoff](../HANDOFF.md)
 
 <a id="ingressi"></a>
 <a id="progetto"></a>
@@ -68,7 +68,7 @@ Nel composer scegli un modello o lascia **Modello automatico**. Con **Se il mode
 <a id="rami"></a>
 ## Chiedere, ispezionare e proseguire
 
-- **File del server.** Chiedi l’elenco, la lettura o la ricerca nella conversazione. Per distinguere due file omonimi usa il percorso relativo restituito dal runner. Un comando mostrato in un blocco di codice è testo. L’attività collegata al turno documenta la sua eventuale esecuzione.
+- **File del server.** Chiedi l’elenco, la lettura o la ricerca nella conversazione. Chiedi «quali strumenti hai qui?» per vedere l’inventario effettivo. «Dove si trova rpc_clients.py?» cerca per nome. Per distinguere due file omonimi usa il percorso relativo restituito dal runner. Se ci sono altre voci chiedi la pagina successiva. Un comando mostrato in un blocco di codice è testo. L’attività collegata al turno documenta la sua eventuale esecuzione.
 - **Documentazione web.** Chiedi di cercare o aprire la documentazione pubblica nel messaggio. Controlla le fonti e la provenienza della ricerca. Le rotte possono usare il servizio del coordinatore o una funzione nativa del provider. Un file del server e una pagina pubblica hanno provenienza e permessi diversi. [Ricerca nella chat](AUDIT-CHAT-HARNESS-2026-12-10.md)
 - **Contesto.** Allega i documenti pertinenti, seleziona un estratto autorizzato o richiama una verifica precedente. Il turno usa una porzione della storia compatibile con la finestra del modello. Per un dato che può essere cambiato, chiedi una nuova osservazione. Il menu della conversazione permette di creare un ramo da un messaggio preciso. [Contesto](https://yed1z.ai/control#view=manual&topic=context)
 - **Rendere visibile il lavoro.** Per approfondire una risposta cerca fonti web, strumenti invocati, esito, file creati o modificati e diff disponibili. Un’eventuale sintesi pubblica fornita dal provider accompagna questi elementi. La prova di una lettura o di un comando è il risultato dell’operazione.
@@ -105,7 +105,7 @@ Due chat possono lavorare sulla stessa macchina. Se toccano gli stessi file occo
 
 | Cosa osservi | Come interpretarlo |
 |---|---|
-| L’Explorer elenca i file, la chat dice «non ho strumenti» | La navigazione ha raggiunto il server. Controlla se il turno ha ricevuto e invocato una lettura. È il difetto riprodotto su questa versione. |
+| L’Explorer elenca i file, la chat dice «non ho strumenti» | La navigazione ha raggiunto il server. Controlla se il turno ha ricevuto e invocato una lettura. Il difetto osservato nella release del registro server è documentato insieme alla relativa prova. |
 | «Trovato» senza percorso restituito da uno strumento, oppure con una sola lettura fallita | Il percorso dichiarato manca di verifica. Un esito tecnico del turno `succeeded` da solo non attesta il contenuto della risposta. |
 | Modello locale o cloud diverso da quello atteso | Controlla rotta effettiva, strategia e disponibilità del turno. Verifica separatamente server e cartella di destinazione. |
 | File assente dall’elenco | Una pagina può essere troncata o filtrata. Per affermare che un file manca servono l’ambito corretto e una ricerca completa nella porzione autorizzata. |

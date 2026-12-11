@@ -4,6 +4,8 @@ Una persona apre una conversazione su un server. Può cambiare modello o account
 
 Questo riferimento descrive il codice esaminato alla revisione `7323c36`. La sezione finale indica le condizioni ancora da soddisfare per il rilascio del nuovo contratto del turno. Nei cinque turni segnalati di Server-Dev-RPC i metadati mostrano chat ordinaria e zero ricevute tool. Il difetto di selezione si riproduce con le stesse domande sull’adapter HTTP di prova. [Esiti del caso](PIANO-PRODOTTO-1.0.md) · [Riproduzione](evidence/SERVER-CHAT-2026-12-11.md)
 
+L’incremento successivo rende esplicita la destinazione al client e al coordinatore. Il client conserva il workspace osservato con la bozza e lo invia come precondizione. Il coordinatore confronta la registrazione e le identità della cartella prima dell’ammissione e quando preleva un messaggio dalla coda. Restano necessari i grant dell’utente e l’attestazione del runner. Nelle chat su server il coordinatore costruisce l’inventario delle letture ammesse, collega elenco e ricerca per nome a risultati strutturati e verifica la pertinenza delle ricevute per le ispezioni riconosciute. [Precondizione](../src/destination-precondition.ts) · [Letture del runner](../src/workbench-servers.ts) · [Flusso del turno](../src/orchestration/agent-execution.ts)
+
 ## Persone, server e conversazioni
 
 | Oggetto | Identità e responsabilità |
@@ -82,7 +84,7 @@ I dettagli aggiornabili dei provider e dei protocolli restano nei moduli e nei r
 - **Integrazione e verifica.** Quando applicabile, il lavoro parallelo usa worktree Git gestiti e registra esito dell’integrazione o conflitto. La revisione deve riguardare il candidato corrente. I test configurati hanno un esito distinto dal giudizio del revisore. Dove è configurato un rilascio, l’autorizzazione e le relative prove si riferiscono alla revisione verificata. [Worktree dei task](../src/orchestration/worktree-runtime.ts) · [Controlli di revisione](../src/orchestration/review-evidence.ts) · [Ciclo di missione](../src/orchestrator.ts)
 - **Memoria e contesto.** La storia dei messaggi conserva ciò che i partecipanti si sono detti. Artefatti e ricevute conservano ciò che una fonte o un runner ha prodotto. Una memoria proposta nasce candidata privata e ha stato, ambito e revisione. Il recupero applica visibilità e pertinenza, con ricerca testuale e vettoriale quando configurata. Il checkpoint del contesto copre un prefisso della storia e registra riferimenti e digest. Una nuova route riceve solo il materiale autorizzato che rientra nella sua finestra. [Conoscenza e stati della memoria](../src/knowledge.ts) · [Checkpoint e compilazione](../src/context.ts)
 
-## Dallo stato attuale al contratto di produzione
+## Dalla baseline 7323c36 al contratto di produzione
 
 | Superficie | Riscontro nel codice o nell’interfaccia | Condizione di accettazione |
 | --- | --- | --- |

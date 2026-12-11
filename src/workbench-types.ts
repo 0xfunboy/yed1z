@@ -26,7 +26,18 @@ export interface DirectoryListing {
     entries: WorkbenchDirectoryEntry[]; nextCursor?: string; omitted: number;
 }
 export interface WorkspaceFile { path: string; content: string; sha256: string; bytes: number; }
-export interface WorkbenchScan { rootPath: string; entries: WorkbenchDirectoryEntry[]; truncated: boolean; }
+export interface WorkbenchScan {
+    rootPath: string; entries: WorkbenchDirectoryEntry[]; truncated: boolean;
+    /** Older runners do not report all skipped visible directories. */
+    coverageVerified?: true;
+}
+/** Authorized, workspace-relative projection shared by tool results and durable turn evidence.
+ * complete means that this call covers the full Explorer-visible result for the request. */
+export interface WorkspaceFileObservation {
+    kind: 'list_files' | 'find_files'; serverId: string; targetId: string; workspacePath: string;
+    directory: string; entries: Pick<WorkbenchDirectoryEntry,'name'|'path'|'kind'>[];
+    complete: boolean; nextCursor?: string; omitted?: number; query?: string;
+}
 export interface WorkbenchEntryIdentity extends WorkbenchDirectoryEntry { identity: string; }
 export interface WorkbenchTrashResult { path: string; trashPath: string; }
 export interface SshAliasPreview {

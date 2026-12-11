@@ -38,6 +38,9 @@ import { defaultReasoningEffort } from '../shared/reasoning.ts';
 import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts';
 import { reasoningDispatch, validateReasoningSelection } from '../model-reasoning.ts';
 import { inferenceProvenance } from '../model-identity.ts';
+import { asksForToolInventory, namedWorkspacePaths } from '../shared/workspace-lookup.ts';
+import { workspaceObservationAnswer } from './workspace-observation.ts';
+import type { WorkspaceFileObservation } from '../workbench-types.ts';
 import { simpleDirectoryRequest } from '../shared/intent.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../shared/provider-status.ts';
 import { realpath } from 'node:fs/promises';
@@ -116,7 +119,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const localTarget = project.targetId ? this.config.targets.find(t => t.id === project.targetId) : undefined;
         const editorRoot = run.spec?.editorWorkspace?.windowRoot === true || !!run.spec?.serverScope || !!run.spec?.serverId;
         const registeredRecipes = !!run.spec?.serverId && !run.spec.serverScope;
-        const workspaceInspection = run.mode === 'chat' && run.spec?.workspaceInspection === true;
+        const isChat = run.mode === 'chat';
+        const workspaceInspection = isChat && run.spec?.workspaceInspection === true;
+        const serverReadTools = isChat && !!project.serverConversationHome && !!run.spec?.serverId && !run.spec.terminal && (!run.webQuery || workspaceInspection);
+        const canInspect = workspaceInspection || serverReadTools;
+        const inventoryOnly = isChat && !run.webQuery && !run.spec?.terminal && asksForToolInventory(run.goal);
         let initialRouteId = task.routeId;
         const selectedWriter = !!run.spec?.workspaceWriter && task.routeId === run.routeId;
         const writerTextTools = selectedWriter && run.spec?.workspaceWriter === 'text';
@@ -249,7 +256,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let handoff = handoffFor(route.id);
         const useWorkspaceText = () => {
             if (writerTextTools) return true;
-            if (!workspaceInspection) {
+            if (!canInspect) {
                 if (!handoff || run.mode !== 'chat') return false;
                 if (provider.kind === 'codex' || provider.kind === 'antigravity') return this.catalog.isolatedConversationRoute(provider,account);
                 return provider.kind === 'claude-cli' || !(route.effectiveCapabilities ?? route.capabilities).includes('tools');
@@ -263,13 +270,25 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             return provider.kind === 'claude-cli' || !(route.effectiveCapabilities ?? route.capabilities).includes('tools');
         };
         let workspaceTextTools = useWorkspaceText();
-        const executionTarget = run.mode === 'mission' || workspaceInspection ? this.target(project) : localTarget;
+        const executionTarget = run.mode === 'mission' || canInspect ? this.target(project) : localTarget;
         const isolatedChat = (readOnly && run.mode === 'chat' || interactiveWorkspace) && this.catalog.isolatedConversationRoute(provider, account);
         const isolatedText = isolatedChat || (this.config.isolatedAntigravityText === true && provider.kind === 'antigravity' && readOnly && (run.mode === 'chat' || task.role === 'primary'));
         if (run.mode === 'mission' && provider.kind === 'antigravity' && !isolatedText) {
             assert(!readOnly, 409, 'ACP_READ_ONLY', 'Questa CLI non garantisce la sola lettura nel workspace. Scegli una rotta HTTP o Codex per pianificazione, ricerca e revisione.');
             assert(run.worktree && run.permissions.write && run.permissions.commands, 409, 'ACP_PERMISSIONS', 'Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.');
         }
+        const target = executionTarget;
+        const scopedTools = () => {
+            const role = effectiveTaskRole(this.store, run, task);
+            const workspace = target && (!isChat || canInspect)
+                ? toolDefinitions(target, readOnly || canInspect, editorRoot, registeredRecipes, serverReadTools).filter(tool => !role || role.tools.includes(tool.name)) : [];
+            const web = isChat && localInferenceSource(provider) && !workspaceTextTools && run.webResearch?.query === run.webQuery
+                ? webSourceTool(run.webResearch) : [];
+            const history = handoff ? [historicalEvidenceTool] : [];
+            return role && !isChat && !workspaceTextTools ? [...workspace, ...history, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
+        };
+        const effectiveTools = () => workspaceTextTools || (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools() : [];
+        const serverLabel = run.spec?.serverId && this.workbench.list(user,false).servers.find(server=>server.id === run.spec?.serverId)?.label;
         const compileStarted = Date.now();
         const evidence = task.evidenceIds.map(key => this.store.get<Evidence>('evidence', key)).filter((item): item is Evidence => !!item);
         const terminalEvidence = run.spec?.terminal ? evidence.find(item => item.kind === 'tool' && item.details?.terminal === true) : undefined;
@@ -297,7 +316,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (isolatedText && !workspaceTextTools) instructions.push('Use the supplied conversation, documents, reports and any web sources verified by YED1Z. This response has no workspace tools. Answer using text only.');
             if (readOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else instructions.push('Use the configured workspace tools to implement and verify. Commands must use configured recipe IDs.');
-            if (editorRoot && (!isolatedText || workspaceTextTools)) instructions.push(`The authorized workspace root is ${JSON.stringify(run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path)}. Use paths relative to it. Inspect the requested file or folder directly, and use create_directory to create a folder. ${registeredRecipes ? 'For commands, use only a recipe offered by the runner.' : 'Shell commands and deployment recipes are unavailable for this workspace.'}`);
+            if (editorRoot) {
+                const workspacePath = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
+                instructions.push(`The conversation workspace is ${JSON.stringify({server:serverLabel, target:executionTarget?.id, directory:workspacePath})}. Use workspace-relative paths for tools. The inference host is separate from this workspace.`);
+                if (isChat) instructions.push('Current coordinator tools: ' + JSON.stringify(effectiveTools().map(tool=>tool.name)) +
+                    '. For an actual workspace question consult the offered tools and report their observations or the error. Ordinary conversation requires no filesystem access.');
+                else if (registeredRecipes) instructions.push('For commands, use only a recipe offered by the runner.');
+            }
             if (!editorRoot && executionTarget && (run.mode === 'mission' || workspaceInspection) && (!isolatedText || workspaceTextTools)) {
                 const directory = path.posix.resolve(executionTarget.workspaceRoot, project.workspace ?? '.');
                 instructions.push(`YED1Z workspace tools operate on target ${JSON.stringify(executionTarget.id)} at ${JSON.stringify(directory)}. Use paths relative to this directory. If the requested destination is outside it, report the mismatch and request the correct workspace before changing any files.`);
@@ -316,8 +341,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 ...(run.webResearch ? { web:{ id:run.id + '_web', research:run.webResearch } } : {}),
                 ...(terminalEvidence ? {terminal:{id:terminalEvidence.id,title:terminalEvidence.title,
                     output:`Status: ${terminalEvidence.details?.denied ? 'denied' : terminalEvidence.ok ? 'succeeded' : 'failed'}\n${terminalEvidence.output.slice(0, 2000)}`}} : {}),
-                reservedToolTokens: executionTarget && (run.mode === 'mission' || workspaceInspection) &&
-                    (workspaceTextTools || (chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools')) ? toolSchemaTokens(toolDefinitions(executionTarget, readOnly, editorRoot, registeredRecipes)) : 0,
+                reservedToolTokens: toolSchemaTokens(effectiveTools()),
                 attachmentText: [...attachmentIds.map(key => {
                     const image = images.get(key);
                     if (image) return { id: key, name: image.name, content: 'Image supplied with this attachment.', sha256: image.sha256, image: true };
@@ -357,6 +381,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 return {ok:false,output:JSON.stringify({error:error.code,message:error.message})};
             }
         };
+        if (inventoryOnly) {
+            const names = effectiveTools().map(tool=>tool.name);
+            const text = names.length ? 'Strumenti disponibili per questo turno di chat:\n\n' + names.map(name=>'- `'+name+'`').join('\n') :
+                'Questo turno di chat dispone soltanto del contesto testuale.';
+            task.output = text;
+            task.status = 'succeeded';
+            task.endedAt = now();
+            this.store.put('run',run);
+            this.emit(run,'task.updated',task.label,{status:task.status},task.id);
+            return {text};
+        }
         const compiled = compileForRoute(route);
         task.context = compiled.report;
         let contextMs = retrievalMs + Date.now() - compileStarted;
@@ -513,17 +548,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 releaseReservation();
             }
         }
-        const target = executionTarget;
-        const isChat = run.mode === 'chat';
-        const scopedTools = () => {
-            const role = effectiveTaskRole(this.store, run, task);
-            const workspace = target && (!isChat || workspaceInspection)
-                ? toolDefinitions(target, readOnly || workspaceInspection, editorRoot, registeredRecipes).filter(tool => !role || role.tools.includes(tool.name)) : [];
-            const web = isChat && localInferenceSource(provider) && !workspaceTextTools && run.webResearch?.query === run.webQuery
-                ? webSourceTool(run.webResearch) : [];
-            const history = handoff ? [historicalEvidenceTool] : [];
-            return role && !isChat && !workspaceTextTools ? [...workspace, ...history, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
-        };
         const workspaceTools = scopedTools();
         const directoryRequest = selectedWriter && task.role === 'coder' ? simpleDirectoryRequest(run.goal) : undefined;
         let messages: Message[] = [...compiled.messages];
@@ -532,9 +556,29 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let completeUsage = true;
         let reselections = 0;
         let repairRound = -1;
-        let inspectionAttempted = false;
+        const failedInspections = new Map<string,string>();
+        const successfulReads: { tool:string; args:Record<string,unknown>|undefined; observation?:WorkspaceFileObservation }[] = [];
+        const expectedFiles = workspaceInspection ? namedWorkspacePaths(run.goal) : [];
+        const filesRead = new Set<string>();
+        const lookup = serverReadTools ? run.spec?.workspaceLookup : undefined;
+        const assertReadsCurrent = async () => {
+            if (!successfulReads.length) return;
+            try {
+                this.assertCurrentInputs(user,conversation,task.context!,run);
+                if (!serverReadTools) return;
+                await this.assertEditorWorkspace(user,project,run,signal,true);
+                for (const {tool,args,observation} of successfulReads) {
+                    this.workbench.inspectConversationTool(user,project,tool,args);
+                    if (observation) this.workbench.assertObservationVisible(user,project,observation);
+                }
+            } catch (error) {
+                if (error instanceof AppError && [403,404,409].includes(error.status))
+                    throw new AppError(409,'WORKSPACE_READ_REVOKED','La destinazione o l’accesso ai dati osservati è cambiato. Controlla la cartella della chat e ripeti la richiesta.');
+                throw error;
+            }
+        };
         const attemptedToolCalls = new Set<string>();
-        const maximumRounds = workspaceInspection ? WORKSPACE_INSPECTION_ROUNDS : effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? 10;
+        const maximumRounds = canInspect ? WORKSPACE_INSPECTION_ROUNDS : effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? 10;
         const assertRoundAuthorized = (round: number) => {
             const currentMaximum = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? maximumRounds;
             assert(round < Math.min(maximumRounds, currentMaximum), 409, 'TEAM_TOOL_ROUNDS_REVOKED',
@@ -554,7 +598,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             signal.throwIfAborted();
             assertRoundAuthorized(round);
             if (!reservation) reservation = await selectRoute(route.id, false);
-            const tools = workspaceTextTools || (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools() : [];
+            const tools = effectiveTools();
             if (round === 0 && workspaceTools.length && !tools.length) {
                 this.emit(run, 'capability.text_only', 'Questo passaggio utilizza il contesto testuale: la route non dichiara supporto tool.', { routeId: route.id }, task.id);
             }
@@ -570,7 +614,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (packed.reductions.length) this.emit(run, 'context.tools_compacted', 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto', { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
                     const activationStarted = Date.now();
                     await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
-                    this.assertCurrentInputs(user, conversation, task.context!, run);
+                    if (successfulReads.length) await assertReadsCurrent();
+                    else this.assertCurrentInputs(user, conversation, task.context!, run);
                     assertRoundAuthorized(round);
                     loadMs += Date.now() - activationStarted;
                     checkAssignment(route.id);
@@ -578,7 +623,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
                     this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
                     startedHttp = true;
-                    const deliver = (delta: string) => { checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                    const deliver = (delta: string) => { if (workspaceInspection || successfulReads.length || failedInspections.size) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                     const display = visibleAnswerStream(wire?.write ?? deliver);
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
@@ -638,7 +683,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 summaries = appendProviderSummary(summaries, result.reasoningSummary);
                 task.reasoningSummary = summaries;
             }
-            const reply = approved ? {text:'',calls:[approved.call],recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, workspaceTextReview) : localToolProtocol(provider)
+            let reply = approved ? {text:'',calls:[approved.call],recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, workspaceTextReview) : localToolProtocol(provider)
                 ? localToolReply(answer, result.toolCalls, tools) : { text: answer, calls: result.toolCalls, recovered: false, malformed: false };
             const last: Metrics = { ...(result.metrics ? resultMetrics({metrics:result.metrics,usage:result.usage}) : {source:'unknown'}), queueMs, contextMs, loadMs };
             if (!approved) {
@@ -662,6 +707,21 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             } else {
                 this.emit(run,'approval.resumed','Ripresa della proposta registrata',{approvalId:approved.approval.id},task.id);
             }
+            // A standalone lookup has one unambiguous operation. Use the runner's answer
+            // even if the provider returns only prose or proposes an unrelated operation.
+            let coordinatorLookup = false;
+            if (lookup) {
+                const name = lookup.kind === 'find' ? 'find_files' : 'list_files';
+                const args = lookup.kind === 'find' ? {query:lookup.query} : {directory:lookup.directory, ...(lookup.cursor && {cursor:lookup.cursor})};
+                const call = reply.calls[0];
+                const proposed = call && canonicalToolArguments(call.arguments);
+                const sameLookup = reply.calls.length === 1 && call.name === name && proposed &&
+                    (proposed.directory ?? '.') === (lookup.kind === 'list' ? lookup.directory : '.') &&
+                    proposed.cursor === (lookup.kind==='list' ? lookup.cursor : undefined) && (lookup.kind !== 'find' || proposed.query === lookup.query);
+                coordinatorLookup = !sameLookup;
+                assert(tools.some(tool=>tool.name===name),409,'WORKSPACE_TOOL_UNAVAILABLE','La consultazione richiesta non è disponibile per questo turno.');
+                reply = {text:'', calls:sameLookup ? [call] : [{id:run.id+'_lookup',name,arguments:JSON.stringify(args)}], recovered:false, malformed:false};
+            }
             if (reply.malformed) {
                 if (repairRound < 0 && tools.length && !partialOutput.trim() && !output.trim() && !reply.text.trim() &&
                     (!mutatingToolCompleted || workspaceTextTools) && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
@@ -680,10 +740,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 attemptedToolCalls.add(call.id);
             }
             messages.push({ role: 'assistant', content: reply.text, toolCalls: reply.calls.length ? reply.calls : undefined, providerMetadata: result.providerMetadata });
-            output += reply.text;
+            if (!canInspect || !reply.calls.length) output += reply.text;
             if (!reply.calls.length) {
-                if (workspaceInspection) assert(inspectionAttempted, 409, 'WORKSPACE_NOT_INSPECTED',
-                    'Il modello non ha consultato la cartella di lavoro. Riprova indicando un file o scegli un altro modello.');
+                await assertReadsCurrent();
+                if (workspaceInspection || failedInspections.size) {
+                    const missing = expectedFiles.filter(file=>!filesRead.has(file));
+                    assert(successfulReads.length && !failedInspections.size && !missing.length,409,'WORKSPACE_NOT_INSPECTED',
+                        failedInspections.values().next().value || (missing.length ? 'Lettura non verificata per '+missing.join(', ')+'.' :
+                            'Il modello non ha consultato la cartella di lavoro.'));
+                }
                 if (!output.trim()) throw new AppError(502, 'EMPTY_ANSWER', 'Il modello non ha fornito una risposta. Riprova o scegli un altro modello.');
                 return finishReply(output, round, last);
             }
@@ -731,7 +796,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const completed = digest && run.operations?.find(op => op.digest === digest && (op.reconciliation?.outcome === 'applied' ||
                     op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === 'succeeded'));
                 const subject = effect === 'write' ? args?.path : effect === 'command' ? args?.recipeId
-                    : workspaceInspection ? args?.path ?? args?.directory : undefined;
+                    : canInspect ? args?.path ?? args?.query ?? args?.directory : undefined;
                 const label = typeof subject === 'string' ? `${call.name} · ${safeError(subject).slice(0, 300)}` : call.name;
                 const operation = effect && !completed ? this.beginOperation(run, task, effect, label, digest!) : undefined;
                 const action: ChatMessageAction = { title: label, kind: 'tool' as const, status: 'running' };
@@ -740,20 +805,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 this.emit(run, 'tool.started', call.name, { operationId: operation?.id, digest }, task.id);
                 let resultTool: ExecutionResult;
                 try {
-                    if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
-                    if (workspaceInspection) {
-                        this.workbench.inspectConversationTool(user,project,call.name,args);
-                        inspectionAttempted = true;
-                    }
+                    if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal, serverReadTools);
+                    if (canInspect) this.workbench.inspectConversationTool(user,project,call.name,args);
                     resultTool = completed
                         ? { ok: true, output: 'This operation was already performed. Inspect the workspace before taking further action.', evidence: [] }
                         : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !readOnly && task.role === 'coder', operationId: operation?.id,
                             assertReadable:()=>{
                                 assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run);
-                                if (workspaceInspection) this.workbench.inspectConversationTool(user,project,call.name,args);
+                                if (canInspect) this.workbench.inspectConversationTool(user,project,call.name,args);
                             },
                             assertWritable: async () => { assertRoundAuthorized(round); this.assertCurrentInputs(user, conversation, task.context!, run); const role = effectiveTaskRole(this.store, run, task); assert(!role || role.tools.includes(call.name), 403, 'TEAM_TOOL_REVOKED', 'Permesso strumento revocato.'); if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal); await this.assertWorkspaceWritable(project); },
-                            approve: a => this.approveExecution(run, task, a, signal, operation, call), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly || workspaceInspection, editorRoot, registeredRecipes);
+                            approve: a => this.approveExecution(run, task, a, signal, operation, call), onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, readOnly || canInspect, editorRoot, registeredRecipes, serverReadTools);
                 }
                 catch (error) {
                     const code = String((error as { code?: string }).code);
@@ -764,8 +826,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     }
                     resultTool = { ok: false, output: safeError(error), evidence: [] };
                 }
-                if (workspaceInspection) {
-                    if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal);
+                if (canInspect) {
+                    if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal, serverReadTools);
                     if (resultTool.ok) this.workbench.inspectConversationTool(user,project,call.name,args,resultTool);
                     this.assertCurrentInputs(user, conversation, task.context!, run);
                 }
@@ -775,9 +837,27 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const fileReceipt = (call.name === 'write_file' || call.name === 'apply_patch') && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
                 const commandChanges = call.name === 'run_command' ? (resultTool.data as { fileChanges?: unknown } | undefined)?.fileChanges : undefined;
                 const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(change => fileChange(change) || isFileObservation(change)) : [];
-                const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
+                const observation = serverReadTools && resultTool.ok && (call.name === 'list_files' || call.name === 'find_files')
+                    ? resultTool.data as WorkspaceFileObservation : undefined;
+                const inspectionKey = JSON.stringify([call.name,args]);
+                const inspectionError = resultTool.ok ? '' : 'Consultazione non riuscita. ' + resultTool.output.slice(0,600);
+                if (canInspect) {
+                    if (resultTool.ok) {
+                        failedInspections.delete(inspectionKey);
+                        successfulReads.push({tool:call.name,args,observation});
+                        if (call.name==='read_file' && typeof args?.path==='string') {
+                            const base = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
+                            filesRead.add(base && path.posix.isAbsolute(args.path) ? path.posix.relative(base,args.path) : path.posix.normalize(args.path));
+                        }
+                    } else failedInspections.set(inspectionKey,inspectionError);
+                }
+                const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { ...(observation && {workspaceObservation:observation}), ...(lookup && {requestedBy:coordinatorLookup ? 'coordinator' : 'model'}), ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
                     outputSha256: sha256(resultTool.output), originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                 action.evidenceId = evidence.id;
+                if (lookup) {
+                    assert(observation,409,'WORKSPACE_NOT_INSPECTED',inspectionError || 'Nessuna osservazione disponibile su questa destinazione.');
+                    return finishReply(workspaceObservationAnswer(observation,serverLabel,lookup.kind==='list' && !!lookup.cursor),round,last);
+                }
                 if (operation) this.finishOperation(run, operation, uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed', evidence.id);
                 if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il comando è scaduto o stato interrotto. Verifica lo stato prima di continuare.');
                 if (approved && !operation?.approvalIds?.includes(approved.approval.id)) this.expireParkedApproval(approved.approval);
@@ -800,7 +880,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             error = new AppError(409,'MISSION_MODEL_WAIT',quotaWait.has(code) ? 'In attesa di quota del modello.' : 'In attesa che si liberi il modello.');
             code = 'MISSION_MODEL_WAIT';
         }
-        const reportedToolError = !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || ['TOOL_FORMAT', 'EMPTY_ANSWER'].includes(code));
+        const reportedToolError = !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED'].includes(code));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
         if (!signal.aborted && !parked && !reportedToolError && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
             error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));

@@ -2,7 +2,7 @@
 
 **Decisione di prodotto, 11 dicembre 2026.** Il team lavora in conversazioni legate a un server e a una cartella. Il coordinatore possiede identità, storico, permessi, strumenti ed esiti. Si può cambiare fonte di inferenza a metà del lavoro. La destinazione dei file cambia soltanto tramite una scelta esplicita e autorizzata. Il primo requisito di rilascio è poter credere a una risposta semplice come «ecco i file in questa cartella».
 
-## Il difetto da chiudere per primo
+## Baseline del difetto su 7323c36
 
 Nella chat segnalata, l’Explorer mostrava `RPC_GATEWAY/rpc_clients.py` sotto `/home/funboy` di **Server-Dev-RPC**. La risposta di Qwen ha indicato `/home/funboy/rpc_clients.py`. Il percorso mostrato dall’Explorer documenta la presenza sotto `RPC_GATEWAY`. Stabilire se esista anche una copia nella home richiede una lettura di quella directory.
 

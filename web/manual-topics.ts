@@ -32,7 +32,7 @@ export const topics: Topic[] = [
     keywords: 'ssh directory folder path explorer workspace filesystem root cartelle server remoti alberatura',
     summary: c('Scegli una macchina dalla Home per ritrovare le sue conversazioni e navigare fra i file accessibili.', 'Choose a machine on Home to find its conversations and browse the files you can access.'),
     steps: [
-      c('Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. La directory iniziale è la radice autorizzata su quel server.', 'Open a server. Resume a chat or choose New conversation. The initial directory is the authorized root on that server.'),
+      c('Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, l’etichetta colorata Workspace mostra server e cartella. La directory iniziale è la radice autorizzata.', 'Open a server. Resume a chat or choose New conversation. The colored Workspace label by the chat title shows the server and folder. The initial directory is the authorized root.'),
       c('Apri Esplora file per espandere una directory, cercare un nome o leggere un file. Il percorso indica la posizione sul server scelto.', 'Open Explorer to expand a directory, search for a name or read a file. The path identifies the location on the selected server.'),
       c('Per lavorare in una sottocartella, apri Cartella della chat. La scelta si applica ai turni successivi di quella conversazione.', 'To work in a subfolder, open Chat folder. Your choice applies to subsequent turns of that conversation.')
     ],

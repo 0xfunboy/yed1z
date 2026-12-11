@@ -11,6 +11,7 @@ import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } fr
 export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'icon' | 'pill' | 'time' | 'value' | 'formatNumber'> {
   modelLabel?: string;
   providerLabel?: string;
+  observedWorkspace?: string;
   inferenceBadge?: HTMLElement;
   localInference?: boolean;
   turnMetrics?: ChatMessage['metrics'];
@@ -91,6 +92,11 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       names.append(ui.el('span', 'message-model', ui.modelLabel ?? ui.t('Modello precedente')));
       route.append(names);
       if (ui.inferenceBadge) route.append(ui.inferenceBadge);
+    }
+    if (ui.observedWorkspace) {
+      const workspace = ui.el('span', 'turn-workspace', 'Workspace · ' + ui.observedWorkspace);
+      workspace.title = (english ? 'Workspace for this turn' : 'Workspace di questo turno') + ' · ' + ui.observedWorkspace;
+      route.append(workspace);
     }
     header.append(route);
   }

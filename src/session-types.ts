@@ -25,6 +25,7 @@ export interface ConversationDraft {
   routeId: string;
   routing?: PickerPreference;
   reasoningEffort?: string | null;
+  expectedWorkspace?: string;
   revision: number;
   updatedAt?: string;
 }

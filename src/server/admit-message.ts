@@ -1,3 +1,4 @@
+import { checkTurnDestination } from '../destination-precondition.ts';
 import type { Application } from '../server.ts';
 import type { Artifact, Conversation, Project, RequestedMode, Run, RunSpec, User } from '../contracts.ts';
 import { classifyRequest } from '../intent.ts';
@@ -11,8 +12,11 @@ export async function admitMessage(app: Application, user: User, key: string, b:
     signal: AbortSignal;
     editorAuthorized: boolean;
     rewrite?: boolean;
+    fromBrowser?: boolean;
     onPersist?: (run: Run) => void;
 }): Promise<Run> {
+    const checkDestination = () => checkTurnDestination(app.store, user, key, b.expectedWorkspace, options.fromBrowser);
+    checkDestination();
     const rewrite = options.rewrite ? {
         messageId: str(b.messageId, 'Messaggio da modificare', 120),
         expectedLastMessageId: str(b.expectedLastMessageId, 'Ultimo messaggio osservato', 120),
@@ -82,6 +86,7 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         }
     }
     options.signal.throwIfAborted();
+    checkDestination();
     if (!options.onPersist) app.followups.assertEmpty(user, key);
     return app.orchestrator.start(app.store.require<User>('user',user.id), key, {
         onPersist: options.onPersist,

@@ -27,6 +27,8 @@ import { editorTargetId, type EditorWorkspaces } from './editor-workspaces.ts';
 import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
 import { conversationMessageChars } from './message-limits.ts';
+import { conversationLookup } from './orchestration/workspace-observation.ts';
+import { asksForToolInventory } from './shared/workspace-lookup.ts';
 import { canVerifyWorkspacePaths, classifyRequest, requestsSoftwareDelivery, requestsWorkspaceChange, simpleDirectoryRequest, type ServiceIntent } from './intent.ts';
 import { terminalFollowup } from './shared/terminal-request.ts';
 import { isNativeWebProvider, publicResearchQuery, webSearchRequest, type WebResearch } from './shared/web-research.ts';
@@ -238,7 +240,7 @@ export class Orchestrator {
                 projectConversationIntentRouting(resolvedRouting, Boolean(this.config.defaultConversationModel))) ?? false);
         const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
         const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId,
-            webSearch: input.webSearch, webHistory: conversation.messages });
+            webSearch: input.webSearch, webHistory: conversation.messages, serverConversation:storedProject.serverConversationHome });
         if (storedProject.serverId && (storedProject.serverConversationHome || intent.mode === 'mission' || intent.terminal || intent.workspaceInspection))
             this.workbench.assertDestination(user,storedProject.serverId,project.targetId,conversation.serverScope?.path ?? project.serverDirectory?.path,
                 !storedProject.serverConversationHome || intent.mode === 'mission' || !!intent.terminal && intent.terminal.kind !== 'inspect');
@@ -250,7 +252,11 @@ export class Orchestrator {
         if (intent.terminal) assert(project.targetId, 409, 'TERMINAL_WORKSPACE', 'Collega la cartella di lavoro prima di usare il terminale.');
         const terminalRequest = intent.terminal && resolveTerminalRequest(intent.terminal, this.target(project), project, restrictedCommands);
         const trash = terminalRequest?.kind === 'trash';
-        const workspaceInspection = intent.workspaceInspection;
+        const lookup = input.webSearch !== true && !intent.service && intent.mode==='chat' ?
+            conversationLookup(this.store,project,conversation,text) : undefined;
+        if (lookup) intent.kind = 'work';
+        const workspaceInspection = lookup ? true : intent.workspaceInspection;
+        const serverReadTools = intent.mode === 'chat' && !!project.serverConversationHome && !!project.serverId && !terminalRequest;
         if (workspaceInspection) {
             assert(project.targetId, 409, 'WORKSPACE_INSPECTION', 'Collega la cartella di lavoro per consultare i suoi file.');
             this.target({ ...project, editorSessionId:editor?.proof?.sessionId });
@@ -347,7 +353,7 @@ export class Orchestrator {
         assert(Number.isSafeInteger(parallel) && parallel >= 1 && parallel <= team.limits.maxParallel, 400, 'TEAM_LIMIT', 'Il parallelismo supera il limite del profilo squadra.');
         assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
         const sourceMessageId = id('msg');
-        const research = !intent.service && !trash ? webSearchRequest(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
+        const research = !lookup && !intent.service && !trash ? webSearchRequest(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
         const chatReselections = routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS,
             routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0;
         const run: Run = {
@@ -357,17 +363,17 @@ export class Orchestrator {
                 ...(conversation.serverScope ? {serverScope:structuredClone(conversation.serverScope)} : {}),
                 workspaceIsolation: restrictedCommands ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
                 ...(editor?.proof ? { editorWorkspace: editor.proof } : {}), ...(workspaceWriter ? {workspaceWriter} : {}),
-                ...(terminalRequest ? {terminal:terminalRequest} : {}), ...(workspaceInspection ? {workspaceInspection} : {}),
+                ...(terminalRequest ? {terminal:terminalRequest} : {}), ...(workspaceInspection ? {workspaceInspection} : {}), ...(lookup ? {workspaceLookup:lookup} : {}),
                 ...(background ? {acceptanceCriteria:background.acceptanceCriteria} : {}) },
             ...(background ? {background:{deadlineAt:new Date(Date.now()+background.durationMinutes*60000).toISOString()}} : {}),
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
-            budget: { maxModelCalls: intent.mode === 'chat' ? (workspaceInspection ? WORKSPACE_INSPECTION_ROUNDS : 1) + Math.max(0, chatReselections) + (research ? 2 : 0) : team.limits.maxModelCalls,
-                maxOutputTokens: intent.mode === 'chat' ? (workspaceInspection ? 8192 : 4096) : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
-            permissions: { write: !workspaceInspection && !terminalRequest && input.permissions?.write === true,
-                commands: !workspaceInspection && !restrictedCommands && input.permissions?.commands === true,
-                deploy: !workspaceInspection && !terminalRequest && !restrictedCommands && input.permissions?.deploy === true },
+            budget: { maxModelCalls: intent.mode === 'chat' ? (workspaceInspection || serverReadTools ? WORKSPACE_INSPECTION_ROUNDS : 1) + Math.max(0, chatReselections) + (research ? 2 : 0) : team.limits.maxModelCalls,
+                maxOutputTokens: intent.mode === 'chat' ? (workspaceInspection || serverReadTools ? 8192 : 4096) : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
+            permissions: { write: !serverReadTools && !workspaceInspection && !terminalRequest && input.permissions?.write === true,
+                commands: !serverReadTools && !workspaceInspection && !restrictedCommands && input.permissions?.commands === true,
+                deploy: !serverReadTools && !workspaceInspection && !terminalRequest && !restrictedCommands && input.permissions?.deploy === true },
             webQuery: research?.query,
             ...(research?.expandDocumentation && { webExpandDocumentation: true }),
             createdAt: now(), updatedAt: now()
@@ -464,7 +470,10 @@ export class Orchestrator {
                 const pending = c.messages.filter(m => m.runId === run.id && m.status === 'streaming');
                 for (const message of pending) {
                     if (run.mode === 'chat') {
-                        message.text = run.tasks[0]?.output || message.text;
+                        if (['WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED'].includes(code)) {
+                            message.text = run.phase;
+                            message.actions = run.tasks[0]?.actions;
+                        } else message.text = run.tasks[0]?.output || message.text;
                         message.routeId = run.tasks[0]?.routeId ?? message.routeId;
                         message.webResearch = this.observedWebResearch(run);
                     }
@@ -523,9 +532,9 @@ export class Orchestrator {
     executionProject(project: Project, run: Run): Project {
         return run.worktree ? { ...project, workspace: run.worktree.workspace } : project;
     }
-    async assertEditorWorkspace(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
+    async assertEditorWorkspace(user: User, project: Project, run: Run, signal: AbortSignal, readingServerFiles = false): Promise<void> {
         const spec = run.spec;
-        if ((spec?.serverScope || spec?.serverId) && (run.mode === 'mission' || spec.terminal || spec.workspaceInspection)) {
+        if ((spec?.serverScope || spec?.serverId) && (run.mode === 'mission' || spec.terminal || spec.workspaceInspection || readingServerFiles)) {
             const base = this.store.projectFor(user,run.projectId);
             this.assertRunScope(user,base,run);
             const servers = this.workbench;
@@ -788,6 +797,10 @@ export class Orchestrator {
             return {text:terminal.output, metrics:undefined};
         });
         message.text = result.text;
+        if (asksForToolInventory(run.goal) && !task.inference && !run.webQuery) {
+            message.source = 'service';
+            delete message.routeId;
+        }
         if (message.source === 'model') {
             message.routeId = task.routeId;
             message.inference ??= task.inference;

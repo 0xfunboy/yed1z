@@ -25,6 +25,8 @@ Nel turno si devono poter aprire le fonti della ricerca, il risultato degli stru
 
 ### Interfaccia e attività in chat
 
+Il titolo della conversazione deve avere sempre accanto una grande etichetta colorata **Workspace**, con server e cartella effettivi leggibili anche su schermi stretti e nel pannello VS Code. Testo, icona e stato devono essere comprensibili anche senza distinguere i colori. La registrazione della chat prevale sulla selezione di navigazione. Con destinazione non verificabile la UI mostra il motivo del blocco. Se il workspace cambia mentre l’utente prepara una richiesta, la bozza resta leggibile e l’utente deve scegliere esplicitamente la nuova destinazione prima dell’invio. Il coordinatore confronta la destinazione osservata anche in caso di coda o reinvio. Le approvazioni e le ricevute riportano l’ambito del turno a cui si riferiscono.
+
 Web e pannello yed1z in VS Code usano bordi squadrati per i controlli, i pannelli e i messaggi. Su una stessa riga pulsanti, icone, etichette e campi condividono il centro verticale. Nel pannello stretto i controlli vanno a capo in gruppi leggibili. La forma dei quadranti rappresenta la misura del sensore. Le bolle delle richieste utente si adattano al contenuto e si allineano a destra, anche nel pannello VS Code. Le risposte dei modelli occupano tutta la colonna di lettura durante e dopo lo streaming.
 
 I campi di testo mantengono lo stesso contorno quando ricevono il cursore. Pulsanti, menu e caselle di selezione mostrano il focus da tastiera. Il campo dei messaggi cresce con il testo fino a tre volte l’altezza iniziale, entro lo spazio della finestra. Oltre il limite scorre al suo interno e i comandi del composer restano raggiungibili.

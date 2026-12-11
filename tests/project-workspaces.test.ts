@@ -430,9 +430,20 @@ test('server conversations reuse a verified personal root and keep legacy direct
     assert.throws(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'read_file',{path:path.join(secret,'private-report.txt')}));
     assert.throws(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'search_files',{directory:'.'}));
     assert.doesNotThrow(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'read_file',{path:'visible/public-report.txt'}));
-    const list={ok:true,output:'',data:{path:parent,entries:[{name:'hidden',path:secret,kind:'directory'}]},evidence:[]};
+    const list={ok:true,output:'',data:{rootPath:f.workspaceRoot,path:parent,omitted:0,entries:[{name:'hidden',path:secret,kind:'directory'}]},evidence:[]};
     f.app.workbench.inspectConversationTool(owner.user,mine,'list_files',{directory:parent},list);
-    assert.equal(list.output,'');assert.deepEqual(list.data.entries,[]);
+    assert.deepEqual(JSON.parse(list.output).entries,[]);assert.deepEqual(list.data.entries,[]);
+    const scan={ok:true,output:'',data:{rootPath:f.workspaceRoot,truncated:false,entries:[
+        {name:'private-report.txt',path:path.join(secret,'private-report.txt'),kind:'file'},
+        {name:'public-report.txt',path:path.join(visible,'public-report.txt'),kind:'file'}]},evidence:[]};
+    f.app.workbench.inspectConversationTool(owner.user,mine,'find_files',{query:'report'},scan);
+    assert.deepEqual(JSON.parse(scan.output).entries,[{name:'public-report.txt',path:'visible/public-report.txt',kind:'file'}]);
+    assert.ok(!scan.output.includes(secret));
+    const observation=JSON.parse(scan.output);
+    assert.doesNotThrow(()=>f.app.workbench.assertObservationVisible(owner.user,mine,observation));
+    assert.throws(()=>f.app.workbench.assertObservationVisible(owner.user,mine,{...observation,workspacePath:visible}),{code:'WORKSPACE_CHANGED'});
+    assert.throws(()=>f.app.workbench.assertObservationVisible(owner.user,mine,{...observation,
+        entries:[{path:path.relative(f.workspaceRoot,path.join(secret,'private-report.txt')),kind:'file',name:'private-report.txt'}]}),{code:'SERVER_READ'});
     const query=(token:string,qs='')=>f.api<{items:Conversation[];nextCursor?:string}>(token,chats+qs);
     assert.deepEqual((await query(collaborator.token)).data.items.map(c=>c.id),[oldChat.id]);
     assert.equal((await query(owner.token,'?q=Historical')).data.items.length,0);

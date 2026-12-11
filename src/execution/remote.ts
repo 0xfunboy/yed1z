@@ -37,7 +37,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
   if (request.operation.kind === 'prepare' && request.operation.parentIdentity !== undefined) requiredCapabilities.push('workbench-folder-create');
   if (request.operation.kind.startsWith('worktree-')) requiredCapabilities.push('managed-worktrees-v1');
   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
-  return await new Promise((resolve,reject)=>{
+  const result = await new Promise<ExecutionResult>((resolve,reject)=>{
     const child=spawn('ssh',args,{shell:false,env:cleanEnvironment(),detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});
     let buffer='', stderr='', settled=false, done:ExecutionResult|undefined, stopping=false,dispatched=false,negotiated=false;
     const pending=new Set<string>();
@@ -58,7 +58,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
         if(negotiated||value.protocol!==2||value.generation!==generation||!Array.isArray(value.capabilities)||!requiredCapabilities.every(capability=>(value.capabilities as unknown[]).includes(capability)))throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
         clearTimeout(helloTimer);negotiated=true;request.signal.throwIfAborted();
         if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
-        if(request.operation.kind==='inspect-terminal')await request.assertReadable?.();
+        else await request.assertReadable?.();
         if(settled)return;
         dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:request.operation})+'\n');
       }else if(value.type==='approval'){
@@ -96,4 +96,6 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
     child.stdin.write(JSON.stringify({type:'hello',protocol:2,generation})+'\n');
     if(request.signal.aborted)onAbort();
   });
+  if(!isWorkspaceMutation(request.operation.kind)) await request.assertReadable?.();
+  return result;
 }

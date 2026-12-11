@@ -1,6 +1,7 @@
 import type { Project, RequestedMode } from '../contracts.ts';
 import { webSearchQuery, type WebSearchHistory } from './web-research.ts';
 import { terminalFollowup, workspaceTerminalRequest, type WorkspaceTerminalRequest } from './terminal-request.ts';
+import { workspaceLookup } from './workspace-lookup.ts';
 import { splitRequestSteps } from './request-steps.ts';
 
 export type ServiceIntent = 'greeting' | 'thanks' | 'presence' | 'help' | 'status' | 'models' | 'delivery' | 'delivery-guidance';
@@ -107,11 +108,13 @@ function asksToInspectWorkspace(value: string): boolean {
 
 /** Conservative, deterministic dispatch. This module is shared with the UI.
  * It selects a workflow, never grants tool or deployment permissions. */
-export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean; webHistory?: WebSearchHistory } = {}): RequestIntent {
+export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean; webHistory?: WebSearchHistory; serverConversation?: boolean } = {}): RequestIntent {
   const terminal = workspaceTerminalRequest(text);
   if (terminal?.kind === 'trash') return {mode:'chat',kind:'work',terminal,reason:'Richiesta di spostare una voce nel cestino della cartella di lavoro.'};
   if (options.mode === 'mission') return { mode: 'mission', kind: 'work', reason: 'Squadra selezionata esplicitamente.' };
   const value = normalized(text);
+  if (options.serverConversation && options.webSearch !== true && workspaceLookup(text))
+    return {mode:'chat',kind:'work',workspaceInspection:true,reason:'Consultazione dei file del server della conversazione.'};
   if (!options.attachmentCount && value.length < 160) {
     if (asksForDeliveryReceipt(value)) return { mode: 'chat', kind: 'service', service: 'delivery', reason: 'Richiesta della consegna registrata nella conversazione.' };
     const patterns: Array<[ServiceIntent, RegExp]> = [
@@ -129,6 +132,8 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
       return { mode: 'chat', kind: 'service', service, reason: 'Risposta diretta del servizio: nessuna inferenza o esecuzione.' };
     }
   }
+  if (options.webSearch !== true && workspaceLookup(text))
+    return {mode:'chat',kind:'work',workspaceInspection:true,reason:'Consultazione dei file della cartella associata.'};
   const search = webSearchQuery(text, undefined, options.webHistory);
   if (search || options.webSearch === true) {
     const followup = terminalFollowup(text);

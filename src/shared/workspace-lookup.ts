@@ -1,0 +1,34 @@
+/** Only unambiguous single operations may be completed directly from the runner's receipt. */
+export type WorkspaceLookup = {kind:'list'; directory:string; cursor?:string} | {kind:'find'; query:string};
+
+function requestText(text:string): string {
+    return text.normalize('NFC').trim().replace(/[?!]+$/u,'').trim()
+        .replace(/^(?:per favore|please)[, ]+/iu,'').replace(/^(?:puoi|potresti|can you|could you)\s+/iu,'');
+}
+
+export function workspaceLookup(text:string): WorkspaceLookup | undefined {
+    const value = requestText(text);
+    const list = /^(?:(?:mi (?:fai|mostri|dai)|fammi|dammi|mostrami|vorrei|voglio)\s+(?:l['’]|un\s+)?(?:elenco|lista)\s+(?:de[il](?:le)?\s+)?|(?:elenca(?:mi)?|mostra(?:mi)?|lista)\s+(?:(?:tutt[ie]|i|le|gli)\s+)*|(?:list|show)(?: me)?\s+(?:(?:all|the)\s+)*|(?:quali|che)\s+)(?:file(?:s)?(?:\s+(?:e|and)\s+(?:cartelle|folders|directories))?|cartelle|folders|directories)(?:\s+(?:ci sono|contiene|vedi))?(?:\s+(?:di|su|in|nel|nella|della|del|on|from|inside)\s+(?:(?:quest[oa]|questo stesso|this|the|our|il|la)\s+)?(?:server|workspace|home|root|cartella|directory|folder|repository|repo))?\s*[.]?$/iu;
+    if (list.test(value)) return {kind:'list', directory:'.'};
+    const folder = /^(?:elenca(?:mi)?|mostra(?:mi)?|list|show)(?: me)?\s+(?:i |the )?files?\s+(?:in|sotto|nella cartella|in folder)\s+[`"']?([\p{L}\p{N}_.-]+(?:\/[\p{L}\p{N}_.-]+)*)[`"']?$/iu.exec(value);
+    if (folder && !folder[1].split('/').includes('..')) return {kind:'list', directory:folder[1]};
+    const find = /^(?:dove (?:si trova|trovo|posso trovare)|dov['’]è|where (?:is|can i find)|where['’]s|trova(?:mi)?|(?:cerca|find)(?: me)?)\s+(?:(?:il |the )?file\s+)?[`"']?([\p{L}\p{N}_.-]+\.[\p{L}\p{N}_-]+)[`"']?(?:\s+(?:in|su|on)\s+(?:questo|this|the)\s+(?:server|workspace|repo))?$/iu.exec(value);
+    if (find) return {kind:'find',query:find[1]};
+}
+
+export function repeatsWorkspaceList(text:string):boolean {
+    return /^(?:(?:s[iì]|ok|yes|okay)[, ]+)?(?:fammi|mostrami|dammi|ripeti|show me|repeat)\s+(?:l['’]elenco|la lista|the list)[.]?$/iu.test(requestText(text));
+}
+
+export function requestsNextWorkspacePage(text:string):boolean {
+    return /^(?:(?:s[iì]|ok|yes)[, ]+)?(?:(?:mostra(?:mi)?|apri|show(?: me)?) (?:la |the )?)?(?:pagina successiva|prossima pagina|next page|continua (?:con )?(?:l['’]elenco|la lista)|continue the list)[.]?$/iu.test(requestText(text));
+}
+
+export function asksForToolInventory(text:string):boolean {
+    return /^(?:(?:mi serve|vorrei|voglio|fammi|dammi|mostra(?:mi)?)\s+(?:(?:l['’]|un )elenco|la lista)\s+(?:dei|degli)\s+(?:tools?|strumenti)|quali\s+(?:tools?|strumenti)\s+(?:hai|puoi (?:usare|utilizzare)|sono disponibili)|(?:list|show)(?: me)?\s+(?:all |the )?(?:available |your )?tools|what tools (?:do you have|are available|can you use))(?:\s+(?:a tua disposizione|disponibili|qui|in questa chat|here|in this chat))*[.]?$/iu.test(requestText(text));
+}
+
+export function namedWorkspacePaths(text:string): string[] {
+    const matches = text.matchAll(/(?:^|[\s"'\x60(])((?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h))(?=$|[\s"'\x60)?,;:.!])/giu);
+    return [...new Set([...matches].map(match=>match[1].replace(/^\.\//u,'')))];
+}
