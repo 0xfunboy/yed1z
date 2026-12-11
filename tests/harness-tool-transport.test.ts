@@ -8,7 +8,8 @@ import path from 'node:path';
 import { Application } from '../src/server.ts';
 import { defaultConfig, loadConfig, type Config } from '../src/config.ts';
 import type { Approval, Run } from '../src/contracts.ts';
-import { workspaceProposalSchema, workspaceTextReply } from '../src/orchestration/text-workspace-tools.ts';
+import { codexWorkspaceReply, workspaceProposalSchema, workspaceTextReply } from '../src/orchestration/text-workspace-tools.ts';
+import { parseReview } from '../src/orchestration/structured-output.ts';
 import { validateActionArguments } from '../src/action-validation.ts';
 
 async function eventually(predicate:()=>boolean) {
@@ -121,4 +122,27 @@ test('the generated reviewer schema admits reads and the existing review object 
     }
     assert.throws(()=>validateActionArguments(definition,{tool:'write_file',arguments:{path:'file.txt',content:'forbidden'}}));
     assert.throws(()=>validateActionArguments(definition,{answer:'Approved.'}));
+});
+
+test('review transports preserve notes and contradictory decisions for domain repair without turning them into actions',()=>{
+    const tools=[{name:'read_file',parameters:{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}}];
+    const definition={name:'review-response',parameters:workspaceProposalSchema(tools,true)};
+    const note='The digest is supplied by the coordinator read receipt.';
+    for(const value of [
+        {approved:true,issues:[],notes:[note],summary:'Verified.'},
+        {approved:false,issues:['File differs.'],notes:[note],summary:'Blocked.'},
+        {approved:true,issues:[note],summary:'Contradictory.'}
+    ]){
+        const conflict=value.approved&&value.issues.length>0;
+        if(conflict)assert.throws(()=>validateActionArguments(definition,value));
+        else validateActionArguments(definition,value);
+        const raw=JSON.stringify(value),codex=codexWorkspaceReply(JSON.stringify({response:{review_json:raw}}),tools,true);
+        assert.equal(codex,raw);
+        for(const serialized of [raw,codex!]){
+            const reply=workspaceTextReply(serialized,tools,true);
+            assert.equal(reply.malformed,false);assert.deepEqual(reply.calls,[]);assert.deepEqual(JSON.parse(reply.text),value);
+            if(conflict)assert.throws(()=>parseReview(reply.text),{code:'REVIEW_DECISION_CONFLICT'});
+            else assert.equal(parseReview(reply.text).approved,value.approved);
+        }
+    }
 });

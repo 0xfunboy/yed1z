@@ -52,22 +52,45 @@ export function parsePlan(text: string, options: { maxTasks?: number; roles?: im
     assert(done.size === tasks.length, 502, 'PLAN', 'Il piano contiene un ciclo.');
     return tasks;
 }
-export function parseReview(text: string): {
+export interface ReviewAssessment {
     approved: boolean;
     issues: string[];
     summary: string;
+    notes?: string[];
     methodCandidate?: {
         title: string;
         content: string;
     };
-} { const r = jsonObject(text); assert(typeof r.approved === 'boolean' && Array.isArray(r.issues) && r.issues.every(x => typeof x === 'string') && typeof r.summary === 'string', 502, 'REVIEW', 'Revisione strutturata non valida.'); const out = { approved: r.approved, issues: (r.issues as string[]).slice(0, 30), summary: r.summary.slice(0, 20000) } as {
-    approved: boolean;
-    issues: string[];
-    summary: string;
-    methodCandidate?: {
-        title: string;
-        content: string;
-    };
-}; const m = r.methodCandidate as Record<string, unknown> | undefined; if (m && typeof m.title === 'string' && typeof m.content === 'string' && m.title.length <= 200 && m.content.length <= 10000)
-    out.methodCandidate = { title: m.title, content: m.content }; if (out.issues.length)
-    out.approved = false; return out; }
+}
+
+/** Decode the review without interpreting or changing its decision. Transport
+ * decoders retain a contradictory decision for the bounded domain repair. */
+export function parseReviewShape(text: string): ReviewAssessment {
+    const r = jsonObject(text);
+    const boundedList = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 30 &&
+        value.every(item => typeof item === 'string' && item.length <= 2000);
+    assert(Object.keys(r).every(key => ['approved', 'issues', 'summary', 'notes', 'methodCandidate'].includes(key)) &&
+        typeof r.approved === 'boolean' && boundedList(r.issues) && typeof r.summary === 'string' && r.summary.length <= 20000 &&
+        (r.notes === undefined || boundedList(r.notes)), 502, 'REVIEW', 'Revisione strutturata non valida.');
+    const out: ReviewAssessment = { approved: r.approved, issues: [...r.issues], summary: r.summary,
+        ...(r.notes !== undefined ? { notes: [...r.notes] } : {}) };
+    if (r.methodCandidate !== undefined && r.methodCandidate !== null) {
+        const method = r.methodCandidate;
+        assert(typeof method === 'object' && !Array.isArray(method) &&
+            Object.keys(method).every(key => ['title', 'content'].includes(key)), 502, 'REVIEW', 'Metodo della revisione non valido.');
+        const m = method as Record<string, unknown>;
+        assert(typeof m.title === 'string' && m.title.length <= 200 && typeof m.content === 'string' && m.content.length <= 10000,
+            502, 'REVIEW', 'Metodo della revisione non valido.');
+        out.methodCandidate = { title: m.title, content: m.content };
+    }
+    return out;
+}
+
+/** Issues are blockers; notes never decide approval. Contradictions require a
+ * new explicit review decision and must not silently become success or failure. */
+export function parseReview(text: string): ReviewAssessment {
+    const assessment = parseReviewShape(text);
+    assert(!(assessment.approved && assessment.issues.length), 502, 'REVIEW_DECISION_CONFLICT',
+        'Decisione di revisione incoerente: approved=true richiede issues vuoto. Usa notes per osservazioni non bloccanti; un difetto bloccante richiede approved=false.');
+    return assessment;
+}

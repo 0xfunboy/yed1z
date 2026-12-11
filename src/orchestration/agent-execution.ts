@@ -31,7 +31,7 @@ import { compareFileSnapshots, isFileObservation, previousTextSnapshot, observed
 import { confirmReviewReads, observedRead } from './review-evidence.ts';
 import { queryReviewEvidence, reviewContext, reviewEvidenceTool } from './review-context.ts';
 import { automaticContextSourceAllowed, runContextProvenance } from './context-provenance.ts';
-import { canonicalToolArguments } from './structured-output.ts';
+import { canonicalToolArguments, parseReview } from './structured-output.ts';
 import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
 import { authorizeNativeAction } from './authority.ts';
 import { effectiveTaskRole, NATIVE_READ_TOOLS, NATIVE_WRITE_TOOLS, projectTeamProfile, runTeamProfile, TEAM_TOOLS } from '../team-profile.ts';
@@ -672,6 +672,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let completeUsage = true;
         let reselections = 0;
         let repairRound = -1;
+        let reviewDecisionRepaired = false;
         let invalidActionRounds = 0;
         const failedInspections = new Map<string,string>();
         const successfulReads: { tool:string; args:Record<string,unknown>|undefined; observation?:WorkspaceFileObservation }[] = [];
@@ -960,6 +961,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!canInspect || !reply.calls.length) output += reply.text;
             if (!reply.calls.length) {
                 await assertReadsCurrent();
+                if (workspaceTextReview) {
+                    try { parseReview(output); }
+                    catch (error) {
+                        if (!(error instanceof AppError) || error.code !== 'REVIEW_DECISION_CONFLICT' ||
+                            reviewDecisionRepaired || round + 1 >= maximumRounds || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
+                        reviewDecisionRepaired = true;
+                        output = '';
+                        messages.push({role:'system',content:'The review decision is contradictory: approved:true cannot contain blocking issues. Reassess the existing observations and return one consistent final review. If any concrete defect or required evidence is unresolved, use approved:false and describe it in issues. If the goal is verified, use approved:true, issues:[], and put only nonblocking observations in optional notes. Do not ignore a genuine defect to obtain approval. Use the existing tool results; do not repeat writes or commands.'});
+                        this.emit(run,'review.format_retry','Il revisore sta chiarendo un verdetto contraddittorio.',{code:error.code,attemptId:task.attempts?.at(-1)?.id},task.id);
+                        continue;
+                    }
+                }
                 if(needsWebPage() && !webCompletionRepaired &&
                     round+1<maximumRounds && run.budget.callsUsed<run.budget.maxModelCalls) {
                     webCompletionRepaired=true;

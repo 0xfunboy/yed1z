@@ -1029,7 +1029,7 @@ export class Orchestrator {
             if (run.worktree) await this.captureCandidate(user, project, run, signal);
             let review = run.tasks.find(t => t.id === checkpoint.reviewTaskId);
             if (!review) {
-                review = this.task(run, 'Revisore', 'reviewer', `${run.goal}\nInspect actual source and task reports. Return JSON only {"approved":boolean,"issues":["specific issue"],"summary":"user-facing result","methodCandidate":{"title":"reusable working method","content":"specific grounded method"}}. methodCandidate may be null. Approve only if the implementation meets the requested goal; execution tests are a separate gate.`, project.routes.reviewer ?? run.routeId, tasks.map(t => t.id));
+                review = this.task(run, 'Revisore', 'reviewer', `${run.goal}\nInspect actual source and task reports. Return JSON only {"approved":boolean,"issues":[],"notes":[],"summary":"user-facing result","methodCandidate":{"title":"reusable working method","content":"specific grounded method"}}. methodCandidate may be null; notes is optional. issues is reserved for concrete blocking defects or required evidence that remains missing. approved:true requires issues:[]. Put nonblocking observations in notes, never in issues. Approve only if the implementation meets the requested goal; execution tests are a separate gate.`, project.routes.reviewer ?? run.routeId, tasks.map(t => t.id));
                 if(run.background) review.instruction += '\nReturn concise, valid JSON with methodCandidate set to null. Reserve issues for concrete defects in the candidate. The coordinator will execute the configured verification recipes separately.';
                 if(project.releaseProfile?.reviewPaths.length) review.instruction += '\nCritical review. Use read_file (yed1z_read_file for Codex) to inspect every line of these files in the assigned candidate, using multiple ranges if necessary: '+JSON.stringify(project.releaseProfile.reviewPaths);
                 run.tasks.push(review);
@@ -1189,8 +1189,8 @@ export class Orchestrator {
             }
             checkpoint.verificationWorkspaceDigest = verified.digest;
             checkpoint.verificationArtifactDigest = verified.artifactDigest;
-            run.summary = assessment.summary;
-            const conclusion = assessment.summary + '\n\n' + verificationSummary + (editorRoot ? ' Risultato disponibile nella cartella della chat.' : project.deploymentRecipeId ? ' Il rilascio ha un gate separato.' : ' Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.');
+            run.summary = assessment.summary + (assessment.notes?.length ? '\n\nOsservazioni della revisione:\n\n' + assessment.notes.map(note => '- ' + note).join('\n') : '');
+            const conclusion = run.summary + '\n\n' + verificationSummary + (editorRoot ? ' Risultato disponibile nella cartella della chat.' : project.deploymentRecipeId ? ' Il rilascio ha un gate separato.' : ' Nessuna ricetta di rilascio configurata: risultato disponibile nel workspace, non distribuito.');
             await this.recordVerification(user, project, run, verified, evidenceIds, signal, delivered, conclusion);
             const candidate = assessment.methodCandidate;
             if (candidate && !this.knowledge.visibleMemory(user, project.id).some(memory => memory.ownerId === user.id && memory.sourceIds.includes(run.id) && memory.title === candidate.title && memory.content === candidate.content)) {

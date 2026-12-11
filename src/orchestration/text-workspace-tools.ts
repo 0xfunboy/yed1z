@@ -4,7 +4,7 @@ import { estimateTokens } from '../context.ts';
 import { requestTokens } from '../tool-context.ts';
 import { normalizeNativeQuota, runNativeAgent } from '../adapters/index.ts';
 import type { InferenceRequest, InferenceResult, Message, QuotaObservation, ToolCall, ToolDefinition } from '../adapters/types.ts';
-import { parseReview } from './structured-output.ts';
+import { parseReviewShape } from './structured-output.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { validateActionArguments } from '../action-validation.ts';
 
@@ -29,8 +29,12 @@ function planSchema(purpose:Extract<WorkspaceResponsePurpose,{kind:'plan'}>):Rec
 export function workspaceProposalSchema(tools: readonly ToolDefinition[], purposeInput: PurposeInput): Record<string, unknown> {
     const purpose=purposeOf(purposeInput);
     const object=(properties:Record<string,unknown>,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
-    const final=purpose.kind==='plan' ? planSchema(purpose) : purpose.kind==='review' ? object({approved:{type:'boolean'},issues:{type:'array',items:{type:'string'}},summary:{type:'string'},
-        methodCandidate:{anyOf:[{type:'null'},object({title:{type:'string'},content:{type:'string'}})]}},['approved','issues','summary'])
+    const findings={type:'array',maxItems:30,items:{type:'string',maxLength:2000}};
+    const reviewFields={issues:findings,notes:findings,summary:{type:'string',maxLength:20000},
+        methodCandidate:{anyOf:[{type:'null'},object({title:{type:'string',maxLength:200},content:{type:'string',maxLength:10000}})]}};
+    const final=purpose.kind==='plan' ? planSchema(purpose) : purpose.kind==='review' ? {anyOf:[
+        object({...reviewFields,approved:{type:'boolean',enum:[true]},issues:{...findings,maxItems:0}},['approved','issues','summary']),
+        object({...reviewFields,approved:{type:'boolean',enum:[false]}},['approved','issues','summary'])]}
         : object({answer:{type:'string',minLength:1}});
     return {type:'object',anyOf:[...tools.map(tool=>object({tool:{type:'string',enum:[tool.name]},arguments:tool.parameters})),final]};
 }
@@ -65,7 +69,7 @@ export function codexWorkspaceReply(raw: string, tools: readonly ToolDefinition[
         }
         if(purpose.kind==='review') {
             const assessment=response.review_json as string;
-            parseReview(assessment);
+            parseReviewShape(assessment);
             return assessment;
         }
         return JSON.stringify({answer:response.answer});
@@ -100,7 +104,7 @@ export function prepareWorkspaceText(request: Pick<InferenceRequest,'connection'
                 : 'Use the offered YED1Z research, history and team tools through structured proposals when needed. This turn has no workspace file tools. Your CLI filesystem is unrelated to the conversation.',
         'Propose a tool with exactly one JSON object: {"tool":"tool_name","arguments":{}}. Serialized tool calls in prose are not actions.',
         purpose.kind==='plan' ? 'This is the mission planning phase. Return the plan JSON object directly: {"tasks":[{"id":"short_id","title":"brief title","role":"offered_role_id","instruction":"bounded worker assignment","dependsOn":[]}]}. Use only the offered roles and optional modelKey values in the final schema. Assign the user objective to workers; do not carry out their work or replace the plan with a completion report. Read tools are optional, only when needed to inform the plan. A plan does not require the workers\' write, command or web receipts.'
-            : review ? 'When the review is complete, return the requested review JSON object directly, with approved, issues and summary.'
+            : review ? 'When the review is complete, return the requested review JSON object directly, with approved, issues and summary. issues contains only concrete blocking defects: approved:true requires issues:[]. Put nonblocking observations in optional notes. A fresh coordinator read is an independent observation; do not claim you personally recomputed its hash. Never classify uncertainty away: if a required fact remains unverified, return approved:false with the concrete missing evidence.'
             : allowFinalText && !schemaOutput ? 'When done, provide your final answer as ordinary text or {"answer":"your final answer"}. Ordinary conversation needs no tool call.'
                 : 'When done, finish with {"answer":"your final answer"}.',
         historyContext ? 'Consult a receipt ID from the conversation before citing a result that is absent from the supplied observations.'
@@ -209,9 +213,11 @@ export function workspaceTextReply(raw: string, tools: ToolDefinition[], purpose
         return {text:JSON.stringify(reply),calls:[],recovered:true,malformed:false};
     if (keys.length === 1 && typeof reply.answer === 'string' && reply.answer.trim())
         return {text:reply.answer, calls:[], recovered:true, malformed:false};
-    if (review && keys.every(key => ['approved','issues','summary','methodCandidate'].includes(key))) {
+    if (review && keys.every(key => ['approved','issues','summary','notes','methodCandidate'].includes(key))) {
         const assessment = JSON.stringify(reply);
-        try { parseReview(assessment); }
+        // Decision consistency is checked at the common agent boundary. Keep
+        // contradictory decisions intact for a bounded repair, never coerce them.
+        try { parseReviewShape(assessment); }
         catch { return invalid; }
         return {text:assessment, calls:[], recovered:true, malformed:false};
     }

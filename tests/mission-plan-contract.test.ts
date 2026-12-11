@@ -51,8 +51,11 @@ test('Claude plan transport advertises a plan final object instead of an answer 
 
 async function eventually(predicate:()=>boolean){const end=Date.now()+10000;while(!predicate()){assert(Date.now()<end,'Expected state did not appear');await new Promise(r=>setTimeout(r,5));}}
 
-test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain approvals and reviewer discovers canonical evidence',async t=>{
+for(const outcome of ['approve','reject','conflict'] as const)test(`16k HTTP mission bounds review repair (${outcome}) without repeating six worker tools or approvals`,async t=>{
  const bytes='exact worker output\r\n東京\n';let plans=0,workerCalls=0,reviewCalls=0,searches=0;const observedRoles:string[]=[];
+ const nonblockingNote='Hashes were observed through the canonical read tools; no separate hashing command was executed.';
+ const expectedCommandOutput=outcome==='reject'?'required command output\n':'canonical command output\n';
+ let reviewAttemptId:string|undefined,workerReceiptIds:string[]=[];
  let app:Application;
  const engine=createServer(async(req,res)=>{
   try{
@@ -62,7 +65,7 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
    assert(inventoryLine,'A compatible engine may apply grammar without putting its schema into model context');
    const inventory=JSON.parse(inventoryLine.slice('Allowed tools and schemas: '.length));
    for(const tool of inventory){
-    const branch=schema.anyOf.find((item:any)=>item.properties.tool?.enum.includes(tool.name));assert(branch);
+    const branch=schema.anyOf.find((item:any)=>item.properties?.tool?.enum.includes(tool.name));assert(branch);
     assert.deepEqual(tool.parameters,branch.properties.arguments,'HTTP prompt and decoding schema must expose identical argument contracts');
    }
 
@@ -70,9 +73,9 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
    let value:unknown;
    if(role==='primary'){
     plans++;assert.equal(workerCalls,0);assert.equal(searches,0,'Planner must not perform the workers public search');
-    const finals=schema.anyOf.find((branch:any)=>branch.properties.tasks);assert(finals,'Planner needs its own final schema');
+    const finals=schema.anyOf.find((branch:any)=>branch.properties?.tasks);assert(finals,'Planner needs its own final schema');
     const offered=finals.properties.tasks.items.anyOf.find((branch:any)=>branch.properties.role.enum.includes('implementer'));assert(offered);
-    assert(!schema.anyOf.some((branch:any)=>['write_file','run_command'].includes(branch.properties.tool?.enum[0])));
+    assert(!schema.anyOf.some((branch:any)=>['write_file','run_command'].includes(branch.properties?.tool?.enum[0])));
     assert.match(request.messages.at(-1).content,/mission planning phase/);
     if(plans===2)assert(request.messages.some((m:any)=>m.content.includes('coordinator rejected the previous plan')));
     value={tasks:[{id:'write',title:'Implement',role:'implementer',instruction:'Create product.txt with the exact requested bytes. Return observed result.',dependsOn:plans===1?['write']:[],modelKey:offered.properties.modelKey.enum[0]}]};
@@ -87,11 +90,17 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
       {answer:'Created product.txt. The command supposedly printed INVENTED OUTPUT.'};
    }else{
     assert.equal(role,'reviewer');reviewCalls++;
+    const activeRun=app.store.all<Run>('run').find(run=>run.tasks.some(task=>task.role==='reviewer'&&task.status==='running'))!;
+    const activeReviewer=activeRun.tasks.find(task=>task.role==='reviewer')!;
+    const attemptId=activeReviewer.attempts!.at(-1)!.id;
+    if(reviewCalls===1){reviewAttemptId=attemptId;workerReceiptIds=[...activeRun.tasks.find(task=>task.role==='coder')!.evidenceIds];}
+    assert.equal(attemptId,reviewAttemptId,'Review format repair must preserve the current attempt and its receipt scope');
+    assert.deepEqual(activeRun.tasks.find(task=>task.role==='coder')!.evidenceIds,workerReceiptIds,'A format repair cannot re-execute the worker');
     const receipt=app.store.all<any>('evidence').find(proof=>proof.title==='run_command');assert(receipt);
     const metadata=request.messages.find((m:any)=>m.content.startsWith('CURRENT RUN RECEIPT METADATA')&&m.content.includes(receipt.id));
     assert(metadata);assert.match(metadata.content,/canonical command output/);assert.doesNotMatch(metadata.content,/INVENTED/);
-    assert(schema.anyOf.some((branch:any)=>branch.properties.tool?.enum.includes('read_turn_evidence')));
-    assert(!schema.anyOf.some((branch:any)=>['write_file','run_command'].includes(branch.properties.tool?.enum[0])));
+    assert(schema.anyOf.some((branch:any)=>branch.properties?.tool?.enum.includes('read_turn_evidence')));
+    assert(!schema.anyOf.some((branch:any)=>['write_file','run_command'].includes(branch.properties?.tool?.enum[0])));
     if(reviewCalls===1)value={tool:'read_turn_evidence',arguments:{}};
     else if(reviewCalls===2){
       const observed=request.messages.filter((m:any)=>m.content.startsWith('{"workspaceResult"')).at(-1);
@@ -109,10 +118,24 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
       const observation=JSON.parse(observed.content).workspaceResult;
       const canonical=typeof observation==='string'?JSON.parse(observation):observation;
       assert.equal(canonical.id,receipt.id);assert.equal(canonical.output,'canonical command output\n');assert.equal(canonical.exitCode,0);assert.equal(canonical.partial,false);
-      value={approved:true,issues:[],summary:'Verified the actual command receipt, not the teammate narrative.',methodCandidate:null};
+      if(reviewCalls===3)value={approved:true,issues:[nonblockingNote],summary:'The candidate meets the goal.',methodCandidate:null};
+      else{
+       assert.equal(reviewCalls,4,'Only one bounded repair is required');
+       const retries=app.store.replay(owner.user.id).filter(event=>event.runId===activeRun.id&&event.type==='review.format_retry');
+       assert.equal(retries.length,1);assert.equal(retries[0].taskId,activeReviewer.id);
+       if(outcome==='reject'){
+        assert.notEqual(canonical.output,expectedCommandOutput,'The negative verdict must identify an observed, actual goal mismatch');
+        value={approved:false,issues:['The canonical command output differs from the exact output required in the goal.'],notes:[nonblockingNote],summary:'The command completed but its observed output does not satisfy the goal.',methodCandidate:null};
+       }else if(outcome==='conflict')value={approved:true,issues:[nonblockingNote],summary:'The candidate meets the goal.',methodCandidate:null};
+       else value={approved:true,issues:[],notes:[nonblockingNote],summary:'Verified the actual command receipt, not the teammate narrative.',methodCandidate:null};
+      }
     }
    }
-   validateActionArguments({name:'observed-wire-response',parameters:schema},value);
+   if(role==='reviewer'&&(reviewCalls===3||(outcome==='conflict'&&reviewCalls===4))){
+    // Simulate an engine violating its negotiated schema. The coordinator must
+    // request a consistent verdict, never silently approve or rerun effects.
+    assert.throws(()=>validateActionArguments({name:'observed-wire-response',parameters:schema},value));
+   }else validateActionArguments({name:'observed-wire-response',parameters:schema},value);
    res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({choices:[{message:{role:'assistant',content:JSON.stringify(value)},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:100}}));
   }catch(error){res.writeHead(500,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:String(error)}}));}
  });
@@ -132,7 +155,7 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
  ]).flat();app.store.put('conversation',chat);
  const project=app.store.require<Project>('project',opened.data.project.id);project.routes={primary:route.id,coder:route.id,reviewer:route.id,researcher:route.id};app.store.put('project',project);
  const profile=await api('/api/projects/'+project.id+'/team-profile',{expectedVersion:0,roles:[{id:'implementer',name:'Implementer',authority:'write',modelRouteIds:[route.id],tools:['read_file','write_file','run_command','find_files','search_files','list_files'],maxToolRounds:8,mayDelegate:false}],limits:{maxTasks:1,maxParallel:1,maxWriterParallel:1,planRepairAttempts:1}},'PUT');assert.equal(profile.status,200,JSON.stringify(profile.data));
- const started=await api('/api/conversations/'+opened.data.conversation.id+'/messages',{mode:'mission',text:'Crea product.txt con il contenuto richiesto. Cerca sul web Node.js path.basename.',routeId:route.id,maxIterations:1,maxParallel:1,permissions:{write:false,commands:false,deploy:false}});assert.equal(started.status,202,JSON.stringify(started.data));
+ const started=await api('/api/conversations/'+opened.data.conversation.id+'/messages',{mode:'mission',text:'Crea product.txt con questi byte: '+JSON.stringify(bytes)+'. Il comando deve produrre esattamente '+JSON.stringify(expectedCommandOutput)+'. Cerca sul web Node.js path.basename.',routeId:route.id,maxIterations:1,maxParallel:1,permissions:{write:false,commands:false,deploy:false}});assert.equal(started.status,202,JSON.stringify(started.data));
  const pending=()=>app.store.all<Approval>('approval').find(a=>a.runId===started.data.id&&a.status==='pending');
  await eventually(()=>!!pending()||app.store.require<Run>('run',started.data.id).status==='failed');
  assert(pending(),app.store.require<Run>('run',started.data.id).error);assert.equal(pending()!.kind,'write');assert.equal(plans,2);await assert.rejects(readFile(path.join(workspace,'product.txt')),{code:'ENOENT'});
@@ -141,15 +164,24 @@ test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain appr
  await eventually(()=>!!pending()||app.store.require<Run>('run',started.data.id).status==='failed');
  assert(pending(),app.store.require<Run>('run',started.data.id).error);assert.equal(pending()!.kind,'command');
  assert.equal((await api('/api/approvals/'+pending()!.id,{approved:true})).status,200);
- await app.orchestrator.idle(started.data.id);const run=app.store.require<Run>('run',started.data.id);assert.equal(run.status,'succeeded',run.error);
- assert.deepEqual(await readFile(path.join(workspace,'product.txt')),Buffer.from(bytes));assert.equal(workerCalls,7);assert.equal(reviewCalls,3);
- assert.deepEqual(observedRoles,['primary','primary',...Array(7).fill('coder'),'reviewer','reviewer','reviewer']);assert.equal(app.store.replay(owner.user.id).filter(e=>e.runId===run.id&&e.type==='plan.rejected').length,1);
+ await app.orchestrator.idle(started.data.id);const run=app.store.require<Run>('run',started.data.id);assert.equal(run.status,outcome==='approve'?'succeeded':'failed',run.error);
+ if(outcome!=='approve')assert.equal(run.errorCode,outcome==='reject'?'REVIEW_FAILED':'REVIEW_DECISION_CONFLICT',run.error);
+ assert.deepEqual(await readFile(path.join(workspace,'product.txt')),Buffer.from(bytes));assert.equal(workerCalls,7);assert.equal(reviewCalls,4);
+ assert.deepEqual(observedRoles,['primary','primary',...Array(7).fill('coder'),...Array(4).fill('reviewer')]);assert.equal(app.store.replay(owner.user.id).filter(e=>e.runId===run.id&&e.type==='plan.rejected').length,1);
+ assert.equal(app.store.replay(owner.user.id).filter(event=>event.runId===run.id&&event.type==='review.format_retry').length,1);
+ const finalReviewer=run.tasks.find(task=>task.role==='reviewer')!;
+ assert.equal(finalReviewer.attempts!.length,1);assert.equal(finalReviewer.attempts![0].id,reviewAttemptId);
+ if(outcome!=='conflict')assert.deepEqual(JSON.parse(finalReviewer.output!).notes,[nonblockingNote]);
+ if(outcome==='approve')assert(run.summary?.includes(nonblockingNote),'The final result must retain the reviewer caveat');
  const repacks=app.store.replay(owner.user.id).filter(event=>event.runId===run.id&&event.type==='context.repacked');
  assert(repacks.some(event=>event.taskId===run.tasks.find(task=>task.role==='coder')!.id),'Current worker receipts must reclaim optional history budget');
  const manifests=app.store.contextManifests(owner.user,run.id,{includeMessages:true});
  assert(manifests.some(manifest=>manifest.taskId===run.tasks.find(task=>task.role==='coder')!.id&&manifest.report.coverage!.omittedMessages>0));
  assert.equal(run.tasks.filter(task=>task.role==='coder').length,1);assert.equal(app.store.all<Approval>('approval').filter(a=>a.runId===run.id).length,2);
  assert.equal(app.store.all<any>('evidence').filter(proof=>proof.runId===run.id&&proof.title==='run_command').length,1,'Reading a receipt never repeats its command');
+ assert.equal(app.store.all<any>('evidence').filter(proof=>proof.runId===run.id&&proof.title==='write_file').length,1);
+ assert.equal(workerReceiptIds.length,6);assert.deepEqual(run.tasks.find(task=>task.role==='coder')!.evidenceIds,workerReceiptIds);
+ assert.equal(run.operations?.length,2);assert(run.operations!.every(operation=>operation.state==='succeeded'));
  const index=app.store.all<any>('evidence').find(proof=>proof.runId===run.id&&proof.details?.reviewEvidenceIndex);
  assert(index);assert.equal(index.details.sourceEvidenceId,undefined,'An index is not evidence that any individual receipt was read');
 });

@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+<!-- yed1z-harness-review-verdict-2026-12-11:start -->
+**11 dicembre 2026 · Contratto del verdetto di revisione, verifica in corso.**
+
+Sul runtime `0e0ca0ef6f7c` il revisore ha scoperto le ricevute, letto entrambe le ricevute canoniche del worker e verificato i file con letture indipendenti. La missione è rimasta `REVIEW_FAILED`: il modello ha restituito `approved:true` insieme a una nota nel campo dei difetti bloccanti. Il nuovo contratto distingue `issues` da `notes`; un verdetto contraddittorio richiede una correzione esplicita, limitata e sullo stesso tentativo. Nessuna approvazione automatica e nessun replay degli effetti. Il nuovo candidato deve ancora essere qualificato; l'estensione originale non è ancora aggiornata. [Difetto e criteri](docs/evidence/HARNESS-REVIEW-VERDICT-2026-12-11.md).
+<!-- yed1z-harness-review-verdict-2026-12-11:end -->
+
 <!-- yed1z-harness-review-discovery-2026-12-11:start -->
 **11 dicembre 2026 · Individuazione delle ricevute del revisore, verifica in corso.**
 
