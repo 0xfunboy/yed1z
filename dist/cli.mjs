@@ -4974,7 +4974,11 @@ async function scan(workspace, mode, reserved) {
       break;
     }
     const absolute = await workspace.resolve(relative).catch(() => void 0);
-    if (!absolute || reserved(absolute)) continue;
+    if (!absolute) {
+      truncated = true;
+      continue;
+    }
+    if (reserved(absolute)) continue;
     if (repositories) {
       const marker = await lstat5(path8.join(absolute, ".git")).catch(() => void 0);
       if (marker && !marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
@@ -4993,7 +4997,11 @@ async function scan(workspace, mode, reserved) {
         break;
       }
       const item = path8.join(relative, entry.name), full = path8.join(absolute, entry.name);
-      if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item) || scanIgnored.has(entry.name.toLowerCase())) continue;
+      if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
+      if (scanIgnored.has(entry.name.toLowerCase())) {
+        if (!repositories) truncated = true;
+        continue;
+      }
       if (!repositories && (entry.isFile() || entry.isDirectory()) && entry.name.toLocaleLowerCase().includes(query)) {
         entries.push({ name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file" });
       }
@@ -5003,7 +5011,7 @@ async function scan(workspace, mode, reserved) {
       }
     }
   }
-  return { rootPath: workspace.root, entries: entries.sort((a, b) => a.path.localeCompare(b.path, "en")), truncated };
+  return { rootPath: workspace.root, entries: entries.sort((a, b) => a.path.localeCompare(b.path, "en")), truncated, coverageVerified: true };
 }
 async function executeWorkbenchRead(request) {
   try {
@@ -6604,7 +6612,7 @@ async function executeRemote(request) {
   if (request.operation.kind === "prepare" && request.operation.parentIdentity !== void 0) requiredCapabilities.push("workbench-folder-create");
   if (request.operation.kind.startsWith("worktree-")) requiredCapabilities.push("managed-worktrees-v1");
   const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
-  return await new Promise((resolve, reject) => {
+  const result2 = await new Promise((resolve, reject) => {
     const child = spawn5("ssh", args, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
     let buffer = "", stderr = "", settled = false, done, stopping = false, dispatched = false, negotiated = false;
     const pending = /* @__PURE__ */ new Set();
@@ -6655,7 +6663,7 @@ async function executeRemote(request) {
         negotiated = true;
         request.signal.throwIfAborted();
         if (isWorkspaceMutation(request.operation.kind)) await request.assertWritable?.();
-        if (request.operation.kind === "inspect-terminal") await request.assertReadable?.();
+        else await request.assertReadable?.();
         if (settled) return;
         dispatched = true;
         child.stdin.write(JSON.stringify({ type: "start", protocol: 2, operationId, workspace: request.workspace ?? ".", operation: request.operation }) + "\n");
@@ -6679,9 +6687,9 @@ async function executeRemote(request) {
         if (event && event.targetId === request.target.id && typeof event.message === "string") request.onEvent?.(event);
       } else if (value2.type === "result") {
         if (!negotiated || !dispatched || done) throw new Error("Unexpected or duplicate execution result.");
-        const result2 = value2.result;
-        if (!result2 || typeof result2.ok !== "boolean" || typeof result2.output !== "string" || !Array.isArray(result2.evidence)) throw new Error("Invalid remote execution result.");
-        done = result2;
+        const result3 = value2.result;
+        if (!result3 || typeof result3.ok !== "boolean" || typeof result3.output !== "string" || !Array.isArray(result3.evidence)) throw new Error("Invalid remote execution result.");
+        done = result3;
         child.stdin.end();
       } else if (value2.type === "error") throw Object.assign(new Error(typeof value2.error === "string" ? value2.error.slice(0, 1e3) : "Remote execution failed."), { code: typeof value2.code === "string" ? value2.code : void 0, effectDispatched: value2.effectDispatched === false ? false : void 0 });
       else throw new Error("Unexpected remote protocol message.");
@@ -6716,6 +6724,8 @@ async function executeRemote(request) {
     child.stdin.write(JSON.stringify({ type: "hello", protocol: 2, generation }) + "\n");
     if (request.signal.aborted) onAbort();
   });
+  if (!isWorkspaceMutation(request.operation.kind)) await request.assertReadable?.();
+  return result2;
 }
 
 // src/execution/index.ts

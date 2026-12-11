@@ -3,6 +3,25 @@
   // <define:__YED1Z_MANUAL_API__>
   var define_YED1Z_MANUAL_API_default = { "GET /api/conversations": { description: "Cerca nello storico personale e carica pagine di metadati oltre le prime 250 chat, con projectId, q, cursor, limit.", rc2: false }, "GET /api/projects/{projectId}/team-profile": { description: "Legge ruoli e budget della squadra, con revisione e proiezione dei progetti precedenti.", rc2: false }, "PUT /api/projects/{projectId}/team-profile": { description: "Salva ruoli, strumenti e limiti mediante expectedVersion; non pu\xF2 concedere strumenti oltre la classe di autorit\xE0.", rc2: false }, "GET /api/runs/{runId}/tasks": { description: "Consulta i task persistenti a pagine, separando numero logico e agenti attivi.", rc2: false }, "GET /api/runs/{runId}/tasks/{taskId}/messages": { description: "Consulta la discussione e le conferme di lettura del task.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/messages": { description: "Invia un messaggio attribuito all\u2019operatore con idempotencyKey, testo e prove della missione.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/delegate": { description: "Ammette un figlio nei limiti del padre, senza creare autorit\xE0 o credito aggiuntivi.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/cancel-branch": { description: "Annulla il ramo selezionato e conserva prove ed eventuali effetti incerti.", rc2: false }, "GET /api/runs/{runId}/grants": { description: "Legge accessi espliciti, capacit\xE0 effettive e revisione della condivisione.", rc2: false }, "PUT /api/runs/{runId}/grants": { description: "Il titolare concede o revoca view/steer/approve/release ai membri, usando expectedRevision.", rc2: false }, "POST /api/accounts/{accountId}/access-review": { description: "Prova mirata di un accesso HTTP ripristinato sullo stesso account, con nota e confronto dell\u2019incidente. Nessun cambio di policy o rotazione.", rc2: false }, "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Il login con token, key o admin_key restituisce {ok,user} e un cookie di sessione per 12 ore. Su /api/auth/verify, Authorization: Bearer verifica la chiave della Engine Room e restituisce {ok,user} senza emettere un cookie. I tentativi con chiavi errate sono limitati per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "POST /api/me/deliveries/{runId}/read": { description: "Il proprietario segna come letto l\u2019avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "GET /api/projects/developer-candidates": { description: "Per chi pu\xF2 creare progetti, restituisce i developer selezionabili al momento della creazione. Ogni persona espone ID, nome e ruolo.", rc2: false }, "GET /api/projects/{id}/developers": { description: "Mostra titolare e membri del progetto. Titolare e admin ricevono anche la lista dei candidati.", rc2: false }, "DELETE /api/projects/{id}": { description: "Titolare o admin. Elimina progetto e record collegati da tutti i client. Restituisce 200 anche al retry autorizzato. In presenza di missioni o effetti aperti risponde 409. Cartelle, checkout Git, credenziali condivise, registri operativi dei nodi e backup restano separati.", rc2: false }, "PATCH /api/projects/{id}/developers": { description: "Titolare e admin aggiungono o rimuovono gli ID indicati da add o remove. Con addAll:true si aggiungono i developer registrati in quel momento. La risposta contiene la squadra aggiornata.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto. Rimuove anche bozza, checkpoint e copie private del prompt assemblato.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "Copia i messaggi fino a messageId incluso e registra conversazione di origine, ID e numero del messaggio. Accetta title e expectedHistoryRevision facoltativi. Una riscrittura successiva alla revisione indicata o un turno ancora in streaming nel prefisso impediscono la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations e maxParallel da 1 a 6, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, fetch, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/workbench/servers": { description: "Registro visibile con grant, stato configurato/osservato e diagnostica.", rc2: false }, "POST /api/workbench/servers": { description: "Crea metadata di un server personale; non concede autorit\xE0 SSH dal browser.", rc2: false }, "PATCH /api/workbench/servers/:id": { description: "Modifica nome, root, deleghe e stato con expectedVersion. Target e propriet\xE0 richiedono autorit\xE0 specifica.", rc2: false }, "DELETE /api/workbench/servers/:id": { description: "Archivia il server con expectedVersion; non elimina file o journal.", rc2: false }, "GET /api/workbench/server-members": { description: "Utenti selezionabili per deleghe; visibile agli operatori.", rc2: false }, "POST /api/workbench/ssh/import/preview": { description: "Analizza text del config SSH in metadati; non esegue Include, Match o ProxyCommand.", rc2: false }, "POST /api/workbench/servers/import": { description: "Importa gli aliases selezionati da text senza duplicare quelli esistenti.", rc2: false }, "GET /api/workbench/ssh/aliases": { description: "Anteprima degli alias nel config del coordinator, riservata agli amministratori.", rc2: false }, "POST /api/workbench/servers/import-coordinator": { description: "Importa gli aliases scelti dal config fidato del coordinator.", rc2: false }, "POST /api/workbench/servers/:id/provision/preview": { description: "Osserva nodo e topologia, rootPath facoltativa; restituisce anteprima privata a scadenza.", rc2: false }, "POST /api/workbench/servers/:id/provision": { description: "Conferma previewId, installa byte identificati e attesta prima di attivare il target.", rc2: false }, "GET /api/workbench/servers/:id/tree": { description: "Directory paginata sotto la root autorizzata; parametri path e cursor.", rc2: false }, "GET /api/workbench/servers/:id/file": { description: "Anteprima limitata del file indicato da path, con digest.", rc2: false }, "POST /api/workbench/servers/:id/verify": { description: "Attesta macchina, cartella, journal e generazione; path facoltativo.", rc2: false }, "GET /api/projects/:id/files": { description: "Albero paginato della cartella del progetto, path relativo e cursor facoltativi.", rc2: false }, "GET /api/projects/:id/file": { description: "File del progetto indicato da path relativo; applica ACL e protezioni filesystem.", rc2: false }, "POST /api/projects/:id/workspace/preview": { description: "Verifica serverId e path; proposta editor facoltativa confrontata con il nodo.", rc2: false }, "POST /api/projects/:id/workspace/bind": { description: "Consuma previewId, ricontrolla autorit\xE0/cartella e salva binding con impostazioni di verifica opzionali.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true }, "GET /": { description: "Elenco delle conversazioni del progetto dalle pi\xF9 recenti per data di creazione, con conteggio delle esecuzioni e ultima esecuzione.", rc2: true }, "GET /:threadId": { description: "Scheda della conversazione e pagina delle sue esecuzioni. I dettagli privati delle singole run restano sugli endpoint personali.", rc2: true }, "PUT /:threadId/share": { description: 'L\u2019autore pubblica o aggiorna {"title":"Verifica terreno","handoff":"Riprodurre la regressione nel chunk nord"}. I limiti sono 200 e 12.000 caratteri. Due stringhe vuote ritirano la pubblicazione.', rc2: true }, "GET /:threadId/notes": { description: "Pagina delle note condivise, dalle pi\xF9 recenti, con identit\xE0 dell\u2019autore e data.", rc2: true }, "POST /:threadId/notes": { description: 'Un developer pubblica {"text":"La fixture del chunk nord fallisce","clientId":"invio-123"}. Il testo ammette 8.000 caratteri. Con lo stesso clientId e testo, un retry restituisce la stessa nota. Il riuso con testo differente restituisce 409, il retry dopo il ritiro restituisce 410.', rc2: true }, "DELETE /:threadId/notes/:noteId": { description: "Ritira una nota. Possono ritirarla l\u2019autore, il proprietario del progetto o un amministratore abilitato.", rc2: true }, "POST /:threadId/continue": { description: `Con il corpo {} apre o ritrova il ramo personale del developer e restituisce {"conversation": \u2026}. L'operatore sceglie quando inviare il prossimo prompt.`, rc2: true } };
 
+  // src/shared/conversation-destination.ts
+  function conversationDestination(project, chat) {
+    const scope = chat?.serverScope;
+    const directory = project.serverDirectory;
+    const editor = project.editorFolder;
+    const folder = chat?.editorChatFolder;
+    return JSON.stringify([
+      1,
+      project.id,
+      project.serverId,
+      project.targetId,
+      project.workspace,
+      directory && [directory.path, directory.machineIdentity, directory.directoryIdentity],
+      scope && [scope.serverId, scope.targetId, scope.path, scope.machineIdentity, scope.directoryIdentity],
+      editor && [editor.host, editor.device, editor.path],
+      folder && [folder.rootIdentity, folder.path, folder.directoryIdentity]
+    ]);
+  }
+
   // web/chat/followup-queue.ts
   function followupRequest(win, key, input, enqueue, afterRunId) {
     const storageKey = "yed1z.followup." + key;
@@ -1588,7 +1607,13 @@
     "Voglio realizzare una nuova funzionalit\xE0. Aiutami a definire il risultato, poi organizza sviluppo e verifica.": "Help me define the outcome of a new feature, then plan its development and verification.",
     "Analizza il codice nella cartella della chat. Individua architettura, problemi e interventi prioritari. Presentami un piano verificabile.": "Analyze the code in the conversation folder. Identify the architecture, issues and priorities, then give me a verifiable plan.",
     "Controlla cosa manca per la consegna. Verifica il lavoro ed evidenzia ci\xF2 che blocca il rilascio.": "Check what remains for delivery. Verify the work and identify release blockers.",
-    "Apri prima una conversazione": "Open a conversation first"
+    "Apri prima una conversazione": "Open a conversation first",
+    "Trascrizione condivisa in sola lettura": "Shared read-only transcript",
+    "Server archiviato o non disponibile": "Server archived or unavailable",
+    "Destinazione della chat da verificare": "Chat destination needs verification",
+    "Cartella della chat non disponibile": "Chat folder unavailable",
+    "Apri questa chat sul PC collegato": "Open this chat on the connected PC",
+    "Server non disponibile": "Server unavailable"
   };
 
   // web/language.ts
@@ -3355,6 +3380,20 @@
     if (terminal && terminal.kind !== "trash") return { prefix: parts[1], terminal };
   }
 
+  // src/shared/workspace-lookup.ts
+  function requestText(text) {
+    return text.normalize("NFC").trim().replace(/[?!]+$/u, "").trim().replace(/^(?:per favore|please)[, ]+/iu, "").replace(/^(?:puoi|potresti|can you|could you)\s+/iu, "");
+  }
+  function workspaceLookup(text) {
+    const value = requestText(text);
+    const list = /^(?:(?:mi (?:fai|mostri|dai)|fammi|dammi|mostrami|vorrei|voglio)\s+(?:l['’]|un\s+)?(?:elenco|lista)\s+(?:de[il](?:le)?\s+)?|(?:elenca(?:mi)?|mostra(?:mi)?|lista)\s+(?:(?:tutt[ie]|i|le|gli)\s+)*|(?:list|show)(?: me)?\s+(?:(?:all|the)\s+)*|(?:quali|che)\s+)(?:file(?:s)?(?:\s+(?:e|and)\s+(?:cartelle|folders|directories))?|cartelle|folders|directories)(?:\s+(?:ci sono|contiene|vedi))?(?:\s+(?:di|su|in|nel|nella|della|del|on|from|inside)\s+(?:(?:quest[oa]|questo stesso|this|the|our|il|la)\s+)?(?:server|workspace|home|root|cartella|directory|folder|repository|repo))?\s*[.]?$/iu;
+    if (list.test(value)) return { kind: "list", directory: "." };
+    const folder = /^(?:elenca(?:mi)?|mostra(?:mi)?|list|show)(?: me)?\s+(?:i |the )?files?\s+(?:in|sotto|nella cartella|in folder)\s+[`"']?([\p{L}\p{N}_.-]+(?:\/[\p{L}\p{N}_.-]+)*)[`"']?$/iu.exec(value);
+    if (folder && !folder[1].split("/").includes("..")) return { kind: "list", directory: folder[1] };
+    const find = /^(?:dove (?:si trova|trovo|posso trovare)|dov['’]è|where (?:is|can i find)|where['’]s|trova(?:mi)?|(?:cerca|find)(?: me)?)\s+(?:(?:il |the )?file\s+)?[`"']?([\p{L}\p{N}_.-]+\.[\p{L}\p{N}_-]+)[`"']?(?:\s+(?:in|su|on)\s+(?:questo|this|the)\s+(?:server|workspace|repo))?$/iu.exec(value);
+    if (find) return { kind: "find", query: find[1] };
+  }
+
   // src/shared/intent.ts
   function normalized(text) {
     return text.normalize("NFKC").toLocaleLowerCase("it-IT").trim().replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ").trimEnd();
@@ -3428,6 +3467,8 @@
     if (terminal?.kind === "trash") return { mode: "chat", kind: "work", terminal, reason: "Richiesta di spostare una voce nel cestino della cartella di lavoro." };
     if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
     const value = normalized(text);
+    if (options.serverConversation && options.webSearch !== true && workspaceLookup(text))
+      return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file del server della conversazione." };
     if (!options.attachmentCount && value.length < 160) {
       if (asksForDeliveryReceipt(value)) return { mode: "chat", kind: "service", service: "delivery", reason: "Richiesta della consegna registrata nella conversazione." };
       const patterns = [
@@ -3445,6 +3486,8 @@
         return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
       }
     }
+    if (options.webSearch !== true && workspaceLookup(text))
+      return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file della cartella associata." };
     const search = webSearchQuery(text, void 0, options.webHistory);
     if (search || options.webSearch === true) {
       const followup = terminalFollowup(text);
@@ -3593,10 +3636,11 @@
     text: draft.text,
     attachmentIds: [...draft.attachmentIds],
     routeId: draft.routeId,
+    ...draft.expectedWorkspace && { expectedWorkspace: draft.expectedWorkspace },
     ...draft.routing && { routing: structuredClone(draft.routing) },
     ...draft.reasoningEffort !== void 0 && { reasoningEffort: draft.reasoningEffort }
   });
-  var same = (a, b) => a.text === b.text && a.routeId === b.routeId && a.reasoningEffort === b.reasoningEffort && JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
+  var same = (a, b) => a.text === b.text && a.expectedWorkspace === b.expectedWorkspace && a.routeId === b.routeId && a.reasoningEffort === b.reasoningEffort && JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
   var DraftSync = class {
     api;
     changed;
@@ -3719,7 +3763,7 @@
       if (this.unavailable(key) || this.conflicts.has(key)) return;
       const current = this.values.get(key);
       if (!current || !same(current, sent)) return;
-      const empty = { ...current, text: "", attachmentIds: [] };
+      const empty = { ...current, text: "", attachmentIds: [], expectedWorkspace: void 0 };
       this.values.set(key, empty);
       this.dirty.add(key);
       this.changed(key, empty);
@@ -3771,7 +3815,7 @@
       keywords: "ssh directory folder path explorer workspace filesystem root cartelle server remoti alberatura",
       summary: c("Scegli una macchina dalla Home per ritrovare le sue conversazioni e navigare fra i file accessibili.", "Choose a machine on Home to find its conversations and browse the files you can access."),
       steps: [
-        c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. La directory iniziale \xE8 la radice autorizzata su quel server.", "Open a server. Resume a chat or choose New conversation. The initial directory is the authorized root on that server."),
+        c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, l\u2019etichetta colorata Workspace mostra server e cartella. La directory iniziale \xE8 la radice autorizzata.", "Open a server. Resume a chat or choose New conversation. The colored Workspace label by the chat title shows the server and folder. The initial directory is the authorized root."),
         c("Apri Esplora file per espandere una directory, cercare un nome o leggere un file. Il percorso indica la posizione sul server scelto.", "Open Explorer to expand a directory, search for a name or read a file. The path identifies the location on the selected server."),
         c("Per lavorare in una sottocartella, apri Cartella della chat. La scelta si applica ai turni successivi di quella conversazione.", "To work in a subfolder, open Chat folder. Your choice applies to subsequent turns of that conversation.")
       ],
@@ -3961,8 +4005,8 @@
         c("Apri Cartella della chat per scegliere o creare una sottocartella. Controlla il percorso prima di confermare. Per lavorare su un\u2019altra macchina, apri una conversazione sul suo server.", "Open Chat folder to choose or create a subfolder. Check the path before confirming. To work on another machine, open a conversation on that server."),
         c("Leggi server, cartella e comandi autorizzati. Consulta ramo e commit nel pannello Git. Per Git remoto collega un profilo autorizzato e controlla il remoto prima di sincronizzare. Un repository sul coordinator pu\xF2 usare un worktree separato.", "Read the server, folder and authorized commands. Inspect the branch and commit in the Git panel. For remote Git, link an authorized profile and check the remote before syncing. A repository on the coordinator can use a separate worktree.")
       ],
-      caption: c("Il progetto identifica il target e il checkout. Leggi il ramo e lo stato osservato prima della sincronizzazione.", "The project identifies the target and checkout. Inspect the branch and observed status before synchronization."),
-      check: c("Il Web mostra la destinazione configurata. Il pannello VS Code riconosce i progetti gi\xE0 associati alla sua cartella. Per cambiare la destinazione condivisa serve l\u2019azione esplicita di un operatore autorizzato.", "The web shows the configured destination. The VS Code panel recognizes projects linked to its folder. Changing the shared destination requires an explicit action by an authorized operator.")
+      caption: c("Prima di sincronizzare, verifica il server e la cartella della chat, poi leggi il ramo e lo stato dei file nel pannello Git.", "Before syncing, verify the chat server and folder, then check the branch and file status in the Git panel."),
+      check: c("Aprendo la chat dal Web o da VS Code, controlla il nome del server accanto al percorso. Due server possono avere una cartella con lo stesso nome.", "When you open the chat in the browser or VS Code, check the server name next to the path. Two servers can have a folder with the same name.")
     },
     {
       id: "rc-modules",
@@ -4026,7 +4070,7 @@
         c("Apri Impostazioni della conversazione e scegli Visibilit\xE0. Conferma la condivisione per permettere al team autorizzato di leggere i messaggi. Puoi renderla privata dallo stesso pannello.", "Open Conversation settings and choose Visibility. Confirm sharing to let the authorized team read the messages. You can make it private again from this panel."),
         c("Dal menu puoi esportare la conversazione, rinominarla o scegliere Elimina conversazione. Per eliminarla controlla il titolo e conferma nel dialogo.", "From the menu, export or rename the conversation, or choose Delete conversation. Check the title and confirm in the dialog to delete it.")
       ],
-      check: c("Il coordinator protegge le missioni o gli effetti ancora aperti. Lo storico delle prove della missione resta disponibile nel progetto.", "The coordinator protects open missions or effects. Mission evidence remains available in the project.")
+      check: c("Il coordinator protegge le missioni o gli effetti ancora aperti. Apri il dossier della missione per ritrovare le prove registrate.", "The coordinator protects open missions or effects. Open the mission dossier to find its recorded evidence.")
     },
     {
       id: "conversation",
@@ -4039,8 +4083,8 @@
       keywords: "chat modello thread composer greeting chat Auto mission attachments allegati branch ramo",
       summary: c("Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.", "The thread keeps requests, replies, attachments and completed work when you switch models."),
       steps: [
-        c("Apri o crea la conversazione nel progetto. Scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Open or create a conversation in the project. Choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
-        c("Chat risponde alle domande. Per generare file nel workspace scegli Missione e assegna la scrittura al coder. In Auto controlla l\u2019intento che il coordinator ha attribuito al turno.", "Chat answers questions. To generate files in the workspace, choose Mission and grant writing to the coder. In Auto inspect the intent the coordinator assigned to the turn."),
+        c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
+        c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point.")
       ],
@@ -6399,9 +6443,9 @@
       </div>
     </nav>
   </details>`;
-    const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Server" hidden>
+    const workspaceContext = `<div id="workspace-context" class="workspace-context" role="group" aria-label="Workspace" aria-live="polite" aria-atomic="true" hidden>
         <strong id="workspace-context-machine" hidden></strong>
-        <span class="workspace-context-folder"><span id="workspace-context-name"></span></span>
+        <span class="workspace-context-folder"><span id="workspace-context-name"></span></span><span class="workspace-context-caption" aria-hidden="true" hidden>Workspace</span>
         <span id="workspace-context-destination" class="sr-only"></span><span id="workspace-context-path" class="sr-only"></span>
       </div>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
@@ -8950,6 +8994,11 @@
         route.append(names);
         if (ui.inferenceBadge) route.append(ui.inferenceBadge);
       }
+      if (ui.observedWorkspace) {
+        const workspace = ui.el("span", "turn-workspace", "Workspace \xB7 " + ui.observedWorkspace);
+        workspace.title = (english ? "Workspace for this turn" : "Workspace di questo turno") + " \xB7 " + ui.observedWorkspace;
+        route.append(workspace);
+      }
       header.append(route);
     }
     article.append(header);
@@ -10434,6 +10483,7 @@
   function mountApp(root, api) {
     return new ControlRoom(root, api);
   }
+  var displayWorkspacePart = (value) => value.replace(/[\p{Cc}\p{Bidi_Control}]/gu, (c2) => "\\u{" + c2.codePointAt(0).toString(16).toUpperCase() + "}");
   var ControlRoom = class {
     t;
     labels = {};
@@ -10490,6 +10540,7 @@
     autonomy = { maxIterations: 3, maxParallel: 3 };
     nextApproval;
     inlineApprovalKey = "";
+    composerBlockerKey = "";
     nextWorkspaceIsolation;
     nextBackground;
     customParallel = false;
@@ -13596,6 +13647,7 @@
         modelLabel: inference?.modelLabel ?? route?.label,
         providerLabel: inference && provider && ["claude-cli", "codex", "antigravity"].includes(provider.kind) ? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
         inferenceBadge: inference && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inference.origin) : void 0,
+        observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : void 0,
         localInference: inference?.origin === "local",
         turnMetrics,
         artifacts: this.data?.artifacts ?? [],
@@ -13650,6 +13702,7 @@
       const last = chat?.messages.at(-1);
       if (!chat || !message || !last || chat.ownerId !== this.data?.user.id || !this.canWrite) return;
       const epoch = this.identityEpoch;
+      const expectedWorkspace = this.turnWorkspace();
       const { dialog, body } = this.modal(this.english ? "Edit message" : "Modifica messaggio", this.english ? "The conversation continues from this message. Later messages leave the chat. Files and completed tasks remain available." : "La conversazione riparte da qui. I messaggi successivi escono dalla chat. I file e le attivit\xE0 gi\xE0 eseguite rimangono disponibili.", "message-rewrite-dialog");
       const form = this.el("form");
       const text = this.el("textarea");
@@ -13690,6 +13743,7 @@
             const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
             const run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
               ...this.turnSettings(intent),
+              expectedWorkspace,
               text: text.value,
               mode,
               ...workspaceIsolation ? { workspaceIsolation } : {},
@@ -13929,11 +13983,12 @@
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
       const next = this.q("#composer-next");
       next.hidden = !blocker || this.data?.user.id === "guest";
-      if (blocker && next.dataset.blocker !== blocker.text) {
-        next.dataset.blocker = blocker.text;
+      const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label]) : "";
+      if (blocker && this.composerBlockerKey !== blockerKey) {
         next.replaceChildren(this.el("span", "", blocker.text));
         if (blocker.action) next.append(this.button(blocker.label, blocker.action, { className: "button small subtle" }));
       }
+      this.composerBlockerKey = blockerKey;
       this.composerShortcuts.sync();
       this.renderInlineApprovals();
       this.resizeComposer?.();
@@ -13970,6 +14025,24 @@
       if (this.choosingHome) return { text: this.t("Scegli un server e una conversazione."), label: "" };
       if (!this.project && this.serverConversationMode()) return { text: this.t("Scegli un server e una conversazione."), label: this.t("Scegli un server"), action: () => this.openHome() };
       if (!this.project) return { text: this.t("Scegli un server e crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
+      const workspace = this.chatWorkspace();
+      if (workspace?.blocked) return { text: workspace.notice, label: "" };
+      const key = this.routingKey, draft = this.drafts.get(key), current = this.turnWorkspace();
+      if (text.trim() && current && draft?.expectedWorkspace && draft.expectedWorkspace !== current) {
+        return {
+          text: draft.expectedWorkspace === "unverified" ? this.english ? "This draft has no recorded workspace. Check the server and folder above." : "Questa bozza non ha un workspace registrato. Controlla server e cartella nella testata." : this.english ? "The workspace changed after you started this draft. Check the server and folder above." : "Il workspace \xE8 cambiato dopo la creazione della bozza. Controlla server e cartella nella testata.",
+          label: this.english ? "Use the displayed workspace" : "Usa il workspace mostrato",
+          action: () => {
+            if (this.routingKey !== key || this.turnWorkspace() !== current) {
+              this.updateComposer();
+              return;
+            }
+            this.drafts.set(key, { ...draft, expectedWorkspace: current });
+            this.saveDraft();
+            this.updateComposer();
+          }
+        };
+      }
       const route = this.route(this.routeId);
       if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return { text: this.english ? "This shared mission has a private conversation. Use task discussions or open your own conversation." : "La conversazione di questa missione condivisa \xE8 privata. Usa le discussioni delle attivit\xE0 o apri una tua conversazione.", label: this.t("Nuova conversazione"), action: () => {
         void this.newConversation();
@@ -14206,10 +14279,20 @@
       const capability = ["release", "promotion", "cleanup"].includes(approval.kind) ? "release" : "approve";
       return this.canControlRun(run, capability);
     }
+    observedRunWorkspace(run) {
+      const spec = run?.spec;
+      const directory = spec?.serverScope?.path ?? spec?.serverDirectory?.path ?? spec?.editorWorkspace?.path ?? spec?.resource?.path;
+      if (!spec || !directory) return;
+      const serverId = spec.serverScope?.serverId ?? spec.serverId;
+      const label = this.data?.registeredServers?.find((server) => server.id === serverId)?.label ?? (serverId || this.data?.targets.find((target) => target.id === spec.targetId)?.label || spec.targetId || spec.editorWorkspace?.machineIdentity);
+      return label ? displayWorkspacePart(label) + " \xB7 " + displayWorkspacePart(directory) : displayWorkspacePart(directory);
+    }
     approvalElement(approval, inline2 = false) {
       const card = this.el("div", inline2 ? "approval-card inline-approval" : "approval-card");
       card.dataset.approvalId = approval.id;
       if (!inline2 && this.canApproveInComposer(approval)) card.dataset.inComposer = "true";
+      const workspace = this.observedRunWorkspace(this.data?.runs.find((run) => run.id === approval.runId));
+      if (workspace) card.append(this.el("strong", "approval-workspace", "Workspace \xB7 " + workspace));
       const detail = this.el("pre", "tool-code", approval.detail);
       if (inline2) {
         const disclosure = this.el("details");
@@ -14651,52 +14734,108 @@
       const label = location.kind === "ssh" ? this.english ? "SSH server" : "Server SSH" : this.t("Locale sul coordinator");
       return { kind: location.kind, text: `${label} \xB7 ${location.server}`, path: location.path, machine: location.server };
     }
+    chatWorkspace() {
+      if (!this.serverConversationMode() || this.choosingHome || this.view !== "control") return;
+      const chat = this.conversation, project = this.project;
+      const unavailable = (notice, machine) => ({ kind: "missing", notice, machine, blocked: true });
+      if (this.conversationId && (!chat || project && chat.projectId !== project.id))
+        return unavailable(this.t("Caricamento\u2026"));
+      const scope = chat?.serverScope;
+      const serverId = scope?.serverId ?? project?.serverId ?? chat?.serverId;
+      const registration = serverId ? this.data?.registeredServers?.find((server) => server.id === serverId) : this.linkedServer(project);
+      if (this.readingSharedChat) return unavailable(this.t("Trascrizione condivisa in sola lettura"), registration?.label);
+      if (!project) return;
+      if (serverId || registration) {
+        if (!registration || registration.state === "archived") return unavailable(this.t("Server archiviato o non disponibile"), registration?.label);
+        const machineKey = registration.machineKey ?? registration.id;
+        const duplicateName = this.data?.registeredServers?.some((other) => other.state !== "archived" && other.canBrowse && other.label === registration.label && (other.machineKey ?? other.id) !== machineKey);
+        const machine = duplicateName ? registration.label + " \xB7 " + registration.id : registration.label;
+        if (registration.state === "pending" || registration.state === "unavailable")
+          return unavailable(this.t("Server non disponibile"), machine);
+        if (!registration.canBrowse) return unavailable(this.t("Accesso ai file riservato"), machine);
+        const proof = scope ?? project.serverDirectory, observed = registration.observation;
+        if (proof && observed && (proof.machineIdentity !== observed.machineIdentity || proof.path === observed.path && proof.directoryIdentity !== observed.directoryIdentity))
+          return unavailable(this.t("Destinazione della chat da verificare"), machine);
+        if (!project.targetId || project.targetId !== registration.targetId || project.serverId && project.serverId !== registration.id || chat?.serverId && chat.serverId !== registration.id || scope && (scope.targetId !== project.targetId || scope.projectWorkspace !== (project.workspace ?? ".") || project.serverDirectory && scope.machineIdentity !== project.serverDirectory.machineIdentity))
+          return unavailable(this.t("Destinazione della chat da verificare"), machine);
+        const execution = this.data?.executionContexts?.find((context) => context.projectId === project.id && context.target?.id === project.targetId);
+        const path = scope?.path ?? project.serverDirectory?.path ?? execution?.directory;
+        if (restrictedServerPath(registration, path)) return unavailable(this.t("Cartella iniziale riservata"), machine);
+        if (!path) return unavailable(this.t("Cartella della chat non disponibile"), machine);
+        return { kind: registration.kind, machine, path, machineKey };
+      }
+      const desktop = project.editorFolder;
+      if (desktop && !project.targetId) {
+        const machine = desktop.deviceRoot ? this.t("Questo PC") + " \xB7 " + desktop.host : desktop.host;
+        if (desktop.deviceRoot && (!this.usesEditorWorkspace || this.host?.localDevice !== desktop.device))
+          return unavailable(this.t("Apri questa chat sul PC collegato"), machine);
+        const destination = this.workspaceDestination(project, this.usesEditorWorkspace);
+        if (destination.kind === "missing") return unavailable(destination.text, machine);
+        return { kind: "editor", machine, path: chat?.editorChatFolder?.path ?? desktop.path, machineKey: desktop.device ?? desktop.host };
+      }
+      if (!project.targetId) return { kind: "missing", notice: this.t("Nessuna cartella collegata") };
+      return unavailable(this.t("Server archiviato o non disponibile"));
+    }
     renderWorkspaceContext() {
       const context = this.q("#workspace-context");
-      const visible = !!this.data && this.data.user.id !== "guest";
-      const project = visible ? this.project : void 0;
+      const project = this.data && this.data.user.id !== "guest" ? this.project : void 0;
       const background = this.operator && this.nextBackground?.key === this.routingKey;
       const editor = this.usesEditorWorkspace && !background;
       const destination = project && this.workspaceDestination(project, editor);
-      context.hidden = !project && !(this.serverConversationMode() && this.readingSharedChat);
-      context.dataset.kind = destination ? destination.kind : "unbound";
+      const chat = this.chatWorkspace();
+      context.hidden = !project && !chat;
+      context.toggleAttribute("data-chat-workspace", !!chat);
+      context.dataset.kind = chat?.kind ?? destination?.kind ?? "unbound";
       const name = this.q("#workspace-context-name");
-      const workspacePath = this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path;
-      const restricted = restrictedServerPath(this.linkedServer(project), workspacePath);
-      const nameText = this.serverConversationMode() ? restricted ? this.t("Cartella iniziale riservata") : workspacePath ?? "" : project?.name ?? "";
-      if (name.textContent !== nameText) name.textContent = nameText;
-      const machine = this.q("#workspace-context-machine");
-      const machineText = this.serverConversationMode() ? this.activeServerEntry()?.label ?? destination?.machine ?? "" : destination?.machine ?? "";
-      machine.hidden = !machineText;
-      if (machine.textContent !== machineText) machine.textContent = machineText;
-      const details = this.q("#workspace-context-destination");
-      const text = destination ? background ? this.t`Background · ${destination.text}` : destination.text : "";
-      details.hidden = !text;
-      if (details.textContent !== text) details.textContent = text;
       const path = this.q("#workspace-context-path");
-      const pathText = restricted ? "" : workspacePath ?? "";
-      path.hidden = !pathText;
-      if (path.textContent !== pathText) path.textContent = pathText;
+      const machine = this.q("#workspace-context-machine");
+      const details = this.q("#workspace-context-destination");
+      const restricted = restrictedServerPath(this.linkedServer(project), this.conversation?.serverScope?.path ?? destination?.path);
+      const workspacePath = chat ? chat.path : restricted ? void 0 : this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path;
+      const nameText = chat ? chat.notice ?? chat.path ?? "" : this.serverConversationMode() ? restricted ? this.t("Cartella iniziale riservata") : workspacePath ?? "" : project?.name ?? "";
+      const machineText = chat ? chat.machine : destination?.machine;
+      const text = chat ? "" : destination ? background ? this.t`Background · ${destination.text}` : destination.text : "";
+      const display = displayWorkspacePart;
+      const assign = (node, value) => {
+        const shown = display(value ?? "");
+        if (node.textContent !== shown) node.textContent = shown;
+      };
+      assign(name, nameText);
+      assign(machine, machineText);
+      assign(details, text);
+      assign(path, workspacePath);
+      machine.hidden = !machineText;
+      details.hidden = !text;
+      path.hidden = !!chat || !workspacePath;
+      this.q(".workspace-context-caption").hidden = !chat;
+      if (chat?.machineKey) {
+        let hue = 0;
+        for (const char of chat.machineKey) hue = (31 * hue + char.codePointAt(0)) % 360;
+        context.style.setProperty("--workspace-hue", String(hue));
+      } else context.style.removeProperty("--workspace-hue");
       const folderButton = this.q("#chat-folder-scope");
-      folderButton.hidden = restricted || !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== "control";
+      folderButton.hidden = !!chat?.blocked || restricted || !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== "control";
       const folderLabel = this.t("Cartella della chat");
-      folderButton.setAttribute("aria-label", folderLabel + (pathText ? " \xB7 " + pathText : ""));
+      folderButton.setAttribute("aria-label", folderLabel + (workspacePath ? " \xB7 " + display(workspacePath) : ""));
       if (!folderButton.firstChild) folderButton.append(this.icon("folder"));
-      folderButton.title = pathText;
-      context.title = [nameText, text, pathText].filter(Boolean).join("\n");
+      folderButton.title = display(workspacePath ?? "");
+      context.title = (chat ? [machineText, nameText] : [nameText, text, workspacePath]).filter(Boolean).map((s) => display(s)).join("\n");
     }
     chatFolderDialog() {
       const chat = this.conversation, project = this.project;
       const linked = this.linkedServer(project);
       if (!chat || !project || !(project.serverId || linked?.canBind || project.editorFolder?.deviceRoot)) return;
       const base = this.workspaceLocation(project).path;
+      const expectedWorkspace = this.turnWorkspace();
       const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
       if (restrictedServerPath(linked, scoped ?? base)) {
         this.toast(this.t(restrictedRootMessage));
         return;
       }
-      const { dialog, body } = this.modal(this.t("Cartella della chat"), this.serverConversationMode() ? this.activeServerEntry()?.label : project.name);
-      const machine = this.workspaceLocation(project).server;
+      const destination = this.chatWorkspace();
+      if (destination?.blocked) return;
+      const machine = destination?.machine ?? this.workspaceLocation(project).server;
+      const { dialog, body } = this.modal(this.t("Cartella della chat"), this.serverConversationMode() ? machine : project.name);
       body.append(this.el("strong", "chat-folder-server", machine));
       const description = this.el("p", "fine-print", scoped ? this.t("Questa chat lavora nella cartella selezionata.") : this.serverConversationMode() ? this.english ? "This conversation starts in the server directory." : "Questa conversazione parte dalla cartella del server." : this.t("Questa chat lavora nella radice del progetto."));
       body.append(description, this.el("code", "server-root-path", scoped ?? base));
@@ -14717,7 +14856,7 @@
         const result = await this.api.request(
           "PATCH",
           url + (local ? "/editor-folder" : "/workspace-scope"),
-          local ? { action: choice, projectId: project.id } : choice === "reset" ? { path: null } : { serverId, path }
+          { ...local ? { action: choice, projectId: project.id } : choice === "reset" ? { path: null } : { serverId, path }, ...expectedWorkspace && { expectedWorkspace } }
         );
         if ("cancelled" in result || this.identityEpoch !== epoch) return;
         await this.loading;
@@ -17570,7 +17709,7 @@
       for (const id of ["history", "messages", "team-body", "page-view", "task-detail", "attachments-preview", "activity-strip", "composer-next", "native-start"]) this.q(`#${id}`).replaceChildren();
       this.renderWorkingFolderTrigger();
       this.q("#manage-workspace").hidden = true;
-      this.q("#composer-next").removeAttribute("data-blocker");
+      this.composerBlockerKey = "";
       this.q("#message-input").value = "";
       this.q("#history-search").value = "";
       this.q(".conversation").setAttribute("aria-label", this.t("Conversazione"));
@@ -17620,7 +17759,7 @@
     serverIdForConversation(conversation) {
       if (!conversation) return "";
       const id = conversation.serverId ?? conversation.serverScope?.serverId;
-      if (id && this.data?.registeredServers?.some((server) => server.id === id && server.canBrowse && server.state !== "archived")) return id;
+      if (id) return this.data?.registeredServers?.some((server) => server.id === id && server.canBrowse && server.state !== "archived") ? id : "archive";
       return this.serverIdForProject(this.data?.projects.find((project) => project.id === conversation.projectId));
     }
     serverEntries() {
@@ -19382,6 +19521,9 @@
         if (epoch === this.identityEpoch) this.creatingConversation = false;
       }
     }
+    turnWorkspace() {
+      return this.project && this.data?.workbenchFeatures?.turnWorkspaceBinding ? conversationDestination(this.project, this.conversation) : void 0;
+    }
     turnSettings(intent) {
       const mission = intent.mode === "mission";
       const background = mission && this.nextBackground?.key === this.routingKey ? this.nextBackground : void 0;
@@ -19392,6 +19534,7 @@
       const linkedEditor = this.project?.editorFolder && !this.project.targetId ? this.project.id : void 0;
       const editorRootHint = execution && !linkedEditor ? this.editorHostFolder()?.path : void 0;
       return {
+        expectedWorkspace: this.turnWorkspace(),
         routeId: auto ? "" : this.routeId,
         ...mission && route && (this.q("#mode-select").value !== "mission" || background && this.workspaceTextTools(route)) ? { useSelectedWorkspaceModel: true } : {},
         ...reasoningEffort ? { reasoningEffort } : {},
@@ -19422,7 +19565,7 @@
       const steer = mode === "steer" && intent.kind !== "service" ? mission : void 0;
       const blocker = this.composerBlocker(intent, !!steer);
       if (blocker) {
-        blocker.action?.();
+        this.updateComposer();
         return;
       }
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
@@ -19431,7 +19574,7 @@
       const approval = this.nextApproval, background = this.nextBackground;
       const { routeId, routing } = settings;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
-      const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, ...this.personalPickerDraft() };
+      const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, expectedWorkspace: settings.expectedWorkspace, ...this.personalPickerDraft() };
       this.saveDraft();
       const branch = this.conversation?.branch;
       let parentId = branch && this.data?.conversations.find((item) => item.id === branch.conversationId)?.messages.find((message) => message.id === branch.messageId)?.runId;
@@ -19453,8 +19596,8 @@
         else {
           if (!thread) {
             const conversation = await this.api.request("POST", "/api/conversations", { projectId, routeId, ...auto ? { intentRouting: true } : routeId ? { accountSelection: routing.strategy === "pinned" ? "pinned" : routing.accountSelection } : {} });
-            if (epoch !== this.identityEpoch) return;
-            if (viewing()) this.conversationId = conversation.id;
+            if (!viewing()) return;
+            this.conversationId = conversation.id;
             thread = conversation.id;
             if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
           }
@@ -19498,7 +19641,10 @@
         }
         await this.refresh();
       } catch (error) {
-        if (epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true);
+        if (epoch === this.identityEpoch) {
+          if (error instanceof ApiError && error.code === "WORKSPACE_CHANGED") await this.refresh();
+          if (viewing()) this.showBanner(this.errorMessage(error), true);
+        }
       } finally {
         if (!this.disposed && epoch === this.identityEpoch) {
           this.sending = false;
@@ -19549,7 +19695,8 @@
       const epoch = this.identityEpoch;
       this.draftSync = new DraftSync(this.api, (key, draft) => {
         if (epoch !== this.identityEpoch || this.disposed) return;
-        this.drafts.set(key, draft);
+        const legacy = this.data?.workbenchFeatures?.turnWorkspaceBinding && !draft.expectedWorkspace && (draft.text || draft.attachmentIds.length);
+        this.drafts.set(key, legacy ? { ...draft, expectedWorkspace: "unverified" } : draft);
         if (this.data?.workbenchFeatures?.personalPicker) {
           if (draft.routing) this.routingOverrides.set(key, structuredClone(draft.routing));
           else this.routingOverrides.delete(key);
@@ -19612,7 +19759,10 @@
     saveDraft() {
       if (!this.projectId || !this.canWrite || this.choosingHome || this.readingSharedChat) return;
       const key = `${this.projectId}/${this.conversationId || "new"}`;
-      const draft = { text: this.q("#message-input").value, attachmentIds: this.selectedAttachments.map((item) => item.id), routeId: this.routeId, ...this.personalPickerDraft() };
+      const text = this.q("#message-input").value;
+      const previous = this.drafts.get(key);
+      const expectedWorkspace = text || this.selectedAttachments.length ? previous?.expectedWorkspace ?? this.turnWorkspace() : void 0;
+      const draft = { text, attachmentIds: this.selectedAttachments.map((item) => item.id), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
       this.drafts.set(key, draft);
       this.draftSync?.change(key, draft);
       if (this.drafts.size > 100) this.drafts.delete(this.drafts.keys().next().value);

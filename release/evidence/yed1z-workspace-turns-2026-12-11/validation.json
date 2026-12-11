@@ -1,0 +1,411 @@
+{
+  "sourceRevision": "4a905f97b008294ff8ce905e317a448e47064aed",
+  "sourceTree": "602c459eb070a89ac178bd1be88837f06c427df7",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "358ccab5abe883f6ec8fd54046cb9744244a0f315f49015bdfeeb3d3d3e516fc",
+  "runtimeFileCount": 41,
+  "sourceBuildReproduced": true,
+  "comparedBuildFiles": {
+    "dist": 42,
+    "vscode/dist": 1,
+    "vscode/web": 23
+  },
+  "vsixSha256": "27cf24bf4fa08e608a796356bde417f11afcb4c2216cc0eaeff1d8dd0db5ca63",
+  "vsixBytes": 2257075,
+  "vsixContentEntriesCompared": 28,
+  "tests": {
+    "tests": 1061,
+    "pass": 1061,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "smoke": true,
+  "chromium": {
+    "version": "160.0.8195.19",
+    "checks": 71,
+    "errors": 0,
+    "networkFailures": 0,
+    "webAssets": {
+      "app.js": "efffc6b5f8bfd1ed18cb70972289a070a8726a3364b59f8c029dd71e2b38a854",
+      "style.css": "6a2035d2f309ed58d521427fdae99102f972ef6892913772a8c0cd60e8b10161",
+      "index.html": "7420693277161c7661cfe14c399acd8eaab92e28602fd7b1bc0d1e77fd56074a"
+    }
+  },
+  "editor": {
+    "artifactDigest": "358ccab5abe883f6ec8fd54046cb9744244a0f315f49015bdfeeb3d3d3e516fc",
+    "packageSha": "27cf24bf4fa08e608a796356bde417f11afcb4c2216cc0eaeff1d8dd0db5ca63",
+    "editor": "1.146.0",
+    "phase": "complete",
+    "sortedIncludingLocalPc": true,
+    "desktopHomeListed": true,
+    "beforeChatExplorerEnabled": true,
+    "realDesktopLocalTree": true,
+    "opensNativeExplorerWhenAlreadyAtHome": true,
+    "workspaceLabel": {
+      "visible": true,
+      "fullPath": true,
+      "title": true,
+      "serverFont": 20
+    },
+    "realDesktopWebview": true,
+    "twoLocalConversationsShareSingleDeviceContext": true,
+    "runnerReadAfterSecondChat": true,
+    "localDeviceChatIdentityAndHistory": true,
+    "twoMachinesSamePath": [
+      {
+        "serverId": "configured:host-a-home",
+        "label": "Servidor 10",
+        "hue": "339"
+      },
+      {
+        "serverId": "configured:host-b-home",
+        "label": "servidor 2",
+        "hue": "39"
+      }
+    ],
+    "modelCalls": 0,
+    "assetsMatchInstalledVSIX": {
+      "dist/extension.cjs": "a8287cc5cd5b897534491a14bab0748dc8de4dff47150e0063adfd76fce5d57f",
+      "web/app.js": "efffc6b5f8bfd1ed18cb70972289a070a8726a3364b59f8c029dd71e2b38a854",
+      "web/style.css": "6a2035d2f309ed58d521427fdae99102f972ef6892913772a8c0cd60e8b10161",
+      "web/index.html": "7420693277161c7661cfe14c399acd8eaab92e28602fd7b1bc0d1e77fd56074a"
+    },
+    "runtimeScope": "VS Code Desktop, fresh profile, packaged webview and editor runner connected to local temporary coordinator. Two registered targets with identical paths and separate backing directories. No live credentials.",
+    "sourceRevision": "4a905f9",
+    "screenshots": [
+      "workspace-vscode-pc.png",
+      "workspace-vscode-server.png"
+    ]
+  },
+  "workspaceLabel": [
+    {
+      "width": 1366,
+      "theme": "dark",
+      "forced": false,
+      "serverFont": 22,
+      "serverContrast": 5.869948212489773,
+      "pathContrast": 8.71723604003204,
+      "visibleHeight": 75.40625,
+      "fullPath": true,
+      "fits": true,
+      "titleAdjacent": true
+    },
+    {
+      "width": 360,
+      "theme": "light",
+      "forced": false,
+      "serverFont": 20,
+      "serverContrast": 7.841337150555584,
+      "pathContrast": 11.732754938562467,
+      "visibleHeight": 92.421875,
+      "fullPath": true,
+      "fits": true,
+      "titleAdjacent": true
+    },
+    {
+      "width": 297,
+      "theme": "dark",
+      "forced": true,
+      "serverFont": 20,
+      "serverContrast": 21,
+      "pathContrast": 21,
+      "visibleHeight": 111.3125,
+      "fullPath": true,
+      "fits": true,
+      "titleAdjacent": true
+    }
+  ],
+  "githubActions": {
+    "conclusion": "success",
+    "headSha": "4a905f97b008294ff8ce905e317a448e47064aed",
+    "status": "completed",
+    "url": "https://github.com/0xfunboy/yed1z/actions/runs/48709867120",
+    "steps": {
+      "Run npm run check": "success",
+      "Run npm run smoke": "success",
+      "Run npm run package:vsix": "success"
+    }
+  },
+  "screenshots": {
+    "workspace-vscode-pc.png": "bf8d4a1cbe25d856afa1308b9710e1a8b1cc9f98cd74db16ee0f385850ca256b",
+    "workspace-vscode-server.png": "70004185ac77364b7a268c04b4939730e901aafe51a095de2088a20803f67427",
+    "workspace-web-contrast.png": "78f45dbd859f4207e3236e9057498439582e189ab39a780ddcecca251deb94bb",
+    "workspace-web-dark.png": "a73cc1cd02735c69a830f584c37497b8e7a70b2f416247713810462082439d34",
+    "workspace-web-mobile.png": "2b18f0e465a47302326de2e3e4ff58f1a5ceec75d8cc156766c5bd06e74aa45a"
+  },
+  "providerChecks": {
+    "qwen": {
+      "sourceRevision": "4a905f97b008294ff8ce905e317a448e47064aed",
+      "began": "2026-12-11T03:59:30.062Z",
+      "kind": "candidate workspace using the authenticated production inference facade and a temporary local execution root",
+      "turns": [
+        {
+          "kind": "inventory",
+          "source": "qwen4-35b-a3b-uncensored",
+          "scope": "configured:canary",
+          "status": "succeeded",
+          "receipts": [],
+          "gatewayCalls": [],
+          "correct": true,
+          "durationMs": 28
+        },
+        {
+          "kind": "list",
+          "source": "qwen4-35b-a3b-uncensored",
+          "scope": "configured:canary",
+          "status": "succeeded",
+          "receipts": [
+            {
+              "tool": "list_files",
+              "ok": true
+            }
+          ],
+          "gatewayCalls": [
+            {
+              "tools": [
+                "list_files",
+                "read_file",
+                "search_files",
+                "find_files"
+              ],
+              "stream": true,
+              "status": 200
+            }
+          ],
+          "correct": true,
+          "durationMs": 7733
+        },
+        {
+          "kind": "followup",
+          "source": "qwen4-35b-a3b-uncensored",
+          "scope": "configured:canary",
+          "status": "succeeded",
+          "receipts": [
+            {
+              "tool": "list_files",
+              "ok": true
+            }
+          ],
+          "gatewayCalls": [
+            {
+              "tools": [
+                "list_files",
+                "read_file",
+                "search_files",
+                "find_files"
+              ],
+              "stream": true,
+              "status": 200
+            }
+          ],
+          "correct": true,
+          "durationMs": 3503
+        },
+        {
+          "kind": "find",
+          "source": "qwen4-35b-a3b-uncensored",
+          "scope": "configured:canary",
+          "status": "succeeded",
+          "receipts": [
+            {
+              "tool": "find_files",
+              "ok": true
+            }
+          ],
+          "gatewayCalls": [
+            {
+              "tools": [
+                "list_files",
+                "read_file",
+                "search_files",
+                "find_files"
+              ],
+              "stream": true,
+              "status": 200
+            }
+          ],
+          "correct": true,
+          "durationMs": 6509
+        },
+        {
+          "kind": "read",
+          "source": "qwen4-35b-a3b-uncensored",
+          "scope": "configured:canary",
+          "status": "succeeded",
+          "receipts": [
+            {
+              "tool": "read_file",
+              "ok": true
+            }
+          ],
+          "gatewayCalls": [
+            {
+              "tools": [
+                "list_files",
+                "read_file",
+                "search_files",
+                "find_files"
+              ],
+              "stream": true,
+              "status": 200
+            },
+            {
+              "tools": [
+                "list_files",
+                "read_file",
+                "search_files",
+                "find_files"
+              ],
+              "stream": true,
+              "status": 200
+            }
+          ],
+          "correct": true,
+          "durationMs": 9199
+        }
+      ],
+      "passed": true,
+      "ended": "2026-12-11T03:59:57.092Z"
+    },
+    "personalCliViaCoordinator": {
+      "sourceRevision": "4a905f97b008294ff8ce905e317a448e47064aed",
+      "began": "2026-12-11T03:59:30.043Z",
+      "scope": "Private isolated candidate file loop. Synthetic tool messages relayed through official pinned personal conversations on production with no execution target or attached files. Transport qualification is distinct from a native candidate deployment.",
+      "turns": [
+        {
+          "provider": "claude-cli",
+          "kind": "list",
+          "status": "succeeded",
+          "sameThreadAndServer": true,
+          "receipts": [
+            {
+              "tool": "list_files",
+              "ok": true
+            }
+          ],
+          "correct": true
+        },
+        {
+          "provider": "claude-cli",
+          "kind": "find",
+          "status": "succeeded",
+          "sameThreadAndServer": true,
+          "receipts": [
+            {
+              "tool": "find_files",
+              "ok": true
+            }
+          ],
+          "correct": true
+        },
+        {
+          "provider": "antigravity",
+          "kind": "list",
+          "status": "succeeded",
+          "sameThreadAndServer": true,
+          "receipts": [
+            {
+              "tool": "list_files",
+              "ok": true
+            }
+          ],
+          "correct": true
+        },
+        {
+          "provider": "antigravity",
+          "kind": "find",
+          "status": "succeeded",
+          "sameThreadAndServer": true,
+          "receipts": [
+            {
+              "tool": "find_files",
+              "ok": true
+            }
+          ],
+          "correct": true
+        }
+      ],
+      "productionCalls": [
+        {
+          "provider": "claude-cli",
+          "model": "claude-haiku-5-5",
+          "actualRouteConfirmed": true,
+          "status": "succeeded",
+          "durationMs": 3244
+        },
+        {
+          "provider": "claude-cli",
+          "model": "claude-haiku-5-5",
+          "actualRouteConfirmed": true,
+          "status": "succeeded",
+          "durationMs": 3230
+        },
+        {
+          "provider": "antigravity",
+          "model": "gemini-pro-orchestrator-neon",
+          "actualRouteConfirmed": true,
+          "status": "succeeded",
+          "durationMs": 45841
+        },
+        {
+          "provider": "antigravity",
+          "model": "gemini-pro-orchestrator-neon",
+          "actualRouteConfirmed": true,
+          "status": "succeeded",
+          "durationMs": 16896
+        }
+      ],
+      "providerPolicy": {
+        "claude-cli": {
+          "admitted": true,
+          "accountReady": true,
+          "includedUsageOnly": true,
+          "personalOwner": true
+        },
+        "antigravity": {
+          "admitted": true,
+          "accountReady": true,
+          "includedUsageOnly": true,
+          "personalOwner": false
+        }
+      },
+      "temporaryProjectRemoved": true,
+      "ended": "2026-12-11T04:00:39.519Z"
+    },
+    "codex": {
+      "status": "not-tested",
+      "reason": "Private live canary awaits permission for an included-only identity. No generation submitted on the profile with paid credits."
+    }
+  },
+  "fleetBefore": {
+    "capturedAt": "2026-12-11T03:59:25.664Z",
+    "sourceRevision": "85fc93df19adb07ef61b28faf29e2e9f0d34bc2e",
+    "runtimeArtifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+    "method": "Read-only projection of deployed registry, user roles and legacy filesystem ACLs. The released application evaluates each actual actor, lists its initial directory and attests the destination for new-chat creation on its configured runner. Verification observations live only in process memory.",
+    "productionRegistryOrDataWrites": 0,
+    "credentialsOfOtherUsersRead": 0,
+    "modelCalls": 0,
+    "transcriptsRead": 0,
+    "temporaryChatsCreated": 0,
+    "privateTranscriptPolicy": {
+      "privateExamplesChecked": 2,
+      "deniedCrossUserReads": 4,
+      "queryReturnedNoMessagesOrTitles": true
+    },
+    "users": 3,
+    "servers": [
+      "01-EVO-X3",
+      "02-EVO-X3",
+      "Server-Dev-RPC",
+      "Server-Prod-GPU",
+      "Server-VPS"
+    ],
+    "passed": 15
+  },
+  "production": {
+    "status": "staged",
+    "previousArtifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+    "candidateServedPublicly": false
+  }
+}

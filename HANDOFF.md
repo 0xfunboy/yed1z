@@ -1,5 +1,9 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**11 dicembre 2026 · Destinazione della chat e ricevute dagli strumenti file.**
+
+La chat mostra server e percorso accanto al titolo anche nei pannelli stretti. Il coordinatore confronta la destinazione mostrata dalle interfacce con quella corrente per messaggi, riscritture e invii in coda. Per elenco e ricerca semplice la risposta riporta le voci osservate. Le prove coprono due macchine con percorso omonimo, errore di lettura, revoca e risultato su un file diverso. Il candidato è costruito e riprodotto dal commit dei sorgenti. Il sito pubblico e la sua estensione risultano ancora sulla precedente release. Commit `4a905f97b008`, digest `358ccab5abe8`. Superati 1061 test e 71 controlli Chromium. [Prove](release/evidence/yed1z-workspace-turns-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **11 dicembre 2026 · Registro unico delle macchine in Gestisci server.**
 
 Gestisci server raggruppa le registrazioni per macchina. Ogni riga presenta il nome del server e l’azione per verificarne il collegamento. Dal commit `85fc93df19ad` si ricostruisce il runtime `4a6c33d37347`. Superati 1054 test locali e 71 controlli Chromium. Verificato il VSIX in VS Code Server e Desktop Linux 1.146.0. Il sito serve questa build. Su 01-evo-x3, un client VS Code Server 1.146.0 ha attivato il pacchetto installato alle 01:35:16 (ora italiana). Su sito e webview VS Code la pagina elenca cinque macchine in ordine alfabetico, ciascuna con il pulsante di verifica. Le sette registrazioni e le deleghe sono state confrontate prima e dopo la pubblicazione. Ogni comando Apri file ha mostrato la radice della macchina selezionata. Le cinque verifiche del collegamento hanno confermato la macchina attesa. GitHub Actions ha completato la verifica. [Prove](release/evidence/yed1z-unified-server-page-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

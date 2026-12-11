@@ -23,6 +23,10 @@ La prova si ripete senza account cloud o stato di produzione. Le ricevute di qua
 4. **Collegare la risposta all’osservazione.** Per lista, percorso, diff, test e comando, il coordinatore associa l’affermazione operativa all’azione richiesta, al percorso, alla ricevuta, al suo esito e alla copertura. Una risposta che elenca file può rendere direttamente le voci strutturate del runner. Una ricevuta positiva su un altro file, una pagina troncata o un errore non bastano per dichiarare il lavoro completo. Le osservazioni precedenti hanno data e origine visibili.
 5. **Far proseguire il lavoro.** Storia, fonti consentite, file osservati, diff, approvazioni e operazioni pendenti si recuperano dalla conversazione. Il turno successivo, anche su un modello con una finestra più piccola, riceve un riepilogo con riferimenti consultabili e limiti espliciti. L’utente torna nello stesso punto da Web o VS Code. Una modifica già applicata o con esito incerto richiede una ricevuta o riconciliazione prima di nuove azioni.
 
+## Avanzamento verificabile
+
+Il candidato `4a905f9` implementa l’inventario delle letture nella chat del server, la ricerca per nome, la paginazione, le ricevute pertinenti e il badge con destinazione esplicita. Le prove coprono il cambio durante un turno, l’invio da una scheda con destinazione superata, il recupero di una bozza e due server con la stessa home. Per una modifica concorrente, un comando o una pubblicazione continuano a valere le rispettive regole operative. Gli esiti per singola rotta, l’identità del runtime distribuito e la distinzione tra fixture e infrastruttura reale sono nel [verbale di qualifica](../release/evidence/yed1z-workspace-turns-2026-12-11/validation.json).
+
 ## Ordine di consegna
 
 | Ordine e responsabile proposto | Modifica consegnabile | Prova per passare alla fase successiva |
