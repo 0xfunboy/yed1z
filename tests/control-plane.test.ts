@@ -525,7 +525,7 @@ test('direct workspace inspection feeds verified file output to the chosen local
   const marker = 'observed fixture version 42';
   const f = await fixture(t, { completion: async request => {
     prompts.push(request);
-    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','search_files','query_typescript','search_web','open_web_source']);
+    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','search_files','find_files','query_typescript','search_web','open_web_source']);
     const observed = request.messages.find(message => message.role === 'tool');
     if (observed) {
       assert.equal(observed.toolCallId, 'open-readme');
@@ -1535,7 +1535,10 @@ test('a VS Code request writes from the verified open root independently of its 
     const role = request.messages.find(message => message.role === 'system')?.content?.match(/Your role: ([a-z]+)/)?.[1];
     if (role === 'primary') return result(JSON.stringify({tasks:[{id:'directory',title:'Create test',role:'coder',instruction:'Create the requested test directory.',dependsOn:[]}]}));
     if (role === 'coder' && !request.messages.some(message => message.role === 'tool')) {
-      assert.equal(request.tools?.some(tool => tool.name === 'run_command'), false);
+      const command=request.tools?.find(tool=>tool.name==='run_command');
+      assert.ok(command,'The attested Linux runner offers explicit controlled process proposals.');
+      assert.deepEqual(command.parameters.required,['executable','args']);
+      assert.equal((command.parameters.properties as Record<string,unknown>).recipeId,undefined,'Saved project recipes do not apply to the open root.');
       return {...result(''), toolCalls:[
         {id:'private',name:'read_file',arguments:JSON.stringify({path:'.local/share/fixture'})},
         {id:'mkdir',name:'create_directory',arguments:JSON.stringify({path:destination})}

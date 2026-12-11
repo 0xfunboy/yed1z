@@ -402,7 +402,7 @@ test('server chat filename observations and pages match Explorer on the selected
     }
     const names = (registered:boolean) => toolDefinitions(local,true,true,false,registered).map(tool=>tool.name);
     assert.ok(names(true).includes('find_files'));
-    assert.ok(!names(false).includes('find_files'));
+    assert.ok(names(false).includes('find_files'),'Filename search also applies to ordinary authorized workspaces.');
 
     const needle = 'rpc_clients.py';
     await mkdir(path.join(f.root, 'repo', 'rpc'));

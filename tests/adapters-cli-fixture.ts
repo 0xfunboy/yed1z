@@ -153,7 +153,8 @@ async function handle(message: Data): Promise<void> {
       const workspace = developerInstructions.includes('Use the YED1Z workspace through proposals');
       if (workspace && (!developerInstructions.includes('Allowed tools and schemas:') || input.includes('Use the YED1Z workspace through proposals'))) process.exit(33);
       let publicRead: {tool:string;arguments:{source:number;evidenceId:string}}|undefined;
-      if(mode==='subscription-research-chat' && !webSearch && developerInstructions.includes('Use YED1Z public research tools through structured proposals')) {
+      const offeredTools:Data[]=JSON.parse(developerInstructions.split('\n').find((line:string)=>line.startsWith('Allowed tools and schemas: '))?.slice('Allowed tools and schemas: '.length)??'[]');
+      if(mode==='subscription-research-chat' && !webSearch && !workspace && offeredTools.some(tool=>tool.name==='open_web_source')) {
         const history=JSON.parse(input);
         const observed=history.find((message:Data)=>message.content.startsWith('WEB SEARCH EXCERPTS'));
         const snapshot=observed ? JSON.parse(observed.content.split('\n')[1]) : undefined;
