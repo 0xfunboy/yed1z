@@ -10,6 +10,10 @@ Runtime `dccfb3db4127` dai sorgenti `6a67c8a9771f`: 1339 test sui sorgenti quali
 
 Le consegne sotto appartengono ai rispettivi runtime e non descrivono lo stato attuale.
 
+## Storico delle consegne
+
+Le consegne sotto appartengono ai rispettivi runtime e non descrivono lo stato attuale.
+
 <!-- yed1z-harness-review-discovery-2026-12-11:start -->
 **11 dicembre 2026 · Individuazione delle ricevute del revisore, verifica in corso.**
 

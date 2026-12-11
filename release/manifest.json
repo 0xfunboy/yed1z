@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T16:58:04.666946+01:00",
+  "generatedAt": "2026-12-11T16:58:15.121404+01:00",
   "revision": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
   "qualificationRevision": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
   "sourceRevision": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
@@ -183,9 +183,10 @@
     "detail": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
   },
   "artifactPublication": {
-    "status": "pending-publication-commit",
+    "status": "verified-committed-artifacts",
     "sourceCommit": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
-    "runtimeArtifactDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335"
+    "runtimeArtifactDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335",
+    "artifactCommit": "ed4857974c3338a4dc8b118851be457ee1a75216"
   },
   "ci": {
     "status": "pending-publication-verification"
