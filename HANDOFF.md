@@ -1,5 +1,9 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**11 dicembre 2026 · Navigazione nello storico dei server.**
+
+Lo storico usa la freccia Indietro per tornare alla lista. La pagina usa la cartella iniziale del server senza un selettore di radici. Il candidato `b339d1bc163b` dai sorgenti `f16fe6df7aa7` ha superato 1339 test, smoke test e packaging VSIX. [Qualifica](release/evidence/yed1z-server-home-cleanup-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 <!-- yed1z-harness-review-verdict-2026-12-11:start -->
 **11 dicembre 2026 · Harness qualificato con limiti dichiarati.**
 

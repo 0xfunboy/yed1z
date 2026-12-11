@@ -7,6 +7,7 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 
 | Percorso | Contenuto |
 |---|---|
+| [Navigazione nello storico server](evidence/yed1z-server-home-cleanup-2026-12-11/validation.json) | Freccia Indietro e cartella iniziale della macchina. |
 | [Revisione e ricevute qualificate](evidence/yed1z-harness-review-verdict-2026-12-11/validation.json) | Nuova missione in sola lettura, scoperta delle ricevute, revisione indipendente, SSE e privacy; effetti e letture multimodello precedenti mantengono le proprie identità. JavaScript indisponibile; Antigravity con fallback. |
 | [Kernel orizzontale e azioni verificate](evidence/yed1z-harness-kernel-2026-12-11/validation.json) | Registro tool, approvazioni, file/diff/terminale/web, quattro provider, controlli dei client e storico dei fallimenti. |
 | [Workspace visibile e invii verificati in produzione](evidence/yed1z-workspace-safety-2026-12-11/validation.json) | Release Web e VS Code. Mostra la destinazione della conversazione e blocca gli invii verso una cartella cambiata. |

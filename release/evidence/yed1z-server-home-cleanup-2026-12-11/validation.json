@@ -1,0 +1,30 @@
+{
+  "scope": "server-home-ui",
+  "sourceRevision": "f16fe6df7aa7449089727e5e22c892d4849642b5",
+  "sourceTree": "536c7f1bde662e51b3b250b9e1477256708437e3",
+  "runtimeArtifactDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe",
+  "vsixSha256": "bd17cbde8ad4a3ec8e316ed344f97032e0693fdfef4db69db37dd16d34c5ea15",
+  "previousArtifactDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335",
+  "qualifiedAt": "2026-12-11T18:07:14.509074+01:00",
+  "sourceTests": {
+    "tests": 1339,
+    "pass": 1339,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "changedRuntimeFiles": [
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "changedVsixEntries": [
+    "extension/web/app.js",
+    "extension/web/index.html",
+    "extension/web/style.css"
+  ],
+  "deploymentVerification": "recorded separately after publication"
+}

@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T16:58:15.121404+01:00",
-  "revision": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
-  "qualificationRevision": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
-  "sourceRevision": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
-  "sourceTree": "8803106378afbb9dbfb39e0a55625db60ba00fbe",
+  "generatedAt": "2026-12-11T18:07:14.509074+01:00",
+  "revision": "f16fe6df7aa7449089727e5e22c892d4849642b5",
+  "qualificationRevision": "f16fe6df7aa7449089727e5e22c892d4849642b5",
+  "sourceRevision": "f16fe6df7aa7449089727e5e22c892d4849642b5",
+  "sourceTree": "536c7f1bde662e51b3b250b9e1477256708437e3",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335",
+  "runtimeArtifactDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "5ba01c443cc60e25d50ee865f6e279a2c43aac4207e05a06e5a625f9c6bbb9f5",
-  "vsixBytes": 2267985,
+  "vsixSha256": "bd17cbde8ad4a3ec8e316ed344f97032e0693fdfef4db69db37dd16d34c5ea15",
+  "vsixBytes": 2267771,
   "validation": {
     "tests": {
       "tests": 1339,
@@ -39,77 +39,36 @@
       "skipped": 0,
       "todo": 0
     },
-    "historicalComponentTestsNotSummed": true,
-    "productionVerified": true,
-    "detail": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
+    "smokePassed": true,
+    "vsixPackaged": true,
+    "detail": "release/evidence/yed1z-server-home-cleanup-2026-12-11/validation.json"
   },
   "deployment": {
-    "deployedAt": "2026-12-11T16:36:09.764408+01:00",
-    "previousDigest": "0e0ca0ef6f7cfcc7682590b68dbc837b64d93fac4498bea07e22212d81be8247",
-    "artifactDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335",
-    "mainPid": 1041240,
-    "backupId": "harness-review-verdict-_2uh7ehf",
-    "backupDbQuickCheck": true,
-    "publicAndLoopbackAssetsVerified": true,
-    "persistedKeysUnchanged": true,
-    "configurationUnchanged": true,
-    "missionGrantsUnchanged": true,
-    "runnerPointersUnchanged": true,
-    "runnerChanges": 0,
-    "runnerJournalMigrations": 0,
-    "remoteJournalsRevalidated": false,
-    "registryAndPermissionsUnchanged": true,
-    "status": "running",
-    "installedExtension": {
-      "host": "01-evo-x3",
-      "vsCodeInstallCliVersion": "1.150.0",
-      "vsixSha256": "5ba01c443cc60e25d50ee865f6e279a2c43aac4207e05a06e5a625f9c6bbb9f5",
-      "installedVerified": {
-        "dist/extension.cjs": "6766d7287ad2361b7a98a94eb6d13eb1941fc9f95259a083ee622b7fb267402e",
-        "web/index.html": "a572bf731050a012d0cdd625359ab11f4c5e8455317e4c00dc11b8d9ace4e08e",
-        "web/style.css": "a28961d4ce75fdc7f99dd1f0dea223aa7b81cb4497cd37d042e044917056435f",
-        "web/app.js": "366352f3df71376aa1d2897c009e73dfa255cae9be7c4039edea4ee9906326dd"
-      },
-      "installedBundleVerified": true,
-      "originalYed1zClientPresent": true,
-      "originalClientActivationObserved": true,
-      "originalClientActivatedAt": "2026-12-11 16:57:55.806",
-      "activationEvent": "onView:haloforge.chat",
-      "desktopQualification": {
-        "sourceRevision": "57d5e116f7a0242be69380805e7f20213a2b9574",
-        "artifactDigest": "4b6279b551245dc4ac09c943162e430393cd71157efa39018badb5aaf1b21431",
-        "vsixSha256": "814d65f67f316effa3a519cfe82b5f652a63f04f9916ea2f339ee7a7c23a878e",
-        "installedVsixSha256": "5ba01c443cc60e25d50ee865f6e279a2c43aac4207e05a06e5a625f9c6bbb9f5",
-        "entriesIdentical": true,
-        "archiveBytesIdentical": false,
-        "notRetagged": true
-      }
-    },
-    "javascriptStatus": "unavailable",
-    "detail": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
+    "status": "qualified-for-rollout",
+    "previousDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335",
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
+    "head": "f16fe6df7aa7449089727e5e22c892d4849642b5",
     "branch": "main",
     "qualifiedBranch": "codex/harness-context-closure",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
+    "release/evidence/yed1z-server-home-cleanup-2026-12-11/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-harness-review-verdict-2026-12-11",
-  "operationalIncrement": "HANDOFF.md",
+  "evidenceDirectory": "release/evidence/yed1z-server-home-cleanup-2026-12-11",
+  "operationalIncrement": "Simplify server Home navigation and starting folder",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json",
+  "verification": "release/evidence/yed1z-server-home-cleanup-2026-12-11/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "53c30c5aa90200a15c012ab08b9127b8b7f6768f",
-    "runtimeArtifactDigest": "0e0ca0ef6f7cfcc7682590b68dbc837b64d93fac4498bea07e22212d81be8247",
-    "releaseFinalized": false,
-    "completedComponentProofsOnly": true
+    "sourceRevision": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
+    "runtimeArtifactDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335",
+    "evidence": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
   },
   "limits": [
     "La regressione della compattazione dei risultati strutturati è coperta dai test deterministici. Il collaudo live non ha emesso eventi context.tools_compacted e non viene presentato come esecuzione di quel ramo.",
@@ -183,15 +142,14 @@
     "detail": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
   },
   "artifactPublication": {
-    "status": "verified-committed-artifacts",
-    "sourceCommit": "6a67c8a9771f8e54b0a65d2d89a9f0b69f3abb61",
-    "runtimeArtifactDigest": "dccfb3db41271a8a4bb0a8185d7a8d72f95ba580d9f1f84b7d9c321740d81335",
-    "artifactCommit": "ed4857974c3338a4dc8b118851be457ee1a75216"
+    "status": "qualified",
+    "sourceCommit": "f16fe6df7aa7449089727e5e22c892d4849642b5",
+    "runtimeArtifactDigest": "b339d1bc163b31b6d7106f55302bfecd735c4d8065c2499ddef71e7b35a767fe"
   },
   "ci": {
     "status": "pending-publication-verification"
   },
-  "qualificationScope": "core-harness-with-declared-limitations",
+  "qualificationScope": "server-home-ui",
   "webQualification": {
     "evidenceSourceRevision": "8dae3b435dc2b8acd5d0ecddccceeb419d3b8bb8",
     "evidenceArtifactDigest": "fd6933fcbeac054106982617794cda5c58cc1c94edbf60a1b361114b677c7c10",

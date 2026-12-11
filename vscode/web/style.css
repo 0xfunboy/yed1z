@@ -6210,7 +6210,6 @@ body:has(.control-room-interface) { padding: 0; }
 .server-entry-name { overflow-wrap: anywhere; color: var(--text); font-size: 13px; }
 .working-folder-picker .server-directory-list { border: 0; }
 #app .working-folder-picker .server-directory-entry { gap: 8px; padding: 8px; }
-.server-home-back { justify-self: start; }
 #app .server-directory-heading > .button { width: auto; margin: 0; }
 .server-group { container: server-directory / inline-size; overflow: hidden; }
 .server-group-header { padding: 10px 12px; background: var(--raised); }
