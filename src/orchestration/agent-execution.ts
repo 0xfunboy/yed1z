@@ -7,16 +7,16 @@ import { prepareActionBatch, type ActionScope, type PreparedAction } from './act
 import { unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
 import { ActionValidationError } from '../action-validation.ts';
 import { appendProviderSummary, type ProviderSummary } from '../shared/turn-trace.ts';
-import { completeWorkspaceText, workspaceTextReply, type WorkspaceResponsePurpose } from './text-workspace-tools.ts';
+import { completeWorkspaceText, workspaceTextRequestTokens, workspaceTextReply, type WorkspaceResponsePurpose } from './text-workspace-tools.ts';
 import { localToolAnswerStream } from '../shared/local-tool-answer.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { Account, AgentTask, Artifact, ChatMessageAction, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
 import { availableTaskModels, offeredTaskModels, plannedTaskRequirements, resolveTaskModel } from '../task-model-pool.ts';
 import { accountsForModel } from '../model-accounts.ts';
 import { compatibleModelProfile, RouteRouter, type RouteReservation } from '../routing.ts';
-import { ATTACHMENT_IMAGE_TOKENS, compileContext, estimateTokens, type ContextMessage } from '../context.ts';
+import { ATTACHMENT_IMAGE_TOKENS, compileContext, contextDependencies, estimateTokens, type ContextInput, type ContextMessage } from '../context.ts';
 import { MAX_BINARY_ATTACHMENT_BYTES } from '../shared/attachment-formats.ts';
-import { packToolContext, toolSchemaTokens } from '../tool-context.ts';
+import { packRollingContext, requestTokens, toolSchemaTokens } from '../tool-context.ts';
 import { journeyContext } from '../project-journey.ts';
 import { LARGE_WINDOW_TOKENS } from '../message-limits.ts';
 import { ConnectionHealth } from '../connection-health.ts';
@@ -374,6 +374,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const previousFiles = task.role === 'primary' ? previousTurnFiles(this.store, conversation, run) : undefined;
         const previousEvidence = evidence.filter(item => item !== terminalEvidence).slice(-5).map(item => `${item.title} ok=${item.ok}\n${item.output.slice(0, 2000)}`).join('\n');
         let chatTimeoutMs: number | undefined;
+        let frozenContextInput: ContextInput;
+        const recordContext = (assembled: ReturnType<typeof compileContext>, chosen: typeof route) => {
+            this.assertCurrentInputs(user, conversation, assembled.report, run);
+            const attempt = task.attempts?.at(-1);
+            this.store.put('run', run);
+            const manifest = this.store.recordContextManifest(user, { runId: run.id, taskId: task.id, attemptId: attempt?.id,
+                routeId: chosen.id, contextWindow: chosen.contextWindow, report: assembled.report, messages: assembled.messages, routing: task.routing });
+            if (attempt) (attempt.contextManifestIds ??= []).push(manifest.id);
+            this.store.put('run', run);
+            this.emit(run, 'context.manifest', 'Contesto e intento registrati per questo tentativo', { manifestId: manifest.id,
+                checkpointId: frozenContextInput.checkpoint?.id, routeId: chosen.id, promptDigest: manifest.promptDigest }, task.id);
+        };
         const compileForRoute = (chosen: typeof route) => {
             const checkpoint = this.store.refreshConversationCheckpoint(user, run.conversationId, { excludeRunId: run.id });
             const role = effectiveTaskRole(this.store, run, task);
@@ -419,7 +431,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (run.mode === 'mission' && readOnly && !workspaceTextTools && !(chosen.effectiveCapabilities ?? chosen.capabilities).includes('tools') && !['codex', 'antigravity'].includes(provider.kind)) {
                 instructions.push('This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.');
             }
-            const assembled = compileContext({
+            const input: ContextInput = {
                 reviewScope:reviewContext(this.store,run,task,retrieved),
                 provenance:runContextProvenance(this.store,run,retrieved,conversation.messages.filter(message=>message.runId!==run.id)),
                 previousFiles, handoff,
@@ -441,21 +453,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         : this.knowledge.artifact(user, key).content;
                     return { id: key, name: source.name, content, sha256: source.sha256, diffSelection: !!source.diffSelection };
                 }), ...journeyContext(this.store,user,conversation)]
-            });
+            };
+            // Dynamic web/tool results belong to the current continuation only.
+            // Repacking must never promote them to a new mandatory initial source.
+            frozenContextInput = structuredClone(input);
+            const assembled = compileContext(frozenContextInput);
             if (run.mode === 'chat') {
                 const longContext = (chosen.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS && assembled.report.estimatedTokens >= 32_768;
                 chatTimeoutMs = longContext || matchesConfiguredModel(chosen, this.config.defaultConversationModel)
                     ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
                 if (longContext) this.active.get(run.id)?.extendChatDeadline?.();
             }
-            this.assertCurrentInputs(user, conversation, assembled.report, run);
-            const attempt = task.attempts?.at(-1);
-            this.store.put('run', run);
-            const manifest = this.store.recordContextManifest(user, { runId: run.id, taskId: task.id, attemptId: attempt?.id,
-                routeId: chosen.id, contextWindow: chosen.contextWindow, report: assembled.report, messages: assembled.messages, routing: task.routing });
-            if (attempt) (attempt.contextManifestIds ??= []).push(manifest.id);
-            this.store.put('run', run);
-            this.emit(run, 'context.manifest', 'Contesto e intento registrati per questo tentativo', { manifestId: manifest.id, checkpointId: checkpoint?.id, routeId: chosen.id, promptDigest: manifest.promptDigest }, task.id);
+            recordContext(assembled,chosen);
             return assembled;
         };
         const historicalReceipt = (evidenceId:unknown, action?:PreparedAction['provenance']) => {
@@ -655,6 +664,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const workspaceTools = scopedTools();
         const directoryRequest = selectedWriter && task.role === 'coder' ? simpleDirectoryRequest(run.goal) : undefined;
         let messages: Message[] = [...compiled.messages];
+        let contextPrefixLength = compiled.messages.length;
         let output = '';
         const totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
         let completeUsage = true;
@@ -754,7 +764,21 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const maximum = approved ? 0 : this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, isChat ? 4096 : Number.MAX_SAFE_INTEGER), task);
             try {
                 if (!approved) {
-                    const packed = packToolContext(messages, tools, route.contextWindow ?? 16384, maximum + imageTokens);
+                    const continuation = messages.slice(contextPrefixLength);
+                    const purpose = responsePurpose();
+                    const measureTokens = (value: Message[]) => workspaceTextTools
+                        ? workspaceTextRequestTokens({connection,messages:value,tools},purpose,isChat,route.harnessToolTransport==='json-proposals')
+                        : requestTokens(value,tools);
+                    const packed = packRollingContext(frozenContextInput!, continuation, tools, route.contextWindow ?? 16384, maximum + imageTokens,measureTokens);
+                    if (JSON.stringify(packed.context.report)!==JSON.stringify(task.context)) {
+                        recordContext(packed.context,route);
+                        this.emit(run,'context.repacked','Fonti facoltative ricalcolate per le ricevute e il protocollo correnti',
+                            {round,inputTokens:packed.inputTokens,inputBudgetTokens:packed.inputBudgetTokens,
+                                prefixTokens:packed.context.report.estimatedTokens,omittedSources:packed.context.report.sources.filter(source=>!source.included).map(source=>source.id)},task.id);
+                    }
+                    task.context=packed.context.report;
+                    messages=[...packed.context.messages,...continuation];
+                    contextPrefixLength=packed.context.messages.length;
                     if (packed.reductions.length) this.emit(run, 'context.tools_compacted', 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto', { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
                     const activationStarted = Date.now();
                     await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
@@ -783,6 +807,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
                     result = await reservation.invoke(packed.inputTokens + imageTokens + maximum, onQuota => {
                         assertRoundAuthorized(round);
+                        task.contextDependencies=contextDependencies(task.contextDependencies ?? [],packed.context.report);
+                        this.store.put('run',run);
+                        this.assertCurrentInputs(user,conversation,packed.context.report,run);
                         return workspaceTextTools ? completeWorkspaceText(request, this.completion, observedQuotaReservePercent(route, provider), onQuota, responsePurpose(),isChat,route.harnessToolTransport==='json-proposals')
                             : this.completion(request);
                     });
@@ -824,6 +851,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 contextMs += Date.now() - repack;
                 task.context = nextContext.report;
                 messages = [...nextContext.messages];
+                contextPrefixLength = nextContext.messages.length;
                 reselections++;
                 this.emit(run, 'route.reselected', 'Alternativa HTTP autorizzata dopo indisponibilità del provider', { originalRouteId: from, chosenRouteId: route.id, reselection: reselections, attemptId: task.attempts?.at(-1)?.id }, task.id);
                 round--;

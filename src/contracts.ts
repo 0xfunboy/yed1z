@@ -583,6 +583,8 @@ export interface AgentTask {
     thinkingMs?: number;
     actions?: ChatMessageAction[];
     context?: ContextReport;
+    /** Private cumulative source dependencies already dispatched; independent of current prompt visibility. */
+    contextDependencies?: ContextSource[];
     evidenceIds: string[];
     routing?: import('./routing-types.ts').RouteDecision;
 }

@@ -1,5 +1,5 @@
 import type { Message, ToolDefinition } from './adapters/types.ts';
-import { estimateTokens } from './context.ts';
+import { compileContext, estimateTokens, type ContextInput } from './context.ts';
 import { hash, AppError } from './util.ts';
 
 export interface ToolContextReduction {
@@ -36,6 +36,7 @@ const receiptMetadata = new Set([
     'machineIdentity', 'directoryIdentity', 'observedAt', 'createdAt', 'updatedAt', 'provider', 'query',
     'path', 'changedFiles', 'sha256', 'beforeSha256', 'afterSha256', 'outputSha256',
     'originalOutputCharacters', 'storedOutputTruncated', 'document', 'readWindow',
+    'outputHashScope', 'excerptSha256', 'recordedOutputCharacters',
     'command', 'cwd', 'recipe', 'recipeId', 'partial', 'outputTruncated',
     'complete', 'truncated', 'cursor', 'nextCursor', 'retrieval'
 ]);
@@ -99,7 +100,8 @@ function excerpt(text: string, maximum: number): { text: string; retained: numbe
  * Textual and structured observations can become labelled head/tail excerpts.
  * No LLM is used and an excerpt never becomes an assertion that the whole result
  * was inspected. The durable evidence remains the reference for the observation. */
-export function packToolContext(messages: Message[], tools: ToolDefinition[], contextWindow: number, reservedOutputTokens: number): {
+export function packToolContext(messages: Message[], tools: ToolDefinition[], contextWindow: number, reservedOutputTokens: number,
+    options: { measureTokens?: (messages: Message[]) => number; allowOverflow?: boolean } = {}): {
     messages: Message[];
     inputTokens: number;
     inputBudgetTokens: number;
@@ -108,7 +110,8 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
     const budget = Math.floor(contextWindow * 0.85) - reservedOutputTokens;
     const packed = messages.map(message => ({ ...message }));
     const reductions = new Map<string, ToolContextReduction>();
-    let tokens = requestTokens(packed, tools);
+    const measure = options.measureTokens ?? ((value: Message[]) => requestTokens(value, tools));
+    let tokens = measure(packed);
     // Prefer preserving the latest observation; progressively reduce old verbose
     // results only when the next call would otherwise exceed its actual budget.
     for (const maximum of [12000, 4000, 1200, 400]) {
@@ -140,10 +143,31 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
             if (content.length >= packed[index].content.length) continue;
             packed[index] = { ...original, content };
             reductions.set(original.toolCallId, reduction);
-            tokens = requestTokens(packed, tools);
+            tokens = measure(packed);
         }
         if (tokens <= budget) break;
     }
-    if (tokens > budget) throw new AppError(413, 'CONTEXT', 'Il contesto, gli argomenti degli strumenti e la risposta riservata superano la finestra. Le evidenze sono conservate; riprendi con un incarico più mirato o una finestra maggiore.');
+    if (tokens > budget && !options.allowOverflow) throw new AppError(413, 'CONTEXT', 'Il contesto, gli argomenti degli strumenti e la risposta riservata superano la finestra. Le evidenze sono conservate; riprendi con un incarico più mirato o una finestra maggiore.');
     return { messages: packed, inputTokens: tokens, inputBudgetTokens: budget, reductions: [...reductions.values()] };
+}
+
+/** Reconsider optional sources against the growing current protocol. Inputs are
+ * the original authorized snapshot, never a new web result or teammate summary.
+ * Current calls, original arguments and their receipts stay paired. A smaller
+ * prefix is compiled with the ordinary source rules and omission manifest. */
+export function packRollingContext(input: ContextInput, continuation: Message[], tools: ToolDefinition[],
+    contextWindow: number, reservedOutputTokens: number, measureTokens?: (messages: Message[]) => number) {
+    let inputTokenLimit = input.inputTokenLimit;
+    for (;;) {
+        const context = compileContext({ ...input, ...(inputTokenLimit !== undefined && { inputTokenLimit }) });
+        const packed = packToolContext([...context.messages, ...continuation], tools, contextWindow, reservedOutputTokens,
+            { measureTokens, allowOverflow: true });
+        if (packed.inputTokens <= packed.inputBudgetTokens) return { ...packed, context };
+        // The serialized transport can cost more than the logical prefix. Use
+        // its measured excess, not an invented model window or fixed allowance.
+        const excess = packed.inputTokens - packed.inputBudgetTokens;
+        const next = Math.min(context.report.estimatedTokens, inputTokenLimit ?? Number.MAX_SAFE_INTEGER) - excess;
+        if (next < 1) throw new AppError(413, 'CONTEXT', 'Le istruzioni obbligatorie, gli argomenti e le ricevute correnti superano il budget. Nessuna nuova inferenza è stata inviata.');
+        inputTokenLimit = next;
+    }
 }

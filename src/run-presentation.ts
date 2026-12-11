@@ -36,6 +36,7 @@ export function contextPresentation(store: Store, user: User, run: Run, report: 
 export function presentTask(store: Store, user: User, run: Run, task: AgentTask): AgentTask {
     const projected = structuredClone(task);
     delete projected.thinking;
+    delete projected.contextDependencies;
     if (projected.context) projected.context = contextPresentation(store, user, run, projected.context).report;
     return projected;
 }
@@ -44,6 +45,7 @@ export function presentRun(store: Store, user: User, run: Run): Run {
     const projected = structuredClone(run);
     for (const task of projected.tasks ?? []) {
         delete task.thinking;
+        delete task.contextDependencies;
         if (task.context) task.context = contextPresentation(store, user, run, task.context).report;
     }
     return projected;

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {Application} from '../src/server.ts';
 import {defaultConfig,type Config} from '../src/config.ts';
-import type {Approval,Project,Run} from '../src/contracts.ts';
+import type {Approval,Conversation,Project,Run} from '../src/contracts.ts';
 import {validateActionArguments} from '../src/action-validation.ts';
 import {parsePlan} from '../src/orchestration/structured-output.ts';
 import {codexWorkspaceReply,codexWorkspaceSchema,completeWorkspaceText,workspaceProposalSchema,workspaceTextReply,type WorkspaceResponsePurpose} from '../src/orchestration/text-workspace-tools.ts';
@@ -51,7 +51,7 @@ test('Claude plan transport advertises a plan final object instead of an answer 
 
 async function eventually(predicate:()=>boolean){const end=Date.now()+10000;while(!predicate()){assert(Date.now()<end,'Expected state did not appear');await new Promise(r=>setTimeout(r,5));}}
 
-test('real JSON-schema HTTP planner repairs its DAG, worker effects await approval and reviewer reads canonical command evidence',async t=>{
+test('16k JSON-schema HTTP planner repairs its DAG, six worker calls retain approvals and reviewer reads canonical evidence',async t=>{
  const bytes='exact worker output\r\n東京\n';let plans=0,workerCalls=0,reviewCalls=0,searches=0;const observedRoles:string[]=[];
  let app:Application;
  const engine=createServer(async(req,res)=>{
@@ -70,8 +70,13 @@ test('real JSON-schema HTTP planner repairs its DAG, worker effects await approv
     value={tasks:[{id:'write',title:'Implement',role:'implementer',instruction:'Create product.txt with the exact requested bytes. Return observed result.',dependsOn:plans===1?['write']:[],modelKey:offered.properties.modelKey.enum[0]}]};
    }else if(role==='coder'){
     workerCalls++;assert.equal(plans,2);assert(app.store.replay(owner.user.id).some(event=>event.type==='plan.created'));
-    value=workerCalls===1?{tool:'write_file',arguments:{path:'product.txt',content:bytes}}:workerCalls===2?
-      {tool:'run_command',arguments:{recipeId:'observed-command'}}:{answer:'Created product.txt. The command supposedly printed INVENTED OUTPUT.'};
+    value=workerCalls===1?{tool:'write_file',arguments:{path:'product.txt',content:bytes}}:
+      workerCalls===2?{tool:'read_file',arguments:{path:'product.txt'}}:
+      workerCalls===3?{tool:'find_files',arguments:{query:'product'}}:
+      workerCalls===4?{tool:'run_command',arguments:{recipeId:'observed-command'}}:
+      workerCalls===5?{tool:'search_files',arguments:{query:'exact worker output'}}:
+      workerCalls===6?{tool:'list_files',arguments:{directory:'.'}}:
+      {answer:'Created product.txt. The command supposedly printed INVENTED OUTPUT.'};
    }else{
     assert.equal(role,'reviewer');reviewCalls++;
     const receipt=app.store.all<any>('evidence').find(proof=>proof.title==='run_command');assert(receipt);
@@ -95,14 +100,19 @@ test('real JSON-schema HTTP planner repairs its DAG, worker effects await approv
  engine.listen(0,'127.0.0.1');await once(engine,'listening');t.after(async()=>{engine.closeAllConnections();await new Promise<void>(r=>engine.close(()=>r()));});
  const address=engine.address();assert(address&&typeof address!=='string');const root=await mkdtemp(path.join(os.tmpdir(),'mission-contract-')),workspace=path.join(root,'workspace');await mkdir(workspace);
  const config:Config={...defaultConfig(),port:0,telemetryIntervalMs:300000,providers:[{id:'json-engine',label:'JSON fixture',kind:'openai-compatible',baseUrl:`http://127.0.0.1:${address.port}/v1`,enabled:true,nodeIds:[],resourceGroupIds:[],
-  models:[{model:'contract-model',label:'Contract model',contextWindow:32768,capabilities:['chat','tools'],harnessToolTransport:'json-proposals'}]}],targets:[{id:'server',kind:'local',nodeId:'strix01',workspaceRoot:workspace,
+  models:[{model:'contract-model',label:'Contract model',contextWindow:16384,capabilities:['chat','tools'],harnessToolTransport:'json-proposals'}]}],targets:[{id:'server',kind:'local',nodeId:'strix01',workspaceRoot:workspace,
    commands:[{id:'observed-command',label:'Synthetic read-only command',argv:[process.execPath,'-e','process.stdout.write("canonical command output\\n")']}]}]};
  app=new Application({directory:path.join(root,'state'),config,webSearch:async query=>{searches++;assert.equal(plans,2);assert(app.store.replay(owner.user.id).some(event=>event.type==='plan.created'));return{provider:'Fixture index',query,observedAt:new Date().toISOString(),sources:[{url:'https://example.org/reference',title:'Fixture page',excerpt:'Verified fixture observation.',retrieval:'page'}]};}});
  t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});const owner=app.store.createUser('Planner operator','admin');app.catalog.seed(owner.user);const route=app.catalog.models(owner.user)[0];
  const port=await app.listen();const api=async(endpoint:string,body:unknown,method='POST')=>{const response=await fetch(`http://127.0.0.1:${port}`+endpoint,{method,headers:{authorization:'Bearer '+owner.token,'content-type':'application/json'},body:JSON.stringify(body)});return{status:response.status,data:await response.json()};};
  const opened=await api('/api/workbench/servers/configured%3Aserver/conversations',{routeId:route.id,visibility:'private'});assert.equal(opened.status,201,JSON.stringify(opened.data));
+ const chat=app.store.require<Conversation>('conversation',opened.data.conversation.id);
+ chat.messages=Array.from({length:24},(_,index)=>[
+  {id:'history-user-'+index,role:'user' as const,runId:'historical-'+index,text:('Previous bounded instruction '+index+'. ').repeat(10),createdAt:new Date().toISOString(),status:'complete' as const},
+  {id:'history-assistant-'+index,role:'assistant' as const,runId:'historical-'+index,text:'Historical report only; not current execution evidence. '.repeat(40),createdAt:new Date().toISOString(),status:'complete' as const}
+ ]).flat();app.store.put('conversation',chat);
  const project=app.store.require<Project>('project',opened.data.project.id);project.routes={primary:route.id,coder:route.id,reviewer:route.id,researcher:route.id};app.store.put('project',project);
- const profile=await api('/api/projects/'+project.id+'/team-profile',{expectedVersion:0,roles:[{id:'implementer',name:'Implementer',authority:'write',modelRouteIds:[route.id],tools:['read_file','write_file','run_command'],maxToolRounds:4,mayDelegate:false}],limits:{maxTasks:1,maxParallel:1,maxWriterParallel:1,planRepairAttempts:1}},'PUT');assert.equal(profile.status,200,JSON.stringify(profile.data));
+ const profile=await api('/api/projects/'+project.id+'/team-profile',{expectedVersion:0,roles:[{id:'implementer',name:'Implementer',authority:'write',modelRouteIds:[route.id],tools:['read_file','write_file','run_command','find_files','search_files','list_files'],maxToolRounds:8,mayDelegate:false}],limits:{maxTasks:1,maxParallel:1,maxWriterParallel:1,planRepairAttempts:1}},'PUT');assert.equal(profile.status,200,JSON.stringify(profile.data));
  const started=await api('/api/conversations/'+opened.data.conversation.id+'/messages',{mode:'mission',text:'Crea product.txt con il contenuto richiesto. Cerca sul web Node.js path.basename.',routeId:route.id,maxIterations:1,maxParallel:1,permissions:{write:false,commands:false,deploy:false}});assert.equal(started.status,202,JSON.stringify(started.data));
  const pending=()=>app.store.all<Approval>('approval').find(a=>a.runId===started.data.id&&a.status==='pending');
  await eventually(()=>!!pending()||app.store.require<Run>('run',started.data.id).status==='failed');
@@ -113,8 +123,12 @@ test('real JSON-schema HTTP planner repairs its DAG, worker effects await approv
  assert(pending(),app.store.require<Run>('run',started.data.id).error);assert.equal(pending()!.kind,'command');
  assert.equal((await api('/api/approvals/'+pending()!.id,{approved:true})).status,200);
  await app.orchestrator.idle(started.data.id);const run=app.store.require<Run>('run',started.data.id);assert.equal(run.status,'succeeded',run.error);
- assert.deepEqual(await readFile(path.join(workspace,'product.txt')),Buffer.from(bytes));assert.equal(workerCalls,3);assert.equal(reviewCalls,2);
- assert.deepEqual(observedRoles,['primary','primary','coder','coder','coder','reviewer','reviewer']);assert.equal(app.store.replay(owner.user.id).filter(e=>e.runId===run.id&&e.type==='plan.rejected').length,1);
+ assert.deepEqual(await readFile(path.join(workspace,'product.txt')),Buffer.from(bytes));assert.equal(workerCalls,7);assert.equal(reviewCalls,2);
+ assert.deepEqual(observedRoles,['primary','primary',...Array(7).fill('coder'),'reviewer','reviewer']);assert.equal(app.store.replay(owner.user.id).filter(e=>e.runId===run.id&&e.type==='plan.rejected').length,1);
+ const repacks=app.store.replay(owner.user.id).filter(event=>event.runId===run.id&&event.type==='context.repacked');
+ assert(repacks.some(event=>event.taskId===run.tasks.find(task=>task.role==='coder')!.id),'Current worker receipts must reclaim optional history budget');
+ const manifests=app.store.contextManifests(owner.user,run.id,{includeMessages:true});
+ assert(manifests.some(manifest=>manifest.taskId===run.tasks.find(task=>task.role==='coder')!.id&&manifest.report.coverage!.omittedMessages>0));
  assert.equal(run.tasks.filter(task=>task.role==='coder').length,1);assert.equal(app.store.all<Approval>('approval').filter(a=>a.runId===run.id).length,2);
  assert.equal(app.store.all<any>('evidence').filter(proof=>proof.runId===run.id&&proof.title==='run_command').length,1,'Reading a receipt never repeats its command');
 });

@@ -40,6 +40,8 @@ export interface ContextInput {
     contextWindow?: number;
     maxOutputTokens?: number;
     reservedToolTokens?: number;
+    /** Coordinator-only rolling prefix budget; never changes the model window. */
+    inputTokenLimit?: number;
     checkpoint?: ContextCheckpoint;
     web?: { id: string; research: WebResearch };
     terminal?: { id: string; title: string; output: string };
@@ -90,7 +92,9 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
     const reserved = Math.min(input.maxOutputTokens ?? 4096, Math.floor(window / 3));
     const reservedTools = input.reservedToolTokens ?? 0;
     if (!Number.isSafeInteger(reservedTools) || reservedTools < 0) throw new AppError(400, 'CONTEXT', 'Budget degli strumenti non valido.');
-    const budget = promptTokenBudget(window, reserved + reservedTools);
+    const limit = input.inputTokenLimit;
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) throw new AppError(400, 'CONTEXT', 'Budget del prefisso non valido.');
+    const budget = Math.min(promptTokenBudget(window, reserved + reservedTools), limit ?? Number.MAX_SAFE_INTEGER);
     const sources: ContextSource[] = [], messages: ContextMessage[] = [];
     let used = 0;
     const add = (id: string, kind: ContextSource['kind'], title: string, text: string, role: ContextMessage['role'], mandatory = false,
@@ -277,4 +281,13 @@ export function compileContext(input: ContextInput): { messages: ContextMessage[
         coverage: { totalMessages: input.history.length, includedMessages: included.size - excerptCount, checkpointMessages: represented.size + excerptCount, omittedMessages: omittedMessageIds.length, omittedMessageIds },
         ...(checkpoint ? { checkpoint: { id: checkpoint.id, revision: checkpoint.revision, method: checkpoint.method, valid: checkpointValid,
             ...(!checkpointValid ? { reason: 'I messaggi di origine sono cambiati o non fanno parte di questo ramo; checkpoint non usato' } : {}) } } : {}) } };
+}
+
+/** Retain every admitted revision, including sources later omitted for budget.
+ * This private execution ledger is distinct from the visible prompt manifest. */
+export function contextDependencies(previous: readonly ContextSource[], report: ContextReport): ContextSource[] {
+    const sources = [...previous, ...report.sources.filter(source => source.included && ['memory','attachment','project-note'].includes(source.kind))];
+    const unique = new Map<string,ContextSource>();
+    for (const source of sources) unique.set(JSON.stringify([source.kind,source.id,source.revision,source.sha256,source.citation]),structuredClone(source));
+    return [...unique.values()];
 }

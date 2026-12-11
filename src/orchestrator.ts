@@ -1290,8 +1290,13 @@ export class Orchestrator {
                 this.definitionDigest(project) === run.spec.definitionDigest, 409, 'WORKSPACE_CHANGED',
                 'La cartella di lavoro è cambiata. Reinvia la richiesta dalla destinazione attuale.');
         }
-        this.knowledge.assertCurrentContext(current, conversation.projectId, report);
-        assertCurrentJourneyInputs(this.store, current, conversation, report);
+        // Shrinking a visible prompt cannot revoke the dependency of a later
+        // action on sources already presented. Keep all admitted revisions,
+        // including across approval waits, retries and process restoration.
+        const dependencies = run?.tasks.flatMap(task => task.contextDependencies ?? []) ?? [];
+        const guarded = dependencies.length ? {...report,sources:[...report.sources,...dependencies]} : report;
+        this.knowledge.assertCurrentContext(current, conversation.projectId, guarded);
+        assertCurrentJourneyInputs(this.store, current, conversation, guarded);
         return current;
     }
     /** Revalidate the current iteration at controller boundaries, outside the model/tool loop too. */

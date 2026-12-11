@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+<!-- yed1z-harness-rolling-context-2026-12-11:start -->
+**11 dicembre 2026 · Budget del contesto a ogni passaggio, verifica in corso.**
+
+Il runtime `b8d089244866` ha completato sei operazioni del worker, inclusi scrittura e comando approvati, ma il contesto ha impedito la chiamata successiva. Le ricevute restano valide e gli effetti non vengono ripetuti. Il completamento richiede il ricalcolo del prefisso facoltativo e la misura della richiesta preparata dal trasporto, oltre a missione, revisione e riconnessione concluse. [Difetto e criteri](docs/evidence/HARNESS-ROLLING-CONTEXT-2026-12-11.md).
+<!-- yed1z-harness-rolling-context-2026-12-11:end -->
+
 <!-- yed1z-harness-review-evidence-2026-12-11:start -->
 **11 dicembre 2026 · Ricevute canoniche per la revisione, verifica in corso.**
 
