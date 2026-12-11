@@ -13,12 +13,13 @@
   "vsixSha256": "81ab58c3350a7a5a6b7d4ecae0f1eb2197195e38d2ed7557090f615ff300f405",
   "vsixBytes": 2261474,
   "vsixContentEntriesCompared": 29,
-  "recordedAt": "2026-12-11T10:51:54+01:00",
+  "recordedAt": "2026-12-11T10:51:59+01:00",
   "scope": "Shared action registry, strict validation, authorized dispatch, approvals, current receipts, durable context and Web/VS Code provenance across providers.",
   "artifactPublication": {
-    "status": "pending-publication-commit",
+    "status": "verified-committed-artifacts",
     "sourceCommit": "7f7c0115480b28f4e135ca8777467b4885fdbc06",
-    "runtimeArtifactDigest": "53e561c8411bcca4f89387eb905179a7a66733615bf037330c68205ab5b04792"
+    "runtimeArtifactDigest": "53e561c8411bcca4f89387eb905179a7a66733615bf037330c68205ab5b04792",
+    "artifactCommit": "59a948c73ad79c5476ada0b591a8ef8dda72c650"
   },
   "candidateChecks": {
     "tests": {
