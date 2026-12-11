@@ -11977,6 +11977,7 @@
     appearance;
     appearanceRevision = 0;
     activityOpenRuns = /* @__PURE__ */ new Set();
+    dismissedDeliveryNotices = /* @__PURE__ */ new Set();
     appearanceWrites = 0;
     appearanceQueue = Promise.resolve();
     messageLimit = 80;
@@ -13496,6 +13497,7 @@
     selectConversation(conversation) {
       if (!this.data?.conversations.some((c2) => c2.id === conversation.id)) return;
       const fromStart = this.choosingHome;
+      if (fromStart || this.conversationId !== conversation.id) this.dismissVisibleDeliveryNotices();
       this.saveDraft();
       this.homePhase = "done";
       if (this.conversationId !== conversation.id) this.leaveModelShortcut();
@@ -15938,6 +15940,7 @@
         this.openHome();
         return false;
       }
+      this.dismissVisibleDeliveryNotices();
       this.homePhase = "done";
       const remembered = this.projectSelections.get(this.projectId);
       this.conversationId = remembered?.conversationId ?? "";
@@ -19204,6 +19207,7 @@
       this.q(".conversation").setAttribute("aria-label", this.t("Conversazione"));
       this.clearBanner(false);
       this.q("#task-detail").hidden = true;
+      this.dismissedDeliveryNotices.clear();
       this.q("#toasts").replaceChildren();
       this.renderConnection();
       this.updateComposer();
@@ -20987,6 +20991,7 @@
         if (server) this.homeServerId = server.id;
         this.conversationScope = "mine";
         this.homePhase = "done";
+        this.dismissVisibleDeliveryNotices();
         this.updateThreadPagesForCreation(conversation);
         await this.refresh();
         if (this.disposed || epoch !== this.identityEpoch || this.projectId !== conversation.projectId || this.conversationId !== conversation.id) return conversation;
@@ -21895,6 +21900,17 @@
         if (button.isConnected) button.disabled = false;
       }
     }
+    deliveryNoticeKey(runId, digest) {
+      return `${runId}:${digest}`;
+    }
+    dismissVisibleDeliveryNotices() {
+      const notices = this.q("#toasts");
+      for (const notice of notices.querySelectorAll("[data-delivery-notice]")) {
+        const runId = notice.dataset.deliveryNotice;
+        if (runId) this.dismissedDeliveryNotices.add(this.deliveryNoticeKey(runId, notice.dataset.digest ?? ""));
+        notice.remove();
+      }
+    }
     updateDeliveryNotices(previous, current) {
       const verified = (run) => run.mode === "mission" && run.verificationPassed === true && (run.status === "succeeded" || run.status === "awaiting_release") && !!run.verification?.outputFiles?.length;
       const notices = this.q("#toasts");
@@ -21906,31 +21922,51 @@
         return last ? !verified(last) : this.events.some((event) => event.runId === run.id && event.type === "verification.recorded");
       }).map((run) => ({ runId: run.id, projectId: run.projectId, goal: run.goal, digest: run.verification.digest }));
       for (const notice of notices.querySelectorAll("[data-delivery-notice]")) {
-        const keep = durable ? durable.some((row) => row.runId === notice.dataset.deliveryNotice && row.digest === notice.dataset.digest) : current.some((run) => run.id === notice.dataset.deliveryNotice && verified(run));
+        const key = notice.dataset.deliveryNotice ? this.deliveryNoticeKey(notice.dataset.deliveryNotice, notice.dataset.digest ?? "") : "";
+        const keep = (!key || !this.dismissedDeliveryNotices.has(key)) && (durable ? durable.some((row) => row.runId === notice.dataset.deliveryNotice && row.digest === notice.dataset.digest) : current.some((run) => run.id === notice.dataset.deliveryNotice && verified(run)));
         if (!keep) notice.remove();
       }
       const epoch = this.identityEpoch;
       for (const row of rows) {
+        const key = this.deliveryNoticeKey(row.runId, row.digest);
+        if (this.dismissedDeliveryNotices.has(key)) continue;
         if (Array.from(notices.children).some((el) => el.dataset.deliveryNotice === row.runId)) continue;
         const notice = this.el("div", "toast delivery-notice");
         notice.dataset.deliveryNotice = row.runId;
         notice.dataset.digest = row.digest;
         const project = this.data?.projects.find((project2) => project2.id === row.projectId);
         notice.append(this.el("strong", "", this.t("Consegna verificata")), this.el("span", "", [project?.name, row.goal].filter(Boolean).join(" \xB7 ")));
-        const finish = async (open) => {
-          const run = open && (this.data?.runs.find((run2) => run2.id === row.runId) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(row.runId)));
-          if (epoch !== this.identityEpoch || this.disposed) return;
-          if (durable) await this.api.request("POST", "/api/me/deliveries/" + encodeURIComponent(row.runId) + "/read", { digest: row.digest });
-          if (epoch !== this.identityEpoch || this.disposed) return;
-          notice.remove();
-          if (run) {
-            this.openRun(run, "control");
-            this.setTeamDrawer(false);
-            this.root.querySelector(".thread-deliveries")?.scrollIntoView?.({ block: "nearest" });
-          }
-          if (durable) this.scheduleRefresh();
-        };
         const actions = this.el("div", "row");
+        const markDismissed = () => {
+          this.dismissedDeliveryNotices.add(key);
+          if (this.data?.pendingDeliveries) {
+            this.data.pendingDeliveries = this.data.pendingDeliveries.filter(
+              (item) => !(item.runId === row.runId && item.digest === row.digest)
+            );
+          }
+          notice.remove();
+        };
+        const finish = async (open) => {
+          for (const button of actions.querySelectorAll("button")) button.disabled = true;
+          try {
+            const run = open ? this.data?.runs.find((item) => item.id === row.runId) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(row.runId)) : void 0;
+            if (epoch !== this.identityEpoch || this.disposed) return;
+            if (durable) await this.api.request("POST", "/api/me/deliveries/" + encodeURIComponent(row.runId) + "/read", { digest: row.digest });
+            if (epoch !== this.identityEpoch || this.disposed) return;
+            markDismissed();
+            if (run) {
+              this.openRun(run, "control");
+              this.setTeamDrawer(false);
+              this.root.querySelector(".thread-deliveries")?.scrollIntoView?.({ block: "nearest" });
+            }
+            if (durable) this.scheduleRefresh();
+          } catch (error) {
+            if (epoch !== this.identityEpoch || this.disposed) return;
+            markDismissed();
+            if (open) this.showBanner(this.errorMessage(error), true);
+            if (durable) this.scheduleRefresh();
+          }
+        };
         actions.append(
           this.button(this.t("Apri consegna"), () => finish(true), { className: "button small" }),
           this.button(this.t("Chiudi"), () => finish(false), { className: "text-button small" })

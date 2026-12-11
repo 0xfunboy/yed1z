@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T21:34:25.093Z",
-  "revision": "6a1f13b05174d662b22a91634634393d28bcdda2",
-  "qualificationRevision": "6a1f13b05174d662b22a91634634393d28bcdda2",
-  "sourceRevision": "6a1f13b05174d662b22a91634634393d28bcdda2",
-  "sourceTree": "c6d309621db51f75c0be5805954a94679cb3021e",
+  "generatedAt": "2026-12-11T22:22:00.000Z",
+  "revision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
+  "qualificationRevision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
+  "sourceRevision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
+  "sourceTree": "127bfd86b606420b9d73568cebf1845d988348bb",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
+  "runtimeArtifactDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 43,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "dc3a1f6ba0ef0f8b6e3dbcaefe78f7eece4e9813a3c2a178ff599f72300d0e76",
-  "vsixBytes": 2280022,
+  "vsixSha256": "aca7fe37b3b664deae527565e31a4c4ea4a5b5f6024e6f6fbf020efd21d457a2",
+  "vsixBytes": 2280447,
   "validation": {
     "tests": {
-      "tests": 1352,
-      "pass": 1352,
+      "tests": 1353,
+      "pass": 1353,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -45,30 +45,30 @@
   },
   "deployment": {
     "status": "qualified-live",
-    "previousDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9",
+    "previousDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
     "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "6a1f13b05174d662b22a91634634393d28bcdda2",
+    "head": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
     "branch": "main",
-    "qualifiedBranch": "codex/harness-context-closure",
+    "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
     "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json"
   ],
   "evidenceDirectory": "release/evidence/yed1z-harness-terminal-closure-2026-12-11",
-  "operationalIncrement": "Harness parity closure, server/Explorer quick actions, interactive server PTY terminal, and isolated JS browser qualification",
+  "operationalIncrement": "Clickable delivery notice toast, auto-dismiss on chat entry, and single-line compact chat workspace header",
   "handoff": "HANDOFF.md",
   "verification": "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "d1124330235cd5826ad6ef3f286ecd00edba918a",
-    "runtimeArtifactDigest": "8d1c00f56137e5c00221f0e6f5390a7e4d1eee4b390d668be2a8bdaced9f3fd9",
-    "evidence": "release/evidence/yed1z-workspace-badge-text-2026-12-11/validation.json"
+    "sourceRevision": "6a1f13b05174d662b22a91634634393d28bcdda2",
+    "runtimeArtifactDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
+    "evidence": "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -129,16 +129,16 @@
   },
   "artifactPublication": {
     "status": "qualified",
-    "sourceCommit": "6a1f13b05174d662b22a91634634393d28bcdda2",
-    "runtimeArtifactDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5"
+    "sourceCommit": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
+    "runtimeArtifactDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e"
   },
   "ci": {
     "status": "pending-publication-verification"
   },
-  "qualificationScope": "harness-terminal-closure",
+  "qualificationScope": "frontend-polish-delivery-and-workspace-header",
   "webQualification": {
-    "evidenceSourceRevision": "6a1f13b05174d662b22a91634634393d28bcdda2",
-    "evidenceArtifactDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
+    "evidenceSourceRevision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
+    "evidenceArtifactDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e",
     "liveRerunOnSuccessor": true,
     "nativeQualifiedProviders": [
       "claude",
