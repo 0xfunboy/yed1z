@@ -6,6 +6,7 @@ import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { validFolderName } from '../src/shared/folder-name.ts';
 import { serversByName } from './language.ts';
+import { groupRegisteredServers } from './server-groups.ts';
 
 export function restrictedServerPath(server?: WorkbenchServer, path?: string): boolean {
   if (server?.rootAccess !== 'restricted') return false;
@@ -15,7 +16,7 @@ export function restrictedServerPath(server?: WorkbenchServer, path?: string): b
 export const restrictedRootMessage = 'L’accesso alla cartella iniziale è limitato. Puoi consultare le conversazioni a cui hai accesso.';
 
 export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
-export interface FolderPickerOptions { serverId?: string; initialPath?: string; chatRoot?: string; projectId?: string; createForProjectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void | Promise<void>; }
+export interface FolderPickerOptions { serverId?: string; initialPath?: string; chatRoot?: string; projectId?: string; createForProjectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; browse?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void | Promise<void>; }
 export interface WorkbenchOptions {
   navigate(view: string): void;
   refresh(): void | Promise<void>;
@@ -32,7 +33,8 @@ export interface WorkbenchOptions {
   };
 }
 export interface Workbench {
-  readonly serverRegistry: HTMLDetailsElement;
+  readonly serverRegistry: HTMLElement;
+  showServerRegistry(): void;
   update(data: Bootstrap, project: Project | undefined, view: string, conversationId?: string, server?: WorkbenchServer, desktopRoot?: string): void;
   clear(): void;
   dispose(): void;
@@ -133,23 +135,19 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     renderActivity();
   };
   const navigate = (view: string) => { showFile(undefined); options.navigate(view); };
-  const serverRegistry = el('details', undefined, 'ssh-registry');
-  const serverSummary = el('summary');
-  const serverList = el('div', undefined, 'ssh-registry-list');
-  serverRegistry.append(serverSummary, serverList);
+  const serverRegistry = el('section', undefined, 'wb-server-registry');
+  const serverList = el('div', undefined, 'wb-server-list');
+  serverRegistry.append(serverList);
+  let registryKey: string | undefined, registeredRootsDialog: HTMLDialogElement | undefined;
   const clearServerList = () => {
     ++serverRequest;
+    registryKey = undefined;
+    registeredRootsDialog?.close();
+    registeredRootsDialog = undefined;
     if (contextMenuState && serverRegistry.contains(contextMenuState.anchor)) contextMenuState.close();
     serverList.replaceChildren();
   };
-  serverRegistry.addEventListener('toggle', () => {
-    if (serverRegistry.open) void renderServers();
-    else clearServerList();
-  });
-  const openServerRegistry = () => {
-    if (currentView !== 'servers') navigate('servers');
-    serverRegistry.open = true;
-  };
+  const openServerRegistry = () => navigate('servers');
   const toggleSidebar = () => setPanelOpen('sidebar', !shell.classList.contains('sidebar-open'), sidebarToggle);
   const sidebarToggle = iconButton(t('Mostra barra laterale', 'Show sidebar'), toggleSidebar, 'left');
   sidebarToggle.id = 'wb-toggle-sidebar'; sidebarToggle.setAttribute('aria-controls', 'navigation-sidebar');
@@ -158,7 +156,6 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const toggleInspector = () => setPanelOpen('team', !shell.classList.contains('team-open'), q('#wb-toggle-team'));
 
   function renderChrome() {
-    serverSummary.textContent = t('Connessioni e alias','Connections and aliases');
     for (const selector of ['#wb-activitybar','#wb-mobile-activities']) {
       const bar = q(selector); bar.replaceChildren();
       for (const id of activities) {
@@ -657,65 +654,157 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     renderStatus();
   }
   async function getServers(): Promise<WorkbenchServersView> { const result = await api.request<WorkbenchServersView>('GET', '/api/workbench/servers'); if (!Array.isArray(result.servers)) throw new Error(t('Gestione server non disponibile su questo coordinator.', 'Server management is unavailable on this coordinator.')); return result; }
+  const registryVisible = () => currentView === 'servers' && serverRegistry.isConnected && !!data && data.user.id !== 'guest';
+  const registrationKey = () => JSON.stringify([doc.documentElement.lang, data?.user.id, data?.user.role, data?.registeredServers, data?.targets]);
+  const registeredTargets = new Map<string,{label:string;path?:string}>();
+  function showServerRegistry() {
+    if (registryVisible() && registryKey !== registrationKey()) void renderServers();
+  }
+  async function refreshServerRegistry() {
+    registryKey = undefined;
+    try { await options.refresh(); } finally { showServerRegistry(); }
+  }
   async function renderServers() {
-    const visible = () => currentView === 'servers' && serverRegistry.isConnected && serverRegistry.open && !!data && data.user.id !== 'guest';
-    if (!visible()) return;
-    const captured = epoch, request = ++serverRequest;
-    const current = () => visible() && valid(captured) && request === serverRequest;
-    serverList.replaceChildren();
+    if (!registryVisible()) return;
+    clearServerList();
+    registryKey = registrationKey();
+    const captured = epoch, request = serverRequest;
+    const current = () => registryVisible() && valid(captured) && request === serverRequest;
     info(serverList, t('Lettura server…', 'Loading servers…'));
-    try { const result = await getServers(); if (!current()) return; serverList.replaceChildren();
-      const toolbar = el('div', undefined, 'wb-panel-toolbar');
+    try {
+      const result = await getServers();
+      if (!current()) return;
+      const groups = groupRegisteredServers(result.servers, doc.documentElement.lang);
+      registeredTargets.clear();
+      for (const group of groups) {
+        for (const entry of group.roots) {
+          if (!entry.targetId || registeredTargets.has(entry.targetId)) continue;
+          const path = entry.canBrowse && entry.rootAccess !== 'restricted' ? entry.rootPath ?? entry.defaultPath : undefined;
+          registeredTargets.set(entry.targetId,{label:group.label,path});
+        }
+      }
+      serverList.replaceChildren();
+      const toolbar = el('div', undefined, 'wb-panel-toolbar wb-registry-toolbar');
       if (result.canManage) toolbar.append(button(t('Aggiungi server', 'Add server'), () => {
         if (data?.user.role === 'admin') void importCoordinatorAliases();
         else void importSsh();
-      }));
+      }, 'plus'));
       const tools = [{label:t('Aggiorna elenco','Refresh list'),action:()=>{void renderServers();}}];
       if (result.canManage) tools.push({label:t('Importa SSH','Import SSH'),action:()=>{void importSsh();}});
       if (result.canManage && data?.user.role !== 'admin') tools.push({label:t('Registrazione manuale','Manual registration'),action:()=>serverForm()});
       const listMenu = iconButton(t('Opzioni server','Server options'), () => contextMenu(listMenu,tools), 'more');
       listMenu.setAttribute('aria-haspopup','menu'); toolbar.append(listMenu); serverList.append(toolbar);
-      const archived = el('details',undefined,'wb-archived-servers');
-      archived.append(el('summary',t('Server archiviati','Archived servers')));
-      const activeLabels = new Map<string, number>();
-      for (const server of result.servers) if (server.state !== 'archived') {
-        activeLabels.set(server.label, (activeLabels.get(server.label) ?? 0) + 1);
-      }
-      for (const server of serversByName(result.servers,doc.documentElement.lang)) {
-        const card = el('section', undefined, 'wb-server-card');
-        card.append(el('strong', server.label), el('small', server.kind === 'ssh' ? `SSH · ${server.sshAlias ?? server.hostname ?? ''}` : t('Locale','Local')));
-        if (server.rootAccess === 'restricted') card.append(restrictedRootNotice());
-        else if (server.rootPath && (activeLabels.get(server.label) ?? 0) > 1) card.append(el('code', server.rootPath));
-        const state = el('span', ({pending:t('Configurazione da completare', 'Setup needed'),configured:t('Pronto da collegare', 'Ready to connect'),verified:t('Raggiunto', 'Reachable'),unavailable:t('Non raggiungibile', 'Unreachable'),archived:t('Archiviato', 'Archived')})[server.state], 'wb-server-state'); state.dataset.state = server.state; card.append(state);
-        const actions = el('div', undefined, 'wb-panel-toolbar');
-        if (data?.user.role === 'admin' && server.sshAlias && !server.targetId && server.state !== 'archived') actions.append(button(t('Prepara server', 'Prepare server'), () => provisionServer(server)));
-        if (server.canBrowse && server.state !== 'archived' && !restrictedServerPath(server)) actions.append(button(server.kind === 'ssh' ? t('Connetti', 'Connect') : t('Apri cartella','Open folder'),
-          () => { void openFolderPicker({ serverId: server.id, projectId: project?.id, connect: server.kind === 'ssh' }); }, 'folder'));
-        if (server.canManage) {
-          const options = [
-            {label:t('Modifica','Edit'),action:()=>serverForm(server)},
-            {label:t('Condividi server','Share server'),action:()=>{void shareServer(server);}},
-            server.state === 'archived' ? {label:t('Ripristina collegamento','Restore connection'),action:()=>{void restoreServer(server,card);}}
-              : {label:t('Archivia','Archive'),action:()=>archiveServer(server)},
-          ];
-          const menu = iconButton(t(`Opzioni di ${server.label}`,`Options for ${server.label}`),()=>contextMenu(menu,options),'more');
-          menu.setAttribute('aria-haspopup','menu'); actions.append(menu);
+      for (const group of groups) {
+        const card = registrationRow(group.preferred, group.label, true);
+        card.dataset.machineKey = group.key;
+        const roots = group.roots.filter(entry => entry.canBrowse || entry.canManage);
+        if (roots.some(entry => entry.id !== group.preferred.id)) {
+          const details = button(t('Radici registrate','Registered roots'), () => {
+            const modal = dialog(t('Radici registrate','Registered roots'),group.label);
+            registeredRootsDialog = modal.dialog;
+            for (const entry of roots) modal.body.append(registrationRow(entry,group.label,false));
+          }, 'layers');
+          details.dataset.action = 'registered-roots';
+          card.querySelector('.wb-server-actions')!.prepend(details);
         }
-        card.append(actions);
-        (server.state === 'archived' ? archived : serverList).append(card);
+        serverList.append(card);
       }
-      if (archived.childElementCount > 1) serverList.append(archived);
-      if (!result.servers.length) info(serverList, t('Nessun server accessibile. Importa gli alias o registra un target autorizzato.', 'No accessible servers. Import aliases or register an authorized target.'));
-    } catch (reason) { if (current()) { serverList.replaceChildren(); error(serverList, reason); serverList.append(button(t('Riprova', 'Retry'), () => { void renderServers(); })); } }
+      if (!groups.length) info(serverList,t('Nessun server attivo.','No active servers.'));
+      const archived = serversByName(result.servers.filter(entry => entry.state === 'archived' && entry.canManage),doc.documentElement.lang);
+      if (archived.length) {
+        const details = el('details',undefined,'wb-archived-servers');
+        details.append(el('summary',t('Server archiviati','Archived servers')));
+        for (const entry of archived) details.append(registrationRow(entry,entry.label,false));
+        serverList.append(details);
+      }
+    } catch (reason) {
+      if (current()) {
+        serverList.replaceChildren(); error(serverList, reason);
+        serverList.append(button(t('Riprova', 'Retry'), () => { void renderServers(); }));
+      }
+    } finally {
+      if (request === serverRequest && !serverRegistry.isConnected) registryKey = undefined;
+    }
+  }
+  function registrationRow(server: WorkbenchServer, name: string, machine: boolean) {
+    const row = el('section',undefined,machine ? 'wb-server-card wb-server-machine' : 'wb-server-card wb-registration');
+    row.dataset.serverId = server.id;
+    const heading = el('h3',name,'wb-server-name');
+    const actions = el('div',undefined,'wb-panel-toolbar wb-server-actions');
+    const status = el('div',undefined,'wb-server-state');
+    status.setAttribute('role','status');
+    const archived = server.state === 'archived';
+    const restricted = server.rootAccess === 'restricted' || (!server.canBrowse && !server.canManage);
+    const path = restricted ? undefined : server.defaultPath ?? server.rootPath;
+    row.append(heading);
+    if (restricted) row.append(restrictedRootNotice());
+    else if (path) row.append(el('code',path,'wb-server-path'));
+    const displayState = (state: string, message: string, checkedAt?: string) => {
+      status.dataset.state = state; status.replaceChildren(el('span',message));
+      if (checkedAt && Number.isFinite(Date.parse(checkedAt))) {
+        const time = el('time',new Intl.DateTimeFormat(doc.documentElement.lang || 'it', {dateStyle:'short', timeStyle:'short'}).format(new Date(checkedAt)));
+        time.dateTime = checkedAt; status.append(doc.createTextNode(' · '),time);
+      }
+    };
+    if (archived) displayState('archived',t('Archiviato','Archived'));
+    else if (!restricted) {
+      if (server.state === 'unavailable') displayState('unavailable',t('Collegamento non disponibile','Connection unavailable'));
+      else if (server.state === 'pending') displayState('pending',t('Da configurare','Setup needed'));
+      else if (server.observation) displayState('verified',t('Collegamento verificato','Connection verified'),server.observation.checkedAt);
+      else displayState('configured',t('Da verificare','Awaiting verification'));
+    }
+    const canOpen = server.canBrowse && !restricted && !archived;
+    if (canOpen) {
+      const open = button(t('Apri file','Open files'), () => {
+        void openFolderPicker({serverId:server.id, initialPath:path, browse:true, connect:server.kind === 'ssh'});
+      },'folder');
+      open.dataset.action = 'open-server-files'; actions.append(open);
+    }
+    if (!archived) {
+      const verify = button(t('Verifica collegamento','Verify connection'),async () => {
+        if (verify.disabled) return;
+        const captured = epoch;
+        verify.disabled = true;
+        displayState('checking',t('Verifica in corso…','Checking connection…'));
+        try {
+          const proof = await api.request<ServerAttestation>('POST','/api/workbench/servers/'+encodeURIComponent(server.id)+'/verify',path ? {path} : {});
+          if (valid(captured) && row.isConnected) displayState('verified',t('Collegamento verificato','Connection verified'),proof.checkedAt);
+        } catch {
+          if (valid(captured) && row.isConnected) displayState('unavailable',t('Verifica non riuscita','Verification failed'));
+        } finally {
+          if (valid(captured) && row.isConnected) verify.disabled = false;
+        }
+      },'activity');
+      verify.dataset.action = 'verify-server'; verify.disabled = !canOpen;
+      if (restricted) verify.title = t('La cartella iniziale è riservata.','Access to the starting folder is restricted.');
+      else if (!canOpen) verify.title = t('Completa prima la configurazione del server.','Finish setting up the server first.');
+      actions.append(verify);
+      if (data?.user.role === 'admin' && server.canManage && server.sshAlias && !server.targetId) actions.append(button(t('Prepara server', 'Prepare server'), () => provisionServer(server)));
+    }
+    if (server.canManage) {
+      const entries = [
+        {label:t('Modifica','Edit'),action:()=>serverForm(server)},
+        {label:t('Condividi server','Share server'),action:()=>{void shareServer(server);}},
+        archived ? {label:t('Ripristina collegamento','Restore connection'),action:()=>{void restoreServer(server,row);}}
+          : {label:t('Archivia','Archive'),action:()=>archiveServer(server)},
+      ];
+      const menu = iconButton(t(`Opzioni di ${name}`,`Options for ${name}`),()=>contextMenu(menu,entries),'more');
+      menu.setAttribute('aria-haspopup','menu'); actions.append(menu);
+    }
+    row.append(status,actions);
+    return row;
   }
   function serverForm(server?: WorkbenchServer) {
     const { dialog: modal, body } = dialog(server ? t('Modifica server', 'Edit server') : t('Registra server', 'Register server'), t('Associa un runner autorizzato. Chiavi private e comandi SSH non vengono accettati da questo modulo.', 'Bind an authorized runner. Private keys and SSH commands are not accepted in this form.'));
     const form = el('form'), label = el('input'), target = el('select'), path = el('input'); label.value = server?.label ?? ''; label.required = true; path.value = server?.rootPath ?? ''; path.placeholder = t('Radice registrata del runner', 'Registered runner root');
     const placeholder = el('option', t('Seleziona runner autorizzato', 'Select authorized runner')); placeholder.value = ''; target.append(placeholder);
-    for (const item of serversByName(data?.targets ?? [],doc.documentElement.lang)) { const option = el('option', item.label); option.value = item.id; target.append(option); } target.value = server?.targetId ?? ''; target.required = data?.user.role === 'admin'; target.disabled = data?.user.role !== 'admin'; path.readOnly = data?.user.role !== 'admin';
+    const targets = (data?.targets ?? []).map(item => ({id:item.id,...(registeredTargets.get(item.id) ?? {label:item.label})}));
+    for (const item of serversByName(targets,doc.documentElement.lang)) {
+      const sharedName = item.path && targets.some(other => other.id !== item.id && other.label === item.label);
+      const option = el('option', sharedName ? item.label + ' · ' + item.path : item.label); option.value = item.id; target.append(option); } target.value = server?.targetId ?? ''; target.required = data?.user.role === 'admin'; target.disabled = data?.user.role !== 'admin'; path.readOnly = data?.user.role !== 'admin';
     for (const [name, field] of [[t('Nome', 'Name'), label], [t('Runner di esecuzione', 'Execution runner'), target], [t('Cartella iniziale', 'Initial folder'), path]] as const) { const wrap = el('label', name, 'wb-field'); wrap.append(field); form.append(wrap); }
     const submit = el('button', t('Salva server', 'Save server'), 'button primary'); submit.type = 'submit'; form.append(submit); body.append(form); const captured = epoch;
-    form.addEventListener('submit', async event => { event.preventDefault(); submit.disabled = true; try { await api.request(server ? 'PATCH' : 'POST', `/api/workbench/servers${server ? '/' + encodeURIComponent(server.id) : ''}`, { label: label.value, ...(data?.user.role === 'admin' ? { targetId: target.value, ...(path.value.trim() ? { rootPath: path.value.trim() } : {}) } : {}), ...(server ? { expectedVersion: server.version } : {}) }); if (!valid(captured)) return; modal.close(); void renderServers(); } catch (reason) { if (valid(captured) && modal.isConnected) error(body, reason); } finally { submit.disabled = false; } });
+    form.addEventListener('submit', async event => { event.preventDefault(); submit.disabled = true; try { await api.request(server ? 'PATCH' : 'POST', `/api/workbench/servers${server ? '/' + encodeURIComponent(server.id) : ''}`, { label: label.value, ...(data?.user.role === 'admin' ? { targetId: target.value, ...(path.value.trim() ? { rootPath: path.value.trim() } : {}) } : {}), ...(server ? { expectedVersion: server.version } : {}) }); if (!valid(captured)) return; modal.close(); await refreshServerRegistry(); } catch (reason) { if (valid(captured) && modal.isConnected) error(body, reason); } finally { submit.disabled = false; } });
   }
   async function shareServer(server: WorkbenchServer) {
     const captured = epoch;
@@ -757,7 +846,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
             ...(shareRoot && {shareRootFiles:shareRoot.checked}),
           });
           if (valid(captured) && modal.isConnected) {
-            modal.close(); await options.refresh(); void renderServers();
+            modal.close(); await refreshServerRegistry();
           }
         } catch (reason) { if (valid(captured) && modal.isConnected) error(body,reason); }
         finally { save.disabled = false; }
@@ -765,8 +854,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       save.classList.add('primary'); body.append(save);
     } catch (reason) { if (valid(captured) && modal.isConnected) { body.replaceChildren(); error(body, reason); } }
   }
-  async function restoreServer(server: WorkbenchServer, parent: HTMLElement) { const captured=epoch; try { await api.request('PATCH', `/api/workbench/servers/${encodeURIComponent(server.id)}`, {expectedVersion:server.version,archived:false});if(valid(captured))void renderServers(); } catch(reason) { if(valid(captured))error(parent,reason); } }
-  function archiveServer(server: WorkbenchServer) { const { dialog: modal, body } = dialog(t('Archivia server', 'Archive server'), server.label); info(body, t('Il collegamento viene archiviato. I file sul server non vengono cancellati.', 'The connection is archived. Server files are not deleted.')); const captured = epoch; body.append(button(t('Conferma archiviazione', 'Confirm archive'), () => { void (async () => { try { await api.request('DELETE', `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version }); if (valid(captured)) { modal.close(); void renderServers(); } } catch (reason) { if (valid(captured)) error(body, reason); } })(); })); }
+  async function restoreServer(server: WorkbenchServer, parent: HTMLElement) { const captured=epoch; try { await api.request('PATCH', `/api/workbench/servers/${encodeURIComponent(server.id)}`, {expectedVersion:server.version,archived:false});if(valid(captured))await refreshServerRegistry(); } catch(reason) { if(valid(captured))error(parent,reason); } }
+  function archiveServer(server: WorkbenchServer) { const { dialog: modal, body } = dialog(t('Archivia server', 'Archive server'), server.label); info(body, t('Il collegamento viene archiviato. I file sul server non vengono cancellati.', 'The connection is archived. Server files are not deleted.')); const captured = epoch; body.append(button(t('Conferma archiviazione', 'Confirm archive'), () => { void (async () => { try { await api.request('DELETE', `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version }); if (valid(captured)) { modal.close(); await refreshServerRegistry(); } } catch (reason) { if (valid(captured)) error(body, reason); } })(); })); }
   function provisionServer(server: WorkbenchServer) {
     const captured = epoch;
     const { dialog: modal, body } = dialog(t('Prepara server SSH', 'Prepare SSH server'), t('Il coordinator usa il proprio alias SSH e verifica la macchina. Dopo la conferma installa il runner e registra una cartella autorizzata.', 'The coordinator uses its own SSH alias and verifies the machine. After confirmation it installs the runner and registers an authorized folder.'));
@@ -777,7 +866,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       for (const [name,value] of [[t('Alias SSH', 'SSH alias'),proof.sshAlias],[t('Cartella', 'Folder'),proof.rootPath],[t('Identità macchina', 'Machine identity'),proof.machineIdentity],['Node.js',proof.nodeVersion],[t('Journal persistente', 'Persistent journal'),proof.journalDirectory],['Runner SHA-256',proof.runnerDigest]]) { const row = el('div', undefined, 'wb-provision-fact'); row.append(el('strong',name),el('code',value)); preview.append(row); }
       info(preview, proof.reusesExistingJournal ? t('Il journal esistente verrà conservato.', 'The existing journal will be retained.') : t('Verrà creato un journal persistente fuori dai progetti.', 'A persistent journal will be created outside projects.'));
       for (const diagnostic of proof.diagnostics) info(preview,diagnostic);
-      const apply = button(t('Installa runner e registra server', 'Install runner and register server'), () => { void (async () => { apply.disabled = true; try { await api.request('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/provision`, {previewId:proof.id}); if (valid(captured)) { modal.close(); await options.refresh(); void renderServers(); } } catch (reason) { if (valid(captured) && modal.isConnected) error(preview,reason); } finally { apply.disabled = false; } })(); }); apply.classList.add('primary'); preview.append(apply);
+      const apply = button(t('Installa runner e registra server', 'Install runner and register server'), () => { void (async () => { apply.disabled = true; try { await api.request('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/provision`, {previewId:proof.id}); if (valid(captured)) { modal.close(); await refreshServerRegistry(); } } catch (reason) { if (valid(captured) && modal.isConnected) error(preview,reason); } finally { apply.disabled = false; } })(); }); apply.classList.add('primary'); preview.append(apply);
     } catch (reason) { if (valid(captured) && modal.isConnected) error(preview,reason); } finally { check.disabled = false; } })(); }); body.append(check,preview);
   }
   async function importCoordinatorAliases() {
@@ -805,7 +894,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         apply.disabled = true;
         try {
           await api.request('POST','/api/workbench/servers/import-coordinator',{aliases:[...selected]});
-          if (current()) { modal.close(); await options.refresh(); void renderServers(); }
+          if (current()) { modal.close(); await refreshServerRegistry(); }
         } catch (reason) { if (current()) { error(aliases,reason); apply.disabled = !selected.size; } }
       });
       apply.classList.add('primary'); apply.disabled = true;
@@ -837,14 +926,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     body.append(button(t('Analizza alias', 'Preview aliases'), () => { void (async () => { preview.replaceChildren(); const source = text.value; try { const result = await api.request<SshImportPreview>('POST', '/api/workbench/ssh/import/preview', { text: source }); if (!valid(captured) || !modal.isConnected) return;
       for (const item of result.diagnostics) info(preview, item); const selected = new Set<string>();
       for (const alias of result.aliases) { const row = el('label', undefined, 'wb-alias'), check = el('input'); check.type = 'checkbox'; check.checked = alias.supported; if (alias.supported) selected.add(alias.alias); check.addEventListener('change', () => { check.checked ? selected.add(alias.alias) : selected.delete(alias.alias); apply.disabled = !selected.size; }); row.append(check, el('span', `${alias.alias} → ${alias.username ? alias.username + '@' : ''}${alias.hostname ?? '?'}:${alias.port ?? 22}`)); preview.append(row); if (!alias.supported) info(preview, t('Importabile come alias in attesa: controlla la configurazione sul coordinator prima dell’uso.', 'May be imported as a pending alias: review coordinator configuration before use.')); for (const item of alias.diagnostics) info(preview, item); }
-      const apply = button(t('Importa alias selezionati', 'Import selected aliases'), () => { void (async () => { apply.disabled = true; try { await api.request('POST', '/api/workbench/servers/import', { text: source, aliases: [...selected] }); if (valid(captured)) { modal.close(); void renderServers(); } } catch (reason) { if (valid(captured)) error(preview, reason); } finally { apply.disabled = false; } })(); }); apply.disabled = !selected.size; preview.append(apply);
+      const apply = button(t('Importa alias selezionati', 'Import selected aliases'), () => { void (async () => { apply.disabled = true; try { await api.request('POST', '/api/workbench/servers/import', { text: source, aliases: [...selected] }); if (valid(captured)) { modal.close(); await refreshServerRegistry(); } } catch (reason) { if (valid(captured)) error(preview, reason); } finally { apply.disabled = false; } })(); }); apply.disabled = !selected.size; preview.append(apply);
     } catch (reason) { if (valid(captured) && modal.isConnected) error(preview, reason); } })(); })); body.append(preview);
   }
   async function openFolderPicker(picker: FolderPickerOptions = {}) {
     const captured = epoch;
     const projectId = picker.projectId ?? picker.createForProjectId;
     const destination = data?.projects.find(entry => entry.id === projectId);
-    const title = picker.chatRoot ? t('Cartella della chat','Chat folder') : picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection')
+    const title = picker.browse ? t('File del server','Server files') : picker.chatRoot ? t('Cartella della chat','Chat folder') : picker.repository ? t('Associa repository','Link repository') : picker.connect ? t('Connessione SSH','SSH connection')
       : destination ? destination.targetId ? t('Cambia cartella collegata', 'Change linked folder') : t('Collega una cartella', 'Link a folder')
       : t('Apri cartella sul server', 'Open server folder');
     const { dialog: modal, body, back: dialogBack } = dialog(title, destination?.name);
@@ -854,10 +943,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const available = await getServers(); if (!valid(captured) || !modal.isConnected) return; body.replaceChildren();
       const select = el('select'), path = el('input'), explorer = el('div', undefined, 'wb-folder-browser'), feedback = el('div'); select.setAttribute('aria-label', t('Server', 'Server')); path.setAttribute('aria-label', t('Percorso assoluto', 'Absolute path'));
       const requestedId = picker.serverId ?? destination?.serverId;
-      const requested = available.servers.find(item => item.id === requestedId && item.canBrowse);
-      if (requested && restrictedServerPath(requested,picker.initialPath ?? picker.chatRoot)) { body.append(restrictedRootNotice()); return; }
-      const usable = available.servers.filter(item => item.canBrowse && (item.id === requestedId || !restrictedServerPath(item)));
-      const choices = usable.filter(item => !picker.chatRoot || item.id === picker.serverId);
+      const requested = available.servers.find(item => item.id === requestedId && item.canBrowse && item.state !== 'archived');
+      if (requested && restrictedServerPath(requested,picker.browse ? undefined : picker.initialPath ?? picker.chatRoot)) { body.append(restrictedRootNotice()); return; }
+      const usable = available.servers.filter(item => item.canBrowse && item.state !== 'archived' && (item.id === requestedId || !restrictedServerPath(item)));
+      const choices = usable.filter(item => !(picker.chatRoot || picker.browse) || item.id === picker.serverId);
       for (const server of serversByName(choices,doc.documentElement.lang)) {
         const kind = server.kind === 'ssh' ? 'SSH' : t('Locale sul coordinator', 'Local on coordinator');
         const option = el('option', [server.label, kind, server.rootPath].filter(Boolean).join(' · '));
@@ -865,11 +954,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         select.append(option);
       }
       const targetId = destination?.targetId ?? project?.targetId;
-      const initial = requestedId || picker.chatRoot || picker.connect || picker.repository ? requested
+      const initial = requestedId || picker.browse || picker.chatRoot || picker.connect || picker.repository ? requested
         : targetId ? usable.find(item => item.targetId === targetId) : usable[0];
       if (!initial) { info(body, requestedId || targetId ? t('Il server selezionato non è disponibile.', 'The selected server is unavailable.')
-        : t('Non ci sono server esplorabili. Aggiungi una connessione in Server SSH.', 'No browsable servers. Add a connection in SSH servers.')); body.append(button(t('Apri Server SSH', 'Open SSH servers'), () => { modal.close(); openServerRegistry(); })); return; }
-      select.value = initial.id; select.disabled = !!picker.chatRoot;
+        : t('Nessun server esplorabile.', 'No browsable servers.')); body.append(button(t('Gestisci server', 'Manage servers'), () => { modal.close(); openServerRegistry(); })); return; }
+      const initialName = picker.browse ? groupRegisteredServers(available.servers,doc.documentElement.lang)
+        .find(group => group.roots.some(entry => entry.id === initial.id))?.label ?? initial.label : initial.label;
+      select.value = initial.id; select.disabled = !!(picker.browse || picker.chatRoot);
       let listing: DirectoryListing | undefined, request = 0, connected = '';
       const selectedServer = () => available.servers.find(item => item.id === select.value)!;
       modal.addEventListener('omnirein-back', event => {
@@ -882,8 +973,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const go = iconButton(t('Vai alla cartella', 'Go to folder'), () => { void load(path.value); }, 'folder');
       const controls = el('div', undefined, 'wb-picker-path'); controls.append(path, go, createFolder, iconButton(t('Copia percorso', 'Copy path'), () => { if (listing) void copy(listing.path); }, 'copy'));
       const footer = el('div', undefined, 'wb-binding-footer');
-      body.append(select, controls, explorer, feedback); modal.append(footer);
-      footer.append(choose);
+      body.append(picker.browse ? el('strong',initialName,'wb-binding-server') : select, controls, explorer, feedback);
+      if (!picker.browse) { modal.append(footer); footer.append(choose); }
       path.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void load(path.value); } }); select.addEventListener('change', () => { void load(selectedServer().rootPath); });
       function showFolderForm(): void {
         const parent = listing, server = selectedServer(), sequence = request;
@@ -930,21 +1021,25 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         if (!append) explorer.replaceChildren(el('p', connecting ? t('Connessione SSH in corso…','Connecting over SSH…') : t('Lettura cartella…', 'Reading folder…'), 'wb-help'));
         try {
           if (connecting) {
-            const proof = await api.request<ServerAttestation>('POST',base + '/verify',{});
-            if (absolutePath === server.rootPath) absolutePath = proof.path;
+            const proof = await api.request<ServerAttestation>('POST',base + '/verify',picker.browse && absolutePath ? {path:absolutePath} : {});
+            if (!absolutePath || absolutePath === server.rootPath) absolutePath = proof.path;
           }
           if (!valid(captured) || !modal.isConnected || sequence !== request) return;
           const result = await api.request<DirectoryListing>('GET', `${base}/tree?${new URLSearchParams({ ...(absolutePath ? { path: absolutePath } : {}), ...(append && listing?.nextCursor ? { cursor: listing.nextCursor } : {}) })}`);
           if (!valid(captured) || !modal.isConnected || sequence !== request) return;
-          if (picker.connect && server.kind === 'ssh') { connected = server.id; info(feedback,t(`Connesso via SSH · ${server.label}`,`Connected via SSH · ${server.label}`)); }
+          if (picker.connect && server.kind === 'ssh') {
+            connected = server.id;
+            const label = picker.browse ? initialName : server.label;
+            info(feedback,t(`Connesso via SSH · ${label}`,`Connected via SSH · ${label}`));
+          }
           if (result.serverId && result.serverId !== server.id) throw new Error(t('Il server della cartella non corrisponde alla selezione.', 'The folder server does not match your selection.'));
           listing = {...result, serverId:server.id, entries:append && listing ? [...listing.entries, ...result.entries] : result.entries}; path.value = listing.path; explorer.replaceChildren(); const tree = el('div', undefined, 'wb-file-tree'); tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', t('Cartelle del server', 'Server folders'));
           if (listing.parent !== undefined && listing.path!==picker.chatRoot) explorer.append(button(t('Cartella superiore', 'Parent folder'), () => { void load(listing!.parent); }, 'folder'));
           const current = listing;
-          renderTree(tree, current, entry => { if (entry.kind === 'directory') void load(entry.path); else if (picker.connect && entry.kind === 'file') void previewFile(base,entry,current); else { feedback.replaceChildren(); info(feedback, t('Seleziona una cartella, non un file.', 'Choose a folder, not a file.')); } }, entry => [{ label: t('Copia percorso', 'Copy path'), action: () => { void copy(entry.path); } }, { label: t('Copia percorso relativo', 'Copy relative path'), action: () => { void copy(entry.path.slice(current.rootPath.length).replace(/^\//, '')); } }, ...(entry.kind === 'directory' ? [{ label: t('Apri cartella', 'Open folder'), action: () => { void load(entry.path); } }] : [])]); explorer.append(tree);
+          renderTree(tree, current, entry => { if (entry.kind === 'directory') void load(entry.path); else if ((picker.connect || picker.browse) && entry.kind === 'file') void previewFile(base,entry,current); else { feedback.replaceChildren(); info(feedback, t('Seleziona una cartella, non un file.', 'Choose a folder, not a file.')); } }, entry => [{ label: t('Copia percorso', 'Copy path'), action: () => { void copy(entry.path); } }, { label: t('Copia percorso relativo', 'Copy relative path'), action: () => { void copy(entry.path.slice(current.rootPath.length).replace(/^\//, '')); } }, ...(entry.kind === 'directory' ? [{ label: t('Apri cartella', 'Open folder'), action: () => { void load(entry.path); } }] : [])]); explorer.append(tree);
           if (listing.nextCursor) explorer.append(button(t('Carica altri file', 'Load more files'), () => { void load(listing!.path, true); }));
           choose.disabled = createFolder.disabled = !selectedServer().canBind;
-          if (choose.disabled) info(feedback, t('Accesso in lettura: il titolare deve autorizzare l’associazione del progetto.', 'Read-only access: a server owner must authorize project binding.'));
+          if (choose.disabled && !picker.browse) info(feedback, t('Accesso in lettura: il titolare deve autorizzare l’associazione del progetto.', 'Read-only access: a server owner must authorize project binding.'));
         } catch (reason) { if (valid(captured) && modal.isConnected && sequence === request) {
           connected = ''; explorer.replaceChildren(); error(explorer, reason);
           if (picker.connect) explorer.append(button(t('Riconnetti','Reconnect'),()=>{void load(absolutePath);}));
@@ -1019,7 +1114,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           if (!confirmation && sequence===request && modal.isConnected) choose.disabled=createFolder.disabled=!selectedServer().canBind;
         }
       }
-      await load(picker.initialPath ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
+      await load((picker.browse ? initial.defaultPath ?? initial.rootPath : picker.initialPath) ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
       if(picker.repository && listing && !choose.disabled) await selectFolder();
     } catch (reason) { if (valid(captured) && modal.isConnected) { body.replaceChildren(); error(body, reason); } }
   }
@@ -1126,7 +1221,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     sidebarOpen = open;
   });
   sidebarObserver.observe(shell, { attributes: true, attributeFilter: ['class'] });
-  const languageObserver = new win.MutationObserver(() => { renderChrome(); renderActivity(); void renderServers(); }); languageObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  const languageObserver = new win.MutationObserver(() => { renderChrome(); renderActivity(); showServerRegistry(); }); languageObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['lang'] });
   const keyboard = (event: KeyboardEvent) => {
     if (api.native || !event.ctrlKey || root.querySelector('dialog[open], .team-panel[aria-modal="true"]')) return;
     if (event.shiftKey && event.key.toLowerCase() === 'e') { event.preventDefault(); activate('explorer'); }
@@ -1135,7 +1230,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   root.addEventListener('keydown', keyboard);
   applyLayout(); renderChrome();
   return {
-    serverRegistry,
+    serverRegistry, showServerRegistry,
     update(next, selected, view, conversationId, selectedServer, desktopRoot) {
       const execution = next.executionContexts?.find(item => item.projectId === selected?.id);
       const target = execution?.target ?? next.targets.find(item => item.id === selected?.targetId);
@@ -1152,7 +1247,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (identity && identity !== nextIdentity) { this.clear(); }
       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt; identity = nextIdentity;
       const previousView = currentView; data = next; project = selected; currentView = view; fileServer = selectedServer; serverRoot = rootPath; selectedDesktopRoot = desktopRoot;
-      if (previousView === 'servers' && view !== 'servers') { serverRegistry.open = false; clearServerList(); }
+      if (previousView === 'servers' && view !== 'servers') { clearServerList(); }
+      if (view === 'servers') showServerRegistry();
       const projectSection = ['agents','journey','knowledge','releases'].includes(view);
       const area = view === 'workspace' ? 'git' : projectSection ? 'conversations' : undefined;
       const areaChanged = previousView !== view && area !== undefined && layout.activity !== area;
@@ -1164,7 +1260,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       currentConversationId = conversationId;
       if (lastChromeKey !== chromeKey()) renderChrome(); else updatePanelToggles(); if (changed || areaChanged || !panel.childNodes.length) { directory = undefined; renderActivity(); }
     },
-    clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); serverRegistry.open = false; clearServerList(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; fileServer = undefined; serverRoot = undefined; selectedDesktopRoot = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; q('#wb-profile-menu')?.remove(); panel.replaceChildren(); showFile(undefined); renderStatus(); },
+    clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); clearServerList(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; fileServer = undefined; serverRoot = undefined; selectedDesktopRoot = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; q('#wb-profile-menu')?.remove(); panel.replaceChildren(); showFile(undefined); renderStatus(); },
     dispose() { this.clear(); disposed = true; for (const cleanup of cleanups) cleanup(); sidebarObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
     openFolderPicker, openEditorFolderPicker, bindEditor, syncSidebarToggle,
     openRepositories: () => activate('git'),

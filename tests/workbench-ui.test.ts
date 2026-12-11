@@ -26,7 +26,7 @@ function setup(t: any, handler?: (method: string, path: string, body?: any) => u
   const openServers = () => {
     root.querySelector('#page-view')!.replaceChildren(view.serverRegistry);
     view.update(state, state.projects[0], 'servers');
-    view.serverRegistry.open = true;
+    view.showServerRegistry();
   };
   return {dom,root,view,state,api,calls,copied,navigated,button,openServers};
 }
@@ -269,7 +269,7 @@ test('the SSH settings registry stays open through refresh without adding a side
   const card = f.root.querySelector('#page-view .wb-server-card');
   assert.ok(card);
   f.view.update({...f.state},f.state.projects[0],'servers');await tick();
-  assert.equal(f.view.serverRegistry.open,true);
+  assert.equal(f.view.serverRegistry.isConnected,true);
   assert.equal(f.root.querySelector('#page-view .wb-server-card'),card);
   assert.equal(f.calls.filter(call => call.path === '/api/workbench/servers').length, 1);
 });
@@ -286,7 +286,7 @@ test('Connect opens the exact SSH server through the coordinator and previews it
   f.openServers(); await tick();
   const cards = [...f.root.querySelectorAll('.wb-server-card')];
   assert.deepEqual(cards.map(card=>card.querySelector('code')?.textContent),[first.rootPath,other.rootPath]);
-  f.button('Connetti',cards[0]).click(); await tick();
+  f.button('Apri file',cards[0]).click(); await tick();
   const dialog=f.root.querySelector('.wb-dialog')!;
   const requests=f.calls.filter(call=>call.path.startsWith('/api/workbench/servers/srv/'));
   assert.equal(requests[0]?.method,'POST');
@@ -302,9 +302,39 @@ test('registry and folder picker present servers in natural order while retainin
   const registrations = ['Nodo 10','03-EVO','nodo 2','Ábaco'].map((label,index)=>({...servers.servers[0],id:'host-'+index,label}));
   const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?{...servers,servers:registrations}:listing);
   f.openServers(); await tick();
-  assert.deepEqual([...f.root.querySelectorAll('.wb-server-card > strong')].map(el=>el.textContent),['03-EVO','Ábaco','nodo 2','Nodo 10']);
+  assert.deepEqual([...f.root.querySelectorAll('.wb-server-machine .wb-server-name')].map(el=>el.textContent),['03-EVO','Ábaco','nodo 2','Nodo 10']);
   await f.view.openFolderPicker({serverId:'host-0'});
   const server=f.root.querySelector<HTMLSelectElement>('.wb-dialog select[aria-label="Server"]')!;
   assert.deepEqual([...server.options].map(option=>option.value),['host-1','host-3','host-2','host-0']);
   assert.equal(server.value,'host-0');
+});
+
+
+test('management verifies the preferred registered root and keeps each historical root action tied to its own ID',async t=>{
+  const primary={...servers.servers[0],machineKey:'machine',label:'Server-Prod-GPU',rootPath:'/home/dev'};
+  const old={...primary,id:'historical',label:'Old GPU label',rootPath:'/home/dev/workspaces'};
+  const checkedAt='2026-03-20T08:15:00Z';
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?{...servers,servers:[old,primary]}:path.endsWith('/verify')?{checkedAt}:listing);
+  f.openServers(); await tick();
+  const rows=f.root.querySelectorAll<HTMLElement>('.wb-server-machine'); assert.equal(rows.length,1);
+  const row=rows[0]; assert.equal(row.querySelector('.wb-server-name')?.textContent,'Server-Prod-GPU');
+  assert.equal(row.textContent?.includes(old.label),false);
+  f.button('Verifica collegamento',row).click(); await tick();
+  assert.deepEqual(f.calls.filter(call=>call.path.endsWith('/verify')), [{method:'POST',path:'/api/workbench/servers/srv/verify',body:{path:primary.rootPath}}]);
+  assert.equal(row.querySelector('time')?.dateTime,checkedAt);
+  f.button('Radici registrate',row).click(); await tick();
+  const secondary=f.root.querySelector<HTMLElement>('dialog .wb-registration[data-server-id="historical"]'); assert.ok(secondary);
+  f.button('Verifica collegamento',secondary).click(); await tick();
+  assert.deepEqual(f.calls.at(-1),{method:'POST',path:'/api/workbench/servers/historical/verify',body:{path:old.rootPath}});
+});
+
+test('opening files after losing the selected registration cannot fall through to a different machine',async t=>{
+  const other={...servers.servers[0],id:'other',label:'Other server'};
+  let registryReads=0;
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers' ? {...servers,servers:++registryReads===1 ? servers.servers : [other]} : listing);
+  f.openServers(); await tick();
+  f.button('Apri file',f.root.querySelector('.wb-server-machine')!).click(); await tick();
+  assert.ok(registryReads>=2);
+  assert.equal(f.calls.some(call=>call.path.startsWith('/api/workbench/servers/')),false);
+  assert.equal(f.root.querySelector('dialog')?.textContent?.includes(other.label),false);
 });

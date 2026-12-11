@@ -7,7 +7,8 @@ import { renderMarkdown, replaceMessagePreservingTables } from './markdown.ts';
 import { downloadFilename } from './download.ts';
 import { activityView, type ActivityDestination } from './activity.ts';
 import { canEditInferenceAccount, connectionInventory, connectionLabel, mountConnectionWizard } from './connections.ts';
-import { bindShellLanguage, LANGUAGE_KEY, readLanguage, serversByName, translator, type Language } from './language.ts';
+import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
+import { activeRegistrationChoices, groupServerChoices, type ServerRootChoice } from './server-groups.ts';
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { canVerifyWorkspacePaths, classifyRequest, type RequestIntent } from '../src/intent.ts';
@@ -31,7 +32,6 @@ type RoutingDraft = RoutingPreferencesInput & Pick<RoutingPreferences, 'strategy
 
 import { renderManual } from './manual.ts';
 import { rememberClusterReading } from './cluster-reading.ts';
-import { sshTargetsPanel } from './ssh-targets.ts';
 import { renderAccountRoutingSettings } from './account-routing-settings.ts';
 import { workspaceGitPanel } from './workspace-git.ts';
 import { releaseCandidatesPanel, releaseProfileEditor } from './release-candidates.ts';
@@ -69,10 +69,7 @@ const projectViews = new Set<View>(['control','agents','journey','knowledge','re
 const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'infrastructure', 'servers', 'manual', 'settings'];
 type TeamRole = 'primary' | 'researcher' | 'coder' | 'reviewer';
 type ElementTag = keyof HTMLElementTagNameMap;
-interface ServerChoice {
-  id: string; label: string; machineKey: string; endpoint?: string; path?: string; home: boolean; canBind: boolean; status: string; rootRestricted?: boolean;
-}
-interface ServerChoiceGroup { key: string; label: string; roots: ServerChoice[]; }
+interface ServerChoice extends ServerRootChoice { status: string; }
 interface ServerEntry { id: string; key: string; label: string; path?: string; ids: string[]; canOpen: boolean; canCreate: boolean; status?: string; rootRestricted?: boolean; }
 interface DeliveryState { key: string; conversationId: string; manifest?: ConversationDeliveries; error?: string; }
 interface Delegates { eligible: Array<{ id: string; name: string; role: string }>; userIds: string[]; shared: boolean; }
@@ -162,7 +159,7 @@ export class ControlRoom {
   private teamProfileView?: { key: string; element: HTMLElement };
   private catalogQuery = '';
   private catalogFamily = '';
-  private sshPanel?: { key: string; element: HTMLElement };
+  private serversPage?: { key: string; element: HTMLElement };
   private workspacePanel?: { key: string; element: HTMLElement };
   private editorPanel?: { key: string; element: HTMLDetailsElement };
   private settingsPanel?: { key: string; element: HTMLElement };
@@ -3420,7 +3417,7 @@ export class ControlRoom {
       const hash=new URLSearchParams(this.win.location.hash.slice(1));
       if(hash.get('view')==='journey'){hash.delete('thread');hash.delete('task');hash.delete('run');hash.delete('conversation');hash.set('view',view);this.win.history.replaceState(this.win.history.state,'','#'+hash);}
     }
-    if (view !== 'servers') this.sshPanel = undefined;
+    if (view !== 'servers') this.serversPage = undefined;
     if (view !== 'workspace') this.editorPanel = undefined;
     if (view !== 'settings') this.settingsPanel = undefined;
     this.view = view;
@@ -3440,7 +3437,7 @@ export class ControlRoom {
       id === 'desktop' ? this.host?.localServerRoot : undefined);
   }
   private syncView(): void {
-    const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), servers: this.t('Server SSH'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
+    const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
     const home = this.choosingHome && this.view === 'control';
     const folder = projectViews.has(this.view) ? this.project : undefined;
     const chat = this.view === 'control' && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
@@ -3544,7 +3541,7 @@ export class ControlRoom {
       const toolbar = this.el('div','server-directory-heading');
       toolbar.append(title);
       if (this.operator && this.data?.registeredServers) toolbar.append(this.button(this.t('Gestisci server'),()=>{
-        this.setView('servers'); this.workbench.serverRegistry.open=true;
+        this.setView('servers');
       },{className:'button subtle',icon:'settings'}));
       inner.append(toolbar);
     }
@@ -3603,7 +3600,7 @@ export class ControlRoom {
       create.id = 'home-new-conversation'; head.append(create);
     } else if (!active && this.operator) {
       head.append(this.button(this.t('Gestisci server'),() => {
-        this.setView('servers'); this.workbench.serverRegistry.open = true;
+        this.setView('servers');
       },{className:'button subtle',icon:'settings'}));
     }
     if (active) {
@@ -4125,18 +4122,20 @@ export class ControlRoom {
     }
     if (this.view === 'settings') { this.renderSettings(page); return; }
     if (this.view === 'servers') {
-      const data = this.data, project = this.project;
-      const directory = data.executionContexts?.find(context => context.projectId === project?.id)?.directory;
-      const key = JSON.stringify([this.identityEpoch, language, data.user.id, data.user.role, project?.id, project?.workspace, project?.targetId, directory, this.canConfigureTeam(), data.workbenchFeatures?.sshInspection, data.targets.map(({id,kind,nodeId,label}) => [id,kind,nodeId,label]), data.nodes.map(n => [n.id,n.label,n.host])]);
-      if (this.sshPanel?.key !== key) {
-        const element = sshTargetsPanel(this.document, this.api, {
-          data, project, language, guide: () => this.openGuide('ssh'), signIn: () => this.showLogin(),
-          configure: !this.serverConversationMode() && this.operator && (!project || this.canConfigureTeam()) ? id => this.projectDialog(project, 'execution', id) : undefined
-        });
-        if (data.user.id !== 'guest') element.append(this.workbench.serverRegistry);
-        this.sshPanel = {key, element};
+      const guest = this.data.user.id === 'guest';
+      const key = JSON.stringify([this.identityEpoch, this.data.user.id, language]);
+      if (this.serversPage?.key !== key) {
+        const element = this.el('section', 'servers-page');
+        const header = this.el('header', 'server-directory-heading');
+        header.append(this.el('h2', '', this.t('Gestisci server')),
+          this.button(this.english ? 'Server guide' : 'Guida ai server', () => this.openGuide('ssh'), {className:'button subtle', icon:'book'}));
+        element.append(header);
+        if (guest) element.append(this.button(this.english ? 'Sign in to view servers' : 'Accedi per vedere i server', () => this.showLogin(), {className:'button primary'}));
+        else element.append(this.workbench.serverRegistry);
+        this.serversPage = {key, element};
       }
-      if (page.firstElementChild !== this.sshPanel.element) page.replaceChildren(this.sshPanel.element);
+      if (page.firstElementChild !== this.serversPage.element) page.replaceChildren(this.serversPage.element);
+      if (!guest) this.workbench.showServerRegistry();
       return;
     }
     if (this.view === 'workspace' && this.project) {
@@ -4244,7 +4243,7 @@ export class ControlRoom {
     appearance.id = 'appearance-settings';
     add('general', 'Generali', 'appearance', this.field(this.t('Lingua'), language), appearance);
     add('models', 'Account e modelli', 'chip', jump('connections', 'Account e connessioni', 'plug'), jump('models', 'Catalogo modelli', 'chip'));
-    add('infrastructure', 'Infrastruttura', 'server', jump('servers', 'Server SSH', 'remote'), jump('infrastructure', 'Dashboard cluster', 'activity'));
+    add('infrastructure', 'Infrastruttura', 'server', jump('servers', 'Gestisci server', 'remote'), jump('infrastructure', 'Dashboard cluster', 'activity'));
     if (this.api.native && this.api.configure)
       add('editor', 'VS Code', 'code', this.button(this.t('Connessione al gateway di VS Code'), () => this.api.configure?.(), { icon: 'plug' }));
     add('help', 'Aiuto', 'info', jump('manual', 'Manuale interattivo', 'book'));
@@ -6006,7 +6005,7 @@ export class ControlRoom {
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
     this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.routingOverrides.clear();
-    this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.sshPanel = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
+    this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.serversPage = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
     this.autonomy = { maxIterations: 3, maxParallel: 3 }; this.nextApproval = undefined;
     this.nextWorkspaceIsolation = undefined; this.nextBackground = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
@@ -6029,16 +6028,12 @@ export class ControlRoom {
   }
 
   private serverChoices(): ServerChoice[] {
-    const servers: ServerChoice[] = (this.data?.registeredServers ?? []).filter(server => server.state !== 'archived').map(server => ({
-      id:server.id, label:server.label, machineKey:server.machineKey ?? 'registration:'+server.id,
-      endpoint:server.sshAlias ?? server.hostname, path:server.rootAccess === 'restricted' ? undefined : server.defaultPath ?? server.rootPath,
-      home:!!server.observation?.homePath && server.observation.homePath === (server.defaultPath ?? server.rootPath), canBind:server.canBind,
-      rootRestricted:server.rootAccess === 'restricted',
-      status:this.t(server.rootAccess === 'restricted' ? 'Cartella iniziale riservata' : server.canBrowse ? 'Sola lettura' : server.state === 'pending' ? 'In attesa di configurazione' : 'Accesso ai file riservato')
+    const servers: ServerChoice[] = activeRegistrationChoices(this.data?.registeredServers ?? []).map(({registration, ...root}) => ({
+      ...root, status:this.t(root.rootRestricted ? 'Cartella iniziale riservata' : root.canBrowse ? 'Sola lettura' : registration.state === 'pending' ? 'In attesa di configurazione' : 'Accesso ai file riservato')
     }));
     if (this.api.native && this.host?.localServerRoot && !this.host.remoteName && this.host.trusted)
       servers.unshift({id:'desktop',machineKey:'device:desktop',label:[this.t('Questo PC'),this.host.machine].filter(Boolean).join(' · '),
-        path:this.host.localServerRoot,home:true,canBind:this.operator,status:this.t('Sola lettura')});
+        path:this.host.localServerRoot,home:true,canBrowse:true,canBind:this.operator,status:this.t('Sola lettura')});
     return servers;
   }
 
@@ -6061,13 +6056,10 @@ export class ControlRoom {
   }
 
   private serverEntries(): ServerEntry[] {
-    const registrations = this.data?.registeredServers ?? [];
     const entries: ServerEntry[] = this.serverGroups().map(group => {
-      const browsable = (root: ServerChoice) => root.id === 'desktop' || registrations.some(record => record.id === root.id && record.canBrowse);
-      const first = group.roots.find(root => root.canBind && !root.rootRestricted) ?? group.roots.find(root => browsable(root) && !root.rootRestricted)
-        ?? group.roots.find(browsable) ?? group.roots[0]!;
+      const first = group.preferred;
       return {id:first.id,key:group.key,label:group.label,path:first.path,ids:group.roots.map(root => root.id),
-        canOpen:browsable(first),canCreate:this.canWrite && first.canBind && !first.rootRestricted,rootRestricted:first.rootRestricted,
+        canOpen:first.canBrowse,canCreate:this.canWrite && first.canBind && !first.rootRestricted,rootRestricted:first.rootRestricted,
         status:first.canBind && !first.rootRestricted ? undefined : first.status};
     });
     const archive = this.data?.projects.some(project => this.serverIdForProject(project) === 'archive' &&
@@ -6131,25 +6123,8 @@ export class ControlRoom {
     return list;
   }
 
-  private serverGroups(): ServerChoiceGroup[] {
-    const grouped = new Map<string,ServerChoiceGroup>();
-    for (const root of this.serverChoices()) {
-      const machine = grouped.get(root.machineKey) ?? {key:root.machineKey,label:root.label,roots:[]};
-      machine.roots.push(root);
-      grouped.set(root.machineKey,machine);
-    }
-    const machines = [...grouped.values()];
-    for (const machine of machines) {
-      machine.roots.sort((a,b) => Number(b.home)-Number(a.home) || (a.path?.length ?? Infinity)-(b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
-    }
-    const labels = machines.map(machine => machine.label);
-    const namedMachines = machines.map(machine => {
-      if (labels.indexOf(machine.label) === labels.lastIndexOf(machine.label)) return machine;
-      const root = machine.roots[0]!;
-      const distinctEndpoint = root.endpoint && !machines.some(other => other !== machine && other.label === machine.label && other.roots[0]?.endpoint === root.endpoint);
-      return {...machine,label:machine.label+' · '+(distinctEndpoint ? root.endpoint : root.id)};
-    });
-    return serversByName(namedMachines, this.document.documentElement.lang);
+  private serverGroups() {
+    return groupServerChoices(this.serverChoices(), this.document.documentElement.lang);
   }
 
   private createServerProject(serverId?: string): void {
@@ -6160,7 +6135,7 @@ export class ControlRoom {
     if (serverId && !fixed) { body.append(this.el('p','form-error',this.t('Il server selezionato non è disponibile.'))); return; }
     if (!machines.length) {
       body.append(this.el('p','fine-print',this.t('Nessun server con accesso allo sviluppo. Puoi creare un progetto solo chat.')));
-      if (this.operator) body.append(this.button(this.t('Gestisci server'),()=>{ dialog.close(); this.setView('servers'); this.workbench.serverRegistry.open=true; },{className:'button'}));
+      if (this.operator) body.append(this.button(this.t('Gestisci server'),()=>{ dialog.close(); this.setView('servers'); },{className:'button'}));
     }
     const server = this.select([{value:'',label:this.t('Scegli un server')},...machines.map(machine=>({value:machine.key,label:machine.label}))],
       fixed?.key ?? (machines.length === 1 ? machines[0]!.key : ''));

@@ -4368,30 +4368,38 @@ textarea,
   .shell.team-open .team-backdrop { display: block; position: absolute; inset: 0; z-index: 14; background: #0008; }
 }
 
-.ssh-panel { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; gap: 1rem; }
-.ssh-panel .page-intro { display: grid; align-items: start; justify-items: start; gap: .5rem; }
-.ssh-panel > .cards-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); }
-.ssh-target {
-  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px;
-  min-inline-size: 0; overflow-wrap: anywhere;
+.servers-page, .wb-server-registry { min-inline-size: 0; }
+.servers-page { display: grid; gap: 1rem; max-inline-size: 80rem; margin-inline: auto; }
+.wb-server-registry { container-type: inline-size; }
+.wb-server-list {
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
 }
-.ssh-target > :is(h3, p, dl), .ssh-project-workspace > dd { margin: 0; min-inline-size: 0; }
-.ssh-project-workspace { display: grid; gap: 2px; }
-.ssh-workspace-path {
-  display: block; min-inline-size: 0; padding: 0; background: transparent;
-  font-size: .75rem; white-space: normal; overflow-wrap: anywhere;
+.wb-registry-toolbar { justify-content: flex-end; }
+.wb-server-list > .wb-registry-toolbar { padding: .5rem .85rem; }
+.wb-server-list > .wb-help, .wb-server-list > .wb-archived-servers { margin: .65rem 1rem; }
+.wb-server-list .wb-server-machine, .wb-registration {
+  display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: .35rem;
+  padding: .9rem 1rem; border-block-start: 1px solid var(--line); min-inline-size: 0;
 }
-.ssh-actions { flex-wrap: wrap; min-inline-size: 0; gap: .5rem; }
-.ssh-actions > .button { max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
-.ssh-registry {
-  min-inline-size: 0; padding: 12px 16px; border: 1px solid var(--line); background: var(--panel);
-  overflow-wrap: anywhere;
+.wb-server-name { grid-area: name; margin: 0; font-size: .94rem; font-weight: 580; overflow-wrap: anywhere; }
+.wb-server-path, .wb-server-card > [data-server-root-access] {
+  grid-area: path; margin: 0; background: none; padding: 0; color: var(--muted); overflow-wrap: anywhere;
 }
-.ssh-registry[open] > summary { margin-block-end: 8px; }
-.ssh-registry .wb-server-card { min-inline-size: 0; }
-.ssh-registry :is(.wb-server-card > code, .wb-panel-toolbar .wb-button) { white-space: normal; }
-.ssh-registry .wb-panel-toolbar .wb-button { min-inline-size: 0; }
-.ssh-registry .wb-panel-toolbar .wb-button > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.wb-server-card > code.wb-server-path { font-size: .77rem; }
+.wb-server-card .wb-server-state { grid-area: status; font-size: .73rem; }
+.wb-server-state:empty { display: none; }
+.wb-server-list .wb-server-machine, .wb-registration { grid-template-areas: "name" "path" "status" "actions"; }
+.wb-server-actions { grid-area: actions; margin: 0; }
+.wb-server-actions .wb-button { max-inline-size: 100%; }
+.wb-server-actions .wb-button > span { white-space: normal; overflow-wrap: anywhere; }
+.wb-registration { padding-inline: 0; }
+@container (min-width: 46rem) {
+  .wb-server-list .wb-server-machine {
+    grid-template-columns: minmax(12rem,1fr) minmax(0,auto);
+    grid-template-areas: "name actions" "path actions" "status actions";
+  }
+  .wb-server-machine > .wb-server-actions { align-self: center; justify-self: end; justify-content: flex-end; }
+}
 
 .history-row { display: grid; grid-template-columns: minmax(0, 1fr); margin-block-end: 3px; }
 .history-row .history-item { min-width: 0; margin: 0; }
@@ -4863,9 +4871,6 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-tree-row svg { color: var(--muted); }
 .wb-tree-row:focus { background: var(--hover); outline-offset: -1px; }
 .wb-explorer-list input { width: 100%; padding: 5px 7px; font-size: 12px; }
-.wb-server-card { border-top: 1px solid var(--line); padding: 12px 0; display: flex; flex-direction: column; gap: 4px; }
-.wb-server-card > strong { font-weight: 550; font-size: 12px; }
-.wb-server-card > code, .wb-server-card > small { font-size: 10px; overflow-wrap: anywhere; }
 .wb-server-state { font-size: 10px; color: var(--muted); }
 .wb-server-state[data-state="verified"] { color: var(--lime); }
 .wb-server-state[data-state="unavailable"] { color: var(--red); }
@@ -5035,7 +5040,6 @@ button.activity-compact-model:hover { color:var(--text); }
 .account-connection-details > summary, .wb-archived-servers > summary { cursor: pointer; color: var(--muted); font-size: 11px; padding: 5px 0; }
 .account-edit-dialog { width: min(460px, calc(100vw - 24px)); }
 .account-edit-dialog .row.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.workbench-shell[data-wb-activity="remote"] .wb-server-card { padding: 8px 0; margin: 0; }
 .wb-folder-browser .wb-code { white-space: pre; overflow: auto; }
 
 .wb-mobile-activities { display: none; }

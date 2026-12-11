@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { WorkbenchServer } from '../src/workbench-types.ts';
+import { activeRegistrationChoices, groupRegisteredServers, groupServerChoices } from '../web/server-groups.ts';
+
+function server(id: string, label: string, fields: Partial<WorkbenchServer> = {}): WorkbenchServer {
+  return {
+    id, label, kind: 'ssh', source: 'manual', state: 'configured', version: 1, memberIds: [],
+    canManage: false, canBrowse: true, canBind: true, diagnostics: [], ...fields,
+  };
+}
+
+test('one physical machine keeps its current and historical registration IDs and their individual permissions', () => {
+  const legacy = server('legacy', 'Different historical label', { machineKey: 'machine:x', rootPath: '/work' });
+  const home = server('home', 'Server 10', {
+    machineKey: 'machine:x', rootPath: '/home', defaultPath: '/home/dev', canBind: false,
+    observation: {
+      schema: 'yed1z.workspace.v1', targetId: 'target', machineIdentity: 'machine:x', hostname: 'server10',
+      rootPath: '/home', path: '/home/dev', relativePath: 'dev', homePath: '/home/dev', checkedAt: '', directoryIdentity: 'dir',
+    },
+  });
+  const archived = server('retired', 'Old name', { machineKey: 'machine:x', state: 'archived' });
+  const second = server('two', 'server 2', { machineKey: 'machine:y' });
+  const records = [legacy, archived, home, second];
+  for (const language of ['it', 'en']) {
+    for (const order of [records, records.toReversed()]) {
+      const groups = groupRegisteredServers(order, language);
+      assert.deepEqual(groups.map(group => group.label), ['server 2', 'Server 10']);
+      assert.deepEqual(groupServerChoices(activeRegistrationChoices(order), language).map(group => group.label), ['server 2', 'Server 10']);
+      assert.deepEqual(groups[1].roots.map(root => root.id), ['home', 'legacy']);
+      assert.equal(groups[1].roots[0], home);
+      assert.equal(groups[1].preferred, legacy);
+      assert.equal(groups[1].roots[0].canBind, false);
+    }
+  }
+  assert.deepEqual(records.map(record => record.id), ['legacy', 'retired', 'home', 'two']);
+});
+
+test('a restricted or unbrowsable alias cannot supply permissions to a sibling registration', () => {
+  const restricted = server('restricted', 'Dev', { machineKey: 'host', rootAccess: 'restricted', rootPath: '/private' });
+  const readOnly = server('read', 'Dev', { machineKey: 'host', defaultPath: '/shared', canBind: false });
+  const pending = server('pending', 'Dev', { machineKey: 'host', state: 'pending', canBind: false, canBrowse: false, canManage: true });
+  assert.equal(activeRegistrationChoices([restricted])[0].path, undefined);
+  assert.equal(groupRegisteredServers([pending, restricted, readOnly], 'it')[0].preferred, readOnly);
+  assert.equal(groupRegisteredServers([pending, restricted], 'it')[0].preferred, restricted);
+  assert.equal(groupRegisteredServers([pending], 'it')[0].preferred, pending);
+});
+
+test('equal registered names stay exact in management and are disambiguated in Home without merging machines', () => {
+  const records = [
+    server('b', 'Dev', { sshAlias: 'shared-alias' }),
+    server('a', 'Dev', { sshAlias: 'shared-alias' }),
+    server('c', 'Dev', { hostname: 'unique-host' }),
+  ];
+  const registry = groupRegisteredServers(records, 'en');
+  assert.deepEqual(registry.map(group => group.label), ['Dev', 'Dev', 'Dev']);
+  assert.equal(new Set(registry.map(group => group.key)).size, 3);
+  assert.deepEqual(groupServerChoices(activeRegistrationChoices(records), 'en').map(group => [group.key, group.label]), [
+    ['registration:a', 'Dev · a'], ['registration:b', 'Dev · b'], ['registration:c', 'Dev · unique-host'],
+  ]);
+});
+
+test('Home includes the trusted local device as a separate choice and prefers the shortest authorized root for a tie', () => {
+  const records = [
+    server('long', 'Alpha', { machineKey: 'remote', rootPath: '/some/path' }),
+    server('short-b', 'Alpha', { machineKey: 'remote', rootPath: '/one' }),
+    server('short-a', 'Alpha', { machineKey: 'remote', rootPath: '/two' }),
+  ];
+  const desktop = { id: 'desktop', label: 'Questo PC', machineKey: 'device:desktop', home: true, canBrowse: true, canBind: false };
+  const groups = groupServerChoices([desktop, ...activeRegistrationChoices(records)], 'it');
+  assert.deepEqual(groups.map(group => group.key), ['remote', 'device:desktop']);
+  assert.equal(groups[0].preferred.id, 'short-a');
+  assert.equal(groups[1].preferred, desktop);
+  assert.deepEqual(groupRegisteredServers(records, 'it').map(group => group.preferred.id), ['short-a']);
+});

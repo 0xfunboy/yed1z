@@ -627,47 +627,48 @@ try {
             return { width:320, savedFolders:2, persisted:true, updated:true, deleted:true, identityUnchanged:true };
         } finally { await ui.close(); }
     });
-    await check('ssh-target-cards-contain-long-project-paths-and-actions', async () => {
+    await check('server-management-lists-registered-machines-once-at-all-widths', async () => {
         const ui = await context.newPage();
-        observe(ui, 'ssh-target-cards');
-        const longWorkspace = 'team/' + 'single-unbroken-segment'.repeat(10) + '/checkout';
-        const longProject = application!.store.put<Project>('project', {
-            ...sshProject, id: 'qa-long-ssh-target-card', name: 'Workspace SSH con percorso lungo', workspace: longWorkspace,
-        });
-        const widths = [1440, 768, 480, 320, 297];
+        observe(ui, 'registered-machines');
+        const names = ['01-EVO-X3','02-EVO-X3','Server-Dev-RPC','Server-Prod-GPU','Server-VPS'];
+        const longPath = '/home/' + 'single-unbroken-segment'.repeat(10);
+        const registrations = names.map((label, index) => ({
+            id: 'registration-' + index, machineKey: 'machine-' + index, targetId:'internal-target-' + index,
+            label, kind: index ? 'ssh' : 'local', source:'configured', sshAlias:'internal-alias-' + index,
+            rootPath:index === 3 ? longPath : '/home/user', state:'configured', version:1,
+            memberIds:[], diagnostics:[], canBind:true, canBrowse:true, canManage:true,
+        }));
+        const duplicate = {...registrations[3], id:'older-registration', label:'Old GPU label', rootPath:longPath+'/workspaces'};
+        await ui.route('**/api/workbench/servers', (route: any) => route.fulfill({ json:{
+            servers:[duplicate,...registrations.toReversed()], canManage:true, sshSource:'coordinator',
+        } }));
+        const widths = [1440,768,480,320,297];
         try {
-            await ui.goto(`${origin}/control#view=servers&project=${longProject.id}`, { waitUntil: 'domcontentloaded' });
-            const card = ui.locator('.ssh-target').filter({ has: ui.locator('.ssh-workspace-path') });
-            await card.waitFor();
-            assert.equal(await card.locator('.ssh-workspace-path').textContent(), `/projects/${longWorkspace}`);
-            await card.getByRole('button', { name: 'Configura workspace', exact: true }).waitFor();
+            await ui.goto(`${origin}/control#view=servers`, {waitUntil:'domcontentloaded'});
+            const page = ui.locator('#page-view'), rows = page.locator('.wb-server-machine');
+            await rows.first().waitFor();
+            assert.equal(await rows.count(), names.length);
+            for (const [i,name] of names.entries()) await rows.nth(i).getByText(name,{exact:true}).waitFor();
+            assert.equal(await page.locator('[data-action="verify-server"]').count(), names.length);
+            assert.doesNotMatch(await page.innerText(), /internal-(?:target|alias)|Old GPU label|Connessioni e alias|unused-fixture/);
+            const row = rows.nth(3);
+            await row.getByText(longPath,{exact:true}).waitFor();
             for (const width of widths) {
-                await ui.setViewportSize({ width, height: 900 });
-                await layout(ui, `ssh-target-card-${width}`);
-                const geometry = await card.evaluate((element: HTMLElement) => {
+                await ui.setViewportSize({width,height:900});
+                await layout(ui, `registered-machines-${width}`);
+                const geometry = await row.evaluate((element: HTMLElement) => {
                     const box = element.getBoundingClientRect();
-                    const range = document.createRange();
-                    range.selectNodeContents(element.querySelector('.ssh-workspace-path')!);
-                    return {
-                        box: { left: box.left, right: box.right },
-                        path: Array.from(range.getClientRects(), ({ left, right }) => ({ left, right })),
-                        actions: Array.from(element.querySelectorAll('button'), button => {
-                            const { left, right } = button.getBoundingClientRect();
-                            return { left, right };
-                        }),
-                    };
+                    const range = document.createRange(); range.selectNodeContents(element.querySelector('code')!);
+                    return {left:box.left,right:box.right,path:Array.from(range.getClientRects(),r=>({left:r.left,right:r.right})),
+                        actions:Array.from(element.querySelectorAll('button'),button=>button.getBoundingClientRect()).filter(r=>r.width).map(r=>({left:r.left,right:r.right}))};
                 });
-                assert.ok(geometry.box.left >= -1 && geometry.box.right <= width + 1, `SSH card outside viewport at ${width}`);
-                assert.ok(geometry.path.length > 0 && geometry.actions.length > 0, 'SSH path and actions are rendered');
-                for (const item of [...geometry.path, ...geometry.actions])
-                    assert.ok(item.left >= geometry.box.left - 1 && item.right <= geometry.box.right + 1, `SSH content outside card at ${width}: ${JSON.stringify(geometry)}`);
-                if (width <= 480) assert.ok(geometry.path.length > 1, `SSH workspace path should wrap at ${width}`);
+                assert.ok(geometry.left >= -1 && geometry.right <= width+1);
+                assert.ok(geometry.actions.length && geometry.path.length);
+                for (const part of [...geometry.path,...geometry.actions]) assert.ok(part.left>=geometry.left-1 && part.right<=geometry.right+1, `Server row overflow at ${width}px`);
+                if (width <= 480) assert.ok(geometry.path.length>1, `Registered root should wrap at ${width}px`);
             }
-            return { widths, absolutePath: true, wrappedPath: true, containedActions: true };
-        } finally {
-            await ui.close();
-            application!.store.remove('project', longProject.id);
-        }
+            return {widths, registeredMachines:names.length, registrationCount:registrations.length+1, distinctRows:true, containedActions:true};
+        } finally { await ui.close(); }
     });
     await check('settings-are-scoped-to-app-folder-and-conversation', async () => {
         const ui = await context.newPage();
@@ -1638,18 +1639,21 @@ try {
             assert.equal(await enlarge.evaluate((button: Element) => button === document.activeElement), true);
             return { visibleRoles: 4, searchableCatalog: true, searchableManual: true, guideDialog: true };
         });
-        await check(`ssh-and-project-surfaces-${width}`, async () => {
+        await check(`registered-servers-and-project-surfaces-${width}`, async () => {
             for (const view of ['servers','knowledge','releases','journey']) {
                 await navigate(page, view);
                 assert.ok(await page.locator('#page-title').innerText());
                 await layout(page, view + '-' + width);
             }
             await navigate(page,'servers');
-            await page.getByRole('button',{name:'Usa nel progetto'}).click();
-            const dialog = page.getByRole('dialog');
-            assert.equal(await dialog.getByLabel('Macchina di esecuzione').inputValue(),'qa-ssh');
-            await page.keyboard.press('Escape');
-            return {views:4, targetSelectedBeforeSave:true};
+            const management = page.locator('#page-view .servers-page');
+            await management.getByRole('button',{name:'Guida ai server',exact:true}).click();
+            const guide = page.locator('.guide-article');
+            await guide.getByText('Verificare e usare un server',{exact:true}).waitFor();
+            await guide.getByRole('button',{name:/Apri Gestisci server/}).click();
+            await management.locator('.wb-server-machine').first().waitFor();
+            assert.equal(await management.getByRole('button',{name:'Usa nel progetto',exact:true}).count(),0);
+            return {views:4, registeredServerGuideRoundTrip:true};
         });
         await check(`infrastructure-${width}`, async () => { await navigate(page, 'infrastructure'); return layout(page, `infrastructure-${width}`); });
     }
