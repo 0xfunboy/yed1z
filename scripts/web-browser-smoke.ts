@@ -67,7 +67,7 @@ try{
                     input+=bytes.toString();if(input.length>64000){clearTimeout(timer);process.stdin.off('data',read);process.stdin.pause();reject(new Error('Invalid inspection size.'));return;}
                     if(!input.includes('\n'))return;
                     clearTimeout(timer);process.stdin.off('data',read);process.stdin.pause();
-                    try{const parsed=JSON.parse(input);if(parsed.error)reject(new Error('Administrative process inspection failed.'));else resolve(parsed.processes);}catch(error){reject(error);}
+                    try{const parsed=JSON.parse(input);if(parsed.error)reject(new Error('Administrative process inspection failed: '+String(parsed.error)));else resolve(parsed.processes);}catch(error){reject(error);}
                 };process.stdin.on('data',read);process.stdin.resume();
             });
             process.stdout.write('YED1Z_INSPECT '+JSON.stringify({pid:child.pid})+'\n');
@@ -102,4 +102,7 @@ try{
             originalSha256:rendered.documentSha256,excerptSha256:createHash('sha256').update(extracted.excerpt).digest('hex'),actualJavascriptExecuted:true,isolatedWorldVerified:true};
     }finally{publicDocumentTransport.fetch=originalTransport;}
     report.passed=true;process.stdout.write(JSON.stringify(report,null,2)+'\n');
+}catch(error){
+    report.passed=false;report.failure=error instanceof Error?error.message:String(error);
+    process.stdout.write(JSON.stringify(report,null,2)+'\n');throw error;
 }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));await rm(directory,{recursive:true,force:true});}

@@ -58,7 +58,7 @@ if(!apply){
     };
     const candidate=join(backup,'candidate.profile');await writeFile(candidate,profile,{mode:0o600,flag:'wx'});
     await execute('/usr/sbin/apparmor_parser',['--skip-kernel-load','--skip-cache',candidate],{timeout:10000,maxBuffer:64000});
-    let replaced=false;
+    let replaced=false,inspectionFailure:string|undefined;
     try{
         replaced=true;await atomic(launcher,launch,0o755);await atomic(profilePath,profile,0o644);
         await chmod(configPath,0o644);for(const path of parents)await chmod(path,0o755);
@@ -75,7 +75,8 @@ if(!apply){
                 void(async()=>{try{const request=JSON.parse(line.slice('YED1Z_INSPECT '.length));
                     const processes=await inspectBrowserProcesses(request.pid,uid,running.child.pid!);
                     running.child.stdin?.write(JSON.stringify({processes})+'\n');
-                }catch{running.child.stdin?.write(JSON.stringify({error:true})+'\n');}})();
+                }catch(error){inspectionFailure=error instanceof Error?error.message:'Unknown inspection failure';
+                    running.child.stdin?.write(JSON.stringify({error:inspectionFailure})+'\n');}})();
             }
         });
         const smoke=await running;
@@ -93,7 +94,7 @@ if(!apply){
             await execute('/usr/sbin/apparmor_parser',['--replace',profilePath],{timeout:10000,maxBuffer:64000});
         }
         const failure=error as Error&{stderr?:string;stdout?:string};
-        await writeFile(join(backup,'failure.json'),JSON.stringify({message:failure.message,stderr:failure.stderr,stdout:failure.stdout,restored:replaced},null,2)+'\n',{mode:0o600});
+        await writeFile(join(backup,'failure.json'),JSON.stringify({message:failure.message,stderr:failure.stderr,stdout:failure.stdout,inspectionFailure,restored:replaced},null,2)+'\n',{mode:0o600});
         throw new Error('Browser migration qualification failed; previous deployment restored. Diagnostic: '+join(backup,'failure.json'),{cause:error});
     }
 }
