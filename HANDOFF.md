@@ -1,5 +1,9 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**11 dicembre 2026 · Registro unico delle macchine in Gestisci server.**
+
+Gestisci server raggruppa le registrazioni per macchina. Ogni riga presenta il nome del server e l’azione per verificarne il collegamento. Dal commit `85fc93df19ad` si ricostruisce il runtime `4a6c33d37347`. Superati 1054 test locali e 71 controlli Chromium. Verificato il VSIX in VS Code Server e Desktop Linux 1.146.0. La consegna è qualificata per il rollout. [Prove](release/evidence/yed1z-unified-server-page-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **11 dicembre 2026 · Collegamento del VPS e accesso del team alle radici.**
 
 Il coordinator riconosce le installazioni Node compatibili nella home del runner SSH e permette di autorizzare il team a usare la radice iniziale del server. Dal commit `65a46d618856` si ricostruisce il runtime `7ac214b945d7`. Superati 1048 test locali e 71 controlli Chromium. Verificato il VSIX in VS Code Server e Desktop Linux 1.146.0. Il sito serve questa build. Su 01-evo-x3, VS Code 1.150.0 ha attivato il pacchetto alle 01:05:30 (ora italiana). La Home presenta le cinque macchine in ordine alfabetico. Il collaudo ha aperto ciascuna scheda e verificato l’albero, inclusa la home di Server-VPS. Per i tre utenti sono state verificate tutte le 15 combinazioni di accesso a radice e destinazione della chat. GitHub Actions ha superato tutti i 1.048 test, lo smoke test e il packaging del VSIX usando i convertitori PDF/DOCX nel profilo Ubuntu dedicato. [Prove](release/evidence/yed1z-server-team-access-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

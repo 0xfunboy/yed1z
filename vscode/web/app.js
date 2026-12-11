@@ -2904,6 +2904,57 @@
     return globalThis.crypto?.randomUUID?.() ?? `connect-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   }
 
+  // web/server-groups.ts
+  function activeRegistrationChoices(registrations) {
+    return registrations.filter((server) => server.state !== "archived").map((registration) => {
+      const path = registration.defaultPath ?? registration.rootPath;
+      const rootRestricted = registration.rootAccess === "restricted";
+      return {
+        id: registration.id,
+        label: registration.label,
+        machineKey: registration.machineKey ?? "registration:" + registration.id,
+        endpoint: registration.sshAlias ?? registration.hostname,
+        path: rootRestricted ? void 0 : path,
+        home: !!registration.observation?.homePath && registration.observation.homePath === path,
+        canBrowse: registration.canBrowse,
+        canBind: registration.canBind,
+        rootRestricted,
+        registration
+      };
+    });
+  }
+  function groupServerChoices(choices, language, disambiguateNames = true) {
+    const grouped = /* @__PURE__ */ new Map();
+    for (const root of choices) {
+      const roots = grouped.get(root.machineKey);
+      if (roots) roots.push(root);
+      else grouped.set(root.machineKey, [root]);
+    }
+    const machines = [...grouped].map(([key, roots]) => {
+      roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
+      const first = roots[0];
+      const preferred = roots.find((root) => root.canBind && !root.rootRestricted) ?? roots.find((root) => root.canBrowse && !root.rootRestricted) ?? roots.find((root) => root.canBrowse) ?? first;
+      return { key, label: first.label, roots, preferred };
+    });
+    if (!disambiguateNames) return serversByName(machines, language);
+    const named = machines.map((machine) => {
+      const sameName = machines.filter((other) => other !== machine && other.label === machine.label);
+      if (!sameName.length) return machine;
+      const first = machine.roots[0];
+      const distinctEndpoint = first.endpoint && !sameName.some((other) => other.roots[0].endpoint === first.endpoint);
+      return { ...machine, label: machine.label + " \xB7 " + (distinctEndpoint ? first.endpoint : first.id) };
+    });
+    return serversByName(named, language);
+  }
+  function groupRegisteredServers(registrations, language) {
+    return groupServerChoices(activeRegistrationChoices(registrations), language, false).map((group) => ({
+      key: group.key,
+      label: group.label,
+      roots: group.roots.map((root) => root.registration),
+      preferred: group.preferred.registration
+    }));
+  }
+
   // web/appearance.ts
   function localAppearance(win) {
     try {
@@ -3731,7 +3782,7 @@
       group: "workspace",
       title: c("Importare e condividere alias SSH", "Import and share SSH aliases"),
       destination: "servers",
-      action: c("Apri Server SSH", "Open SSH servers"),
+      action: c("Apri Gestisci server", "Open server management"),
       keywords: "ssh config import include proxyjump windows remote explorer alias runner token private key chiave server condividi",
       summary: c("Importare un alias conserva la connessione desiderata; l\u2019esecuzione richiede un runner e una root autorizzati sul coordinator.", "Importing an alias preserves the intended connection; execution requires an authorized runner and root on the coordinator."),
       steps: [
@@ -3884,14 +3935,14 @@
     {
       id: "ssh",
       group: "workspace",
-      title: c("Verificare e usare un server SSH", "Check and use an SSH server"),
+      title: c("Verificare e usare un server", "Check and use a server"),
       destination: "servers",
-      action: c("Apri Server SSH", "Open SSH servers"),
+      action: c("Apri Gestisci server", "Open server management"),
       keywords: "target host runner remote console terminal shell server ssh remoto server connessione Windows editor configurazione",
       summary: c("Gli agenti usano il collegamento dal coordinator al server del progetto. In VS Code il runner deve vedere la stessa macchina e cartella dell\u2019editor prima di avviare il lavoro.", "Agents use the connection from the coordinator to the project server. In VS Code, the runner must observe the same host and folder as the editor before starting work."),
       steps: [
         c("Apri il server dalla Home, poi apri o avvia una conversazione. Nella chat controlla il nome del server e il percorso. Apri Cartella della chat per scegliere una sottocartella.", "Open the server on Home and start or open a conversation. Check the server name and path in the chat. Open Chat folder to choose a subfolder."),
-        c("Apri Server SSH. Con un profilo operatore premi Verifica SSH: data e durata indicano quando il runner ha risposto alla richiesta di telemetria. Leggere la cartella configurata non avvia questo controllo; una risposta del runner non prova ancora lettura dei file o permessi di scrittura.", "Open SSH servers. As an operator, choose Check SSH: the timestamp and duration identify the runner telemetry response. Reading the configured directory does not start this check; a runner response does not yet prove file access or write permissions."),
+        c("In Gestisci server ogni macchina ha una voce. Premi Verifica collegamento per controllare che il runner risponda per la radice registrata.", "Open Manage servers to see one entry for each machine. Choose Verify connection to confirm the runner can reach the registered root."),
         c("Chiedi in chat il percorso corrente, lo spazio libero o un comando presente in Comandi autorizzati. Con l\u2019approvazione manuale, conferma il comando nella chat. Apri Terminale nella risposta per leggere l\u2019output.", "Ask in chat for the current directory, free disk space or a command listed in Authorized commands. With manual approvals, confirm the command in chat. Open Terminal in the reply to read the output.")
       ],
       check: c("Il coordinator usa il proprio collegamento SSH con verifica della chiave host. Configura nuovi server e deleghe nel Web. Per attivit\xE0 fuori dal progetto, usa il terminale del tuo editor o una ricetta amministrativa autorizzata.", "The coordinator uses its own SSH connection with host key verification. Configure new servers and grants in the browser. Use your editor terminal or an authorized administrative recipe for work outside the project.")
@@ -4604,97 +4655,6 @@
         if (state.focused) node.focus({ preventScroll: true });
       }
     };
-  }
-
-  // web/ssh-targets.ts
-  function sshTargetsPanel(doc, api, options) {
-    const { data, project } = options;
-    const t = (it, en) => options.language === "it" ? it : en;
-    function el(tag, className, text) {
-      const node = doc.createElement(tag);
-      node.className = className;
-      if (text) node.textContent = text;
-      return node;
-    }
-    function button(label, action, primary = false) {
-      const btn = el("button", primary ? "button primary" : "button", label);
-      btn.type = "button";
-      btn.addEventListener("click", action);
-      return btn;
-    }
-    const section = el("section", "ssh-panel");
-    const intro = el("div", "page-intro");
-    intro.append(
-      el("h2", "", t("Server SSH", "SSH servers")),
-      el("p", "muted", t("Verifica quali server pu\xF2 raggiungere il coordinator.", "Check which servers the coordinator can reach.")),
-      button(t("Guida ai server", "Server guide"), options.guide)
-    );
-    section.append(intro);
-    if (data.user.id === "guest") {
-      section.append(button(t("Accedi per vedere i target", "Sign in to see execution targets"), options.signIn, true));
-      return section;
-    }
-    const servers = data.targets.filter((target) => target.kind === "ssh").map((target) => {
-      const node = data.nodes.find((n) => n.id === target.nodeId);
-      return { target, node, label: node?.label || target.label };
-    });
-    if (!servers.length) section.append(el("p", "info", t("Questo coordinator non ha target SSH registrati. Un amministratore pu\xF2 aggiungerli alla configurazione del nodo.", "This coordinator has no registered SSH targets. An administrator can add them to the node configuration.")));
-    const grid = el("div", "cards-grid");
-    const issues = {
-      "host-key": t("La chiave host richiede una verifica sul coordinator.", "Verify the host key on the coordinator."),
-      authentication: t("Il server ha rifiutato le credenziali SSH del coordinator.", "The server rejected the coordinator SSH credentials."),
-      protocol: t("Verifica la versione del runner e la generazione configurata sui due lati.", "Check the runner version and configured generation on both sides."),
-      connection: t("Verifica indirizzo, porta e raggiungibilit\xE0 dal coordinator.", "Check the address, port and reachability from the coordinator."),
-      timeout: t("Il runner non ha risposto entro il termine. Controlla la rete e il servizio.", "The runner did not respond in time. Check the network and service."),
-      runner: t("Controlla il runtime, il percorso del runner e la sua configurazione sul server.", "Check the runtime, runner path and node configuration on the server.")
-    };
-    for (const { target, node, label } of serversByName(servers, options.language)) {
-      const card = el("article", "card ssh-target");
-      const heading = el("h3", "", label);
-      const summary = el("p", "fine-print", [target.id, node?.host].filter(Boolean).join(" \xB7 "));
-      const status = el("p", "ssh-status");
-      status.setAttribute("role", "status");
-      const show = (obs) => {
-        if (!obs) {
-          status.textContent = t("Runner SSH ancora da verificare.", "SSH runner has not been checked yet.");
-          return;
-        }
-        const stamp = new Date(obs.checkedAt).toLocaleString(options.language);
-        status.textContent = (obs.issue ? t("Verifica fallita. ", "Check failed. ") + issues[obs.issue] : t("Runner SSH verificato.", "SSH runner verified.")) + " \xB7 " + stamp + " \xB7 " + obs.durationMs + " ms";
-      };
-      show(target.sshInspection);
-      card.append(heading, summary, status);
-      if (project?.targetId === target.id) {
-        const workspace = el("dl", "ssh-project-workspace");
-        const directory = data.executionContexts?.find((context) => context.projectId === project.id)?.directory ?? project.workspace ?? ".";
-        const value = el("dd", "");
-        value.append(el("code", "ssh-workspace-path", directory));
-        workspace.append(el("dt", "fine-print", t("Cartella di lavoro", "Working directory")), value);
-        card.append(workspace);
-      }
-      const actions = el("div", "row ssh-actions");
-      if (data.workbenchFeatures?.sshInspection) {
-        const probe = button(t("Verifica SSH", "Check SSH"), async () => {
-          probe.disabled = true;
-          status.textContent = t("Connessione al runner in corso\u2026", "Connecting to the runner\u2026");
-          try {
-            show(await api.request("POST", "/api/targets/" + encodeURIComponent(target.id) + "/inspect-ssh", {}));
-          } catch {
-            status.textContent = t("Verifica non ricevuta. Controlla la sessione e riprova.", "Check was not received. Check your session and try again.");
-          } finally {
-            probe.disabled = false;
-          }
-        }, true);
-        actions.append(probe);
-      }
-      if (options.configure) actions.append(button(project?.targetId === target.id ? t("Configura workspace", "Configure workspace") : t("Usa nel progetto", "Use in project"), () => options.configure(target.id)));
-      if (actions.childElementCount) card.append(actions);
-      grid.append(card);
-    }
-    section.append(grid);
-    if (servers.length && !data.workbenchFeatures?.sshInspection)
-      section.append(el("p", "fine-print", t("La verifica diretta richiede un coordinator aggiornato e un ruolo operatore.", "A direct check requires an updated coordinator and operator access.")));
-    return section;
   }
 
   // src/shared/model-identity.ts
@@ -6608,23 +6568,19 @@
       showFile(void 0);
       options.navigate(view);
     };
-    const serverRegistry = el("details", void 0, "ssh-registry");
-    const serverSummary = el("summary");
-    const serverList = el("div", void 0, "ssh-registry-list");
-    serverRegistry.append(serverSummary, serverList);
+    const serverRegistry = el("section", void 0, "wb-server-registry");
+    const serverList = el("div", void 0, "wb-server-list");
+    serverRegistry.append(serverList);
+    let registryKey, registeredRootsDialog;
     const clearServerList = () => {
       ++serverRequest;
+      registryKey = void 0;
+      registeredRootsDialog?.close();
+      registeredRootsDialog = void 0;
       if (contextMenuState && serverRegistry.contains(contextMenuState.anchor)) contextMenuState.close();
       serverList.replaceChildren();
     };
-    serverRegistry.addEventListener("toggle", () => {
-      if (serverRegistry.open) void renderServers();
-      else clearServerList();
-    });
-    const openServerRegistry = () => {
-      if (currentView !== "servers") navigate("servers");
-      serverRegistry.open = true;
-    };
+    const openServerRegistry = () => navigate("servers");
     const toggleSidebar = () => setPanelOpen("sidebar", !shell.classList.contains("sidebar-open"), sidebarToggle);
     const sidebarToggle = iconButton(t("Mostra barra laterale", "Show sidebar"), toggleSidebar, "left");
     sidebarToggle.id = "wb-toggle-sidebar";
@@ -6633,7 +6589,6 @@
     const navigationSidebar = q("#navigation-sidebar");
     const toggleInspector = () => setPanelOpen("team", !shell.classList.contains("team-open"), q("#wb-toggle-team"));
     function renderChrome() {
-      serverSummary.textContent = t("Connessioni e alias", "Connections and aliases");
       for (const selector of ["#wb-activitybar", "#wb-mobile-activities"]) {
         const bar = q(selector);
         bar.replaceChildren();
@@ -7383,22 +7338,45 @@
       if (!Array.isArray(result.servers)) throw new Error(t("Gestione server non disponibile su questo coordinator.", "Server management is unavailable on this coordinator."));
       return result;
     }
+    const registryVisible = () => currentView === "servers" && serverRegistry.isConnected && !!data && data.user.id !== "guest";
+    const registrationKey = () => JSON.stringify([doc.documentElement.lang, data?.user.id, data?.user.role, data?.registeredServers, data?.targets]);
+    const registeredTargets = /* @__PURE__ */ new Map();
+    function showServerRegistry() {
+      if (registryVisible() && registryKey !== registrationKey()) void renderServers();
+    }
+    async function refreshServerRegistry() {
+      registryKey = void 0;
+      try {
+        await options.refresh();
+      } finally {
+        showServerRegistry();
+      }
+    }
     async function renderServers() {
-      const visible = () => currentView === "servers" && serverRegistry.isConnected && serverRegistry.open && !!data && data.user.id !== "guest";
-      if (!visible()) return;
-      const captured = epoch, request = ++serverRequest;
-      const current = () => visible() && valid(captured) && request === serverRequest;
-      serverList.replaceChildren();
+      if (!registryVisible()) return;
+      clearServerList();
+      registryKey = registrationKey();
+      const captured = epoch, request = serverRequest;
+      const current = () => registryVisible() && valid(captured) && request === serverRequest;
       info(serverList, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
         const result = await getServers();
         if (!current()) return;
+        const groups2 = groupRegisteredServers(result.servers, doc.documentElement.lang);
+        registeredTargets.clear();
+        for (const group of groups2) {
+          for (const entry of group.roots) {
+            if (!entry.targetId || registeredTargets.has(entry.targetId)) continue;
+            const path = entry.canBrowse && entry.rootAccess !== "restricted" ? entry.rootPath ?? entry.defaultPath : void 0;
+            registeredTargets.set(entry.targetId, { label: group.label, path });
+          }
+        }
         serverList.replaceChildren();
-        const toolbar = el("div", void 0, "wb-panel-toolbar");
+        const toolbar = el("div", void 0, "wb-panel-toolbar wb-registry-toolbar");
         if (result.canManage) toolbar.append(button(t("Aggiungi server", "Add server"), () => {
           if (data?.user.role === "admin") void importCoordinatorAliases();
           else void importSsh();
-        }));
+        }, "plus"));
         const tools = [{ label: t("Aggiorna elenco", "Refresh list"), action: () => {
           void renderServers();
         } }];
@@ -7410,48 +7388,29 @@
         listMenu.setAttribute("aria-haspopup", "menu");
         toolbar.append(listMenu);
         serverList.append(toolbar);
-        const archived = el("details", void 0, "wb-archived-servers");
-        archived.append(el("summary", t("Server archiviati", "Archived servers")));
-        const activeLabels = /* @__PURE__ */ new Map();
-        for (const server of result.servers) if (server.state !== "archived") {
-          activeLabels.set(server.label, (activeLabels.get(server.label) ?? 0) + 1);
-        }
-        for (const server of serversByName(result.servers, doc.documentElement.lang)) {
-          const card = el("section", void 0, "wb-server-card");
-          card.append(el("strong", server.label), el("small", server.kind === "ssh" ? `SSH \xB7 ${server.sshAlias ?? server.hostname ?? ""}` : t("Locale", "Local")));
-          if (server.rootAccess === "restricted") card.append(restrictedRootNotice());
-          else if (server.rootPath && (activeLabels.get(server.label) ?? 0) > 1) card.append(el("code", server.rootPath));
-          const state = el("span", { pending: t("Configurazione da completare", "Setup needed"), configured: t("Pronto da collegare", "Ready to connect"), verified: t("Raggiunto", "Reachable"), unavailable: t("Non raggiungibile", "Unreachable"), archived: t("Archiviato", "Archived") }[server.state], "wb-server-state");
-          state.dataset.state = server.state;
-          card.append(state);
-          const actions = el("div", void 0, "wb-panel-toolbar");
-          if (data?.user.role === "admin" && server.sshAlias && !server.targetId && server.state !== "archived") actions.append(button(t("Prepara server", "Prepare server"), () => provisionServer(server)));
-          if (server.canBrowse && server.state !== "archived" && !restrictedServerPath(server)) actions.append(button(
-            server.kind === "ssh" ? t("Connetti", "Connect") : t("Apri cartella", "Open folder"),
-            () => {
-              void openFolderPicker({ serverId: server.id, projectId: project?.id, connect: server.kind === "ssh" });
-            },
-            "folder"
-          ));
-          if (server.canManage) {
-            const options2 = [
-              { label: t("Modifica", "Edit"), action: () => serverForm(server) },
-              { label: t("Condividi server", "Share server"), action: () => {
-                void shareServer(server);
-              } },
-              server.state === "archived" ? { label: t("Ripristina collegamento", "Restore connection"), action: () => {
-                void restoreServer(server, card);
-              } } : { label: t("Archivia", "Archive"), action: () => archiveServer(server) }
-            ];
-            const menu = iconButton(t(`Opzioni di ${server.label}`, `Options for ${server.label}`), () => contextMenu(menu, options2), "more");
-            menu.setAttribute("aria-haspopup", "menu");
-            actions.append(menu);
+        for (const group of groups2) {
+          const card = registrationRow(group.preferred, group.label, true);
+          card.dataset.machineKey = group.key;
+          const roots = group.roots.filter((entry) => entry.canBrowse || entry.canManage);
+          if (roots.some((entry) => entry.id !== group.preferred.id)) {
+            const details = button(t("Radici registrate", "Registered roots"), () => {
+              const modal = dialog(t("Radici registrate", "Registered roots"), group.label);
+              registeredRootsDialog = modal.dialog;
+              for (const entry of roots) modal.body.append(registrationRow(entry, group.label, false));
+            }, "layers");
+            details.dataset.action = "registered-roots";
+            card.querySelector(".wb-server-actions").prepend(details);
           }
-          card.append(actions);
-          (server.state === "archived" ? archived : serverList).append(card);
+          serverList.append(card);
         }
-        if (archived.childElementCount > 1) serverList.append(archived);
-        if (!result.servers.length) info(serverList, t("Nessun server accessibile. Importa gli alias o registra un target autorizzato.", "No accessible servers. Import aliases or register an authorized target."));
+        if (!groups2.length) info(serverList, t("Nessun server attivo.", "No active servers."));
+        const archived = serversByName(result.servers.filter((entry) => entry.state === "archived" && entry.canManage), doc.documentElement.lang);
+        if (archived.length) {
+          const details = el("details", void 0, "wb-archived-servers");
+          details.append(el("summary", t("Server archiviati", "Archived servers")));
+          for (const entry of archived) details.append(registrationRow(entry, entry.label, false));
+          serverList.append(details);
+        }
       } catch (reason) {
         if (current()) {
           serverList.replaceChildren();
@@ -7460,7 +7419,85 @@
             void renderServers();
           }));
         }
+      } finally {
+        if (request === serverRequest && !serverRegistry.isConnected) registryKey = void 0;
       }
+    }
+    function registrationRow(server, name, machine) {
+      const row = el("section", void 0, machine ? "wb-server-card wb-server-machine" : "wb-server-card wb-registration");
+      row.dataset.serverId = server.id;
+      const heading = el("h3", name, "wb-server-name");
+      const actions = el("div", void 0, "wb-panel-toolbar wb-server-actions");
+      const status = el("div", void 0, "wb-server-state");
+      status.setAttribute("role", "status");
+      const archived = server.state === "archived";
+      const restricted = server.rootAccess === "restricted" || !server.canBrowse && !server.canManage;
+      const path = restricted ? void 0 : server.defaultPath ?? server.rootPath;
+      row.append(heading);
+      if (restricted) row.append(restrictedRootNotice());
+      else if (path) row.append(el("code", path, "wb-server-path"));
+      const displayState = (state, message, checkedAt) => {
+        status.dataset.state = state;
+        status.replaceChildren(el("span", message));
+        if (checkedAt && Number.isFinite(Date.parse(checkedAt))) {
+          const time = el("time", new Intl.DateTimeFormat(doc.documentElement.lang || "it", { dateStyle: "short", timeStyle: "short" }).format(new Date(checkedAt)));
+          time.dateTime = checkedAt;
+          status.append(doc.createTextNode(" \xB7 "), time);
+        }
+      };
+      if (archived) displayState("archived", t("Archiviato", "Archived"));
+      else if (!restricted) {
+        if (server.state === "unavailable") displayState("unavailable", t("Collegamento non disponibile", "Connection unavailable"));
+        else if (server.state === "pending") displayState("pending", t("Da configurare", "Setup needed"));
+        else if (server.observation) displayState("verified", t("Collegamento verificato", "Connection verified"), server.observation.checkedAt);
+        else displayState("configured", t("Da verificare", "Awaiting verification"));
+      }
+      const canOpen = server.canBrowse && !restricted && !archived;
+      if (canOpen) {
+        const open = button(t("Apri file", "Open files"), () => {
+          void openFolderPicker({ serverId: server.id, initialPath: path, browse: true, connect: server.kind === "ssh" });
+        }, "folder");
+        open.dataset.action = "open-server-files";
+        actions.append(open);
+      }
+      if (!archived) {
+        const verify = button(t("Verifica collegamento", "Verify connection"), async () => {
+          if (verify.disabled) return;
+          const captured = epoch;
+          verify.disabled = true;
+          displayState("checking", t("Verifica in corso\u2026", "Checking connection\u2026"));
+          try {
+            const proof = await api.request("POST", "/api/workbench/servers/" + encodeURIComponent(server.id) + "/verify", path ? { path } : {});
+            if (valid(captured) && row.isConnected) displayState("verified", t("Collegamento verificato", "Connection verified"), proof.checkedAt);
+          } catch {
+            if (valid(captured) && row.isConnected) displayState("unavailable", t("Verifica non riuscita", "Verification failed"));
+          } finally {
+            if (valid(captured) && row.isConnected) verify.disabled = false;
+          }
+        }, "activity");
+        verify.dataset.action = "verify-server";
+        verify.disabled = !canOpen;
+        if (restricted) verify.title = t("La cartella iniziale \xE8 riservata.", "Access to the starting folder is restricted.");
+        else if (!canOpen) verify.title = t("Completa prima la configurazione del server.", "Finish setting up the server first.");
+        actions.append(verify);
+        if (data?.user.role === "admin" && server.canManage && server.sshAlias && !server.targetId) actions.append(button(t("Prepara server", "Prepare server"), () => provisionServer(server)));
+      }
+      if (server.canManage) {
+        const entries = [
+          { label: t("Modifica", "Edit"), action: () => serverForm(server) },
+          { label: t("Condividi server", "Share server"), action: () => {
+            void shareServer(server);
+          } },
+          archived ? { label: t("Ripristina collegamento", "Restore connection"), action: () => {
+            void restoreServer(server, row);
+          } } : { label: t("Archivia", "Archive"), action: () => archiveServer(server) }
+        ];
+        const menu = iconButton(t(`Opzioni di ${name}`, `Options for ${name}`), () => contextMenu(menu, entries), "more");
+        menu.setAttribute("aria-haspopup", "menu");
+        actions.append(menu);
+      }
+      row.append(status, actions);
+      return row;
     }
     function serverForm(server) {
       const { dialog: modal, body } = dialog(server ? t("Modifica server", "Edit server") : t("Registra server", "Register server"), t("Associa un runner autorizzato. Chiavi private e comandi SSH non vengono accettati da questo modulo.", "Bind an authorized runner. Private keys and SSH commands are not accepted in this form."));
@@ -7472,8 +7509,10 @@
       const placeholder = el("option", t("Seleziona runner autorizzato", "Select authorized runner"));
       placeholder.value = "";
       target.append(placeholder);
-      for (const item of serversByName(data?.targets ?? [], doc.documentElement.lang)) {
-        const option = el("option", item.label);
+      const targets = (data?.targets ?? []).map((item) => ({ id: item.id, ...registeredTargets.get(item.id) ?? { label: item.label } }));
+      for (const item of serversByName(targets, doc.documentElement.lang)) {
+        const sharedName = item.path && targets.some((other) => other.id !== item.id && other.label === item.label);
+        const option = el("option", sharedName ? item.label + " \xB7 " + item.path : item.label);
         option.value = item.id;
         target.append(option);
       }
@@ -7498,7 +7537,7 @@
           await api.request(server ? "PATCH" : "POST", `/api/workbench/servers${server ? "/" + encodeURIComponent(server.id) : ""}`, { label: label.value, ...data?.user.role === "admin" ? { targetId: target.value, ...path.value.trim() ? { rootPath: path.value.trim() } : {} } : {}, ...server ? { expectedVersion: server.version } : {} });
           if (!valid(captured)) return;
           modal.close();
-          void renderServers();
+          await refreshServerRegistry();
         } catch (reason) {
           if (valid(captured) && modal.isConnected) error(body, reason);
         } finally {
@@ -7571,8 +7610,7 @@
             });
             if (valid(captured) && modal.isConnected) {
               modal.close();
-              await options.refresh();
-              void renderServers();
+              await refreshServerRegistry();
             }
           } catch (reason) {
             if (valid(captured) && modal.isConnected) error(body, reason);
@@ -7593,7 +7631,7 @@
       const captured = epoch;
       try {
         await api.request("PATCH", `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version, archived: false });
-        if (valid(captured)) void renderServers();
+        if (valid(captured)) await refreshServerRegistry();
       } catch (reason) {
         if (valid(captured)) error(parent, reason);
       }
@@ -7608,7 +7646,7 @@
             await api.request("DELETE", `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version });
             if (valid(captured)) {
               modal.close();
-              void renderServers();
+              await refreshServerRegistry();
             }
           } catch (reason) {
             if (valid(captured)) error(body, reason);
@@ -7646,8 +7684,7 @@
                   await api.request("POST", `/api/workbench/servers/${encodeURIComponent(server.id)}/provision`, { previewId: proof.id });
                   if (valid(captured)) {
                     modal.close();
-                    await options.refresh();
-                    void renderServers();
+                    await refreshServerRegistry();
                   }
                 } catch (reason) {
                   if (valid(captured) && modal.isConnected) error(preview, reason);
@@ -7703,8 +7740,7 @@
             await api.request("POST", "/api/workbench/servers/import-coordinator", { aliases: [...selected] });
             if (current()) {
               modal.close();
-              await options.refresh();
-              void renderServers();
+              await refreshServerRegistry();
             }
           } catch (reason) {
             if (current()) {
@@ -7795,7 +7831,7 @@
                   await api.request("POST", "/api/workbench/servers/import", { text: source, aliases: [...selected] });
                   if (valid(captured)) {
                     modal.close();
-                    void renderServers();
+                    await refreshServerRegistry();
                   }
                 } catch (reason) {
                   if (valid(captured)) error(preview, reason);
@@ -7817,7 +7853,7 @@
       const captured = epoch;
       const projectId = picker.projectId ?? picker.createForProjectId;
       const destination = data?.projects.find((entry) => entry.id === projectId);
-      const title = picker.chatRoot ? t("Cartella della chat", "Chat folder") : picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination ? destination.targetId ? t("Cambia cartella collegata", "Change linked folder") : t("Collega una cartella", "Link a folder") : t("Apri cartella sul server", "Open server folder");
+      const title = picker.browse ? t("File del server", "Server files") : picker.chatRoot ? t("Cartella della chat", "Chat folder") : picker.repository ? t("Associa repository", "Link repository") : picker.connect ? t("Connessione SSH", "SSH connection") : destination ? destination.targetId ? t("Cambia cartella collegata", "Change linked folder") : t("Collega una cartella", "Link a folder") : t("Apri cartella sul server", "Open server folder");
       const { dialog: modal, body, back: dialogBack } = dialog(title, destination?.name);
       const openedFromDialog = !dialogBack.hidden;
       info(body, t("Lettura server\u2026", "Loading servers\u2026"));
@@ -7886,13 +7922,13 @@
         select.setAttribute("aria-label", t("Server", "Server"));
         path.setAttribute("aria-label", t("Percorso assoluto", "Absolute path"));
         const requestedId = picker.serverId ?? destination?.serverId;
-        const requested = available.servers.find((item) => item.id === requestedId && item.canBrowse);
-        if (requested && restrictedServerPath(requested, picker.initialPath ?? picker.chatRoot)) {
+        const requested = available.servers.find((item) => item.id === requestedId && item.canBrowse && item.state !== "archived");
+        if (requested && restrictedServerPath(requested, picker.browse ? void 0 : picker.initialPath ?? picker.chatRoot)) {
           body.append(restrictedRootNotice());
           return;
         }
-        const usable = available.servers.filter((item) => item.canBrowse && (item.id === requestedId || !restrictedServerPath(item)));
-        const choices = usable.filter((item) => !picker.chatRoot || item.id === picker.serverId);
+        const usable = available.servers.filter((item) => item.canBrowse && item.state !== "archived" && (item.id === requestedId || !restrictedServerPath(item)));
+        const choices = usable.filter((item) => !(picker.chatRoot || picker.browse) || item.id === picker.serverId);
         for (const server of serversByName(choices, doc.documentElement.lang)) {
           const kind = server.kind === "ssh" ? "SSH" : t("Locale sul coordinator", "Local on coordinator");
           const option = el("option", [server.label, kind, server.rootPath].filter(Boolean).join(" \xB7 "));
@@ -7900,17 +7936,18 @@
           select.append(option);
         }
         const targetId = destination?.targetId ?? project?.targetId;
-        const initial = requestedId || picker.chatRoot || picker.connect || picker.repository ? requested : targetId ? usable.find((item) => item.targetId === targetId) : usable[0];
+        const initial = requestedId || picker.browse || picker.chatRoot || picker.connect || picker.repository ? requested : targetId ? usable.find((item) => item.targetId === targetId) : usable[0];
         if (!initial) {
-          info(body, requestedId || targetId ? t("Il server selezionato non \xE8 disponibile.", "The selected server is unavailable.") : t("Non ci sono server esplorabili. Aggiungi una connessione in Server SSH.", "No browsable servers. Add a connection in SSH servers."));
-          body.append(button(t("Apri Server SSH", "Open SSH servers"), () => {
+          info(body, requestedId || targetId ? t("Il server selezionato non \xE8 disponibile.", "The selected server is unavailable.") : t("Nessun server esplorabile.", "No browsable servers."));
+          body.append(button(t("Gestisci server", "Manage servers"), () => {
             modal.close();
             openServerRegistry();
           }));
           return;
         }
+        const initialName = picker.browse ? groupRegisteredServers(available.servers, doc.documentElement.lang).find((group) => group.roots.some((entry) => entry.id === initial.id))?.label ?? initial.label : initial.label;
         select.value = initial.id;
-        select.disabled = !!picker.chatRoot;
+        select.disabled = !!(picker.browse || picker.chatRoot);
         let listing, request = 0, connected = "";
         const selectedServer = () => available.servers.find((item) => item.id === select.value);
         modal.addEventListener("omnirein-back", (event) => {
@@ -7936,9 +7973,11 @@
           if (listing) void copy(listing.path);
         }, "copy"));
         const footer = el("div", void 0, "wb-binding-footer");
-        body.append(select, controls, explorer, feedback);
-        modal.append(footer);
-        footer.append(choose);
+        body.append(picker.browse ? el("strong", initialName, "wb-binding-server") : select, controls, explorer, feedback);
+        if (!picker.browse) {
+          modal.append(footer);
+          footer.append(choose);
+        }
         path.addEventListener("keydown", (event) => {
           if (event.key === "Enter") {
             event.preventDefault();
@@ -7962,15 +8001,16 @@
           if (!append) explorer.replaceChildren(el("p", connecting ? t("Connessione SSH in corso\u2026", "Connecting over SSH\u2026") : t("Lettura cartella\u2026", "Reading folder\u2026"), "wb-help"));
           try {
             if (connecting) {
-              const proof = await api.request("POST", base + "/verify", {});
-              if (absolutePath === server.rootPath) absolutePath = proof.path;
+              const proof = await api.request("POST", base + "/verify", picker.browse && absolutePath ? { path: absolutePath } : {});
+              if (!absolutePath || absolutePath === server.rootPath) absolutePath = proof.path;
             }
             if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
             const result = await api.request("GET", `${base}/tree?${new URLSearchParams({ ...absolutePath ? { path: absolutePath } : {}, ...append && listing?.nextCursor ? { cursor: listing.nextCursor } : {} })}`);
             if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
             if (picker.connect && server.kind === "ssh") {
               connected = server.id;
-              info(feedback, t(`Connesso via SSH \xB7 ${server.label}`, `Connected via SSH \xB7 ${server.label}`));
+              const label = picker.browse ? initialName : server.label;
+              info(feedback, t(`Connesso via SSH \xB7 ${label}`, `Connected via SSH \xB7 ${label}`));
             }
             if (result.serverId && result.serverId !== server.id) throw new Error(t("Il server della cartella non corrisponde alla selezione.", "The folder server does not match your selection."));
             listing = { ...result, serverId: server.id, entries: append && listing ? [...listing.entries, ...result.entries] : result.entries };
@@ -7985,7 +8025,7 @@
             const current = listing;
             renderTree(tree, current, (entry) => {
               if (entry.kind === "directory") void load(entry.path);
-              else if (picker.connect && entry.kind === "file") void previewFile(base, entry, current);
+              else if ((picker.connect || picker.browse) && entry.kind === "file") void previewFile(base, entry, current);
               else {
                 feedback.replaceChildren();
                 info(feedback, t("Seleziona una cartella, non un file.", "Choose a folder, not a file."));
@@ -8002,7 +8042,7 @@
               void load(listing.path, true);
             }));
             choose.disabled = createFolder.disabled = !selectedServer().canBind;
-            if (choose.disabled) info(feedback, t("Accesso in lettura: il titolare deve autorizzare l\u2019associazione del progetto.", "Read-only access: a server owner must authorize project binding."));
+            if (choose.disabled && !picker.browse) info(feedback, t("Accesso in lettura: il titolare deve autorizzare l\u2019associazione del progetto.", "Read-only access: a server owner must authorize project binding."));
           } catch (reason) {
             if (valid(captured) && modal.isConnected && sequence2 === request) {
               connected = "";
@@ -8113,7 +8153,7 @@
             if (!confirmation && sequence2 === request && modal.isConnected) choose.disabled = createFolder.disabled = !selectedServer().canBind;
           }
         }
-        await load(picker.initialPath ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
+        await load((picker.browse ? initial.defaultPath ?? initial.rootPath : picker.initialPath) ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
         if (picker.repository && listing && !choose.disabled) await selectFolder();
       } catch (reason) {
         if (valid(captured) && modal.isConnected) {
@@ -8302,7 +8342,7 @@
     const languageObserver = new win.MutationObserver(() => {
       renderChrome();
       renderActivity();
-      void renderServers();
+      showServerRegistry();
     });
     languageObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["lang"] });
     const keyboard = (event) => {
@@ -8321,6 +8361,7 @@
     renderChrome();
     return {
       serverRegistry,
+      showServerRegistry,
       update(next, selected, view, conversationId, selectedServer, desktopRoot) {
         const execution = next.executionContexts?.find((item) => item.projectId === selected?.id);
         const target = execution?.target ?? next.targets.find((item) => item.id === selected?.targetId);
@@ -8346,9 +8387,9 @@
         serverRoot = rootPath;
         selectedDesktopRoot = desktopRoot;
         if (previousView === "servers" && view !== "servers") {
-          serverRegistry.open = false;
           clearServerList();
         }
+        if (view === "servers") showServerRegistry();
         const projectSection = ["agents", "journey", "knowledge", "releases"].includes(view);
         const area = view === "workspace" ? "git" : projectSection ? "conversations" : void 0;
         const areaChanged = previousView !== view && area !== void 0 && layout.activity !== area;
@@ -8370,7 +8411,6 @@
         ++paneRevision;
         resumeExplorerSearch = void 0;
         contextMenuState?.close();
-        serverRegistry.open = false;
         clearServerList();
         for (const modal of dialogs) {
           if (typeof modal.close === "function") modal.close();
@@ -10472,7 +10512,7 @@
     teamProfileView;
     catalogQuery = "";
     catalogFamily = "";
-    sshPanel;
+    serversPage;
     workspacePanel;
     editorPanel;
     settingsPanel;
@@ -14276,7 +14316,7 @@
           this.win.history.replaceState(this.win.history.state, "", "#" + hash);
         }
       }
-      if (view !== "servers") this.sshPanel = void 0;
+      if (view !== "servers") this.serversPage = void 0;
       if (view !== "workspace") this.editorPanel = void 0;
       if (view !== "settings") this.settingsPanel = void 0;
       this.view = view;
@@ -14306,7 +14346,7 @@
       );
     }
     syncView() {
-      const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Cartella e Git"), servers: this.t("Server SSH"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
+      const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Cartella e Git"), servers: this.t("Gestisci server"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
       const home = this.choosingHome && this.view === "control";
       const folder = projectViews.has(this.view) ? this.project : void 0;
       const chat = this.view === "control" && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
@@ -14433,7 +14473,6 @@
         toolbar.append(title);
         if (this.operator && this.data?.registeredServers) toolbar.append(this.button(this.t("Gestisci server"), () => {
           this.setView("servers");
-          this.workbench.serverRegistry.open = true;
         }, { className: "button subtle", icon: "settings" }));
         inner.append(toolbar);
       }
@@ -14499,7 +14538,6 @@
       } else if (!active && this.operator) {
         head.append(this.button(this.t("Gestisci server"), () => {
           this.setView("servers");
-          this.workbench.serverRegistry.open = true;
         }, { className: "button subtle", icon: "settings" }));
       }
       if (active) {
@@ -15156,22 +15194,22 @@
         return;
       }
       if (this.view === "servers") {
-        const data = this.data, project = this.project;
-        const directory = data.executionContexts?.find((context) => context.projectId === project?.id)?.directory;
-        const key = JSON.stringify([this.identityEpoch, language, data.user.id, data.user.role, project?.id, project?.workspace, project?.targetId, directory, this.canConfigureTeam(), data.workbenchFeatures?.sshInspection, data.targets.map(({ id, kind, nodeId, label }) => [id, kind, nodeId, label]), data.nodes.map((n) => [n.id, n.label, n.host])]);
-        if (this.sshPanel?.key !== key) {
-          const element = sshTargetsPanel(this.document, this.api, {
-            data,
-            project,
-            language,
-            guide: () => this.openGuide("ssh"),
-            signIn: () => this.showLogin(),
-            configure: !this.serverConversationMode() && this.operator && (!project || this.canConfigureTeam()) ? (id) => this.projectDialog(project, "execution", id) : void 0
-          });
-          if (data.user.id !== "guest") element.append(this.workbench.serverRegistry);
-          this.sshPanel = { key, element };
+        const guest = this.data.user.id === "guest";
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, language]);
+        if (this.serversPage?.key !== key) {
+          const element = this.el("section", "servers-page");
+          const header = this.el("header", "server-directory-heading");
+          header.append(
+            this.el("h2", "", this.t("Gestisci server")),
+            this.button(this.english ? "Server guide" : "Guida ai server", () => this.openGuide("ssh"), { className: "button subtle", icon: "book" })
+          );
+          element.append(header);
+          if (guest) element.append(this.button(this.english ? "Sign in to view servers" : "Accedi per vedere i server", () => this.showLogin(), { className: "button primary" }));
+          else element.append(this.workbench.serverRegistry);
+          this.serversPage = { key, element };
         }
-        if (page.firstElementChild !== this.sshPanel.element) page.replaceChildren(this.sshPanel.element);
+        if (page.firstElementChild !== this.serversPage.element) page.replaceChildren(this.serversPage.element);
+        if (!guest) this.workbench.showServerRegistry();
         return;
       }
       if (this.view === "workspace" && this.project) {
@@ -15293,7 +15331,7 @@
       appearance.id = "appearance-settings";
       add("general", "Generali", "appearance", this.field(this.t("Lingua"), language), appearance);
       add("models", "Account e modelli", "chip", jump("connections", "Account e connessioni", "plug"), jump("models", "Catalogo modelli", "chip"));
-      add("infrastructure", "Infrastruttura", "server", jump("servers", "Server SSH", "remote"), jump("infrastructure", "Dashboard cluster", "activity"));
+      add("infrastructure", "Infrastruttura", "server", jump("servers", "Gestisci server", "remote"), jump("infrastructure", "Dashboard cluster", "activity"));
       if (this.api.native && this.api.configure)
         add("editor", "VS Code", "code", this.button(this.t("Connessione al gateway di VS Code"), () => this.api.configure?.(), { icon: "plug" }));
       add("help", "Aiuto", "info", jump("manual", "Manuale interattivo", "book"));
@@ -17511,7 +17549,7 @@
       this.catalogQuery = "";
       this.catalogFamily = "";
       this.workspacePanel = void 0;
-      this.sshPanel = void 0;
+      this.serversPage = void 0;
       this.manualKey = "";
       this.manualTopic = "";
       this.discovering.clear();
@@ -17552,16 +17590,9 @@
       }
     }
     serverChoices() {
-      const servers = (this.data?.registeredServers ?? []).filter((server) => server.state !== "archived").map((server) => ({
-        id: server.id,
-        label: server.label,
-        machineKey: server.machineKey ?? "registration:" + server.id,
-        endpoint: server.sshAlias ?? server.hostname,
-        path: server.rootAccess === "restricted" ? void 0 : server.defaultPath ?? server.rootPath,
-        home: !!server.observation?.homePath && server.observation.homePath === (server.defaultPath ?? server.rootPath),
-        canBind: server.canBind,
-        rootRestricted: server.rootAccess === "restricted",
-        status: this.t(server.rootAccess === "restricted" ? "Cartella iniziale riservata" : server.canBrowse ? "Sola lettura" : server.state === "pending" ? "In attesa di configurazione" : "Accesso ai file riservato")
+      const servers = activeRegistrationChoices(this.data?.registeredServers ?? []).map(({ registration, ...root }) => ({
+        ...root,
+        status: this.t(root.rootRestricted ? "Cartella iniziale riservata" : root.canBrowse ? "Sola lettura" : registration.state === "pending" ? "In attesa di configurazione" : "Accesso ai file riservato")
       }));
       if (this.api.native && this.host?.localServerRoot && !this.host.remoteName && this.host.trusted)
         servers.unshift({
@@ -17570,6 +17601,7 @@
           label: [this.t("Questo PC"), this.host.machine].filter(Boolean).join(" \xB7 "),
           path: this.host.localServerRoot,
           home: true,
+          canBrowse: true,
           canBind: this.operator,
           status: this.t("Sola lettura")
         });
@@ -17592,17 +17624,15 @@
       return this.serverIdForProject(this.data?.projects.find((project) => project.id === conversation.projectId));
     }
     serverEntries() {
-      const registrations = this.data?.registeredServers ?? [];
       const entries = this.serverGroups().map((group) => {
-        const browsable = (root) => root.id === "desktop" || registrations.some((record) => record.id === root.id && record.canBrowse);
-        const first = group.roots.find((root) => root.canBind && !root.rootRestricted) ?? group.roots.find((root) => browsable(root) && !root.rootRestricted) ?? group.roots.find(browsable) ?? group.roots[0];
+        const first = group.preferred;
         return {
           id: first.id,
           key: group.key,
           label: group.label,
           path: first.path,
           ids: group.roots.map((root) => root.id),
-          canOpen: browsable(first),
+          canOpen: first.canBrowse,
           canCreate: this.canWrite && first.canBind && !first.rootRestricted,
           rootRestricted: first.rootRestricted,
           status: first.canBind && !first.rootRestricted ? void 0 : first.status
@@ -17692,24 +17722,7 @@
       return list;
     }
     serverGroups() {
-      const grouped = /* @__PURE__ */ new Map();
-      for (const root of this.serverChoices()) {
-        const machine = grouped.get(root.machineKey) ?? { key: root.machineKey, label: root.label, roots: [] };
-        machine.roots.push(root);
-        grouped.set(root.machineKey, machine);
-      }
-      const machines = [...grouped.values()];
-      for (const machine of machines) {
-        machine.roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
-      }
-      const labels2 = machines.map((machine) => machine.label);
-      const namedMachines = machines.map((machine) => {
-        if (labels2.indexOf(machine.label) === labels2.lastIndexOf(machine.label)) return machine;
-        const root = machine.roots[0];
-        const distinctEndpoint = root.endpoint && !machines.some((other) => other !== machine && other.label === machine.label && other.roots[0]?.endpoint === root.endpoint);
-        return { ...machine, label: machine.label + " \xB7 " + (distinctEndpoint ? root.endpoint : root.id) };
-      });
-      return serversByName(namedMachines, this.document.documentElement.lang);
+      return groupServerChoices(this.serverChoices(), this.document.documentElement.lang);
     }
     createServerProject(serverId) {
       if (!this.data || !this.canWrite) return;
@@ -17725,7 +17738,6 @@
         if (this.operator) body.append(this.button(this.t("Gestisci server"), () => {
           dialog.close();
           this.setView("servers");
-          this.workbench.serverRegistry.open = true;
         }, { className: "button" }));
       }
       const server = this.select(

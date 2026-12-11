@@ -1,0 +1,110 @@
+{
+  "sourceRevision": "85fc93df19adb07ef61b28faf29e2e9f0d34bc2e",
+  "sourceTree": "0a241f7b40e063e139321b3ff35acbd9b25f8db0",
+  "node": "v24.18.0",
+  "runtimeArtifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
+  "runtimeFileCount": 41,
+  "sourceBuildReproduced": true,
+  "comparedBuildFiles": {
+    "dist": 42,
+    "vscode/dist": 1,
+    "vscode/web": 23
+  },
+  "vsixSha256": "21d172dee1332ffd0cbf2b2d14232154dae5a4dc400c4e889d4f129b1e34d7f7",
+  "vsixBytes": 2252882,
+  "vsixContentEntriesCompared": 28,
+  "tests": {
+    "tests": 1054,
+    "pass": 1054,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "architecture": {
+    "modules": 260,
+    "dependencies": 988,
+    "cycles": 0,
+    "violations": 0
+  },
+  "typecheck": true,
+  "smoke": true,
+  "chromium": {
+    "version": "159.0.8154.6",
+    "checks": 71,
+    "passed": 71,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "webAssets": {
+      "app.js": "f65e4b1a53ab7a76c14d4fc4a7efde3c3be1a43f28bfa30fc0d99cf9ba55487b",
+      "style.css": "45c94f3a3294fbdd0ed5a4f6c3a9470d5be29260c6762730e3249f3d12f544e7",
+      "index.html": "39574534d913baa879fe1b781bceba7567e16abdb03dc8e5ca6b94d9ee16c424"
+    },
+    "modelCalls": 0
+  },
+  "editor": {
+    "version": "1.146.0",
+    "hostSha256": "f14f72d1872430b35d081a9494b4096b64e8436ab82c1af16577ed9e8fe6f834",
+    "installedBundleByteForByte": true,
+    "realVsCodeWeb": true,
+    "width": 297,
+    "homeSorted": true,
+    "registrySorted": true,
+    "deduplicatedCards": true,
+    "selectionPreserved": true,
+    "fullPageRows": 4,
+    "registeredNames": 4,
+    "legacyTargetRows": 0,
+    "enabledVerifyButtons": 2,
+    "verifiedLocalRunner": true,
+    "hiddenRootsIndividuallyAccessible": true,
+    "modelCalls": 0,
+    "homeOrder": [
+      "Àlfa",
+      "servidor 2",
+      "Servidor 10",
+      "Zeta"
+    ],
+    "registryOrder": [
+      "Àlfa",
+      "servidor 2",
+      "Servidor 10",
+      "Zeta"
+    ]
+  },
+  "desktopEditor": {
+    "version": "1.146.0",
+    "linuxElectron": true,
+    "sortedIncludingLocalPc": true,
+    "desktopHomeListed": true,
+    "beforeChatExplorerEnabled": true,
+    "realDesktopLocalTree": true,
+    "opensNativeExplorerWhenAlreadyAtHome": true,
+    "twoLocalConversationsShareSingleDeviceContext": true,
+    "runnerReadAfterSecondChat": true,
+    "localDeviceChatIdentityAndHistory": true,
+    "modelCalls": 0
+  },
+  "previousProductionPage": {
+    "artifactDigest": "7ac214b945d7d01e976306f7d603836d91e1434f9dcc636a6dcbb4308d80f693",
+    "path": "/control#view=servers",
+    "publicClient": true,
+    "browser": "159.0.8154.6",
+    "apiCredentialScope": "GET on coordinator loopback",
+    "writes": 0,
+    "models": 0,
+    "defaultRawRows": 6,
+    "expandedRegistrationRows": 7,
+    "expandedPageRows": 13,
+    "expandedUniqueRegistrationNames": 5,
+    "registrationSectionInitiallyOpen": false,
+    "rawTargetIdentifiersVisible": 6,
+    "verifyButtonsOnRawTargets": 6,
+    "bootstrapReads": 1,
+    "registryReads": 1,
+    "retainedActiveRegistrations": 7,
+    "fullPageRowCountMeasured": true
+  },
+  "production": {
+    "status": "pending"
+  }
+}
