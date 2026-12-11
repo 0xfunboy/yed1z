@@ -964,13 +964,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (workspaceTextReview) {
                     try { parseReview(output); }
                     catch (error) {
-                        if (!(error instanceof AppError) || error.code !== 'REVIEW_DECISION_CONFLICT' ||
-                            reviewDecisionRepaired || round + 1 >= maximumRounds || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
-                        reviewDecisionRepaired = true;
-                        output = '';
-                        messages.push({role:'system',content:'The review decision is contradictory: approved:true cannot contain blocking issues. Reassess the existing observations and return one consistent final review. If any concrete defect or required evidence is unresolved, use approved:false and describe it in issues. If the goal is verified, use approved:true, issues:[], and put only nonblocking observations in optional notes. Do not ignore a genuine defect to obtain approval. Use the existing tool results; do not repeat writes or commands.'});
-                        this.emit(run,'review.format_retry','Il revisore sta chiarendo un verdetto contraddittorio.',{code:error.code,attemptId:task.attempts?.at(-1)?.id},task.id);
-                        continue;
+                        // Other format errors retain their existing admission
+                        // and background-review repair path in the orchestrator.
+                        if (error instanceof AppError && error.code === 'REVIEW_DECISION_CONFLICT') {
+                            if (reviewDecisionRepaired || round + 1 >= maximumRounds || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
+                            reviewDecisionRepaired = true;
+                            output = '';
+                            messages.push({role:'system',content:'The review decision is contradictory: approved:true cannot contain blocking issues. Reassess the existing observations and return one consistent final review. If any concrete defect or required evidence is unresolved, use approved:false and describe it in issues. If the goal is verified, use approved:true, issues:[], and put only nonblocking observations in optional notes. Do not ignore a genuine defect to obtain approval. Use the existing tool results; do not repeat writes or commands.'});
+                            this.emit(run,'review.format_retry','Il revisore sta chiarendo un verdetto contraddittorio.',{code:error.code,attemptId:task.attempts?.at(-1)?.id},task.id);
+                            continue;
+                        }
                     }
                 }
                 if(needsWebPage() && !webCompletionRepaired &&
@@ -1169,7 +1172,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             error = new AppError(409,'MISSION_MODEL_WAIT',quotaWait.has(code) ? 'In attesa di quota del modello.' : 'In attesa che si liberi il modello.');
             code = 'MISSION_MODEL_WAIT';
         }
-        const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED'].includes(code));
+        const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
         if (!signal.aborted && !parked && !reportedToolError && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
             error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));

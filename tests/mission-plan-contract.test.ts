@@ -52,7 +52,7 @@ test('Claude plan transport advertises a plan final object instead of an answer 
 async function eventually(predicate:()=>boolean){const end=Date.now()+10000;while(!predicate()){assert(Date.now()<end,'Expected state did not appear');await new Promise(r=>setTimeout(r,5));}}
 
 for(const outcome of ['approve','reject','conflict'] as const)test(`16k HTTP mission bounds review repair (${outcome}) without repeating six worker tools or approvals`,async t=>{
- const bytes='exact worker output\r\n東京\n';let plans=0,workerCalls=0,reviewCalls=0,searches=0;const observedRoles:string[]=[];
+ const bytes='exact worker output\r\n東京\n';let plans=0,workerCalls=0,reviewCalls=0,searches=0,streamedConflicts=0;const observedRoles:string[]=[];
  const nonblockingNote='Hashes were observed through the canonical read tools; no separate hashing command was executed.';
  const expectedCommandOutput=outcome==='reject'?'required command output\n':'canonical command output\n';
  let reviewAttemptId:string|undefined,workerReceiptIds:string[]=[];
@@ -136,7 +136,18 @@ for(const outcome of ['approve','reject','conflict'] as const)test(`16k HTTP mis
     // request a consistent verdict, never silently approve or rerun effects.
     assert.throws(()=>validateActionArguments({name:'observed-wire-response',parameters:schema},value));
    }else validateActionArguments({name:'observed-wire-response',parameters:schema},value);
-   res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({choices:[{message:{role:'assistant',content:JSON.stringify(value)},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:100}}));
+   if(role==='reviewer'&&outcome==='conflict'&&reviewCalls===4){
+    assert.equal(request.stream,true);streamedConflicts++;
+    const encoded=JSON.stringify(value),midpoint=Math.floor(encoded.length/2);
+    const frame=(delta:unknown,finish_reason:string|null=null)=>'data: '+JSON.stringify({choices:[{index:0,delta,finish_reason}]})+'\n\n';
+    res.writeHead(200,{'content-type':'text/event-stream'});res.flushHeaders();
+    res.write(frame({reasoning_content:'Synthetic provider activity.'}));
+    res.write(frame({content:encoded.slice(0,midpoint)}));
+    await new Promise(resolve=>setTimeout(resolve,5));
+    res.end(frame({content:encoded.slice(midpoint)},'stop')+'data: '+JSON.stringify({choices:[],usage:{prompt_tokens:100,completion_tokens:100}})+'\n\ndata: [DONE]\n\n');
+   }else{
+    res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({choices:[{message:{role:'assistant',content:JSON.stringify(value)},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:100}}));
+   }
   }catch(error){res.writeHead(500,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:String(error)}}));}
  });
  engine.listen(0,'127.0.0.1');await once(engine,'listening');t.after(async()=>{engine.closeAllConnections();await new Promise<void>(r=>engine.close(()=>r()));});
@@ -171,6 +182,11 @@ for(const outcome of ['approve','reject','conflict'] as const)test(`16k HTTP mis
  assert.equal(app.store.replay(owner.user.id).filter(event=>event.runId===run.id&&event.type==='review.format_retry').length,1);
  const finalReviewer=run.tasks.find(task=>task.role==='reviewer')!;
  assert.equal(finalReviewer.attempts!.length,1);assert.equal(finalReviewer.attempts![0].id,reviewAttemptId);
+ if(outcome==='conflict'){
+  assert.equal(streamedConflicts,1);
+  assert.equal(app.store.replay(owner.user.id).filter(event=>event.runId===run.id&&event.taskId===finalReviewer.id&&event.type==='task.reasoning_started').length,1,'Real SSE deltas must reach the activity callback before the deterministic verdict error');
+  assert.equal(finalReviewer.status,'failed','A second conflicting verdict is not a resumable inference interruption');
+ }
  if(outcome!=='conflict')assert.deepEqual(JSON.parse(finalReviewer.output!).notes,[nonblockingNote]);
  if(outcome==='approve')assert(run.summary?.includes(nonblockingNote),'The final result must retain the reviewer caveat');
  const repacks=app.store.replay(owner.user.id).filter(event=>event.runId===run.id&&event.type==='context.repacked');

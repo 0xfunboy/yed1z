@@ -32,11 +32,11 @@ export function workspaceProposalSchema(tools: readonly ToolDefinition[], purpos
     const findings={type:'array',maxItems:30,items:{type:'string',maxLength:2000}};
     const reviewFields={issues:findings,notes:findings,summary:{type:'string',maxLength:20000},
         methodCandidate:{anyOf:[{type:'null'},object({title:{type:'string',maxLength:200},content:{type:'string',maxLength:10000}})]}};
-    const final=purpose.kind==='plan' ? planSchema(purpose) : purpose.kind==='review' ? {anyOf:[
+    const finals=purpose.kind==='plan' ? [planSchema(purpose)] : purpose.kind==='review' ? [
         object({...reviewFields,approved:{type:'boolean',enum:[true]},issues:{...findings,maxItems:0}},['approved','issues','summary']),
-        object({...reviewFields,approved:{type:'boolean',enum:[false]}},['approved','issues','summary'])]}
-        : object({answer:{type:'string',minLength:1}});
-    return {type:'object',anyOf:[...tools.map(tool=>object({tool:{type:'string',enum:[tool.name]},arguments:tool.parameters})),final]};
+        object({...reviewFields,approved:{type:'boolean',enum:[false]}},['approved','issues','summary'])]
+        : [object({answer:{type:'string',minLength:1}})];
+    return {type:'object',anyOf:[...tools.map(tool=>object({tool:{type:'string',enum:[tool.name]},arguments:tool.parameters})),...finals]};
 }
 
 /** Codex requires every object property to be required. Arguments stay a JSON
