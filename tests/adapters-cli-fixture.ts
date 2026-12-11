@@ -152,9 +152,18 @@ async function handle(message: Data): Promise<void> {
       }
       const workspace = developerInstructions.includes('Use the YED1Z workspace through proposals');
       if (workspace && (!developerInstructions.includes('Allowed tools and schemas:') || input.includes('Use the YED1Z workspace through proposals'))) process.exit(33);
+      let publicRead: {tool:string;arguments:{source:number;evidenceId:string}}|undefined;
+      if(mode==='subscription-research-chat' && !webSearch && developerInstructions.includes('Use YED1Z public research tools through structured proposals')) {
+        const history=JSON.parse(input);
+        const observed=history.find((message:Data)=>message.content.startsWith('WEB SEARCH EXCERPTS'));
+        const snapshot=observed ? JSON.parse(observed.content.split('\n')[1]) : undefined;
+        const alreadyRead=history.some((message:Data)=>message.content.startsWith('{"workspaceResult":'));
+        if(snapshot?.provider==='Documentation' && snapshot.evidenceId && snapshot.sources.length && !snapshot.sources.some((source:Data)=>source.retrieval==='page') && !alreadyRead)
+          publicRead={tool:'open_web_source',arguments:{source:snapshot.sources[0].source,evidenceId:snapshot.evidenceId}};
+      }
       const replyValue = workspace
         ? input.includes('workspaceResult') ? {answer:'Cartella creata.'} : {tool:'create_directory',arguments:{path:'codex-test'}}
-        : {answer:p.effort === 'xhigh' ? 'Included plan confirmed with xhigh.' : 'Included plan confirmed.'};
+        : publicRead ?? {answer:p.effort === 'xhigh' ? 'Included plan confirmed with xhigh.' : 'Included plan confirmed.'};
       const wireValue='tool' in replyValue ? {tool:replyValue.tool,arguments_json:JSON.stringify(replyValue.arguments)} : replyValue;
       const delta = p.outputSchema ? JSON.stringify({response:wireValue}) : workspace ? JSON.stringify(replyValue) : replyValue.answer!;
       notify('item/agentMessage/delta', { itemId: 'answer', delta });

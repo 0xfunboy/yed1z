@@ -7,7 +7,7 @@ import { effectiveTaskRole, projectTeamProfile, runTeamProfile } from './team-pr
 import { assertRunAccess } from './run-access.ts';
 import { presentRun } from './run-presentation.ts';
 import { executeAgent, WORKSPACE_ACTION_ROUNDS, WORKSPACE_INSPECTION_ROUNDS } from './orchestration/agent-execution.ts';
-import { citesOpenedDocumentation } from './orchestration/route-web-research.ts';
+import { citesOpenedDocumentation, type NativeWebLookup } from './orchestration/route-web-research.ts';
 import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
 import { uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIONS } from './orchestration/policy.ts';
@@ -492,8 +492,8 @@ export class Orchestrator {
                         if (['WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED'].includes(code)) {
                             message.text = run.phase;
                             message.actions = run.tasks[0]?.actions;
-                        } else message.text = run.tasks[0]?.output || message.text;
-                        message.routeId = run.tasks[0]?.routeId ?? message.routeId;
+                        } else if (message.source !== 'service') message.text = run.tasks[0]?.output || message.text;
+                        if (message.source !== 'service') message.routeId = run.tasks[0]?.routeId ?? message.routeId;
                         message.webResearch = this.observedWebResearch(run);
                     }
                     message.status = requested === 'cancel' && !uncertain ? 'cancelled' : 'error';
@@ -665,7 +665,7 @@ export class Orchestrator {
     private observedWebResearch(run: Run): WebResearch | undefined {
         return run.webQuery && run.webResearch?.query === run.webQuery ? run.webResearch : undefined;
     }
-    async researchWeb(run: Run, signal: AbortSignal, lookup?: () => Promise<WebResearch | undefined>): Promise<WebResearch> {
+    async researchWeb(run: Run, signal: AbortSignal, lookup?: () => Promise<NativeWebLookup | undefined>): Promise<WebResearch> {
         const pending = this.pendingResearch.get(run.id);
         if (pending) return pending;
         const request = this.retrieveWebResearch(run, signal, lookup);
@@ -673,7 +673,7 @@ export class Orchestrator {
         try { return await request; }
         finally { this.pendingResearch.delete(run.id); }
     }
-    private async retrieveWebResearch(run: Run, signal: AbortSignal, lookup?: () => Promise<WebResearch | undefined>): Promise<WebResearch> {
+    private async retrieveWebResearch(run: Run, signal: AbortSignal, lookup?: () => Promise<NativeWebLookup | undefined>): Promise<WebResearch> {
         const query = run.webQuery;
         assert(query, 403, 'WEB_SEARCH_UNAUTHORIZED', 'La domanda corrente non autorizza una ricerca sul web.');
         signal.throwIfAborted();
@@ -684,7 +684,8 @@ export class Orchestrator {
         const previousPhase = run.phase;
         run.phase = 'Ricerca sul web'; this.save(run);
         this.emit(run, 'web.search_started', run.phase);
-        const native = await lookup?.();
+        const nativeLookup = await lookup?.();
+        const native = nativeLookup?.research;
         signal.throwIfAborted();
         assertRunAuthority(this.store, run);
         assert(!native?.query || native.query === query, 409, 'WEB_SEARCH_CHANGED', 'La ricerca restituita non corrisponde alla domanda corrente.');
@@ -715,6 +716,7 @@ export class Orchestrator {
         const proof = this.evidence(run, undefined, 'tool', 'Ricerca sul web', true,
             [...research.sources.map(item => `${item.title}\n${item.url}\n${item.excerpt}`), ...(research.summary ? ['Sintesi del provider\n' + research.summary] : [])].join('\n\n'), {
                 query, provider:research.provider, observedAt:research.observedAt, webResearch:structuredClone(research),
+                ...(nativeLookup && native === response && {nativeWebObservation:structuredClone(nativeLookup.observation)}),
                 ...(native && native !== response && {nativeProvider:native.provider,nativeSourceUrls:native.sources.map(item => item.url)})
             });
         research.evidenceId = proof.id;
@@ -822,8 +824,15 @@ export class Orchestrator {
             message.routeId = undefined;
             message.inference = undefined;
             message.reasoningEffort = undefined;
+            message.text = terminal.output;
+            message.actions = task.actions;
+            // Preserve the observed effect without promoting a failed model
+            // continuation into a successful turn or replaying the terminal.
+            const thread = this.store.require<Conversation>('conversation', run.conversationId);
+            Object.assign(thread.messages.find(item => item.id === message.id)!, message);
+            this.store.put('conversation', thread);
             this.emit(run, 'terminal.summary_unavailable', 'Risultato del terminale conservato. Il modello non ha completato la risposta.', {error:safeError(error)}, task.id);
-            return {text:terminal.output, metrics:undefined};
+            throw error;
         });
         message.text = result.text;
         if (asksForToolInventory(run.goal) && !task.inference && !run.webQuery) {

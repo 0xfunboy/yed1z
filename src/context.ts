@@ -20,16 +20,12 @@ export const promptTokenBudget = (contextWindow: number, reservedTokens: number)
 export const ATTACHMENT_IMAGE_TOKENS = 1600;
 
 function webSourceScope(research: WebResearch): string {
-    if (research.provider === 'Documentation')
-        return 'The coordinator fetched these documentation pages for this turn. Use the supplied passages and cite the corresponding page for each technical detail.';
     const hasPage = research.sources.some(source => source.retrieval === 'page');
-    if (research.provider === 'Codex' && hasPage)
-        return 'The Codex web tool recorded openPage or findInPage actions for the URLs marked as pages in this turn. Cite those URLs for findings reported in its synthesis. The tool returned the action URLs separately from the synthesis.';
-    if (research.provider === 'GitHub')
-        return 'GitHub supplies public repository metadata or an excerpt explicitly labeled README. Attribute only observed contents. A search result alone does not establish official ownership.';
     if (hasPage)
-        return 'The coordinator opened the entries marked as pages and supplied their passages. Cite those passages for technical claims. Other entries are index results.';
-    return research.sources.length ? 'These are index results. Limit claims to the evidence supplied by the index.'
+        return 'The receipt records a page read for the entries marked as pages. Cite observed passages or an explicitly attributed provider synthesis for technical claims. Other entries are index results; the provider label alone does not identify which reader opened a page.';
+    if (research.provider === 'GitHub')
+        return 'GitHub supplies public repository metadata. A search result alone does not establish page contents or official ownership. A relevant public source can be read with open_web_source.';
+    return research.sources.length ? 'These are index results, not page reads. Provider labels do not establish that a page was read. A relevant public source can be read with open_web_source.'
         : 'The provider supplied a search synthesis without source URLs. Attribute it to the provider.';
 }
 

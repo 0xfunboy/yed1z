@@ -55,6 +55,21 @@ async function fixture(t:test.TestContext,options:{completion?:Completion;modelU
   };
   return{root,workspace,directory,deploymentDirectory,config,app,alice,bob,carol,viewer,routes,project,conversation,url,api,close};
 }
+function observedPageFixture(t:test.TestContext,url:string,text:string) {
+  const opened:string[]=[];
+  t.mock.method(publicDocumentTransport,'fetch',async input=>{
+    assert.equal(String(input),url);opened.push(String(input));
+    return {url,response:new Response(text,{headers:{'Content-Type':'text/plain'}})};
+  });
+  return opened;
+}
+function webPageProposal(request:InferenceRequest) {
+  const envelope=request.messages.find(message=>message.content.startsWith('WEB SEARCH EXCERPTS'));
+  assert.ok(envelope);
+  const snapshot=JSON.parse(envelope.content.split('\n')[1]!);
+  assert.ok(snapshot.evidenceId);assert.equal(snapshot.sources[0].source,1);
+  return {tool:'open_web_source',arguments:{source:snapshot.sources[0].source,evidenceId:snapshot.evidenceId}};
+}
 function persistedRun(project:Project,conversation:Conversation,routeId:string):Run{return{id:id('run'),projectId:project.id,conversationId:conversation.id,ownerId:conversation.ownerId,goal:'Resume safely',mode:'mission',status:'executing',phase:'Working',routeId,tasks:[],iteration:0,maxIterations:2,maxParallel:2,budget:{maxModelCalls:20,maxOutputTokens:1000,callsUsed:1,outputTokensUsed:10},permissions:{write:true,commands:true,deploy:false},createdAt:now(),updatedAt:now()};}
 
 test('the removed external web search route is unavailable to authenticated clients', async t => {
@@ -65,8 +80,17 @@ test('the removed external web search route is unavailable to authenticated clie
 
 test('direct terminal commands run the exact configured recipe through approval and the selected model sees the receipt', async t => {
   const prompts: InferenceRequest[] = [], searched: string[] = [];
+  const opened=observedPageFixture(t,'https://nodejs.org/docs/latest/api/','Fresh Node.js documentation opened through the page reader.');
   const f = await fixture(t, {
-    completion: async request => { prompts.push(request); return result('Risultato osservato.'); },
+    completion: async request => {
+      prompts.push(request);
+      if(request.messages.some(message=>message.content.startsWith('WEB SEARCH EXCERPTS')) &&
+          !request.messages.some(message=>message.role==='tool'&&message.content.includes('Fresh Node.js documentation'))){
+        const proposal=webPageProposal(request);
+        return {...result(''),finishReason:'tool_calls',toolCalls:[{id:'terminal-reference',name:proposal.tool,arguments:JSON.stringify(proposal.arguments)}]};
+      }
+      return result('Risultato osservato.');
+    },
     webSearch: async query => {
       searched.push(query);
       return { provider:'Bing', observedAt:now(), sources:[{title:'Node.js',url:'https://nodejs.org/docs/latest/api/',excerpt:'Observed docs.'}] };
@@ -113,6 +137,8 @@ test('direct terminal commands run the exact configured recipe through approval 
   assert.equal(combined.status,202,JSON.stringify(combined.data));
   await f.app.orchestrator.idle(combined.data.id);
   assert.equal(f.app.store.require<Run>('run',combined.data.id).status,'succeeded');
+  assert.ok(f.app.store.require<Run>('run',combined.data.id).tasks.every(task=>task.status==='succeeded'));
+  assert.deepEqual(opened,['https://nodejs.org/docs/latest/api/']);
   assert.deepEqual(f.app.store.require<Run>('run',combined.data.id).operations?.[0]?.fileChanges,[{path:'test-proof.txt',kind:'modified'}]);
   assert.deepEqual(searched,['documentazione Node.js']);
   assert.match(prompts[1]!.messages.map(message => message.content).join('\n'), /Observed docs./u);
@@ -121,7 +147,7 @@ test('direct terminal commands run the exact configured recipe through approval 
   const followup = await f.api(endpoint, {body:{text:'Quali file hai modificato nel turno precedente?',routeId:f.routes.reviewer.id}});
   assert.equal(followup.status, 202);
   await f.app.orchestrator.idle(followup.data.id);
-  const receipt = prompts[2]?.messages.find(message => message.content.startsWith('PREVIOUS TURN FILE RECEIPTS'));
+  const receipt = prompts.at(-1)?.messages.find(message => message.content.startsWith('PREVIOUS TURN FILE RECEIPTS'));
   assert.ok(receipt);
   assert.match(receipt.content, /"path":"test-proof.txt","kind":"modified"/);
   assert.ok(!receipt.content.includes('observed-test-output'));
@@ -133,6 +159,46 @@ test('direct terminal commands run the exact configured recipe through approval 
   assert.equal(previousTurnFiles(f.app.store, thread, {...followupRun, ownerId:f.bob.user.id}), undefined);
   assert.equal(previousTurnFiles(f.app.store, thread, {...followupRun, spec:{...followupRun.spec!, workspace:'other'}}), undefined);
   assert.equal(await readFile(marker,'utf8'),'run\nrun\n');
+});
+
+test('a completed terminal effect survives failed web completion without success or command replay',async t=>{
+  let calls=0;
+  const followupGoal='Quali file sono cambiati nel turno precedente?';
+  const prompts:InferenceRequest[]=[];
+  const f=await fixture(t,{
+    webSearch:async query=>({provider:'DuckDuckGo',observedAt:now(),query,sources:[{title:'Reference index',url:'https://docs.example.org/reference',excerpt:'Only an index excerpt.'}]}),
+    completion:async request=>{calls++;prompts.push(request);return result(request.messages.at(-1)?.content===followupGoal?'Ricevuta precedente conservata.':'Fatto, ricerca e test completati.');}
+  });
+  f.project.verifyRecipeIds=[];f.app.store.put('project',f.project);
+  f.config.targets[0]!.commands.push({id:'npm-test',label:'One observed command',verification:true,argv:[process.execPath,'-e',
+    'require("node:fs").appendFileSync("once.txt","executed\\n");console.log("terminal effect observed")','test']});
+  const response=await f.api('/api/conversations/'+f.conversation().id+'/messages',{body:{
+    text:'Cerca sul web: public reference e poi esegui i test nel progetto',routeId:f.routes.coder.id,permissions:{commands:true}}});
+  assert.equal(response.status,202,JSON.stringify(response.data));
+  await f.app.orchestrator.idle(response.data.id);
+  const run=f.app.store.require<Run>('run',response.data.id);
+  assert.equal(run.status,'failed','A successful command must not hide failed required research.');
+  assert.equal(run.errorCode,'WEB_SOURCE_NOT_OBSERVED');
+  const message=f.app.store.require<Conversation>('conversation',run.conversationId).messages.at(-1)!;
+  assert.equal(message.status,'error');
+  assert.doesNotMatch(message.text,/Fatto, ricerca e test completati/);
+  assert.ok(run.tasks.some(task=>task.status==='failed'));
+  assert.equal(calls,2,'Only the bounded web repair may repeat inference.');
+  assert.equal(await readFile(path.join(f.workspace,'once.txt'),'utf8'),'executed\n');
+  const operations=run.operations?.filter(operation=>operation.kind==='command');assert.ok(operations);assert.equal(operations.length,1);
+  assert.equal(operations[0]!.state,'succeeded');assert.ok(operations[0]!.evidenceId);
+  const proof=f.app.store.require<Evidence>('evidence',operations[0]!.evidenceId!);
+  assert.equal(proof.ok,true);assert.match(proof.output,/terminal effect observed/);
+  const followup=await f.api('/api/conversations/'+run.conversationId+'/messages',{body:{text:followupGoal,mode:'chat',routeId:f.routes.planner.id}});
+  assert.equal(followup.status,202,JSON.stringify(followup.data));
+  await f.app.orchestrator.idle(followup.data.id);
+  const continued=f.app.store.require<Run>('run',followup.data.id);assert.equal(continued.status,'succeeded',continued.error);
+  const prior=prompts.at(-1)!.messages.find(message=>message.content.startsWith('PREVIOUS TURN FILE RECEIPTS'));assert.ok(prior);
+  assert.deepEqual(JSON.parse(prior.content.split('\n')[1]!),{runId:run.id,files:[{path:'once.txt',kind:'created'}],partial:false});
+  assert.deepEqual(previousTurnFiles(f.app.store,f.app.store.require<Conversation>('conversation',run.conversationId),continued),
+    {runId:run.id,files:[{path:'once.txt',kind:'created'}],partial:false});
+  assert.equal(calls,3);assert.equal(await readFile(path.join(f.workspace,'once.txt'),'utf8'),'executed\n');
+  assert.equal(continued.operations?.filter(operation=>operation.kind==='command').length??0,0);
 });
 
 test('listing a connected folder in chat returns authorized entries and labels the filesystem source', async t => {
@@ -151,7 +217,8 @@ test('listing a connected folder in chat returns authorized entries and labels t
   assert.equal(f.app.store.all<Approval>('approval').length,0);
 });
 test('terminal inspection is bound to the workspace and its receipt survives a model failure', async t => {
-  const f = await fixture(t,{completion:async () => { throw new Error('Model fixture unavailable'); }});
+  let calls=0;
+  const f = await fixture(t,{completion:async () => { calls++;throw new Error('Model fixture unavailable'); }});
   await mkdir(path.join(f.workspace,'bound-project'));
   f.project.workspace = 'bound-project';
   f.app.store.put('project', f.project);
@@ -162,7 +229,14 @@ test('terminal inspection is bound to the workspace and its receipt survives a m
   assert.equal(f.app.store.all<Approval>('approval').length,0);
   const history = f.app.store.require<Conversation>('conversation',conversation.id);
   const message = history.messages.at(-1)!;
-  assert.equal(message.status,'complete');
+  assert.equal(message.status,'error');
+  const run=f.app.store.require<Run>('run',response.data.id);
+  assert.equal(run.status,'failed');
+  assert.equal(calls,1);
+  assert.equal(run.tasks.flatMap(task=>task.actions??[]).filter(action=>action.terminal).length,1);
+  const observed=f.app.store.require<Evidence>('evidence',message.actions![0]!.evidenceId!);
+  assert.equal(observed.ok,true);
+  assert.equal(observed.runId,run.id);
   assert.equal(message.source,'service');
   assert.equal(message.routeId,undefined);
   assert.equal(message.actions?.[0]?.terminal?.cwd,path.join(f.workspace,'bound-project'));
@@ -233,9 +307,16 @@ test('three operators manage the shared catalogue while personal credentials and
 test('direct chat searches with the current query, attributes observed excerpts, and keeps workspace tools out',async t=>{
   const searches:string[]=[], prompts:InferenceRequest[]=[];
   const sources=[{title:'OpenTelemetry JavaScript',url:'https://opentelemetry.io/docs/languages/js/',excerpt:'Observed JavaScript introduction.'}];
+  const opened=observedPageFixture(t,sources[0]!.url,'Fresh JavaScript reference read through the page transport.');
   const f=await fixture(t,{
     webSearch:async query=>{searches.push(query);return {provider:'Bing',observedAt:now(),sources};},
-    completion:async request=>{prompts.push(request);return result('See source [1].');}
+    completion:async request=>{
+      prompts.push(request);
+      if(request.messages.some(message=>message.content.startsWith('WEB SEARCH EXCERPTS')) &&
+          !request.messages.some(message=>message.role==='user'&&message.content.startsWith('{"workspaceResult":')))
+        return result(JSON.stringify(webPageProposal(request)));
+      return result('See source [1].');
+    }
   });
   f.app.store.put('model', {...f.routes.planner, capabilities:['chat']});
   const conversation=f.conversation();
@@ -243,7 +324,8 @@ test('direct chat searches with the current query, attributes observed excerpts,
     const response=await f.api(`/api/conversations/${conversation.id}/messages`,{body:{text,mode:'chat',webSearch,routeId:f.routes.planner.id}});
     assert.equal(response.status,202,JSON.stringify(response.data));
     const runId=response.data.id;
-    await eventually(()=>f.app.store.get<Run>('run',runId)?.status==='succeeded');
+    await f.app.orchestrator.idle(runId);
+    assert.equal(f.app.store.require<Run>('run',runId).status,'succeeded',f.app.store.require<Run>('run',runId).error);
     return f.app.store.require<Run>('run',runId);
   };
   await send('Perché non riesci a fare ricerca web? Un appunto privato.');
@@ -262,7 +344,10 @@ test('direct chat searches with the current query, attributes observed excerpts,
   assert.ok(f.app.store.all<Evidence>('evidence').some(item=>item.runId===run.id&&item.kind==='tool'));
   const history=await f.api(`/api/conversations/${conversation.id}`);
   const research=history.data.messages.find((item:Conversation['messages'][number])=>item.role==='assistant'&&item.runId===run.id)?.webResearch;
-  assert.deepEqual(research?.sources,sources);
+  assert.equal(research?.sources[0]?.url,sources[0]!.url);
+  assert.equal(research?.sources[0]?.retrieval,'page');
+  assert.match(research?.sources[0]?.excerpt??'',/Fresh JavaScript reference/);
+  assert.deepEqual(opened,[sources[0]!.url,sources[0]!.url]);
   assert.equal(research?.query,'OpenTelemetry JavaScript');
 });
 
@@ -541,16 +626,25 @@ test('a repeated call ID stops the whole new tool batch before any additional wr
   await assert.rejects(readFile(path.join(f.workspace,'second.txt')), {code:'ENOENT'});
 });
 
-test('a local tool-capable model receives automatically retrieved sources on its first and only request', async t => {
+test('a local tool-capable model receives the index first and reads the source before its answer', async t => {
   const sources = [{ title: 'OpenTelemetry JavaScript', url: 'https://opentelemetry.io/docs/languages/js/', excerpt: 'OpenTelemetry JavaScript SDK documentation' }];
   const searches: string[] = [], requests: InferenceRequest[] = [];
+  const opened=observedPageFixture(t,sources[0]!.url,'Fresh SDK documentation observed from the actual reader.');
   const f = await fixture(t, {
     webSearch: async input => {
       assert.equal(requests.length, 0);
       searches.push(input);
       return { provider: 'DuckDuckGo', observedAt: now(), query: input, sources };
     },
-    completion: async request => { requests.push(request); return result('Consulta la documentazione OpenTelemetry [1].'); }
+    completion: async request => {
+      requests.push(request);
+      if(!request.messages.some(message=>message.role==='tool')){
+        const proposal=webPageProposal(request);
+        return {...result(''),finishReason:'tool_calls',toolCalls:[{id:'read-source',name:proposal.tool,arguments:JSON.stringify(proposal.arguments)}]};
+      }
+      assert.match(request.messages.filter(message=>message.role==='tool').at(-1)!.content,/Fresh SDK documentation/);
+      return result('Consulta la documentazione OpenTelemetry [1].');
+    }
   });
   const conversation = f.conversation();
   const response = await f.api(`/api/conversations/${conversation.id}/messages`, { body: {
@@ -565,8 +659,8 @@ test('a local tool-capable model receives automatically retrieved sources on its
   assert.equal(actual.mode, 'chat');
   assert.equal(actual.routeId, f.routes.planner.id);
   assert.deepEqual(searches, ['le docs ufficiali di OpenTelemetry JavaScript']);
-  assert.equal(requests.length, 1);
-  assert.equal(actual.budget.callsUsed, 1);
+  assert.equal(requests.length, 2);
+  assert.equal(actual.budget.callsUsed, 2);
   assert.deepEqual(requests[0]?.tools?.map(tool=>tool.name), ['search_web','open_web_source']);
   assert.ok(requests[0]?.messages.some(message =>
     message.content.includes('WEB SEARCH EXCERPTS') && message.content.includes('opentelemetry.io')));
@@ -578,7 +672,11 @@ test('a local tool-capable model receives automatically retrieved sources on its
   assert.ok(routed >= 0 && searched > routed && searched < events.findIndex(event => event.type === 'inference.started'));
   const finalMessage = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
   assert.equal(finalMessage?.text, 'Consulta la documentazione OpenTelemetry [1].');
-  assert.deepEqual(finalMessage?.webResearch?.sources, sources);
+  assert.equal(finalMessage?.webResearch?.sources[0]?.url,sources[0]!.url);
+  assert.equal(finalMessage?.webResearch?.sources[0]?.retrieval,'page');
+  assert.deepEqual(opened,[sources[0]!.url]);
+  const lookup=f.app.store.all<Evidence>('evidence').find(proof=>proof.runId===runId&&proof.title==='Ricerca sul web')!;
+  assert.equal((lookup.details?.webResearch as {sources:{retrieval?:string}[]}).sources[0]?.retrieval,undefined);
 });
 
 test('an unregistered search action cannot bypass the common capability registry', async t => {
@@ -601,11 +699,17 @@ test('an unregistered search action cannot bypass the common capability registry
 test('an authorized fallback receives the same search evidence without repeating the web request', async t => {
   const searches: string[] = [], requests: InferenceRequest[] = [];
   const sources = [{title:'OpenTelemetry',url:'https://opentelemetry.io/docs/',excerpt:'Public documentation'}];
+  const opened=observedPageFixture(t,sources[0]!.url,'Fresh fallback source observed by the reader.');
   const f = await fixture(t, {
     webSearch: async query => { searches.push(query); return {provider:'DuckDuckGo',observedAt:now(),query,sources}; },
     completion: async request => {
       requests.push(request);
       if (request.model.id === 'planner') throw Object.assign(new Error('This model is currently experiencing high demand.'), {status:503});
+      if(!request.messages.some(message=>message.role==='tool')){
+        const proposal=webPageProposal(request);
+        return {...result(''),finishReason:'tool_calls',toolCalls:[{id:'fallback-read',name:proposal.tool,arguments:JSON.stringify(proposal.arguments)}]};
+      }
+      assert.match(request.messages.filter(message=>message.role==='tool').at(-1)!.content,/Fresh fallback source/);
       return result('Consulta https://opentelemetry.io/docs/.');
     }
   });
@@ -618,11 +722,12 @@ test('an authorized fallback receives the same search evidence without repeating
   await f.app.orchestrator.idle(response.data.id);
   const run = f.app.store.require<Run>('run',response.data.id);
   assert.equal(run.status,'succeeded',run.error);
-  assert.deepEqual(requests.map(request => request.model.id),['planner','reviewer']);
+  assert.deepEqual(requests.map(request => request.model.id),['planner','reviewer','reviewer']);
   assert.deepEqual(searches,['la documentazione di OpenTelemetry']);
   const excerpt = (request:InferenceRequest) => request.messages.find(message => message.content.startsWith('WEB SEARCH EXCERPTS'))?.content;
   assert.match(excerpt(requests[0]!) ?? '',/Public documentation/);
   assert.equal(excerpt(requests[0]!),excerpt(requests[1]!));
+  assert.deepEqual(opened,[sources[0]!.url]);
 });
 
 test('unavailable web search retains its failed receipt and rejects unobserved model completion',async t=>{
@@ -1090,9 +1195,9 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const technicalFact = 'Fresh testnet connection parameters from the technical guide.';
   const observedPages:string[]=[];
   t.mock.method(publicDocumentTransport,'fetch',async input=>{
-    assert.equal(String(input),'https://opentelemetry.io/docs/');
-    observedPages.push(String(input));
-    return {url:String(input),response:new Response('Fresh OpenTelemetry technical documentation.',{headers:{'Content-Type':'text/plain'}})};
+    const pages:Record<string,string>={'https://opentelemetry.io/docs/':'Fresh OpenTelemetry technical documentation.','https://docs.example.org/':'Fresh coordinator fallback reference.'};
+    const text=pages[String(input)];assert.ok(text);observedPages.push(String(input));
+    return {url:String(input),response:new Response(text,{headers:{'Content-Type':'text/plain'}})};
   });
   const f = await fixture(t, { webSearch: async (query, _signal, expanded, references) => {
     coordinatorQueries.push(query);
@@ -1185,6 +1290,8 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
     message.content.startsWith('WEB SEARCH EXCERPTS') && message.content.includes(url)));
   assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1)?.webResearch?.sources[0]?.url, url);
   assert.equal(researched.webResearch?.provider, 'Codex');
+  const nativeObservation=(observedRun:Run)=>f.app.store.require<Evidence>('evidence',observedRun.webResearch!.evidenceId!).details?.nativeWebObservation;
+  assert.deepEqual(nativeObservation(researched),{kind:'native-web-search',ownerId:f.alice.user.id,routeId:route.id,accountId:account.id,taskId:researched.tasks[0]!.id,operationObserved:true});
   assert.deepEqual(coordinatorQueries, [], 'An observed native lookup must not trigger a second web index.');
   const observedTurns = async () => (await readFile(path.join(f.app.store.directory,'accounts',account.id,'chat-turns.jsonl'),'utf8')).trim()
     .split('\n').map(line=>JSON.parse(line) as {input:string;webSearch:boolean;model:string});
@@ -1218,6 +1325,7 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   const searchOnly = await send('Cerca la documentazione di OpenTelemetry', route.id);
   assert.equal(searchOnly.webResearch?.provider,'Codex');
   assert.deepEqual(searchOnly.webResearch?.sources,[]);
+  assert.deepEqual(nativeObservation(searchOnly),{kind:'native-web-search',ownerId:f.alice.user.id,routeId:route.id,accountId:account.id,taskId:searchOnly.tasks[0]!.id,operationObserved:true});
   const readAfterSearch = await send('Sfoglia la docs per approfondire gli aspetti tecnici.', route.id);
   assert.equal(readAfterSearch.webResearch?.provider,'Documentation');
   assert.match(readAfterSearch.webResearch?.sources[0]?.excerpt ?? '',/Fresh OpenTelemetry technical documentation/);
@@ -1226,9 +1334,16 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.deepEqual(observedPages,['https://opentelemetry.io/docs/']);
   const fallback = await send('Cerca sul web: public fallback lookup',route.id);
   assert.equal(fallback.webResearch?.provider,'Documentation');
+  assert.equal(fallback.webResearch?.sources[0]?.retrieval,'page');
+  assert.match(fallback.webResearch?.sources[0]?.excerpt??'',/Fresh coordinator fallback reference/);
+  assert.equal(nativeObservation(fallback),undefined);
+  const fallbackIndex=f.app.store.all<Evidence>('evidence').find(proof=>proof.runId===fallback.id&&proof.title==='Ricerca sul web')!;
+  assert.equal(fallbackIndex.details?.nativeWebObservation,undefined);
+  assert.equal((fallbackIndex.details?.webResearch as {sources:{retrieval?:string}[]}).sources[0]?.retrieval,undefined);
+  assert.deepEqual(observedPages,['https://opentelemetry.io/docs/','https://docs.example.org/']);
   assert.deepEqual(coordinatorQueries,[researched.webQuery,searchOnly.webQuery,'public fallback lookup']);
-  const fallbackTurns = (await observedTurns()).slice(-2);
-  assert.deepEqual(fallbackTurns.map(turn=>turn.webSearch),[true,false]);
+  const fallbackTurns = (await observedTurns()).slice(-3);
+  assert.deepEqual(fallbackTurns.map(turn=>turn.webSearch),[true,false,false]);
   const mission = await f.api(endpoint, { body: { ...prompt, mode: 'mission', text: 'Implement a file and run the test.' } });
   assert.equal(mission.data.code, 'PROVIDER_ACCESS_POLICY');
   f.app.store.put('project', { ...f.project, verifyRecipeIds:[], deploymentRecipeId:undefined });
@@ -2397,6 +2512,7 @@ test('one thread researches, patches and checks a file before the next model res
   const report = '# OpenTelemetry\n\nDocumentazione: https://opentelemetry.io/docs/\n';
   const section = '\n## Passo successivo\nConfigurare il tracciamento.\n';
   const sources = [{title:'OpenTelemetry',url:'https://opentelemetry.io/docs/',excerpt:'Public tracing documentation.'}];
+  const opened=observedPageFixture(t,sources[0]!.url,'Actual tracing page used for the report.');
   const searches:string[] = [];
   const calls:string[] = [];
   const f = await fixture(t, {
@@ -2424,7 +2540,9 @@ test('one thread researches, patches and checks a file before the next model res
       if (/^(?:USER OBJECTIVE:\n)?Cerca sul web/u.test(current)) {
         assert.match(current, /crea un report Markdown nella cartella di lavoro/u);
         assert.ok(request.messages.some(message => message.content.includes('WEB SEARCH EXCERPTS') && message.content.includes(sources[0]!.url)));
-        return responses.length ? result('Report scritto e corredato di fonte.') : call('write_file',{path:'report.md',content:report});
+        if(!responses.length){const proposal=webPageProposal(request);return call(proposal.tool,proposal.arguments);}
+        if(responses.length===1){assert.match(responses[0]!.content,/Actual tracing page/);return call('write_file',{path:'report.md',content:report});}
+        return result('Report scritto e corredato di fonte.');
       }
       assert.match(current,/Modifica report\.md/u);
       assert.ok(request.messages.some(message => message.role === 'user' && message.content.includes('crea un report Markdown')));
@@ -2475,13 +2593,15 @@ test('one thread researches, patches and checks a file before the next model res
   const first=await send('Cerca sul web la documentazione OpenTelemetry, confronta le fonti e crea un report Markdown nella cartella di lavoro.');
   await assert.rejects(readFile(reportPath),{code:'ENOENT'});
   const researched=await approve(first,report);
-  assert.deepEqual(researched.webResearch?.sources,sources);
+  assert.equal(researched.webResearch?.sources[0]?.url,sources[0]!.url);
+  assert.equal(researched.webResearch?.sources[0]?.retrieval,'page');
+  assert.deepEqual(opened,[sources[0]!.url]);
   const second=await send('Modifica report.md aggiungendo una sezione sul follow-up ed esegui il controllo del report.');
   assert.equal(await readFile(reportPath,'utf8'),report);
   const updated=await approve(second,report+section);
   assert.equal(updated.webResearch,undefined);
   assert.deepEqual(searches,['la documentazione OpenTelemetry']);
-  assert.deepEqual(calls,['write_file','read_file','apply_patch','run_command']);
+  assert.deepEqual(calls,['open_web_source','write_file','read_file','apply_patch','run_command']);
   const edit = updated.operations?.find(operation => operation.kind === 'write');
   const command = updated.operations?.find(operation => operation.kind === 'command' && operation.label.includes('report-check'));
   assert.ok(edit?.evidenceId && command?.evidenceId);

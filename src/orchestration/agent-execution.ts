@@ -1,6 +1,6 @@
 import {evidenceHandoff, historicalEvidenceTool, readTurnEvidence, validateDiffAttachment} from '../turn-evidence.ts';
-import { hasNativeWeb, openTurnSource, searchWithRoute, webSourceTool, searchWebTool, searchTurnWeb, turnWebSourceSnapshots } from './route-web-research.ts';
-import { isNativeWebProvider, permitsWebResearch, type WebResearch } from '../shared/web-research.ts';
+import { hasNativeWeb, observedWebCompletion, openTurnSource, searchWithRoute, webSourceTool, searchWebTool, searchTurnWeb, turnWebSourceSnapshots } from './route-web-research.ts';
+import { permitsWebResearch } from '../shared/web-research.ts';
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { prepareActionBatch, type ActionScope, type PreparedAction } from './action-kernel.ts';
@@ -245,24 +245,22 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (control) control.initialAdmission = undefined;
             }
         }
-        const webObservationRequired = Boolean(run.webQuery);
         const pageObservationRequired = run.webExpandDocumentation === true;
         let webReadAttempted=this.store.all<Evidence>('evidence').some(receipt=>receipt.runId===run.id && receipt.projectId===run.projectId && receipt.taskId===task.id && receipt.title==='open_web_source');
-        const hasObservedWebPage=()=>turnWebSourceSnapshots(this.store,run).some(item=>item.sources.some(source=>source.retrieval==='page'));
+        const needsWebPage = () => {
+            const observation=observedWebCompletion(this.store,run);
+            return !observation.pageObserved && (pageObservationRequired || webReadAttempted ||
+                Boolean(run.webQuery) && observation.sourcesObserved && !observation.nativeSearchObserved);
+        };
         const assertWebObservation = () => {
-            if(pageObservationRequired || webReadAttempted) {
-                assert(hasObservedWebPage(),409,'WEB_SOURCE_NOT_OBSERVED',
+            const observation=observedWebCompletion(this.store,run);
+            if(pageObservationRequired || webReadAttempted || Boolean(run.webQuery) && observation.sourcesObserved && !observation.nativeSearchObserved) {
+                assert(observation.pageObserved,409,'WEB_SOURCE_NOT_OBSERVED',
                     'La consultazione web non ha una ricevuta di lettura riuscita. Una ricerca o una proposta non certificano la lettura di una pagina.');
                 return;
             }
-            if (!webObservationRequired) return;
-            const observations = this.store.all<Evidence>('evidence').filter(receipt=>receipt.runId === run.id && receipt.projectId === run.projectId && receipt.ok &&
-                ['Ricerca sul web','search_web','open_web_source'].includes(receipt.title)).flatMap(receipt=>{
-                    const observed = receipt.details?.webResearch as WebResearch|undefined;
-                    return observed ? [observed] : [];
-                });
-            const observed = observations.some(item=>item.sources.length > 0 || isNativeWebProvider(item.provider) && !!item.summary?.trim());
-            assert(observed,409,'WEB_SEARCH_NOT_OBSERVED','La ricerca richiesta non ha restituito fonti o risultati osservati. La risposta del modello non può sostituire una ricevuta di ricerca.');
+            if (!run.webQuery) return;
+            assert(observation.pageObserved || observation.nativeSearchObserved,409,'WEB_SEARCH_NOT_OBSERVED','La ricerca richiesta non ha restituito fonti o risultati osservati. La risposta del modello non può sostituire una ricevuta di ricerca.');
         };
         let unavailablePrefetch: string | undefined;
         if (run.webQuery && run.webResearch?.query !== run.webQuery) {
@@ -357,6 +355,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const checkpoint = this.store.refreshConversationCheckpoint(user, run.conversationId, { excludeRunId: run.id });
             const role = effectiveTaskRole(this.store, run, task);
             const instructions = [SYSTEM, `Your role: ${task.role}.`];
+            if(needsWebPage()) instructions.push('This turn has public source candidates but still requires an observed page read. Use open_web_source before the final answer. Index snippets and promises to read do not complete web research. Cite only the actual observed result; if reading cannot succeed, the turn remains incomplete.');
             if (run.spec?.acceptanceCriteria) instructions.push('The operator requires these acceptance criteria for the mission. Verify what applies to your task and report missing evidence.\n'+run.spec.acceptanceCriteria);
             if (role) instructions.push(`Project role: ${role.name} (${role.id}), profile version ${task.roleVersion}. Authority: ${role.authority}.\n${role.instructions}`);
             if (role?.mayDelegate && provider.kind !== 'antigravity') {
@@ -737,7 +736,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
                     this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
                     startedHttp = true;
-                    const deliver = (delta: string) => { if (canInspect || workspaceChangeRequired || pageObservationRequired || webReadAttempted) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                    const bufferWebCompletion=needsWebPage();
+                    const deliver = (delta: string) => { if (canInspect || workspaceChangeRequired || bufferWebCompletion) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                     const display = visibleAnswerStream(wire?.write ?? deliver);
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
@@ -899,13 +899,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!canInspect || !reply.calls.length) output += reply.text;
             if (!reply.calls.length) {
                 await assertReadsCurrent();
-                if((pageObservationRequired || webReadAttempted) && !hasObservedWebPage() && !webCompletionRepaired &&
+                if(needsWebPage() && !webCompletionRepaired &&
                     round+1<maximumRounds && run.budget.callsUsed<run.budget.maxModelCalls) {
                     webCompletionRepaired=true;
                     output='';
                     const sources=turnWebSourceSnapshots(this.store,run).map(item=>({evidenceId:item.evidenceId,
                         sources:item.sources.map((_source,index)=>index+1)}));
-                    messages.push({role:'system',content:'WEB PAGE READ NOT OBSERVED. This turn has attempted or requires a document read, but no page-read receipt succeeded. A search snippet, prose or a proposed call is not a read. Use open_web_source with a public URL or a source and its exact observed evidenceId. Never substitute a run ID. Current source receipts: '+JSON.stringify(sources)});
+                    messages.push({role:'system',content:'WEB PAGE READ NOT OBSERVED. Public index results discover candidate sources; they do not complete web research. This turn requires a page-read receipt before its final answer. A search snippet, prose or a proposed call is not a read. Use open_web_source with a public URL or a source and its exact observed evidenceId. Never substitute a run ID. Current source receipts: '+JSON.stringify(sources)});
                     this.emit(run,'task.web_completion_retry','Nessuna pagina letta: il modello deve consultare una fonte verificabile.',{},task.id);
                     continue;
                 }

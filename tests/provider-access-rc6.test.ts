@@ -9,12 +9,13 @@ import { defaultConfig, type SeedProvider } from '../src/config.ts';
 import { RouteRouter } from '../src/routing.ts';
 import { ConnectionHealth } from '../src/connection-health.ts';
 import { effectiveAccessPolicy } from '../src/provider-access.ts';
-import type { Account, ChatMessage, ModelRoute, Provider } from '../src/contracts.ts';
+import type { Account, ChatMessage, Evidence, ModelRoute, Provider } from '../src/contracts.ts';
 import { VERSION } from '../src/version.ts';
 import { claudeSubscriptionIdentity } from '../src/adapters/claude-cli.ts';
 import { antigravityUsageResult } from '../src/adapters/antigravity-usage.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL } from '../src/shared/provider-status.ts';
 import type { searchWeb } from '../src/web-search.ts';
+import { publicDocumentTransport } from '../src/public-web-fetch.ts';
 
 async function upstream(t:test.TestContext, handler:RequestListener) {
     const server=createServer(handler);
@@ -106,6 +107,11 @@ test('owner changes Claude model in the same chat and can keep it selected acros
     const chainFollowup = 'approfondisci come funziona la chain usando la sua docs ufficiale';
     const chainOverview = {title:'Robinhood Chain', url:'https://docs.robinhood.com/chain/', excerpt:'Initial overview fixture.'};
     const chainConnection = {title:'Robinhood Chain: Connect', url:'https://docs.robinhood.com/chain/connecting/', excerpt:'New connection details from this lookup.'};
+    const observedPages:string[]=[];
+    t.mock.method(publicDocumentTransport,'fetch',async input=>{
+        assert.equal(String(input),chainOverview.url);observedPages.push(String(input));
+        return {url:String(input),response:new Response(chainOverview.excerpt,{headers:{'Content-Type':'text/plain'}})};
+    });
     let chainSearches = 0;
     const f = await fixture(t, [{ ...seed(endpoint), tag: 'local', models: [{model:'m',label:'M'}, {model:'backup',label:'Explicit backup'}] }], async (query, _signal, expandDocumentation) => {
         searches.push(query);
@@ -178,7 +184,12 @@ if (process.argv[2] === 'auth') {
         if (process.argv[process.argv.indexOf('--model') + 1] !== 'claude-opus-5-5' ||
             !fresh?.content.includes(${JSON.stringify(chainOverview.excerpt)}) ||
             !system.includes('YED1Z already performed the requested web lookup')) process.exit(8);
-        response = ${JSON.stringify('Consulta ' + chainOverview.url)};
+        const snapshot=JSON.parse(fresh.content.split('\\n')[1]);
+        const resultMessage=context.findLast(turn=>turn.role==='user' && turn.content.startsWith('{"workspaceResult":'));
+        const read=resultMessage && JSON.parse(JSON.parse(resultMessage.content).workspaceResult);
+        if(read && (read.retrieval!=='page' || read.url!==${JSON.stringify(chainOverview.url)}))process.exit(13);
+        response=JSON.stringify(read ? {answer:${JSON.stringify('Consulta ' + chainOverview.url)}} :
+            {tool:'open_web_source',arguments:{source:snapshot.sources[0].source,evidenceId:snapshot.evidenceId}});
     }
     if (currentRequest === ${JSON.stringify(chainFollowup)}) {
         const fresh = context.find(turn => turn.content.startsWith('WEB SEARCH EXCERPTS'));
@@ -252,6 +263,12 @@ if (process.argv[2] === 'auth') {
                     assert.equal(message.webResearch.provider,'Claude Code');
                     assert.equal(message.webResearch.sources[0].url,'https://nodejs.org/api/');
                     assert.equal(message.webResearch.summary,'Native web context fixture');
+                    const proof=f.app.store.require<Evidence>('evidence',message.webResearch.evidenceId);
+                    const native=proof.details?.nativeWebObservation as Record<string,unknown>;
+                    assert.equal(native.operationObserved,true);assert.equal(native.kind,'native-web-search');
+                    assert.equal(native.ownerId,f.owner.user.id);assert.equal(native.routeId,route.id);assert.equal(native.accountId,account.id);
+                    const state=(await f.request(`/api/runs/${run.data.id}`)).data;
+                    assert.ok(state.tasks.some((task:{id:string})=>task.id===native.taskId));
                 }
                 break;
             }
@@ -281,7 +298,12 @@ if (process.argv[2] === 'auth') {
         };
         const initial = await send(chainInitial);
         assert.equal(initial.webResearch?.provider,'Documentation');
-        assert.deepEqual(initial.webResearch?.sources, [chainOverview]);
+        assert.equal(initial.webResearch?.sources[0].url,chainOverview.url);
+        assert.equal(initial.webResearch?.sources[0].retrieval,'page');
+        assert.match(initial.webResearch?.sources[0].excerpt??'',/Initial overview fixture/);
+        assert.deepEqual(observedPages,[chainOverview.url]);
+        const searchProof=f.app.store.all<Evidence>('evidence').find(proof=>proof.runId===initial.runId&&proof.title==='Ricerca sul web')!;
+        assert.equal(searchProof.details?.nativeWebObservation,undefined,'An unobserved native lookup cannot attest its coordinator fallback.');
         assert.equal(initial.webResearch?.query, 'la docs ufficiale di robinhood chain');
         assert.equal(searches.at(-1), initial.webResearch.query);
         assert.equal(expandedSearches.at(-1), undefined);

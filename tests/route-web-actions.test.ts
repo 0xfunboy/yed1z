@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
-import type { Conversation, Evidence, Project, Run } from '../src/contracts.ts';
+import type { Conversation, Evidence, Project, Provider, Run } from '../src/contracts.ts';
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
 import { AppError, id, now } from '../src/util.ts';
 import { publicToolResearchQuery } from '../src/shared/web-research.ts';
 import { fetchPublicDocument, publicDocumentTransport } from '../src/public-web-fetch.ts';
-import { openTurnSource, webSourceTool } from '../src/orchestration/route-web-research.ts';
+import { observedWebCompletion, openTurnSource, webSourceTool } from '../src/orchestration/route-web-research.ts';
 import { validateActionArguments } from '../src/action-validation.ts';
 import type { searchWeb } from '../src/web-search.ts';
 import type { WebResearch } from '../src/shared/web-research.ts';
@@ -115,9 +115,79 @@ test('search retries have a durable per-turn limit and retain the rejected actio
         return count<4 ? answer('','search_web',{query:'public topic '+count},'search-'+count) : answer('Search limit reached with three real observations.');
     });
     const run=await f.send();
-    assert.equal(run.status,'succeeded',run.error);assert.equal(f.searches.length,3);
+    assert.equal(run.status,'failed');assert.match(run.error??'',/ricevuta di lettura riuscita/);assert.equal(f.searches.length,3);
     const evidence=f.app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='search_web');
     assert.equal(evidence.length,4);assert.equal(evidence.filter(item=>item.ok).length,3);assert.match(evidence.find(item=>!item.ok)?.output??'',/WEB_SEARCH_LIMIT/);
+});
+
+test('a generic web request repairs a promise into an observed page before completing',async t=>{
+    let fetched=0;
+    t.mock.method(publicDocumentTransport,'fetch',async(input)=>{
+        fetched++;return {url:String(input),response:new Response('Observed independent public reference.',{headers:{'Content-Type':'text/plain'}})};
+    });
+    const f=await fixture(t,async request=>{
+        if(request.messages.some(message=>message.role==='tool'))return answer('The reference is now supported by an observed page.');
+        if(!request.messages.some(message=>message.role==='system'&&message.content.startsWith('WEB PAGE READ NOT OBSERVED')))
+            return answer('I found the sources. I will read the relevant reference now.');
+        assert.equal(fetched,0,'Prose must never cause a fetch.');
+        const snapshot=JSON.parse(request.messages.find(message=>message.content.startsWith('WEB SEARCH EXCERPTS'))!.content.split('\n')[1]);
+        return answer('','open_web_source',{source:snapshot.sources[0].source,evidenceId:snapshot.evidenceId},'read-after-promise');
+    },undefined,[{url:'https://docs.example.org/reference',title:'Public reference',excerpt:'Only an index candidate.'}]);
+    const run=await f.send('Search the web for public reference');
+    assert.equal(run.webExpandDocumentation,undefined);assert.equal(run.status,'succeeded',run.error);
+    assert.equal(fetched,1);assert.equal(f.calls.length,3);assert.equal(run.webResearch?.sources[0].retrieval,'page');
+    assert.equal(f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id&&event.type==='task.web_completion_retry').length,1);
+    const message=f.app.store.require<Conversation>('conversation',run.conversationId).messages.at(-1)!;
+    assert.doesNotMatch(message.text,/I will read/);assert.match(message.text,/observed page/);
+});
+
+test('index-only discoveries cannot complete a web turn through a promise or a publisher label',async t=>{
+    for(const provider of ['DuckDuckGo','Documentation','Codex','Claude Code'] as const) await t.test(provider,async t=>{
+        let fetched=0;
+        t.mock.method(publicDocumentTransport,'fetch',async()=>{fetched++;throw Error('No structured call was proposed.');});
+        const f=await fixture(t,async()=>answer('I found the sources. I will read the relevant reference now.'),undefined,undefined,
+            async query=>({query,provider,observedAt:now(),summary:'Publisher synthesis is not native protocol evidence.',sources:[{
+                url:'https://docs.example.org/reference',title:'Public reference',excerpt:'Index candidate.'}]}));
+        const run=await f.send('Search the web for public reference');
+        assert.equal(run.webExpandDocumentation,undefined);assert.equal(run.status,'failed');assert.equal(run.errorCode,'WEB_SOURCE_NOT_OBSERVED');
+        assert.equal(f.calls.length,2);assert.equal(fetched,0);
+        assert.equal(f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id&&event.type==='task.web_completion_retry').length,1);
+        const receipts=f.app.store.all<Evidence>('evidence').filter(receipt=>receipt.runId===run.id);
+        assert.equal(receipts.length,1);assert.equal(receipts[0].title,'Ricerca sul web');assert.equal(receipts[0].details?.nativeWebObservation,undefined);
+        const source=f.calls[0].messages.find(message=>message.content.startsWith('WEB SEARCH EXCERPTS'))!;
+        assert.match(source.content,/index results, not page reads/);assert.doesNotMatch(source.content,/coordinator fetched these documentation pages/);
+    });
+});
+
+test('a model-selected search also requires page evidence after a generic chat prompt',async t=>{
+    const f=await fixture(t,async request=>request.messages.some(message=>message.role==='tool')
+        ? answer('I will inspect the listed sources now.') : answer('','search_web',{query:'public reference'},'choose-search'));
+    const run=await f.send();
+    assert.equal(run.webQuery,'public reference');assert.equal(run.webExpandDocumentation,undefined);
+    assert.equal(run.status,'failed');assert.equal(run.errorCode,'WEB_SOURCE_NOT_OBSERVED');assert.equal(f.calls.length,3);
+    assert.equal(f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id&&event.type==='task.web_completion_retry').length,1);
+});
+
+test('web completion excludes foreign owners and native attestations with an unrelated task or account',async t=>{
+    const f=await fixture(t,async()=>answer('Ordinary conversation.'));
+    const run=await f.send();
+    const task=run.tasks[0];
+    const research={provider:'Codex',observedAt:now(),summary:'Observed native synthesis.',sources:[]} satisfies WebResearch;
+    const native={kind:'native-web-search',ownerId:run.ownerId,routeId:f.route.id,accountId:f.route.accountId,taskId:task.id,operationObserved:true};
+    const proof={id:id('ev'),ownerId:'another-owner',runId:run.id,projectId:run.projectId,kind:'tool' as const,title:'Ricerca sul web',ok:true,output:'',createdAt:now(),details:{webResearch:research,nativeWebObservation:native}};
+    f.app.store.put('evidence',proof);
+    assert.deepEqual(observedWebCompletion(f.app.store,run),{sourcesObserved:false,pageObserved:false,nativeSearchObserved:false});
+    for(const override of [{taskId:'other-task'},{accountId:'other-account'},{routeId:''},{ownerId:'another-owner'}]){
+        f.app.store.put('evidence',{...proof,ownerId:run.ownerId,details:{webResearch:research,nativeWebObservation:{...native,...override}}});
+        assert.equal(observedWebCompletion(f.app.store,run).nativeSearchObserved,false);
+    }
+    f.app.store.put('evidence',{...proof,ownerId:run.ownerId});
+    assert.equal(observedWebCompletion(f.app.store,run).nativeSearchObserved,false,'An HTTP route cannot attest a native protocol.');
+    const provider=f.app.store.require<Provider>('provider',f.route.providerId);
+    f.app.store.put('provider',{...provider,kind:'codex'});
+    assert.deepEqual(observedWebCompletion(f.app.store,run),{sourcesObserved:false,pageObserved:false,nativeSearchObserved:true});
+    f.app.store.put('evidence',{...proof,ownerId:'another-owner',details:{webResearch:{...research,sources:[{url:'https://docs.example.org/reference',title:'Foreign source',excerpt:'Not available to this owner.',retrieval:'page'}]}}});
+    assert.deepEqual(observedWebCompletion(f.app.store,run),{sourcesObserved:false,pageObserved:false,nativeSearchObserved:false});
 });
 
 

@@ -1,6 +1,6 @@
 import { normalizeNativeQuota, runNativeAgent } from '../adapters/index.ts';
 import type { InferenceResult, NativeResult, ToolDefinition } from '../adapters/types.ts';
-import type { AgentTask, ChatMessageAction, Evidence, Run } from '../contracts.ts';
+import type { Account, AgentTask, ChatMessageAction, Evidence, ModelRoute, Provider, Run } from '../contracts.ts';
 import { estimateTokens } from '../context.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { RouteReservation } from '../routing.ts';
@@ -16,6 +16,13 @@ export function hasNativeWeb({connection}: RouteReservation) {
     return connection.kind === 'codex' && connection.includedUsageOnly === true ||
         connection.kind === 'claude-cli' && !!connection.claudeSubscription ||
         connection.kind === 'antigravity' && !!connection.isolatedProfilePath;
+}
+
+/** Created only by the coordinator after the native adapter has observed its
+ * tool protocol. Provider labels and assistant synthesis are not attestations. */
+export interface NativeWebLookup {
+    research:WebResearch;
+    observation:{kind:'native-web-search';ownerId:string;routeId:string;accountId:string;taskId:string;operationObserved:true};
 }
 
 /** A fresh provider session receives the public search topic only. Both inference
@@ -55,7 +62,8 @@ export async function searchWithRoute(this: Orchestrator, selection: RouteReserv
                 } });
         });
         run.budget.outputTokensUsed += response.usage?.outputTokens ?? estimateTokens(response.text);
-        return response.webResearch;
+        return started && response.webResearch ? {research:response.webResearch,
+            observation:{kind:'native-web-search',ownerId:run.ownerId,routeId:route.id,accountId:selection.account.id,taskId:task.id,operationObserved:true}} satisfies NativeWebLookup : undefined;
     } catch (error) {
         if(protocolOutputTokens !== undefined) run.budget.outputTokensUsed+=protocolOutputTokens;
         signal.throwIfAborted();
@@ -82,12 +90,37 @@ const maximumObservedSources = 20;
 
 /** Only successful, immutable observations from this run may name source indexes. */
 export function turnWebSourceSnapshots(store:Store,run:Run):WebResearch[] {
-    return store.all<Evidence>('evidence').flatMap(receipt=>{
+    return store.all<Evidence & {ownerId?:string}>('evidence').flatMap(receipt=>{
         const research=receipt.details?.webResearch as WebResearch|undefined;
-        return receipt.runId===run.id && receipt.projectId===run.projectId && receipt.ok &&
+        return receipt.ownerId===run.ownerId && receipt.runId===run.id && receipt.projectId===run.projectId && receipt.ok &&
             ['search_web','Ricerca sul web','open_web_source'].includes(receipt.title) && research
             ? [{...research,evidenceId:receipt.id}] : [];
     });
+}
+
+/** Completion is based on durable observations, never a publisher label or
+ * final-answer promise. A native lookup is distinguished by coordinator-owned
+ * protocol provenance stored with its original receipt. */
+export function observedWebCompletion(store:Store,run:Run) {
+    let sourcesObserved=false, pageObserved=false, nativeSearchObserved=false;
+    for(const receipt of store.all<Evidence & {ownerId?:string}>('evidence')) {
+        if(receipt.ownerId!==run.ownerId || receipt.runId!==run.id || receipt.projectId!==run.projectId || !receipt.ok ||
+            !['search_web','Ricerca sul web','open_web_source'].includes(receipt.title)) continue;
+        const research=receipt.details?.webResearch as WebResearch|undefined;
+        if(!research)continue;
+        sourcesObserved ||= research.sources.length>0;
+        pageObserved ||= research.sources.some(source=>source.retrieval==='page');
+        const native=receipt.details?.nativeWebObservation as NativeWebLookup['observation']|undefined;
+        const route=native && typeof native.routeId==='string' && native.routeId ? store.get<ModelRoute>('model',native.routeId) : undefined;
+        const account=route ? store.get<Account>('account',route.accountId) : undefined;
+        const provider=route ? store.get<Provider>('provider',route.providerId) : undefined;
+        nativeSearchObserved ||= receipt.title==='Ricerca sul web' && native?.kind==='native-web-search' && native.operationObserved===true &&
+            native.ownerId===run.ownerId && !!route && route.accountId===native.accountId &&
+            account?.providerId===route.providerId && !!provider && ['codex','claude-cli','antigravity'].includes(provider.kind) &&
+            run.tasks.some(task=>task.id===native.taskId && task.runId===run.id) &&
+            (research.sources.length>0 || !!research.summary?.trim());
+    }
+    return {sourcesObserved,pageObserved,nativeSearchObserved};
 }
 
 export function webSourceTool(currentEvidenceId: string | undefined,observations:readonly WebResearch[]=[]): ToolDefinition[] {
