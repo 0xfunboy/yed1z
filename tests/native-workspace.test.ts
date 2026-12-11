@@ -4,6 +4,62 @@ import { FixtureApi, recordDetails, setup } from './fixtures/control-room.ts';
 import type { HostContext } from '../web/api.ts';
 import type { LocalProjectFolderAction } from '../src/workbench-types.ts';
 
+for (const text of ['Controlla il materiale disponibile per questo turno.','Crea il file approved.txt con il contenuto concordato.'])
+for (const automatic of [false,true]) test(`linked desktop chat preserves the selected mode and authenticated session with ${automatic ? 'explicit automatic' : 'manual default'} approvals: ${text}`,async t=>{
+  const api=new FixtureApi();api.native=true;
+  api.state.workbenchFeatures={editorWorkspace:true,editorSessions:true};
+  const project=api.state.projects[0]!;
+  delete project.targetId;delete project.workspace;
+  project.editorFolder={path:'/home/operator',host:'Desktop'};
+  api.state.executionContexts=[{projectId:project.id,configured:false,commands:[],deployments:[]}];
+  Object.assign(api,{onHost(listener:(host:HostContext)=>void){
+    listener({endpoint:'https://yed1z.ai',host:'Desktop',trusted:true,localFolderPicker:true,
+      folders:[{name:'operator',path:'/home/operator',scheme:'file'}]});return()=>{};
+  }});
+  const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  await f.flush();
+  const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  const mode=f.root.querySelector<HTMLSelectElement>('#mode-select')!;
+  mode.value='chat';mode.dispatchEvent(new f.dom.window.Event('change'));
+  input.value=text;
+  input.dispatchEvent(new f.dom.window.Event('input'));
+  const approval=f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  assert.equal(approval.value,'manual');
+  if(automatic){approval.value='automatic';approval.dispatchEvent(new f.dom.window.Event('change'));}
+  assert.equal(f.root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
+  f.root.querySelector('#composer')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
+  await f.flush();
+  const message=api.calls.find(call=>call.method==='POST'&&call.path.endsWith('/messages'))?.body;
+  assert.ok(message);
+  assert.equal(message.mode,'chat','A workspace action does not override the selected Chat workflow.');
+  assert.equal(message.editorProjectId,project.id,'The host must connect the project session even without a lexical filesystem intent.');
+  assert.equal(message.editorScope,null,'Only the extension host may supply the editor credential.');
+  assert.equal(message.editorRootHint,undefined);
+  assert.deepEqual(message.permissions,{write:automatic,commands:automatic,deploy:false});
+  assert.equal(approval.value,'manual','Automatic approval applies only to the explicitly selected turn.');
+});
+
+test('registered server chat keeps direct writes in Chat and forwards the explicit per-turn approval choice',async t=>{
+  const api=new FixtureApi();
+  api.state.projects[0]!.serverId='configured:coordinator';
+  const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  const mode=f.root.querySelector<HTMLSelectElement>('#mode-select')!;
+  mode.value='chat';mode.dispatchEvent(new f.dom.window.Event('change'));
+  const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Crea il file approved.txt con il contenuto concordato.';
+  input.dispatchEvent(new f.dom.window.Event('input'));
+  const approval=f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  approval.value='automatic';approval.dispatchEvent(new f.dom.window.Event('change'));
+  f.root.querySelector('#composer')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
+  await f.flush();
+  const message=api.calls.find(call=>call.method==='POST'&&call.path.endsWith('/messages'))?.body;
+  assert.ok(message);
+  assert.equal(message.mode,'chat');
+  assert.equal(message.useSelectedWorkspaceModel,undefined);
+  assert.deepEqual(message.permissions,{write:true,commands:true,deploy:false});
+  assert.equal('editorScope' in message,false);
+});
+
 test('a project can create a folder on the local PC and open the native Explorer',async t=>{
   const api = new FixtureApi(); api.native = true;
   const project = api.state.projects[0]!;

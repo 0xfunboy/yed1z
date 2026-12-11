@@ -3145,8 +3145,11 @@ export class ControlRoom {
     if (selected !== 'steer' && this.nextBackground?.key === this.routingKey && this.operator)
       return { mode:'mission' as const, intent:classifyRequest(text,{mode:'mission',attachmentCount}) };
     let mode: RequestedMode = selected === 'steer' ? 'auto' : selected as RequestedMode;
-    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webHistory };
-    if (mode === 'chat' && this.operator && classifyRequest(text, {...options, mode: 'auto'}).mode === 'mission') mode = 'auto';
+    const workspaceTools = this.operator && (!!this.project?.targetId && (!!this.project.serverId || !!this.conversation?.serverScope) ||
+      this.usesEditorWorkspace && this.host?.trusted === true &&
+      (!!this.project?.editorFolder && !this.project.targetId || !!this.editorHostFolder()?.path));
+    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webHistory, workspaceTools };
+    if (mode === 'chat' && this.operator && !workspaceTools && classifyRequest(text, {...options, mode: 'auto'}).mode === 'mission') mode = 'auto';
     return { mode, intent: classifyRequest(text, {...options, mode}) };
   }
 
@@ -7541,13 +7544,14 @@ export class ControlRoom {
       ...(mission && route && (this.q<HTMLSelectElement>('#mode-select').value !== 'mission' || background && this.workspaceTextTools(route)) ? {useSelectedWorkspaceModel:true} : {}),
       ...(reasoningEffort ? {reasoningEffort} : {}),
       routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
-      permissions: mission ? this.approvalPermissions : { write:false, commands:intent.terminal?.kind === 'recipe' && this.approvalPermissions.commands, deploy:false },
+      permissions: mission ? this.approvalPermissions : { write:!intent.terminal && this.approvalPermissions.write,
+        commands:(!intent.terminal || intent.terminal.kind === 'recipe') && this.approvalPermissions.commands, deploy:false },
       maxIterations: autonomy.maxIterations,
       ...(!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}),
       ...(background ? {background:{durationMinutes:background.durationMinutes,acceptanceCriteria:background.acceptanceCriteria}} : {}),
       ...(this.usesEditorWorkspace && !background ? {
         editorScope: null,
-        ...(execution && linkedEditor ? {editorProjectId:linkedEditor} : {}),
+        ...(linkedEditor ? {editorProjectId:linkedEditor} : {}),
         ...(editorRootHint ? {editorRootHint} : {}),
       } : {})
     };
