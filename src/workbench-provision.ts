@@ -20,13 +20,30 @@ interface DurableTarget {id:string;schema:1;target:ExecutionTarget;node:NodeConf
 export type ProvisionTransport=(alias:string,nodePath:string,program:string,input:unknown,signal:AbortSignal,sshPort?:number)=>Promise<unknown>;
 const recordKind='workbench-provision',targetKind='workbench-target';
 
+// A non-interactive SSH session may omit the user's bin directory. Find an
+// executable that can run the probe, which verifies the exact Node version.
+// A real probe failure is final. Installation always uses its attested path.
+const probeLauncher = [
+    'configured=$(command -v "$1");',
+    'shift;',
+    'for candidate in "$configured" "$(command -v node)" "$HOME/.local/bin/node" "$HOME"/.local/node-v24.*-linux-*/bin/node; do',
+    '  [ -f "$candidate" ] && [ -x "$candidate" ] || continue;',
+    '  "$candidate" -e \'require("node:fs")\' </dev/null >/dev/null 2>&1 || continue;',
+    '  exec "$candidate" "$@";',
+    'done;',
+    'echo NODE24_REQUIRED >&2; exit 127',
+].join(' ');
+
 export async function sshProvisionTransport(alias:string,nodePath:string,program:string,input:unknown,signal:AbortSignal,sshPort?:number):Promise<unknown> {
     assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,249}$/u.test(alias),400,'SSH_ALIAS','Alias SSH non valido.');
-    const command=[nodePath,'-e',program].map(quoteRemote).join(' ');
+    const args = program === SERVER_PROBE_PROGRAM
+        ? ['/bin/sh','-c',probeLauncher,'yed1z-probe',nodePath,'-e',program]
+        : [nodePath,'-e',program];
+    const command = args.map(quoteRemote).join(' ');
     assert(sshPort===undefined||Number.isInteger(sshPort)&&sshPort>0&&sshPort<=65535,400,'SSH_PORT','Porta SSH configurata non valida.');
     const result=await runProcess(['ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=10','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=2',...(sshPort?['-p',String(sshPort)]:[]),'--',alias,command],{signal,timeoutMs:60000,input:JSON.stringify(input)});
     if(!result.ok) {
-        if(/NODE24_REQUIRED|node:.*not found|node: command not found/u.test(result.output)) throw new AppError(409,'NODE24_REQUIRED','Installa Node.js 24.15+ sul server (PATH o ~/.local/node-v24.*-linux-*/bin/node), poi ripeti la preparazione.');
+        if(/NODE24_REQUIRED|node:.*not found|node: command not found/u.test(result.output)) throw new AppError(409,'NODE24_REQUIRED','Installa Node.js 24.15+ sul server (PATH, ~/.local/bin/node o ~/.local/node-v24.*-linux-*/bin/node), poi ripeti la preparazione.');
         if(/Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED/u.test(result.output)) throw new AppError(409,'SSH_HOST_KEY','Host SSH non verificato. Verifica la fingerprint nel known_hosts del coordinator prima della preparazione.');
         if(/Permission denied|Authentication failed/u.test(result.output)) throw new AppError(409,'SSH_AUTH','Autenticazione SSH non disponibile al coordinator. Configura una chiave o un agent autorizzato per questo alias; nessuna chiave privata viene importata dal browser.');
         if(/JOURNAL_GENERATION|JOURNAL_DISAPPEARED|JOURNAL_APPEARED|JOURNAL_REPLACED|IMMUTABLE_CONFLICT|MACHINE_CHANGED|ROOT_CHANGED|SYMLINK_DIRECTORY/u.test(result.output)) throw new AppError(409,'PROVISION_CHANGED','Identità, journal, generazione o file di installazione non coincidono con l’anteprima. Verifica il nodo senza cancellare ricevute o abbassare generazioni.');

@@ -734,7 +734,35 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }
       const owner = el('select');
       if (data?.user.role === 'admin') { const wrap = el('label', t('Proprietario del server', 'Server owner'), 'wb-field'); const none = el('option', t('Amministrazione del coordinator', 'Coordinator administration')); none.value = ''; owner.append(none); for (const user of result.users.filter(item => ['admin','operator'].includes(item.role))) { const item = el('option', user.name); item.value = user.id; owner.append(item); } owner.value = server.ownerId ?? ''; wrap.append(owner); body.append(wrap); }
-      const save = button(t('Salva accessi', 'Save access'), () => { void (async () => { save.disabled = true; try { await api.request('PATCH', `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion:server.version, memberIds:[...selected].filter(([,role])=>role==='read').map(([id])=>id), developerIds:[...selected].filter(([,role])=>role==='develop').map(([id])=>id), ...(owner.value && owner.value !== server.ownerId ? {ownerId:owner.value} : {}) }); if (valid(captured)) { modal.close(); void renderServers(); } } catch (reason) { if (valid(captured) && modal.isConnected) error(body, reason); } finally { save.disabled = false; } })(); }); save.classList.add('primary'); body.append(save);
+      let shareRoot: HTMLInputElement | undefined;
+      if (data?.user.role === 'admin' && server.rootFilesShared !== undefined) {
+        shareRoot = el('input'); shareRoot.type = 'checkbox'; shareRoot.checked = server.rootFilesShared;
+        const row = el('label',undefined,'wb-alias');
+        row.append(shareRoot,el('span',t('Condividi i file della radice registrata','Share files in the registered root')));
+        const help = el('p',t('Salvando, applichi alla radice gli accessi scelti qui. Le sottocartelle riservate e le chat private conservano i propri permessi.',
+          'Saving applies the access selected here to the root. Restricted subfolders and private chats keep their own permissions.'),'wb-help');
+        help.id = 'wb-root-sharing-help-'+server.id;
+        shareRoot.setAttribute('aria-describedby',help.id);
+        body.append(row,help);
+      }
+      const save = button(t('Salva accessi', 'Save access'), async () => {
+        if (save.disabled) return;
+        save.disabled = true;
+        try {
+          await api.request('PATCH', `/api/workbench/servers/${encodeURIComponent(server.id)}`, {
+            expectedVersion:server.version,
+            memberIds:[...selected].filter(([,role])=>role==='read').map(([id])=>id),
+            developerIds:[...selected].filter(([,role])=>role==='develop').map(([id])=>id),
+            ...(owner.value && owner.value !== server.ownerId ? {ownerId:owner.value} : {}),
+            ...(shareRoot && {shareRootFiles:shareRoot.checked}),
+          });
+          if (valid(captured) && modal.isConnected) {
+            modal.close(); await options.refresh(); void renderServers();
+          }
+        } catch (reason) { if (valid(captured) && modal.isConnected) error(body,reason); }
+        finally { save.disabled = false; }
+      });
+      save.classList.add('primary'); body.append(save);
     } catch (reason) { if (valid(captured) && modal.isConnected) { body.replaceChildren(); error(body, reason); } }
   }
   async function restoreServer(server: WorkbenchServer, parent: HTMLElement) { const captured=epoch; try { await api.request('PATCH', `/api/workbench/servers/${encodeURIComponent(server.id)}`, {expectedVersion:server.version,archived:false});if(valid(captured))void renderServers(); } catch(reason) { if(valid(captured))error(parent,reason); } }

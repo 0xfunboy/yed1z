@@ -7,6 +7,8 @@ export interface WorkbenchServer {
     sshAlias?: string; hostname?: string; username?: string; port?: number;
     /** The advertised starting directory is wholly inaccessible for the current reader. */
     rootAccess?: 'restricted';
+    /** Administrator control for sharing files covered by historical root bindings. */
+    rootFilesShared?: boolean;
     defaultPath?: string; rootPath?: string; state: 'pending' | 'configured' | 'verified' | 'unavailable' | 'archived';
     version: number; canManage: boolean; canBrowse: boolean; canBind: boolean;
     diagnostics: string[]; observation?: ServerAttestation;

@@ -550,3 +550,71 @@ test('whole private legacy roots report file access only for published roots and
     f.app.store.put('project',{...legacy,workspace:'.',memberIds:[owner.user.id]});
     assert.equal(access(owner).rootAccess,undefined);assert.equal((await f.api(owner.token,url+'/tree')).status,200);
 });
+
+test('only an admin can share a registered root’s files with developers while private projects, subfolders and conversations retain their owners', async t => {
+    const f = await fixture(t), {admin,owner,collaborator,stranger} = f;
+    f.app.config.workspaceTeamUserIds = [];
+    const server = '/api/workbench/servers/configured%3Alocal';
+    const identities = [admin,owner,collaborator];
+    const grant = await f.api<WorkbenchServer>(admin.token,server,'PATCH',{
+        expectedVersion:1,ownerId:owner.user.id,developerIds:identities.map(actor=>actor.user.id),
+    });
+    assert.equal(grant.status,200);
+    assert.equal((await f.api(admin.token,server+'/verify','POST',{})).status,200);
+
+    const draft = await f.create(collaborator.token,{targetId:'',visibility:'private'});
+    assert.equal(draft.status,201);
+    const legacy = f.app.store.put('project',{...draft.data,targetId:'local',workspace:'.'});
+    const child = path.join(f.workspaceRoot,'personal-notes');
+    await mkdir(child);
+    await writeFile(path.join(f.workspaceRoot,'shared.txt'),'Common file');
+    await writeFile(path.join(child,'private.txt'),'Private file');
+    f.app.store.put('project',{...legacy,id:'private-subfolder',workspace:'personal-notes'});
+    const legacyChat = await f.api<Conversation>(collaborator.token,'/api/conversations','POST',{projectId:legacy.id});
+    assert.equal(legacyChat.status,201);
+    const transcript = (id:string) => '/api/conversations/'+encodeURIComponent(id)+'/window';
+    const file = (name:string) => server+'/file?path='+encodeURIComponent(path.join(f.workspaceRoot,name));
+    const setRoot = (token:string,expectedVersion:number,shareRootFiles:boolean) =>
+        f.api<WorkbenchServer>(token,server,'PATCH',{expectedVersion,shareRootFiles});
+    assert.equal((await f.api(owner.token,server+'/tree')).status,403);
+    assert.equal((await setRoot(owner.token,grant.data.version,true)).status,403);
+    const shared = await setRoot(admin.token,grant.data.version,true);
+    assert.equal(shared.status,200); assert.equal(shared.data.rootFilesShared,true);
+    assert.equal((await f.api(stranger.token,server+'/tree')).status,404);
+    const alias='/api/workbench/servers/configured%3Alocal-alias';
+    const permittedAlias=await f.api(admin.token,alias,'PATCH',{
+        expectedVersion:1,developerIds:[owner.user.id],memberIds:[stranger.user.id],
+    });
+    assert.equal(permittedAlias.status,200);
+    assert.equal((await f.api(owner.token,alias+'/tree')).status,200);
+    assert.equal((await f.api(stranger.token,alias+'/tree')).status,403);
+    const newFolder=await f.api<ServerAttestation>(owner.token,server+'/folders','POST',{parent:f.workspaceRoot,name:'shared-work'});
+    assert.equal(newFolder.status,201);assert.equal(newFolder.data.path,path.join(f.workspaceRoot,'shared-work'));
+    assert.ok((await stat(newFolder.data.path)).isDirectory());
+    assert.equal((await f.api(owner.token,server+'/folders','POST',{parent:child,name:'forbidden'})).status,404);
+    await assert.rejects(stat(path.join(child,'forbidden')),{code:'ENOENT'});
+
+    const chats = [];
+    for (const actor of identities) {
+        const tree = await f.api<{entries:{name:string}[]}>(actor.token,server+'/tree');
+        assert.equal(tree.status,200);
+        assert.ok(tree.data.entries.some(entry=>entry.name==='shared.txt'));
+        const ownsPrivate = actor.user.id===collaborator.user.id;
+        assert.equal(tree.data.entries.some(entry=>entry.name==='personal-notes'),ownsPrivate);
+        assert.equal((await f.api(actor.token,file('personal-notes/private.txt'))).status,ownsPrivate?200:404);
+        assert.equal((await f.api<{content:string}>(actor.token,file('shared.txt'))).data.content,'Common file');
+        assert.equal((await f.api(actor.token,'/api/projects/'+legacy.id+'/execution-context')).status,ownsPrivate?200:404);
+        assert.equal((await f.api(actor.token,transcript(legacyChat.data.id))).status,ownsPrivate?200:404);
+        const created = await f.api<{conversation:Conversation}>(actor.token,server+'/conversations','POST',{});
+        assert.equal(created.status,201); chats.push({actor,chat:created.data.conversation});
+    }
+    for (const {actor,chat} of chats) for (const reader of identities)
+        assert.equal((await f.api(reader.token,transcript(chat.id))).status,reader.user.id===actor.user.id?200:404);
+
+    assert.equal((await setRoot(admin.token,shared.data.version,false)).status,200);
+    for(const {actor,chat} of chats) {
+        const ownsPrivate = actor.user.id===collaborator.user.id;
+        assert.equal((await f.api(actor.token,server+'/tree')).status,ownsPrivate?200:403);
+        assert.equal((await f.api(actor.token,transcript(chat.id))).status,200);
+    }
+});

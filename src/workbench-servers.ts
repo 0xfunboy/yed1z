@@ -5,6 +5,7 @@ import { acquireWorkspace, execute, RemoteExecutionUncertainError, type Executio
 import type { Store } from './store.ts';
 import { AppError, assert, hash, id, now, object, str, textList } from './util.ts';
 import { assertWorkspaceCompatibility, assertWorkspaceRebindable, canonicalProjectPath, describeWorkspace, privateFolderIndex, privateProjectFolders } from './project-workspaces.ts';
+import type { ServerRootFileGrant } from './project-workspaces.ts';
 import { workspaceEffects, assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
 import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
 import { workbenchProtectedPath } from './execution/workbench-fs.ts';
@@ -15,7 +16,7 @@ import { canSeeProject } from './project-access.ts';
 import { validFolderName } from './shared/folder-name.ts';
 import type { ConversationServerScope, DirectoryListing, EditorExecutionScope, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile } from './workbench-types.ts';
 
-type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind' | 'machineKey'>;
+type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind' | 'machineKey' | 'rootFilesShared'> & { rootFileGrant?: ServerRootFileGrant };
 interface BindingRecord extends WorkspaceBindingPreview {
     ownerId: string; projectDigest: string; serverVersion: number; targetDigest: string;
     directoryIdentity: string; editor?: WorkspaceEditorProposal;
@@ -43,6 +44,10 @@ function relative(root: string, proposed: string): string {
 function includesFolder(root: string, directory: string): boolean {
     const suffix = path.posix.relative(root, directory);
     return suffix !== '..' && !suffix.startsWith('../') && !path.posix.isAbsolute(suffix);
+}
+function legacyRootProjects(projects: Project[], targetId: string, workspace: string): Project[] {
+    const root = path.posix.resolve('/',workspace);
+    return projects.filter(project => !project.serverId && project.targetId === targetId && path.posix.resolve('/',project.workspace || '.') === root);
 }
 function defaultDirectory(record: ServerRecord, target?: ExecutionTarget): string | undefined {
     const root = record.rootPath ?? target?.workspaceRoot, home = record.observation?.homePath;
@@ -102,7 +107,7 @@ export class WorkbenchServers {
         return record;
     }
     private view(user: User, record: ServerRecord, verified?: ReadonlyMap<string,string | null>,
-        folders?: (target: ExecutionTarget) => ReadonlySet<string>): WorkbenchServer {
+        folders?: (target: ExecutionTarget) => ReadonlySet<string>, projects?: Project[]): WorkbenchServer {
         const target=this.config.targets.find(t=>t.id===record.targetId);
         const configured = configuredMachineKey(target,record);
         const inherited = verified?.get(configured);
@@ -123,7 +128,10 @@ export class WorkbenchServers {
                 if (!(error instanceof AppError) || error.code !== 'TOPOLOGY_UNVERIFIED') throw error;
             }
         }
-        return {...record,machineKey,...(target?.kind==='ssh' && {sshAlias:target.sshHost}),defaultPath,...(restricted && {rootAccess:'restricted'}),canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
+        const {rootFileGrant,...publicRecord} = record;
+        const showRootShare = user.role==='admin' && target && record.state!=='archived' &&
+            (rootFileGrant || legacyRootProjects(projects ?? this.store.all<Project>('project'),target.id,this.root(record,target).workspace).length);
+        return {...publicRecord,...(showRootShare ? {rootFilesShared:!!rootFileGrant} : {}),machineKey,...(target?.kind==='ssh' && {sshAlias:target.sshHost}),defaultPath,...(restricted && {rootAccess:'restricted'}),canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
             diagnostics:target || !record.targetId ? record.diagnostics : [...record.diagnostics,'Target non più configurato nel coordinator.']};
     }
     list(user: User, includeRootAccess = true): WorkbenchServersView {
@@ -138,7 +146,8 @@ export class WorkbenchServers {
             verified.set(configured,verified.has(configured) && verified.get(configured)!==observed ? null : observed);
         }
         const folders = includeRootAccess ? privateFolderIndex(this.store,this.config,actor) : undefined;
-        return {servers:records.map(s=>this.view(actor,s,verified,folders)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};
+        const projects = actor.role==='admin' ? this.store.all<Project>('project') : undefined;
+        return {servers:records.map(s=>this.view(actor,s,verified,folders,projects)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};
     }
     conversationProjects(user: User, serverId: string, device?: string): string[] {
         const actor = this.actor(user), servers = this.list(actor,false).servers.filter(server => server.canBrowse);
@@ -243,7 +252,7 @@ export class WorkbenchServers {
         await this.apply(actor,record,input); this.store.put(serverKind,record); return this.view(actor,record);
     }
     private async apply(user:User,record:ServerRecord,input:Record<string,unknown>):Promise<void> {
-        const allowed=new Set(['label','ownerId','memberIds','developerIds','targetId','rootPath','sshAlias','expectedVersion','archived']);
+        const allowed=new Set(['label','ownerId','memberIds','developerIds','targetId','rootPath','sshAlias','expectedVersion','archived','shareRootFiles']);
         assert(Object.keys(input).every(k=>allowed.has(k)),400,'SERVER_INPUT','Campo server non riconosciuto. Host, comandi e chiavi non vengono importati dal browser.');
         if(input.label!==undefined) record.label=str(input.label,'Nome server',120);
         if(input.ownerId!==undefined) { assert(user.role==='admin',403,'ADMIN_REQUIRED','Solo un amministratore assegna il proprietario.'); record.ownerId=this.store.require<User>('user',str(input.ownerId,'Utente')).id; }
@@ -266,23 +275,50 @@ export class WorkbenchServers {
                 assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Autorizzazione amministrativa ritirata.');
             });
             record.targetId=target.id; record.kind=target.kind; record.sshAlias=target.sshHost;
+            delete record.rootFileGrant;
             record.rootPath=attestation.path; record.observation=attestation; record.state='verified'; record.diagnostics=[];
         }
         if(input.archived!==undefined) { assert(typeof input.archived==='boolean',400,'SERVER_INPUT','archived deve essere booleano.'); record.state=input.archived?'archived':record.targetId?'configured':'pending'; }
+        if (record.state==='archived') delete record.rootFileGrant;
+        if (record.rootFileGrant) {
+            const current = new Set([record.ownerId, ...record.memberIds, ...(record.developerIds ?? []), record.rootFileGrant.approvedBy]);
+            record.rootFileGrant.userIds = record.rootFileGrant.userIds.filter(id=>current.has(id));
+        }
+        if (input.shareRootFiles !== undefined) {
+            assert(user.role==='admin',403,'ADMIN_REQUIRED','Solo un amministratore può condividere i file della radice registrata.');
+            assert(typeof input.shareRootFiles==='boolean',400,'SERVER_INPUT','Indica se condividere i file della radice.');
+            if (input.shareRootFiles) await this.shareRootFiles(user,record);
+            else delete record.rootFileGrant;
+        }
         if(!record.targetId) record.diagnostics=['Alias personale salvato. Il coordinator deve disporre dell’alias SSH, dell’host verificato e del runner con una root autorizzata. Associa il target da Gestione server.'];
+    }
+    private async shareRootFiles(user: User, record: ServerRecord): Promise<void> {
+        const target = this.target(record), scope = this.root(record,target);
+        const proof = await this.run<ServerAttestation>(target,scope.workspace,{kind:'attest-workspace'},()=>{
+            assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Autorizzazione amministrativa ritirata.');
+        });
+        this.checkAttestation(record,target,scope.workspace,proof);
+        assert(proof.path===scope.absolute && !!proof.directoryIdentity,409,'WORKSPACE_CHANGED','La radice registrata è cambiata.');
+        const projects = legacyRootProjects(this.store.all<Project>('project'),target.id,scope.workspace);
+        assert(projects.length,409,'SERVER_ROOT_ACCESS','Nessun vincolo precedente sui file della radice registrata.');
+        record.rootPath=proof.path; record.observation=proof; record.state='verified';
+        record.rootFileGrant = {targetId:target.id, workspaceRoot:target.workspaceRoot, path:proof.path, workspace:scope.workspace,
+            machineIdentity:proof.machineIdentity, directoryIdentity:proof.directoryIdentity, projectIds:projects.map(p=>p.id), approvedBy:user.id,
+            userIds:[...new Set([user.id,...(record.ownerId ? [record.ownerId] : []),...record.memberIds,...(record.developerIds ?? [])])]};
     }
     async update(user:User,serverId:string,input:Record<string,unknown>):Promise<WorkbenchServer> {
         const original=this.record(user,serverId,true), record=structuredClone(original);
         assert(input.expectedVersion===original.version,409,'SERVER_CHANGED','Il server è cambiato: aggiorna prima di salvarlo.');
         await this.apply(this.actor(user),record,input);
         const current=this.record(user,serverId,true);
+        if(input.shareRootFiles!==undefined) assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Autorizzazione amministrativa ritirata.');
         assert(current.version===original.version,409,'SERVER_CHANGED','Il server è cambiato durante la verifica.');
         record.version++; this.store.put(serverKind,record); return this.view(this.actor(user),record);
     }
     archive(user:User,serverId:string,expectedVersion:unknown):WorkbenchServer {
         const record=this.record(user,serverId,true);
         assert(expectedVersion===record.version,409,'SERVER_CHANGED','Il server è cambiato: aggiorna prima di archiviarlo.');
-        record.state='archived';record.version++;this.store.put(serverKind,record);return this.view(this.actor(user),record);
+        record.state='archived';delete record.rootFileGrant;record.version++;this.store.put(serverKind,record);return this.view(this.actor(user),record);
     }
     private registeredCoordinatorAliases(user: User): Set<string> {
         assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Gestione degli alias del coordinator riservata all’amministratore.');
@@ -326,7 +362,7 @@ export class WorkbenchServers {
         const target=await this.provisioner.install(user,original,previewId,signal,check);check();
         if(original.targetId===target.id)return this.view(this.actor(user),original);
         const updated={...original,targetId:target.id,rootPath:target.workspaceRoot,kind:'ssh' as const,state:'configured' as const,version:original.version+1,diagnostics:[]};
-        delete updated.observation;this.store.put(serverKind,updated);return this.view(this.actor(user),updated);
+        delete updated.observation;delete updated.rootFileGrant;this.store.put(serverKind,updated);return this.view(this.actor(user),updated);
     }
     async verify(user:User,serverId:string,proposed?:string,signal?:AbortSignal):Promise<ServerAttestation> {
         const record=this.record(user,serverId),target=this.target(record),scope=this.root(record,target);
@@ -337,6 +373,11 @@ export class WorkbenchServers {
         },signal);
         const current=this.record(user,serverId);
         assert(current.version===record.version && this.target(current)===target,409,'SERVER_CHANGED','Configurazione server cambiata durante la verifica.');
+        this.checkAttestation(current,target,workspace,attestation);
+        if(!proposed || selected===scope.absolute) this.store.put(serverKind,{...current,rootPath:attestation.path,observation:attestation,state:'verified'});
+        return attestation;
+    }
+    private checkAttestation(current: ServerRecord, target: ExecutionTarget, workspace: string, attestation: ServerAttestation): void {
         assert(attestation?.schema==='yed1z.workspace.v1' && attestation.targetId===target.id &&
             /^machine-sha256:[a-f0-9]{64}$/u.test(attestation.machineIdentity) &&
             attestation.relativePath===workspace && path.posix.isAbsolute(attestation.rootPath) &&
@@ -345,8 +386,6 @@ export class WorkbenchServers {
             409,'WORKSPACE_CHANGED','Il runner ha risposto per una destinazione diversa da quella selezionata.');
         assert(!current.observation || current.observation.machineIdentity===attestation.machineIdentity &&
             current.observation.rootPath===attestation.rootPath,409,'SERVER_CHANGED','La macchina o la radice registrata è cambiata. Verifica il target in Gestisci server.');
-        if(!proposed || selected===scope.absolute) this.store.put(serverKind,{...current,rootPath:attestation.path,observation:attestation,state:'verified'});
-        return attestation;
     }
     assertDestination(user: User, serverId: string, targetId: string | undefined, directory?: string, includeChildren = true): void {
         const actor = this.actor(user), record = this.record(actor,serverId), target = this.target(record);
@@ -495,7 +534,7 @@ export class WorkbenchServers {
                 visibility: team.includes(currentActor.id) ? 'team' as const : undefined,
             };
             await assertWorkspaceCompatibility(this.store,this.config,{...project,targetId:target.id,workspace,
-                ...(input.rebind && 'serverId' in project && project.serverId ? {serverId} : {})},currentActor);
+                ...(input.rebind && 'serverId' in project && project.serverId ? {serverId} : {})},currentActor,serverId);
             await assertWorkspaceNotQuarantined(target,workspace,this.store.all<Run>('run'),id=>this.config.targets.find(t=>t.id===id),workspaceEffects(this.store));
             check(); signal.throwIfAborted();
         };

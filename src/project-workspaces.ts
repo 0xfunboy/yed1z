@@ -115,14 +115,46 @@ export function canonicalProjectPath(directory: string): string {
     try { return realpathSync(directory); } catch { return directory; }
 }
 
+/** An administrator published the files of these existing root bindings to a fixed audience. */
+export interface ServerRootFileGrant {
+    targetId: string; workspaceRoot: string; path: string; workspace: string;
+    machineIdentity: string; directoryIdentity: string;
+    projectIds: string[]; userIds: string[]; approvedBy: string;
+}
+
+type StoredRegistration = WorkbenchServer & { rootFileGrant?: ServerRootFileGrant };
+
+function rootFileAccess(config: Config, records: StoredRegistration[], store: Store) {
+    const byProject = new Map<string, { serverId: string; grant: ServerRootFileGrant; users: Set<string> }[]>();
+    for (const record of records) {
+        const grant = record.rootFileGrant, observed = record.observation;
+        if (!grant || record.state !== 'verified' || record.targetId !== grant.targetId ||
+            record.rootPath !== grant.path || observed?.path !== grant.path || observed.targetId !== grant.targetId ||
+            observed.machineIdentity !== grant.machineIdentity || observed.directoryIdentity !== grant.directoryIdentity ||
+            !config.targets.some(target => target.id === grant.targetId && target.workspaceRoot === grant.workspaceRoot)) continue;
+        const current = new Set([record.ownerId, ...record.memberIds, ...(record.developerIds ?? [])]);
+        if (store.get<User>('user',grant.approvedBy)?.role === 'admin') current.add(grant.approvedBy);
+        const users = new Set(grant.userIds.filter(id => current.has(id)));
+        for (const id of grant.projectIds) {
+            const entries = byProject.get(id) ?? [];
+            entries.push({serverId:record.id,grant,users}); byProject.set(id,entries);
+        }
+    }
+    return (project: Project, userId: string, serverId?: string): boolean =>
+        !project.serverId && !!byProject.get(project.id)?.some(entry =>
+            (!serverId || serverId === entry.serverId) && project.targetId === entry.grant.targetId &&
+            path.posix.resolve('/',project.workspace || '.') === path.posix.resolve('/',entry.grant.workspace) && entry.users.has(userId));
+}
+
 /** One ACL snapshot per operation or catalogue page. Physical aliases share the same folder set. */
 export function privateFolderIndex(store: Store, config: Config, user: User): (target: ExecutionTarget) => ReadonlySet<string> {
-    const projects = store.all<Project>('project').filter(project => project.targetId && !project.serverId && !canSeeProject(user,project));
+    const observations = store.all<StoredRegistration>('workbench-server');
+    const shared = rootFileAccess(config,observations,store);
+    const projects = store.all<Project>('project').filter(project => project.targetId && !project.serverId && !canSeeProject(user,project) && !shared(project,user.id));
     if (!projects.length) {
         const empty = new Set<string>();
         return () => empty;
     }
-    const observations = store.all<WorkbenchServer>('workbench-server');
     const roots = new Map<string,string>();
     for (const record of observations)
         if (record.targetId && record.observation?.targetId === record.targetId && !roots.has(record.targetId))
@@ -169,11 +201,13 @@ export function assertWorkspaceRebindable(store: Store, projectId: string): void
 
 type WorkspaceBinding = Pick<Project, 'id' | 'targetId' | 'workspace' | 'ownerId' | 'memberIds' | 'visibility' | 'serverId'>;
 
-export async function assertWorkspaceCompatibility(store: Store, config: Config, project: WorkspaceBinding, actor?: User): Promise<void> {
+export async function assertWorkspaceCompatibility(store: Store, config: Config, project: WorkspaceBinding, actor?: User, fileServerId?: string): Promise<void> {
     if (!project.targetId) return;
     const target = config.targets.find(target=>target.id === project.targetId);
     assert(target,400,'TARGET','Target di esecuzione sconosciuto.');
-    const family = physicalTargets(target,config,store.all<WorkbenchServer>('workbench-server'));
+    const records = store.all<StoredRegistration>('workbench-server');
+    const family = physicalTargets(target,config,records);
+    const shared = rootFileAccess(config,records,store);
     const local = [...family].some(alias=>alias.kind === 'local');
     const resource = (bound: ExecutionTarget, relative?: string) =>
         canonicalWorkspaceResource(local ? {...bound,kind:'local'} : bound,relative);
@@ -191,7 +225,9 @@ export async function assertWorkspaceCompatibility(store: Store, config: Config,
         const sameAudience = audience.size === otherAudience.size && [...audience].every(id => otherAudience.has(id));
         const sameTeam = project.visibility === 'team' && other.visibility === 'team' && sameAudience;
         const sharedServerAccess = project.serverId && other.serverId && (project.serverId === other.serverId || sameAudience);
-        const coveredLegacyFolder = project.serverId && !other.serverId && [...audience].every(id => otherAudience.has(id));
+        const selected = project.serverId || fileServerId;
+        const coveredLegacyFolder = selected && !other.serverId && [...audience].every(id =>
+            (project.serverId && otherAudience.has(id)) || shared(other,id,selected));
         if (sharedServerAccess || coveredLegacyFolder || sameTeam) {
             // The same physical folder also has to resolve to one writer lease.
             const [writer, otherWriter] = await Promise.all([

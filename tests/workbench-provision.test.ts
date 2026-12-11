@@ -5,9 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.ts';
 import { defaultConfig } from '../src/config.ts';
-import { WorkbenchProvisioner,type ProvisionTransport } from '../src/workbench-provision.ts';
+import { WorkbenchProvisioner,sshProvisionTransport,type ProvisionTransport } from '../src/workbench-provision.ts';
 import { SERVER_PROBE_PROGRAM,SERVER_INSTALL_PROGRAM } from '../src/workbench-provision-programs.ts';
 import { runProcess } from '../src/execution/process.ts';
+import { quoteRemote } from '../src/execution/remote.ts';
 import { executeLocal } from '../src/execution/local.ts';
 import { RunnerJournal } from '../src/execution/runner-journal.ts';
 import type { ExecutionTarget } from '../src/execution/types.ts';
@@ -110,4 +111,33 @@ test('a later runner build gets a distinct immutable target while retries keep t
     const updated=await f.service.preview(f.admin,f.server),second=await f.service.install(f.admin,f.server,updated.id);
     assert.notEqual(second.id,first.id);assert.notEqual(second.remoteRunner,first.remoteRunner);assert.equal(second.runnerStateDirectory,first.runnerStateDirectory);assert.equal(second.resourceMachineId,first.resourceMachineId);
     assert.equal(await readFile(first.remoteRunner!,'utf8'),'// fixture runner bundle\n');assert.equal(f.config.targets.length,2);
+});
+
+test('SSH provisioning discovers Node in a non-interactive home and runs the actual probe only once', async t => {
+    const directory = await mkdtemp(path.join(os.tmpdir(),'yed1z-ssh-launcher-'));
+    const home = path.join(directory,"User's home"), userBin = path.join(home,'.local','bin');
+    const distribution = path.join(home,'.local','node-v24.18.0-linux-x64','bin');
+    const remotePath = path.join(directory,'remote-path');
+    for (const dir of [userBin,distribution,remotePath]) await mkdir(dir,{recursive:true});
+    const oldPath = process.env.PATH;
+    t.after(async () => { process.env.PATH = oldPath; await rm(directory,{force:true,recursive:true}); });
+    // The local ssh fixture invokes the last argument exactly as a non-interactive remote login would.
+    const hostShell = 'for cmd do :; done\nHOME='+quoteRemote(home)+' PATH='+quoteRemote(remotePath)+' exec /bin/sh -c "$cmd"';
+    await writeFile(path.join(directory,'ssh'),'#!/bin/sh\n'+hostShell+'\n',{mode:0o700});
+    process.env.PATH = directory+path.delimiter+(oldPath ?? '');
+    const userNode = path.join(userBin,'node');
+    const probe = (input: unknown = {}) => sshProvisionTransport('fixture','node',SERVER_PROBE_PROGRAM,input,AbortSignal.timeout(6000));
+    await symlink(process.execPath,userNode);
+    const first = await probe() as {rootPath:string;nodeVersion:string};
+    assert.equal(first.rootPath,home);assert.equal(first.nodeVersion,process.version);
+    await rename(userNode,path.join(distribution,'node'));
+    const fallback = await probe() as {rootPath:string};
+    assert.equal(fallback.rootPath,home);
+    const starts = path.join(directory,'probe-calls');
+    // Simulate an executable Node whose real probe fails after starting. A later candidate is still valid.
+    await writeFile(userNode,'#!/bin/sh\ncase "$2" in *YED1Z_PROVISION_JSON*) echo start >> '+quoteRemote(starts)+'; exit 42;; esac\nexec '+quoteRemote(process.execPath)+' "$@"\n',{mode:0o700});
+    await assert.rejects(probe(),{code:'SSH_PROVISION'});assert.equal(await readFile(starts,'utf8'),'start\n');
+    // Installation cannot use a different local Node if the attested path disappears.
+    await assert.rejects(sshProvisionTransport('fixture',path.join(directory,'gone'),SERVER_INSTALL_PROGRAM,{},AbortSignal.timeout(6000)));
+    assert.equal(await readFile(starts,'utf8'),'start\n');
 });
