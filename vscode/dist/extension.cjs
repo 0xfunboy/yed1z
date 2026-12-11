@@ -1382,7 +1382,11 @@ async function scan(workspace5, mode, reserved) {
       break;
     }
     const absolute = await workspace5.resolve(relative).catch(() => void 0);
-    if (!absolute || reserved(absolute)) continue;
+    if (!absolute) {
+      truncated = true;
+      continue;
+    }
+    if (reserved(absolute)) continue;
     if (repositories) {
       const marker = await (0, import_promises4.lstat)(import_node_path4.default.join(absolute, ".git")).catch(() => void 0);
       if (marker && !marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
@@ -1401,7 +1405,11 @@ async function scan(workspace5, mode, reserved) {
         break;
       }
       const item = import_node_path4.default.join(relative, entry.name), full = import_node_path4.default.join(absolute, entry.name);
-      if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item) || scanIgnored.has(entry.name.toLowerCase())) continue;
+      if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
+      if (scanIgnored.has(entry.name.toLowerCase())) {
+        if (!repositories) truncated = true;
+        continue;
+      }
       if (!repositories && (entry.isFile() || entry.isDirectory()) && entry.name.toLocaleLowerCase().includes(query)) {
         entries.push({ name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file" });
       }
@@ -1411,7 +1419,7 @@ async function scan(workspace5, mode, reserved) {
       }
     }
   }
-  return { rootPath: workspace5.root, entries: entries.sort((a, b) => a.path.localeCompare(b.path, "en")), truncated };
+  return { rootPath: workspace5.root, entries: entries.sort((a, b) => a.path.localeCompare(b.path, "en")), truncated, coverageVerified: true };
 }
 async function executeWorkbenchRead(request) {
   try {
@@ -3641,6 +3649,29 @@ function terminalFollowup(text) {
   if (terminal && terminal.kind !== "trash") return { prefix: parts[1], terminal };
 }
 
+// src/shared/workspace-lookup.ts
+function requestText(text) {
+  return text.normalize("NFC").trim().replace(/[?!]+$/u, "").trim().replace(/^(?:per favore|please)[, ]+/iu, "").replace(/^(?:puoi|potresti|can you|could you)\s+/iu, "");
+}
+function workspaceLookup(text) {
+  const value2 = requestText(text);
+  const files = namedWorkspacePaths(value2);
+  const rawContent = /(?:cosa|che cosa) (?:c['’]è scritto|contiene|dice)|(?:what|show)(?:['’]s| is)? (?:written|inside|in it|the (?:file )?contents)|(?:mostra(?:mi)?|dammi|riporta) (?:il )?contenuto/iu.test(value2);
+  const bareRead = /^(?:leggi|leggimi|read|open)\s+(?:(?:il|the)\s+file\s+)?[`"']?[^\s`"']+[`"']?[.!?]*$/iu.test(value2);
+  const otherWork = /\b(?:analizza|spiega|riassumi|confronta|modifica|scrivi|elimina|esegui|analy[sz]e|explain|summari[sz]e|compare|modify|write|delete|run)\b/iu.test(value2);
+  if (files.length === 1 && (rawContent || bareRead) && !otherWork) return { kind: "read", path: files[0] };
+  const list = /^(?:(?:mi (?:fai|mostri|dai)|fammi|dammi|mostrami|vorrei|voglio)\s+(?:l['’]|un\s+)?(?:elenco|lista)\s+(?:de[il](?:le)?\s+)?|(?:elenca(?:mi)?|mostra(?:mi)?|lista)\s+(?:(?:tutt[ie]|i|le|gli)\s+)*|(?:list|show)(?: me)?\s+(?:(?:all|the)\s+)*|(?:quali|che)\s+)(?:file(?:s)?(?:\s+(?:e|and)\s+(?:cartelle|folders|directories))?|cartelle|folders|directories)(?:\s+(?:ci sono|contiene|vedi))?(?:\s+(?:di|su|in|nel|nella|della|del|on|from|inside)\s+(?:(?:quest[oa]|questo stesso|this|the|our|il|la)\s+)?(?:server|workspace|home|root|cartella|directory|folder|repository|repo))?\s*[.]?$/iu;
+  if (list.test(value2)) return { kind: "list", directory: "." };
+  const folder = /^(?:elenca(?:mi)?|mostra(?:mi)?|list|show)(?: me)?\s+(?:i |the )?files?\s+(?:in|sotto|nella cartella|in folder)\s+[`"']?([\p{L}\p{N}_.-]+(?:\/[\p{L}\p{N}_.-]+)*)[`"']?$/iu.exec(value2);
+  if (folder && !folder[1].split("/").includes("..")) return { kind: "list", directory: folder[1] };
+  const find = /^(?:dove (?:si trova|trovo|posso trovare)|dov['’]è|where (?:is|can i find)|where['’]s|trova(?:mi)?|(?:cerca|find)(?: me)?)\s+(?:(?:il |the )?file\s+)?[`"']?([\p{L}\p{N}_.-]+\.[\p{L}\p{N}_-]+)[`"']?(?:\s+(?:in|su|on)\s+(?:questo|this|the)\s+(?:server|workspace|repo))?$/iu.exec(value2);
+  if (find) return { kind: "find", query: find[1] };
+}
+function namedWorkspacePaths(text) {
+  const matches = text.matchAll(/(?:^|[\s"'\x60(])((?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h))(?=$|[\s"'\x60)?,;:.!])/giu);
+  return [...new Set([...matches].map((match) => match[1].replace(/^\.\//u, "")))];
+}
+
 // src/shared/intent.ts
 function normalized(text) {
   return text.normalize("NFKC").toLocaleLowerCase("it-IT").trim().replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ").trimEnd();
@@ -3707,6 +3738,8 @@ function classifyRequest(text, options = {}) {
   if (terminal?.kind === "trash") return { mode: "chat", kind: "work", terminal, reason: "Richiesta di spostare una voce nel cestino della cartella di lavoro." };
   if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
   const value2 = normalized(text);
+  if (options.serverConversation && options.webSearch !== true && workspaceLookup(text))
+    return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file del server della conversazione." };
   if (!options.attachmentCount && value2.length < 160) {
     if (asksForDeliveryReceipt(value2)) return { mode: "chat", kind: "service", service: "delivery", reason: "Richiesta della consegna registrata nella conversazione." };
     const patterns = [
@@ -3724,6 +3757,8 @@ function classifyRequest(text, options = {}) {
       return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
     }
   }
+  if (options.webSearch !== true && workspaceLookup(text))
+    return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file della cartella associata." };
   const search = webSearchQuery(text, void 0, options.webHistory);
   if (search || options.webSearch === true) {
     const followup = terminalFollowup(text);
@@ -3740,7 +3775,7 @@ function classifyRequest(text, options = {}) {
       return output3 === "workspace" || output3 === "directory" || workspaceTerminalRequest(step)?.kind === "recipe";
     });
     if (asksForWorkspace && options.mode !== "chat") return { mode: "mission", kind: "work", reason: options.webSearch === false ? "Richiesta di lavorare nella cartella associata." : "Ricerca sul web e lavoro nella cartella associata." };
-    if (asksForWorkspace) return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
+    if (asksForWorkspace) return options.workspaceTools ? { mode: "chat", kind: "work", reason: "Ricerca e azioni nel workspace attraverso gli strumenti autorizzati." } : { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
     if (workspaceSteps.some(asksToInspectWorkspace)) return {
       mode: "chat",
       kind: "work",
@@ -3754,7 +3789,7 @@ function classifyRequest(text, options = {}) {
   if (output2 !== "workspace" && output2 !== "directory" && asksToInspectWorkspace(splitRequestSteps(value2)[0]))
     return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file della cartella associata." };
   if (options.mode === "chat") {
-    if (output2 === "workspace" || output2 === "directory") return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
+    if (output2 === "workspace" || output2 === "directory") return options.workspaceTools ? { mode: "chat", kind: "work", reason: "Azioni nella cartella associata con il modello selezionato." } : { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
     return { mode: "chat", kind: "conversation", reason: "Conversazione selezionata esplicitamente." };
   }
   if (output2 === "inline") return { mode: "chat", kind: "conversation", reason: "Risposta richiesta in chat." };

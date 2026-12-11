@@ -1,0 +1,246 @@
+{
+  "kind": "public-document-qualification-without-inference",
+  "passed": true,
+  "modelCalls": 0,
+  "workspaceEffects": 0,
+  "cases": [
+    {
+      "id": "node-path-basename",
+      "query": "Cerca la documentazione ufficiale di Node.js sul modulo path, in particolare path.basename.",
+      "passed": true,
+      "provider": "DuckDuckGo",
+      "sources": [
+        {
+          "title": "Path | Node.js 26.14.0 Documentation",
+          "url": "https://beta.docs.nodejs.org/path",
+          "retrieval": "page",
+          "excerptSha256": "653d2690fd54a5473c0e6887aef59a3c364825900ed3cd8e9c85e0f961416cf4",
+          "excerptCharacters": 3456,
+          "readWindow": {
+            "startLine": 53,
+            "endLine": 212,
+            "totalLines": 616,
+            "truncated": true,
+            "nextLine": 213
+          },
+          "observedLinks": 30
+        },
+        {
+          "title": "Node.js path.basename() Method - GeeksforGeeks",
+          "url": "https://www.geeksforgeeks.org/node-js/node-js-path-basename-method/",
+          "retrieval": "page",
+          "excerptSha256": "682543d9324381dfdbf44e01237892c7d8ce12da6f467a1051846c22879a4828",
+          "excerptCharacters": 4200,
+          "readWindow": {
+            "startLine": 16,
+            "endLine": 131,
+            "totalLines": 131,
+            "truncated": true
+          },
+          "observedLinks": 32
+        },
+        {
+          "title": "Node.js - path.basename() Method",
+          "url": "https://www.tutorialspoint.com/nodejs/nodejs_path_basename_method.htm",
+          "retrieval": "page",
+          "excerptSha256": "4c44833e86d0bbbad70add9f8103a9cac8fd9cd129be99e4405a3ebd9b9b6df0",
+          "excerptCharacters": 4846,
+          "readWindow": {
+            "startLine": 65,
+            "endLine": 177,
+            "totalLines": 177,
+            "truncated": true
+          },
+          "observedLinks": 32
+        }
+      ],
+      "queryPreserved": true,
+      "topicalSourceRead": true,
+      "opened": {
+        "title": "Path | Node.js 26.14.0 Documentation",
+        "url": "https://beta.docs.nodejs.org/path",
+        "retrieval": "page",
+        "excerptSha256": "653d2690fd54a5473c0e6887aef59a3c364825900ed3cd8e9c85e0f961416cf4",
+        "excerptCharacters": 3456,
+        "readWindow": {
+          "startLine": 53,
+          "endLine": 212,
+          "totalLines": 616,
+          "truncated": true,
+          "nextLine": 213
+        },
+        "observedLinks": 30
+      },
+      "requiredTextObserved": true,
+      "codeFencesObserved": true,
+      "codeStructureConfirmed": true,
+      "observedLinkOpened": "https://beta.docs.nodejs.org/path#pathbasenamepath-suffix",
+      "anchorWindow": {
+        "title": "Path | Node.js 26.14.0 Documentation",
+        "url": "https://beta.docs.nodejs.org/path",
+        "retrieval": "page",
+        "excerptSha256": "653d2690fd54a5473c0e6887aef59a3c364825900ed3cd8e9c85e0f961416cf4",
+        "excerptCharacters": 3456,
+        "readWindow": {
+          "startLine": 53,
+          "endLine": 212,
+          "totalLines": 616,
+          "truncated": true,
+          "nextLine": 213
+        },
+        "observedLinks": 30
+      },
+      "reportedVersion": "Path | Node.js 26.14.0 Documentation",
+      "latestVersionClaimed": false,
+      "nextWindow": {
+        "title": "Path | Node.js 26.14.0 Documentation",
+        "url": "https://beta.docs.nodejs.org/path",
+        "retrieval": "page",
+        "excerptSha256": "77f6ad52e74a6e998095176236ff9230a5cfc54b0e200cc463bf89cba1369885",
+        "excerptCharacters": 3785,
+        "readWindow": {
+          "startLine": 213,
+          "endLine": 372,
+          "totalLines": 616,
+          "truncated": true,
+          "nextLine": 373
+        },
+        "observedLinks": 30
+      },
+      "paginationConfirmed": true
+    },
+    {
+      "id": "python-hashlib-sha256",
+      "query": "Cerca la documentazione ufficiale Python di hashlib.sha256 e il relativo esempio di codice.",
+      "passed": true,
+      "provider": "DuckDuckGo",
+      "sources": [
+        {
+          "title": "Esempio di codice sha256 Python",
+          "url": "https://sha256hash.org/it/python-sha256/",
+          "retrieval": "page",
+          "excerptSha256": "cf783a3c8605d04845a3cc3b52e160fb2d091eac7815dd26658d36a3f714736a",
+          "excerptCharacters": 399,
+          "readWindow": {
+            "startLine": 1,
+            "endLine": 22,
+            "totalLines": 22,
+            "truncated": false
+          },
+          "observedLinks": 0
+        },
+        {
+          "title": "Esempio di codice Python che calcola l'hash di un file con l'algoritmo sha256 e lo confronta con una stringa data | Velociraptus, informazioni e novità sul mondo dell'informatica",
+          "url": "https://www.velociraptus.com/posts/py_check_sha256/",
+          "retrieval": "page",
+          "excerptSha256": "fb99c55b6d9835c22622abae562526db15cfc4fbeebb85331a0777241a82e9cf",
+          "excerptCharacters": 1804,
+          "readWindow": {
+            "startLine": 1,
+            "endLine": 36,
+            "totalLines": 36,
+            "truncated": false
+          },
+          "observedLinks": 1
+        },
+        {
+          "title": "hashlib — Secure hashes and message digests — Python 3.9.25 documentazione",
+          "url": "https://docs.python.org/it/3.9/library/hashlib.html",
+          "retrieval": "page",
+          "excerptSha256": "11463f202f863a68e00094b90ba87469d35c4f2260faa616c2d8c3bc8faaea3f",
+          "excerptCharacters": 12088,
+          "readWindow": {
+            "startLine": 1,
+            "endLine": 160,
+            "totalLines": 380,
+            "truncated": true,
+            "nextLine": 161
+          },
+          "observedLinks": 32
+        },
+        {
+          "title": "Cryptographic Services — Documentazione Python 3.13.18",
+          "url": "https://docs.python.org/it/3.13/library/crypto.html",
+          "retrieval": "page",
+          "excerptSha256": "2ddaea3f27d1fb9ab24949d6bbfd6a1e0ae7a4d5f1ebf3c48b83685c2f71dcfb",
+          "excerptCharacters": 781,
+          "readWindow": {
+            "startLine": 1,
+            "endLine": 31,
+            "totalLines": 31,
+            "truncated": false
+          },
+          "observedLinks": 28
+        }
+      ],
+      "queryPreserved": true,
+      "topicalSourceRead": true,
+      "opened": {
+        "title": "hashlib — Secure hashes and message digests — Python 3.9.25 documentazione",
+        "url": "https://docs.python.org/it/3.9/library/hashlib.html",
+        "retrieval": "page",
+        "excerptSha256": "11463f202f863a68e00094b90ba87469d35c4f2260faa616c2d8c3bc8faaea3f",
+        "excerptCharacters": 12088,
+        "readWindow": {
+          "startLine": 1,
+          "endLine": 160,
+          "totalLines": 380,
+          "truncated": true,
+          "nextLine": 161
+        },
+        "observedLinks": 32
+      },
+      "requiredTextObserved": true,
+      "codeFencesObserved": true,
+      "codeStructureConfirmed": true,
+      "observedLinkOpened": "https://docs.python.org/it/3.9/library/hashlib.html#module-hashlib",
+      "anchorWindow": {
+        "title": "hashlib — Secure hashes and message digests — Python 3.9.25 documentazione",
+        "url": "https://docs.python.org/it/3.9/library/hashlib.html",
+        "retrieval": "page",
+        "excerptSha256": "11463f202f863a68e00094b90ba87469d35c4f2260faa616c2d8c3bc8faaea3f",
+        "excerptCharacters": 12088,
+        "readWindow": {
+          "startLine": 1,
+          "endLine": 160,
+          "totalLines": 380,
+          "truncated": true,
+          "nextLine": 161
+        },
+        "observedLinks": 32
+      },
+      "reportedVersion": "hashlib — Secure hashes and message digests — Python 3.9.25 documentazione",
+      "latestVersionClaimed": false,
+      "nextWindow": {
+        "title": "hashlib — Secure hashes and message digests — Python 3.9.25 documentazione",
+        "url": "https://docs.python.org/it/3.9/library/hashlib.html",
+        "retrieval": "page",
+        "excerptSha256": "5881d3838e834c4eb0610afd5845e13379da37acdc695eb9196a63b7dab74528",
+        "excerptCharacters": 8165,
+        "readWindow": {
+          "startLine": 161,
+          "endLine": 320,
+          "totalLines": 380,
+          "truncated": true,
+          "nextLine": 321
+        },
+        "observedLinks": 32
+      },
+      "paginationConfirmed": true
+    }
+  ],
+  "startedAt": "2026-12-11T07:43:38.222Z",
+  "sourceFiles": {
+    "src/web-search.ts": "3b0bd62ea694aa6e638ff6eddd54894ab38a97b9f07cacec106e6147561b8931",
+    "src/web-document.ts": "45fc25456ed7516cc7190e856b5a7e6852407b5411507240787cb18531c5ee6c",
+    "src/public-web-fetch.ts": "4354dec23124fa907ce2c015a0af1e53f7a8bd2c55ff720631afa81c9b1cb520",
+    "src/shared/web-research.ts": "48e860a740ebe339191103f543aaa70e330676076b2729e038697a472dd33859"
+  },
+  "finishedAt": "2026-12-11T07:45:40.857Z",
+  "qaCorrection": {
+    "previousReport": "report-assumption-mismatch.json",
+    "searchesRepeated": 0,
+    "newModelCalls": 0,
+    "finding": "Official documentation may use a beta subdomain or a versioned/localized path. The Python page has no sha256-named anchor. Acceptance verifies actual official module/API text, preserved code and a link present in the observed page; the same original search results and hashes are retained."
+  }
+}

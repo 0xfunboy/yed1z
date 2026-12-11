@@ -3380,6 +3380,29 @@
     if (terminal && terminal.kind !== "trash") return { prefix: parts[1], terminal };
   }
 
+  // src/shared/workspace-lookup.ts
+  function requestText(text) {
+    return text.normalize("NFC").trim().replace(/[?!]+$/u, "").trim().replace(/^(?:per favore|please)[, ]+/iu, "").replace(/^(?:puoi|potresti|can you|could you)\s+/iu, "");
+  }
+  function workspaceLookup(text) {
+    const value = requestText(text);
+    const files = namedWorkspacePaths(value);
+    const rawContent = /(?:cosa|che cosa) (?:c['’]è scritto|contiene|dice)|(?:what|show)(?:['’]s| is)? (?:written|inside|in it|the (?:file )?contents)|(?:mostra(?:mi)?|dammi|riporta) (?:il )?contenuto/iu.test(value);
+    const bareRead = /^(?:leggi|leggimi|read|open)\s+(?:(?:il|the)\s+file\s+)?[`"']?[^\s`"']+[`"']?[.!?]*$/iu.test(value);
+    const otherWork = /\b(?:analizza|spiega|riassumi|confronta|modifica|scrivi|elimina|esegui|analy[sz]e|explain|summari[sz]e|compare|modify|write|delete|run)\b/iu.test(value);
+    if (files.length === 1 && (rawContent || bareRead) && !otherWork) return { kind: "read", path: files[0] };
+    const list = /^(?:(?:mi (?:fai|mostri|dai)|fammi|dammi|mostrami|vorrei|voglio)\s+(?:l['’]|un\s+)?(?:elenco|lista)\s+(?:de[il](?:le)?\s+)?|(?:elenca(?:mi)?|mostra(?:mi)?|lista)\s+(?:(?:tutt[ie]|i|le|gli)\s+)*|(?:list|show)(?: me)?\s+(?:(?:all|the)\s+)*|(?:quali|che)\s+)(?:file(?:s)?(?:\s+(?:e|and)\s+(?:cartelle|folders|directories))?|cartelle|folders|directories)(?:\s+(?:ci sono|contiene|vedi))?(?:\s+(?:di|su|in|nel|nella|della|del|on|from|inside)\s+(?:(?:quest[oa]|questo stesso|this|the|our|il|la)\s+)?(?:server|workspace|home|root|cartella|directory|folder|repository|repo))?\s*[.]?$/iu;
+    if (list.test(value)) return { kind: "list", directory: "." };
+    const folder = /^(?:elenca(?:mi)?|mostra(?:mi)?|list|show)(?: me)?\s+(?:i |the )?files?\s+(?:in|sotto|nella cartella|in folder)\s+[`"']?([\p{L}\p{N}_.-]+(?:\/[\p{L}\p{N}_.-]+)*)[`"']?$/iu.exec(value);
+    if (folder && !folder[1].split("/").includes("..")) return { kind: "list", directory: folder[1] };
+    const find = /^(?:dove (?:si trova|trovo|posso trovare)|dov['’]è|where (?:is|can i find)|where['’]s|trova(?:mi)?|(?:cerca|find)(?: me)?)\s+(?:(?:il |the )?file\s+)?[`"']?([\p{L}\p{N}_.-]+\.[\p{L}\p{N}_-]+)[`"']?(?:\s+(?:in|su|on)\s+(?:questo|this|the)\s+(?:server|workspace|repo))?$/iu.exec(value);
+    if (find) return { kind: "find", query: find[1] };
+  }
+  function namedWorkspacePaths(text) {
+    const matches = text.matchAll(/(?:^|[\s"'\x60(])((?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h))(?=$|[\s"'\x60)?,;:.!])/giu);
+    return [...new Set([...matches].map((match) => match[1].replace(/^\.\//u, "")))];
+  }
+
   // src/shared/intent.ts
   function normalized(text) {
     return text.normalize("NFKC").toLocaleLowerCase("it-IT").trim().replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ").trimEnd();
@@ -3453,6 +3476,8 @@
     if (terminal?.kind === "trash") return { mode: "chat", kind: "work", terminal, reason: "Richiesta di spostare una voce nel cestino della cartella di lavoro." };
     if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
     const value = normalized(text);
+    if (options.serverConversation && options.webSearch !== true && workspaceLookup(text))
+      return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file del server della conversazione." };
     if (!options.attachmentCount && value.length < 160) {
       if (asksForDeliveryReceipt(value)) return { mode: "chat", kind: "service", service: "delivery", reason: "Richiesta della consegna registrata nella conversazione." };
       const patterns = [
@@ -3470,6 +3495,8 @@
         return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
       }
     }
+    if (options.webSearch !== true && workspaceLookup(text))
+      return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file della cartella associata." };
     const search = webSearchQuery(text, void 0, options.webHistory);
     if (search || options.webSearch === true) {
       const followup = terminalFollowup(text);
@@ -3486,7 +3513,7 @@
         return output2 === "workspace" || output2 === "directory" || workspaceTerminalRequest(step)?.kind === "recipe";
       });
       if (asksForWorkspace && options.mode !== "chat") return { mode: "mission", kind: "work", reason: options.webSearch === false ? "Richiesta di lavorare nella cartella associata." : "Ricerca sul web e lavoro nella cartella associata." };
-      if (asksForWorkspace) return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
+      if (asksForWorkspace) return options.workspaceTools ? { mode: "chat", kind: "work", reason: "Ricerca e azioni nel workspace attraverso gli strumenti autorizzati." } : { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
       if (workspaceSteps.some(asksToInspectWorkspace)) return {
         mode: "chat",
         kind: "work",
@@ -3500,7 +3527,7 @@
     if (output !== "workspace" && output !== "directory" && asksToInspectWorkspace(splitRequestSteps(value)[0]))
       return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file della cartella associata." };
     if (options.mode === "chat") {
-      if (output === "workspace" || output === "directory") return { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
+      if (output === "workspace" || output === "directory") return options.workspaceTools ? { mode: "chat", kind: "work", reason: "Azioni nella cartella associata con il modello selezionato." } : { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
       return { mode: "chat", kind: "conversation", reason: "Conversazione selezionata esplicitamente." };
     }
     if (output === "inline") return { mode: "chat", kind: "conversation", reason: "Risposta richiesta in chat." };
@@ -8806,6 +8833,76 @@
     return panel;
   }
 
+  // web/agents/status.ts
+  var activeRunStatuses = /* @__PURE__ */ new Set(["queued", "planning", "executing", "reviewing", "verifying", "deploying"]);
+  var closedRunStatuses = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
+  function taskPaused(task) {
+    return "control" in task && task.control === "paused";
+  }
+  function statusTone(status) {
+    return ["online", "succeeded", "ready", "approved"].includes(status) ? "good" : ["running", "executing", "planning", "reviewing", "verifying", "deploying", "streaming"].includes(status) ? "active" : ["paused", "blocked", "cooldown", "stale", "pending", "awaiting_release", "candidate", "interrupted"].includes(status) ? "warning" : ["failed", "error", "offline", "denied", "expired"].includes(status) ? "error" : "";
+  }
+
+  // web/chat/operation-summary.ts
+  function operationSummary(message, run, evidence, english) {
+    const recorded = /* @__PURE__ */ new Set();
+    const proofs = new Map(evidence.filter((proof) => proof.runId === message.runId).map((proof) => [proof.id, proof]));
+    const live = run?.tasks.flatMap((task) => task.actions ?? []);
+    const actions = (message.status === "streaming" ? live ?? message.actions : message.actions ?? live) ?? [];
+    const operations = run?.operations?.filter((operation) => ["write", "command", "verify", "deploy"].includes(operation.kind)) ?? [];
+    let waiting = false, queued = false, running = false, denied = false, failed = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
+    let hasActivity = false;
+    function observe(status, evidenceId, key, terminal) {
+      hasActivity = true;
+      const proof = evidenceId ? proofs.get(evidenceId) : void 0;
+      if (status === "uncertain") uncertain = true;
+      else if (status === "awaiting_approval") waiting = true;
+      else if (status === "pending") queued = true;
+      else if (status === "running" || status === "inProgress" || status === "dispatched") running = true;
+      else if (status === "denied") denied = true;
+      else if (status === "cancelled") cancelled = true;
+      else if (proof?.details?.actionRejected) rejected = true;
+      else if (status === "failed" || proof?.ok === false || terminal?.exitCode !== void 0 && terminal.exitCode !== null && terminal.exitCode !== 0) failed = true;
+      else if (status === "succeeded" || status === "completed") {
+        if (evidenceId || terminal?.exitCode === 0) recorded.add(evidenceId ?? key);
+        else unreceipted = true;
+      } else unreceipted = true;
+    }
+    actions.forEach((action, index) => {
+      if (action.kind !== "status") observe(action.status, action.evidenceId, "saved-terminal-" + index, action.terminal);
+    });
+    for (const operation of operations) observe(operation.state, operation.evidenceId, operation.id);
+    const requestedQuery = run?.webQuery;
+    const research = message.webResearch && (!requestedQuery || message.webResearch.query === requestedQuery) ? message.webResearch : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : void 0;
+    if (research?.evidenceId) observe("succeeded", research.evidenceId, research.evidenceId);
+    if (run?.phase === "Ricerca sul web" && activeRunStatuses.has(run.status)) {
+      running = true;
+      hasActivity = true;
+    }
+    const turnFailed = run?.status === "failed" || message.status === "error";
+    const turnInterrupted = run?.status === "interrupted";
+    const parts = [];
+    if (uncertain) parts.push(english ? "Uncertain outcome" : "Esito incerto");
+    if (turnFailed) parts.push(english ? "Turn failed" : "Turno non riuscito");
+    else if (turnInterrupted) parts.push(english ? "Turn interrupted" : "Turno interrotto");
+    if (denied) parts.push(english ? "Proposal denied" : "Proposta rifiutata");
+    if (rejected) parts.push(english ? "Call rejected" : "Chiamata rifiutata");
+    if (failed) parts.push(english ? "Action failed" : "Azione non riuscita");
+    if (cancelled) parts.push(english ? "Action cancelled" : "Azione annullata");
+    if (waiting) parts.push(english ? "Awaiting approval" : "In attesa di approvazione");
+    if (running && !waiting) parts.push(english ? "Action in progress" : "Azione in corso");
+    if (queued && !running && !waiting) parts.push(english ? "Action queued" : "Azione in attesa");
+    if (recorded.size) parts.push(english ? `${recorded.size} ${recorded.size === 1 ? "action" : "actions"} with receipts` : `${recorded.size} ${recorded.size === 1 ? "azione con ricevuta" : "azioni con ricevuta"}`);
+    if (unreceipted) parts.push(english ? "Activity without a receipt" : "Attivit\xE0 senza ricevuta");
+    const unavailable = !run && message.actions === void 0;
+    if (!hasActivity) parts.push(unavailable ? english ? "Turn activity not loaded" : "Attivit\xE0 del turno non caricata" : message.status === "streaming" ? english ? "No tools executed yet" : "Nessuno strumento eseguito finora" : english ? "No tools executed" : "Nessuno strumento eseguito");
+    return {
+      text: parts.join(" \xB7 "),
+      hasActivity,
+      state: uncertain ? "uncertain" : turnFailed || turnInterrupted || denied || failed || rejected || cancelled || unreceipted ? "warning" : waiting || queued || running ? "pending" : recorded.size ? "recorded" : unavailable ? "unavailable" : "empty"
+    };
+  }
+
   // src/shared/local-tool-answer.ts
   var opening = "<tool_call>";
   var closing = "</tool_call>";
@@ -8959,7 +9056,7 @@
       meta.append(ui.button("", ui.edit, { className: "icon-button chat-message-edit", icon: "edit", title }));
     }
     header.append(meta);
-    if (assistant && (service || message.routeId || message.inference)) {
+    if (assistant && (service || message.routeId || message.inference || ui.observedWorkspace)) {
       const route = ui.el("div", "message-route");
       if (service) route.append(ui.el("span", "service-label", ui.t("Nessuna inferenza")));
       else {
@@ -8984,6 +9081,31 @@
       header.append(route);
     }
     article.append(header);
+    const operationalSummary = assistant && !service && ui.workspaceConversation;
+    if (operationalSummary) {
+      const observed = operationSummary(message, ui.run, ui.evidence ?? [], english);
+      const activity = ui.el("div", "message-operation-summary");
+      activity.dataset.state = observed.state;
+      const caption = ui.el("span", "operation-summary-label", english ? "Turn activity" : "Attivit\xE0 del turno");
+      const status = ui.el("span", "operation-summary-status", observed.text);
+      status.setAttribute("role", "status");
+      activity.append(caption, status);
+      if (observed.hasActivity || ui.loadActivity) {
+        activity.append(ui.button(ui.loadActivity ? english ? "Load activity" : "Carica attivit\xE0" : english ? "Details" : "Dettagli", async () => {
+          if (ui.loadActivity) {
+            await ui.loadActivity();
+            return;
+          }
+          const target = article.querySelector('.message-tool-activity, .turn-trace[data-trace-key="execution"], .message-web-sources');
+          if (target) {
+            target.open = true;
+            target.querySelector("summary")?.focus();
+            target.scrollIntoView?.({ block: "nearest" });
+          } else if (ui.run) ui.openRun(ui.run);
+        }, { className: "message-footer-action operation-summary-details" + (ui.loadActivity ? " load-turn-activity" : ""), icon: "activity" }));
+      }
+      article.append(activity);
+    }
     const actions = (message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions)?.filter((action) => !action.terminal);
     const failed = assistant && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
     const searching = ui.run?.phase === "Ricerca sul web" || actions?.some((action) => action.title === "web_search" && action.status === "running");
@@ -9083,11 +9205,11 @@
       row.append(ui.pill(message.status, message.status === "error" ? ui.t("Risposta incompleta") : ui.t("Risposta interrotta")));
       article.append(row);
     }
-    const footer = messageFooter(message, ui);
+    const footer = messageFooter(message, ui, operationalSummary);
     if (footer) article.append(footer);
     return article;
   }
-  function messageFooter(message, ui) {
+  function messageFooter(message, ui, activityInSummary = false) {
     const mission = message.runId && ui.run?.mode === "mission" ? ui.run : void 0;
     const metrics = message.metrics ?? ui.turnMetrics;
     if (!ui.share && !mission && !metrics && !ui.turnContext && !ui.manageRun && !ui.loadActivity) return;
@@ -9106,7 +9228,7 @@
         icon: "activity"
       }));
     }
-    if (ui.loadActivity) actions.append(ui.button(
+    if (ui.loadActivity && !activityInSummary) actions.append(ui.button(
       ui.document.documentElement.lang === "en" ? "Load turn activity" : "Carica attivit\xE0 del turno",
       ui.loadActivity,
       { className: "message-footer-action load-turn-activity", icon: "activity" }
@@ -9488,16 +9610,6 @@
       return this.recall(event.key === "ArrowUp" ? -1 : 1);
     }
   };
-
-  // web/agents/status.ts
-  var activeRunStatuses = /* @__PURE__ */ new Set(["queued", "planning", "executing", "reviewing", "verifying", "deploying"]);
-  var closedRunStatuses = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
-  function taskPaused(task) {
-    return "control" in task && task.control === "paused";
-  }
-  function statusTone(status) {
-    return ["online", "succeeded", "ready", "approved"].includes(status) ? "good" : ["running", "executing", "planning", "reviewing", "verifying", "deploying", "streaming"].includes(status) ? "active" : ["paused", "blocked", "cooldown", "stale", "pending", "awaiting_release", "candidate", "interrupted"].includes(status) ? "warning" : ["failed", "error", "offline", "denied", "expired"].includes(status) ? "error" : "";
-  }
 
   // web/agents/task-browser.ts
   var TASK_PAGE_SIZE = 24;
@@ -13416,7 +13528,7 @@
         }
         const evidenceByRun = /* @__PURE__ */ new Map();
         for (const evidence of this.data?.evidence ?? []) {
-          if (!lastTurnByRun.has(evidence.runId) || !Array.isArray(evidence.details?.fileChanges)) continue;
+          if (!lastTurnByRun.has(evidence.runId)) continue;
           const records = evidenceByRun.get(evidence.runId);
           if (records) records.push(evidence);
           else evidenceByRun.set(evidence.runId, [evidence]);
@@ -13426,7 +13538,7 @@
           const provider = this.provider(route?.providerId);
           const reauthAccountId = this.antigravityRecoveryAccount(message, run);
           const turnMetrics = message.role === "user" && message.runId ? measuresByRun.get(message.runId) ?? (run?.mode === "chat" ? run.tasks[0]?.metrics : void 0) : void 0;
-          const fileReceipts = run && evidenceByRun.get(run.id);
+          const turnReceipts = run && evidenceByRun.get(run.id);
           const activityKey = run ? [
             run.operations?.map((op) => [op.id, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
             run.worktree?.reviewArtifactId,
@@ -13435,7 +13547,7 @@
             run.webQuery,
             run.webResearch,
             run.phase,
-            fileReceipts?.map((proof) => proof.id)
+            turnReceipts?.map((proof) => proof.id)
           ] : void 0;
           const restoreTurn = !run && message.runId !== void 0 && lastTurnByRun.get(message.runId) === message.id && conversation.ownerId === this.data?.user.id;
           const key = JSON.stringify([
@@ -13448,7 +13560,7 @@
             route?.label,
             provider?.label,
             inferenceOrigin(provider),
-            run?.mode === "chat" ? activityKey : void 0,
+            message.role === "assistant" || run?.mode === "chat" ? activityKey : void 0,
             this.data?.workbenchFeatures?.runGrants,
             run?.sourceMessageId,
             run?.mode,
@@ -13463,7 +13575,7 @@
           ]);
           let rendered = this.renderedMessages.get(message.id);
           if (!rendered || rendered.key !== key) {
-            const element = this.messageElement(message, turnMetrics, reauthAccountId, fileReceipts, run?.mode === "chat" && run.tasks[0] ? reasoningStarts.get(run.tasks[0].id) : void 0, restoreTurn);
+            const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, run?.mode === "chat" && run.tasks[0] ? reasoningStarts.get(run.tasks[0].id) : void 0, restoreTurn);
             if (rendered) replaceMessagePreservingTables(rendered.element, element);
             rendered = { key, element };
             this.renderedMessages.set(message.id, rendered);
@@ -13474,7 +13586,7 @@
             const activityRevision = JSON.stringify([this.document.documentElement.lang, activityKey]);
             let previous = this.renderedMessages.get(id);
             if (!previous || previous.key !== activityRevision) {
-              const element = missionActivity(run, fileReceipts ?? [], {
+              const element = missionActivity(run, turnReceipts ?? [], {
                 ...this.viewControls(),
                 openArtifact: this.openArtifact.bind(this),
                 askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
@@ -13630,6 +13742,7 @@
         providerLabel: inference && provider && ["claude-cli", "codex", "antigravity"].includes(provider.kind) ? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
         inferenceBadge: inference && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inference.origin) : void 0,
         observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : void 0,
+        workspaceConversation: !!project?.targetId || !!project?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
         localInference: inference?.origin === "local",
         turnMetrics,
         artifacts: this.data?.artifacts ?? [],
@@ -13980,8 +14093,9 @@
       if (selected !== "steer" && this.nextBackground?.key === this.routingKey && this.operator)
         return { mode: "mission", intent: classifyRequest(text, { mode: "mission", attachmentCount }) };
       let mode = selected === "steer" ? "auto" : selected;
-      const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webHistory };
-      if (mode === "chat" && this.operator && classifyRequest(text, { ...options, mode: "auto" }).mode === "mission") mode = "auto";
+      const workspaceTools = this.operator && (!!this.project?.targetId && (!!this.project.serverId || !!this.conversation?.serverScope) || this.usesEditorWorkspace && this.host?.trusted === true && (!!this.project?.editorFolder && !this.project.targetId || !!this.editorHostFolder()?.path));
+      const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webHistory, workspaceTools };
+      if (mode === "chat" && this.operator && !workspaceTools && classifyRequest(text, { ...options, mode: "auto" }).mode === "mission") mode = "auto";
       return { mode, intent: classifyRequest(text, { ...options, mode }) };
     }
     requestIntent() {
@@ -19521,13 +19635,17 @@
         ...mission && route && (this.q("#mode-select").value !== "mission" || background && this.workspaceTextTools(route)) ? { useSelectedWorkspaceModel: true } : {},
         ...reasoningEffort ? { reasoningEffort } : {},
         routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
-        permissions: mission ? this.approvalPermissions : { write: false, commands: intent.terminal?.kind === "recipe" && this.approvalPermissions.commands, deploy: false },
+        permissions: mission ? this.approvalPermissions : {
+          write: !intent.terminal && this.approvalPermissions.write,
+          commands: (!intent.terminal || intent.terminal.kind === "recipe") && this.approvalPermissions.commands,
+          deploy: false
+        },
         maxIterations: autonomy.maxIterations,
         ...!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {},
         ...background ? { background: { durationMinutes: background.durationMinutes, acceptanceCriteria: background.acceptanceCriteria } } : {},
         ...this.usesEditorWorkspace && !background ? {
           editorScope: null,
-          ...execution && linkedEditor ? { editorProjectId: linkedEditor } : {},
+          ...linkedEditor ? { editorProjectId: linkedEditor } : {},
           ...editorRootHint ? { editorRootHint } : {}
         } : {}
       };

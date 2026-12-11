@@ -1,0 +1,95 @@
+{
+  "sourceRevision": "bde912dab4981e33cd54a38208076b20e408c4e6",
+  "artifactDigest": "87cebce6c2e7632469ba78efd1770a6ba39a9ca09c97c9d5174de6719c86ca83",
+  "passed": false,
+  "turns": [
+    {
+      "kind": "read-local",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "find_files",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 62315,
+      "expectedContent": true,
+      "contentSha256": "0ab2a8d5dc9419a2f09ce9c5f49eca0a87062e9fe28d9b0faa3fc558c76bc645"
+    },
+    {
+      "kind": "read-antigravity-switch",
+      "providerModel": "gemini-pro-orchestrator-neon",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 63319,
+      "expectedContent": true,
+      "contentSha256": "0ab2a8d5dc9419a2f09ce9c5f49eca0a87062e9fe28d9b0faa3fc558c76bc645"
+    },
+    {
+      "kind": "create-manual",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 14087
+    }
+  ],
+  "approvals": [
+    {
+      "kind": "write",
+      "decision": false,
+      "unexpected": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    }
+  ],
+  "cleanup": {
+    "mainConversationRetainedForUI": true
+  },
+  "startedAt": "2026-12-11T06:03:01.877Z",
+  "codexPolicy": {
+    "sharedConsumer": true,
+    "actorOwnsProvider": false,
+    "includedOnly": true,
+    "minRemainingPercent": 5,
+    "dispatchRechecksQuota": true
+  },
+  "rejectedFirstProposal": {
+    "kind": "create-manual",
+    "runId": "run_5c84b115712344e1a968b8f4e5040790",
+    "argumentDigest": "8db57fb5371e84459428ff6fcc61c418505c7842ca025f09fbf61ab0feb98dcd",
+    "reason": "The model omitted the requested final LF byte.",
+    "decision": "denied",
+    "fileAbsent": true,
+    "originalReport": "report-first.json",
+    "correctionRequested": true
+  },
+  "error": "ENOENT: no such file or directory, open '<synthetic-workspace>/created.txt'",
+  "finishedAt": "2026-12-11T06:07:08.709Z",
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

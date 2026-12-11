@@ -1,0 +1,8 @@
+{
+  "startedAt": "2026-12-11T07:20:34.248Z",
+  "maximumGenerations": 1,
+  "executedTools": 0,
+  "preconditionFailure": "The registered provider command is codex resolved via the service PATH, not an absolute provider command. No subprocess, generation or tool was started.",
+  "generations": 0,
+  "officialBinary": "/home/funboy/.local/share/yed1z-runtime-tools/managed/bin/codex"
+}

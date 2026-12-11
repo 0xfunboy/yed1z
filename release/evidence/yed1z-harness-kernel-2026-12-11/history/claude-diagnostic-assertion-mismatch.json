@@ -1,0 +1,17 @@
+{
+  "kind": "single-synthetic-cli-schema-diagnostic",
+  "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+  "providerId": "claude-personal",
+  "model": "claude-haiku-5-5",
+  "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+  "includedOnly": true,
+  "maximumGenerations": 1,
+  "executedTools": 0,
+  "filesystemEffects": 0,
+  "rawResponsePrivate": true,
+  "passed": false,
+  "startedAt": "2026-12-11T06:58:09.150Z",
+  "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ '{\"path\":\"synthetic.txt\"}'\n- {\n-   path: 'synthetic.txt'\n- }\n",
+  "rawResponseSha256": "496868bba3a51cd780572b8bb83f61466d27f60ff96ece28609516c73deabb97",
+  "finishedAt": "2026-12-11T06:58:11.193Z"
+}

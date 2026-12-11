@@ -115,7 +115,7 @@ function pinnedFetch(input, init = {}, transport = {}) {
     };
     const request = (url2.protocol === "https:" ? httpsRequest : httpRequest)(url2, options, (response) => {
       const status = response.statusCode ?? 0;
-      if (status >= 300 && status < 400) {
+      if (status >= 300 && status < 400 && init.redirect !== "manual") {
         response.destroy();
         reject(new Error("Provider redirects are not followed. Configure the final inference endpoint."));
         return;

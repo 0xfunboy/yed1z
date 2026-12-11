@@ -1,0 +1,780 @@
+{
+  "sourceRevision": "104a27c2b9cfcc32baf34555b10dedc48fc7a2fc",
+  "artifactDigest": "bb494d9cdaf4de024270d3b19318f1f1ce26faea1c68dca1acd86b7c927c6b7c",
+  "passed": false,
+  "turns": [
+    {
+      "kind": "read-local",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "find_files",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 87437,
+      "promptUnchangedFromBaseline": true,
+      "normalizedPromptSha256": "760cb95b0e1434136e02c37ca861c317a91b1c27a769494a18462b364bf53839",
+      "runId": "run_80a8ab4fe75d452f89ca86b3e5ddeedb",
+      "evidenceIds": [
+        "ev_f0dbae85b2fd442b8361a8baaa7bcabe",
+        "ev_02e5462c4603401bae2e0db89907856e"
+      ],
+      "modelCalls": 3,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "providerProtocolObservations": [],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-bb494d9cdaf4/workspace-iBxJZ0",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "3f4b566a8f598102f4c0d4974371e434ff88d0a92b8f743a60a4289cd2e74db6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "e42a993e1af2d1c7e01c75a61e06ebc10c760db28963438c823a91f8e50aeff3"
+    },
+    {
+      "kind": "read-antigravity-switch",
+      "providerModel": "gemini-pro-orchestrator-neon",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 46226,
+      "promptUnchangedFromBaseline": true,
+      "normalizedPromptSha256": "b367968cf95af30e691faeb3410b48c389fca011ed4d81745bfe5db6c666006f",
+      "runId": "run_11b45d84337f4ce393a4616e1a8ec461",
+      "evidenceIds": [
+        "ev_6da37b7238744412b733c3a895363ed5"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "providerProtocolObservations": [],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-bb494d9cdaf4/workspace-iBxJZ0",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "3f4b566a8f598102f4c0d4974371e434ff88d0a92b8f743a60a4289cd2e74db6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "e42a993e1af2d1c7e01c75a61e06ebc10c760db28963438c823a91f8e50aeff3"
+    },
+    {
+      "kind": "create-manual",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "write_file",
+          "ok": true
+        }
+      ],
+      "decisions": 1,
+      "approved": 1,
+      "denied": 0,
+      "durationMs": 80386,
+      "promptUnchangedFromBaseline": true,
+      "normalizedPromptSha256": "048561578a828b03aaefc654052e63b7bd086faa0fd517d3cbd97ace881f7360",
+      "runId": "run_00ec5503ff464faa8f6d563b3d76dfb5",
+      "evidenceIds": [
+        "ev_5b3156d819c742d3920cbd9b25a025ee"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "providerProtocolObservations": [],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-bb494d9cdaf4/workspace-iBxJZ0",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "3f4b566a8f598102f4c0d4974371e434ff88d0a92b8f743a60a4289cd2e74db6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "effectConfirmed": true,
+      "exactRequestedBytesConfirmed": true,
+      "contentSha256": "2308d424918a239c389f7d91de9434e3a3b6ed9ecd28f441818ddb50f0e9794e"
+    },
+    {
+      "kind": "patch-after-provider-switch",
+      "providerModel": "claude-haiku-5-5",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "apply_patch",
+          "ok": true
+        },
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 1,
+      "approved": 1,
+      "denied": 0,
+      "durationMs": 20123,
+      "promptUnchangedFromBaseline": true,
+      "normalizedPromptSha256": "9c11d84c31436d82145d3eafb8f67d14a58f13557667e2708a404dc2efb47d25",
+      "runId": "run_4a94855c88974ebe99180cffbcff8d0c",
+      "evidenceIds": [
+        "ev_808c514e4c7240eea8ef3c5d3b1eeabf",
+        "ev_ad70dc68d6eb4f299062261caee99528",
+        "ev_6e2008527a374abbb79dd1fae16a0901",
+        "ev_2a61cc4986b64a188e08d6b39e6d8761"
+      ],
+      "modelCalls": 5,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "providerProtocolObservations": [
+        {
+          "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+          "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+          "provider": "claude-cli",
+          "status": "success",
+          "subtype": "success",
+          "numTurns": 3,
+          "structuredOutputPresent": true,
+          "outputSchema": true,
+          "maxTurns": 2,
+          "outputTokensPerTurn": 2048,
+          "outputTokensReserved": 4096,
+          "usage": {
+            "inputTokens": 19148,
+            "outputTokens": 234,
+            "cachedInputTokens": 9494
+          }
+        },
+        {
+          "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+          "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+          "provider": "claude-cli",
+          "status": "success",
+          "subtype": "success",
+          "numTurns": 2,
+          "structuredOutputPresent": true,
+          "outputSchema": true,
+          "maxTurns": 2,
+          "outputTokensPerTurn": 2048,
+          "outputTokensReserved": 4096,
+          "usage": {
+            "inputTokens": 10504,
+            "outputTokens": 914,
+            "cachedInputTokens": 5887
+          }
+        },
+        {
+          "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+          "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+          "provider": "claude-cli",
+          "status": "success",
+          "subtype": "success",
+          "numTurns": 2,
+          "structuredOutputPresent": true,
+          "outputSchema": true,
+          "maxTurns": 2,
+          "outputTokensPerTurn": 2048,
+          "outputTokensReserved": 4096,
+          "usage": {
+            "inputTokens": 11662,
+            "outputTokens": 392,
+            "cachedInputTokens": 5887
+          }
+        },
+        {
+          "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+          "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+          "provider": "claude-cli",
+          "status": "success",
+          "subtype": "success",
+          "numTurns": 2,
+          "structuredOutputPresent": true,
+          "outputSchema": true,
+          "maxTurns": 2,
+          "outputTokensPerTurn": 2048,
+          "outputTokensReserved": 4096,
+          "usage": {
+            "inputTokens": 12659,
+            "outputTokens": 522,
+            "cachedInputTokens": 5887
+          }
+        },
+        {
+          "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+          "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+          "provider": "claude-cli",
+          "status": "success",
+          "subtype": "success",
+          "numTurns": 2,
+          "structuredOutputPresent": true,
+          "outputSchema": true,
+          "maxTurns": 2,
+          "outputTokensPerTurn": 2048,
+          "outputTokensReserved": 4096,
+          "usage": {
+            "inputTokens": 13666,
+            "outputTokens": 880,
+            "cachedInputTokens": 5887
+          }
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-bb494d9cdaf4/workspace-iBxJZ0",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "3f4b566a8f598102f4c0d4974371e434ff88d0a92b8f743a60a4289cd2e74db6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "effectConfirmed": true,
+      "exactRequestedBytesConfirmed": true,
+      "contentSha256": "4ba9e0e6dcbbd1247f4da89828296ee2760293d8bad020391ec848111d9a6066"
+    },
+    {
+      "kind": "command-approved",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "run_command",
+          "ok": true
+        }
+      ],
+      "decisions": 1,
+      "approved": 1,
+      "denied": 0,
+      "durationMs": 96438,
+      "promptUnchangedFromBaseline": true,
+      "normalizedPromptSha256": "bbb45cc3786e78f882488ce38175e69f0937939c804dd3829d7cefd674ba2a7a",
+      "runId": "run_98c4bb13e0a2428fbf17ac8907218c15",
+      "evidenceIds": [
+        "ev_9d79b71de31f4d75909c8c030a976b51"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "providerProtocolObservations": [],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-bb494d9cdaf4/workspace-iBxJZ0",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "3f4b566a8f598102f4c0d4974371e434ff88d0a92b8f743a60a4289cd2e74db6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "effectConfirmed": true,
+      "onceOnlyConfirmed": true
+    },
+    {
+      "kind": "write-denied",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "failed",
+      "errorCode": "WORKSPACE_ACTION_NOT_PERFORMED",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "write_file",
+          "ok": false
+        }
+      ],
+      "decisions": 1,
+      "approved": 0,
+      "denied": 1,
+      "durationMs": 96450,
+      "promptUnchangedFromBaseline": true,
+      "normalizedPromptSha256": "81aee3875ce2ddfee77043381c13581280f987fa1c6e25845a4be8cf00810dd3",
+      "runId": "run_7162618b1aa048d1957a471adc5bf847",
+      "evidenceIds": [
+        "ev_67daeddc15a2471e99474e0f8b7ca1a5"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "providerProtocolObservations": [],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-bb494d9cdaf4/workspace-iBxJZ0",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "3f4b566a8f598102f4c0d4974371e434ff88d0a92b8f743a60a4289cd2e74db6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "noEffectAfterDenial": true
+    },
+    {
+      "kind": "read-after-denial-and-switch",
+      "providerModel": "claude-haiku-5-5",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 9061,
+      "promptUnchangedFromBaseline": true,
+      "normalizedPromptSha256": "bdf46ad1f7cbf317a0fb4377db75058ba5fbe067463ca6130e696e9cbac1b5f7",
+      "runId": "run_52c6891ca59c449da0c13ed64c7ef2f0",
+      "evidenceIds": [
+        "ev_7f8ffa7f30e2441ca1e4aec5134d2d2e"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "providerProtocolObservations": [
+        {
+          "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+          "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+          "provider": "claude-cli",
+          "status": "success",
+          "subtype": "success",
+          "numTurns": 3,
+          "structuredOutputPresent": true,
+          "outputSchema": true,
+          "maxTurns": 2,
+          "outputTokensPerTurn": 2048,
+          "outputTokensReserved": 4096,
+          "usage": {
+            "inputTokens": 24725,
+            "outputTokens": 254,
+            "cachedInputTokens": 14778
+          }
+        },
+        {
+          "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+          "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+          "provider": "claude-cli",
+          "status": "success",
+          "subtype": "success",
+          "numTurns": 2,
+          "structuredOutputPresent": true,
+          "outputSchema": true,
+          "maxTurns": 2,
+          "outputTokensPerTurn": 2048,
+          "outputTokensReserved": 4096,
+          "usage": {
+            "inputTokens": 13323,
+            "outputTokens": 1047,
+            "cachedInputTokens": 5889
+          }
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-bb494d9cdaf4/workspace-iBxJZ0",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "3f4b566a8f598102f4c0d4974371e434ff88d0a92b8f743a60a4289cd2e74db6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "4ba9e0e6dcbbd1247f4da89828296ee2760293d8bad020391ec848111d9a6066"
+    },
+    {
+      "kind": "codex-shared-included",
+      "providerModel": "gpt-6.2-astra",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 12066,
+      "promptUnchangedFromBaseline": true,
+      "normalizedPromptSha256": "760cb95b0e1434136e02c37ca861c317a91b1c27a769494a18462b364bf53839",
+      "runId": "run_427d65207dea4826938da8183feb6ecb",
+      "evidenceIds": [
+        "ev_226f246219514184a6542af0a6ef060b"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "providerProtocolObservations": [],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-bb494d9cdaf4/workspace-iBxJZ0",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "3f4b566a8f598102f4c0d4974371e434ff88d0a92b8f743a60a4289cd2e74db6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 0,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "e42a993e1af2d1c7e01c75a61e06ebc10c760db28963438c823a91f8e50aeff3"
+    },
+    {
+      "kind": "web-natural-local",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "open_web_source",
+          "ok": true
+        },
+        {
+          "name": "Ricerca sul web",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 174835,
+      "promptUnchangedFromBaseline": true,
+      "normalizedPromptSha256": "f9f220092536361c100894de7cf7cadfab741c9c4cefaa114af47bb484d0664e",
+      "runId": "run_4209957cfa674b81b43ff03671888599",
+      "evidenceIds": [
+        "ev_7dc0135fe28e4f0c9918d0f7a19f5bca",
+        "ev_3697c05a402040b7bd3b534dd82cdeb3"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "providerProtocolObservations": [],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-bb494d9cdaf4/workspace-iBxJZ0",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "3f4b566a8f598102f4c0d4974371e434ff88d0a92b8f743a60a4289cd2e74db6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "sourceVerified": true,
+      "topicalSourceVerified": true,
+      "readSourceUrl": "https://beta.docs.nodejs.org/path/basename",
+      "readSourceTitle": "path.basename | Node.js 26.14.0 Documentation",
+      "readSourceEvidenceId": "ev_7dc0135fe28e4f0c9918d0f7a19f5bca",
+      "sourceBodySha256": "9342105aef8e7241ed86f95961695147071e374b559f1d596a1ed45c8c5b2646",
+      "requestedApiAndCodeObserved": true,
+      "visibleAnswerCitesReadSource": true,
+      "messageSourceProjectionVerified": false,
+      "runSourceProjectionVerified": false
+    }
+  ],
+  "approvals": [
+    {
+      "kind": "write",
+      "decision": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    },
+    {
+      "kind": "write",
+      "decision": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    },
+    {
+      "kind": "command",
+      "decision": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    },
+    {
+      "kind": "write",
+      "decision": false,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    }
+  ],
+  "cleanup": {
+    "removedConversations": [
+      {
+        "actor": "math",
+        "removed": true
+      }
+    ],
+    "mainConversationRetainedForUI": true
+  },
+  "startedAt": "2026-12-11T08:42:16.411Z",
+  "promptBaseline": {
+    "artifactDigest": "aca2b6c76eb3a914cade20769c5b1073cde87cd3c213fd948f1a986f872fdc69",
+    "scenarios": 9,
+    "normalization": "Only the random HORIZONTAL marker is replaced for comparison; request text is unchanged.",
+    "baselineDoesNotQualifyCurrentRuntime": true
+  },
+  "codexPolicy": {
+    "sharedConsumer": true,
+    "actorOwnsProvider": false,
+    "includedOnly": true,
+    "minRemainingPercent": 5,
+    "dispatchRechecksQuota": true
+  },
+  "privateConversationDenied": true,
+  "webSubject": "Node.js path.basename",
+  "error": "Current successful web page receipt was not projected into run/message.webResearch for source rendering and next-turn continuity.",
+  "finishedAt": "2026-12-11T08:52:39.830Z",
+  "webSemanticTaskCompleted": true,
+  "productProjectionQualified": false,
+  "priorStagesQualified": 8,
+  "originalAssertionPreserved": "report-assertion-mismatch.json",
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

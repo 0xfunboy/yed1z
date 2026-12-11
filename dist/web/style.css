@@ -5499,7 +5499,8 @@ body:has(.control-room-interface) { padding: 0; }
   padding-block-start: 4px;
 }
 .message-footer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
-:root[data-theme] .message-footer .message-footer-action {
+:root[data-theme] .message-footer .message-footer-action,
+:root[data-theme] .message-operation-summary .operation-summary-details {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   min-height: 30px; padding: 3px 6px; margin: 0;
   border: 1px solid transparent; border-radius: 0;
@@ -5507,7 +5508,8 @@ body:has(.control-room-interface) { padding: 0; }
   font-size: 11px; line-height: 1.25; white-space: nowrap;
 }
 .message-footer-action .icon { flex: 0 0 13px; width: 13px; height: 13px; }
-:root[data-theme] .message-footer .message-footer-action:is(:hover, [aria-expanded=true]) {
+:root[data-theme] .message-footer .message-footer-action:is(:hover, [aria-expanded=true]),
+:root[data-theme] .message-operation-summary .operation-summary-details:hover {
   border-color: var(--room-divider); background: var(--hover); color: var(--text);
 }
 .message-measure-toggle .icon[data-icon=down] { width: 10px; height: 10px; flex-basis: 10px; }
@@ -6038,6 +6040,13 @@ body:has(.control-room-interface) { padding: 0; }
 }
 
 .turn-trace { margin-block: .45rem; border: 1px solid var(--line); background: var(--panel); min-width: 0; }
+.message-operation-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; margin-block: .65rem; padding: .5rem .65rem; border-inline-start: 2px solid var(--line); background: var(--nav); font-size: 12px; min-width: 0; }
+.operation-summary-label { color: var(--muted); }
+.operation-summary-status { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.operation-summary-details { flex: 0 0 auto; }
+.message-operation-summary[data-state="recorded"] { border-inline-start-color: var(--accent); }
+.message-operation-summary[data-state="warning"], .message-operation-summary[data-state="uncertain"] { border-inline-start-color: var(--danger, #e28b8b); }
+.message-operation-summary[data-state="uncertain"] .operation-summary-status { font-weight: 700; }
 .turn-trace > summary, .trace-operation > summary { cursor: pointer; padding: .5rem .7rem; font-weight: 600; overflow-wrap: anywhere; }
 .turn-trace > :not(summary) { margin: .45rem .7rem .65rem; }
 .trace-operation { border-block-start: 1px solid var(--line); }

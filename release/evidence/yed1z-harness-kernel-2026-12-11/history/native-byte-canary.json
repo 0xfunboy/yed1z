@@ -1,0 +1,87 @@
+{
+  "sourceRevision": "8e34a11fa5f7c3d181f1f93462258b12be8a6393",
+  "artifactDigest": "0131cb1d158e8e733e179bf688c3b96777213c7fcbc2c469f72977dcb2d2d993",
+  "passed": false,
+  "turns": [
+    {
+      "kind": "read-local",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "find_files",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 47236,
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "16582599a82cf21a27512be6a13522b0a46e2d35a391cd3986143e36756f9bfc"
+    },
+    {
+      "kind": "read-antigravity-switch",
+      "providerModel": "gemini-pro-orchestrator-neon",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 53260,
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "16582599a82cf21a27512be6a13522b0a46e2d35a391cd3986143e36756f9bfc"
+    }
+  ],
+  "approvals": [
+    {
+      "kind": "write",
+      "decision": false,
+      "unexpected": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    }
+  ],
+  "cleanup": {
+    "mainConversationRetainedForUI": true
+  },
+  "startedAt": "2026-12-11T06:25:09.483Z",
+  "codexPolicy": {
+    "sharedConsumer": true,
+    "actorOwnsProvider": false,
+    "includedOnly": true,
+    "minRemainingPercent": 5,
+    "dispatchRechecksQuota": true
+  },
+  "error": "Expected values to be strictly equal:\n+ actual - expected\n... Skipped lines\n\n  'Target: coordinator\\n' +\n    'Workspace: yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-0131cb1d158e/workspace-gdzVwc\\n' +\n    'File: created.txt\\n' +\n    '\\n' +\n    '--- Before\\n' +\n...\n    '+++ After\\n' +\n+   'HORIZONTAL-89dc8e98e1b5'\n-   'HORIZONTAL-89dc8e98e1b5\\n'\n",
+  "finishedAt": "2026-12-11T06:27:43.469Z",
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

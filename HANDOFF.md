@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+<!-- yed1z-harness-kernel-2026-12-11:start -->
+**11 dicembre 2026 · Kernel comune degli strumenti e controllo del workspace.**
+
+La chat usa un catalogo comune per letture, ricerche, modifiche, comandi configurati e web. Gli argomenti sono validati prima degli effetti; le proposte manuali attendono approvazione. Ricevute e contesto conservano destinazione, modello e tentativo, separando i report storici dal candidato attuale. Il sorgente `7f7c0115480b` riproduce il runtime `53e561c8411b` osservato sul sito e nell’estensione installata. Il commit di pubblicazione dei bundle verrà identificato dopo la sua creazione; il commit sorgente non lo sostituisce. Superati 1196 test automatici e 71 controlli Chromium; il verbale separa prove live, fixture e restore isolato. Il canary precedente resta registrato come fallito. [Prove](release/evidence/yed1z-harness-kernel-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+<!-- yed1z-harness-kernel-2026-12-11:end -->
+
+## Storico delle consegne
+
+I runtime descritti sotto sono precedenti. Per il runtime attuale fare riferimento alla consegna sopra.
+
 **11 dicembre 2026 · Workspace della conversazione in produzione.**
 
 La chat mostra il server e il percorso effettivo accanto al titolo. Il coordinatore protegge gli invii da una scheda con destinazione superata. Una bozza riferita a un’altra cartella chiede conferma esplicita. Il sito e l’estensione installata su 01-EVO-X3 servono la release di sicurezza `57bb42008277`, digest `497e99223af9`. Superati 1057 test e 71 controlli Chromium. [Prove](release/evidence/yed1z-workspace-safety-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

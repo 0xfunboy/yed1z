@@ -17,36 +17,37 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T05:13:10+01:00",
-  "revision": "57bb42008277997bc7b8117008175f2a186872b2",
-  "qualificationRevision": "57bb42008277997bc7b8117008175f2a186872b2",
-  "sourceRevision": "57bb42008277997bc7b8117008175f2a186872b2",
-  "sourceTree": "abc1f9660e59fb3000579ca9b15297b40253fe3d",
-  "revisionMeaning": "Commit dei sorgenti da cui è stato riprodotto il runtime.",
+  "generatedAt": "2026-12-11T10:51:54+01:00",
+  "revision": "7f7c0115480b28f4e135ca8777467b4885fdbc06",
+  "qualificationRevision": "7f7c0115480b28f4e135ca8777467b4885fdbc06",
+  "sourceRevision": "7f7c0115480b28f4e135ca8777467b4885fdbc06",
+  "sourceTree": "0e24798e4e5eeca264e56415c7bb117d18a5799d",
+  "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+  "runtimeArtifactDigest": "53e561c8411bcca4f89387eb905179a7a66733615bf037330c68205ab5b04792",
   "buildManifest": "dist/build.json",
-  "runtimeFiles": 41,
+  "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "67dfd2ef105c876da1b25374c0a80e32565d248a6cdbf8ffbf63d506a6126f1a",
-  "vsixBytes": 2256127,
+  "vsixSha256": "81ab58c3350a7a5a6b7d4ecae0f1eb2197195e38d2ed7557090f615ff300f405",
+  "vsixBytes": 2261474,
   "validation": {
     "tests": {
-      "tests": 1057,
-      "pass": 1057,
+      "tests": 1196,
+      "pass": 1196,
       "fail": 0,
       "cancelled": 0,
-      "skipped": 0
+      "skipped": 0,
+      "todo": 0
     },
     "chromium": 71,
     "editorVersion": "1.146.0",
     "productionVerified": true,
-    "detail": "release/evidence/yed1z-workspace-safety-2026-12-11/validation.json"
+    "detail": "release/evidence/yed1z-harness-kernel-2026-12-11/validation.json"
   },
   "deployment": {
-    "deployedAt": "2026-12-11T05:11:28.382510+01:00",
-    "previousDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
-    "artifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+    "deployedAt": "2026-12-11T10:34:19.229761+01:00",
+    "previousDigest": "ccb0db304978ab7e42f03c0327295d0fcbf138a6d862523683a1db61ffc9a803",
+    "artifactDigest": "53e561c8411bcca4f89387eb905179a7a66733615bf037330c68205ab5b04792",
     "backupDbQuickCheck": true,
     "publicAndLoopbackAssetsVerified": true,
     "persistedKeysUnchanged": true,
@@ -56,39 +57,47 @@
     "registeredServers": 7,
     "modelsListed": 37,
     "status": "running",
-    "vsixSha256": "67dfd2ef105c876da1b25374c0a80e32565d248a6cdbf8ffbf63d506a6126f1a",
+    "vsixSha256": "81ab58c3350a7a5a6b7d4ecae0f1eb2197195e38d2ed7557090f615ff300f405",
     "installedExtension": {
       "host": "01-evo-x3",
       "vsCodeServer": "1.146.0",
-      "vsixSha256": "67dfd2ef105c876da1b25374c0a80e32565d248a6cdbf8ffbf63d506a6126f1a",
-      "activated": "2026-12-11T05:12:15.753+01:00"
+      "vsixSha256": "81ab58c3350a7a5a6b7d4ecae0f1eb2197195e38d2ed7557090f615ff300f405",
+      "activated": "2026-12-11T10:51:05.456+01:00"
     },
-    "detail": "release/evidence/yed1z-workspace-safety-2026-12-11/validation.json"
+    "detail": "release/evidence/yed1z-harness-kernel-2026-12-11/validation.json"
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "57bb42008277997bc7b8117008175f2a186872b2",
+    "head": "7f7c0115480b28f4e135ca8777467b4885fdbc06",
     "repository": "https://github.com/0xfunboy/yed1z",
     "branch": "main",
-    "qualifiedBranch": "release/workspace-safety-20261211"
+    "qualifiedBranch": "main"
   },
   "evidence": [
-    "release/evidence/yed1z-workspace-safety-2026-12-11/validation.json"
+    "release/evidence/yed1z-harness-kernel-2026-12-11/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-workspace-safety-2026-12-11",
+  "evidenceDirectory": "release/evidence/yed1z-harness-kernel-2026-12-11",
   "operationalIncrement": "HANDOFF.md",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-workspace-safety-2026-12-11/validation.json",
+  "verification": "release/evidence/yed1z-harness-kernel-2026-12-11/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "revision": "85fc93df19adb07ef61b28faf29e2e9f0d34bc2e",
-    "runtimeArtifactDigest": "4a6c33d37347f482e5678fa8f61fc1869ff79773c44e5ee3a85e6897fc766d13",
-    "evidenceDirectory": "release/evidence/yed1z-unified-server-page-2026-12-11",
-    "vsixSha256": "21d172dee1332ffd0cbf2b2d14232154dae5a4dc400c4e889d4f129b1e34d7f7"
+    "revision": "57bb42008277997bc7b8117008175f2a186872b2",
+    "runtimeArtifactDigest": "497e99223af962a5cfc3aa799ce95d89aaecc527c3f155688b9874c6f4e15711",
+    "evidenceDirectory": "release/evidence/yed1z-workspace-safety-2026-12-11",
+    "vsixSha256": "67dfd2ef105c876da1b25374c0a80e32565d248a6cdbf8ffbf63d506a6126f1a"
   },
-  "limits": [],
+  "limits": [
+    "The coordinator public-document reader supports bounded static HTTPS HTML/XHTML/plain text/Markdown; PDF and JavaScript-rendered pages are not qualified by that reader.",
+    "Provider availability and included quotas remain external constraints; fallbacks never replay effects.",
+    "A successful tool receipt proves the recorded operation and destination, not semantic perfection of every model proposal. Exact content, diffs and acceptance checks remain part of review.",
+    "The desktop editor runner currently offers list/search/read/write/patch/create; it does not offer find_files or run_command. Native editor terminal integration is a separate capability.",
+    "Traditional CLI missions do not advertise web callbacks unless those callbacks are mounted; observed chat transport support does not certify untested mission parity.",
+    "Live provider coverage is deliberately explicit: three providers share one Funboy conversation; Codex uses a separate private Math conversation to exercise shared-account access and privacy. The matrix does not certify every action on every provider/server combination.",
+    "The bounded Claude StructuredOutput protocol was tested live; native Claude web search was not qualified by that diagnostic. CLI num_turns counts protocol events and is not an upstream API-call count."
+  ],
   "priorArchive": {
     "historical": true,
     "export": "release/checkout.json",
@@ -140,15 +149,14 @@
     "backupId": "team-cloud-settings-w5jk8np1",
     "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json"
   },
-  "stagedToolQualification": {
-    "sourceRevision": "4a905f97b008294ff8ce905e317a448e47064aed",
-    "bundleCommit": "091411bf6c92b73e715cd30ecd2f63c090190214",
-    "evidence": "release/evidence/yed1z-workspace-turns-2026-12-11/validation.json",
-    "subscriptionCodexCanary": "pending"
+  "artifactPublication": {
+    "status": "pending-publication-commit",
+    "sourceCommit": "7f7c0115480b28f4e135ca8777467b4885fdbc06",
+    "runtimeArtifactDigest": "53e561c8411bcca4f89387eb905179a7a66733615bf037330c68205ab5b04792"
   },
   "ci": {
     "status": "completed",
     "conclusion": "success",
-    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48710977232"
+    "run": "https://github.com/0xfunboy/yed1z/actions/runs/48754725432"
   }
 }

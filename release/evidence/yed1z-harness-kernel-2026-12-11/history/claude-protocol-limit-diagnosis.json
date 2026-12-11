@@ -1,0 +1,42 @@
+{
+  "sourceRevision": "8f149df8658d8c54bfff12a6ed154e0ad73a00c1",
+  "artifactDigest": "593f578971b183c88d22e423117b03ee4d42899d0c876cacea9f070742ff9dd4",
+  "passed": false,
+  "continuationStopped": true,
+  "runId": "run_1cb323994f694161abb6a77fa34ec1c5",
+  "status": "failed",
+  "callsUsed": 1,
+  "trackedOutputTokens": 0,
+  "trackedOutputTokensAreProviderUsage": false,
+  "error": "Claude Code non ha prodotto un risultato strutturato entro i limiti del turno. Nessuna proposta è stata eseguita.",
+  "toolReceipts": 0,
+  "approvalProposals": 0,
+  "mutatingEffectsInFailedTurn": 0,
+  "priorStagesQualified": 3,
+  "unchangedCreatedFileSha256": "464fd61abc246399b99fdedad1287ae780311b291eed465cdd367a3d0dbfa197",
+  "unchangedCreatedFileBytes": 24,
+  "liveProviderSubtype": "unknown-no-raw-captured",
+  "diagnostic": {
+    "path": "claude-full-schema-593f/report.json",
+    "sameManifestAndFullToolSchema": true,
+    "providerSubtype": "error_max_turns",
+    "numTurns": 2,
+    "maxTurns": 1,
+    "providerOutputTokens": 90,
+    "executedTools": 0,
+    "filesystemEffects": 0,
+    "metadataSha256": "5e54ef4570aececdf3f18f385cce7ae8547bc597f70ed00a34e8660a72a5f4ce"
+  },
+  "finding": "The actual live turn failed before a structured proposal and had no effect. A single isolated repetition of the same captured context and full schema observed CLI error_max_turns with max-turns 1, num_turns 2 and no structured result. The failed live run itself did not retain the subtype; its zero tracked tokens are not a provider zero-usage claim.",
+  "unexecutedStages": [
+    "command-approved",
+    "write-denied",
+    "read-after-denial",
+    "codex-private-consumer-read",
+    "web-natural",
+    "supplementary-SSH-read"
+  ],
+  "newLiveGenerationsDuringReview": 0,
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

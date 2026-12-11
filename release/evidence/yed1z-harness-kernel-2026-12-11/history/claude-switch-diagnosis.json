@@ -1,0 +1,43 @@
+{
+  "sourceRevision": "e71c924d93626b4263714da47488cad5d2ec69dd",
+  "artifactDigest": "e29015cb7498709c8248f2b4f17cf7acc5004e4ef9e882e7418c5e64173b87ad",
+  "passed": false,
+  "continuationStopped": true,
+  "runId": "run_daf77baaa85d40a4b6c9cdfe524303d2",
+  "status": "failed",
+  "errorCode": "WORKSPACE_NOT_INSPECTED",
+  "error": "Lettura non verificata per created.txt.",
+  "callsUsed": 2,
+  "outputTokensUsed": 613,
+  "inferenceCompletions": [
+    {
+      "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+      "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+      "durationMs": 2727.412867999985,
+      "ttftMs": 1757.2025849999918,
+      "inputTokens": 7152,
+      "outputTokens": 426
+    },
+    {
+      "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+      "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+      "durationMs": 1822.1317960000015,
+      "ttftMs": 1408.1633440000005,
+      "inputTokens": 7530,
+      "outputTokens": 187
+    }
+  ],
+  "toolReceipts": 0,
+  "pendingApprovals": 0,
+  "mutatingEffectsInFailedTurn": 0,
+  "createdFileUnchangedFromApprovedWrite": true,
+  "createdFileBytes": 24,
+  "createdFileSha256": "805d085d637ad6dc9ade6fde71353f60e92721229f8987465f4ea799103e3968",
+  "rawProviderResponsesRetained": false,
+  "rawResponseLimitation": "Only initial context manifest, inference metrics and final coordinator error were persisted. The CLI temporary directory is removed in finally and session persistence is disabled. The two discarded model answers cannot be reconstructed from these observations.",
+  "observedFailure": "After two completions on the same Claude route/account the kernel received no executable action; current-read verification failed explicitly, leaving the approved prior write unchanged.",
+  "adapterProtocol": "Claude CLI isolated text inference, JSON proposal bridge, native tools disabled; no per-model transport override.",
+  "causeStatus": "The provider answer content is unavailable. System precedence/output-schema is a structural adapter finding, not a cause proven by the discarded response text.",
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

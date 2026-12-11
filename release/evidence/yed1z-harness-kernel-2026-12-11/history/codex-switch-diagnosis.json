@@ -1,0 +1,47 @@
+{
+  "sourceRevision": "259896d95c8ba035d40111097b2f5b68b72d475d",
+  "artifactDigest": "9eddd33d8a89b8f2ebd338f506666fc4c4a2a06ae16546e68807fb4290a89fcd",
+  "passed": false,
+  "continuationStopped": true,
+  "runId": "run_edce55d2ddb8436693e872b40b643504",
+  "status": "failed",
+  "errorCode": "WORKSPACE_NOT_INSPECTED",
+  "error": "Lettura non verificata per nested/base.txt.",
+  "callsUsed": 2,
+  "outputTokensUsed": 82,
+  "inferenceCompletions": [
+    {
+      "routeId": "mdl_0e9e5b59a8eb4fb687e57e43ccbeb73a",
+      "accountId": "acc_4196fc2101a7417cab59f9eb9d08ec0d",
+      "durationMs": 4279.788208999962,
+      "inputTokens": 12087,
+      "outputTokens": 37
+    },
+    {
+      "routeId": "mdl_0e9e5b59a8eb4fb687e57e43ccbeb73a",
+      "accountId": "acc_4196fc2101a7417cab59f9eb9d08ec0d",
+      "durationMs": 4754.971100000024,
+      "inputTokens": 12182,
+      "outputTokens": 45
+    }
+  ],
+  "toolReceipts": 0,
+  "pendingApprovals": 0,
+  "mutatingEffectsInFailedTurn": 0,
+  "priorStagesQualified": 7,
+  "approvedPatchBytesPreserved": true,
+  "createdFileSha256": "d5f7a97243ac0fca4d4a55b63061713343b1701118d4eaf81a213990c53653e2",
+  "deniedFileAbsent": true,
+  "approvedCommandExecutedOnce": true,
+  "rawProviderResponsesRetained": false,
+  "rawResponseLimitation": "Only initial context manifest, inference metrics and final coordinator error were persisted. Included Codex uses ephemeral threads; discarded text is not available in the recorded run.",
+  "observedFailure": "After two completions on the same included Codex route/account the kernel received no executable action; current-read verification failed explicitly.",
+  "adapterProtocol": "Isolated Codex ephemeral app-server thread, developer instructions and JSON proposal bridge, native workspace tools disabled.",
+  "causeStatus": "No raw discarded provider answer is available, so no response-text cause is claimed.",
+  "unexecutedStages": [
+    "web-natural-local",
+    "supplementary-SSH-read"
+  ],
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

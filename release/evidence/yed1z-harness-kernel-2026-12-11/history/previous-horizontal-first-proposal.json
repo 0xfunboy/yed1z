@@ -1,0 +1,73 @@
+{
+  "sourceRevision": "bde912dab4981e33cd54a38208076b20e408c4e6",
+  "artifactDigest": "87cebce6c2e7632469ba78efd1770a6ba39a9ca09c97c9d5174de6719c86ca83",
+  "passed": false,
+  "turns": [
+    {
+      "kind": "read-local",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "find_files",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 62315,
+      "expectedContent": true,
+      "contentSha256": "0ab2a8d5dc9419a2f09ce9c5f49eca0a87062e9fe28d9b0faa3fc558c76bc645"
+    },
+    {
+      "kind": "read-antigravity-switch",
+      "providerModel": "gemini-pro-orchestrator-neon",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 63319,
+      "expectedContent": true,
+      "contentSha256": "0ab2a8d5dc9419a2f09ce9c5f49eca0a87062e9fe28d9b0faa3fc558c76bc645"
+    }
+  ],
+  "approvals": [
+    {
+      "kind": "write",
+      "decision": false,
+      "unexpected": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    }
+  ],
+  "cleanup": {
+    "mainConversationRetainedForUI": true
+  },
+  "startedAt": "2026-12-11T06:03:01.877Z",
+  "codexPolicy": {
+    "sharedConsumer": true,
+    "actorOwnsProvider": false,
+    "includedOnly": true,
+    "minRemainingPercent": 5,
+    "dispatchRechecksQuota": true
+  },
+  "error": "Expected values to be strictly equal:\n+ actual - expected\n... Skipped lines\n\n  'Target: coordinator\\n' +\n    'Workspace: yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-87cebce6c2e7/workspace-SIqJE0\\n' +\n    'File: created.txt\\n' +\n    '\\n' +\n    '--- Before\\n' +\n...\n    '+++ After\\n' +\n+   'HORIZONTAL-e2e50b63cbb9'\n-   'HORIZONTAL-e2e50b63cbb9\\n'\n",
+  "finishedAt": "2026-12-11T06:05:19.816Z",
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

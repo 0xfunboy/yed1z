@@ -1,0 +1,39 @@
+{
+  "artifactDigest": "7cac957bf6558a1107026b57f5e969839b02eb6a1b1a255936a62341705b9632",
+  "startedAt": "2026-12-11T05:09:28.514Z",
+  "server": "Server-Prod-GPU",
+  "model": "qwen4-35b-a3b-uncensored",
+  "requestedOnlyUserReportedFile": true,
+  "cloudCalls": 0,
+  "filesystemWrites": 0,
+  "status": "succeeded",
+  "routeConfirmed": true,
+  "serverConfirmed": true,
+  "expectedPathObserved": true,
+  "pathIncludedInAnswer": true,
+  "baseContentsConfirmed": true,
+  "observedMatches": 1,
+  "ambiguousChoice": false,
+  "partialSearch": true,
+  "receipts": [
+    {
+      "name": "read_file",
+      "ok": true,
+      "outputSha256": "3227ffe3fdaeba3950545fd2a53f38549b22d48e5fec2050970d868d880359de"
+    },
+    {
+      "name": "find_files",
+      "ok": true,
+      "outputSha256": "59f652cd675d0ae0a71a3f9bc861a04e7a4d67aeeb2ddf7c4a1a6162bdfdbb31"
+    }
+  ],
+  "privateConversationRemoved": true,
+  "finishedAt": "2026-12-11T05:09:28.542Z",
+  "passed": true,
+  "sourceContentSha256": "f34848ca92665c342abd5816c9e3eda0e82180671195362bcd0080544a3bc2ac",
+  "answerContainsFabricatedCiao": false,
+  "receiptFormat": "SHA256 and line-range header followed by numbered file contents",
+  "validationCorrection": "The first assertion anchored the first content line to the start of the entire receipt. Existing persisted receipt and completed task output verified after correcting that assertion. No generation repeated.",
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

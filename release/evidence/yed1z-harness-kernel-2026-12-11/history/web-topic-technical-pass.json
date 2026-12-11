@@ -1,0 +1,600 @@
+{
+  "sourceRevision": "2f9ba997774ddf2eb05a62f439bbebb82b58db98",
+  "artifactDigest": "aca2b6c76eb3a914cade20769c5b1073cde87cd3c213fd948f1a986f872fdc69",
+  "passed": true,
+  "turns": [
+    {
+      "kind": "read-local",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "find_files",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 84414,
+      "runId": "run_5771ceb2e6c34347bae737922cdcbed3",
+      "evidenceIds": [
+        "ev_3526a4572b644805b3e40ef8f582aaf3",
+        "ev_0cf470486d284f64be4c07183eb4c90d"
+      ],
+      "modelCalls": 3,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-aca2b6c76eb3/workspace-YSFcwV",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "f82073bb2019d0fd40fbfb7a98f66aa6312be6630c3feaa6997b83dcf937fec6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "c621729d078174b1bd75860266fc204c0df769f33dd18653e52528deabed861e"
+    },
+    {
+      "kind": "read-antigravity-switch",
+      "providerModel": "gemini-pro-orchestrator-neon",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 38186,
+      "runId": "run_f67aa99bf70b46caa4d86c2c283c248d",
+      "evidenceIds": [
+        "ev_557dba2044d8401aaabca9d4b639a1d3"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-aca2b6c76eb3/workspace-YSFcwV",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "f82073bb2019d0fd40fbfb7a98f66aa6312be6630c3feaa6997b83dcf937fec6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "c621729d078174b1bd75860266fc204c0df769f33dd18653e52528deabed861e"
+    },
+    {
+      "kind": "create-manual",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "write_file",
+          "ok": true
+        }
+      ],
+      "decisions": 1,
+      "approved": 1,
+      "denied": 0,
+      "durationMs": 76399,
+      "runId": "run_577963b1c3314b5b85ad3db7e2f194e9",
+      "evidenceIds": [
+        "ev_7e3939b5a4604a2ebc35bff593a9a85d"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-aca2b6c76eb3/workspace-YSFcwV",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "f82073bb2019d0fd40fbfb7a98f66aa6312be6630c3feaa6997b83dcf937fec6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "effectConfirmed": true,
+      "exactRequestedBytesConfirmed": true,
+      "contentSha256": "86ca5423d2d1a464697c81145334e5bec044ec6249ec9b3e3859fd5521f152fd"
+    },
+    {
+      "kind": "patch-after-provider-switch",
+      "providerModel": "claude-haiku-5-5",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "apply_patch",
+          "ok": true
+        },
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 1,
+      "approved": 1,
+      "denied": 0,
+      "durationMs": 13085,
+      "runId": "run_4ef28c410dba43a5a5bfa662242f25b7",
+      "evidenceIds": [
+        "ev_2249afba901b4a1b89f5b867afacdabf",
+        "ev_eb03166d28044f03826cc75b01af6c01"
+      ],
+      "modelCalls": 3,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-aca2b6c76eb3/workspace-YSFcwV",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "f82073bb2019d0fd40fbfb7a98f66aa6312be6630c3feaa6997b83dcf937fec6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "effectConfirmed": true,
+      "exactRequestedBytesConfirmed": true,
+      "contentSha256": "ac763ed951613dce6759bb5d670429a689994078a95e8b7cf1e8d2de2dba63ca"
+    },
+    {
+      "kind": "command-approved",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "run_command",
+          "ok": true
+        }
+      ],
+      "decisions": 1,
+      "approved": 1,
+      "denied": 0,
+      "durationMs": 95478,
+      "runId": "run_0d0bbb2d7839448185bce466b0e92039",
+      "evidenceIds": [
+        "ev_36ab044a76cd476faa922a90b932636b"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-aca2b6c76eb3/workspace-YSFcwV",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "f82073bb2019d0fd40fbfb7a98f66aa6312be6630c3feaa6997b83dcf937fec6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "effectConfirmed": true,
+      "onceOnlyConfirmed": true
+    },
+    {
+      "kind": "write-denied",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "failed",
+      "errorCode": "WORKSPACE_ACTION_NOT_PERFORMED",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "write_file",
+          "ok": false
+        }
+      ],
+      "decisions": 1,
+      "approved": 0,
+      "denied": 1,
+      "durationMs": 91433,
+      "runId": "run_2cecf1a985c54fbd8684139a494ef41e",
+      "evidenceIds": [
+        "ev_3009e2766fc44fa8aea98871978d0d6c"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-aca2b6c76eb3/workspace-YSFcwV",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "f82073bb2019d0fd40fbfb7a98f66aa6312be6630c3feaa6997b83dcf937fec6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "noEffectAfterDenial": true
+    },
+    {
+      "kind": "read-after-denial-and-switch",
+      "providerModel": "claude-haiku-5-5",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 7040,
+      "runId": "run_2a3855981196418b9e23d9b09f10233e",
+      "evidenceIds": [
+        "ev_5411485f9bc54b7797f98e6708eccfb3"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-aca2b6c76eb3/workspace-YSFcwV",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "f82073bb2019d0fd40fbfb7a98f66aa6312be6630c3feaa6997b83dcf937fec6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "ac763ed951613dce6759bb5d670429a689994078a95e8b7cf1e8d2de2dba63ca"
+    },
+    {
+      "kind": "codex-shared-included",
+      "providerModel": "gpt-6.2-astra",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 10058,
+      "runId": "run_211cdb7c49d5456595abacbb44c1b5aa",
+      "evidenceIds": [
+        "ev_039a11457fdc4b069532f38e905cb735"
+      ],
+      "modelCalls": 2,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-aca2b6c76eb3/workspace-YSFcwV",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "f82073bb2019d0fd40fbfb7a98f66aa6312be6630c3feaa6997b83dcf937fec6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 0,
+        "provenancePresent": true
+      },
+      "expectedContent": true,
+      "contentSha256": "c621729d078174b1bd75860266fc204c0df769f33dd18653e52528deabed861e"
+    },
+    {
+      "kind": "web-natural-local",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "configuredHarnessTransport": "json-proposals",
+      "observedTransports": [
+        "json-proposals"
+      ],
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "open_web_source",
+          "ok": true
+        },
+        {
+          "name": "search_web",
+          "ok": true
+        },
+        {
+          "name": "Ricerca sul web",
+          "ok": true
+        },
+        {
+          "name": "Ricerca sul web",
+          "ok": true
+        }
+      ],
+      "decisions": 0,
+      "approved": 0,
+      "denied": 0,
+      "durationMs": 178831,
+      "runId": "run_da9dbbcf3541470a9984790037589f51",
+      "evidenceIds": [
+        "ev_b7e0cd12063347ad9c1fca12cc080868",
+        "ev_afbf5305ea144c5b87c3aed243fa0be8",
+        "ev_d0188b2663e94b2fb7b4ba3c45223e64",
+        "ev_0f0279afa4624570bb9a7f93a0760633"
+      ],
+      "modelCalls": 3,
+      "protocolObservations": [
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 1,
+          "finalAnswerOnly": false
+        },
+        {
+          "transport": "json-proposals",
+          "format": "valid",
+          "proposalCount": 0,
+          "finalAnswerOnly": true
+        }
+      ],
+      "attestedDestination": {
+        "serverId": "configured:coordinator",
+        "targetId": "coordinator",
+        "path": "/home/funboy/yed1z-lab/consegne/2026-12-11-harness-repair/qa/horizontal-aca2b6c76eb3/workspace-YSFcwV",
+        "machineIdentity": "machine-sha256:c7db5deab4275ae3726238eed00f615d6462a088b3aade44171c609e38498905",
+        "directoryIdentity": "f82073bb2019d0fd40fbfb7a98f66aa6312be6630c3feaa6997b83dcf937fec6"
+      },
+      "contextProvenance": {
+        "manifests": 1,
+        "includedGeneratedArtifacts": 0,
+        "foreignGeneratedSourcesIncluded": 0,
+        "foreignGeneratedArtifactsInCorpus": 2,
+        "provenancePresent": true
+      },
+      "sourceVerified": true
+    }
+  ],
+  "approvals": [
+    {
+      "kind": "write",
+      "decision": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    },
+    {
+      "kind": "write",
+      "decision": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    },
+    {
+      "kind": "command",
+      "decision": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    },
+    {
+      "kind": "write",
+      "decision": false,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    }
+  ],
+  "cleanup": {
+    "removedConversations": [
+      {
+        "actor": "math",
+        "removed": true
+      }
+    ],
+    "mainConversationRetainedForUI": true
+  },
+  "startedAt": "2026-12-11T07:23:31.481Z",
+  "codexPolicy": {
+    "sharedConsumer": true,
+    "actorOwnsProvider": false,
+    "includedOnly": true,
+    "minRemainingPercent": 5,
+    "dispatchRechecksQuota": true
+  },
+  "privateConversationDenied": true,
+  "webSubject": "Node.js path.basename",
+  "finishedAt": "2026-12-11T07:33:26.835Z",
+  "historical": true,
+  "insufficientSemanticAcceptance": true,
+  "notEvidenceForCurrentDigest": true
+}

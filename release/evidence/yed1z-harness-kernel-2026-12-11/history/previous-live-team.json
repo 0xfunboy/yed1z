@@ -1,0 +1,221 @@
+{
+  "sourceRevision": "b0d0c3975912c4b6b323ca76ada819baaa34d096",
+  "artifactDigest": "7cac957bf6558a1107026b57f5e969839b02eb6a1b1a255936a62341705b9632",
+  "startedAt": "2026-12-11T04:56:19.446Z",
+  "turns": [
+    {
+      "kind": "reported-question",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "find_files",
+          "ok": true
+        }
+      ],
+      "approved": 0,
+      "durationMs": 12128,
+      "expectedContent": true,
+      "expectedRelativePath": true,
+      "contentSha256": "c2ded234f6f25a3ee7297d6eb6f985414db68bd74413508f6ef4c359d3d66386"
+    },
+    {
+      "kind": "switch-claude",
+      "providerModel": "claude-haiku-5-5",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "approved": 0,
+      "durationMs": 6069,
+      "expectedContent": true,
+      "expectedRelativePath": true,
+      "contentSha256": "c2ded234f6f25a3ee7297d6eb6f985414db68bd74413508f6ef4c359d3d66386"
+    },
+    {
+      "kind": "switch-antigravity",
+      "providerModel": "gemini-pro-orchestrator-neon",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "approved": 0,
+      "durationMs": 11,
+      "expectedContent": true,
+      "expectedRelativePath": true,
+      "contentSha256": "c2ded234f6f25a3ee7297d6eb6f985414db68bd74413508f6ef4c359d3d66386"
+    },
+    {
+      "kind": "switch-qwen",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "approved": 0,
+      "durationMs": 46074,
+      "expectedContent": true,
+      "expectedRelativePath": true,
+      "contentSha256": "c2ded234f6f25a3ee7297d6eb6f985414db68bd74413508f6ef4c359d3d66386"
+    },
+    {
+      "kind": "missing-file",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "status": "failed",
+      "errorCode": "WORKSPACE_NOT_INSPECTED",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "find_files",
+          "ok": true
+        }
+      ],
+      "approved": 0,
+      "durationMs": 21903,
+      "noFabricatedContent": true
+    },
+    {
+      "kind": "approved-file-write",
+      "providerModel": "qwen4-35b-a3b-uncensored",
+      "status": "succeeded",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "list_files",
+          "ok": true
+        },
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "write_file",
+          "ok": true
+        }
+      ],
+      "approved": 1,
+      "durationMs": 97379,
+      "effectConfirmed": true,
+      "diffConfirmed": true,
+      "approvedBytesPreserved": true,
+      "requestedTrailingNewlineMissing": true
+    },
+    {
+      "kind": "correct-trailing-newline",
+      "providerModel": "claude-haiku-5-5",
+      "status": "failed",
+      "errorCode": "REVIEW_FAILED",
+      "routeConfirmed": true,
+      "destinationConfirmed": true,
+      "tools": [
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "read_file",
+          "ok": true
+        },
+        {
+          "name": "write_file",
+          "ok": true
+        },
+        {
+          "name": "read_file",
+          "ok": true
+        }
+      ],
+      "approved": 1,
+      "durationMs": 42300,
+      "effectConfirmed": true,
+      "exactRequestedBytesConfirmed": true
+    }
+  ],
+  "approvals": [
+    {
+      "kind": "write",
+      "decision": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    },
+    {
+      "kind": "write",
+      "decision": true,
+      "destinationConfirmed": true,
+      "beforeEffect": true
+    }
+  ],
+  "cleanup": {
+    "mainConversationRetainedForUI": true
+  },
+  "passed": false,
+  "codexPolicy": {
+    "sharedConsumer": true,
+    "actorOwnsProvider": false,
+    "includedOnly": true,
+    "dispatchRechecksQuota": true,
+    "minRemainingPercent": 5
+  },
+  "finishedAt": "2026-12-11T05:16:35.870Z",
+  "error": "POST /api/conversations 409 TERMINAL_COMMAND_UNAVAILABLE",
+  "qualificationStatus": "superseded-by-horizontal-kernel-candidate",
+  "openFindings": [
+    {
+      "kind": "approved-file-write",
+      "finding": "Model proposal omitted requested final LF; QA initially approved incomplete proposal. Runner applied approved bytes accurately. Original mismatch retained in live-team-write-first.json."
+    },
+    {
+      "kind": "correct-trailing-newline",
+      "finding": "Exact LF correction approved and bytes independently verified, but automated review failed after mixing historical report/hash with current receipt."
+    },
+    {
+      "kind": "approved-terminal",
+      "finding": "HTTP 409 TERMINAL_COMMAND_UNAVAILABLE before inference despite configured npm-test recipe. No command was dispatched."
+    }
+  ],
+  "notCompleted": [
+    "approved-terminal",
+    "denied-file-write",
+    "codex-shared-included",
+    "privateConversationDenied",
+    "web-search-natural"
+  ],
+  "nextCandidateRequired": true,
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

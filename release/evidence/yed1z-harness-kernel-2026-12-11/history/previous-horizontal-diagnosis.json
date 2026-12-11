@@ -1,0 +1,26 @@
+{
+  "sourceRevision": "bde912dab4981e33cd54a38208076b20e408c4e6",
+  "artifactDigest": "87cebce6c2e7632469ba78efd1770a6ba39a9ca09c97c9d5174de6719c86ca83",
+  "passed": false,
+  "firstProposal": {
+    "runId": "run_5c84b115712344e1a968b8f4e5040790",
+    "callArgumentsDigest": "8db57fb5371e84459428ff6fcc61c418505c7842ca025f09fbf61ab0feb98dcd",
+    "matchesRequestedContentWithoutFinalLF": true,
+    "proposalDeniedBeforeEffect": true,
+    "fileAbsent": true
+  },
+  "correction": {
+    "runId": "run_df6073f771064da59c9b0d714f14f5ad",
+    "status": "succeeded",
+    "observedToolCount": 0,
+    "observedApprovalCount": 0,
+    "claimedEvidenceId": "ev_c44a3234d380e27695e979c19613369e",
+    "claimedEvidenceExists": false,
+    "fileAbsent": true,
+    "finding": "Assistant claimed a pending write proposal with a fabricated receipt ID although no structured tool call was emitted."
+  },
+  "active": null,
+  "continuationStopped": true,
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

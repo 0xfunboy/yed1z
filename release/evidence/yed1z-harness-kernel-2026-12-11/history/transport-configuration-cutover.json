@@ -1,0 +1,23 @@
+{
+  "artifactDigest": "e29015cb7498709c8248f2b4f17cf7acc5004e4ef9e882e7418c5e64173b87ad",
+  "deployedAt": "2026-12-11T07:45:40.481023+01:00",
+  "previousDigest": "0131cb1d158e8e733e179bf688c3b96777213c7fcbc2c469f72977dcb2d2d993",
+  "configurationUnchanged": false,
+  "configurationOnlyHarnessTransportChanged": true,
+  "configurationChange": {
+    "providerId": "aireward-qwen4-cpu",
+    "model": "qwen4-35b-a3b-uncensored",
+    "field": "harnessToolTransport",
+    "from": null,
+    "to": "json-proposals",
+    "beforeSha256": "ff8055fc62f853476cceb24cfec2fcfb2bee450d5b5f294d8436797759e8751b",
+    "afterSha256": "aaeb9b67074e6d2613fe18ca459ccd2ffce7e51f2d86dc06e11eef4b4e86cc81"
+  },
+  "gatewayBindingsUnchanged": true,
+  "inferenceRouteIdentityUnchanged": true,
+  "persistedKeysUnchanged": true,
+  "registryAndPermissionsUnchanged": true,
+  "historical": true,
+  "notEvidenceForCurrentDigest": true,
+  "reportSha256": "a128e294cbfdf919cf082cbd24364a6f3bc5cd107f756b5ca563f342c795c6a8"
+}

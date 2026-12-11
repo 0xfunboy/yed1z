@@ -1,0 +1,53 @@
+{
+  "model": "qwen4-35b-a3b-uncensored",
+  "providerId": "aireward-qwen4-cpu",
+  "accountId": "acc_0e081ee0454c47748c56f5a688f6f0f6",
+  "filesystemEffects": 0,
+  "expectedBytes": 19,
+  "expectedSha256": "c1765355626794e554da10d19e8247c1b1ae16509cd7a5a3c7a338c6e496b447",
+  "generations": [
+    {
+      "transport": "native-tools",
+      "httpStatus": 200,
+      "rawResponseSha256": "d77b89039e2ee5403e466c0e4d605d3750cd7befc97a9de7bf54c53920082818",
+      "argumentType": "string",
+      "argumentBytes": 18,
+      "argumentSha256": "e234fa28835ff8dea28956a772ca1358d3668112d97b7306772a01be37b4124c",
+      "lastByte": 75,
+      "exactBytes": false
+    },
+    {
+      "transport": "json-proposal",
+      "httpStatus": 200,
+      "rawResponseSha256": "c77e077bfb3ca654bd04bc6d310b44d2492594b2678105f860969e29a7fb6434",
+      "argumentType": "string",
+      "argumentBytes": 19,
+      "argumentSha256": "c1765355626794e554da10d19e8247c1b1ae16509cd7a5a3c7a338c6e496b447",
+      "lastByte": 10,
+      "exactBytes": true
+    }
+  ],
+  "kind": "local-http-transport-byte-diagnostic",
+  "sourceRevision": "8e34a11fa5f7c3d181f1f93462258b12be8a6393",
+  "artifactDigest": "0131cb1d158e8e733e179bf688c3b96777213c7fcbc2c469f72977dcb2d2d993",
+  "backend": "llama-server b13046",
+  "sameModelAndAccount": true,
+  "executedToolCalls": 0,
+  "rawResponseFiles": [
+    "native-tools-response.json",
+    "json-proposal-response.json"
+  ],
+  "finding": "The native tool response already lacks the requested final LF at the HTTP boundary; the JSON proposal response preserves the exact requested bytes. No YED1Z executor or approval was invoked.",
+  "upstreamContext": {
+    "url": "https://github.com/ggml-org/llama.cpp/issues/33752",
+    "reportedVersion": "b12974",
+    "status": "closed",
+    "closedAt": "2026-12-07",
+    "scope": "Empty parameter delimiter ambiguity; not proof of the cause of the current b13046 trailing-LF behavior."
+  },
+  "rawResponsesPrivate": true,
+  "requestSha256": {
+    "native-tools": "e479cab20a32b9ed9463185474adb20cccc67aec09bdf45959aff67943d342de",
+    "json-proposal": "0c4c1379621dbf8eafefd447ef986b2bc8f498b041e0299550ad618e603507ca"
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "kind": "single-full-synthetic-cli-schema-diagnostic",
+  "sourceRunId": "run_1cb323994f694161abb6a77fa34ec1c5",
+  "sourceDigest": "593f578971b183c88d22e423117b03ee4d42899d0c876cacea9f070742ff9dd4",
+  "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+  "providerId": "claude-personal",
+  "model": "claude-haiku-5-5",
+  "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+  "includedOnly": true,
+  "executedTools": 0,
+  "filesystemEffects": 0,
+  "retainedOutput": "safe-metadata-only",
+  "manifestId": "ctxm_7ea99334920e4844a865f1e70fc86698",
+  "promptDigest": "c9e7cf8902f6702a1d5a5b170272dd10a94901d8a8cd0f348701d10ff0a4aa6a",
+  "messagesSha256": "c9e7cf8902f6702a1d5a5b170272dd10a94901d8a8cd0f348701d10ff0a4aa6a",
+  "messagesCount": 12,
+  "tools": [
+    "list_files",
+    "read_file",
+    "search_files",
+    "find_files",
+    "create_directory",
+    "write_file",
+    "apply_patch",
+    "run_command",
+    "read_turn_evidence",
+    "search_web",
+    "open_web_source"
+  ],
+  "toolsSha256": "46a93c612a635ee98aad035aad36e9d5a66f12a30f89ba44b29d18ef5b90c576",
+  "toolTokens": 1827,
+  "maxOutputTokens": 4096,
+  "contextCompactions": 0,
+  "observations": [
+    {
+      "provider": "claude-cli",
+      "status": "success",
+      "subtype": "success",
+      "numTurns": 2,
+      "structuredOutputPresent": true,
+      "outputSchema": true,
+      "maxTurns": 2,
+      "outputTokensPerTurn": 2048,
+      "outputTokensReserved": 4096,
+      "usage": {
+        "inputTokens": 9311,
+        "outputTokens": 284,
+        "cachedInputTokens": 2505
+      }
+    }
+  ],
+  "passed": true,
+  "startedAt": "2026-12-11T08:10:07.678Z",
+  "structuredResponseAccepted": true,
+  "proposalNames": [
+    "read_file"
+  ],
+  "proposalCount": 1,
+  "finalAnswerPresent": false,
+  "malformed": false,
+  "metrics": {
+    "totalMs": 2348.202916,
+    "usage": {
+      "inputTokens": 9311,
+      "outputTokens": 284,
+      "cachedInputTokens": 2505
+    }
+  },
+  "cliMetadata": {
+    "results": [
+      {
+        "type": "result",
+        "subtype": "success",
+        "is_error": false,
+        "num_turns": 2,
+        "structuredOutputPresent": true,
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 6804,
+          "cache_read_input_tokens": 2505,
+          "output_tokens": 284
+        }
+      }
+    ],
+    "assistantTools": [
+      {
+        "name": "StructuredOutput"
+      }
+    ],
+    "eventCounts": {
+      "system": 5,
+      "stream_event": 21,
+      "assistant": 2,
+      "user": 1,
+      "rate_limit_event": 1,
+      "result": 1
+    },
+    "parseErrors": 0,
+    "request": {
+      "maxTurns": "2",
+      "maxOutputTokensPerTurn": 2048,
+      "nativeTools": "",
+      "schemaPresent": true,
+      "schemaSha256": "9db4fe22a04a3bb18869be7721d6977f3ff99815f92659f3fddd5e5e9aad1774",
+      "systemSha256": "1781a84fcc80696281895828e4d618d7be8cbc4d010d4c716397d0200fb699c7",
+      "systemSha256BeforeProtocolClarification": "fe381d255f70d93c9b480f2707aac86e8e6d622c811b12ea32f16f0f22235d61",
+      "model": "claude-haiku-5-5"
+    },
+    "lastAssistantUsage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 6804,
+      "cache_read_input_tokens": 2505,
+      "output_tokens": 3
+    },
+    "exitCode": 0,
+    "input": {
+      "sha256": "aa9f6f6118f9f3181513a1fa6e8894613cbf59102a8676ee44fbf743d779e2c9",
+      "bytes": 5202
+    }
+  },
+  "cliMetadataSha256": "bfc8e3f51778f961b126b1a06d38e86a591fa574d67dc5505ad545351a37175d",
+  "historyAndSchemaMatchOriginalDiagnostic": true,
+  "systemChangedOnlyForNativeFormatterClarification": true,
+  "changedTransportLimits": {
+    "maxTurns": {
+      "from": 1,
+      "to": 2
+    },
+    "perTurnOutputTokens": {
+      "from": 4096,
+      "to": 2048
+    },
+    "totalOutputTokensReserved": 4096
+  },
+  "sourceFiles": {
+    "src/adapters/claude-cli.ts": "7f2a61c8430d6dd5a1b0f177ff40b0cb848e3bad9fe5a8ed153646b2a9e192a4",
+    "src/orchestration/text-workspace-tools.ts": "4f2ccbfd92bceaddfcb23e460d350743bb81ffa928bd67b23ea990e255349416"
+  },
+  "finishedAt": "2026-12-11T08:10:10.028Z",
+  "maximumCliInvocations": 1,
+  "observedAssistantMessages": 2,
+  "reportingCorrection": {
+    "priorLabel": "maximumGenerations",
+    "reason": "One adapter/CLI invocation can contain more than one provider turn; the observed provider turn count is retained.",
+    "newCliInvocations": 0
+  },
+  "postDiagnosticSourceChange": {
+    "file": "src/adapters/claude-cli.ts",
+    "observedSha256": "7f2a61c8430d6dd5a1b0f177ff40b0cb848e3bad9fe5a8ed153646b2a9e192a4",
+    "subsequentSha256": "d3078eebdbc09232083803d6818778dad0b8dc39b2f6335d6d83fb692e0d74db",
+    "description": "The budget guard and division condition changed from outputSchema to maxTurns > 1, extending native web to three bounded turns while preserving the tested structured two-turn branch. This diagnostic is not attributed to the later file hash.",
+    "validatedBy": "57 targeted tests and typecheck reported by kernel owner; later full suite and live chain remain release gates."
+  },
+  "cliReportedNumTurns": 2,
+  "upstreamGenerationCountKnown": false,
+  "turnCounterInterpretation": "CLI num_turns and assistant message counts are observed protocol counters, not a certified number of upstream model generations.",
+  "cliCounterSemantics": {
+    "cliVersion": "2.1.332",
+    "binarySha256": "a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026",
+    "verification": "Read-only inspection of the official CLI binary by the kernel reviewer.",
+    "resultNumTurns": "One plus the count of user/tool-result events; not the number of upstream API calls.",
+    "maxTurnsGuard": "A separate incremental cycle guard rejects the next cycle beyond maxTurns before starting its model request.",
+    "upstreamApiCallsForThisDiagnostic": "unknown; not deduced from num_turns or assistant message count"
+  },
+  "historical": true,
+  "notEvidenceForCurrentSourceHash": true
+}

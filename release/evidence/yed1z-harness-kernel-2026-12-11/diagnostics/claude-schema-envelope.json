@@ -1,0 +1,41 @@
+{
+  "kind": "single-synthetic-cli-schema-diagnostic",
+  "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+  "providerId": "claude-personal",
+  "model": "claude-haiku-5-5",
+  "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+  "includedOnly": true,
+  "maximumGenerations": 1,
+  "executedTools": 0,
+  "filesystemEffects": 0,
+  "rawResponsePrivate": true,
+  "passed": true,
+  "startedAt": "2026-12-11T06:58:09.150Z",
+  "rawResponseSha256": "496868bba3a51cd780572b8bb83f61466d27f60ff96ece28609516c73deabb97",
+  "finishedAt": "2026-12-11T06:58:11.193Z",
+  "cliVersion": "2.1.332",
+  "structuredOutputSha256": "446b6d1996a19e2dd65896d9f5c8ea3f76df20a863924139c1e6018280bced12",
+  "proposal": {
+    "tool": "read_file",
+    "arguments": {
+      "path": "synthetic.txt"
+    }
+  },
+  "officialStructuredOutput": true,
+  "maxTurns": 1,
+  "nativeToolsDisabled": true,
+  "providerInputTokens": 2,
+  "providerOutputTokens": 229,
+  "generationsCompleted": 1,
+  "apiDurationMs": 1626,
+  "qaCorrection": {
+    "newGenerations": 0,
+    "previousReport": "report-assertion-mismatch.json",
+    "finding": "ToolCall.arguments is a serialized JSON string. The QA assertion now compares its decoded value; raw provider output is unchanged and validates against the same original schema."
+  },
+  "nativeWorkspaceToolsDisabled": true,
+  "officialSchemaTransportTool": "StructuredOutput",
+  "workspaceToolExecutions": 0,
+  "providerSchemaSerializationCalls": 1,
+  "scope": "The provider may invoke its StructuredOutput serialization helper; YED1Z does not dispatch any workspace action in this diagnostic."
+}

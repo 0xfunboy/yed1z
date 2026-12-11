@@ -1,5 +1,9 @@
 # Qualifica dell’harness orizzontale
 
+<!-- yed1z-harness-live-qualification:start -->
+L’ultima qualifica è stata completata sul sorgente `7f7c0115480b28f4e135ca8777467b4885fdbc06` e sul runtime `53e561c8411bcca4f89387eb905179a7a66733615bf037330c68205ab5b04792`: catena reale di nove controlli con quattro fonti di inferenza, confronto dei byte e delle approvazioni, lettura SSH supplementare, interfacce Web/VS Code e rimozione delle sole chat di collaudo. Il [verbale finale](../../release/evidence/yed1z-harness-kernel-2026-12-11/validation.json) separa queste prove dai test automatici e dai tentativi precedenti. Gli esiti negativi descritti sotto sono storico conservato; non certificano né descrivono lo stato di questa consegna.
+<!-- yed1z-harness-live-qualification:end -->
+
 La consegna deve rendere affidabile l’intero ciclo di lavoro: consultare, cercare, modificare, eseguire, ricercare sul web e riprendere il lavoro con un altro modello o client. Il catalogo degli strumenti deriva da workspace, autorizzazioni e capacità del trasporto. La formulazione della domanda non deve togliere strumenti disponibili al modello.
 
 Il caso del file `base.txt` che la chat descriveva senza averlo letto è una regressione obbligatoria di questo contratto. Una correzione limitata a quel nome di file o a un classificatore di frasi non qualifica il prodotto.
@@ -82,7 +86,7 @@ Il parser HTML parse5 conserva sezioni, codice e tabelle. Ogni lettura restituis
 
 Il runner del PC collegato dall’editor offre attualmente elenco, ricerca nel testo, lettura, scrittura, patch e creazione di directory. Non offre ancora `find_files` o `run_command`; l’integrazione con il terminale nativo dell’editor è una capacità distinta. Le missioni CLI tradizionali non dichiarano callback web che non siano montati in quel trasporto. Le prove della chat con un provider non certificano la parità di missioni o runner non collaudati: il catalogo deve esporre queste differenze senza inventare capacità.
 
-## Risultati storici che restano aperti fino alla nuova qualifica
+## Risultati storici precedenti alla qualifica
 
 Sul runtime `7cac957bf6558a1107026b57f5e969839b02eb6a1b1a255936a62341705b9632` sono state osservate letture reali con Qwen, Claude e Antigravity e continuità nella stessa conversazione. La lettura su Server-Prod-GPU ha confermato il percorso indicato e i byte `base\n` tramite hash. Il primo falso negativo del test dipendeva dall’asserzione QA, che non considerava l’intestazione SHA della ricevuta; il rapporto originale è conservato.
 

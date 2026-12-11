@@ -1,0 +1,29 @@
+{
+  "kind": "single-synthetic-cli-schema-diagnostic",
+  "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+  "providerId": "claude-personal",
+  "model": "claude-haiku-5-5",
+  "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+  "includedOnly": true,
+  "maximumGenerations": 1,
+  "executedTools": 0,
+  "filesystemEffects": 0,
+  "rawResponsePrivate": true,
+  "passed": false,
+  "startedAt": "2026-12-11T06:56:15.646Z",
+  "error": "Claude Code non ha completato la risposta. Controlla l’accesso e il modello nella CLI.",
+  "rawResponseSha256": "e4b3ca0898e4cfd1d0fd100e0bbc7e0820398274eca3b3329e2729469eb4921b",
+  "finishedAt": "2026-12-11T06:56:16.395Z",
+  "cliVersion": "2.1.332",
+  "apiStatus": 400,
+  "providerError": "API Error: 400 tools.1.custom.input_schema: input_schema does not support oneOf, allOf, or anyOf at the top level",
+  "providerInputTokens": 0,
+  "providerOutputTokens": 0,
+  "apiDurationMs": 0,
+  "generationsCompleted": 0,
+  "proposedNativeTools": [
+    "StructuredOutput"
+  ],
+  "finding": "Official CLI rejects a top-level union in its StructuredOutput tool schema before model inference. This is separate from the preceding live failure whose discarded responses were not recorded.",
+  "historical": true
+}

@@ -1,0 +1,39 @@
+{
+  "sourceRevision": "775091d2e97b24911ea726f3c4dbdee2d1df163d",
+  "artifactDigest": "3921fe0f8d977d1adbd92f30b115f2632eeb4e9c511e89d61654bd56b7968635",
+  "passed": false,
+  "continuationStopped": true,
+  "runId": "run_85c9bd17cbe24f09ac2cdcc7cba6aab1",
+  "status": "succeeded",
+  "callsUsed": 4,
+  "priorStagesQualified": 8,
+  "webTaskCompleted": false,
+  "searchIndexQualified": true,
+  "pageReceipts": 0,
+  "failedPageReceipts": 3,
+  "webQuery": "la documentazione ufficiale di Node.js sul modulo path, in particolare path.basename, e mostrami il link alla fonte letta",
+  "researchQuery": "la documentazione ufficiale di Node.js sul modulo path, in particolare path.basename, e mostrami il link alla fonte letta",
+  "currentSearchEvidenceId": "ev_7271d961370a4bb5a1e3d286c9b76c1f",
+  "webExpandDocumentation": null,
+  "argsProvenByCanonicalDigest": {
+    "evidenceId": "run_85c9bd17cbe24f09ac2cdcc7cba6aab1",
+    "source": 5
+  },
+  "argumentDigest": "407105e505ad369507b988b822b9680fc6214217979574bd1fcd5452d3ace360",
+  "argumentDigestMatchesEveryFailure": true,
+  "rawAdapterResponseRetained": false,
+  "webContextOmitsCurrentReceiptId": true,
+  "webContextSha256": "5e2e3c7d34c5a97458a0f52b5d278348afc5194ced27f982a64d4a66294bcaf5",
+  "visibleAnswer": "Il tool `open_web_source` ha rifiutato la chiamata con indice numerico (`source: 5`) perché richiede un URL HTTPS pubblico esplicito. Riprovo con l'URL diretto della documentazione ufficiale di Node.js sul modulo path.\n\n```json\n{\"tool\":\"open_web_source\",\"arguments\":{\"url\":\"https://nodejs.org/api/path.html\",\"query\":\"path.basename\"}}\n```\n\nIn attesa di ricevuta.",
+  "visibleAnswerSha256": "4ed0177bfb06c1aec503432baf4de86e511be2cd473e96352f21449d11e4e105",
+  "finding": "The model selected a current indexed source but used the run ID as evidenceId. The canonical argument hash proves the same invalid reference in three calls. The web context numbered sources but omitted the actual search evidenceId. The executor correctly rejected that reference. The run nevertheless completed with pseudo-call text and pending-read wording, without a successful page receipt.",
+  "newGenerationsDuringReview": 0,
+  "unexecutedStages": [
+    "supplementary-SSH-read",
+    "original-extension-install",
+    "final-UI",
+    "cleanup"
+  ],
+  "historical": true,
+  "notEvidenceForCurrentDigest": true
+}

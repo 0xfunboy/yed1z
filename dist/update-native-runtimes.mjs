@@ -83,6 +83,8 @@ var package_default = {
     typescript: "5.9.3"
   },
   dependencies: {
+    "@earendil-works/pi-schema": "1.9.1",
+    parse5: "8.1.1",
     saxes: "6.0.0"
   }
 };

@@ -1,0 +1,106 @@
+{
+  "kind": "single-full-synthetic-cli-schema-diagnostic",
+  "sourceRunId": "run_1cb323994f694161abb6a77fa34ec1c5",
+  "sourceDigest": "593f578971b183c88d22e423117b03ee4d42899d0c876cacea9f070742ff9dd4",
+  "routeId": "mdl_5fa9d94ede584fb9a367ea5d57990d27",
+  "providerId": "claude-personal",
+  "model": "claude-haiku-5-5",
+  "accountId": "acc_78c4f65c650049298d59ac82dab3944b",
+  "includedOnly": true,
+  "maximumGenerations": 1,
+  "executedTools": 0,
+  "filesystemEffects": 0,
+  "retainedOutput": "safe-metadata-only",
+  "manifestId": "ctxm_7ea99334920e4844a865f1e70fc86698",
+  "promptDigest": "c9e7cf8902f6702a1d5a5b170272dd10a94901d8a8cd0f348701d10ff0a4aa6a",
+  "messagesSha256": "c9e7cf8902f6702a1d5a5b170272dd10a94901d8a8cd0f348701d10ff0a4aa6a",
+  "messagesCount": 12,
+  "tools": [
+    "list_files",
+    "read_file",
+    "search_files",
+    "find_files",
+    "create_directory",
+    "write_file",
+    "apply_patch",
+    "run_command",
+    "read_turn_evidence",
+    "search_web",
+    "open_web_source"
+  ],
+  "toolsSha256": "46a93c612a635ee98aad035aad36e9d5a66f12a30f89ba44b29d18ef5b90c576",
+  "toolTokens": 1827,
+  "maxOutputTokens": 4096,
+  "contextCompactions": 0,
+  "observations": [
+    {
+      "provider": "claude-cli",
+      "status": "error",
+      "subtype": "error_max_turns",
+      "numTurns": 2,
+      "structuredOutputPresent": false,
+      "outputSchema": true,
+      "maxTurns": 1
+    }
+  ],
+  "passed": false,
+  "startedAt": "2026-12-11T08:06:44.468Z",
+  "error": {
+    "name": "AdapterError",
+    "code": null,
+    "status": 502,
+    "message": "Claude Code ha raggiunto il limite dei turni del protocollo prima del risultato strutturato. Nessuna proposta è stata eseguita."
+  },
+  "cliMetadata": {
+    "results": [
+      {
+        "type": "result",
+        "subtype": "error_max_turns",
+        "is_error": true,
+        "num_turns": 2,
+        "structuredOutputPresent": false,
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 363,
+          "cache_read_input_tokens": 8921,
+          "output_tokens": 90
+        }
+      }
+    ],
+    "assistantTools": [
+      {
+        "name": "read_file"
+      }
+    ],
+    "eventCounts": {
+      "system": 3,
+      "stream_event": 14,
+      "assistant": 2,
+      "user": 1,
+      "rate_limit_event": 1,
+      "result": 1
+    },
+    "parseErrors": 0,
+    "request": {
+      "maxTurns": "1",
+      "nativeTools": "",
+      "schemaPresent": true,
+      "schemaSha256": "9db4fe22a04a3bb18869be7721d6977f3ff99815f92659f3fddd5e5e9aad1774",
+      "systemSha256": "fe381d255f70d93c9b480f2707aac86e8e6d622c811b12ea32f16f0f22235d61",
+      "model": "claude-haiku-5-5"
+    },
+    "lastAssistantUsage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 363,
+      "cache_read_input_tokens": 8921,
+      "output_tokens": 10
+    },
+    "exitCode": 1,
+    "input": {
+      "sha256": "aa9f6f6118f9f3181513a1fa6e8894613cbf59102a8676ee44fbf743d779e2c9",
+      "bytes": 5202
+    }
+  },
+  "cliMetadataSha256": "5e54ef4570aececdf3f18f385cce7ae8547bc597f70ed00a34e8660a72a5f4ce",
+  "finishedAt": "2026-12-11T08:06:46.205Z"
+}

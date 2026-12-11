@@ -1,0 +1,16 @@
+{
+  "sourceRevision": "fa8310063996dfc55746e2dca6ddaa54070e6be7",
+  "artifactDigest": "c251833888180b744b8db7fd308d49442cdab647e8a875181b865717c8f3d799",
+  "packageSha": "f5073239968243dedd434aaff00625f0b946aef81a4068d29c84578ed089185a",
+  "editor": "1.146.0",
+  "phase": "desktop-local-actions",
+  "assetsMatchInstalledVSIX": true,
+  "realDesktopWebview": true,
+  "passed": false,
+  "historical": true,
+  "notEvidenceForCurrentDigest": true,
+  "kind": "isolated-desktop-editor-fixture",
+  "reportSha256": "43290023411249a265e11c1a05f58e813dae1bf9b0afc4fffc02c87db2ff9842",
+  "finding": "The desktop local action request did not carry the linked editor session. Raw UI and error log remain in the private QA directory.",
+  "screenshotSha256": "9bd13b0375810cb7478782f9e392191ff0d4fd06cae52ee85d42475e765acc19"
+}

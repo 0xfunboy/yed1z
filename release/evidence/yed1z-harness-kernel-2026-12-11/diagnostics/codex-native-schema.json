@@ -1,0 +1,50 @@
+{
+  "kind": "single-synthetic-codex-schema-diagnostic",
+  "routeId": "mdl_0e9e5b59a8eb4fb687e57e43ccbeb73a",
+  "providerId": "codex",
+  "model": "gpt-6.2-astra",
+  "accountId": "acc_4196fc2101a7417cab59f9eb9d08ec0d",
+  "consumerId": "usr_17d412f4cc6441438f03d6b8cb6a17d4",
+  "sharedConsumer": true,
+  "includedOnly": true,
+  "minRemainingPercent": 5,
+  "dispatchRechecksQuota": true,
+  "maximumGenerations": 1,
+  "executedTools": 0,
+  "filesystemEffects": 0,
+  "rawResponsePrivate": true,
+  "rawCaptureScope": "Only synthetic thread/start, turn/start, final agent-message and completion RPC records. Auth, configuration, quota and reasoning notifications are not captured.",
+  "passed": true,
+  "startedAt": "2026-12-11T07:21:14.858Z",
+  "rawResponseSha256": "ba2a69be445e317fb56ad443d44f3ed28187b76e176da5273d762fdbf1f5b3bc",
+  "outputSchemaSha256": "0e66bed292ee44dbb22f7296903e643da20d227bc82c6752b68822e963916061",
+  "proposal": {
+    "tool": "read_file",
+    "arguments": {
+      "path": "synthetic.txt"
+    }
+  },
+  "officialOutputSchema": true,
+  "providerTurns": 1,
+  "ephemeral": true,
+  "metrics": {
+    "totalMs": 4855.807906,
+    "usage": {
+      "inputTokens": 10796,
+      "outputTokens": 30,
+      "cachedInputTokens": 0
+    }
+  },
+  "finishedAt": "2026-12-11T07:21:19.716Z",
+  "sourceFiles": {
+    "src/orchestration/text-workspace-tools.ts": "4f2ccbfd92bceaddfcb23e460d350743bb81ffa928bd67b23ea990e255349416",
+    "src/adapters/native.ts": "7455a007d8a861c7993574292244cac21702cec8953324360a722204f35d7650",
+    "src/adapters/vendor/backends/codex.ts": "668bfd8e3ec1cf18c7596484e382a10e9a077e997414ecb6649c52d5f9410e50"
+  },
+  "officialCommand": "/home/funboy/.local/share/yed1z-runtime-tools/managed/bin/codex",
+  "qaPreparation": {
+    "preconditionOnlyFailure": "precondition-mismatch.json",
+    "failedBeforeSubprocess": true,
+    "additionalGenerations": 0
+  }
+}
