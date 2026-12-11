@@ -114,5 +114,43 @@
   },
   "production": {
     "status": "pending"
+  },
+  "registrationChanges": {
+    "method": "administrative workbench HTTP PATCH with expectedVersion",
+    "registeredMachines": [
+      "01-EVO-X3",
+      "02-EVO-X3",
+      "Server-Dev-RPC",
+      "Server-Prod-GPU",
+      "Server-VPS"
+    ],
+    "accounts": [
+      "cooper",
+      "funboy",
+      "math"
+    ],
+    "developerAccessVerified": true,
+    "registeredRootsPreserved": true,
+    "transcriptChanges": 0,
+    "coordinatorRoot": {
+      "server": "01-EVO-X3",
+      "sharedAt": "2026-12-11T00:03:35.475Z",
+      "rootFilesShared": true,
+      "developerIdsUnchanged": true,
+      "chatChanges": 0
+    },
+    "vps": {
+      "label": "Server-VPS",
+      "observedAt": "2026-12-11T00:03:40+00:00",
+      "existingRegistrationReused": true,
+      "initialDirectory": "/home/cooper",
+      "nodeVersion": "v24.18.0",
+      "physicalIdentityMatched": true,
+      "physicalIdentityIsDistinct": true,
+      "runnerAndRootAttested": true,
+      "accessGrantsPreserved": true,
+      "treeHttpStatus": 200,
+      "historyHttpStatus": 200
+    }
   }
 }
