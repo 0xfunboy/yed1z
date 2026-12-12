@@ -1,7 +1,7 @@
 import type { Project, RequestedMode } from '../contracts.ts';
 import { webSearchQuery, type WebSearchHistory } from './web-research.ts';
 import { terminalFollowup, workspaceTerminalRequest, type WorkspaceTerminalRequest } from './terminal-request.ts';
-import { workspaceLookup } from './workspace-lookup.ts';
+import { workspaceLookup, workspaceReferenceText } from './workspace-lookup.ts';
 import { splitRequestSteps } from './request-steps.ts';
 
 export type ServiceIntent = 'greeting' | 'thanks' | 'presence' | 'help' | 'status' | 'models' | 'delivery' | 'delivery-guidance';
@@ -89,7 +89,7 @@ function asksForDeliveryReceipt(value: string): boolean {
 }
 
 function asksToInspectWorkspace(value: string): boolean {
-  const request = value.replace(greetingPrefix, '').replace(requestPrefix, '');
+  const request = workspaceReferenceText(value).trim().replace(greetingPrefix, '').replace(requestPrefix, '');
   const inspect = /^(?:(?:mi )?(?:leggi|leggimi|apri|aprimi|analizza|ispeziona|esamina|elenca|mostra(?:mi)?|cerc(?:a|ami|hi)|controlla|review|read|open|inspect|analyze|list|show|find)\s+|(?:cosa (?:c['’]è|vedi|contiene)|qual[ei] file (?:ci sono|vedi|trovi)|what(?:'s| is) (?:in|inside)|what files (?:are|do you see))\s+)/u;
   const question = /^(?:dove (?:viene|sono|si trova|è)|come (?:funziona|viene)|spiegami|where (?:is|are|does)|how (?:does|is)|explain)\b/u;
   const isQuestion = !inspect.test(request);
@@ -158,7 +158,7 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
   }
   if (terminal) return { mode: 'chat', kind: 'work', terminal, reason: 'Richiesta di lavorare nel terminale della cartella associata.' };
   const output = requestedTurnOutput(value);
-  if (output !== 'workspace' && output !== 'directory' && asksToInspectWorkspace(splitRequestSteps(value)[0]!))
+  if (output !== 'workspace' && output !== 'directory' && splitRequestSteps(value).some(asksToInspectWorkspace))
     return { mode:'chat', kind:'work', workspaceInspection:true, reason:'Consultazione dei file della cartella associata.' };
   if (options.mode === 'chat') {
     if (output === 'workspace' || output === 'directory') return options.workspaceTools

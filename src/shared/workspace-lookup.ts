@@ -1,3 +1,6 @@
+import { splitRequestSteps } from './request-steps.ts';
+import { webSearchQuery } from './web-research.ts';
+
 /** Only unambiguous single operations may be completed directly from the runner's receipt. */
 export type WorkspaceLookup = {kind:'list'; directory:string; cursor?:string} | {kind:'find'; query:string} | {kind:'read'; path:string};
 
@@ -35,7 +38,19 @@ export function asksForToolInventory(text:string):boolean {
     return /^(?:(?:mi serve|vorrei|voglio|fammi|dammi|mostra(?:mi)?)\s+(?:(?:l['’]|un )elenco|la lista)\s+(?:dei|degli)\s+(?:tools?|strumenti)|quali\s+(?:tools?|strumenti)\s+(?:hai|puoi (?:usare|utilizzare)|sono disponibili)|(?:list|show)(?: me)?\s+(?:all |the )?(?:available |your )?tools|what tools (?:do you have|are available|can you use))(?:\s+(?:a tua disposizione|disponibili|qui|in questa chat|here|in this chat))*[.]?$/iu.test(requestText(text));
 }
 
+/** Only local clauses can impose local file receipts. An HTTPS path may end
+ * in a file extension, and the subject of its page may look like a file too.
+ * Preserve independently requested local reads before and after the link. */
+export function workspaceReferenceText(text:string): string {
+    return splitRequestSteps(text).map(step => {
+        const url = step.search(/https?:\/\//iu);
+        const local = url < 0 ? step : step.slice(0,url);
+        if (webSearchQuery(local)) return '';
+        return local;
+    }).join('\n');
+}
+
 export function namedWorkspacePaths(text:string): string[] {
-    const matches = text.matchAll(/(?:^|[\s"'\x60(])((?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h))(?=$|[\s"'\x60)?,;:.!])/giu);
+    const matches = workspaceReferenceText(text).matchAll(/(?:^|[\s"'\x60(])((?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h))(?=$|[\s"'\x60)?,;:.!])/giu);
     return [...new Set([...matches].map(match=>match[1].replace(/^\.\//u,'')))];
 }

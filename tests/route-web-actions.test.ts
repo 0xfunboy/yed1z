@@ -12,6 +12,8 @@ import { publicToolResearchQuery } from '../src/shared/web-research.ts';
 import { fetchPublicDocument, publicDocumentTransport } from '../src/public-web-fetch.ts';
 import { observedWebCompletion, openTurnSource, webSourceTool } from '../src/orchestration/route-web-research.ts';
 import { validateActionArguments } from '../src/action-validation.ts';
+import { classifyRequest } from '../src/shared/intent.ts';
+import { namedWorkspacePaths } from '../src/shared/workspace-lookup.ts';
 import type { searchWeb } from '../src/web-search.ts';
 import type { WebResearch } from '../src/shared/web-research.ts';
 
@@ -43,6 +45,27 @@ async function fixture(t:test.TestContext, complete:(request:InferenceRequest)=>
     };
     return {app,route,calls,searches,send,owner,project};
 }
+
+test('public page extensions and dotted topics never require a workspace read, while explicit local files still do',async t=>{
+    const url='https://nodejs.org/api/stream.html';
+    const prompt='Cerca sul web Node.js stream highWaterMark. Apri la pagina ufficiale '+url+' e spiega in due frasi che cosa indica highWaterMark per uno stream di Node.js. Cita il link esatto della fonte letta.';
+    const options={mode:'chat',serverConversation:true,workspaceTools:true} as const;
+    for (const text of [prompt,'Apri '+url,'Read https://docs.example.org/src/demo.py','Search online React.js. Open https://example.org/ref.md']) {
+        assert.equal(classifyRequest(text,options).workspaceInspection,undefined,text);
+        assert.deepEqual(namedWorkspacePaths(text),[],text);
+    }
+    for(const text of ['Leggi src/main.ts e cerca sul web Node.js','Cerca sul web Node.js e leggi src/main.ts','Apri '+url+' e leggi src/main.ts']) {
+        assert.equal(classifyRequest(text,options).workspaceInspection,true,text);
+        assert.deepEqual(namedWorkspacePaths(text),['src/main.ts'],text);
+    }
+    assert.deepEqual(namedWorkspacePaths('Leggi il file Node.js'),['Node.js']);
+    t.mock.method(publicDocumentTransport,'fetch',async()=>({url,response:new Response('<main>highWaterMark in bytes</main>',{headers:{'Content-Type':'text/html'}})}));
+    const f=await fixture(t,async request=>request.messages.some(m=>m.role==='tool') ?
+        answer('highWaterMark in bytes '+url) : answer('','open_web_source',{url},'official'));
+    const run=await f.send(prompt);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.webResearch?.sources.some(s=>s.url===url && s.retrieval==='page'),true);
+});
 
 test('a composite turn searches through the common registry and reopens its first immutable receipt after a second search',async t=>{
     const requests:string[]=[];
