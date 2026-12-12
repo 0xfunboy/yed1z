@@ -103,5 +103,51 @@
       "320 light sidebar, session switching, disconnect, shortcuts, focus and overflow verified",
       "480 dark sidebar, session switching, disconnect, shortcuts, focus and overflow verified"
     ]
-  }
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "d27d31540c6dd94b8796954fb45656c0e9c0a267",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48984389269"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T14:19:52+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "06494f8f4a583f20f905b8d8a8ef027a5dd5129c9322d45db98c725ec0531bf9",
+    "publicHealthDigest": "06494f8f4a583f20f905b8d8a8ef027a5dd5129c9322d45db98c725ec0531bf9",
+    "apiHealthDigest": "06494f8f4a583f20f905b8d8a8ef027a5dd5129c9322d45db98c725ec0531bf9",
+    "inferenceHealthDigest": "06494f8f4a583f20f905b8d8a8ef027a5dd5129c9322d45db98c725ec0531bf9",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-12T14:19:54+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T14:20:20+00:00",
+    "vsixSha256": "a9843c38f27052db73e140a12f6b1870b373ace1eb98a3ecf16d53a685319adb",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "publicDashboardServerNames": {
+    "http://127.0.0.1:8081/api/dashboard": {
+      "strix01": "01-EVO-X3",
+      "strix02": "02-EVO-X3",
+      "aireward": "Server-Prod-GPU"
+    },
+    "https://yed1z.ai/api/dashboard": {
+      "anonymousHttpStatus": 403
+    }
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
+  ]
 }

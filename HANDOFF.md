@@ -4,6 +4,8 @@
 
 Il candidato `06494f8f4a58` dai sorgenti `f58cca42f6ae` ha superato 1392 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-server-names-terminal-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `06494f8f4a58` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 La Home fornisce i nomi dei server in tutto il portale. Il terminale raccoglie sessioni e tasti rapidi. Le azioni della Dashboard e dei Modelli si allineano a destra.
 
 **12 dicembre 2026 · Sezioni della chat**
