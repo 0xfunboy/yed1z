@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, symlink, lstat, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { desktopFiles } from '../vscode/src/desktop-files.ts';
+
+async function localFolder(t: test.TestContext) {
+    const root = await realpath(await mkdtemp(join(tmpdir(),'yed1z-desktop-')));
+    t.after(() => rm(root,{recursive:true,force:true}));
+    return root;
+}
+
+test('local Explorer lists, searches and creates entries only in the selected directory without overwriting', async t => {
+    const root = await localFolder(t);
+    await desktopFiles(root,'directory','Test folder');
+    await desktopFiles(root,'directory','Test folder/lib');
+    await desktopFiles(root,'file','Test folder/lib/Helpers.ts');
+    const listing = await desktopFiles(root,'list','Test folder/lib');
+    const file = join(root,'Test folder','lib','Helpers.ts');
+    assert.deepEqual(listing?.entries,[{kind:'file',name:'Helpers.ts',path:file}]);
+    assert.equal(await readFile(file,'utf8'),'');
+    assert.deepEqual((await desktopFiles(root,'find','help'))?.entries,listing?.entries);
+    await writeFile(file,'Original');
+    await assert.rejects(desktopFiles(root,'file','Test folder/lib/Helpers.ts'),/già/);
+    await assert.rejects(desktopFiles(root,'directory','Test folder/lib'),/già/);
+    assert.equal(await readFile(file,'utf8'),'Original');
+    await assert.rejects(desktopFiles(root,'file','missing/new.txt'));
+    await assert.rejects(lstat(join(root,'missing')));
+});
+
+test('local Explorer excludes protected paths and links and rejects invalid paths or operations', async t => {
+    const root = await localFolder(t);
+    const outside = await localFolder(t);
+    await mkdir(join(root,'.ssh'));
+    await writeFile(join(root,'.env'),'');
+    await writeFile(join(root,'binary'),Buffer.from([1,0,1]));
+    await symlink(outside,join(root,'link'),'junction');
+    const listing = await desktopFiles(root,'list','');
+    assert.equal(listing?.omitted,3);
+    assert.deepEqual(listing?.entries.map(item => item.name),['binary']);
+    await assert.rejects(desktopFiles(root,'open','binary'));
+    await assert.rejects(desktopFiles(root,'remove','binary'));
+    for (const relative of ['..','./invalid','a//b','/path','C:/Users/Test','C:\\Users\\Test','link/unsafe','.env','.ssh/unsafe','credentials','name:stream']) {
+        await assert.rejects(desktopFiles(root,'file',relative));
+        await assert.rejects(desktopFiles(root,'directory',relative));
+        await assert.rejects(desktopFiles(root,'open',relative));
+    }
+    await assert.rejects(desktopFiles(root,'list','link'));
+    await assert.rejects(lstat(join(outside,'unsafe')));
+    await assert.rejects(desktopFiles(root,'list','', 'bad cursor'));
+});
+
+test('local Explorer pagination rejects a stale directory snapshot', async t => {
+    const root = await localFolder(t);
+    await Promise.all(Array.from({length:201},(_,i) => writeFile(join(root,'file-'+i),'')));
+    const page = await desktopFiles(root,'list','');
+    assert.equal(page?.entries.length,200);
+    assert.ok(page?.nextCursor);
+    assert.equal((await desktopFiles(root,'list','',page.nextCursor))?.entries.length,1);
+    await desktopFiles(root,'file','new.txt');
+    await assert.rejects(desktopFiles(root,'list','',page.nextCursor),/cambiata/);
+});

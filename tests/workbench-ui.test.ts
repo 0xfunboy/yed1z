@@ -82,6 +82,60 @@ test('desktop Explorer keeps the chosen path and a compact Open action together 
   assert.deepEqual(paths, [windows, linux]);
   assert.deepEqual(f.calls, []);
 });
+test('desktop Explorer uses the server toolbar and handles Windows paths, nested actions and refresh entirely in the editor', async t => {
+  const f = setup(t, undefined, true);
+  const folder = 'C:\\Users\\Cooper\\Source\\Viewer';
+  const calls: string[][] = [], opened: string[] = [];
+  Object.assign(f.api, {
+    native:true, openDesktopTerminal: async () => {},
+    openDesktopRoot: async (path:string) => { opened.push(path); return 'requested'; },
+    desktopFiles: async (target: {path:string},action:string,relative:string) => {
+      assert.equal(target.path,folder);
+      calls.push([action,relative]);
+      if (action !== 'list') return;
+      const path = relative ? folder+'\\'+relative : folder;
+      const entry = relative ? {kind:'file',name:'test.ts'} : {kind:'directory',name:'src'};
+      return {rootPath:folder,path,entries:[{...entry,path:path+'\\'+entry.name}],omitted:0};
+    },
+  });
+  f.state.workbenchFeatures!.serverConversations = true;
+  f.view.update(f.state,undefined,'control',undefined,undefined,folder,'selection');
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
+  await tick();
+  const toolbar = f.root.querySelector('.wb-editor-explorer')!;
+  const actions = [...toolbar.querySelectorAll<HTMLButtonElement>('.wb-explorer-actions > button')];
+  assert.deepEqual(actions.map(action=>action.title),['Aggiorna file','Nuovo file…','Nuova cartella…','Copia percorso','Apri terminale qui']);
+  assert.ok(actions.every(action=>action.querySelector('svg')));
+  toolbar.querySelector<HTMLButtonElement>('.wb-explorer-path')!.click();
+  actions[3]!.click();
+  assert.deepEqual(opened,[folder]);
+  assert.deepEqual(f.copied,[folder]);
+  f.button('src').click();
+  await tick();
+  f.button('test.ts').click();
+  assert.deepEqual(calls,[['list',''],['list','src'],['open','src/test.ts']]);
+  const create = async (value:string) => {
+    const form = f.root.querySelector<HTMLFormElement>('dialog[open] .wb-folder-create')!;
+    const field = form.querySelector('input')!;
+    assert.equal(f.dom.window.document.activeElement,field);
+    field.value = value;
+    form.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true,bubbles:true}));
+    await tick();
+    assert.equal(form.isConnected,false);
+  };
+  f.button('src').dispatchEvent(new f.dom.window.MouseEvent('contextmenu',{bubbles:true}));
+  f.button('Nuova cartella…',f.root.querySelector('.wb-context-menu')!).click();
+  await create('second');
+  assert.ok(calls.some(([type,path])=>type==='directory' && path==='src/second'));
+  actions[1]!.click();
+  await create('file.txt');
+  assert.ok(calls.some(([type,path])=>type==='file' && path==='file.txt'));
+  const reads = calls.filter(([action])=>action==='list').length;
+  actions[0]!.click();
+  await tick();
+  assert.ok(calls.filter(([action])=>action==='list').length > reads);
+  assert.deepEqual(f.calls,[]);
+});
 test('local terminals follow the displayed chat folder across target and role changes without issuing server shell requests', async t => {
   const f = setup(t, undefined, true);
   const paths: string[] = [];

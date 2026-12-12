@@ -92,7 +92,8 @@ async function scan(workspace: Workspace, mode: { repositories: true } | { query
         for await (const entry of stream) {
             workspace.signal.throwIfAborted();
             if (++examined > 12_000 || entries.length >= 100) { truncated = true; break; }
-            const item = path.join(relative, entry.name), full = path.join(absolute, entry.name);
+            // Workspace.resolve takes slash-separated paths even on Windows.
+            const item = path.posix.join(relative, entry.name), full = path.join(absolute, entry.name);
             if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
             if (scanIgnored.has(entry.name.toLowerCase())) {
                 if (!repositories) truncated = true;

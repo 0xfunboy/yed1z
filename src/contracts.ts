@@ -898,6 +898,8 @@ export interface Bootstrap {
     conversationDefaults?: { preferredRouteId?: string };
     defaultMissionPlannerRouteId?: string;
     registeredServers?: import('./workbench-types.ts').WorkbenchServer[];
+    /** Display hint for the VS Code workspace host. Never authorizes a folder or a runner. */
+    coordinatorMachineIdentity?: string;
     /** Public names of nodes backed by centrally registered servers. */
     nodeDisplayNames?: Record<string, string>;
     workspaces?: ProjectWorkspace[];

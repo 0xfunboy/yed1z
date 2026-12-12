@@ -17,6 +17,7 @@ import type { Account,Artifact,Bootstrap,ChatMessage,Conversation,Evidence,Memor
 import { DashboardUsage } from './dashboard-usage.ts';
 import { acknowledgeDelivery,pendingDeliveries } from './delivery-notices.ts';
 import { acquireWorkspace,execute } from './execution/index.ts';
+import { machineFingerprint } from './execution/workbench-fs.ts';
 import { Knowledge } from './knowledge.ts';
 import { binaryAttachment } from './attachment-upload.ts';
 import { binaryAttachmentMime, MAX_TEXT_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
@@ -666,7 +667,13 @@ export class Application {
         }
 
         if (pathname === '/api/bootstrap' && method === 'GET') {
-            json(res, 200, this.bootstrap(user, url.searchParams.get('threads') === 'index', Number(url.searchParams.get('limit') ?? 24),url.searchParams.get('selected') ?? ''));
+            const state = this.bootstrap(user, url.searchParams.get('threads') === 'index', Number(url.searchParams.get('limit') ?? 24),url.searchParams.get('selected') ?? '');
+            // A coordinator registration can be browsable before its first workspace attestation.
+            if (!isGuest && !session && req.headers['x-client-app'] === 'yed1z-vscode' &&
+                state.registeredServers?.some(server => server.kind === 'local' && server.canBrowse)) {
+                state.coordinatorMachineIdentity = await machineFingerprint().catch(() => undefined);
+            }
+            json(res, 200, state);
             return;
         }
 

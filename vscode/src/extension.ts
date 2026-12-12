@@ -10,8 +10,10 @@ import { chooseEditorFolder, chooseLocalProjectFolder, currentEditorFolder, edit
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-cli.ts';
 import { EditorSessions } from './editor-session.ts';
+import { DesktopTerminals } from './desktop-terminal.ts';
+import { desktopFiles } from './desktop-files.ts';
 import { classifyRequest } from '../../src/shared/intent.ts';
-import type { Project } from '../../src/contracts.ts';
+import type { Bootstrap, Project } from '../../src/contracts.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
 class GatewayNotConfigured extends Error {}
@@ -24,16 +26,20 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   private readonly context:vscode.ExtensionContext;
   private readonly hostSubscription:vscode.Disposable;
   private readonly editorSessions:EditorSessions;
+  private readonly terminals: DesktopTerminals;
   constructor(context:vscode.ExtensionContext){
     this.context=context;
     this.editorSessions=new EditorSessions(context);
+    this.terminals = new DesktopTerminals(this.editorSessions, event => {
+      void this.post({type:'desktop-terminal-event',event});
+    });
     this.hostSubscription=vscode.workspace.onDidChangeWorkspaceFolders(()=>{void this.postHost();});
     const activeEditor = vscode.window.onDidChangeActiveTextEditor?.(() => { void this.postHost(); });
     if (activeEditor) context.subscriptions.push(activeEditor);
     const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => { void this.postHost(); });
     if (trust) context.subscriptions.push(trust);
     const secretChanges = context.secrets.onDidChange?.(event => {
-      if (event.key === keyName(this.endpoint())) this.editorSessions.dispose();
+      if (event.key === keyName(this.endpoint())) { this.terminals.dispose(); this.editorSessions.dispose(); }
     });
     if (secretChanges) context.subscriptions.push(secretChanges);
   }
@@ -51,7 +57,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     let machine: string | undefined;
     try { machine = hostname(); } catch { /* Display metadata must not block the panel. */ }
     const activeFolder = currentEditorFolder()?.uri.fsPath;
+    const identity = vscode.workspace.isTrusted && runsOnEditorHost() && vscode.env.remoteName === 'ssh-remote'
+      ? await editorMachineIdentity().catch(() => undefined) : undefined;
     const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,trusted:vscode.workspace.isTrusted,workspaceHost:runsOnEditorHost(),
+      ...(identity ? {editorMachineIdentity:identity} : {}),
       ...(supportsLocalProjectFolders() ? {localFolderPicker:true} : {}),
       ...await this.editorSessions.desktop().catch(()=>undefined),
       ...(activeFolder ? { activeFolder } : {}),
@@ -70,7 +79,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       .replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g,(_all,attribute:string,file:string,version?:string)=>`${attribute}="${view.webview.asWebviewUri(vscode.Uri.joinPath(assets,file))}${version ?? ''}"`)
       .replace(/<script\b/g,`<script nonce="${nonce}"`);
   }
-  private abortAll(){for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
+  private abortAll(){this.terminals.dispose();for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
   private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new GatewayNotConfigured('Collega il gateway con URL e chiave.');return new GatewayClient(endpoint,token);}
   private async openDesktopRoot(path: unknown) {
     const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path));
@@ -178,6 +187,21 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
+    if ((message.type === 'desktopPty' || message.type === 'desktopFiles') && typeof message.id === 'string' && message.id.length <= 120) {
+      const view = this.view;
+      try {
+        const client = await this.client();
+        if (!view || this.view !== view || !vscode.workspace.isTrusted) throw new Error('Apri una finestra attendibile di VS Code.');
+        const data = message.type === 'desktopPty'
+          ? await this.terminals.request(client,message.target,message.action,message)
+          : await desktopFiles(await this.editorSessions.authorizeDesktopTarget(client,message.target),message.action,message.relativePath,message.cursor);
+        if (this.view === view) await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
+      } catch (error) {
+        if (this.view === view) await this.post({type:'api.result',id:message.id,ok:false,status:400,
+          data:{code:'desktop_workspace',error:error instanceof Error ? error.message : 'Operazione locale non riuscita.'}});
+      }
+      return;
+    }
     if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='chooseDesktopWorkspace'||message.type==='openDesktopTerminal'||message.type==='openDesktopRoot'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
       try { const data = message.type === 'localProjectFolder' ? await this.localProjectFolder(message.projectId,message.action)
         : message.type === 'chooseDesktopWorkspace' ? await this.editorSessions.chooseDesktopWorkspace(await this.client(),message.action)
@@ -351,9 +375,11 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       const response=await client.request(method,endpointPath,body,controller.signal);
       let data:unknown;try{data=await boundedJson(response);}catch{data={error:`Il gateway ha risposto HTTP ${response.status}.`,code:'invalid_response'};}
       if (method === 'GET' && endpointPath.split('?')[0] === '/api/bootstrap' && response.ok && !controller.signal.aborted) {
-        const bootstrap = data as {user?:{id:string};projects?:Project[]};
+        const bootstrap = data as Bootstrap;
+        this.terminals.reconcile(client.endpoint,bootstrap.user,bootstrap);
         if (bootstrap.user && Array.isArray(bootstrap.projects)) this.editorSessions.reconnectDesktop(client,bootstrap.projects,bootstrap.user.id);
       }
+      if (response.status === 401) this.terminals.dispose();
       if (editorSelection) {
         if (response.ok) await this.editorSessions.remember(client,data as Project,editorSelection,response.status === 201,response.headers.get('X-Yed1z-Editor-Key-Digest'));
         else if (response.status < 500) await this.editorSessions.discardDesktop(client,editorSelection.mount);

@@ -154,8 +154,8 @@ export class EditorSessions {
         return {proof,folder:folder.workspace === '.' ? null : folder};
     }
 
-    // Only the user controls this VS Code terminal. Never accept shell arguments or commands from the webview.
-    async openDesktopTerminal(client: GatewayClient, value: unknown) {
+    // Both the embedded PTY and the native Explorer use the same validated target.
+    async authorizeDesktopTarget(client: GatewayClient, value: unknown): Promise<string> {
         const generation = this.generation;
         this.assertDesktop(generation);
         secureEditorEndpoint(client.endpoint);
@@ -167,7 +167,7 @@ export class EditorSessions {
         const response = await client.request('GET',url,undefined,AbortSignal.timeout(15000));
         const data = await boundedJson(response) as Bootstrap;
         if (!response.ok || data?.user?.id !== userId || !['admin','operator'].includes(data.user.role))
-            throw new Error('Terminale riservato agli operatori. Verifica l’accesso a YED1Z.');
+            throw new Error('Gli strumenti locali richiedono un operatore. Verifica l’accesso a YED1Z.');
         this.assertDesktop(generation);
         let folder: EditorChatFolder;
         if (conversationId) {
@@ -192,7 +192,19 @@ export class EditorSessions {
         }
         this.assertDesktop(generation);
         if (folder.path !== path) throw new Error('La cartella è cambiata. Sceglila di nuovo.');
-        vscode.window.createTerminal({name:'YED1Z · ' + basename(folder.path),cwd:vscode.Uri.file(folder.path)}).show();
+        return folder.path;
+    }
+
+    desktopTargetCurrent(endpoint: string, userId: string, choiceId?: string): boolean {
+        return vscode.workspace.isTrusted && supportsLocalProjectFolders() &&
+            this.desktopAccount?.endpoint === endpoint && this.desktopAccount.userId === userId &&
+            (!choiceId || this.desktopChoice?.id === choiceId);
+    }
+
+    // Native editor fallback for older panels. Only the user controls the terminal.
+    async openDesktopTerminal(client: GatewayClient, value: unknown) {
+        const path = await this.authorizeDesktopTarget(client,value);
+        vscode.window.createTerminal({name:'YED1Z · ' + basename(path),cwd:vscode.Uri.file(path)}).show();
     }
 
     private async device() {

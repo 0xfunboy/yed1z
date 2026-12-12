@@ -34,7 +34,7 @@ export interface TerminalViewOptions {
 export interface TerminalController {
   readonly element: HTMLElement;
   renderSidebar(container: HTMLElement, server: WorkbenchServer | undefined, canOpenTerminal: boolean, activePath?: string): void;
-  openSession(serverId: string, path?: string, serverLabel?: string): Promise<void>;
+  openSession(serverId: string, path?: string, serverLabel?: string, relativePath?: string): Promise<void>;
   selectSession(sessionId: string): Promise<void>;
   closeSession(sessionId: string): Promise<void>;
   handleEvent(event: RunEvent): void;
@@ -86,7 +86,8 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   const sessions = new Map<string, LiveUiSession>();
   let activeId = '';
   let visible = false;
-  let activeServer: WorkbenchServer | undefined;
+  let activeServer: Pick<WorkbenchServer,'id'|'kind'|'label'> | undefined;
+  let activeDesktop: DesktopTerminalTarget | undefined;
   let activeCanOpen = false;
   let activeServerPath: string | undefined;
   let listRevision = 0;
@@ -169,8 +170,9 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
 
   const inContext = (serverId: string, cwd: string) => {
     if (!activeCanOpen || serverId !== activeServer?.id || !activeServerPath) return false;
-    const root = activeServerPath.replace(/\/+$/, '');
-    return cwd === activeServerPath || cwd.startsWith(root + '/');
+    const sep = activeDesktop && /^[A-Za-z]:\\/.test(activeServerPath) ? '\\' : '/';
+    const root = activeServerPath.endsWith(sep) ? activeServerPath : activeServerPath + sep;
+    return cwd === activeServerPath || cwd.startsWith(root);
   };
   const contextSessions = () => [...sessions.values()].filter(({ session }) => inContext(session.serverId, session.cwd));
   const displayName = (id: string, label: string) => serverName?.(id) ?? label;
@@ -198,14 +200,22 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     ime.blur();
   };
   const setContext = (server: WorkbenchServer | undefined, canOpen: boolean, path?: string) => {
-    const directory = path ?? server?.defaultPath ?? server?.rootPath;
-    if (server?.id !== activeServer?.id || directory !== activeServerPath || canOpen !== activeCanOpen) {
+    const local = !server && api.native && api.desktopPty ? desktopTarget?.() : undefined;
+    const destination = local ? {id:'desktop',label:t('Questo PC','This computer'),kind:'local' as const} : server;
+    const directory = local?.path ?? path ?? server?.defaultPath ?? server?.rootPath;
+    const enabled = !!local || canOpen;
+    // Two chats can have exactly the same cwd. A local PTY belongs to its original target.
+    const changed = local?.choiceId !== activeDesktop?.choiceId || local?.conversationId !== activeDesktop?.conversationId ||
+      local?.userId !== activeDesktop?.userId || local?.path !== activeDesktop?.path;
+    if (changed || destination?.id !== activeServer?.id || directory !== activeServerPath || enabled !== activeCanOpen) {
       ++listRevision;
+      if (changed) sessions.clear();
       bind('');
       viewError = '';
     }
-    activeServer = server;
-    activeCanOpen = canOpen;
+    activeDesktop = local;
+    activeServer = destination;
+    activeCanOpen = enabled;
     activeServerPath = directory;
   };
   const writable = (entry: LiveUiSession) => visible && entry === activeEntry() && entry.ready && !entry.closing &&
@@ -235,7 +245,8 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
         entry.inputError = t('Invio interrotto.', 'Input interrupted.');
       } else {
         try {
-          await api.request('POST', `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data });
+          if (activeDesktop) await api.desktopPty!(activeDesktop,{action:'input',sessionId,data});
+          else await api.request('POST', `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data });
           return;
         } catch (reason) {
           entry.inputError = reason instanceof Error ? reason.message : String(reason);
@@ -254,8 +265,11 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     current.session.rows = rows;
     current.emulator.resize(cols, rows);
     scheduleRender();
-    void api.request<WorkbenchTerminalSession>('POST', `/api/workbench/terminals/${encodeURIComponent(current.session.id)}/resize`, { cols, rows })
-      .catch(() => {});
+    const sessionId = current.session.id;
+    const resized = activeDesktop
+      ? api.desktopPty!(activeDesktop,{action:'resize',sessionId,cols,rows})
+      : api.request('POST', `/api/workbench/terminals/${encodeURIComponent(sessionId)}/resize`, {cols, rows});
+    void resized.catch(() => {});
   };
 
   const scheduleResize = () => {
@@ -335,7 +349,8 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     for (const item of available) {
       const { id,serverId,serverLabel,cwd } = item.session;
       const name = displayName(serverId,serverLabel);
-      const folder = cwd === activeServerPath ? cwd.split('/').filter(Boolean).at(-1) || '/' : cwd.slice((activeServerPath ?? '').replace(/\/+$/, '').length + 1);
+      const separator = activeDesktop && /^[A-Za-z]:\\/.test(cwd) ? '\\' : '/';
+      const folder = cwd === activeServerPath ? cwd.split(separator).filter(Boolean).at(-1) || '/' : cwd.slice((activeServerPath ?? '').length + 1);
       const sameFolder = available.filter(({session}) => session.cwd === cwd);
       const suffix = sameFolder.length > 1 ? ` · ${sameFolder.indexOf(item) + 1}` : '';
       const title = `${name} · ${cwd}${suffix}`;
@@ -395,7 +410,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       const kind = current?.session.kind ?? activeServer?.kind;
       const machine = el('span','wb-terminal-machine');
       machine.append(badge,el('span', 'wb-terminal-kind', kind === 'ssh' ? 'SSH' : t('Locale', 'Local')));
-      const path = desktop?.path ?? current?.session.cwd ?? activeServerPath;
+      const path = current?.session.cwd ?? desktop?.path ?? activeServerPath;
       const location = el('span', 'wb-terminal-location');
       if (path) {
         location.title = t('Cartella iniziale', 'Starting folder') + ' · ' + path;
@@ -449,7 +464,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     renderScheduled = false;
     if (disposed) return;
     const desktop = desktopTarget?.();
-    element.setAttribute('aria-label', desktop ? t('Terminale di VS Code','VS Code terminal') : t('Terminale server','Server terminal'));
+    element.setAttribute('aria-label', desktop ? t('Terminale locale','Local terminal') : t('Terminale server','Server terminal'));
     const current = activeEntry();
     const available = contextSessions();
     const returnToOpen = !available.length && !!focusedControl(header);
@@ -472,18 +487,17 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       screen.replaceChildren();
       const name = activeServer && displayName(activeServer.id,activeServer.label);
       const opening = openingRevision === selectionRevision;
-      const key = JSON.stringify([doc.documentElement.lang,desktop,activeServer?.id,name,activeServerPath,activeCanOpen,opening,!!available.length]);
+      const key = JSON.stringify([doc.documentElement.lang,desktop,activeServer?.id,name,activeServerPath,activeCanOpen,opening,!!available.length,!!viewError]);
       if (key === emptyKey) return;
       emptyKey = key;
       const empty = el('div', 'wb-terminal-empty');
       empty.id = 'wb-terminal-empty';
-      empty.append(el('p', undefined, desktop
+      empty.append(el('p', undefined, desktop && !activeDesktop
         ? t('Gestisci le sessioni nel pannello Terminale di VS Code.', 'Manage sessions in the VS Code Terminal panel.')
         : activeServer && activeCanOpen
         ? available.length ? t('Seleziona una sessione.','Select a session.') : t('Nessuna sessione aperta.', 'No open sessions.')
         : t('Seleziona un server con accesso developer per aprire il terminale.', 'Select a server with developer access to open a terminal.')));
-      if (desktop) empty.append(desktopLaunch(desktop, false));
-      else if (activeServer && activeCanOpen && activeServerPath) {
+      if (activeServer && activeCanOpen && activeServerPath) {
         const server = activeServer, path = activeServerPath;
         const launch = button(t(`Apri terminale su ${name}`, `Open terminal on ${name}`), () => {
           void openSession(server.id, path);
@@ -493,6 +507,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
         launch.dataset.openTerminal = activeServer.id;
         empty.append(launch);
       }
+      if (desktop && api.openDesktopTerminal && (!activeDesktop || viewError)) empty.append(desktopLaunch(desktop, false));
       element.querySelector('.wb-terminal-native-error')?.remove();
       element.querySelector('#wb-terminal-empty')?.remove();
       statusBanner.after(empty);
@@ -539,7 +554,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       location.append(createIcon(doc,'folder'),el('code', 'wb-terminal-sidebar-path', location.title));
       toolbar.append(location);
     }
-    if (desktop) toolbar.append(desktopLaunch(desktop, true));
+    if (desktop && !activeDesktop) toolbar.append(desktopLaunch(desktop, true));
     else if (server && activeCanOpen && path) {
       const launch = button(available.length ? t('Nuovo terminale', 'New terminal') : t('Apri terminale', 'Open terminal'), () => {
         void openSession(server.id, path);
@@ -558,7 +573,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     if (toolbar.childElementCount) rows.append(toolbar);
 
     if (available.length) rows.append(sessionList(available));
-    else if (desktop) rows.append(el('p', 'wb-help', t('Le sessioni si aprono nel terminale di VS Code.', 'Sessions open in the VS Code terminal.')));
+    else if (desktop && !activeDesktop) rows.append(el('p', 'wb-help', t('Le sessioni si aprono nel terminale di VS Code.', 'Sessions open in the VS Code terminal.')));
     else if (!server) rows.append(el('p', 'wb-help', t('Seleziona un server.', 'Choose a server.')));
     else if (!path) rows.append(el('p', 'wb-help', t('Cartella iniziale non disponibile.', 'Starting folder unavailable.')));
     else if (!activeCanOpen) rows.append(el('p', 'wb-help', t('Serve l’accesso developer.', 'Developer access required.')));
@@ -578,7 +593,9 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       if (!current()) return;
     }
     try {
-      const snap = await api.request<WorkbenchTerminalSnapshot>('GET', `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
+      const snap = activeDesktop
+        ? await api.desktopPty!<WorkbenchTerminalSnapshot>(activeDesktop,{action:'snapshot',sessionId})
+        : await api.request<WorkbenchTerminalSnapshot>('GET', `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
       if (!current()) return;
       if (snap.id !== sessionId || snap.serverId !== entry.session.serverId || snap.cwd !== entry.session.cwd) {
         throw new Error(t('Destinazione del terminale cambiata. Aggiorna le sessioni.', 'Terminal destination changed. Refresh sessions.'));
@@ -617,7 +634,9 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     if (!activeCanOpen || !activeServer || !activeServerPath || openingRevision === selectionRevision) return;
     const request = ++listRevision;
     try {
-      const result = await api.request<{ sessions: WorkbenchTerminalSession[] }>('GET', '/api/workbench/terminals');
+      const result = activeDesktop
+        ? await api.desktopPty!<{ sessions: WorkbenchTerminalSession[] }>(activeDesktop,{action:'list'})
+        : await api.request<{ sessions: WorkbenchTerminalSession[] }>('GET', '/api/workbench/terminals');
       if (disposed || request !== listRevision) return;
       const incoming = new Set(result.sessions.map(item => item.id));
       for (const id of sessions.keys()) {
@@ -646,7 +665,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     }
   }
 
-  async function openSession(serverId: string, path = activeServerPath): Promise<void> {
+  async function openSession(serverId: string, path = activeServerPath, _serverLabel?: string, relativePath?: string): Promise<void> {
     if (!path || !inContext(serverId, path) || openingRevision === selectionRevision) return;
     sessionsMenu.open = false;
     viewError = '';
@@ -659,11 +678,13 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     openingRevision = selection;
     const { cols, rows } = measureGrid();
     try {
-      const created = await api.request<WorkbenchTerminalSession>('POST', `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, {
-        path, cols, rows,
-      });
+      const created = activeDesktop
+        ? await api.desktopPty!<WorkbenchTerminalSession>(activeDesktop,{action:'open',relativePath,cols,rows})
+        : await api.request<WorkbenchTerminalSession>('POST', `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, {path,cols,rows});
       if (disposed || selection !== selectionRevision) return;
-      if (created.serverId !== serverId || created.cwd !== path) {
+      const expected = activeDesktop && relativePath && relativePath !== '.'
+        ? [path.replace(/[\\/]$/, ''),...relativePath.split('/')].join(/^[A-Za-z]:\\/.test(path) ? '\\' : '/') : path;
+      if (created.serverId !== serverId || created.cwd !== expected || !inContext(serverId,created.cwd)) {
         throw new Error(t('Destinazione del terminale cambiata. Aggiorna le sessioni.', 'Terminal destination changed. Refresh sessions.'));
       }
       sessions.set(created.id, liveSession(created));
@@ -702,7 +723,8 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     ++listRevision;
     scheduleRender();
     try {
-      await api.request('DELETE', `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
+      if (activeDesktop) await api.desktopPty!(activeDesktop,{action:'close',sessionId});
+      else await api.request('DELETE', `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
     } catch (reason) {
       if (!(reason instanceof ApiError && reason.status === 404)) {
         entry.closing = false;
@@ -757,6 +779,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     }
   }
 
+  const unsubscribe = api.onDesktopTerminal?.(event => { if (activeDesktop) handleEvent(event); });
   return {
     element,
     renderSidebar(container, server, canOpenTerminal, activePath) {
@@ -770,7 +793,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     openSession,
     selectSession,
     closeSession,
-    handleEvent,
+    handleEvent(event) { if (!activeDesktop) handleEvent(event); },
     syncVisible(isVisible, server, canOpen = false, activePath) {
       if (visible && !isVisible) {
         ++selectionRevision;
@@ -794,6 +817,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       sessions.clear();
       bind('');
       activeServer = undefined;
+      activeDesktop = undefined;
       activeServerPath = undefined;
       activeCanOpen = false;
       viewError = '';
@@ -801,6 +825,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     },
     dispose() {
       disposed = true;
+      unsubscribe?.();
       if (resizeTimer) clearTimeout(resizeTimer);
       doc.removeEventListener('pointerdown', closeMenusOutside);
       resizeObserver?.disconnect();

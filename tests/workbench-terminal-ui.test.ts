@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createTerminalController } from '../web/workbench/terminal-view.ts';
-import type { ClientApi } from '../web/api.ts';
+import type { ClientApi, DesktopTerminalRequest, DesktopTerminalTarget } from '../web/api.ts';
 import type { WorkbenchServer, WorkbenchTerminalSnapshot } from '../src/workbench-types.ts';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -14,6 +14,59 @@ const server = (id: string): WorkbenchServer => ({
 const snapshot = (id: string, serverId: string, cwd = home): WorkbenchTerminalSnapshot => ({
   id, serverId, serverLabel: serverId, cwd, kind: 'ssh', cols: 100, rows: 30, status: 'running',
   seq: 1, buffer: 'one', createdAt: '', updatedAt: '',
+});
+
+test('Windows desktop PTY stays in the workbench, scoped to the chat even when paths coincide', async t => {
+  const dom = new JSDOM('<body/>', { pretendToBeVisual:true });
+  const doc = dom.window.document;
+  const root = 'C:\\Users\\Ada\\Repo';
+  let target:DesktopTerminalTarget = { userId:'operator',conversationId:'first',path:root };
+  let emit: Parameters<NonNullable<ClientApi['onDesktopTerminal']>>[0] | undefined;
+  const requests: DesktopTerminalRequest[] = [];
+  const pty = {...snapshot('desktop-1','desktop',root+'\\src\\nested'), kind:'local' as const};
+  let external = 0;
+  const api: ClientApi = {
+    native:true, subscribe:()=>()=>{},
+    async request(){ external++; throw new Error('Unexpected gateway call'); },
+    async openDesktopTerminal(){ external++; },
+    onDesktopTerminal(handler){ emit=handler; return ()=>{ emit=undefined; }; },
+    async desktopPty<T>(to: DesktopTerminalTarget, req: DesktopTerminalRequest) {
+      assert.deepEqual(to,target);
+      requests.push(req);
+      return (req.action==='list' ? {sessions:[]} : pty) as T;
+    },
+  };
+  const controller = createTerminalController({api,doc,t:it=>it,copy:async()=>{},openTerminalView:()=>{},desktopTarget:()=>target});
+  t.after(()=>{controller.dispose();dom.window.close();});
+  doc.body.append(controller.element);
+  const frame = () => new Promise(resolve=>dom.window.requestAnimationFrame(resolve));
+  const input = doc.querySelector('textarea')!;
+  const screen = () => doc.querySelector('.wb-terminal-screen')!.textContent!.trim();
+  const event = (chunk:string) => ({id:0,ownerId:'operator',type:'terminal.output' as const,createdAt:'',
+    data:{sessionId:pty.id,seq:2,chunk}});
+  controller.syncVisible(true);
+  await controller.openSession('desktop',root,undefined,'src/nested');
+  await frame();
+  assert.equal(requests.find(r=>r.action==='open')?.relativePath,'src/nested');
+  assert.equal(screen(),'one');
+  controller.handleEvent(event('gateway'));
+  emit!(event(' local'));
+  input.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'a',bubbles:true}));
+  await frame();
+  assert.equal(screen(),'one local');
+  assert.deepEqual(requests.find(r=>r.action==='input'),{action:'input',sessionId:pty.id,data:'a'});
+  target = {...target,conversationId:'second'};
+  controller.syncVisible(true);
+  emit!(event('old chat'));
+  await frame();
+  assert.equal(screen(),'');
+  assert.equal(input.disabled,true);
+  await controller.openSession('desktop',root,undefined,'src/nested');
+  await controller.closeSession(pty.id);
+  await frame();
+  assert.equal(screen(),'');
+  assert.ok(requests.some(r=>r.action==='close'));
+  assert.equal(external,0);
 });
 
 async function terminal(t: test.TestContext, native = false) {

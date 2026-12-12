@@ -1,6 +1,6 @@
 import { gatewayTimeoutMs } from './transport-limits.ts';
 import type { ControlRoomLink, IdeSurface, IdeSurfaceAvailability, RunEvent } from '../src/contracts.ts';
-import type { EditorFolderHandoff, EditorProjectFolderChoice, LocalProjectFolderAction, WorkspaceEditorProposal } from '../src/workbench-types.ts';
+import type { DirectoryListing, EditorFolderHandoff, EditorProjectFolderChoice, LocalProjectFolderAction, WorkspaceEditorProposal } from '../src/workbench-types.ts';
 import { translator, type Language } from './language.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
 import type { ClaudeSubscriptionModel } from '../src/shared/team-models.ts';
@@ -16,6 +16,13 @@ export type ClaudeHostStatus = 'signed-in' | 'sign-in-required' | 'not-installed
 export type DesktopTerminalTarget = { userId: string; path: string } & (
   { choiceId: string; conversationId?: never } | { conversationId: string; choiceId?: never }
 );
+
+export type DesktopTerminalRequest =
+  | { action:'list' }
+  | { action:'open'; cols:number; rows:number; relativePath?:string }
+  | { action:'snapshot'|'close'; sessionId:string }
+  | { action:'resize'; sessionId:string; cols:number; rows:number }
+  | { action:'input'; sessionId:string; data:string };
 
 export interface ClientApi {
   readonly native: boolean;
@@ -45,6 +52,9 @@ export interface ClientApi {
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
   chooseDesktopWorkspace?(action: 'home' | 'choose' | 'restore'): Promise<{ id: string; path: string } | undefined>;
   openDesktopTerminal?(target: DesktopTerminalTarget): Promise<void>;
+  desktopPty?<T>(target: DesktopTerminalTarget, request: DesktopTerminalRequest): Promise<T>;
+  onDesktopTerminal?(handler: (event: RunEvent) => void): () => void;
+  desktopFiles?(target: DesktopTerminalTarget, action: 'list'|'file'|'directory'|'open'|'find', relativePath: string, cursor?: string): Promise<DirectoryListing | undefined>;
   openDesktopRoot?(path: string): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
   localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
@@ -63,6 +73,7 @@ export interface HostContext {
   workspace?: string;
   scope?: 'editor';
   machine?: string;
+  editorMachineIdentity?: string;
   remoteName?: string;
   activeFolder?: string;
   trusted?: boolean;
@@ -84,6 +95,8 @@ function editorHostContext(value: Record<string, unknown>): HostContext | undefi
   if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
   if (typeof value.trusted === 'boolean') result.trusted = value.trusted;
   if (typeof value.workspaceHost === 'boolean') result.workspaceHost = value.workspaceHost;
+  if (result.workspaceHost && result.trusted && typeof value.editorMachineIdentity === 'string' &&
+      /^machine-sha256:[a-f0-9]{64}$/.test(value.editorMachineIdentity)) result.editorMachineIdentity = value.editorMachineIdentity;
   if (text(value.localServerRoot,4096) && text(value.localDevice,64) && /^[a-f0-9]{64}$/.test(value.localDevice)) {
     result.localServerRoot = value.localServerRoot; result.localDevice = value.localDevice;
     if (text(value.localUserHome,4096) && value.localUserHome) result.localUserHome = value.localUserHome;
@@ -168,6 +181,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
   let sequence = 0;
   const requests = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timeout: ReturnType<typeof setTimeout> }>();
   const events = new Set<(event: RunEvent) => void>();
+  const terminalEvents = new Set<(event: RunEvent) => void>();
   const selections = new Set<(selection: { name: string; content: string }) => void>();
   const configured = new Set<() => void>();
   const states = new Set<(connected: boolean) => void>();
@@ -182,6 +196,8 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
       requests.delete(value.id); clearTimeout(pending.timeout);
       if (value.ok) pending.resolve(value.data);
       else pending.reject(new ApiError(value.data?.error ?? value.error ?? t('Richiesta non riuscita.'), Number(value.status) || 500, value.data?.code));
+    } else if (value.type === 'desktop-terminal-event' && (value.event?.type === 'terminal.output' || value.event?.type === 'terminal.closed')) {
+      for (const handler of terminalEvents) handler(value.event);
     } else if (value.type === 'event' && value.event && typeof value.event.type === 'string') {
       for (const handler of events) handler(value.event as RunEvent);
       for (const handler of states) handler(true);
@@ -249,6 +265,9 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
     chooseDesktopWorkspace: action => hostRequest<{ id: string; path: string } | undefined>({ type:'chooseDesktopWorkspace', action }),
     openDesktopTerminal: target => hostRequest<void>({ type: 'openDesktopTerminal', target }),
+    desktopPty: <T>(target: DesktopTerminalTarget, request: DesktopTerminalRequest) => hostRequest<T>({ ...request, type:'desktopPty', target }),
+    onDesktopTerminal(handler) { terminalEvents.add(handler); return () => terminalEvents.delete(handler); },
+    desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type:'desktopFiles', target, action, relativePath, cursor }),
     openDesktopRoot: path => hostRequest<EditorFolderHandoff>({ type: 'openDesktopRoot', path }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
     localProjectFolder: (projectId, action) => hostRequest<string | undefined>({ type: 'localProjectFolder', projectId, action }),
@@ -263,7 +282,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     dispose() {
       win.removeEventListener('message', listener);
       for (const request of requests.values()) { clearTimeout(request.timeout); request.reject(new ApiError(t('La vista è stata chiusa.'), 499, 'closed')); }
-      requests.clear(); events.clear(); selections.clear(); states.clear(); configured.clear(); hosts.clear();
+      requests.clear(); events.clear(); terminalEvents.clear(); selections.clear(); states.clear(); configured.clear(); hosts.clear();
       saving?.reject(new Error(t('La vista è stata chiusa.'))); saving = undefined;
       host.postMessage({ type: 'unsubscribe' });
     },

@@ -8,6 +8,7 @@ import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {desktopWorkingRoot,selectedDirectory} from '../src/execution/editor-files.ts';
+import {machineFingerprint} from '../src/execution/workbench-fs.ts';
 import type {EditorMount} from '../src/editor-workspace-protocol.ts';
 
 const require=createRequire(import.meta.url);
@@ -65,10 +66,12 @@ test('editor context reports the actual extension host and all opened folders wi
     {name:'Gateway',uri:h.uri('/srv/team/Gateway')},
     {name:'Virtual',uri:{...h.uri('/repo/project'),scheme:'github',fsPath:'/not-a-filesystem-path',toString:()=> 'github://repository/repo/project?private-token#fragment'}},
   ];
-  h.receive({type:'host-context',machine:'forged-browser-host',folders:[{name:'Forged',path:'/etc',scheme:'file'}],targetId:'forged-target'});
+  const identity=await machineFingerprint().catch(()=>undefined);
+  h.receive({type:'host-context',machine:'forged-browser-host',editorMachineIdentity:'forged-identity',folders:[{name:'Forged',path:'/etc',scheme:'file'}],targetId:'forged-target'});
   await h.wait(()=>h.posts.some(p=>p.type==='host-context'));
   assert.deepEqual(h.posts.at(-1),{
     type:'host-context',endpoint,host:'Host remoto (ssh-remote)',workspace:'Gateway, Gateway, Virtual',scope:'editor',
+    ...(identity ? {editorMachineIdentity:identity} : {}),
     machine:os.hostname(),remoteName:'ssh-remote',trusted:true,workspaceHost:true,activeFolder:'/home/funboy/Gateway',folders:[
       {name:'Gateway',path:'/home/funboy/Gateway',scheme:'file'},
       {name:'Gateway',path:'/srv/team/Gateway',scheme:'file'},
@@ -77,6 +80,11 @@ test('editor context reports the actual extension host and all opened folders wi
   });
   assert.equal(gatewayCalls,0);assert.equal(h.writes.length,0);assert.equal(h.commands.length,0);
   assert.doesNotMatch(JSON.stringify(h.posts),/forged-browser-host|forged-target|private-token|host-private-key/);
+  h.vscode.workspace.isTrusted=false;
+  const before=h.posts.length;
+  h.receive({type:'host-context'});
+  await h.wait(()=>h.posts.length>before);
+  assert.equal(h.posts.at(-1)?.editorMachineIdentity,undefined);
 });
 test('local desktop advertises its host root, registers an attested device project and reconnects only in local desktop windows', async t => {
   const local=await host(t);

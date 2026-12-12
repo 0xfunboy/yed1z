@@ -338,7 +338,8 @@ export class ControlRoom {
       void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
     }));
     if (api.onHost) this.disposers.push(api.onHost(host => {
-      const changed = !host.trusted || host.remoteName || this.host?.endpoint !== host.endpoint ||
+      const changed = !host.trusted || this.host?.remoteName !== host.remoteName || this.host?.endpoint !== host.endpoint ||
+          this.host?.workspaceHost !== host.workspaceHost || this.host?.editorMachineIdentity !== host.editorMachineIdentity ||
           this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome ||
           this.host?.localServerRoot !== host.localServerRoot;
       if (changed) {
@@ -1904,14 +1905,15 @@ export class ControlRoom {
       let lastKey = '';
       this.workingFolderPickerRender = () => {
         const entries = this.serverEntries(), active = this.activeServerEntry(entries);
-        const key = JSON.stringify([entries,active?.id,this.english]);
+        const pc = this.thisPcEntry(entries);
+        const key = JSON.stringify([entries,active?.id,this.english,pc?.id,this.desktopChoice?.path]);
         if (key === lastKey) return;
         const focused = this.document.activeElement as HTMLElement | null;
         const refocus = !lastKey || panel.contains(focused);
         lastKey = key;
-        const pc = entries.find(entry => entry.id === 'desktop');
         if (pc) {
-          panel.replaceChildren(this.desktopSection(pc),this.el('h3','server-picker-heading',this.english ? 'Servers' : 'Server'),
+          panel.replaceChildren(this.desktopSection(pc));
+          if (entries.length > 1) panel.append(this.el('h3','server-picker-heading',this.english ? 'Servers' : 'Server'),
             this.serverDirectory(entries.filter(entry => entry !== pc)));
         } else panel.replaceChildren(this.serverDirectory(entries));
         if (refocus) {
@@ -3938,13 +3940,15 @@ export class ControlRoom {
 
   private renderServerHome(pane: HTMLElement): void {
     const entries = this.serverEntries(), active = this.homePhase === 'conversation' ? this.activeServerEntry(entries) : undefined;
-    const key = JSON.stringify(['servers',this.english,entries,active,this.operator,this.desktopChoice?.path]);
+    const pc = this.thisPcEntry(entries);
+    const key = JSON.stringify(['servers',this.english,entries,active,this.operator,this.desktopChoice?.path,pc?.id]);
     if (key === this.homeKey) return;
     const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
     const query = this.historySearch.value;
     this.homeHistory?.clear(); this.homeHistory = undefined; this.homeKey = key;
     const inner = this.el('div','control-home-inner'), head = this.el('div','server-directory-heading');
-    const title = this.el('h2','',active?.label ?? (this.english ? 'Servers' : 'Server'));
+    const heading = pc && entries.length === 1 ? this.t('Questo PC') : this.english ? 'Servers' : 'Server';
+    const title = this.el('h2','',active?.label ?? heading);
     title.id = 'native-start-title'; title.tabIndex = -1;
     head.append(title);
     if (active?.canCreate) {
@@ -3955,10 +3959,8 @@ export class ControlRoom {
         this.setView('servers');
       },{className:'button subtle',icon:'settings'}));
     }
-    const pc = entries.find(entry => entry.id === 'desktop');
-    if (!active && pc) inner.append(this.desktopSection(pc));
-    inner.append(head);
     if (active) {
+      inner.append(head);
       if (active.id === 'desktop') {
         const bar = this.el('div','desktop-current-folder');
         const path = this.el('code','chat-folder-path',this.desktopChoice?.path ??
@@ -3974,8 +3976,9 @@ export class ControlRoom {
       this.mountHomeHistory(pane,inner,query);
     } else {
       const servers = entries.filter(entry => entry !== pc);
-      if (servers.length) inner.append(this.serverDirectory(servers));
-      else inner.append(this.el('p','empty',this.t('Nessun server registrato.')));
+      if (pc) inner.append(this.desktopSection(pc, servers.length ? undefined : head));
+      if (servers.length) inner.append(head,this.serverDirectory(servers));
+      else if (!pc) inner.append(head,this.el('p','empty',this.t('Nessun server registrato.')));
       pane.replaceChildren(inner);
     }
     if (focus) {
@@ -6814,11 +6817,31 @@ export class ControlRoom {
     this.q('#native-start-title').focus({preventScroll:true});
   }
 
-  private desktopSection(pc: ServerEntry): HTMLElement {
+  /** Group a verified Remote SSH host in the directory only. Keep its original
+   * registration for conversations, folder grants, files and terminal sessions. */
+  private thisPcEntry(entries: ServerEntry[]): ServerEntry | undefined {
+    const desktop = entries.find(entry => entry.id === 'desktop');
+    if (desktop) return desktop;
+    const host = this.host, identity = host?.editorMachineIdentity;
+    if (!this.api.native || !host?.trusted || !host.workspaceHost || host.remoteName !== 'ssh-remote' ||
+        !identity || !/^machine-sha256:[a-f0-9]{64}$/u.test(identity)) return;
+    const matches = new Set<string>();
+    for (const server of this.data?.registeredServers ?? []) {
+      if (!server.canBrowse || !server.targetId || server.state === 'archived' || server.state === 'unavailable') continue;
+      const local = server.kind === 'local' ? this.data?.coordinatorMachineIdentity : undefined;
+      const proof = server.observation;
+      if (proof && (proof.targetId !== server.targetId || proof.machineIdentity !== identity)) continue;
+      if ((local ?? proof?.machineIdentity) === identity) matches.add(server.id);
+    }
+    const groups = entries.filter(entry => entry.canOpen && entry.ids.some(id => matches.has(id)));
+    if (groups.length === 1) return groups[0];
+  }
+
+  private desktopSection(pc: ServerEntry, heading?: HTMLElement): HTMLElement {
     const section = this.el('section','desktop-directory');
-    const title = this.el('div','server-directory-heading');
-    title.append(this.el('h2','',this.t('Questo PC')));
-    section.append(title,this.serverDirectory([pc]));
+    const title = heading ?? this.el('div','server-directory-heading');
+    if (!heading) title.append(this.el('h2','',this.t('Questo PC')));
+    section.append(title,this.serverDirectory([pc],true));
     return section;
   }
 
@@ -6875,23 +6898,23 @@ export class ControlRoom {
       actions,error);
   }
 
-  private serverDirectory(entries: ServerEntry[]): HTMLElement {
+  private serverDirectory(entries: ServerEntry[], thisPc = false): HTMLElement {
     const list = this.el('ul','server-directory-list'), active = this.activeServerEntry(entries);
     for (const entry of entries) {
-      const pc = entry.id === 'desktop';
-      const row = this.el('li'), open = this.button('',() => pc ? this.enterDesktop() : this.selectHomeServer(entry.id),{className:'button server-directory-entry'});
-      if (pc && !this.desktopChoice) open.setAttribute('aria-haspopup','dialog');
+      const local = entry.id === 'desktop';
+      const row = this.el('li'), open = this.button('',() => local ? this.enterDesktop() : this.selectHomeServer(entry.id),{className:'button server-directory-entry'});
+      if (local && !this.desktopChoice) open.setAttribute('aria-haspopup','dialog');
       open.dataset.startServer = entry.id; open.dataset.machineKey = entry.key;
       open.disabled = !entry.canOpen;
       if (entry.key === active?.key) open.setAttribute('aria-current','true');
       const identity = this.el('span','server-group-identity');
-      identity.append(this.el('strong','server-entry-name',pc && this.host?.machine ? this.host.machine : entry.label));
-      const directory = pc ? this.desktopChoice?.path ?? entry.path : entry.path;
+      identity.append(this.el('strong','server-entry-name',local && this.host?.machine ? this.host.machine : entry.label));
+      const directory = local ? this.desktopChoice?.path ?? entry.path : entry.path;
       if (directory) {
         const path = this.el('code','server-root-path',directory); path.title = directory; identity.append(path);
       }
       if (entry.status) identity.append(this.el('span','fine-print',entry.status));
-      open.append(this.icon(entry.id === 'desktop' ? 'remote' : 'server'),identity);
+      open.append(this.icon(thisPc ? 'remote' : 'server'),identity);
       if (entry.canOpen) open.append(this.icon('chevron'));
       row.append(open); list.append(row);
     }

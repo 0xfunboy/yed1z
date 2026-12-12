@@ -53,6 +53,7 @@ export interface Workbench {
   resetLayout(): void;
 }
 type Activity = 'explorer' | 'git' | 'conversations' | 'terminal';
+type ExplorerTarget = WorkbenchServer | DesktopTerminalTarget;
 type Layout = { sidebar: number; inspector: number; activity: Activity };
 type MenuEntry = [label: string, action: () => void, icon?: IconName];
 type ContextAction = { label: string; icon: IconName; group?: 'copy' | 'open' | 'danger'; action(): void };
@@ -135,7 +136,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     catch { const { body } = dialog(t('Copia percorso', 'Copy path')); const field = el('input'); field.value = text; field.readOnly = true; field.setAttribute('aria-label', t('Percorso da copiare', 'Path to copy')); body.append(field); field.focus(); field.select(); }
   };
   const valid = (captured: number) => !disposed && captured === epoch;
-  const relativePath = (path: string, base: string) => path === base ? '' : path.startsWith(base.replace(/\/$/, '') + '/') ? path.slice(base.replace(/\/$/, '').length + 1) : path;
+  const relativePath = (path: string, base: string) => {
+    if (path === base) return '';
+    const windows = /^[a-z]:\\/iu.test(base), separator = windows ? '\\' : '/';
+    const prefix = base.endsWith(separator) ? base : base + separator;
+    if (!path.startsWith(prefix)) return path;
+    return windows ? path.slice(prefix.length).replaceAll('\\','/') : path.slice(prefix.length);
+  };
   const projectExecution = () => data?.executionContexts?.find(item => item.projectId === project?.id);
   const projectPath = () => projectExecution()?.directory ?? project?.workspace ?? '';
   const activities: readonly Activity[] = ['conversations', 'explorer', 'git', 'terminal'];
@@ -210,10 +217,23 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   function createFolderDialog(parentPath: string, server: WorkbenchServer, onCreated?: (createdPath: string) => void): void {
     createEntryDialog(parentPath, server, 'folder', onCreated);
   }
-  function createEntryDialog(parentPath: string, server: WorkbenchServer, kind: 'folder' | 'file', onCreated?: (createdPath: string) => void): void {
+  function createEntryDialog(parentPath: string, target: ExplorerTarget, kind: 'folder' | 'file', onCreated?: (createdPath: string) => void): void {
     const captured = epoch;
     const file = kind === 'file';
-    const { dialog: modal, body } = dialog(file ? t('Nuovo file','New file') : t('Nuova cartella', 'New folder'), `${displayServerName(server)} · ${parentPath}`);
+    const host = 'id' in target ? displayServerName(target) : t('Questo PC','This computer');
+    const { dialog: modal, body } = dialog(file ? t('Nuovo file','New file') : t('Nuova cartella', 'New folder'), host + ' · ' + parentPath);
+    async function create(name: string) {
+      if (!('id' in target)) {
+        if (target !== desktopTerminal || !api.desktopFiles) throw new Error(t('Scegli una cartella su Questo PC.','Choose a folder on this computer.'));
+        const path = [relativePath(parentPath,target.path),name].filter(Boolean).join('/');
+        await api.desktopFiles(target,file ? 'file' : 'directory',path);
+        return parentPath + (parentPath.includes('\\') ? '\\' : '/') + name;
+      }
+      const created = await api.request<ServerAttestation | WorkspaceFile>('POST', '/api/workbench/servers/' + encodeURIComponent(target.id) + (file ? '/file' : '/folders'), {parent:parentPath,name});
+      if ('targetId' in created && created.targetId && created.targetId !== target.targetId)
+        throw new Error(t('Il server della cartella non corrisponde alla selezione.', 'The folder server does not match your selection.'));
+      return created.path;
+    }
     const form = el('form', undefined, 'wb-folder-create');
     const name = el('input');
     const label = el('label', file ? t('Nome del file','File name') : t('Nome della nuova cartella', 'New folder name'), 'wb-field');
@@ -238,16 +258,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         return;
       }
       submit.disabled = cancel.disabled = true;
-      void api.request<ServerAttestation | WorkspaceFile>('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/${file ? 'file' : 'folders'}`, {
-        parent: parentPath,
-        name: name.value,
-      }).then(created => {
+      void create(name.value).then(path => {
         if (!valid(captured) || !modal.isConnected) return;
-        if ('targetId' in created && created.targetId && created.targetId !== server.targetId) {
-          throw new Error(t('Il server della cartella non corrisponde alla selezione.', 'The folder server does not match your selection.'));
-        }
         modal.close();
-        onCreated?.(created.path);
+        onCreated?.(path);
       }).catch(reason => {
         if (valid(captured) && modal.isConnected) error(problems, reason);
       }).finally(() => {
@@ -255,19 +269,22 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       });
     });
   }
-  function serverRootActions(server: WorkbenchServer, path: string, onFolderCreated?: () => void): ContextAction[] {
+  function rootActions(target: ExplorerTarget, path: string, onFolderCreated: () => void, toolbar = false): ContextAction[] {
     const result: ContextAction[] = [];
-    if (canCreateFolder(server)) {
-      result.push({ icon: 'filePlus', label: t('Nuovo file…', 'New file…'), action: () => { createEntryDialog(path, server, 'file', onFolderCreated); } });
-      result.push({ icon: 'folderPlus', label: t('Nuova cartella…', 'New folder…'), action: () => { createFolderDialog(path, server, onFolderCreated); } });
+    if (!('id' in target) || canCreateFolder(target)) {
+      result.push({ icon: 'filePlus', label: t('Nuovo file…', 'New file…'), action: () => createEntryDialog(path, target, 'file', onFolderCreated) });
+      result.push({ icon: 'folderPlus', label: t('Nuova cartella…', 'New folder…'), action: () => createEntryDialog(path, target, 'folder', onFolderCreated) });
     }
     result.push({ icon: 'copy', group: 'copy', label: t('Copia percorso', 'Copy path'), action: () => { void copy(path); } });
-    const serverBase = server.rootPath ?? server.defaultPath;
-    if (serverBase) {
+    const serverBase = 'id' in target ? target.rootPath ?? target.defaultPath : target.path;
+    if (!toolbar && serverBase) {
       result.push({ icon: 'copy', group: 'copy', label: t('Copia percorso dalla root', 'Copy path from root'), action: () => { void copy(relativePath(path, serverBase) || '.'); } });
     }
-    if (canUseTerminal(server)) {
-      result.push({ icon: 'terminal', group: 'open', label: t('Apri terminale qui', 'Open terminal here'), action: () => { void terminal.openSession(server.id, path, server.label); } });
+    if (!('id' in target) || canUseTerminal(target)) {
+      result.push({ icon: 'terminal', group: 'open', label: t('Apri terminale qui', 'Open terminal here'), action: () => {
+        if ('id' in target) void terminal.openSession(target.id,path,target.label);
+        else if (target === desktopTerminal) void terminal.openSession('desktop',target.path,undefined,relativePath(path,target.path) || '.');
+      } });
     }
     return result;
   }
@@ -275,7 +292,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (activityDisabledReason(activity)) return;
     if (activity === 'terminal') {
       layout.activity = 'terminal'; saveLayout();
-      if (!desktopTerminal) navigate('terminal');
+      if (!desktopTerminal || api.desktopPty) navigate('terminal');
       setPanelOpen('sidebar', true);
       renderActivity();
       return;
@@ -457,8 +474,56 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     statusBar.append(button(currentFile ? t('Anteprima · sola lettura', 'Preview · read only') : t('Chat', 'Chat'), () => showFile(undefined)));
   }
+  function explorerToolbar(target: ExplorerTarget, path: string) {
+    const toolbar = el('div', undefined, 'wb-panel-toolbar wb-explorer-toolbar');
+    const refresh = () => {
+      directory = undefined; treePages.clear(); void renderProjectFiles();
+    };
+    const location = 'id' in target ? el('code',path,'wb-explorer-path') : el('button',undefined,'wb-button wb-explorer-path');
+    if (location instanceof win.HTMLButtonElement) {
+      toolbar.classList.add('wb-editor-explorer','wb-editor-files');
+      location.type = 'button';
+      location.setAttribute('aria-label',t('Apri in Explorer di VS Code','Open in VS Code Explorer'));
+      const code = el('code'), text = el('bdi',path);
+      text.dir = 'ltr'; code.append(text);
+      location.append(svg('folder'),code);
+      location.addEventListener('click',() => {
+        if (!panel.contains(toolbar) || desktopTerminal !== target || !api.openDesktopRoot) return;
+        panel.querySelector('.wb-error')?.remove();
+        location.disabled = true;
+        void api.openDesktopRoot(path).catch(reason => {
+          if (panel.contains(toolbar)) error(panel,reason);
+        }).finally(() => { location.disabled = false; });
+      });
+    }
+    location.tabIndex = 0;
+    location.title = path;
+    location.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      contextMenu(location,rootActions(target,path,refresh),event.clientX,event.clientY);
+    });
+    location.addEventListener('keydown', event => {
+      if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) {
+        event.preventDefault();
+        contextMenu(location,rootActions(target,path,refresh));
+      }
+    });
+    const actions = el('div',undefined,'wb-explorer-actions');
+    actions.setAttribute('role','group');
+    actions.setAttribute('aria-label',t('Azioni della cartella','Folder actions'));
+    const buttons = rootActions(target,path,refresh,true);
+    buttons.unshift({icon:'refresh',label:t('Aggiorna file','Refresh files'),action:refresh});
+    for (const item of buttons) {
+      const control = iconButton(item.label,() => { if (panel.contains(toolbar)) item.action(); },item.icon);
+      if (item.icon === 'terminal' && !('id' in target)) control.classList.add('wb-editor-terminal');
+      actions.append(control);
+    }
+    toolbar.append(location,actions);
+    return toolbar;
+  }
+  /** Older extension hosts only support handing the folder off to VS Code. */
   function editorExplorer(path: string, open: () => Promise<unknown>) {
-    const toolbar = el('div', undefined, 'wb-panel-toolbar wb-explorer-toolbar wb-editor-explorer');
+    const toolbar = el('div', undefined, 'wb-panel-toolbar wb-explorer-toolbar wb-editor-explorer wb-editor-handoff');
     const location = el('code', undefined, 'wb-explorer-path');
     location.title = path;
     location.tabIndex = 0;
@@ -519,49 +584,16 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       panel.append(restrictedRootNotice()); return;
     }
     if (layout.activity === 'explorer' && fileServer?.canBrowse) {
-      const activeServer = fileServer;
-      const activeRoot = serverRoot ?? activeServer.defaultPath ?? activeServer.rootPath ?? '/';
-      const refreshExplorer = () => {
-        directory = undefined; treePages.clear(); void renderProjectFiles();
-      };
-      const toolbar = el('div', undefined, 'wb-panel-toolbar wb-explorer-toolbar');
-      const rootCode = el('code', activeRoot, 'wb-explorer-path');
-      const actions = el('div', undefined, 'wb-explorer-actions');
-      actions.setAttribute('role', 'group');
-      actions.setAttribute('aria-label', t('Azioni della cartella', 'Folder actions'));
-      rootCode.tabIndex = 0;
-      rootCode.title = activeRoot;
-      rootCode.addEventListener('contextmenu', event => {
-        event.preventDefault();
-        contextMenu(rootCode, serverRootActions(activeServer, activeRoot, refreshExplorer), event.clientX, event.clientY);
-      });
-      rootCode.addEventListener('keydown', event => {
-        if (event.key === 'F10' && event.shiftKey) {
-          event.preventDefault();
-          contextMenu(rootCode, serverRootActions(activeServer, activeRoot, refreshExplorer));
-        }
-      });
-      actions.append(iconButton(t('Aggiorna file','Refresh files'), refreshExplorer, 'refresh'));
-      if (canCreateFolder(activeServer)) {
-        actions.append(iconButton(t('Nuovo file…', 'New file…'), () => {
-          createEntryDialog(activeRoot, activeServer, 'file', refreshExplorer);
-        }, 'filePlus'));
-        actions.append(iconButton(t('Nuova cartella…', 'New folder…'), () => {
-          createFolderDialog(activeRoot, activeServer, refreshExplorer);
-        }, 'folderPlus'));
-      }
-      actions.append(iconButton(t('Copia percorso', 'Copy path'), () => { void copy(activeRoot); }, 'copy'));
-      if (canUseTerminal(activeServer)) {
-        actions.append(iconButton(t('Apri terminale qui', 'Open terminal here'), () => {
-          void terminal.openSession(activeServer.id, activeRoot, activeServer.label);
-        }, 'terminal'));
-      }
-      toolbar.append(rootCode, actions);
-      panel.append(toolbar); void renderProjectFiles(); return;
+      panel.append(explorerToolbar(fileServer,serverRoot ?? fileServer.defaultPath ?? fileServer.rootPath ?? '/'));
+      void renderProjectFiles();
+      return;
     }
     if (layout.activity === 'explorer' && selectedDesktopRoot && api.openDesktopRoot) {
       const path = selectedDesktopRoot;
-      panel.append(editorExplorer(path, () => api.openDesktopRoot!(path)));
+      if (api.desktopFiles && desktopTerminal?.path === path) {
+        panel.append(explorerToolbar(desktopTerminal,path));
+        void renderProjectFiles();
+      } else panel.append(editorExplorer(path, () => api.openDesktopRoot!(path)));
       return;
     }
     if (serverMode() && !project) { info(panel,selectServerLabel()); return; }
@@ -589,19 +621,34 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   async function renderProjectFiles() {
     const captured = epoch, revision = paneRevision, request = ++fileRequest, selected = project;
     resumeExplorerSearch = undefined;
-    const server = fileServer, rootPath = serverRoot;
-    if (!selected && !server) return;
+    const server = fileServer, desktop = !server && api.desktopFiles ? desktopTerminal : undefined;
+    const rootPath = desktop?.path ?? serverRoot, target = desktop ?? server;
+    if (!selected && !target) return;
     const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
-    const base = server ? `/api/workbench/servers/${encodeURIComponent(server.id)}` : `/api/projects/${encodeURIComponent(selected!.id)}/files`;
+    const base = desktop ? '' : server ? `/api/workbench/servers/${encodeURIComponent(server.id)}` : `/api/projects/${encodeURIComponent(selected!.id)}/files`;
+    const readDesktop = async (target: DesktopTerminalTarget, action: 'list' | 'find', path: string, cursor?: string) => {
+      const result = await api.desktopFiles!(target,action,path,cursor);
+      if (!result || result.rootPath !== target.path)
+        throw new Error(t('La cartella è cambiata. Aggiorna la vista.','The folder changed. Refresh the view.'));
+      return result;
+    };
+    const openFile = (entry: WorkbenchDirectoryEntry) => {
+      if (!validPane()) return;
+      if (!desktop) { void openProjectFile(entry); return; }
+      panel.querySelector('.wb-error')?.remove();
+      void api.desktopFiles!(desktop,'open',relativePath(entry.path,desktop.path)).catch(reason => {
+        if (validPane()) error(panel,reason);
+      });
+    };
     const listing = el('div', undefined, 'wb-explorer-list');
     panel.querySelector('.wb-explorer-list')?.remove(); panel.append(listing);
     const search = el('input'); search.type='search'; search.placeholder=t('Cerca per nome…','Find by name…');
     search.setAttribute('aria-label',t('Cerca file per nome','Find files by name'));
     const tree = el('div',undefined,'wb-file-tree');
-    tree.setAttribute('role','tree'); tree.setAttribute('aria-label',server ? t('File del server','Server files') : t('File del progetto','Project files'));
-    if (server && rootPath) {
+    tree.setAttribute('role','tree'); tree.setAttribute('aria-label',desktop ? t('File di Questo PC','Files on this computer') : server ? t('File del server','Server files') : t('File del progetto','Project files'));
+    if (target && rootPath) {
       const openRootMenu = (x: number, y: number) => {
-        contextMenu(tree, serverRootActions(server, rootPath, () => {
+        contextMenu(tree, rootActions(target, rootPath, () => {
           directory = undefined; treePages.clear(); void renderProjectFiles();
         }), x, y);
       };
@@ -620,6 +667,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     listing.append(search,tree);
     const fetchPage = async (key = '', cursor?: string) => {
+      if (desktop) return readDesktop(desktop,'list',key,cursor);
       const path = server && rootPath ? (key ? rootPath.replace(/\/$/,'')+'/'+key : rootPath) : key;
       const result = await api.request<DirectoryListing>('GET',base+(server ? '/tree?' : '?')+new URLSearchParams({path,...(cursor?{cursor}:{})}));
       if (server && (result.serverId !== server.id || rootPath && result.path !== path)) throw new Error(t('La destinazione è cambiata. Riapri il server.','The destination changed. Reopen the server.'));
@@ -628,7 +676,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const actions = (entry: WorkbenchDirectoryEntry) => {
       const baseRoot = directory?.rootPath ?? rootPath ?? '';
       const result: ContextAction[] = [];
-      if (server && entry.kind === 'directory' && canCreateFolder(server)) {
+      if (target && entry.kind === 'directory' && (desktop || canCreateFolder(server))) {
         const refreshBranch = () => {
           const rel = relativePath(entry.path, baseRoot);
           if (rel) expandedFolders.add(rel);
@@ -639,22 +687,29 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           void renderProjectFiles();
         };
         result.push(
-          { icon: 'filePlus', label: t('Nuovo file…','New file…'), action: () => createEntryDialog(entry.path, server, 'file', refreshBranch) },
-          { icon: 'folderPlus', label: t('Nuova cartella…', 'New folder…'), action: () => createFolderDialog(entry.path, server, refreshBranch) },
+          { icon: 'filePlus', label: t('Nuovo file…','New file…'), action: () => createEntryDialog(entry.path, target, 'file', refreshBranch) },
+          { icon: 'folderPlus', label: t('Nuova cartella…', 'New folder…'), action: () => createEntryDialog(entry.path, target, 'folder', refreshBranch) },
         );
       }
       result.push(
         {icon: 'copy', group: 'copy', label: t('Copia percorso','Copy path'),action:()=>{void copy(entry.path);}},
         {icon: 'copy', group: 'copy', label: t('Copia percorso dalla root','Copy path from root'),action:()=>{void copy(relativePath(entry.path,baseRoot) || '.');}},
       );
-      if (server && canUseTerminal(server)) {
+      if (desktop) {
+        const path = relativePath(entry.path,desktop.path);
+        const directory = entry.kind === 'directory' ? path : path.split('/').slice(0,-1).join('/') || '.';
+        result.push({
+          icon: 'terminal', group: 'open', label: entry.kind === 'directory' ? t('Apri terminale qui', 'Open terminal here') : t('Apri terminale nella cartella', 'Open terminal in folder'),
+          action: () => { if (validPane()) void terminal.openSession('desktop',desktop.path,undefined,directory); },
+        });
+      } else if (server && canUseTerminal(server)) {
         const termPath = entry.kind === 'directory' ? entry.path : (entry.path.split('/').slice(0, -1).join('/') || baseRoot || '/');
         result.push({
           icon: 'terminal', group: 'open', label: entry.kind === 'directory' ? t('Apri terminale qui', 'Open terminal here') : t('Apri terminale nella cartella', 'Open terminal in folder'),
           action: () => { void terminal.openSession(server.id, termPath, server.label); },
         });
       }
-      if (selected && (!server || projectPath() === rootPath && selected.targetId === server.targetId) && (data?.user.role==='admin' || (data?.user.role==='operator' && data.user.id===selected.ownerId))) {
+      if (!desktop && selected && (!server || projectPath() === rootPath && selected.targetId === server.targetId) && (data?.user.role==='admin' || (data?.user.role==='operator' && data.user.id===selected.ownerId))) {
         result.push({icon: 'trash', group: 'danger', label: t('Sposta nel cestino…','Move to trash…'),action:()=>{void trashFile(entry);}});
       }
       return result;
@@ -675,7 +730,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const result = page;
       treePages.set(key,result);
       if (!key) directory = result;
-      renderTree(container,result,entry=>{if(entry.kind==='file')void openProjectFile(entry);},actions,undefined,(entry,row)=>{
+      renderTree(container,result,entry=>{if(entry.kind==='file')openFile(entry);},actions,undefined,(entry,row)=>{
         const child = el('div',undefined,'wb-tree-group');
         child.setAttribute('role','group');
         const relative = relativePath(entry.path,result.rootPath);
@@ -721,10 +776,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const searchFiles = async () => {
         if (!current()) return;
         try {
-          const result=await api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,...(server && rootPath ? {path:rootPath} : {})}));
+          const result = desktop
+            ? await readDesktop(desktop,'find',query)
+            : await api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,...(server && rootPath ? {path:rootPath} : {})}));
           if(!current())return;
           renderTree(tree,{...result,path:result.rootPath,omitted:0},entry=>{
-            if(entry.kind==='file')void openProjectFile(entry);
+            if(entry.kind==='file')openFile(entry);
             else {
               const segments=relativePath(entry.path,result.rootPath).split('/');
               for (let count=1;count<=segments.length;count++) expandedFolders.add(segments.slice(0,count).join('/'));
@@ -737,7 +794,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
             if (parent) row.append(el('small',parent,'wb-search-parent'));
           }
           if(!result.entries.length)tree.replaceChildren(el('p',t('Nessun file trovato','No files found'),'wb-help'));
-          if(result.truncated)info(tree,t('Ricerca parziale. Prova con un nome più preciso.','Partial search. Try a more specific name.'));
+          if('truncated' in result && result.truncated)info(tree,t('Ricerca parziale. Prova con un nome più preciso.','Partial search. Try a more specific name.'));
         } catch(reason){if(current()){tree.replaceChildren();error(tree,reason);}}
       };
       timer=setTimeout(() => {
@@ -1514,7 +1571,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const chat = conversationId ? next.conversations.find(item=>item.id===conversationId) : undefined;
       const scope = chat?.serverScope;
       let nativeTarget: DesktopTerminalTarget | undefined;
-      if (desktopRoot && !selectedServer && api.native && api.openDesktopTerminal && ['admin','operator'].includes(next.user.role)) {
+      if (desktopRoot && !selectedServer && api.native && (api.desktopPty || api.openDesktopTerminal) && ['admin','operator'].includes(next.user.role)) {
         const userId = next.user.id;
         if (conversationId && chat?.ownerId === userId && !chat.serverId && !scope && selected?.ownerId === userId &&
             selected.id === chat.projectId && selected.editorFolder?.deviceRoot && !selected.serverId && !selected.targetId &&
@@ -1559,16 +1616,16 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     openFolderPicker, openEditorFolderPicker, bindEditor, syncSidebarToggle,
     openRepositories: () => activate('git'),
     async openTerminal(serverId?: string, path?: string) {
-      const targetId = serverId ?? fileServer?.id;
+      const targetId = serverId ?? fileServer?.id ?? (desktopTerminal && api.desktopPty ? 'desktop' : undefined);
       if (!targetId) { activate('terminal'); return; }
       const targetServer = data?.registeredServers?.find(item => item.id === targetId) ?? fileServer;
-      await terminal.openSession(targetId, path ?? serverRoot ?? targetServer?.defaultPath ?? targetServer?.rootPath, targetServer && displayServerName(targetServer));
+      await terminal.openSession(targetId, path ?? desktopTerminal?.path ?? serverRoot ?? targetServer?.defaultPath ?? targetServer?.rootPath, targetServer && displayServerName(targetServer));
     },
     openServerQuickActions(anchor: HTMLElement, x?: number, y?: number): boolean {
       if (!fileServer?.canBrowse || restrictedServerPath(fileServer, serverRoot)) return false;
       const path = serverRoot ?? fileServer.defaultPath ?? fileServer.rootPath;
       if (!path) return false;
-      const list = serverRootActions(fileServer, path, () => {
+      const list = rootActions(fileServer, path, () => {
         directory = undefined;
         treePages.clear();
         if (layout.activity === 'explorer' && shell.classList.contains('sidebar-open')) void renderProjectFiles();

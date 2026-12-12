@@ -7,7 +7,7 @@ export interface CommandCapability { commandSandbox?:'linux-bwrap-v1'; reason?:s
 export async function getCommandCapability(target:ExecutionTarget,signal:AbortSignal):Promise<CommandCapability> {
     signal.throwIfAborted();
     if(target.kind==='editor')return target.commandSandbox==='linux-bwrap-v1'?{commandSandbox:target.commandSandbox}:
-        {reason:'Il PC non ha negoziato il terminale Linux confinato; collega una finestra attendibile con bwrap e systemd utente oppure seleziona un server disponibile.'};
+        {reason:'Puoi eseguire i comandi manualmente in Terminale su Questo PC. I comandi automatici della chat richiedono un ambiente Linux con bwrap e systemd utente attivi o un server compatibile.'};
     try {
         const request={target,operation:{kind:'command-capability' as const},signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]),approve:async()=>false};
         const result=await (target.kind==='ssh'?executeRemote(request):executeLocal(request));
