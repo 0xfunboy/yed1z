@@ -1,5 +1,12 @@
 import { ATTACHMENT_ACCEPT } from '../../src/shared/attachment-formats.ts';
 
+// Shared shortcuts are authored once. Each host menu keeps its own access checks.
+export const folderToolsHeading = 'Strumenti della cartella';
+export const sharedFolderTools = [
+  { view: 'agents', label: 'Agenti', icon: 'people' },
+  { view: 'knowledge', label: 'Conoscenza', icon: 'book' },
+] as const;
+
 /** Static shared Web/VS Code shell. Behavior and authenticated state are composed by ControlRoom. */
 export function controlRoomShell(messageLimit: number): string {
   const projectPicker = `<div class="record-row working-folder-active">
@@ -20,10 +27,9 @@ export function controlRoomShell(messageLimit: number): string {
         <button type="button" class="wb-button" id="folder-visibility" hidden>Visibilità</button>
       </div>
       <div class="folder-menu-group">
-        <p>Strumenti della cartella</p>
-        <button type="button" class="wb-button" data-view="agents">Agenti</button>
+        <p>${folderToolsHeading}</p>
+        ${sharedFolderTools.map(tool => `<button type="button" class="wb-button" data-view="${tool.view}">${tool.label}</button>`).join('')}
         <button type="button" class="wb-button" id="open-journey" data-view="journey">Percorso di lavoro</button>
-        <button type="button" class="wb-button" data-view="knowledge">Conoscenza</button>
         <button type="button" class="wb-button" data-view="releases">Consegne e rilasci</button>
       </div>
       <div class="folder-menu-group" id="folder-management" hidden>

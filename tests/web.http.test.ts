@@ -76,7 +76,11 @@ test('server Home opens and creates conversations, including history across lega
   assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('server'),context.serverId);
   f.root.querySelector<HTMLButtonElement>('#chat-options')!.click();
   const options = f.root.querySelector<HTMLDialogElement>('.conversation-options-dialog[open]')!;
-  assert.ok(f.button('Istruzioni e memoria',options)); assert.ok(f.button('Modelli e squadra',options));
+  const shortcuts = (container: ParentNode) => Array.from(container.querySelectorAll('button'))
+    .filter(button => ['Agenti', 'Conoscenza'].includes(button.textContent!.trim()))
+    .map(button => [button.textContent!.trim(), button.querySelector('svg')?.getAttribute('data-icon')]);
+  assert.deepEqual(shortcuts(options), [['Agenti', 'people'], ['Conoscenza', 'book']]);
+  assert.deepEqual(shortcuts(options), shortcuts(f.root.querySelector('#folder-options-panel')!));
   assert.doesNotMatch(options.textContent ?? '',/Configura workspace|Nuovo progetto|Impostazioni del progetto/u);
   options.close();
   assert.ok(f.requests.some(call => call.method === 'POST' && call.path === '/api/workbench/servers/configured%3Alocal/conversations' && call.status === 201));

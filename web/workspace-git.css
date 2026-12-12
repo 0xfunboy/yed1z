@@ -24,7 +24,8 @@
 .workspace-git li+li { margin-top:.5rem; }
 .workspace-git .workspace-execution ul { padding-inline-start:1.3rem; font-size:.84rem; overflow-wrap:anywhere; }
 
-.workspace-git .rc-ledger { display:grid; gap:.7rem; overflow-wrap:anywhere; }
+.workspace-git .rc-ledger { display:grid; gap:var(--room-group-gap); overflow-wrap:anywhere; }
+.workspace-git .rc-ledger > :is(div,p):empty { display:none; }
 .workspace-git .rc-ledger > button { justify-self:start; }
 .workspace-git .rc-ledger article { display:grid; gap:.45rem; margin-top:.6rem; }
 .workspace-git .rc-ledger pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.8rem; }

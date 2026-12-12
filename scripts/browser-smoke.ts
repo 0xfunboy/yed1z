@@ -197,7 +197,10 @@ async function checkChatSettingsContrast(control: any) {
     });
     assert.ok(contrasts.every((contrast: number) => contrast >= 3), `Icon contrast in light and dark themes: ${contrasts}`);
 }
-function modelGroupMarker(summary: HTMLElement) {
+// Read the live summary and both pseudo-elements in one browser task. A catalogue
+// refresh can replace a Playwright element handle between resolution and evaluation.
+function modelGroupMarker(index: number) {
+    const summary = document.querySelectorAll<HTMLElement>('.model-choice-dialog[open] details[data-model-section] > summary')[index]!;
     const before = getComputedStyle(summary, '::before'), after = getComputedStyle(summary, '::after');
     const rotation = new DOMMatrixReadOnly(before.transform === 'none' ? undefined : before.transform);
     return {
@@ -411,6 +414,7 @@ try {
     const serverRoot = path.join(directory,'machine');
     await mkdir(path.join(serverRoot,'documents'), {recursive:true});
     await writeFile(path.join(serverRoot,'documents','guide.txt'),'Selected server file');
+    await mkdir(path.join(serverRoot,'.ssh'));
     const currentServer = new Application({directory:path.join(directory,'server-state'),staticDir:path.join(buildRoot,'dist/web'),
         config:{...defaultConfig(), port:0, nodes:[], providers:[], targets:[{kind:'local',id:'studio',nodeId:'studio',
             workspaceRoot:serverRoot,commands:[]}]},complete:async()=>{ modelCalls++; throw new Error('Unexpected model request'); }});
@@ -443,6 +447,29 @@ try {
                         fullPath:path.title};
                 });
                 assert.deepEqual(groups,{boxed:true,alignedRight:true,separated:true,actions:5,fullPath:serverRoot});
+                const tree = ui.locator('#wb-context-panel [role="tree"]');
+                await tree.getByText('1 voce esclusa · percorsi protetti, link simbolici o file speciali.',{exact:true}).waitFor();
+                assert.equal(await tree.locator('[role="treeitem"]').filter({hasText:'.ssh'}).count(),0);
+                const emptySpace = await tree.evaluate((element: HTMLElement) => {
+                    const box = element.getBoundingClientRect();
+                    const last = element.lastElementChild!.getBoundingClientRect();
+                    const container = element.closest('.sidebar-content')!.getBoundingClientRect();
+                    return {x:Math.floor(box.width/2),y:Math.floor(box.height-20),free:box.bottom-last.bottom,
+                        reachesBottom:Math.abs(box.bottom-container.bottom)<=1};
+                });
+                assert.ok(emptySpace.free>=64 && emptySpace.reachesBottom, JSON.stringify(emptySpace));
+                await tree.click({button:'right',position:{x:emptySpace.x,y:emptySpace.y}});
+                const menu = ui.locator('.wb-context-menu');
+                await menu.getByRole('menuitem',{name:'Nuovo file…',exact:true}).waitFor();
+                await menu.getByRole('menuitem',{name:'Nuova cartella…',exact:true}).click();
+                const createFolder = ui.getByRole('dialog',{name:'Nuova cartella',exact:true});
+                await createFolder.getByText(`studio · ${serverRoot}`,{exact:true}).waitFor();
+                await ui.keyboard.press('Escape');
+                await createFolder.waitFor({state:'detached'});
+                await tree.press('Shift+F10');
+                await menu.getByRole('menuitem',{name:'Copia percorso',exact:true}).waitFor();
+                await ui.keyboard.press('Escape');
+                await menu.waitFor({state:'detached'});
                 await layout(ui,`explorer-toolbar-${width}`);
                 if (width>720) {
                     const folder=ui.locator('.wb-tree-row').filter({hasText:'documents'});
@@ -501,6 +528,32 @@ try {
                     await mkdir(screenshotDirectory,{recursive:true});
                     await ui.screenshot({path:path.join(screenshotDirectory,'server-chat-workspace-'+width+'.png')});
                 }
+                await ui.locator('#chat-options').click();
+                const options = ui.locator('.conversation-options-dialog[open]');
+                const shortcuts = options.locator('section').filter({has:ui.getByRole('heading',{name:'Strumenti della cartella',exact:true})});
+                const tools = (buttons: any) => buttons.evaluateAll((items: HTMLButtonElement[]) => items.map(button =>
+                    [button.innerText.trim(),button.querySelector('svg')?.getAttribute('data-icon')]));
+                const shared = await tools(shortcuts.locator('button'));
+                assert.deepEqual(shared,[['Agenti','people'],['Conoscenza','book']]);
+                const groupLayout = await options.evaluate((dialog: HTMLElement) => {
+                    const body = dialog.querySelector<HTMLElement>('.dialog-body')!;
+                    const sections = [...body.querySelectorAll<HTMLElement>('.conversation-settings-groups > * + *')];
+                    return {aligned: body.scrollWidth<=body.clientWidth+1, divided: sections.length>1 && sections.every(item=>{
+                        const style=getComputedStyle(item);
+                        return style.borderBlockStartWidth==='1px' && style.marginBlockStart===style.paddingBlockStart;
+                    })};
+                });
+                assert.deepEqual(groupLayout,{aligned:true,divided:true});
+                await layout(ui,`server-chat-settings-${width}`);
+                await shortcuts.getByRole('button',{name:'Conoscenza',exact:true}).click();
+                await ui.locator('#project-knowledge-content').waitFor();
+                await ui.locator('#folder-options-trigger').press('Enter');
+                const folderPanel=ui.locator('#folder-options-panel');
+                assert.deepEqual(await tools(folderPanel.locator('[data-view=agents], [data-view=knowledge]')),shared);
+                await layout(ui,`server-folder-tools-${width}`);
+                await ui.keyboard.press('Escape');
+                await ui.locator('#view-back').click();
+                await ui.locator('#message-input').waitFor({state:'visible'});
                 if (width > 720) {
                     const draft=ui.locator('#message-input');
                     await draft.fill('Bozza del server');
@@ -550,7 +603,9 @@ try {
                     acknowledgeDelivery(currentServer.store, owner.user, 'qa-delivery-nav', 'c'.repeat(64));
                     deliveryToastVerified = true;
                 }
-                return {width,server:payload.project.serverId,directConversation:true,treeBeforeChat:width>720,deliveryToastVerified};
+                return {width,server:payload.project.serverId,directConversation:true,treeBeforeChat:width>720,deliveryToastVerified,
+                    explorerFullHeightMenu:true,folderScopeVerified:true,protectedEntriesExplained:true,
+                    sharedShortcuts:shared, categoryDividers:groupLayout.divided};
             } finally { await ctx.close(); }
         });
     } finally { await currentServer.close(); }
@@ -1112,6 +1167,25 @@ try {
                 const lastRepository = sidebar.locator('.wb-repository').last();
                 await lastRepository.waitFor();
                 assert.equal(await sidebar.locator('.wb-repository').count(), entries.length);
+                const search = sidebar.getByRole('searchbox', { name: 'Cerca repository' });
+                const refresh = sidebar.getByRole('button', { name: 'Aggiorna repository' });
+                await layout(sidebarPage, `git-search-${width}`);
+                const [field, icon, panel] = await Promise.all([search.boundingBox(), refresh.boundingBox(), sidebar.locator('#wb-context-panel').boundingBox()]);
+                assert.ok(field && icon && panel && field.x + field.width < icon.x
+                    && Math.abs(field.y - icon.y) <= 1 && Math.abs(field.height - icon.height) <= 1
+                    && Math.abs(panel.x + panel.width - icon.x - icon.width) <= 1, JSON.stringify({ width, field, icon, panel }));
+                await search.fill('repo-36');
+                assert.equal(await sidebar.locator('.wb-repository').count(), 1);
+                await search.press('Tab');
+                assert.ok(await refresh.evaluate((node: HTMLElement) => node === document.activeElement));
+                const reloaded = sidebarPage.waitForResponse('**/api/workbench/servers/*/repositories');
+                await sidebarPage.keyboard.press('Enter');
+                await reloaded;
+                await lastRepository.waitFor();
+                assert.equal(await search.inputValue(), 'repo-36');
+                assert.equal(await sidebar.locator('.wb-repository').count(), 1);
+                await search.fill('');
+                assert.equal(await sidebar.locator('.wb-repository').count(), entries.length);
                 await lastRepository.locator('button').focus();
                 await settled(sidebarPage);
                 assert.ok(await sidebar.locator('.sidebar-content').evaluate((node: HTMLElement) => node.scrollTop > 0));
@@ -1123,7 +1197,7 @@ try {
                 assert.equal(await sidebar.locator('#user-action').count(), 0);
 
             }
-            return { widths: [1366, 390], repositories: entries.length };
+            return { widths: [1366, 390], repositories: entries.length, inlineSearchRefresh: true, retainedFilter: true };
         } finally { await sidebarPage.close(); }
     });
     await check('composer-commands-and-prompt-history', async () => {
@@ -1664,17 +1738,18 @@ try {
             const openMarker = { ...closedMarker, angle:45 };
             const firstGroup = groups.first();
             const summary = firstGroup.locator(':scope > summary');
-            for (const header of await groups.locator('summary').all())
-                assert.deepEqual(await header.evaluate(modelGroupMarker), closedMarker);
+            const count = await groups.count();
+            for (let index = 0; index < count; index++)
+                assert.deepEqual(await page.evaluate(modelGroupMarker, index), closedMarker);
             await summary.press('Enter');
             assert.equal(await firstGroup.getAttribute('open'),'');
             await settled(page);
-            assert.deepEqual(await summary.evaluate(modelGroupMarker), openMarker);
+            assert.deepEqual(await page.evaluate(modelGroupMarker, 0), openMarker);
             await layout(page, `picker-model-group-open-${width}`);
             await summary.click();
             assert.equal(await firstGroup.getAttribute('open'),null);
             await settled(page);
-            assert.deepEqual(await summary.evaluate(modelGroupMarker), closedMarker);
+            assert.deepEqual(await page.evaluate(modelGroupMarker, 0), closedMarker);
             assert.ok(await dialog.locator('.team-auto-option').evaluate((card:HTMLElement)=>{
                 const box=card.getBoundingClientRect();
                 const text=card.querySelector('.model-choice-text')!.getBoundingClientRect();

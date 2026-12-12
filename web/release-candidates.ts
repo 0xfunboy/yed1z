@@ -74,6 +74,11 @@ export function releaseCandidatesPanel(doc:Document,api:Pick<ClientApi,'request'
             status.textContent=cards.childElementCount?'':t('Nessun candidato verificato. Puoi configurare una versione candidata nelle impostazioni del progetto.','No verified candidates. You can configure a release candidate in project settings.');
         }catch(e){if(token===serial)status.textContent=e instanceof Error?e.message:String(e);}
     }
-    more.hidden=true;root.append(el('h3',t('Candidati e moduli condivisi','Candidates and shared modules')),button(t('Aggiorna candidati','Refresh candidates'),()=>void load(false)),cards,more,status);
+    const heading=el('div',''), actions=el('div','');
+    heading.className='git-row'; actions.className='git-actions';
+    actions.append(button(t('Aggiorna candidati','Refresh candidates'),()=>void load(false)));
+    heading.append(el('h2',t('Candidati e moduli condivisi','Candidates and shared modules')),actions);
+    more.hidden=true;
+    root.append(heading,cards,more,status);
     void load(false);return root;
 }

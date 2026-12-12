@@ -1,7 +1,7 @@
 /* The project pages share insets and use the panel width in both hosts. */
 .project-page {
   --project-gap: var(--project-section-gap, 16px);
-  --project-inset: clamp(10px, 1.6cqi, 16px);
+  --project-inset: var(--room-inset);
   display: grid;
   gap: var(--project-gap);
   width: 100%;
@@ -20,9 +20,9 @@
 }
 .project-page .project-page-heading {
   align-items: center;
-  padding-block-end: 14px;
-  border-block-end: 1px solid var(--room-divider);
 }
+.project-page > .info-card,
+.project-page :is(.project-section, .project-knowledge-content) > .info-card { margin: 0; }
 .project-page .project-heading-copy {
   display: grid;
   gap: 4px;
@@ -83,7 +83,7 @@
 
 .project-page .agent-roster {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 10px;
+  gap: var(--room-group-gap);
   margin: 0;
 }
 .project-page .agent-role {

@@ -534,12 +534,22 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const tree = el('div',undefined,'wb-file-tree');
     tree.setAttribute('role','tree'); tree.setAttribute('aria-label',server ? t('File del server','Server files') : t('File del progetto','Project files'));
     if (server && rootPath) {
-      tree.addEventListener('contextmenu', event => {
-        if (event.target !== tree) return;
-        event.preventDefault();
+      const openRootMenu = (x: number, y: number) => {
         contextMenu(tree, serverRootActions(server, rootPath, () => {
           directory = undefined; treePages.clear(); void renderProjectFiles();
-        }), event.clientX, event.clientY);
+        }), x, y);
+      };
+      tree.tabIndex = 0;
+      listing.addEventListener('contextmenu', event => {
+        if (event.defaultPrevented || (event.target as Element).closest('button, input, select, textarea, a')) return;
+        event.preventDefault();
+        openRootMenu(event.clientX, event.clientY);
+      });
+      tree.addEventListener('keydown', event => {
+        if (event.target !== tree || (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey))) return;
+        event.preventDefault();
+        const bounds = tree.getBoundingClientRect();
+        openRootMenu(bounds.left, bounds.top);
       });
     }
     listing.append(search,tree);
@@ -625,7 +635,6 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         row.after(child);
         if (!child.hidden) void loadBranch(child,relative);
       });
-      if (!result.entries.length) info(container,t('Cartella vuota','Empty folder'));
       if (result.nextCursor) {
         const more=button(t('Carica altri file','Load more files'),()=>{
           more.disabled=true;
@@ -661,7 +670,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
             const parent = path.split('/').slice(0,-1).join('/');
             if (parent) row.append(el('small',parent,'wb-search-parent'));
           }
-          if(!result.entries.length)info(tree,t('Nessun file trovato','No files found'));
+          if(!result.entries.length)tree.replaceChildren(el('p',t('Nessun file trovato','No files found'),'wb-help'));
           if(result.truncated)info(tree,t('Ricerca parziale. Prova con un nome più preciso.','Partial search. Try a more specific name.'));
         } catch(reason){if(current()){tree.replaceChildren();error(tree,reason);}}
       };
@@ -701,11 +710,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if(!selectedProject)return;
     const tree=el('div',undefined,'wb-repositories');
     const select=el('select'); select.setAttribute('aria-label',t('Server dei repository','Repository server'));
+    select.hidden=serverMode();
     const filter=el('input'); filter.type='search';filter.placeholder=t('Cerca repository…','Find repositories…');
     filter.setAttribute('aria-label',t('Cerca repository','Find repositories'));
-    const toolbar=el('div',undefined,'wb-panel-toolbar');
-    toolbar.append(iconButton(t('Aggiorna repository','Refresh repositories'),()=>{void load();},'refresh'),select);
-    panel.append(toolbar,filter,tree);
+    const toolbar=el('div',undefined,'wb-panel-toolbar wb-repository-toolbar');
+    const refresh=iconButton(t('Aggiorna repository','Refresh repositories'),()=>{void load();},'refresh');
+    refresh.disabled=true;
+    toolbar.append(select,filter,refresh);
+    panel.append(toolbar,tree);
     let list:WorkbenchServersView, found:WorkbenchScan|undefined, sequence=0;
     const current=()=>valid(captured) && revision===paneRevision;
     const render=()=>{
@@ -730,7 +742,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         },'git');
         open.title=entry.path;
         if(!active && (!list.servers.find(s=>s.id===select.value)?.canBind || (data?.user.id!==selectedProject.ownerId && data?.user.role!=='admin')))open.disabled=true;
-        row.append(open,el('small',active?(serverMode() ? t('Cartella in uso','Current folder') : t('Repository del progetto','Project repository')):relativePath(entry.path,found.rootPath)||found.rootPath));tree.append(row);
+        const detail = active ? (serverMode() ? t('Cartella in uso','Current folder') : t('Repository del progetto','Project repository'))
+          : relativePath(entry.path,found.rootPath) || found.rootPath;
+        row.append(open);
+        if (active || detail !== entry.name) row.append(el('small',detail));
+        tree.append(row);
       }
       if(!results.length)info(tree,query?t('Nessun repository corrisponde alla ricerca.','No repositories match.'):t('Nessun repository trovato in questa root.','No repositories found in this root.'));
       if(found.truncated)info(tree,t('Elenco parziale. Apri una cartella dal server per trovare altri repository.','Partial listing. Open a folder on the server to find more repositories.'));
@@ -738,12 +754,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     async function load(){
       const id=select.value, request=++sequence, host=list?.servers.find(s=>s.id===id);
       found=undefined;tree.replaceChildren();
+      refresh.disabled=true;
       if(!host)return;
       info(tree,t('Cerco i repository sul server…','Finding repositories on the server…'));
       try{
         const result=await api.request<WorkbenchScan>('GET',`/api/workbench/servers/${encodeURIComponent(id)}/repositories`);
         if(current() && request===sequence){found=result;render();}
       }catch(reason){if(current() && request===sequence){tree.replaceChildren();error(tree,reason);}}
+      finally{if(current() && request===sequence)refresh.disabled=false;}
     }
     try{
       list=await getServers(); if(!current())return;
@@ -752,7 +770,6 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       for (const host of namedRegistrations(servers, directory)) {
         const option=el('option',host.label+(host.rootPath?' · '+host.rootPath:'')); option.value=host.id; select.append(option);
       }
-      if (serverMode()) select.hidden = true;
       if (!servers.length) {info(tree,t('Nessun server accessibile.','No accessible servers.'));return;}
       const path=projectPath();
       const target = data?.targets.find(t=>t.id===selectedProject.targetId);
@@ -783,8 +800,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }); parent.append(row);
       if(directoryRow && entry.kind==='directory')directoryRow(entry,row);
     }
-    if (!parent.children.length) info(parent, t('Nessun file in questa cartella.', 'No files in this folder.'));
-    if (result.omitted) info(parent, t(`${result.omitted} voci non accessibili o filtrate.`, `${result.omitted} inaccessible or filtered entries.`));
+    if (!parent.children.length) info(parent, result.omitted || result.nextCursor
+      ? t('Nessuna voce visibile in questa pagina.', 'No visible entries on this page.')
+      : t('Cartella vuota.', 'Empty folder.'));
+    if (result.omitted) {
+      const count = result.omitted === 1 ? t('1 voce esclusa', '1 excluded entry')
+        : t(`${result.omitted} voci escluse`, `${result.omitted} excluded entries`);
+      info(parent, count + t(' · percorsi protetti, link simbolici o file speciali.', ' · protected paths, symbolic links or special files.'));
+    }
   }
   async function openProjectFile(entry: WorkbenchDirectoryEntry) {
     const selected = project, server = fileServer;

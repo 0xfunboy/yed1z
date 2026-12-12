@@ -1,12 +1,13 @@
 .product-manual { color:var(--text); padding-block:2px 28px; margin-inline:auto; width:100%; max-width:1280px; }
-.guide-header { display:flex; align-items:end; flex-wrap:wrap; justify-content:space-between; gap:16px 24px; border-bottom:1px solid var(--line); padding:0 0 18px; }
+.guide-header { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:var(--room-group-gap) var(--room-section-gap); }
+.guide-header > div { flex:1 1 20rem; min-width:0; overflow-wrap:anywhere; }
 .guide-header h2,.guide-article h3 { margin:0; letter-spacing:-.025em; line-height:1.1; }
 .guide-header h2 { font-size:clamp(1.35rem,2.4vw,1.85rem); }
 .guide-header p,.guide-lead p,.guide-note p { margin:.55rem 0 0; line-height:1.5; color:var(--muted); }
 .guide-search { display:flex; flex-direction:column; gap:5px; min-width:0; flex:1 1 220px; max-width:360px; }
 .guide-search>span,.guide-section-name,.guide-index-group h4 { font:600 .72rem/1.25 var(--mono); letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
-.guide-search input { min-height:40px; width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--line); border-radius:4px; background:var(--raised); color:var(--text); }
-.guide-layout { display:grid; grid-template-columns:minmax(165px,220px) minmax(0,1fr); gap:clamp(12px,3vw,36px); padding-top:19px; align-items:start; }
+.guide-search input { min-height:var(--room-control); width:100%; box-sizing:border-box; padding:6px 10px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
+.guide-layout { display:grid; grid-template-columns:minmax(165px,220px) minmax(0,1fr); gap:var(--room-section-gap); padding-top:var(--room-section-gap); align-items:start; }
 .guide-index { padding-inline-end:10px; border-inline-end:1px solid var(--line); }
 .guide-index-group { display:grid; gap:2px; margin-bottom:19px; }
 .guide-index-group h4 { margin:0 0 5px; }
@@ -37,7 +38,7 @@
 .product-manual :focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
 .product-manual { container-type:inline-size; }
 @container (max-width:640px) {
-  .guide-layout { display:block; padding-top:15px; }
+  .guide-layout { display:block; }
   .guide-index { display:none; }
   .guide-mobile-index { display:block; margin-top:12px; padding:8px 10px; border:1px solid var(--line); border-radius:4px; }
   .guide-mobile-index summary { color:var(--text); cursor:pointer; }

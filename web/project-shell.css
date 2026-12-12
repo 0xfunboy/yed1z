@@ -241,7 +241,7 @@
   .workspace-context-folder > .icon { display: none; }
   #workspace-context-machine { max-inline-size: calc(100% - 34px); }
 }
-.conversation-workspace { display: grid; gap: 6px; padding-block-end: 10px; border-block-end: 1px solid var(--room-divider); }
+.conversation-workspace { display: grid; gap: var(--room-gap); padding-block-end: var(--room-group-gap); margin-block-end: var(--room-group-gap); border-block-end: 1px solid var(--room-divider); }
 .conversation-workspace > :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
 .conversation-workspace-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .conversation-workspace-choices .button { min-inline-size: 0; margin: 0; text-align: center; white-space: normal; }
@@ -255,21 +255,45 @@
 .folder-options > .folder-options-panel {
   position: absolute;
   inset: calc(100% + 4px) 0 auto auto;
-  inline-size: min(250px, calc(100vw - 24px));
+  inline-size: min(268px, calc(100vw - 2 * var(--room-gutter)));
   min-inline-size: 0;
   max-block-size: min(450px, calc(100dvh - 106px));
   overflow: auto;
   border-radius: 0;
-  padding: 4px;
+  padding: 6px;
 }
-.folder-menu-group + .folder-menu-group { border-block-start: 1px solid var(--room-divider); padding-block-start: 4px; margin-block-start: 4px; }
-.folder-menu-group p { margin: 0; padding: 5px 8px 3px; color: var(--muted); font-size: 10px; font-weight: 600; }
-.folder-menu-group .wb-button { min-height: 29px; text-align: start; white-space: normal; gap: 8px; }
-.folder-menu-group .wb-button .icon { flex: 0 0 15px; }
-.folder-menu-group .wb-button[aria-current="page"] { color: var(--text); background: var(--hover); }
-.conversation-settings-groups { display: grid; gap: 12px; }
-.conversation-settings-groups h3 { margin: 0 0 6px; font-size: 12px; }
-.conversation-settings-danger { padding-block-start: 12px; border-block-start: 1px solid var(--room-divider); }
+/* The popover and the conversation dialog use the same category boundaries. */
+.folder-menu-group + .folder-menu-group,
+.conversation-settings-groups > * + * {
+  border-block-start: 1px solid var(--room-divider);
+  margin-block-start: var(--group-space); padding-block-start: var(--group-space);
+}
+.folder-menu-group { --group-space: 6px; }
+.conversation-settings-groups { --group-space: var(--room-group-gap); }
+.folder-menu-group p, .conversation-settings-groups h3 {
+  margin: 0 0 6px; color: var(--muted); font-size: 12px; line-height: 1.4; font-weight: 600;
+}
+.folder-menu-group p { padding: 4px 10px 0; }
+.folder-menu-group .wb-button[aria-current="page"] { color: var(--text); background: var(--room-selection); box-shadow: inset 2px 0 var(--accent); }
+.folder-menu-group #folder-delete { color: var(--red); }
+.conversation-options-dialog .history-command-list {
+  grid-template-columns: minmax(0, 1fr); gap: 0;
+}
+.conversation-options-dialog .history-command-list:not(.conversation-settings-danger) {
+  border: 1px solid var(--room-divider); background: var(--panel);
+}
+#app .conversation-options-dialog .history-command-list > .button {
+  width: 100%; min-width: 0; min-height: var(--room-control); text-align: start; white-space: normal;
+  overflow-wrap: anywhere; padding: 6px 10px; line-height: 1.4; gap: var(--room-gap); margin: 0;
+}
+#app .conversation-options-dialog .history-command-list > .button:not(.danger) {
+  background: transparent; border: 0;
+}
+#app .conversation-options-dialog .history-command-list > .button + .button { border-block-start: 1px solid var(--room-divider); }
+#app .conversation-options-dialog .history-command-list > .button:is(:hover:enabled, :focus-visible) { background: var(--hover); }
+.conversation-options-dialog .history-command-list > .button:focus-visible { outline-offset: -2px; }
+.conversation-options-dialog .history-command-list .icon { flex: 0 0 16px; }
+.conversation-settings-danger p { margin: var(--room-gap) 0 0; }
 .personal-views-list, .personal-view-folders, .personal-view-actions { display: grid; gap: 8px; }
 .personal-view-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
 .personal-view-row > .button { justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
@@ -282,8 +306,7 @@
 
 :root[data-theme] .control-room-shell #page-view[data-project-page] {
   --project-content-width: 1080px;
-  --project-section-gap: clamp(12px, 2vw, 22px);
-  padding-block: clamp(14px, 2.3vw, 28px);
+  --project-section-gap: var(--room-section-gap);
   padding-inline: max(var(--room-gutter), calc((100% - var(--project-content-width)) / 2));
   container: project-content / inline-size;
 }
@@ -295,13 +318,13 @@
   align-items: stretch;
   gap: inherit;
 }
-.workspace-git .git-overview .git-section { padding: clamp(12px, 2vw, 18px); }
-.workspace-git .git-overview h2 { font-size: 15px; line-height: 1.4; }
-.control-room-shell .git-overview .git-row {
+.control-room-shell .workspace-git .git-section { padding: var(--room-inset); border-color: var(--room-divider); }
+.workspace-git h2 { font-size: 15px; line-height: 1.4; }
+.control-room-shell .workspace-git .git-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px 12px;
+  gap: var(--room-gap) var(--room-group-gap);
 }
 .workspace-git .git-row h2 { flex: 1 1 auto; overflow-wrap: anywhere; }
 .workspace-git .git-actions .button { min-height: var(--room-control); text-align: start; }
@@ -325,7 +348,7 @@
   .workspace-git .git-overview { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
 @container project-content (max-width: 390px) {
-  .control-room-shell .git-overview .git-row { display: grid; justify-items: start; }
+  .control-room-shell .workspace-git .git-row { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
   .workspace-git .git-commits li { grid-template-columns: auto minmax(0, 1fr); }
   .workspace-git .git-commits time { grid-column: 2; justify-self: start; margin-inline-start: 0; }
 }

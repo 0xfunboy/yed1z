@@ -47,7 +47,7 @@ import { providerAccessNotice } from './provider-access.ts';
 import { appendModelOptions } from './model-option-groups.ts';
 import { catalogSource, inferenceOrigin, inferenceServers, modelDirectory, sectionModelLabel, type InferenceOrigin, type ModelSection } from './catalog-source.ts';
 import { createIcon, type IconName } from './ui/icons.ts';
-import { controlRoomShell } from './ui/shell.ts';
+import { controlRoomShell, folderToolsHeading, sharedFolderTools } from './ui/shell.ts';
 import { mountWorkbench, restrictedServerPath, restrictedRootMessage, type Workbench, type WorkspaceSelection } from './workbench.ts';
 import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
@@ -446,7 +446,8 @@ export class ControlRoom {
     const ids: Record<string, IconName> = { 'open-home': 'home', 'chat-options': 'more', 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'folder-options-trigger': 'folder', 'project-settings': 'sliders', 'manage-workspace': 'folder', 'add-developer': 'people', 'folder-visibility': 'eye', 'folder-rename': 'edit', 'folder-delete': 'trash', 'close-banner': 'close', 'attach-file': 'paperclip', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'login' };
     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
     this.q('#team-title').prepend(this.icon('people'));
-    const navigation: Record<View, IconName> = { control: 'conversations', journey: 'git', infrastructure: 'activity', knowledge: 'book', connections: 'plug', releases: 'rocket', models: 'chip', agents: 'people', workspace: 'git', terminal: 'terminal', servers: 'remote', manual: 'info', settings: 'settings' };
+    const navigation: Partial<Record<View, IconName>> = { journey: 'git', releases: 'rocket', workspace: 'git' };
+    for (const {view, icon} of sharedFolderTools) navigation[view] = icon;
     for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
     const previous = this.q('#view-back');
     previous.append(this.icon('back'));
@@ -2486,6 +2487,7 @@ export class ControlRoom {
       back.focus();
     };
     const actions = this.el('div', 'history-command-list');
+    const shortcuts = this.el('div', 'history-command-list');
     const tools = this.el('div', 'history-command-list');
     if (this.data?.workbenchFeatures?.conversationVisibility) {
       const label = this.conversationVisibilityLabel(conversation);
@@ -2503,8 +2505,10 @@ export class ControlRoom {
       const model = this.route(this.routeId);
       const account = this.account(model?.accountId);
       if (this.serverConversationMode() && this.project) {
-        tools.append(this.button(this.t('Istruzioni e memoria'),() => openAction(() => this.goToView('knowledge')),{icon:'layers'}));
-        if (this.operator) tools.append(this.button(this.t('Modelli e squadra'),() => openAction(() => this.goToView('agents')),{icon:'people'}));
+        for (const {view, label, icon} of sharedFolderTools) {
+          if (view === 'agents' && !this.operator) continue;
+          shortcuts.append(this.button(this.t(label), () => openAction(() => this.goToView(view)), { icon }));
+        }
       }
       const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
       if (!usesColleagueSubscription && this.provider(model?.providerId)?.claudeSubscription) tools.append(this.button(this.english ? 'Open Claude Code' : 'Apri Claude Code',
@@ -2534,19 +2538,16 @@ export class ControlRoom {
     exportChat.id = 'export-conversation';
     tools.append(exportChat);
     const groups = this.el('div', 'conversation-settings-groups');
-    if (actions.childElementCount) {
-      const details = this.el('section');
-      details.append(this.el('h3', '', this.t('Dettagli e accesso')), actions);
-      groups.append(details);
-    }
-    if (mission.childElementCount) {
-      const next = this.el('section');
-      next.append(this.el('h3', '', this.t('Prossima attività')), mission);
-      groups.append(next);
-    }
-    const toolsSection = this.el('section');
-    toolsSection.append(this.el('h3', '', this.t('Strumenti')), tools);
-    groups.append(toolsSection);
+    const addGroup = (title: string, controls: HTMLElement) => {
+      if (!controls.childElementCount) return;
+      const section = this.el('section');
+      section.append(this.el('h3', '', this.t(title)), controls);
+      groups.append(section);
+    };
+    addGroup('Dettagli e accesso', actions);
+    addGroup('Prossima attività', mission);
+    addGroup(folderToolsHeading, shortcuts);
+    addGroup('Azioni della conversazione', tools);
     if (canManage) {
       const busy = this.data?.runs.some(r => r.conversationId === conversation.id && !closedRunStatuses.has(r.status));
       const remove = this.button(this.t('Elimina conversazione'), deletion, {icon:'trash', className:'button danger', disabled:busy});
@@ -5174,7 +5175,9 @@ export class ControlRoom {
   private renderRouteAvailability(section: HTMLElement): void {
     section.replaceChildren(); section.hidden = !this.data?.routeAvailability?.length;
     if (section.hidden) return;
-    section.append(this.el('div', 'section-heading', this.t('Disponibilità di inferenza')), this.table(
+    const heading = this.el('div', 'section-heading');
+    heading.append(this.el('h3', '', this.t('Disponibilità di inferenza')));
+    section.append(heading, this.table(
       [this.t('Modello / account'), this.t('Stato'), this.t('Coordinator · attive / in coda'), this.t('Motore · attive / in coda'), this.t('Motivo'), this.t('Fonte')],
       this.data!.routeAvailability!.map(item => [
         this.inferenceModelLabel(this.route(item.routeId)) ?? item.routeId,

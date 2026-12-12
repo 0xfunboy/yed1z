@@ -1,6 +1,6 @@
 .project-journey, .journey-run-page, .journey-layout {
-  --journey-gap: clamp(12px, 1.8vw, 22px);
-  --journey-padding: clamp(12px, 1.7vw, 20px);
+  --journey-gap: var(--room-section-gap);
+  --journey-padding: var(--room-inset);
   overflow-wrap: anywhere;
 }
 

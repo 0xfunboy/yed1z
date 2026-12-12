@@ -19,17 +19,22 @@ body:has(.control-room-interface) { padding: 0; }
 #app details[open]:not(.wb-menu, .activity-disclosure) > summary::before,
 #app .activity-disclosure[open] > summary::after { transform: rotate(45deg); }
 
-/* The workbench and the editor share a reading column and control sizes. */
-:root[data-theme] .control-room-shell {
+/* Dialogs mount beside the shell. Both surfaces need the same spacing and separators. */
+:root[data-theme] {
   --room-gutter: clamp(14px, 2vw, 26px);
-  --room-width: 860px;
   --room-control: 34px;
   --room-gap: 8px;
-  --room-composer-inset: 10px;
+  --room-group-gap: 12px;
+  --room-section-gap: clamp(12px, 1.5vw, 18px);
+  --room-inset: clamp(12px, 1.5vw, 16px);
   --room-divider: color-mix(in srgb, var(--line) 75%, var(--panel));
   --room-meta-divider: color-mix(in srgb, var(--text) 60%, var(--bg));
   --room-record-divider: color-mix(in srgb, var(--text) 58%, var(--hover));
   --room-selection: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+:root[data-theme] .control-room-shell {
+  --room-width: 860px;
+  --room-composer-inset: 10px;
   --room-reading-inset: max(var(--room-gutter), calc((100% - var(--room-width)) / 2));
 }
 .record-fields {
@@ -84,8 +89,10 @@ body:has(.control-room-interface) { padding: 0; }
   max-inline-size: calc(100vw - 8px); border-color: var(--line); background: var(--raised); box-shadow: var(--surface-shadow);
 }
 .wb-menu-items .wb-button, .wb-context-menu .wb-button {
-  min-block-size: 32px; padding-inline: 8px; white-space: normal; text-align: start; overflow-wrap: anywhere;
+  min-block-size: var(--room-control); padding: 6px 10px; gap: var(--room-gap);
+  font-size: 12px; white-space: normal; text-align: start; overflow-wrap: anywhere;
 }
+.wb-menu-items .wb-button span, .wb-context-menu .wb-button span { white-space: normal; overflow-wrap: anywhere; }
 .wb-context-menu { max-block-size: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain; }
 .wb-menubar > .wb-brand { flex-shrink: 0; }
 #wb-profile-menu { flex: 0 1 auto; min-width: 0; max-width: min(174px, 36vw); }
@@ -154,7 +161,7 @@ body:has(.control-room-interface) { padding: 0; }
 .settings-groups, .editor-workspace-section {
   width: 100%; max-width: var(--room-width); margin-inline: auto;
 }
-.settings-groups { display: grid; align-content: start; gap: 8px; }
+.settings-groups { display: grid; align-content: start; gap: var(--room-group-gap); }
 .settings-group, .editor-workspace-section {
   min-width: 0; border: 1px solid var(--room-divider); background: var(--panel);
 }
@@ -164,10 +171,11 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .settings-group > summary:hover, .editor-workspace-section > summary:hover { background: var(--hover); }
 .settings-group[open] > summary, .editor-workspace-section[open] > summary { border-bottom: 1px solid var(--room-divider); }
-.settings-actions, .editor-workspace-section .native-workspace { padding: 10px 12px; }
-.settings-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px; }
+.settings-actions, .editor-workspace-section .native-workspace { padding: var(--room-group-gap); }
+.settings-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: var(--room-gap); align-items: end; }
 .settings-actions .form-field { min-width: 0; margin: 0; }
-.settings-actions .button { min-height: var(--room-control); text-align: start; white-space: normal; }
+.settings-actions :is(.button, select) { min-height: var(--room-control); padding-block: 6px; margin: 0; line-height: 1.4; }
+.settings-actions .button { min-width: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .editor-workspace-section { margin-top: 12px; }
 /* Keep the conversation focused on its transcript and composer. */
 :root[data-theme] .control-room-shell .conversation { background: var(--bg); }
@@ -489,10 +497,10 @@ body:has(.control-room-interface) { padding: 0; }
 .autonomy-form { display: grid; gap: 12px; }
 
 /* Workspace pages, tab panels and dialogs stay on a consistent grid. */
-:root[data-theme] .control-room-shell .page { padding: 20px max(var(--room-gutter), calc((100% - 1180px) / 2)); }
-:root[data-theme] .control-room-shell :is(.page-intro, .project-journey-header, .guide-header) {
-  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: start;
-  margin-block-end: 18px; gap: 10px;
+:root[data-theme] .control-room-shell .page { padding: var(--room-section-gap) max(var(--room-gutter), calc((100% - 1180px) / 2)); }
+:root[data-theme] .control-room-shell .page-intro {
+  display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between;
+  margin-block-end: var(--room-section-gap); gap: var(--room-gap) var(--room-section-gap);
 }
 :root[data-theme] .control-room-shell .page-intro > div { min-width: 0; max-width: 100%; }
 .page-intro-actions { display: flex; align-items: stretch; flex-wrap: wrap; gap: var(--room-gap); }
@@ -505,13 +513,37 @@ body:has(.control-room-interface) { padding: 0; }
 }
 :root[data-theme] .control-room-shell .page-intro h2 { line-height: 1.2; }
 :root[data-theme] .control-room-shell .page-intro p { margin-block-start: 5px; max-width: 72ch; }
-:root[data-theme] .control-room-shell .page-intro-inline {
-  display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between;
-  gap: var(--room-gap) 18px;
-}
 .page-intro-inline > div:first-child { flex: 1 1 18rem; }
 .page-intro-inline > .cluster-actions { gap: var(--room-gap); margin: 0; }
 :root[data-theme] .control-room-shell .page-intro-inline p:first-child { margin-block: 0; }
+:root[data-theme] .control-room-shell .page :is(.button:not(.small), .wb-registry-toolbar > .wb-button, .wb-server-actions > .wb-button) {
+  min-block-size: var(--room-control); min-inline-size: 0; max-inline-size: 100%; gap: var(--room-gap);
+  padding-block: 6px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
+}
+.page :is(.button, .wb-button) > .icon { flex-shrink: 0; }
+.page > .page-section {
+  margin-block-start: var(--room-section-gap); border-block-start: 1px solid var(--room-divider);
+  padding-block-start: var(--room-section-gap);
+}
+.page > .page-section > .section-heading { margin: 0 0 var(--room-group-gap); }
+.page > .page-section > .section-heading h3 { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 650; }
+.page > .page-section > .section-heading > .button { margin-inline-start: auto; }
+.page > .page-section > .topology {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  margin: 0; gap: var(--room-group-gap);
+}
+.page .pool-card :is(h3, .pill) { overflow-wrap: anywhere; white-space: normal; }
+.page > .cards-grid { gap: var(--room-group-gap); }
+:root[data-theme] .page :is(.node-card, .connection-card, .info-card, .pool-card, .cluster-diagnostic) {
+  padding: var(--room-inset); border-color: var(--room-divider);
+}
+.page > .cards-grid > .node-card::before { display: none; }
+.page .node-card .network-details { margin: var(--room-group-gap) 0 0; border-top: 1px solid var(--room-divider); }
+.page .node-card .network-details > summary {
+  display: flex; align-items: center; min-height: var(--room-control);
+  color: var(--text); font-size: 12px; font-weight: 600;
+}
+.page .node-card .network-details > summary:hover { background: var(--hover); }
 :root[data-theme] .control-room-shell .page .section-heading {
   justify-content: flex-start; flex-wrap: wrap; align-items: center; gap: 6px 12px;
 }
@@ -525,15 +557,13 @@ body:has(.control-room-interface) { padding: 0; }
 .team-profile-panel .agent-role > .pill { align-self: flex-start; margin-block-start: 6px; }
 .control-room-shell .agent-assignment { align-items: stretch; gap: var(--room-gap); }
 .control-room-shell .agent-assignment select { flex: 1 1 auto; min-height: var(--room-control); padding: 4px 8px; }
-.control-room-shell .workspace-git .git-row { display: grid; justify-items: start; justify-content: start; gap: var(--room-gap); }
 .control-room-shell .workspace-git .git-row .git-actions { margin: 0; gap: var(--room-gap); }
-.control-room-shell .guide-header .guide-search { width: min(100%, 360px); }
 :root[data-theme] .control-room-shell .catalog-toolbar { gap: var(--room-gap); margin-block: 0 8px; }
 :root[data-theme] .control-room-shell .page :is(.catalog-toolbar, .page-toolbar) { align-items: center; }
 :root[data-theme] .control-room-shell .page :is(.catalog-toolbar, .page-toolbar) :is(input:not([type=checkbox],[type=radio]), select, .button) {
   min-height: var(--room-control); padding-block: 5px; margin-block: 0; line-height: 1.35;
 }
-:root[data-theme] .control-room-shell .connection-card .card-actions { gap: 6px; }
+:root[data-theme] .control-room-shell .connection-card .card-actions { gap: var(--room-gap); }
 :root[data-theme] .control-room-shell .connection-card .card-actions > button { flex: 1 1 110px; min-height: var(--room-control); }
 :root[data-theme] .control-room-shell .team-panel { border-color: var(--room-divider); }
 :root[data-theme] .control-room-shell :is(.team-header, .team-body, .task-detail) { padding-inline: 12px; }
@@ -558,7 +588,7 @@ body:has(.control-room-interface) { padding: 0; }
 .dialog {
   --dialog-gutter: clamp(12px, 3vw, 20px);
   --dialog-control-size: 38px;
-  --dialog-gap: 8px;
+  --dialog-gap: var(--room-gap);
   max-inline-size: calc(100vw - 24px);
   max-block-size: calc(100dvh - 24px);
 }
@@ -566,15 +596,18 @@ body:has(.control-room-interface) { padding: 0; }
 #app .dialog[open]:has(> .dialog-header) > .dialog-body { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
 :root[data-theme] .dialog-header {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; flex: none;
-  gap: var(--dialog-gap); align-items: center; padding: 12px var(--dialog-gutter);
+  gap: var(--dialog-gap); align-items: center; padding: var(--room-group-gap) var(--dialog-gutter);
   border-block-start: 0; border-block-end: 1px solid var(--line);
 }
 :root[data-theme] .dialog-header:has(.dialog-back:not([hidden])) { grid-template-columns: auto minmax(0, 1fr) auto; }
 :root[data-theme] .dialog-header .icon-button { min-width: 30px; width: 30px; min-height: 30px; height: 30px; }
 :root[data-theme] .dialog-header h2 { font-size: clamp(16px, 4vw, 21px); line-height: 1.3; overflow-wrap: anywhere; }
 :root[data-theme] .dialog-header > p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
-:root[data-theme] .dialog-body { padding: 14px var(--dialog-gutter); }
-.dialog :is(.dialog-footer, .wb-binding-footer) { flex: none; padding-inline: var(--dialog-gutter); }
+:root[data-theme] .dialog-body { padding: var(--room-inset) var(--dialog-gutter); }
+.dialog :is(.dialog-footer, .wb-binding-footer) {
+  flex: none; gap: var(--dialog-gap); padding: var(--room-group-gap) var(--dialog-gutter);
+  border-block-start: 1px solid var(--room-divider);
+}
 .dialog .wb-binding-footer > .wb-button { min-width: 0; min-height: var(--dialog-control-size); white-space: normal; }
 .dialog :is(.form-field, .wb-field) { min-inline-size: 0; gap: 6px; margin-block: 0 12px; }
 .dialog :is(.form-field, .wb-field) > :is(label, small) { overflow-wrap: anywhere; }
@@ -593,9 +626,15 @@ body:has(.control-room-interface) { padding: 0; }
   display: flex; align-items: center; gap: var(--dialog-gap); min-block-size: 30px; overflow-wrap: anywhere;
 }
 .dialog .advanced > summary {
-  display: flex; align-items: center; min-block-size: 32px; padding-block: 5px;
-  color: var(--text); overflow-wrap: anywhere;
+  display: flex; align-items: center; min-block-size: var(--room-control); padding: 6px var(--room-gap);
+  color: var(--text); overflow-wrap: anywhere; font-size: 12px; font-weight: 600;
 }
+.dialog form > .advanced { border: 1px solid var(--room-divider); background: var(--panel); }
+.dialog form > .advanced[open] { padding: 0 var(--room-group-gap) var(--room-group-gap); }
+.dialog form > .advanced[open] > summary {
+  margin: 0 calc(-1 * var(--room-group-gap)) var(--room-group-gap); border-block-end: 1px solid var(--room-divider);
+}
+.dialog form > .advanced > summary:focus-visible { outline-offset: -2px; }
 .dialog .advanced > summary:hover { background-color: var(--hover); }
 #app .chat-context-dialog > .dialog-body { display: grid; align-content: start; gap: 8px; }
 #app .chat-context-dialog > .dialog-body > * { margin: 0; }
@@ -633,7 +672,8 @@ body:has(.control-room-interface) { padding: 0; }
 .editor-project-folder > p { margin: 0; overflow-wrap: anywhere; }
 .editor-project-folder > p:empty { display: none; }
 :root[data-theme] .toast-stack { inset-block: 92px auto; inset-inline-end: 12px; max-inline-size: min(360px, calc(100vw - 24px)); pointer-events: none; }
-:root[data-theme] .toast-stack > .toast { pointer-events: auto; }
+:root[data-theme] #app:has(#page-view:not([hidden])) .toast-stack { inset-block: auto 36px; }
+:root[data-theme] .toast-stack > .delivery-notice { pointer-events: auto; }
 :root[data-theme] .dialog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--dialog-gap, 8px); margin-block-start: 12px; }
 :root[data-theme] .dialog :is(.dialog-actions, .dialog-body > form) > .button:not(.small) {
   min-block-size: var(--dialog-control-size); max-inline-size: 100%; margin: 0;
@@ -656,6 +696,8 @@ body:has(.control-room-interface) { padding: 0; }
 
 @media (max-width: 720px) {
   :root[data-theme] .control-room-shell .page-intro .button { padding-inline: 6px; gap: 5px; }
+  .page-intro-inline > :is(.cluster-actions, .page-intro-actions) { flex: 1 1 100%; }
+  .page-intro-inline > :is(.cluster-actions, .page-intro-actions) > .button { flex: 1 1 9rem; }
   :root[data-theme] .control-room-shell .knowledge-tabs {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch;
   }
@@ -678,8 +720,6 @@ body:has(.control-room-interface) { padding: 0; }
   :root[data-theme] .workbench-shell .topbar-context .icon-button { flex: 0 0 30px; min-width: 30px; }
   .wb-menu-items { max-block-size: calc(100dvh - 38px); overflow-y: auto; }
   .wb-menu-items .wb-button { white-space: normal; }
-  :root[data-theme] .dialog-header { padding-block: 10px; }
-  :root[data-theme] .dialog-body { padding-block: 10px 12px; }
   .wb-binding-footer { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
   .wb-binding-footer > .wb-button { justify-content: center; text-align: center; }
 }
