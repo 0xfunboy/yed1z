@@ -67,6 +67,8 @@ Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una ric
 
 ## Modelli, account e risorse
 
+In **Account e connessioni** la sezione utenti precede i provider per operatori e amministratori. Solo l’amministratore può creare utenti. Il ruolo e i permessi di un utente sono distinti dalla proprietà degli account di inferenza. All’avvio il catalogo usa l’amministratore con la data di creazione più vecchia, a parità di data nell’ordine di inserimento. L’ultima modifica a un profilo non decide il proprietario.
+
 - **Scegliere un modello non significa scegliere un account.** Il picker raggruppa per provider e riunisce gli account dello stesso modello dentro ciascun provider. La rotazione automatica di quel modello usa gli account autorizzati della fonte scelta. Quote, priorità, deleghe e preferenze degli account hanno una sezione dedicata.
 - Il picker apre il catalogo con ricerca e filtri. La scheda **Se il modello è occupato** mostra le regole con scelte dirette e conserva le modifiche quando si torna al catalogo. L’operatore può salvare come predefinita per il progetto la selezione compatibile. Le informazioni su Claude compaiono sulla scelta relativa al modello o al profilo interessato.
 - Quando un modello Antigravity ha un solo profilo personale utilizzabile, il picker di chat lo seleziona direttamente. Se la conversazione ha già un profilo personale fissato e quel profilo espone il modello scelto, usa lo stesso accesso. Chiedi una scelta esplicita solo quando ci sono più identità utilizzabili senza un profilo valido già fissato o quando va attivata una rotta archiviata.
@@ -113,6 +115,8 @@ Una risposta «l’ho fatto» senza file, artefatto o prova non soddisfa una ric
 - Gli effetti incerti mantengono quarantena e ricevute attraverso nuovi run, alias, progetti e restart. Nessun replay cieco, cancellazione di journal o riduzione della generazione per superare un blocco.
 
 ## Superfici diverse, continuità comune
+
+In **Conoscenza** i comandi di creazione e caricamento occupano la stessa posizione in testata. Formati e limiti sono nella finestra di caricamento. L’aggiornamento dell’indice è accanto a **Cerca**. In una chat collegata il comando **Apri discussione condivisa** è in testata, vicino alla cartella. Le azioni della discussione occupano tutta la larghezza disponibile e si ridistribuiscono su schermi stretti.
 
 Il portale Web, le dashboard e l’estensione VS Code usano il nome YED1Z. Le due superfici usano il logo trasparente da `web/logo.png`. L’estensione mantiene l’identificativo `funboy.haloforge` per gli aggiornamenti e il recupero delle preferenze e credenziali esistenti.
 

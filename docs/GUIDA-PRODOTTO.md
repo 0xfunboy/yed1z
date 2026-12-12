@@ -19,16 +19,16 @@ flowchart TD
     P --> C
 ```
 
-Per esempio, **Qwen su aireward CPU** indica dove viene generata una risposta. **Server-Dev-RPC · /home/funboy** indica dove deve avvenire la lettura. Se al turno successivo scegli Codex per analizzare un file trovato da Qwen, restano la stessa conversazione, lo stesso server e la stessa cartella. Per sapere dove si trova un file conta il percorso restituito dal server in quel turno. Il modello può riprendere una lettura precedente identificandola come tale.
+Per esempio, **Qwen su Server-Prod-GPU CPU** indica dove viene generata una risposta. **Server-Dev-RPC · /home/funboy** indica dove deve avvenire la lettura. Se al turno successivo scegli Codex per analizzare un file trovato da Qwen, restano la stessa conversazione, lo stesso server e la stessa cartella. Per sapere dove si trova un file conta il percorso restituito dal server in quel turno. Il modello può riprendere una lettura precedente identificandola come tale.
 
-**Come riconoscere la destinazione.** Accanto al titolo trovi l’etichetta colorata **Workspace** con il nome del server e la cartella della conversazione. Su schermi stretti va a capo e il percorso resta leggibile. Se il collegamento è riservato o non verificabile, leggi lo stato prima di agire. Se qualcuno cambia la cartella mentre scrivi, la bozza resta disponibile e richiede una scelta esplicita sul nuovo workspace. Le versioni distribuite e i risultati del collaudo sono nel registro delle consegne. [Handoff](../HANDOFF.md)
+**Come riconoscere la destinazione.** Prima del titolo trovi il nome della macchina e la cartella della conversazione. Su schermi stretti va a capo e il percorso resta leggibile. Se il collegamento è riservato o non verificabile, leggi lo stato prima di agire. Se qualcuno cambia la cartella mentre scrivi, la bozza resta disponibile e richiede una scelta esplicita sul nuovo workspace. Le versioni distribuite e i risultati del collaudo sono nel registro delle consegne. [Handoff](../HANDOFF.md)
 
 <a id="ingressi"></a>
 <a id="progetto"></a>
 ## Aprire una conversazione e scegliere dove lavora
 
 1. Accedi alla Control Room con la tua identità. Dalla Home scegli il server per nome. Il registro del team comprende **01-EVO-X3**, **02-EVO-X3**, **Server-Dev-RPC**, **Server-Prod-GPU** e **Server-VPS**. In **Gestisci server** puoi verificare il collegamento.
-2. In **Le mie chat** apri una conversazione o creane una. Una nuova chat parte privata, dalla directory iniziale autorizzata del server. Per lavorare su un sottoalbero scegli **Cartella della chat**. Le altre conversazioni sulla macchina conservano le proprie cartelle.
+2. In VS Code puoi anche aprire **Questo PC** e scegliere la cartella locale. La selezione resta disponibile per le nuove chat. Apri una conversazione o creane una. Le nuove chat partono private. Sui server la cartella iniziale è la directory autorizzata del server. Le conversazioni archiviate si consultano dalla macchina di origine. Per lavorare su un sottoalbero scegli **Cartella della chat**. Le altre conversazioni sulla macchina conservano le proprie cartelle.
 3. Controlla macchina e percorso nella testata. Apri **Esplora file** per navigare nella cartella accessibile. L’eventuale conteggio di voci filtrate indica che l’utente vede una parte dell’albero. Una directory con lo stesso nome su un altro server è un’altra destinazione.
 4. Scrivi la richiesta e, per un’operazione sui file, apri l’attività associata alla risposta. Cerca percorso, esito ed eventuali limiti di lettura. Per una modifica guarda anche il diff e la verifica eseguita.
 
@@ -45,12 +45,20 @@ Lo storico conserva anche le conversazioni avviate prima della navigazione per s
 | Missione e strumenti | Vedere un risultato, guidare un task, approvare una modifica e autorizzare il rilascio sono decisioni distinte. Ogni azione deve essere attribuibile alla persona che la compie. |
 | Account del modello | Il titolare o la politica del team autorizza la rotta di inferenza. Il modello scelto opera entro i permessi del turno. |
 
+Dal menu della chat apri **Condividi un passaggio** e controlla il testo prima di pubblicarlo. In **Percorso di lavoro** trovi il passaggio, le note e le attività. Scegli **Continua nella mia chat** per riprendere la discussione di un collega. L’icona delle persone nella barra della chat collegata riapre la discussione di origine.
+
+In **Conoscenza** trovi **Aggiungi conoscenza** sopra **Metodi e decisioni** e **Carica file** sopra **Allegati e documenti**. Apri la finestra di caricamento per verificare formati e limiti. I tuoi file restano personali nelle chat della stessa area di lavoro. In **Cerca nel contesto** l’icona accanto a **Cerca** aggiorna l’indice vettoriale quando è configurato un encoder.
+
 Per passare il lavoro a una collega, condividi la conversazione o pubblica il passaggio consentito nel percorso di squadra. Indica server, cartella, file osservato, verifica eseguita e questione ancora aperta. Prima di consentire un’azione controlla chi la eseguirà e su quale percorso. [Ruoli e deleghe](RC6-ORCHESTRATION.md) · [Regole di accesso del prodotto](PRODUCT-INVARIANTS.md)
 
 <a id="connessioni"></a>
 <a id="account"></a>
 <a id="routing"></a>
 ## Scegliere modello e account
+
+Operatori e amministratori trovano **Utenti della control room** in cima ad **Account e connessioni**. **Vedi utenti** mostra identità, ruolo e facoltà. Per un amministratore il comando è **Gestisci utenti** e comprende la data di ingresso e **Crea utente**. Verifica i permessi del ruolo scelto e consegna la chiave personale soltanto al destinatario.
+
+In **Modelli** apri **Dettagli** per consultare le prove di accesso. In **Impostazioni e stime di routing** puoi configurare le capacità dichiarate se autorizzato. La conferma di accesso e le prove delle singole capacità sono distinte.
 
 In **Account e connessioni** si collegano e si verificano le fonti. Ogni profilo conserva identità, disponibilità e regole di spesa. Per i motori locali conta anche quale nodo ha capacità libera. Il coordinatore aggiorna il catalogo. [Collegamento delle CLI](https://yed1z.ai/control#view=manual&topic=cli-account) · [Aggiornamento delle CLI](AGGIORNAMENTO-CLI.md)
 

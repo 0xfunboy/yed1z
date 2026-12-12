@@ -152,11 +152,6 @@
   display: grid;
   gap: var(--room-group-gap);
 }
-.project-page .agent-run > .text-button {
-  justify-self: start;
-  min-height: var(--room-control);
-  padding-inline: 5px;
-}
 .project-page .project-disclosure {
   border-block-start: 1px solid var(--room-divider);
   min-width: 0;
@@ -234,9 +229,19 @@
 .project-page .file-card > .grow { min-width: 0; flex: 1 1 7rem; }
 .project-page .file-actions { flex-wrap: wrap; margin-inline-start: auto; }
 .project-page .memory-scope { margin-inline-start: auto; }
-.project-page .project-knowledge-content .page-toolbar { margin: 0; }
-.project-page .project-knowledge-content .page-toolbar input { min-width: 8rem; }
-.project-page .project-knowledge-content > .button { justify-self: start; }
+.project-knowledge-content .page-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  gap: var(--room-gap);
+  margin: 0;
+}
+.project-knowledge-content .page-toolbar input { min-width: 0; width: 100%; text-overflow: ellipsis; }
+.project-knowledge-content .page-toolbar button[type=button] {
+  width: var(--room-control);
+  padding-inline: 0;
+}
 
 @container project-content (max-width: 34rem) {
   .project-page :is(.project-page-heading, .project-section-heading) > .project-heading-actions { width: 100%; }
@@ -251,4 +256,19 @@
     padding-inline: 5px;
   }
   .project-page .project-release-actions > * { flex: 1 1 8rem; }
+}
+@container project-content (max-width: 21rem) {
+  .project-knowledge-content .page-toolbar button[type=submit] { width: var(--room-control); padding-inline: 0; }
+  .project-knowledge-content .page-toolbar button[type=submit] span { display: none; }
+  :root[data-theme] .control-room-shell .project-page .knowledge-tabs { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme] .control-room-shell .project-page .knowledge-tabs button {
+    flex-direction: row;
+    justify-content: start;
+    padding-inline: var(--room-gap);
+    gap: var(--room-gap);
+    min-height: var(--room-control);
+    text-align: start;
+    border: 0;
+  }
+  .project-page .knowledge-tabs button[aria-pressed=true] { box-shadow: inset 2px 0 var(--accent); }
 }

@@ -697,6 +697,29 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .page :is(.catalog-toolbar, .page-toolbar) :is(input:not([type=checkbox],[type=radio]), select, .button) {
   min-height: var(--room-control); padding-block: 5px; margin-block: 0; line-height: 1.35;
 }
+.room-users {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--room-group-gap);
+  margin-block-end: var(--room-section-gap); padding: var(--room-inset);
+  border: 1px solid var(--room-divider); background: var(--panel);
+}
+.room-users-info { flex: 1 1 18rem; min-inline-size: 0; display: grid; gap: 5px; }
+.room-users-info h3 { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.4; }
+.room-users-info .record-fields { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.room-users-info strong { color: var(--text); }
+#room-users-open { margin-inline-start: auto; }
+@media (max-width: 560px) { #room-users-open { flex: 1 1 100%; } }
+.users-dialog .dialog-body { display: grid; gap: var(--room-group-gap); }
+.room-user-list { margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
+.room-user-list:not(:empty) { border: 1px solid var(--room-divider); background: var(--panel); }
+.room-user {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px var(--room-gap);
+  padding: var(--room-group-gap); overflow-wrap: anywhere;
+}
+.room-user + .room-user { border-block-start: 1px solid var(--room-divider); }
+.room-role { margin-inline-start: auto; padding: 2px 6px; background: var(--raised); font-size: 12px; color: var(--accent); }
+.room-user .fine-print { margin: 0; font-weight: 400; }
+.room-user .record-fields { flex: 1 1 100%; }
+.room-add-user > form { padding: var(--room-group-gap); }
 :root[data-theme] .control-room-shell .connection-card .card-actions { gap: var(--room-gap); }
 :root[data-theme] .control-room-shell .connection-card .card-actions > button { min-height: var(--room-control); }
 :root[data-theme] .control-room-shell .provider-actions > .button {
@@ -829,6 +852,15 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .dialog form > .advanced > summary:focus-visible { outline-offset: -2px; }
 .dialog .advanced > summary:hover { background-color: var(--hover); }
+.dialog-body > details.advanced:not(.model-routing, .connection-readiness) {
+  min-inline-size: 0; margin: 0; border: 1px solid var(--room-divider); background: var(--panel);
+}
+.dialog-body > details.advanced:not(.model-routing, .connection-readiness) > summary {
+  padding-inline: var(--room-group-gap); outline-offset: -2px;
+}
+.dialog-body > details.advanced:not(.model-routing, .connection-readiness)[open] > summary {
+  background: var(--raised); border-block-end: 1px solid var(--room-divider);
+}
 #app .chat-context-dialog > .dialog-body { display: grid; align-content: start; gap: var(--dialog-gap); }
 #app .chat-context-dialog > .dialog-body > * { margin: 0; }
 .chat-context-summary, .chat-context-history {
@@ -904,7 +936,13 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .wb-actions > .wb-button:not(.primary) { border-color: var(--line); }
 .dialog :is(.wb-actions, .row.actions, .dialog-actions) > button > .icon { flex-shrink: 0; }
-/* Pair only two visible buttons. Links, counters and longer toolbars keep their own layout. */
+/* Distribute pure action groups across the available width. Keep counters, input rows and links independent. */
+.dialog :is(.dialog-actions, .wb-actions, .row.actions, .account-policy-edit-actions):not(:has(> :not(button, [hidden]))) {
+  align-items: stretch; inline-size: 100%;
+}
+.dialog :is(.dialog-actions, .wb-actions, .row.actions, .account-policy-edit-actions):not(:has(> :not(button, [hidden]))) > button {
+  flex: 1 1 8rem; min-inline-size: 0; white-space: normal; text-wrap: balance; overflow-wrap: break-word;
+}
 .dialog :is(.dialog-actions, .wb-actions, .row.actions):has(> button:first-child:not([hidden]) + button:last-child:not([hidden])) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1003,6 +1041,52 @@ body:has(.control-room-interface) { padding: 0; }
 }
 #app .model-section-label > :is(h2, h3) { font-weight: 650; }
 .model-group-nodes, .catalog-provenance { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+/* Model evidence and editable declarations use the same keyboard disclosures. */
+.model-settings-dialog .dialog-body {
+  container: model-settings / inline-size;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--room-group-gap);
+}
+.model-settings-dialog :is(.advanced, .form-field, .fine-print, .info-card) { margin: 0; }
+.model-settings-identity {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px var(--room-group-gap);
+  margin: 0; font-size: 12px; line-height: 1.5;
+}
+.model-settings-identity dt { color: var(--muted); }
+.model-settings-identity dd { margin: 0; overflow-wrap: anywhere; }
+.model-settings-dialog .connection-readiness { border-color: var(--room-divider); }
+.model-settings-dialog .advanced > summary {
+  min-block-size: var(--dialog-control-size); padding-inline: var(--room-group-gap);
+  font-family: var(--sans); line-height: 1.45; outline-offset: -2px;
+}
+.model-settings-dialog .advanced[open] > summary { background: var(--raised); }
+.model-settings-dialog .model-routing > :not(summary) + :not(summary) { margin-block-start: var(--room-group-gap); }
+.model-settings-dialog .model-routing > .fine-print { margin-block-start: var(--room-gap); }
+.model-settings-dialog fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.model-capabilities legend { padding: 0; font-size: 12px; color: var(--muted); font-weight: 600; }
+.model-capabilities .resource-checkboxes { margin-block: var(--room-gap); }
+.model-settings-dialog .form-grid { row-gap: var(--room-group-gap); }
+.model-settings-dialog .form-grid .form-field > label { margin-block-start: auto; }
+.model-estimates > .fine-print { grid-column: 1 / -1; }
+.model-probe-actions { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--room-gap); }
+.model-settings-dialog :is(.dialog-actions, .model-probe-actions) > .button {
+  min-inline-size: 0; min-block-size: var(--dialog-control-size); justify-content: center;
+  padding-inline: var(--room-gap); white-space: normal; text-wrap: balance;
+}
+.model-settings-dialog .model-probe-actions .icon { flex: none; }
+@container model-settings (width < 420px) {
+  .model-settings-dialog .form-grid, .model-capabilities .resource-checkboxes { grid-template-columns: minmax(0, 1fr); }
+  .model-probe-actions { grid-auto-flow: row; }
+}
+@container model-settings (width < 300px) {
+  .model-settings-identity { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .model-settings-identity dd + dt { margin-block-start: 4px; }
+  .model-settings-dialog .dialog-actions .icon { display: none; }
+}
+@container model-settings (width < 200px) {
+  .model-settings-dialog .dialog-actions:has(> button[type=submit]:first-child:not([hidden]) + button:last-child:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .catalog-heading { flex-wrap: wrap; gap: var(--room-gap); }
 :root[data-theme] .page :is(.catalog-heading, .catalog-group) { border-color: var(--room-divider); }
 :root[data-theme] .page .catalog-actions > button {
@@ -1057,6 +1141,7 @@ body:has(.control-room-interface) { padding: 0; }
   #app select:where(:not([multiple], [size]))::picker(select) {
     box-sizing: border-box;
     inline-size: anchor-size(self-inline); min-inline-size: 0;
+    max-inline-size: calc(100dvw - 24px);
     max-block-size: min(320px, 42dvh); overflow: auto;
     padding: 3px; border: 1px solid var(--line); border-radius: 0;
     background: var(--raised); color: var(--text); box-shadow: var(--surface-shadow); font: inherit;

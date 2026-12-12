@@ -158,7 +158,10 @@ export class ProjectJourney {
     title.tabIndex=-1;head.append(title,el('span','fine-print',thread.ownerName+' · '+this.actions.date(thread.createdAt)));
     const error=el('p','form-error');error.setAttribute('role','alert');error.hidden=true;
     const action=async(b:HTMLButtonElement,f:()=>Promise<void>)=>{if(b.disabled)return;b.disabled=true;error.hidden=true;try{await f();}catch(e){if(this.active&&this.selected===selected){error.hidden=false;error.textContent=(e as Error).message;}}finally{b.disabled=false;}};
-    const controls=el('div','project-thread-actions');head.append(controls);
+    const controls=el('div','project-thread-actions');
+    controls.setAttribute('role','group');
+    controls.setAttribute('aria-label',say('Azioni della discussione','Discussion actions'));
+    head.append(controls);
     if(mine)controls.append(button(say('Apri la mia chat','Open my chat'),()=>this.actions.myChat(thread.id),'button small primary'));
     if(!this.actions.viewer){
       const continuation=mine?say('Usa discussione con l’orchestratore','Use discussion with orchestrator'):say('Continua nella mia chat','Continue in my chat');
@@ -179,11 +182,13 @@ export class ProjectJourney {
       const row=el('li'),who=el('div','row spread'),stamp=el('time','fine-print',this.actions.date(note.createdAt));stamp.dateTime=note.createdAt;
       who.append(el('strong','',note.authorName),stamp);row.append(who,el('p','shared-text',note.text));
       if(!this.actions.viewer&&(note.authorId===this.actions.ownerId||this.actions.canManage)){
+        const noteActions=el('div','project-note-actions');
         const withdraw=button(say('Ritira nota','Withdraw note'),()=>{
           const yes=button(say('Conferma ritiro','Confirm withdrawal'),()=>action(yes,async()=>{await this.api.request('DELETE',this.threadUrl+'/notes/'+encodeURIComponent(note.id));if(this.active&&this.selected===selected)await this.loadDetail();}),'button small danger');
-          const cancel=button(say('Annulla','Cancel'),()=>{yes.remove();cancel.replaceWith(withdraw);withdraw.focus();},'text-button');
-          withdraw.replaceWith(yes,cancel);cancel.focus();
-        },'text-button');row.append(withdraw);
+          const cancel=button(say('Annulla','Cancel'),()=>{noteActions.replaceChildren(withdraw);withdraw.focus();});
+          noteActions.replaceChildren(cancel,yes);cancel.focus();
+        });
+        noteActions.append(withdraw);row.append(noteActions);
       }
       list.append(row);
     }

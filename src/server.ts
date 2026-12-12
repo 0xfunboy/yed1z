@@ -184,7 +184,7 @@ export class Application {
         this.staticDir = options.staticDir ?? path.resolve('dist/web');
         this.server = this.createHttpServer(false);
         if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
-        const administrator = this.store.all<User>('user').find(u => u.role === 'admin');
+        const administrator = this.store.initialAdministrator();
         if (administrator)
             this.catalog.seed(administrator);
     }

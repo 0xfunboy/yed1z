@@ -2093,8 +2093,11 @@ test('journey mostra il progetto, il dossier del collega e la continuazione pers
   assert.match(api.snapshots.find(([m,path])=>m==='POST' && path.endsWith('/notes'))?.[2].clientId,/^[a-f0-9]{32}$/);
   buttonText('Continua nella mia chat').click();await flush();
   assert.match(root.querySelector('#history [aria-current] strong')!.textContent!,/Continua il lavoro del team/);
-  assert.ok(root.querySelector('.branch-origin'));assert.ok(!api.calls.some(c=>c.path.endsWith('/messages')));
-  click('#open-journey');await flush();click('[data-project-thread="c1"]');await flush();click('[data-project-run="r1"]');await flush();
+  assert.ok(!api.calls.some(c=>c.path.endsWith('/messages')));
+  assert.equal(root.querySelector('#messages .branch-origin'),null);
+  click('.topbar-actions #chat-shared-discussion:not([hidden])');await flush();
+  assert.ok(root.querySelector('[data-project-thread="coworker"][aria-current]'));
+  click('[data-project-thread="c1"]');await flush();click('[data-project-run="r1"]');await flush();
   assert.ok(api.calls.some(c=>c.path==='/api/runs/r1/events?after=0'));
   click('#view-back');await flush();assert.ok(root.querySelector('[data-project-thread=c1][aria-current]'));
   click('[data-project-run="r1"]');await flush();
@@ -2103,6 +2106,38 @@ test('journey mostra il progetto, il dossier del collega e la continuazione pers
   await app.refresh();await flush();
   assert.ok(api.calls.some(call => call.path === '/api/runs/r1'));
   assert.ok(root.querySelector('.project-journey [data-project-thread=c1][aria-current]'));
+});
+
+for (const native of [false,true]) test((native?'VS Code':'Web')+' opens the source discussion from the chat toolbar and returns to the same server chat',async t=>{
+  const api=new ProjectTeamFixture();
+  api.native=native;
+  api.state.workbenchFeatures!.serverConversations=true;
+  api.state.registeredServers=[{id:'dev',label:'Studio',rootPath:'/home/dev',targetId:'coordinator',kind:'local',source:'configured',state:'verified',memberIds:[],version:1,canBrowse:true,canBind:true,canManage:false,diagnostics:[]}];
+  const project=api.state.projects[0]!,chat=api.state.conversations[0]!;
+  Object.assign(project,{serverConversationHome:true,serverId:'dev',targetId:'coordinator',workspace:'.',
+    serverDirectory:{path:'/home/dev',machineIdentity:'machine',directoryIdentity:'base'}});
+  Object.assign(chat,{serverId:'dev',journeySourceThreadId:'coworker'});
+  const {root,click,flush,app,setLanguage,dom}=await setup(t,api,undefined,'#view=control&server=dev&conversation=c1');
+  const source=root.querySelector<HTMLButtonElement>('.topbar-actions #chat-shared-discussion')!;
+  assert.equal(source.hidden,false);
+  assert.equal(source.title,'Apri discussione condivisa');
+  assert.equal(source.getAttribute('aria-label'),source.title);
+  assert.ok(source.querySelector('[data-icon="people"]'));
+  assert.equal(source.textContent,'');
+  assert.equal(root.querySelector('#messages button.branch-origin'),null);
+  source.click();await flush();
+  assert.equal(source.hidden,true);
+  assert.equal(root.querySelector('.project-journey-index'),null);
+  assert.equal(root.querySelector('.project-thread-head h3')?.textContent,'Handoff Cooper');
+  assert.equal(root.querySelectorAll('.project-thread-actions > button').length,2);
+  click('#view-back');await flush();
+  assert.ok(dom.window.location.hash.includes('conversation=c1'));
+  assert.equal(source.hidden,false);
+  setLanguage('en');await flush();
+  assert.equal(source.title,'Open shared discussion');
+  api.state.workbenchFeatures!.projectJourney=false;
+  await app.refresh();
+  assert.equal(source.hidden,true);
 });
 
 test('dati del thread e bozze personali restano separati al cambio progetto e nei collegamenti negati',async t=>{

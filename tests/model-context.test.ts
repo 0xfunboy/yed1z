@@ -54,6 +54,7 @@ for (const native of [false,true]) test('model switch updates the next window an
   assert.match(root.querySelector('[data-route-id="remote"]')!.textContent!,/272[.]000/);
   click('[data-route-id="remote"]'); await flush();
   assert.match(meter.textContent!,/272k/);
+  assert.ok((meter.getAttribute('aria-label') ?? meter.textContent!).includes('272k'));
   assert.doesNotMatch(meter.textContent!,/%/);
   click('#composer-context');
   const current = root.querySelector('.chat-context-summary')!.textContent!;

@@ -2041,6 +2041,13 @@ try {
         await page.keyboard.press('Escape');
         await check(`readiness-${width}`, async () => {
             await navigate(page, 'connections');
+            await page.locator('#page-view > .room-users:first-child #room-users-open').click();
+            const people = page.locator('.users-dialog[open]');
+            await people.waitFor();
+            assert.match(await people.locator('.room-user').first().innerText(),/Operatore QA/);
+            assert.equal(await people.locator('form').count(),0);
+            await layout(page, `control-room-people-${width}`);
+            await page.keyboard.press('Escape');
             const details = page.locator('.account-connection-details:has(.model-tag)').first();
             await details.waitFor();
             if (await details.getAttribute('open') === null) await details.locator('summary').click();
@@ -2048,6 +2055,11 @@ try {
             await page.locator('.connection-readiness summary').click();
             assert.ok((await page.locator('.connection-readiness').innerText()).includes('Non ancora verificato'));
             const result = await layout(page, `readiness-${width}`);
+            const settings = page.locator('.model-settings-dialog .model-routing');
+            if (await settings.count()) {
+                if (await settings.getAttribute('open') === null) await settings.locator('summary').click();
+                await layout(page, `model-routing-${width}`);
+            }
             await page.keyboard.press('Escape'); return result;
         });
         await page.keyboard.press('Escape');

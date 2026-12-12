@@ -170,6 +170,14 @@ export class Store {
         this.db.exec('ROLLBACK');
         throw e;
     } }
+    /** Default owner for new catalogue entries. Editing an account must not
+     * make it the default simply because all() sorts by modification time. */
+    initialAdministrator(): User | undefined {
+        const row = this.db.prepare(`SELECT data FROM entities
+            WHERE kind = 'user' AND json_extract(data, '$.role') = 'admin'
+            ORDER BY json_extract(data, '$.createdAt'), rowid LIMIT 1`).get();
+        return row ? JSON.parse(String(row.data)) as User : undefined;
+    }
     createUser(name: string, role: User['role']): {
         user: User;
         token: string;

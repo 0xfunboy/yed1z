@@ -5,6 +5,81 @@ import { FixtureApi, now, setup } from './fixtures/control-room.ts';
 
 const groups = (node: ParentNode) => [...node.querySelectorAll<HTMLElement>('[data-model-section]')].map(section => section.dataset.modelSection);
 
+test('model probe and reset immediately refresh the same dialog from the returned evidence', async t => {
+  const api = new FixtureApi();
+  const request = api.request.bind(api);
+  const unknown = {state:'unknown' as const,detail:'Da verificare'};
+  const verified = {state:'verified' as const,detail:'Risposta ricevuta',observedAt:now};
+  api.request = async <T>(method: string, path: string, body?: any): Promise<T> => {
+    if (path !== '/api/models/remote/verify') return request<T>(method, path, body);
+    const tested = method === 'POST';
+    const result = {routeId:'remote', accountId:'work', providerId:'gemrouter',
+      stage:tested ? 'chat' as const : 'catalog' as const, checkedAt:tested ? now : undefined,
+      checks:{reachability:unknown,identity:verified,catalog:verified,chat:tested ? verified : unknown,
+        tools:unknown,cancellation:unknown,metrics:unknown,readOnly:unknown}};
+    api.state.connectionHealth = [result];
+    return result as T;
+  };
+  const {root,click,buttonText,flush} = await setup(t,api);
+  click('[data-view="models"]');
+  buttonText('Dettagli',root.querySelector('[data-catalog-route="remote"]')!).click();
+  const dialog = root.querySelector<HTMLDialogElement>('.model-settings-dialog[open]')!;
+  const clear = dialog.querySelector<HTMLButtonElement>('.model-probe-actions button:last-child')!;
+  assert.equal(clear.textContent,'Azzera verifica');
+  assert.ok(clear.hidden);
+  buttonText('Prova risposta',dialog).click(); await flush();
+  assert.equal(clear.hidden,false);
+  assert.equal(dialog.querySelector('.connection-readiness summary')?.textContent,'Risposta verificata');
+  dialog.querySelector<HTMLDetailsElement>('.connection-readiness')!.open = true;
+  clear.click(); await flush();
+  assert.ok(clear.hidden && dialog.open);
+  assert.match(dialog.querySelector('.connection-readiness[open] summary')!.textContent!,/risposta da provare/);
+});
+
+for (const native of [false,true]) test(`model details distinguish observed access from editable declarations in ${native ? 'VS Code' : 'Web'}`,async t=>{
+  const api = new FixtureApi(); api.native = native;
+  const provider = api.state.providers[1]!, account = api.state.accounts[1]!, model = api.state.models[1]!;
+  provider.kind='claude-cli';
+  api.state.modelManagement={editableAccountIds:[account.id],removableAccountIds:[],removableModelIds:[model.id]};
+  const unknown = {state:'unknown' as const,detail:'Da verificare'};
+  const verified = {state:'verified' as const,detail:'Risposta ricevuta',observedAt:now};
+  api.state.connectionHealth=[{routeId:model.id,accountId:account.id,providerId:provider.id,stage:'chat',checks:{
+    reachability:unknown,identity:verified,catalog:verified,chat:verified,tools:unknown,cancellation:unknown,metrics:unknown,readOnly:unknown,
+  }}];
+  const {root,click,buttonText,flush,app}=await setup(t,api);
+  click('[data-view="models"]');
+  const open = () => {
+    buttonText('Dettagli',root.querySelector('[data-catalog-route="remote"]')!).click();
+    return root.querySelector<HTMLDialogElement>('.model-settings-dialog[open]')!;
+  };
+  const dialog = open();
+  assert.equal(dialog.querySelector('.connection-readiness summary')?.textContent,'Risposta verificata');
+  assert.doesNotMatch(dialog.textContent!,/Avvia una chat diretta/);
+  const settings = dialog.querySelector<HTMLDetailsElement>('.model-routing')!;
+  assert.ok(!settings.open);
+  const save = dialog.querySelector<HTMLButtonElement>('.dialog-actions [type=submit]')!;
+  assert.ok(save.hidden);
+  assert.equal(buttonText('Archivia modello',dialog).hidden,false);
+  settings.open=true; await flush();
+  assert.equal(save.hidden,false);
+  assert.equal(dialog.querySelectorAll('.model-capabilities .check-row').length,4);
+  dialog.querySelector<HTMLInputElement>('.model-capabilities input[value=vision]')!.click();
+  const toggle = dialog.querySelector<HTMLInputElement>('.model-routing > .check-row input')!;
+  const estimates=dialog.querySelector<HTMLFieldSetElement>('.model-estimates')!;
+  assert.ok(estimates.hidden && estimates.disabled);
+  toggle.click(); assert.ok(!estimates.hidden && !estimates.disabled);
+  estimates.querySelector('input')!.value='-1';
+  toggle.click(); assert.ok(estimates.hidden && estimates.disabled);
+  save.click(); await flush();
+  const patch=api.calls.find(call=>call.method==='PATCH' && call.path==='/api/models/remote')!;
+  assert.deepEqual(patch.body,{label:model.label,contextWindow:model.contextWindow,capabilities:['chat','tools','vision'],routingEstimate:null});
+  assert.equal(api.calls.some(call=>call.path.endsWith('/verify')),false);
+  const health=api.state.connectionHealth[0]!;
+  health.stage='catalog'; health.checks.chat=unknown;
+  await app.refresh();
+  assert.match(open().textContent!,/Avvia una chat diretta/);
+});
+
 for (const native of [false, true]) test(`registered server names reach inference views in ${native ? 'VS Code' : 'Web'}`, async t => {
   const api = new FixtureApi();
   api.native = native;

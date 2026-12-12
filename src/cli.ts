@@ -56,7 +56,7 @@ async function main(): Promise<void> {
         }
         const store = new Store(directory);
         try {
-            let owner = store.all<User>('user').find(u => u.role === 'admin');
+            let owner = store.initialAdministrator();
             if (!owner) {
                 const created = store.createUser(args.get('name') ?? 'funboy', 'admin');
                 owner = created.user;

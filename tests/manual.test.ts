@@ -66,11 +66,15 @@ test('manual search, empty results and reset preserve access to version-specific
   assert.equal(root.querySelector('.guide-index [aria-current="page"]')?.getAttribute('data-topic'), 'workbench');
 });
 
-test('the candidate, review, credit, residency and assignment guides lead to their product screens in both languages', t => {
+test('operating guides lead to their product screens in both languages', t => {
   const dom = new JSDOM('<main></main>', {url:'https://yed1z.example/control'});
   t.after(() => dom.window.close());
   const root:HTMLElement = dom.window.document.querySelector('main');
   const cases = [
+    ['project-journey','journey','Apri discussione condivisa','Open shared discussion'],
+    ['users','connections','Gestisci utenti','Manage users'],
+    ['knowledge','knowledge','Aggiorna indice vettoriale','Update vector index'],
+    ['catalog','models','Impostazioni e stime di routing','Routing settings and estimates'],
     ['rc-modules','workspace','Nuova versione da integrare','New version pending integration'],
     ['candidate-review','journey','Apri differenze verificate','Open verified diff'],
     ['reserved-credit','connections','Token del progetto','Project tokens'],

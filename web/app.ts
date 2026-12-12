@@ -335,7 +335,7 @@ export class ControlRoom {
     this.disposers.push(() => this.appearance.dispose());
     if (api.onSelection) this.disposers.push(api.onSelection(selection => {
       if (this.choosingHome) { this.toast(this.t('Scegli un server e una conversazione.'), true); return; }
-      void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
+      void this.uploadAttachment(selection.name, selection.content, this.uploadScope('chat'));
     }));
     if (api.onHost) this.disposers.push(api.onHost(host => {
       const changed = !host.trusted || this.host?.remoteName !== host.remoteName || this.host?.endpoint !== host.endpoint ||
@@ -478,6 +478,7 @@ export class ControlRoom {
     previous.title = this.english ? 'Back' : 'Indietro';
     previous.setAttribute('aria-label', previous.title);
     this.q('#model-picker').append(this.icon('down'));
+    this.q('#chat-shared-discussion').append(this.icon('people'));
     this.q('#chat-folder-scope').addEventListener('click',()=>this.chatFolderDialog());
     this.q('.workspace-context-folder').prepend(this.icon('folder'));
     for (const control of this.root.querySelectorAll<HTMLButtonElement>('button[aria-label]:not([title])')) {
@@ -487,6 +488,12 @@ export class ControlRoom {
 
   private bind(): void {
     this.q('#view-back').addEventListener('click', () => this.navigateBack());
+    this.q('#chat-shared-discussion').addEventListener('click', () => {
+      const source = this.conversation?.journeySourceThreadId;
+      if (!source || !this.project || !this.data?.workbenchFeatures?.projectJourney || this.view !== 'control' || this.choosingHome) return;
+      this.openProjectJourney(source);
+      this.q('#page-title').focus({preventScroll: true});
+    });
     this.q('#chat-options').addEventListener('click', () => this.conversationOptions(this.conversation));
     const followHash = () => { if (this.data) this.applyShortcut(); };
     this.win.addEventListener('hashchange', followHash);
@@ -561,8 +568,7 @@ export class ControlRoom {
     });
     this.q('#stop').addEventListener('click', () => { const run = this.activeChat ?? this.activeMission; if (run) void this.runAction(run, 'cancel'); });
     this.q('#add-developer').addEventListener('click', () => this.projectPeopleDialog());
-    this.q('#attach-file').addEventListener('click', () => this.attachmentDialog());
-    this.q<HTMLInputElement>('#file-input').addEventListener('change', event => { const input = event.target as HTMLInputElement; const files = Array.from(input.files ?? []); input.value = ''; void this.uploadFiles(files); });
+    this.q('#attach-file').addEventListener('click', () => this.attachmentDialog('chat'));
     this.q<HTMLSelectElement>('#approval-mode').addEventListener('change', event => {
       if (!this.operator || !this.project) return;
       const automatic = (event.target as HTMLSelectElement).value === 'automatic';
@@ -2823,9 +2829,6 @@ export class ControlRoom {
       note.append(fields);
     }
     this.q('.composer-wrap').hidden = reader;
-    if(conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney)next.push(
-      this.button(this.english?'Open shared discussion':'Apri discussione condivisa',()=>this.openProjectJourney(conversation.journeySourceThreadId),{className:'text-button branch-origin',icon:'people'})
-    );
     this.renderBranchOrigin(conversation);
     if (conversation?.messageWindow?.before && !conversation.messages.length) {
       if (this.messageHistory.failed(conversation.id)) next.push(this.button(this.english?'Retry loading messages':'Riprova a caricare i messaggi',()=>this.expandChat(conversation)));
@@ -3709,7 +3712,7 @@ export class ControlRoom {
 
   private navigateBack(): void {
     if (this.view === 'control' && !this.choosingHome && this.workbench.closeFilePreview()) return;
-    const ownThread = this.serverConversationMode() && this.teamThread && this.teamThread === this.conversationId;
+    const ownThread = this.chatJourneyThread();
     if (this.view === 'journey' && (this.teamRun || this.teamThread) && !ownThread) {
       this.openProjectJourney(this.teamRun ? this.teamThread : '');
       const page = this.q('#page-view');
@@ -3797,6 +3800,10 @@ export class ControlRoom {
           this.chatOptionContexts.get(dialog) !== this.toolContext()) dialog.close();
     }
     this.q('#chat-options').hidden = !chat || (!this.conversation && !this.canWrite);
+    const discussion = this.q('#chat-shared-discussion');
+    discussion.hidden = !chat || !folder || !this.conversation?.journeySourceThreadId || !this.data?.workbenchFeatures?.projectJourney;
+    discussion.title = this.english ? 'Open shared discussion' : 'Apri discussione condivisa';
+    discussion.setAttribute('aria-label', discussion.title);
     this.renderWorkspaceContext();
     this.q('#shell').toggleAttribute('data-awaiting-chat', this.choosingHome);
     const heading = this.q('#page-title');
@@ -4441,15 +4448,20 @@ export class ControlRoom {
     this.setView('journey');
   }
 
+  private chatJourneyThread(): boolean {
+    return this.serverConversationMode() && !!this.teamThread &&
+      (this.teamThread === this.conversationId || this.teamThread === this.conversation?.journeySourceThreadId);
+  }
+
   private renderProjectJourney(page: HTMLElement, project: Project): void {
     const data = this.data!;
-    const singleThread = this.serverConversationMode() && !!this.teamThread && this.teamThread === this.conversationId;
-    const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role, singleThread && this.teamThread]);
+    const singleThread = this.chatJourneyThread();
+    const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role, singleThread && this.teamThread, singleThread && this.conversationId]);
     if (this.teamJourney?.key !== key) {
       const epoch = this.identityEpoch;
-      const thread = singleThread ? this.conversationId : undefined;
+      const thread = singleThread ? this.teamThread : undefined, origin = this.conversationId;
       const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id &&
-        (!thread || this.view === 'journey' && this.conversationId === thread && this.teamThread === thread);
+        (!thread || this.view === 'journey' && this.conversationId === origin && this.teamThread === thread);
       this.teamJourney?.panel.dispose();
       const panel = new ProjectJourney(this.document,this.api,project,this.english,{
         ownerId:data.user.id,viewer:!this.canWrite,canManage:this.managesProject,singleThread,
@@ -4872,7 +4884,6 @@ export class ControlRoom {
     label.textContent = this.english ? 'Context' : 'Contesto';
     this.q('#context-meter-value').textContent = [value, percent].filter(Boolean).join(' · ');
     meter.title = title.join(' · ');
-    meter.setAttribute('aria-label', label.textContent + ' · ' + meter.title);
   }
   private composerContextDialog(): void {
     const chat = this.conversation;
@@ -5599,16 +5610,22 @@ export class ControlRoom {
         `${item.externalActiveRequests ?? '—'} / ${item.externalQueuedRequests ?? '—'}`,
         item.reason, item.source === 'provider' ? 'Provider' : item.source === 'coordinator' ? 'Coordinator' : this.t('Configurazione'),
       ])
-    ), this.el('p', 'fine-print', this.t('Le misure del motore possono includere richieste avviate dal coordinator: i conteggi non si sommano. — indica un dato non osservato.')));
+    ));
   }
 
   private renderKnowledge(view: HTMLElement): void {
     if (!this.project) { this.projectRequired(view); return; }
-    const actions = this.knowledgeTab === 'memories'
-      ? [this.button(this.t('Aggiungi conoscenza'), () => this.memoryDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })]
-      : [];
+    const actions: HTMLButtonElement[] = [];
+    if (this.knowledgeTab !== 'search') {
+      const files = this.knowledgeTab === 'files';
+      const action = this.button(files ? this.t('Carica file') : this.t('Aggiungi conoscenza'),
+        () => files ? this.attachmentDialog('knowledge') : this.memoryDialog(),
+        { className: 'button primary', icon: files ? 'upload' : 'plus', disabled: !this.canWrite });
+      action.setAttribute('aria-haspopup', 'dialog');
+      actions.push(action);
+    }
     const page = this.projectPage(view, this.t('Conoscenza condivisa'), this.serverConversationMode()
-      ? this.t('Le conversazioni della stessa area di lavoro condividono documenti e conoscenze approvate.')
+      ? this.t('I tuoi file privati e le conoscenze approvate per quest’area di lavoro.')
       : this.t('Documenti, conversazioni, metodi e decisioni con le relative fonti.'), ...actions);
     const tabs = this.el('div', 'knowledge-tabs');
     tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', this.t('Conoscenza condivisa'));
@@ -5626,10 +5643,6 @@ export class ControlRoom {
       if (!memories.length) panel.append(this.info(this.t('Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.')));
       for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) panel.append(this.memoryCard(memory));
     } else if (this.knowledgeTab === 'files') {
-      const toolbar = this.el('div', 'project-section-toolbar');
-      toolbar.append(this.el('span', 'fine-print', this.t('Testo e Markdown fino a 1 MiB · PDF, DOCX e immagini fino a 5 MiB')),
-        this.button(this.t('Carica file'), () => this.q<HTMLInputElement>('#file-input').click(), { className: 'button primary', icon: 'upload', disabled: !this.canWrite }));
-      panel.append(toolbar);
       const artifacts = this.data!.artifacts.filter(item => item.projectId === this.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       for (const artifact of artifacts) {
         const card = this.el('article', 'file-card'); const info = this.el('div', 'grow'); info.append(this.el('h3', '', artifact.name), this.el('p', '', `${this.bytes(artifact.bytes)} · ${this.relativeTime(artifact.createdAt)} · ${artifact.kind === 'attachment' ? this.t('Documento') : artifact.kind === 'evidence' ? this.t('Evidenza') : this.t('Consegna')}`)); const actions = this.el('div', 'file-actions');
@@ -5648,10 +5661,12 @@ export class ControlRoom {
   private renderKnowledgeSearch(page: HTMLElement, project: Project): void {
     const path = `/api/projects/${encodeURIComponent(project.id)}`;
     const form = this.el('form', 'page-toolbar');
-    const input = this.input('search', this.searchQuery, this.t('Cerca una procedura, un file o una decisione…'));
+    const input = this.input('search', this.searchQuery, this.t('Parole chiave…'));
     input.id = 'memory-search'; input.required = true; input.setAttribute('aria-label', this.t('Cerca nella conoscenza del progetto'));
     input.addEventListener('input', () => { this.searchQuery = input.value; });
-    const submit = this.el('button', 'button primary', this.t('Cerca')); submit.type = 'submit';
+    const submit = this.el('button', 'button primary'); submit.type = 'submit';
+    submit.setAttribute('aria-label', this.t('Cerca'));
+    submit.append(this.icon('search'), this.el('span', '', this.t('Cerca')));
     form.append(input, submit); page.append(form);
     form.addEventListener('submit', event => {
       event.preventDefault();
@@ -5665,10 +5680,10 @@ export class ControlRoom {
       });
     });
     const embedding = this.route(project.routes.embedding);
-    if (embedding) page.append(this.button(this.t('Aggiorna indice vettoriale'), async () => {
+    if (embedding) form.append(this.button('', async () => {
       const result = await this.api.request<{ indexed: number; skipped: number }>('POST', `${path}/reindex`, {});
       this.toast(this.t`${result.indexed} voci indicizzate · ${result.skipped} saltate.`); await this.refresh();
-    }, { icon: 'refresh', disabled: !this.canWrite }));
+    }, { className: 'button subtle', title: this.t('Aggiorna indice vettoriale'), icon: 'refresh', disabled: !this.canWrite }));
     else page.append(this.info(this.t('Ricerca lessicale. Puoi scegliere un modello di embedding nelle impostazioni del progetto.')));
     if (this.searchResults?.projectId !== project.id) return;
     const { results, report } = this.searchResults.value;
@@ -6153,7 +6168,7 @@ export class ControlRoom {
         disclosure.append(tasks);
         item.append(disclosure);
       }
-      item.append(this.button(this.t('Apri missione'), () => this.openRun(run,'journey'), {className:'text-button',icon:'arrow'})); missions.append(item);
+      item.append(this.button(this.t('Apri missione'), () => this.openRun(run,'journey'), {className:'button subtle full',icon:'arrow'})); missions.append(item);
     }
     if (visible.length > this.missionLimit) missions.append(this.button(this.t('Mostra altre missioni'), () => { this.missionLimit+=12; this.renderPage(); }));
     else if (this.historyCursor) missions.append(this.button(this.t('Carica attività precedenti'), () => this.loadHistory(), {disabled:this.historyLoading}));
@@ -6161,6 +6176,24 @@ export class ControlRoom {
   }
 
   private renderConnections(page: HTMLElement): void {
+    if (this.operator) {
+      const {user} = this.data!;
+      const section = this.el('section','room-users');
+      const heading = this.el('h3','',this.t('Utenti della control room'));
+      heading.id = 'room-users-heading';
+      section.setAttribute('aria-labelledby',heading.id);
+      const identity = this.el('div','record-fields');
+      identity.append(this.el('strong','',user.name),this.el('span','',this.roleLabels[user.role]));
+      if (user.createdAt) identity.append(this.el('span','',(this.english ? 'Joined ' : 'Dal ') + this.dateTime(user.createdAt)));
+      const summary = this.el('div','room-users-info');
+      summary.append(heading, identity);
+      const open = this.button(this.t(user.role === 'admin' ? 'Gestisci utenti' : 'Vedi utenti'), () => this.usersDialog(),
+        { className:'button subtle', icon:'people' });
+      open.id = 'room-users-open';
+      open.setAttribute('aria-haspopup','dialog');
+      section.append(summary,open);
+      page.append(section);
+    }
     const add = this.button(this.t('Collega un account'), () => this.connectionDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite });
     add.id = 'quick-connect';
     const toolbar = this.el('header', 'accounts-toolbar');
@@ -6311,7 +6344,6 @@ export class ControlRoom {
     }
     if (!grid.childElementCount) grid.append(this.el('p', 'empty', query ? this.t('Nessuna connessione corrisponde alla ricerca.') : this.t('Collega il primo provider.')));
     page.append(grid, this.info(this.t('Le quote sono quelle osservate dal provider, con la data dell’ultimo aggiornamento. Una quota sconosciuta non significa illimitata. Il cambio account conserva la conversazione e non ripete automaticamente azioni già eseguite.')));
-    if (this.operator) { const section = this.el('section', 'page-section'); const heading = this.el('div', 'section-heading'); heading.append(this.el('h3', '', this.t('Utenti della control room')), this.button(this.t(this.data!.user.role === 'admin' ? 'Gestisci utenti' : 'Vedi utenti'), () => this.usersDialog(), { icon: 'people' })); section.append(heading, this.el('p', 'fine-print', this.t('Identità, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.'))); page.append(section); }
   }
 
   private inferenceConnectionName(provider: Provider): string {
@@ -7982,14 +8014,29 @@ export class ControlRoom {
   }
 
   private modelSettingsDialog(model: ModelRoute): void {
-    const { dialog, body } = this.modal(this.inferenceModelLabel(model) ?? model.label, this.t('Stato del collegamento, prove osservate e impostazioni del modello.'));
-    const identity = this.el('p','catalog-provenance');
-    identity.append(this.el('code','',model.model));
-    if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? ' · Supported effort ' : ' · Livelli di ragionamento ') + model.supportedReasoningEfforts.map(level => this.reasoningLabel(level)).join(', ')));
+    const { dialog, body } = this.modal(this.inferenceModelLabel(model) ?? model.label, this.t('Stato del collegamento, prove osservate e impostazioni del modello.'), 'model-settings-dialog');
+    const identity = this.el('dl','model-settings-identity');
+    const identifier = this.el('dd'); identifier.append(this.el('code','',model.model));
+    identity.append(this.el('dt','',this.t('Modello')), identifier);
+    if (model.supportedReasoningEfforts?.length) {
+      identity.append(this.el('dt','',this.t('Ragionamento')),this.el('dd','',model.supportedReasoningEfforts.map(level => this.reasoningLabel(level)).join(', ')));
+    }
     body.append(identity);
     const health = this.el('div');
-    const drawHealth = (value?: RouteReadiness) => { health.replaceChildren(); if (value) health.append(readinessElement(this.document, value)); else health.append(this.info(this.t('Nessuna prova disponibile per questo collegamento.'))); };
-    drawHealth(this.data?.connectionHealth?.find(item => item.routeId === model.id)); body.append(health);
+    const currentHealth = this.data?.connectionHealth?.find(item => item.routeId === model.id);
+    let clearVerification: HTMLButtonElement | undefined;
+    const drawHealth = (value?: RouteReadiness) => {
+      if (clearVerification) clearVerification.hidden = !value?.checkedAt;
+      if (!value) {
+        health.replaceChildren(this.info(this.t('Nessuna prova disponibile per questo collegamento.')));
+        return;
+      }
+      const report = readinessElement(this.document, value);
+      report.classList.add('advanced');
+      report.toggleAttribute('open', !!health.querySelector('details[open]'));
+      health.replaceChildren(report);
+    };
+    body.append(health);
     const provider = this.provider(model.providerId), native = provider && ['codex', 'antigravity'].includes(provider.kind);
     const editable = canEditInferenceAccount(this.data, this.account(model.accountId), provider);
     if (native) {
@@ -7999,41 +8046,70 @@ export class ControlRoom {
         : this.t('Le capacità del runtime vengono osservate durante una conversazione nel workspace autorizzato.')));
     }
     else if (provider?.kind === 'claude-cli') {
-      body.append(this.info(this.english ? 'Start a direct chat with this model to verify access.' : 'Avvia una chat diretta con questo modello per verificare l’accesso.'));
+      if (!currentHealth || currentHealth.stage === 'unknown' || currentHealth.stage === 'catalog') {
+        body.append(this.info(this.english ? 'Start a direct chat with this model to verify access.' : 'Avvia una chat diretta con questo modello per verificare l’accesso.'));
+      }
     }
     else if (this.canWrite && ((model.effectiveCapabilities ?? model.capabilities).includes('chat') || (!model.capabilities.length && (!model.capabilitySource || model.capabilitySource==='unknown')))) {
-      const probes = this.el('div', 'row');
+      const probes = this.el('div', 'model-probe-actions');
       for (const [tools, label] of [[false, this.t('Prova risposta')], [true, this.t('Prova chiamata tool')]] as const) {
         const button = this.button(label, async () => {
           const value = await this.api.request<RouteReadiness>('POST', `/api/models/${encodeURIComponent(model.id)}/verify`, { tools });
           drawHealth(value); await this.refresh();
         }, { icon: 'check' }); probes.append(button);
       }
-      if(editable && this.data?.connectionHealth?.find(h=>h.routeId===model.id)?.checkedAt) {
-        probes.append(this.button(this.english?'Clear verification':'Azzera verifica',async()=>{
-          const value=await this.api.request<RouteReadiness>('DELETE',`/api/models/${encodeURIComponent(model.id)}/verify`);
-          drawHealth(value);await this.refresh();
-        }));
+      if (editable) {
+        clearVerification = this.button(this.english ? 'Clear verification' : 'Azzera verifica', async () => {
+          const value = await this.api.request<RouteReadiness>('DELETE', `/api/models/${encodeURIComponent(model.id)}/verify`);
+          drawHealth(value); await this.refresh();
+        });
+        probes.append(clearVerification);
       }
       body.append(this.el('p', 'fine-print', this.t('La prova usa il modello e può consumare quota o caricarlo sul nodo. Il tool di prova non esegue comandi né modifica file.')), probes);
     }
+    drawHealth(currentHealth);
     if (!this.operator || !editable) return;
-    const details = this.el('details', 'advanced'); details.append(this.el('summary', '', this.t('Impostazioni e stime di routing')));
-    const form = this.el('form'); const label = this.input('text', model.label); const context = this.input('number', model.contextWindowSource ? '' : model.contextWindow?.toString() ?? '', model.contextWindow?.toString() ?? this.t('Non dichiarato')); context.min = '4096'; context.max = '2000000'; const capabilities = this.el('div');
-    for (const capability of ['chat', 'tools', 'embedding', 'vision']) { const row = this.el('label', 'row fine-print'); const check = this.input('checkbox'); check.value = capability; check.checked = model.capabilities.includes(capability); row.append(check, this.document.createTextNode(capability === 'chat' ? this.t('Conversazione') : capability === 'tools' ? this.t('Supporto tool dichiarato') : capability === 'embedding' ? 'Embedding' : this.t('Visione'))); capabilities.append(row); }
-    form.append(this.field(this.t('Nome visibile'), label), this.field(this.t('Finestra di contesto, token'), context), capabilities, this.el('p', 'fine-print', this.t('Dichiarare una capacità non la rende verificata. Le prove restano visibili separatamente.')));
+    const form = this.el('form');
+    const details = this.el('details', 'advanced model-routing');
+    details.append(this.el('summary', '', this.t('Impostazioni e stime di routing')));
+    const label = this.input('text', model.label);
+    const context = this.input('number', model.contextWindowSource ? '' : model.contextWindow?.toString() ?? '', model.contextWindow?.toString() ?? this.t('Non dichiarato'));
+    context.min = '4096'; context.max = '2000000';
+    const fields = this.el('div','form-grid');
+    fields.append(this.field(this.t('Nome visibile'), label), this.field(this.t('Finestra di contesto, token'), context));
+    const capabilities = this.el('fieldset','model-capabilities');
+    capabilities.append(this.el('legend','',this.t('Capacità del modello')));
+    const choices = this.el('div','resource-checkboxes');
+    for (const [capability, title] of [['chat', this.t('Conversazione')], ['tools', this.t('Supporto tool dichiarato')], ['embedding', 'Embedding'], ['vision', this.t('Visione')]] as const) {
+      const row = this.el('label', 'check-row');
+      const check = this.input('checkbox'); check.value = capability; check.checked = model.capabilities.includes(capability);
+      row.append(check, this.document.createTextNode(title)); choices.append(row);
+    }
+    capabilities.append(choices, this.el('p', 'fine-print', this.t('Dichiarare una capacità non la rende verificata. Le prove restano visibili separatamente.')));
+    details.append(fields, capabilities);
     const estimate = model.routingEstimate, enabled = this.input('checkbox'); enabled.checked = !!estimate;
-    const switchRow = this.el('label', 'row fine-print'); switchRow.append(enabled, this.document.createTextNode(this.t('Usa stime esplicite di costo e velocità'))); form.append(switchRow);
-    const estimates = this.el('div', 'form-grid');
+    const switchRow = this.el('label', 'check-row'); switchRow.append(enabled, this.document.createTextNode(this.t('Usa stime esplicite di costo e velocità')));
+    const estimates = this.el('fieldset', 'form-grid model-estimates');
+    estimates.setAttribute('aria-label', this.t('Usa stime esplicite di costo e velocità'));
     const currency = this.select([{ value: 'EUR', label: 'EUR' }, { value: 'USD', label: 'USD' }, ...(estimate && !['EUR', 'USD'].includes(estimate.currency) ? [{ value: estimate.currency, label: estimate.currency }] : [])], estimate?.currency ?? 'EUR');
     const numeric = (value?: number, max = 1000000) => { const field = this.input('number', value === undefined ? '' : String(value), this.t('Non dichiarato')); field.min = '0'; field.max = String(max); field.step = 'any'; return field; };
     const inputPrice = numeric(estimate?.inputPerMillion), outputPrice = numeric(estimate?.outputPerMillion), speed = numeric(estimate?.tokensPerSecond), load = numeric(estimate?.loadMs === undefined ? undefined : estimate.loadMs / 1000, 3600), quality = numeric(estimate?.qualityTier, 10); quality.step = '1';
-    estimates.append(this.field(this.t('Valuta'), currency), this.field(this.t('Costo per milione di token input'), inputPrice), this.field(this.t('Costo per milione di token output'), outputPrice), this.field(this.t('Velocità osservata, token/s'), speed), this.field(this.t('Caricamento a freddo, secondi'), load), this.field(this.t('Livello interno, 0–10'), quality, this.t('Scala del team, usata come soglia minima nelle preferenze.')));
-    estimates.hidden = !enabled.checked; enabled.addEventListener('change', () => { estimates.hidden = !enabled.checked; });
-    form.append(estimates, this.el('p', 'fine-print', estimate ? this.t`Stima ${estimate.source === 'measured' ? this.t('misurata') : this.t('dichiarata')} del ${this.dateTime(estimate.observedAt)}. Le modifiche diventano nuove stime dichiarate dall’operatore.` : this.t('Senza dati confrontabili il router conserva l’ordine autorizzato. Zero è un costo dichiarato, non una quota gratuita verificata.')));
-    const submit = this.el('button', 'button primary full', this.t('Salva impostazioni')); submit.type = 'submit'; const error = this.el('p', 'form-error'); error.hidden = true; form.append(error, submit); details.append(form); body.append(details);
+    estimates.append(this.field(this.t('Valuta'), currency), this.field(this.t('Costo per milione di token input'), inputPrice),
+      this.field(this.t('Costo per milione di token output'), outputPrice), this.field(this.t('Velocità osservata, token/s'), speed),
+      this.field(this.t('Caricamento a freddo, secondi'), load), this.field(this.t('Livello interno, 0–10'), quality));
+    const qualityHelp = this.el('p', 'fine-print', this.t('Scala del team, usata come soglia minima nelle preferenze.'));
+    qualityHelp.id = quality.id + '-help'; quality.setAttribute('aria-describedby', qualityHelp.id);
+    estimates.append(qualityHelp);
+    const showEstimates = () => { estimates.hidden = estimates.disabled = !enabled.checked; };
+    showEstimates(); enabled.addEventListener('change', showEstimates);
+    details.append(switchRow, estimates, this.el('p', 'fine-print', estimate ? this.t`Stima ${estimate.source === 'measured' ? this.t('misurata') : this.t('dichiarata')} del ${this.dateTime(estimate.observedAt)}. Le modifiche diventano nuove stime dichiarate dall’operatore.` : this.t('Senza dati confrontabili il router conserva l’ordine autorizzato. Zero è un costo dichiarato, non una quota gratuita verificata.')));
+    const submit = this.el('button', 'button primary full', this.t('Salva impostazioni')); submit.type = 'submit';
+    const error = this.el('p', 'form-error'); error.hidden = true;
+    const actions = this.el('div','dialog-actions'); actions.append(submit);
+    form.append(details, error, actions); body.append(form);
     const modelEndpoint = `/api/models/${encodeURIComponent(model.id)}`;
-    if (this.data?.modelManagement?.removableModelIds.includes(model.id)) {
+    const canArchive = this.data?.modelManagement?.removableModelIds.includes(model.id);
+    if (canArchive) {
       const epoch = this.identityEpoch;
       const remove = this.button(this.english ? 'Archive model' : 'Archivia modello', () => this.confirm(
         this.english ? `Archive ${model.label}?` : `Archiviare ${model.label}?`,
@@ -8042,10 +8118,14 @@ export class ControlRoom {
           await this.api.request('DELETE', modelEndpoint);
           if (epoch !== this.identityEpoch) return;
           dialog.close(); await this.refresh();
-        }), {className:'button subtle',icon:'trash'});
-      const actions = this.el('div','row actions');
-      actions.append(remove); body.append(actions);
+        }), {className:'button danger full',icon:'trash'});
+      actions.append(remove);
     }
+    const showActions = () => {
+      submit.hidden = !details.open;
+      actions.hidden = !details.open && !canArchive;
+    };
+    showActions(); details.addEventListener('toggle', showActions);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => {
       const declared = Array.from(capabilities.querySelectorAll<HTMLInputElement>('input:checked')).map(item => item.value);
       if (enabled.checked && (!inputPrice.value || !outputPrice.value)) throw new Error(this.t('Indica entrambi i costi, anche zero se appropriato.'));
@@ -8502,13 +8582,27 @@ export class ControlRoom {
     const button = this.button(this.t('Autorizza questo rilascio'), () => this.formAction(button, error, async () => { await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/release`, run.verification ? { verificationDigest: run.verification.digest } : {}); dialog.close(); await this.refresh(); }), { className: 'button primary full', icon: 'rocket', disabled: !this.operator || !run.verificationPassed || !recipe }); body.append(button);
   }
 
-  private attachmentDialog(): void {
+  private attachmentDialog(destination: 'chat' | 'knowledge'): void {
     if (!this.project || !this.canWrite) return;
-    const { dialog, body } = this.modal(this.t('Allega file'), '', 'attachment-dialog');
+    const scope = this.uploadScope(destination);
+    const { dialog, body } = this.modal(scope.attach ? this.t('Allega file') : this.t('Carica file'),
+      scope.attach ? '' : this.t('I file restano privati. Puoi usarli nelle tue chat di quest’area di lavoro.'), 'attachment-dialog');
     const actions = this.el('div', 'attachment-actions');
-    const full = this.selectedAttachments.length >= 12;
-    actions.append(this.button(this.t('Scegli file…'), () => { dialog.close(); this.q<HTMLInputElement>('#file-input').click(); }, { className: 'button primary full', icon: 'upload', disabled: full }));
-    if (this.api.native && this.api.attachSelection) actions.append(this.button(this.t('Allega la selezione di VS Code'), () => { dialog.close(); this.api.attachSelection?.(); }, { className: 'button full', icon: 'code', disabled: full }));
+    const full = scope.attach && this.selectedAttachments.length >= 12;
+    actions.append(this.button(this.t('Scegli file…'), () => {
+      dialog.close();
+      if (scope.epoch !== this.identityEpoch || scope.projectId !== this.projectId || !this.canWrite) return;
+      const input = this.q<HTMLInputElement>('#file-input');
+      // The chooser may return after navigation. Keep the original destination and draft.
+      input.onchange = () => {
+        const files = Array.from(input.files ?? []);
+        input.value = '';
+        input.onchange = null;
+        void this.uploadFiles(files, scope);
+      };
+      input.click();
+    }, { className: 'button primary full', icon: 'upload', disabled: full }));
+    if (scope.attach && this.api.native && this.api.attachSelection) actions.append(this.button(this.t('Allega la selezione di VS Code'), () => { dialog.close(); this.api.attachSelection?.(); }, { className: 'button full', icon: 'code', disabled: full }));
     const formats = this.el('dl','attachment-formats');
     for (const [label,limit] of [
       [this.t('Testo e Markdown'),'1 MiB'],
@@ -8517,6 +8611,7 @@ export class ControlRoom {
       formats.append(this.el('dt','',label),this.el('dd','',limit));
     }
     body.append(actions, formats);
+    if (!scope.attach) return;
     if (full) body.append(this.el('p', 'fine-print', this.t('Puoi allegare fino a 12 file a un messaggio.')));
     const files = this.data!.artifacts.filter(item => item.projectId === this.projectId && item.kind === 'attachment' && (!item.diffSelection || item.diffSelection.conversationId===this.conversationId));
     if (!files.length) return;
@@ -8536,13 +8631,12 @@ export class ControlRoom {
     body.append(existing);
   }
 
-  private uploadScope() {
-    return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: this.view === 'control' };
+  private uploadScope(destination: 'chat' | 'knowledge') {
+    return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: destination === 'chat' };
   }
-  private async uploadFiles(files: File[]): Promise<void> {
-    if (!files.length || !this.canWrite) return;
-    const scope = this.uploadScope();
-    if (scope.attach) this.saveDraft();
+  private async uploadFiles(files: File[], scope: ReturnType<ControlRoom['uploadScope']>): Promise<void> {
+    if (!files.length || !this.canWrite || scope.epoch !== this.identityEpoch || this.disposed) return;
+    if (scope.attach && scope.projectId === this.projectId && scope.conversationId === this.conversationId) this.saveDraft();
     for (const file of files) {
       try {
         if (scope.epoch !== this.identityEpoch || this.disposed) return;
@@ -8677,13 +8771,70 @@ export class ControlRoom {
   private textDialog(title: string, text: string): void { const { body } = this.modal(title); const content = this.el('div', 'message-body'); content.style.paddingLeft = '0'; content.append(renderMarkdown(this.document, text)); body.append(content); }
 
   private async usersDialog(): Promise<void> {
-    const admin = this.data?.user.role === 'admin', epoch = this.identityEpoch;
-    const result = await this.api.request<{ users: Array<{ id: string; name: string; role: string }> } | Array<{ id: string; name: string; role: string }>>('GET', admin ? '/api/users' : '/api/workbench/server-members'); const users = Array.isArray(result) ? result : result.users;
-    if (epoch !== this.identityEpoch) return;
-    const { dialog, body } = this.modal(this.t('Utenti della control room'), this.t('Ogni persona ha una chiave distinta e un ruolo verificato sul server.')); body.append(this.table([this.t('Nome'), this.t('Ruolo')], users.map(item => [item.name, this.roleLabels[item.role] ?? item.role])));
+    if (!this.data || !this.operator) return;
+    const {id,role:currentRole} = this.data.user;
+    const admin = currentRole === 'admin', epoch = this.identityEpoch;
+    const current = () => !this.disposed && epoch === this.identityEpoch && this.data?.user.id === id && this.data.user.role === currentRole;
+    type Person = Pick<Bootstrap['user'],'id'|'name'|'role'> & {createdAt?:string};
+    const result = await this.api.request<{users:Person[]} | Person[]>('GET',admin ? '/api/users' : '/api/workbench/server-members');
+    if (!current() || this.view !== 'connections') return;
+    const users = [...(Array.isArray(result) ? result : result.users)];
+    users.sort((a,b) => Number(b.id === id) - Number(a.id === id) || a.name.localeCompare(b.name,this.english ? 'en' : 'it'));
+    const {dialog,body} = this.modal(this.t('Utenti della control room'),
+      this.t('Identità, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.'),'users-dialog');
+    const permissions = {
+      admin: this.english ? 'Manages users, infrastructure and releases' : 'Gestisce utenti, infrastruttura e rilasci',
+      operator: this.english ? 'Operates servers and manages releases' : 'Opera sui server e gestisce i rilasci',
+      member: this.english ? 'Works with agents in assigned projects' : 'Lavora con gli agenti nei progetti assegnati',
+      viewer: this.english ? 'Can view authorized resources' : 'Consulta le risorse autorizzate in sola lettura',
+    };
+    const people = this.el('ul','room-user-list');
+    for (const person of users) {
+      const row = this.el('li','room-user');
+      const name = this.el('strong','',person.name);
+      if (id === person.id) name.append(this.el('span','fine-print',this.english ? ' (you)' : ' (tu)'));
+      const role = this.el('span','room-role',this.roleLabels[person.role] ?? person.role);
+      const detail = this.el('div','record-fields fine-print');
+      detail.append(this.el('span','',permissions[person.role]));
+      if (admin && person.createdAt) detail.append(this.el('span','',(this.english ? 'Joined ' : 'Dal ') + this.dateTime(person.createdAt)));
+      row.append(name,role,detail);
+      people.append(row);
+    }
+    body.append(people);
     if (!admin) return;
-    const form = this.el('form'); const name = this.input('text', '', this.t('Nome della persona')); name.required = true; const role = this.select([{ value: 'member', label: this.t('Membro · progetti e agenti') }, { value: 'viewer', label: this.t('Osservatore · sola lettura') }, { value: 'operator', label: this.t('Operatore · infrastruttura e rilasci') }, { value: 'admin', label: this.t('Amministratore') }], 'member'); const error = this.el('p', 'form-error'); error.hidden = true; const submit = this.el('button', 'button primary full', this.t('Crea utente')); submit.type = 'submit'; form.append(this.field(this.t('Nome'), name), this.field(this.t('Ruolo'), role), error, submit); body.append(form);
-    form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => { const result = await this.api.request<{ user: { name: string }; token: string }>('POST', '/api/users', { name: name.value, role: role.value }); dialog.close(); const secret = this.modal(this.t('Chiave del nuovo utente'), this.t`Chiave di ${result.user.name}. Copiala ora e consegnala alla persona tramite un canale appropriato.`); const input = this.input('text', result.token); input.readOnly = true; input.setAttribute('aria-label', this.t('Chiave personale mostrata una sola volta')); secret.body.append(input, this.el('p', 'fine-print', this.t('Questa chiave viene mostrata una sola volta e non sarà inclusa nello storico della chat.'))); input.select(); }); });
+    const create = this.el('details','advanced room-add-user');
+    create.append(this.el('summary','',this.t('Crea utente')));
+    const form = this.el('form');
+    const name = this.input('text','',this.t('Nome della persona'));
+    name.required = true;
+    name.maxLength = 120;
+    const role = this.select(['member','viewer','operator','admin'].map(value => ({value,label:this.roleLabels[value]!})), 'member');
+    const grant = this.field(this.t('Ruolo'),role,permissions.member);
+    role.addEventListener('change', () => {
+      grant.querySelector('.fine-print')!.textContent = permissions[role.value as keyof typeof permissions];
+    });
+    const error = this.el('p','form-error');
+    error.hidden = true;
+    const submit = this.el('button','button primary full',this.t('Crea utente'));
+    submit.type = 'submit';
+    form.append(this.field(this.t('Nome'),name),grant,error,submit);
+    create.append(form);
+    body.append(create);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!current() || !dialog.open) return;
+      void this.formAction(submit,error,async () => {
+        const created = await this.api.request<{user:{name:string};token:string}>('POST','/api/users',{name:name.value,role:role.value});
+        if (!current()) return;
+        dialog.close();
+        const secret = this.modal(this.t('Chiave del nuovo utente'),this.t`Chiave di ${created.user.name}. Copiala ora e consegnala alla persona tramite un canale appropriato.`);
+        const input = this.input('text',created.token);
+        input.readOnly = true;
+        input.setAttribute('aria-label',this.t('Chiave personale mostrata una sola volta'));
+        secret.body.append(input,this.el('p','fine-print',this.t('Questa chiave viene mostrata una sola volta e non sarà inclusa nello storico della chat.')));
+        input.select();
+      });
+    });
   }
 
   private async startAccountLogin(accountId: string, options?: { command?: string; docsUrl?: string; stayInChat?: boolean }): Promise<void> {

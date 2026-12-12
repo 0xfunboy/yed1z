@@ -16,9 +16,9 @@ export function createTaskMailbox(options: {
   const textarea = ui.el('textarea'); textarea.rows = 3; textarea.maxLength = 6000;
   textarea.setAttribute('aria-label', en ? 'Message to this task' : 'Messaggio a questa attività'); textarea.placeholder = en ? 'Add an instruction or clarification…' : 'Aggiungi un’istruzione o un chiarimento…';
   const form = ui.el('form', 'task-message-form');
-  const send = ui.el('button', 'button small primary', en ? 'Send message' : 'Invia messaggio'); send.type = 'submit';
-  const refreshButton = ui.button(en ? 'Refresh discussion' : 'Aggiorna discussione', () => refresh(true), { className: 'text-button' });
-  const more = ui.button(en ? 'Load earlier messages' : 'Carica altri messaggi', () => refresh(true, true), { className: 'text-button' }); more.hidden = true;
+  const send = ui.el('button', 'button small primary full', en ? 'Send message' : 'Invia messaggio'); send.type = 'submit';
+  const refreshButton = ui.button(en ? 'Refresh discussion' : 'Aggiorna discussione', () => refresh(true), { className: 'button small subtle full', icon: 'refresh' });
+  const more = ui.button(en ? 'Load earlier messages' : 'Carica altri messaggi', () => refresh(true, true), { className: 'button small subtle full' }); more.hidden = true;
   form.append(textarea, send); root.append(description, refreshButton, list, more, status, form);
   let messages: TaskMessage[] = [], nextCursor: string | undefined, loading = false, lastLoaded = 0, serial = 0, sending = false;
   let pending: { text: string; id: string } | undefined;

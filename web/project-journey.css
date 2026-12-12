@@ -44,22 +44,26 @@
   padding-block-start: var(--room-group-gap);
 }
 .journey-main-actions { display: contents; }
-:is(.journey-actions, .journey-secondary-actions, .project-thread-actions) {
+:is(.journey-actions, .journey-secondary-actions, .project-thread-actions, .project-note-actions) {
   display: flex;
   flex-wrap: wrap;
+  align-items: stretch;
   gap: var(--room-gap, 8px);
   min-width: 0;
   width: 100%;
 }
-:is(.journey-actions, .project-thread-actions) :is(.button, summary) {
+:is(.journey-actions, .project-thread-actions, .project-note-actions) :is(.button, summary) {
+  flex: 1 1 var(--journey-action-basis, 0px);
   min-width: 0;
   max-width: 100%;
   min-height: var(--room-control, 34px);
-  text-align: start;
+  justify-content: center;
+  text-align: center;
+  text-wrap: balance;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
-.journey-more { min-width: 0; max-width: 100%; }
+.journey-more { flex: 1 1 var(--journey-action-basis, 0px); min-width: 0; max-width: 100%; }
 .journey-more > summary {
   display: inline-flex;
   align-items: center;
@@ -70,14 +74,24 @@
 .journey-more > summary::-webkit-details-marker { display: none; }
 .journey-more[open] > summary { background: var(--raised); }
 .journey-secondary-actions { padding-block-start: var(--room-gap); }
-@container (max-width: 34rem) {
-  .journey-actions, .journey-secondary-actions {
+/* Use the panel width even when both sidebars are open. Give a trailing
+   action the full row when permissions leave an odd number of buttons. */
+@container (max-width: 55rem) {
+  .journey-actions { --journey-action-basis: calc(50% - var(--room-gap)); }
+  .project-thread-actions {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
   }
-  .journey-more[open] { grid-column: 1 / -1; }
-  .journey-more > summary { width: 100%; height: auto; }
-  .journey-actions :is(.button, summary) { justify-content: flex-start; }
+  .project-thread-actions > .button:last-child:nth-child(odd) { grid-column: 1/-1; }
+}
+@container (max-width: 24rem) {
+  .journey-actions { --journey-action-basis: 100%; }
+  .project-thread-actions { grid-template-columns: minmax(0, 1fr); }
+}
+@supports not selector(details::details-content) {
+  .journey-more[open] { flex-basis: 100%; }
+  .journey-more > summary { width: 100%; }
 }
 /* Keep the disclosure in its slot when its second row expands. */
 @supports selector(details::details-content) {
@@ -100,7 +114,7 @@
 .journey-overview .journey-graph svg { width: 100%; min-width: 0; }
 .journey-log .journey-events { gap: 4px; max-height: 22rem; padding: 0; overscroll-behavior: contain; }
 .journey-log .journey-event { overflow-wrap: anywhere; }
-.journey-results > .button { justify-self: start; }
+.journey-results > .button { width: 100%; }
 .journey-results > h3 { font-size: 1.02rem; }
 .journey-results .journey-artifact { justify-self: start; max-width: 100%; text-align: start; }
 
@@ -143,8 +157,10 @@
 }
 .project-thread-head h3 { margin-block: 0 4px; }
 .project-thread-actions { margin-block-start: var(--room-group-gap); }
-@container (max-width: 32rem) {
-  .project-thread-actions > .button { flex: 1 1 13rem; justify-content: center; text-align: center; }
+.project-note-actions { margin-block-start: var(--room-gap); --journey-action-basis: 8rem; }
+.project-journey :is(.project-journey-index, .project-journey-detail, .project-discussion, .project-run-list) > .button {
+  width: 100%;
+  margin-block-start: var(--room-gap);
 }
 .project-thread-content {
   display: grid;
@@ -202,4 +218,3 @@
 .project-run-choice > time { grid-column: 1/-1; }
 .project-run-choice > .pill { white-space: normal; }
 .project-run-facts { padding: var(--room-gap); }
-.project-run-list > .button { margin-block-start: var(--room-gap); }

@@ -150,8 +150,9 @@ export function teamProfilePanel(options: Options): HTMLElement {
       readers.push({ node, value: () => ({ id, name: name.value.trim(), instructions: instructions.value, authority: authority.value as RoleAuthority, modelRouteIds: [...selected], tools: [...selectedTools], maxToolRounds: rounds.valueAsNumber, mayDelegate: delegation.checked }) });
     }
     captured.roles.forEach(addRole);
-    form.append(roles, ui.button(t('Aggiungi ruolo', 'Add role'), () => addRole(), { className: 'button small subtle', icon: 'plus' }));
+    form.append(roles, ui.button(t('Aggiungi ruolo', 'Add role'), () => addRole(), { className: 'button subtle full', icon: 'plus' }));
     const limits = ui.el('details', 'advanced team-limits'); limits.append(ui.el('summary', '', t('Dimensione della squadra e budget', 'Team size and budget')));
+    const fields = ui.el('div', 'team-limit-fields'); limits.append(fields);
     const values = new Map<keyof TeamProfile['limits'], HTMLInputElement>();
     for (const [key, label, min, max, divisor] of [
       ['maxTasks', t('Task logici per missione', 'Logical tasks per mission'), 1, 128, 1],
@@ -163,11 +164,11 @@ export function teamProfilePanel(options: Options): HTMLElement {
       ['maxDelegationDepth', t('Profondità della delega', 'Delegation depth'), 0, 8, 1],
       ['planRepairAttempts', t('Riparazioni del piano', 'Plan repair attempts'), 0, 3, 1],
     ] as const) {
-      const input = ui.el('input'); input.type = 'number'; input.min = String(min); input.max = String(max); input.required = true; input.value = String(captured.limits[key] / divisor); input.dataset.divisor = String(divisor); input.dataset.teamLimit = key; values.set(key, input); limits.append(field(label, input));
+      const input = ui.el('input'); input.type = 'number'; input.min = String(min); input.max = String(max); input.required = true; input.value = String(captured.limits[key] / divisor); input.dataset.divisor = String(divisor); input.dataset.teamLimit = key; values.set(key, input); fields.append(field(label, input));
     }
     limits.append(ui.el('p', 'fine-print', t('128 indica attività logiche, non 128 inferenze contemporanee. I writer paralleli richiedono checkout isolati e integrazione verificata. Il budget deve coprire almeno task + 2 chiamate e 128 token per task.', '128 means logical tasks, not 128 concurrent inferences. Parallel writers require isolated checkouts and verified integration. Budget must cover at least tasks + 2 calls and 128 tokens per task.')));
     const error = ui.el('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert');
-    const save = ui.el('button', 'button primary', t('Salva squadra', 'Save team')); save.type = 'submit';
+    const save = ui.el('button', 'button primary full', t('Salva squadra', 'Save team')); save.type = 'submit';
     form.append(limits, error, save); body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); if (!form.reportValidity()) return; save.disabled = true; error.hidden = true;
       const limits = { ...captured.limits }; for (const [key, input] of values) limits[key] = input.valueAsNumber * Number(input.dataset.divisor);
