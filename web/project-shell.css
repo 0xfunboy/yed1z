@@ -411,7 +411,7 @@
 }
 
 /* Use the same server, path and title sequence throughout the workbench. */
-:root[data-theme] .workbench-shell .topbar:has(.workspace-context:not([hidden])) {
+:root[data-theme] .workbench-shell .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) {
   block-size: auto; min-block-size: var(--heading-height);
   padding-block: 4px; flex-wrap: wrap;
 }
@@ -432,24 +432,57 @@
 .workspace-context[data-chat-workspace] #workspace-context-name { font-family: var(--mono); }
 .workspace-context[data-chat-workspace][data-kind=missing] #workspace-context-name { font-family: inherit; color: var(--workspace-color); }
 @container workspace-header (max-width: 600px) {
-  .topbar:has(.workspace-context:not([hidden])) .topbar-context { display: contents; }
-  .topbar:has(.workspace-context:not([hidden])) .topbar-actions {
+  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-context { display: contents; }
+  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-actions {
     display: flex;
     margin-inline-start: auto;
   }
-  .topbar-heading:has(.workspace-context:not([hidden])) {
+  .topbar-heading:has(.workspace-context[data-chat-workspace]:not([hidden])) {
     order: 1;
     flex-basis: 100%;
   }
-  .topbar .topbar-heading:has(.workspace-context:not([hidden])) h1 {
+  .topbar .topbar-heading:has(.workspace-context[data-chat-workspace]:not([hidden])) h1 {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .workspace-context #workspace-context-machine { max-inline-size: 54%; }
-  .workspace-context #workspace-context-name {
+  .workspace-context[data-chat-workspace] #workspace-context-machine { max-inline-size: 54%; }
+  .workspace-context[data-chat-workspace] #workspace-context-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* Keep the machine and page title together under the navigation controls on small screens. */
+@media (max-width: 440px) {
+  :root[data-theme] .workbench-shell .topbar:has(#chat-options[hidden]):has(.workspace-context:not([hidden]) #workspace-context-machine:not([hidden])) {
+    block-size: auto;
+    padding-block: 4px;
+    flex-wrap: wrap;
+    .topbar-context { display: contents; }
+    .topbar-actions { margin-inline-start: auto; }
+    .topbar-heading { order: 1; flex-basis: 100%; }
+    .workspace-context { max-inline-size: 68%; }
+    #workspace-context-machine { max-inline-size: 54%; }
+    #workspace-context-name {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+@container workspace-header (max-width: 390px) {
+  .workspace-context:not([data-chat-workspace]) {
+    flex-shrink: 1;
+    max-inline-size: 52%;
+  }
+  .topbar .topbar-heading:has(.workspace-context:not([data-chat-workspace], [hidden])) h1 {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
