@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Terminale locale e continuità delle chat](evidence/yed1z-local-chat-2026-12-12/validation.json) | Scelta della cartella dopo l’eliminazione, titoli brevi, archivio e bozze concorrenti. Chromium e VS Code su Linux. Inferenza simulata. |
 | [Explorer, account e dashboard cluster](evidence/yed1z-workbench-details-2026-12-12/validation.json) | Menu compatti, profili Git, azioni provider e telemetria nel popup del nodo. Chromium e VS Code su Linux. Inferenza simulata. |
 | [Contesto per modello e richieste lunghe](evidence/yed1z-model-context-2026-12-12/validation.json) | Cambio modello, compattazione automatica e limiti dei turni. Chromium e VS Code su Linux. Inferenza simulata. |
 | [Questo PC e cartella di lavoro locale](evidence/yed1z-local-workspace-2026-12-12/validation.json) | Selettore nativo e conversazioni in cartelle distinte su VS Code Linux. Percorsi Windows verificati con test simulati. |

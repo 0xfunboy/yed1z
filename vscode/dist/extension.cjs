@@ -268,15 +268,15 @@ function gatewayTimeoutMs(method, path15) {
 var vscode5 = __toESM(require("vscode"), 1);
 var import_node_crypto10 = require("node:crypto");
 var import_node_os11 = require("node:os");
-var import_node_path15 = __toESM(require("node:path"), 1);
+var import_node_path16 = __toESM(require("node:path"), 1);
 
 // web/download.ts
 function isDeliveryDownload(path15) {
   return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path15) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path15);
 }
 function downloadFilename(input) {
-  const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
-  const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "download";
+  const basename2 = input.replaceAll("\\", "/").split("/").pop() ?? "";
+  const name = basename2.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "download";
   if (name.length <= 180) return name;
   const extension = name.match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] ?? "";
   return name.slice(0, 180 - extension.length) + extension;
@@ -994,6 +994,7 @@ function showPersonalTerminal(name, cwd, executable, overrides, args, model = ""
 var import_node_crypto9 = require("node:crypto");
 var import_promises15 = require("node:fs/promises");
 var import_node_os10 = require("node:os");
+var import_node_path15 = require("node:path");
 var import_promises16 = require("node:timers/promises");
 var vscode4 = __toESM(require("vscode"), 1);
 
@@ -1769,14 +1770,14 @@ async function stopProcessScope(unit) {
 }
 
 // src/shared/turn-trace.ts
-function redact(value2) {
+function redactSensitiveText(value2) {
   return value2.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
 }
 function terminalReceipt(command, cwd, output2, truncated, exitCode) {
   const display = Array.isArray(command) ? command.map((arg) => /^[a-z0-9/:.,_=@%+-]+$/i.test(arg) ? arg : JSON.stringify(arg)).join(" ") : command;
-  const clean = output2 === void 0 ? void 0 : redact(output2);
+  const clean = output2 === void 0 ? void 0 : redactSensitiveText(output2);
   return {
-    command: redact(display).slice(0, 2048) + (display.length > 2048 ? "\u2026" : ""),
+    command: redactSensitiveText(display).slice(0, 2048) + (display.length > 2048 ? "\u2026" : ""),
     cwd,
     output: clean?.slice(-4096),
     outputTruncated: truncated || (clean?.length ?? 0) > 4096,
@@ -3632,19 +3633,64 @@ var EditorSessions = class {
     this.assertDesktop(scope.generation);
     return proof;
   }
-  async prepareDesktopConversation(client, projectId, id) {
+  async currentDesktopChoice(client, id) {
     const choice = this.desktopChoice;
     if (!choice || choice.id !== id || choice.endpoint !== client.endpoint || choice.scope.generation !== this.generation)
       throw new Error("La scelta della cartella \xE8 scaduta. Sceglila di nuovo.");
     const scope = await this.desktopScope();
     if (scope.device !== choice.scope.device || scope.home !== choice.scope.home || scope.mount.path !== choice.scope.mount.path || scope.mount.directoryIdentity !== choice.scope.mount.directoryIdentity)
       throw new Error("Il computer o la cartella utente sono cambiati. Scegli di nuovo la cartella.");
-    const proof = await this.desktopProof(client, projectId, scope);
+    return { choice, scope };
+  }
+  async checkedDesktopFolder(scope, choice) {
     const folder = await editorChatDirectory(scope.mount, choice.folder.path);
     this.assertDesktop(scope.generation);
     if (this.desktopChoice !== choice || folder.path !== choice.folder.path || folder.directoryIdentity !== choice.folder.directoryIdentity)
       throw new Error("La cartella \xE8 cambiata. Sceglila di nuovo.");
+    return folder;
+  }
+  async prepareDesktopConversation(client, projectId, id) {
+    const { choice, scope } = await this.currentDesktopChoice(client, id);
+    const proof = await this.desktopProof(client, projectId, scope);
+    const folder = await this.checkedDesktopFolder(scope, choice);
     return { proof, folder: folder.workspace === "." ? null : folder };
+  }
+  // Only the user controls this VS Code terminal. Never accept shell arguments or commands from the webview.
+  async openDesktopTerminal(client, value2) {
+    const generation = this.generation;
+    this.assertDesktop(generation);
+    secureEditorEndpoint(client.endpoint);
+    const { userId, path: path15, choiceId, conversationId } = value2 ?? {};
+    const validId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,200}$/u.test(id);
+    if (!userId || !path15 || (conversationId === void 0 ? !validId(choiceId) : !validId(conversationId) || choiceId !== void 0))
+      throw new Error("Scegli una cartella su Questo PC.");
+    const url = "/api/bootstrap?threads=index&limit=1" + (conversationId ? "&selected=" + conversationId : "");
+    const response = await client.request("GET", url, void 0, AbortSignal.timeout(15e3));
+    const data = await boundedJson(response);
+    if (!response.ok || data?.user?.id !== userId || !["admin", "operator"].includes(data.user.role))
+      throw new Error("Terminale riservato agli operatori. Verifica l\u2019accesso a YED1Z.");
+    this.assertDesktop(generation);
+    let folder;
+    if (conversationId) {
+      const chat = data.conversations.find((item) => item.id === conversationId);
+      const project = data.projects.find((item) => item.id === chat?.projectId);
+      const scope = await this.desktopScope();
+      if (!chat || chat.ownerId !== userId || chat.serverId || chat.serverScope || !project || project.ownerId !== userId || project.serverId || project.targetId || !project.editorFolder?.deviceRoot || project.editorFolder.device !== scope.device || project.editorFolder.path !== scope.mount.path)
+        throw new Error("Questa conversazione non appartiene a questo computer.");
+      const saved = chat.editorChatFolder;
+      const directory = saved?.path ?? project.editorFolder.path;
+      if (directory !== path15) throw new Error("La cartella della conversazione \xE8 cambiata.");
+      await this.desktopProof(client, project.id, scope);
+      folder = await editorChatDirectory(scope.mount, directory);
+      if (saved && (folder.directoryIdentity !== saved.directoryIdentity || folder.rootIdentity !== saved.rootIdentity))
+        throw new Error("La cartella \xE8 cambiata. Sceglila di nuovo.");
+    } else {
+      const { choice, scope } = await this.currentDesktopChoice(client, choiceId);
+      folder = await this.checkedDesktopFolder(scope, choice);
+    }
+    this.assertDesktop(generation);
+    if (folder.path !== path15) throw new Error("La cartella \xE8 cambiata. Sceglila di nuovo.");
+    vscode4.window.createTerminal({ name: "YED1Z \xB7 " + (0, import_node_path15.basename)(folder.path), cwd: vscode4.Uri.file(folder.path) }).show();
   }
   async device() {
     const machineId = process.platform === "linux" ? await (0, import_promises15.readFile)("/etc/machine-id", "utf8").then((value2) => value2.trim()).catch(() => void 0) : void 0;
@@ -4557,9 +4603,9 @@ var CommandView = class {
       await vscode5.commands.executeCommand("workbench.view.extensions");
       return;
     }
-    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "chooseDesktopWorkspace" || message.type === "openDesktopRoot" || message.type === "openProjectFolder" || message.type === "localProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
+    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "chooseDesktopWorkspace" || message.type === "openDesktopTerminal" || message.type === "openDesktopRoot" || message.type === "openProjectFolder" || message.type === "localProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
       try {
-        const data = message.type === "localProjectFolder" ? await this.localProjectFolder(message.projectId, message.action) : message.type === "chooseDesktopWorkspace" ? await this.editorSessions.chooseDesktopWorkspace(await this.client(), message.action) : message.type === "openDesktopRoot" ? await this.openDesktopRoot(message.path) : message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
+        const data = message.type === "localProjectFolder" ? await this.localProjectFolder(message.projectId, message.action) : message.type === "chooseDesktopWorkspace" ? await this.editorSessions.chooseDesktopWorkspace(await this.client(), message.action) : message.type === "openDesktopTerminal" ? await this.editorSessions.openDesktopTerminal(await this.client(), message.target) : message.type === "openDesktopRoot" ? await this.openDesktopRoot(message.path) : message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
         await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
         await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { code: "editor_observation", error: error instanceof Error ? error.message : "Osservazione dell\u2019editor non riuscita." } });
@@ -4598,7 +4644,7 @@ var CommandView = class {
     if (message.type === "saveFile") {
       try {
         if (typeof message.name !== "string" || typeof message.content !== "string" || Buffer.byteLength(message.content) > 16e6) throw new Error("File da esportare non valido o troppo grande.");
-        const name = import_node_path15.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
+        const name = import_node_path16.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
         if (!name || name === "." || name === "..") throw new Error("Nome del file non valido.");
         const destination = await vscode5.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode5.Uri.file(name) });
         if (!destination) {

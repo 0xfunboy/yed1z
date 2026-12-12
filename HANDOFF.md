@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Terminale locale e continuità delle chat**
+
+Il candidato `9b74bd95bf09` dai sorgenti `3dd5ef0f8f20` ha superato 1423 test, 73 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-chat-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Su Questo PC il terminale integrato parte nella cartella scelta. Eliminare una chat riapre la cronologia della macchina e conserva la selezione iniziale. I titoli automatici hanno fino a cinque parole. L’archivio mostra l’ultimo nome e la macchina quando nota. Il confronto delle bozze compare accanto agli allegati in caso di conflitto. I controlli visivi usano dati di prova. Il VSIX è stato collaudato su Linux, senza una prova nativa su Windows.
+
 **12 dicembre 2026 · Explorer, account e dashboard cluster**
 
 Il candidato `e98d13d1ec4e` dai sorgenti `ce92bb4f61a1` ha superato 1413 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-workbench-details-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `e98d13d1ec4e` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il menu dell’Explorer è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `e98d13d1ec4e` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il menu dell’Explorer è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 Il menu dell’Explorer raggruppa le azioni in una colonna. I moduli Git e i pulsanti dei provider usano gli stessi controlli su web ed estensione. La Dashboard cluster raccoglie i dettagli nel popup di ciascun nodo e conserva la posizione di lettura durante gli aggiornamenti. I controlli visivi usano dati di prova. Il VSIX è stato collaudato su Linux, senza una prova nativa su Windows.
 

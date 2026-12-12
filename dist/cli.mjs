@@ -5107,14 +5107,14 @@ function providerSummary(source, text3) {
   if (!text3.trim()) return;
   return { source, text: text3.slice(0, summaryLimit), truncated: text3.length > summaryLimit };
 }
-function redact(value2) {
+function redactSensitiveText(value2) {
   return value2.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
 }
 function terminalReceipt(command, cwd, output2, truncated, exitCode) {
   const display = Array.isArray(command) ? command.map((arg) => /^[a-z0-9/:.,_=@%+-]+$/i.test(arg) ? arg : JSON.stringify(arg)).join(" ") : command;
-  const clean = output2 === void 0 ? void 0 : redact(output2);
+  const clean = output2 === void 0 ? void 0 : redactSensitiveText(output2);
   return {
-    command: redact(display).slice(0, 2048) + (display.length > 2048 ? "\u2026" : ""),
+    command: redactSensitiveText(display).slice(0, 2048) + (display.length > 2048 ? "\u2026" : ""),
     cwd,
     output: clean?.slice(-4096),
     outputTruncated: truncated || (clean?.length ?? 0) > 4096,

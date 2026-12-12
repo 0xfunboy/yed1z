@@ -1294,7 +1294,8 @@
     "Completa prima l\u2019esportazione in corso.": "Finish the current export first.",
     "La vista \xE8 stata chiusa.": "The view was closed.",
     "Antigravity \xE8 disponibile per attivit\xE0 con scrittura autorizzata. La sola lettura non \xE8 garantita: questa rotta non viene usata per chat, planner o reviewer.": "Antigravity is available for authorized coding tasks. Chat, planning and review require a verified read-only runtime.",
-    "Bozza sul coordinator": "Draft on the coordinator",
+    "Altra finestra": "Other window",
+    "Allegato non disponibile": "Unavailable attachment",
     "Carica altre prove": "Load more evidence",
     "Carica attivit\xE0 precedenti": "Load earlier activities",
     "Carica tutte le prove della missione": "Load all mission evidence",
@@ -1304,6 +1305,7 @@
     "Commutazioni registrate dal coordinator. Un esito incerto mantiene le risorse in quarantena.": "Model switches recorded by the coordinator. An uncertain outcome keeps resources in quarantine.",
     Completata: "Completed",
     "Confronta bozze": "Compare drafts",
+    "Confronta le scelte del modello": "Compare model selections",
     "Contesti dei tentativi": "Attempt contexts",
     "Contesto passato a ogni modello": "Context sent to each model",
     "Costo per milione di token input": "Cost per million input tokens",
@@ -1315,7 +1317,7 @@
     "Dichiarare una capacit\xE0 non la rende verificata. Le prove restano visibili separatamente.": "Declared capabilities and verified capabilities are shown separately.",
     "Disponibile come sviluppatore con scrittura autorizzata; sola lettura non garantita dalla CLI.": "Available as a coder with write permission. The CLI does not guarantee read-only access.",
     "Dossier consegna": "Delivery dossier",
-    "Due bozze per questa conversazione": "Two drafts for this conversation",
+    "Nessun testo": "No text",
     "Esito osservato": "Observed outcome",
     "Fra le rotte libere": "Among available routes",
     "Ho verificato che il vecchio esecutore non pu\xF2 continuare ad agire.": "I verified that the previous executor can no longer act.",
@@ -1329,7 +1331,7 @@
     "Livello assegnato dall\u2019operatore. Non viene dedotto dal nome del modello.": "The operator assigns this level independently of the model name.",
     "Livello interno, 0\u201310": "Internal tier, 0\u201310",
     "Livello minimo del modello, 0\u201310": "Minimum model tier, 0\u201310",
-    "Mantieni questa bozza": "Keep this draft",
+    "Mantieni questa versione": "Keep this version",
     "Nessun effetto applicato": "No effects applied",
     "Nessun manifest registrato per questa missione precedente.": "No manifest was recorded for this earlier mission.",
     "Nessun minimo": "No minimum",
@@ -1362,8 +1364,10 @@
     "Stato e capacit\xE0 del modello": "Model status and capabilities",
     "Stato precedente ripristinato": "Previous state restored",
     "Supporto tool dichiarato": "Declared tool support",
-    "Un\u2019altra finestra ha salvato una versione diversa. Entrambe restano disponibili finch\xE9 scegli.": "Another window saved a different version. Both are available until you choose.",
-    "Usa la bozza del coordinator": "Use the coordinator draft",
+    "Un\u2019altra finestra ha salvato una versione diversa. Scegli quale tenere senza inviarla.": "Another window saved a different version. Choose which one to keep without sending it.",
+    "Usa l\u2019altra versione": "Use the other version",
+    "Verifica la cartella prima di inviare.": "Check the folder before sending.",
+    "Salvataggio non riuscito. Riprova.": "Could not save. Try again.",
     "Usa stime esplicite di costo e velocit\xE0": "Use explicit cost and speed estimates",
     "Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l\u2019ordine.": "Uses recent explicit estimates. If data are not comparable, the router keeps the original order.",
     Valuta: "Currency",
@@ -1493,7 +1497,6 @@
     "Missione archiviata": "Historical mission",
     "Il thread originale \xE8 stato eliminato. I dati della missione e i suoi file restano consultabili.": "The original thread was deleted. Its mission record and files are still available.",
     "Esporta missione": "Export mission",
-    "Primo messaggio": "First message",
     "Quote e priorit\xE0": "Quotas and priorities",
     "Confronta gli account dello stesso modello e configura le regole del proprietario.": "Compare accounts for the same model and configure owner policies.",
     "Seleziona modello": "Select model",
@@ -2036,6 +2039,7 @@
       chooseEditorProjectFolder: (expectedCurrent) => hostRequest({ type: "chooseEditorProjectFolder", expectedCurrent }),
       chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
       chooseDesktopWorkspace: (action) => hostRequest({ type: "chooseDesktopWorkspace", action }),
+      openDesktopTerminal: (target) => hostRequest({ type: "openDesktopTerminal", target }),
       openDesktopRoot: (path) => hostRequest({ type: "openDesktopRoot", path }),
       openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
       localProjectFolder: (projectId, action) => hostRequest({ type: "localProjectFolder", projectId, action }),
@@ -3544,9 +3548,9 @@
     const basis = documentationBasis.exec(request);
     if (!basis) return;
     const explanation = request.slice(0, basis.index);
-    const subject = explanation.replace(documentationExplanation, "").trim();
-    if (subject === explanation || !subject) return;
-    const words = subjectWords(subject).filter((word) => !referenceWords.has(word));
+    const subject2 = explanation.replace(documentationExplanation, "").trim();
+    if (subject2 === explanation || !subject2) return;
+    const words = subjectWords(subject2).filter((word) => !referenceWords.has(word));
     const prior = previousPublicQuery(words, history);
     return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
   }
@@ -3647,8 +3651,8 @@
       if (onlinePrefix.test(tail) && ["cerca", "cercami", "cercare", "trova", "search"].some((verb) => oneTypo(word.toLowerCase(), verb))) lookup = tail;
     }
     const isLookup = lookup !== body || body !== userText;
-    const subject = splitRequestSteps(isLookup ? lookup : request)[0].replace(/[?!.]+$/u, "").trim();
-    let query = subject.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
+    const subject2 = splitRequestSteps(isLookup ? lookup : request)[0].replace(/[?!.]+$/u, "").trim();
+    let query = subject2.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
     if (githubLookup.test(query) || publicRepository.test(query) || githubSearchTopic(query)) {
       const scoped = githubSearchTopic(query) ?? query.replace(githubLookup, "");
       const topic = scoped.trimStart().split(/\n|[.!?;]\s+|\s+[—–]\s+/u, 1)[0].split(purpose, 1)[0].trim();
@@ -3661,11 +3665,11 @@
       query = topic;
     }
     if (githubAddress.test(query) && /(?:@github\.com\b|[?&#][\w.-]+=[^\s]*)/iu.test(query)) return;
-    const refersToWeb = query !== subject || body !== userText || direct !== body || question !== body;
+    const refersToWeb = query !== subject2 || body !== userText || direct !== body || question !== body;
     const currentTopic = currentPublicTopic.test(query);
     if (currentTopic) {
       query = query.split(/\n|[.!?;]\s+/u, 1)[0].split(purpose, 1)[0].trim();
-      if (namesLocalScope(subject) || privateRepositoryTopic.test(query)) return;
+      if (namesLocalScope(subject2) || privateRepositoryTopic.test(query)) return;
     }
     const publicLookup = !namesLocalScope(query) && (!!documentationTopic(query) || publicSources.test(query) || publicRepository.test(query) || publicQuestion.test(query) || currentTopic);
     const related = isLookup ? referencedWebQuery(query, history) : void 0;
@@ -3987,7 +3991,8 @@
     ...draft.routing && { routing: structuredClone(draft.routing) },
     ...draft.reasoningEffort !== void 0 && { reasoningEffort: draft.reasoningEffort }
   });
-  var same = (a, b) => a.text === b.text && a.expectedWorkspace === b.expectedWorkspace && a.routeId === b.routeId && a.reasoningEffort === b.reasoningEffort && JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
+  var policyKey = (draft) => draft.routing && JSON.stringify(draft.routing, (_key, value) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value);
+  var same = (a, b) => a.text === b.text && a.expectedWorkspace === b.expectedWorkspace && a.routeId === b.routeId && a.reasoningEffort === b.reasoningEffort && policyKey(a) === policyKey(b) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
   var DraftSync = class {
     api;
     changed;
@@ -3996,12 +4001,27 @@
     values = /* @__PURE__ */ new Map();
     revisions = /* @__PURE__ */ new Map();
     dirty = /* @__PURE__ */ new Set();
-    conflicts = /* @__PURE__ */ new Set();
+    conflicts = /* @__PURE__ */ new Map();
     pending = /* @__PURE__ */ new Map();
     disposed = false;
     forgotten = /* @__PURE__ */ new Set();
     unavailable(key) {
       return this.disposed || this.forgotten.has(key);
+    }
+    conflictFor(key) {
+      return this.conflicts.get(key);
+    }
+    compare(key, remote) {
+      const local = this.values.get(key);
+      if (!local || this.unavailable(key) || !Number.isInteger(remote?.revision)) return;
+      if (same(local, remote)) {
+        this.revisions.set(key, remote.revision);
+        this.dirty.delete(key);
+        this.conflicts.delete(key);
+        return;
+      }
+      this.conflicts.set(key, remote);
+      this.conflict(key, remote);
     }
     forget(key) {
       this.forgotten.add(key);
@@ -4027,12 +4047,10 @@
         if (this.unavailable(key) || this.revisions.has(key) || !remote || !Number.isInteger(remote.revision)) return;
         this.revisions.set(key, remote.revision);
         const local = this.values.get(key);
-        if (this.dirty.has(key) && local && !same(local, remote)) {
+        if (this.dirty.has(key) && local) {
           const changedPicker = remote.revision > 0 && remote.routeId && remote.routeId !== local.routeId;
-          if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker || remote.reasoningEffort !== void 0) {
-            this.conflicts.add(key);
-            this.conflict(key, remote);
-          }
+          if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker || remote.reasoningEffort !== void 0 || same(local, remote))
+            this.compare(key, remote);
           return;
         }
         this.values.set(key, content(remote));
@@ -4045,6 +4063,8 @@
       if (!same(this.values.get(key) ?? { text: "", attachmentIds: [], routeId: "" }, draft)) {
         this.values.set(key, structuredClone(draft));
         this.dirty.add(key);
+        const remote = this.conflicts.get(key);
+        if (remote && same(draft, remote)) this.compare(key, remote);
       }
     }
     async save(key) {
@@ -4069,7 +4089,7 @@
     }
     async write(key) {
       await this.load(key);
-      if (this.unavailable(key) || this.conflicts.has(key) || !this.revisions.has(key)) return;
+      if (this.unavailable(key) || this.conflicts.has(key) || !this.revisions.has(key) || !this.dirty.has(key)) return;
       const sent = this.values.get(key);
       if (!sent) return;
       try {
@@ -4079,22 +4099,21 @@
         if (same(this.values.get(key), sent)) this.dirty.delete(key);
       } catch (error) {
         if (!this.unavailable(key) && error.code === "DRAFT_CONFLICT") {
-          this.conflicts.add(key);
           try {
-            const remote = await this.api.request("GET", this.path(key));
-            if (!this.unavailable(key)) this.conflict(key, remote);
+            this.compare(key, await this.api.request("GET", this.path(key)));
           } catch {
           }
         }
       }
     }
     async resolve(key, remote, useLocal) {
-      if (this.unavailable(key)) return;
+      if (this.unavailable(key) || this.conflicts.get(key)?.revision !== remote.revision) return;
       this.revisions.set(key, remote.revision);
       this.conflicts.delete(key);
       if (useLocal) {
         this.dirty.add(key);
         await this.save(key);
+        if (this.dirty.has(key) && !this.conflicts.has(key)) this.compare(key, remote);
       } else {
         this.values.set(key, content(remote));
         this.dirty.delete(key);
@@ -4182,7 +4201,7 @@
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again.")
       ],
-      check: c("Per i comandi eseguiti dalla chat, apri Terminale dentro Attivit\xE0 sotto la risposta e verifica destinazione, output e codice di uscita. In VS Code usa il terminale nativo per il workspace aperto.", "For commands run from chat, open Terminal under Activity below the reply and check the destination, output and exit code. In VS Code use the native terminal for the open workspace.")
+      check: c("Su Questo PC, Apri avvia il terminale integrato di VS Code nella cartella selezionata o nella cartella della chat aperta. Per i comandi eseguiti dalla chat, controlla destinazione, output e codice di uscita in Attivit\xE0 \u2192 Terminale sotto la risposta.", "On This computer, Open launches the VS Code integrated terminal in the selected folder or the active chat folder. For commands run from chat, check the destination, output and exit code under Activity \u2192 Terminal below the reply.")
     },
     {
       id: "ssh-alias-import",
@@ -4429,9 +4448,11 @@
       keywords: "thread titolo cronologia elenco cancellare menu delete rename touch history",
       summary: c("Nella cronologia del server apri la chat e scegli Impostazioni chat.", "Open a chat in server history and choose Chat settings."),
       steps: [
-        c("Nella lista premi il titolo della chat per aprirla. Il pulsante informazioni mostra autore, visibilit\xE0 e ultimo aggiornamento.", "Choose the chat title in the list to open it. The information button shows the author, visibility and last update."),
+        c("YED1Z ricava dalla richiesta un titolo di massimo cinque parole. Usa Rinomina per sceglierlo tu. In Conversazioni archiviate trovi il titolo salvato e la macchina di origine, se nota.", "YED1Z generates a title of up to five words from the request. Use Rename to set your own. Archived conversations show the saved title and the original machine when known."),
+        c("Se due finestre modificano la stessa bozza, usa l\u2019icona accanto agli allegati per confrontarle. Scegli quale versione conservare. Puoi continuare a scrivere prima di inviarla.", "If two windows edit the same draft, use the icon next to attachments to compare them. Choose which version to keep. You can continue editing before sending it."),
+        c("Premi il titolo per aprire la chat. Il pulsante informazioni mostra server, autore, visibilit\xE0 e ultimo aggiornamento.", "Choose a title to open the chat. The information button shows the server, author, visibility and last update."),
         c("Apri Impostazioni chat e scegli Visibilit\xE0. Conferma la condivisione per permettere al team autorizzato di leggere i messaggi. Puoi renderla privata dallo stesso pannello.", "Open Chat settings and choose Visibility. Confirm sharing to let the authorized team read the messages. You can make it private again from this panel."),
-        c("Dal menu puoi esportare la conversazione, rinominarla o scegliere Elimina conversazione. Per eliminarla controlla il titolo e conferma nel dialogo.", "From the menu, export or rename the conversation, or choose Delete conversation. Check the title and confirm in the dialog to delete it.")
+        c("Dal menu puoi esportare la conversazione, rinominarla o scegliere Elimina conversazione. Dopo la conferma torni all\u2019elenco sullo stesso server. Su Questo PC la prossima chat usa la cartella scelta all\u2019ingresso.", "From the menu, export or rename the conversation, or choose Delete conversation. After confirmation you return to the same server. On This PC the next chat uses the folder you chose on entry.")
       ],
       check: c("Il coordinator protegge le missioni o gli effetti ancora aperti. Apri il dossier della missione per ritrovare le prove registrate.", "The coordinator protects open missions or effects. Open the mission dossier to find its recorded evidence.")
     },
@@ -4845,7 +4866,7 @@
     const content2 = el("div", "guide-layout");
     const index = el("nav", "guide-index");
     index.setAttribute("aria-label", t("Indice degli argomenti", "Topic index"));
-    const article = el("article", "guide-article");
+    const article2 = el("article", "guide-article");
     const status = el("p", "guide-status");
     status.setAttribute("role", "status");
     const narrow = el("details", "guide-mobile-index");
@@ -4865,7 +4886,7 @@
       renderIndex();
       renderArticle();
       if (focus) {
-        const heading = article.querySelector("h3");
+        const heading = article2.querySelector("h3");
         heading?.focus({ preventScroll: true });
         heading?.scrollIntoView?.({ block: "nearest" });
       }
@@ -4893,8 +4914,8 @@
       if (hasQuery && matches.length && doc.activeElement === search) narrow.open = true;
     }
     function renderArticle() {
-      article.replaceChildren();
-      article.hidden = !matches.length;
+      article2.replaceChildren();
+      article2.hidden = !matches.length;
       if (!matches.length) return;
       const title = active.title[lang];
       const heading = el("h3", "", title);
@@ -4903,7 +4924,7 @@
       lead.append(el("span", "guide-section-name", groups[active.group][lang]), heading, el("p", "", active.summary[lang]));
       const action = button(active.action[lang] + " \u2192", "button primary guide-action", () => options.onNavigate(active.destination));
       lead.append(action);
-      article.append(lead);
+      article2.append(lead);
       if (rc1) {
         const limits = {
           "api-account": t("Su RC1 verifica l\u2019accesso e aggiorna il catalogo dell\u2019account. La prova integrata di risposta e strumenti sulla scheda della rotta richiede RC2; puoi provare una normale chat HTTP dalla conversazione.", "On RC1 check sign-in and refresh the account catalog. The route card\u2019s integrated response and tools checks require RC2; you can try an ordinary HTTP chat in the conversation."),
@@ -4914,11 +4935,11 @@
           recovery: t("La quarantena persistente fra progetti e le ricevute del runner v2 richiedono il coordinator RC2 con runner aggiornati.", "Persistent quarantine across projects and v2 runner receipts require an RC2 coordinator with updated runners."),
           delivery: t("La verifica per digest dell\u2019artefatto congelato, incluso il controllo di versione per health e rollback, richiede RC2 e una ricetta compatibile.", "Frozen-artifact digest verification, including version checks on health and rollback, requires RC2 and a compatible deployment recipe.")
         };
-        if (limits[active.id]) article.append(el("p", "guide-compatibility", limits[active.id]));
+        if (limits[active.id]) article2.append(el("p", "guide-compatibility", limits[active.id]));
       }
       const steps = el("ol", "guide-steps");
       for (const step of active.steps) steps.append(el("li", "", step[lang]));
-      article.append(steps);
+      article2.append(steps);
       if (active.image && active.caption) {
         const description = active.caption[lang];
         const figure = el("figure", "guide-example");
@@ -4967,11 +4988,11 @@
           caption.append(explanation);
         }
         figure.append(frame, caption);
-        article.append(figure);
+        article2.append(figure);
       }
       const note = el("aside", "guide-note");
       note.append(el("strong", "", t("Cosa controllare", "What to check")), el("p", "", active.check[lang]));
-      article.append(note);
+      article2.append(note);
       const index2 = matches.indexOf(active);
       if (matches.length > 1) {
         const related = el("nav", "guide-turn");
@@ -4979,7 +5000,7 @@
         for (const [topic, prefix] of [[matches[index2 - 1], "\u2190 "], [matches[index2 + 1], "\u2192 "]]) {
           if (topic) related.append(button(prefix + topic.title[lang], "button subtle", () => selectTopic(topic.id, true)));
         }
-        article.append(related);
+        article2.append(related);
       }
     }
     search.addEventListener("input", () => {
@@ -4992,7 +5013,7 @@
       renderIndex();
       renderArticle();
     });
-    content2.append(index, article);
+    content2.append(index, article2);
     root.append(intro, status, narrow, content2);
     const reference = typeof define_YED1Z_MANUAL_API_default === "undefined" ? [] : Object.entries(define_YED1Z_MANUAL_API_default);
     if (reference.length) {
@@ -5845,6 +5866,89 @@
     return root;
   }
 
+  // src/shared/turn-trace.ts
+  function redactSensitiveText(value) {
+    return value.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
+  }
+
+  // src/shared/conversation-title.ts
+  var MAX_TITLE_WORDS = 5;
+  var MAX_TITLE_LENGTH = 64;
+  var singleLine = (text) => text.replace(/\s+/gu, " ").trim();
+  function titleWordCount(text) {
+    return text.match(/\S+/gu)?.length ?? 0;
+  }
+  function validConversationTitle(title) {
+    return title.length <= MAX_TITLE_LENGTH && !!title.trim() && titleWordCount(title) <= MAX_TITLE_WORDS && !/[\uD800-\uDFFF]/u.test(title);
+  }
+  var courtesy = /^(?:ciao|buongiorno|buonasera|salve|grazie|ehi|come stai|hi|hello|hey|thanks|please|per favore|per piacere|gentilmente|potresti|puoi|vorrei(?: che tu)?|mi serve|ho bisogno di|mi puoi|mi potresti|ti chiedo di|aiuta(?:mi|re|rmi)(?: a)?|come (?:posso|faccio a)|can you|could you|would you|i need(?: to)?|i want to|i'd like to|help me(?: to)?|how (?:can|do) i)(?:[\s,.!?:;]+|$)/iu;
+  var connector = /^(?:il|la|lo|i|gli|le|un|una|uno|di|del|della|delle|dei|degli|da|in|nel|nella|nei|nelle|per|a|al|alla|su|sul|sulla|con|che|come|e|o|se|non|quando|dopo|prima|the|an|of|to|for|and|or|on|with|from|as|if|when|before|after|not|[-–—·])$/iu;
+  var article = /^(?:il|la|lo|i|gli|le|un|una|uno|the|a|an)$/iu;
+  function subject(text) {
+    while (courtesy.test(text)) text = text.replace(courtesy, "");
+    text = text.replace(/^(?:spiegami|spiegarmi|mostrami|mostrarmi|parlami di|explain(?: to me)?|tell me about|show me)\s+(?:(?:il|la|lo|i|gli|le|the)\s+)?(?=\S)/iu, "");
+    text = text.split(/[.!?;]\s+/u, 1)[0];
+    if (/^(?:se|quando|dopo|mentre|if|when|after|while)\s/iu.test(text) && titleWordCount(text) > MAX_TITLE_WORDS) {
+      const symptom = /\b(?:non|errore|error|impossibile|cannot|can't|doesn't|does not|unable to)\s/iu.exec(text);
+      const consequence = /[,;:]\s+(.+)/u.exec(text);
+      if (consequence && (!symptom || consequence.index < symptom.index) && titleWordCount(consequence[1]) >= 3) text = consequence[1];
+      else if (symptom) {
+        const detail = text.slice(symptom.index).split(/,\s|\s+(?:come|like)\s/iu, 1)[0];
+        text = titleWordCount(detail) > 3 ? detail : text.slice(0, symptom.index).trim().split(" ").slice(-2).join(" ") + " " + detail;
+      }
+    }
+    return text;
+  }
+  function fit(text, count, length) {
+    let words = singleLine(text).split(" ");
+    if (words.length > count) words = words.filter((word) => !article.test(word));
+    if (words.length > count && /^[A-Z]{2,}$/u.test(words[count - 1]) && /^[A-Z]/u.test(words[count]) && connector.test(words[count - 2])) {
+      words.splice(count - 2, 1);
+    }
+    words = words.slice(0, count);
+    while (words.length > 1 && (words.join(" ").length > length || connector.test(words.at(-1)))) words.pop();
+    const label = words.join(" ").replace(/[,.!?;:]+$/u, "");
+    if (label.length <= length) return label;
+    let prefix = "";
+    for (const { segment } of new Intl.Segmenter().segment(label)) {
+      if (prefix.length + segment.length >= length) break;
+      prefix += segment;
+    }
+    return prefix + "\u2026";
+  }
+  function requestTitle(text) {
+    const sample = redactSensitiveText(text.slice(0, 4096).replace(/[\uD800-\uDFFF]/gu, ""));
+    const prose = sample.replace(/```[\s\S]*?(?:```|$)/gu, "\n");
+    let fallback = "";
+    for (const line of prose.split(/\r?\n/u)) {
+      const plain = line.trim().replace(/^(?:[-*#>\s]+|\d+[.)]\s+)/u, "").replace(/\[([^\]]+)\]\([^)]+\)/gu, "$1").replace(/https?:\/\/\S+/giu, (link) => {
+        try {
+          return new URL(link).hostname;
+        } catch {
+          return "";
+        }
+      }).replace(/[`*]/gu, "").replace(/(?:^|\s)(?:[A-Za-z]:|\.{1,2}|~)?[/\\](?:[^\s/\\]*[/\\])*([^\s/\\]+)/gu, " $1").trim();
+      if (!plain) continue;
+      fallback ||= plain;
+      const label = fit(subject(singleLine(plain)), MAX_TITLE_WORDS, MAX_TITLE_LENGTH);
+      if (label) {
+        const capitalized = label.replace(/^\p{Ll}(?=\p{Ll}+(?:\s|$))/u, (c2) => c2.toUpperCase());
+        return capitalized.length <= MAX_TITLE_LENGTH ? capitalized : label;
+      }
+    }
+    const symbol = /\b(?:function|class|def|interface|const|let|fn)\s+([\p{L}_$][\p{L}\p{N}_$]*)/u.exec(sample)?.[1];
+    return fit(symbol ? "Snippet " + symbol : fallback || "Snippet", MAX_TITLE_WORDS, MAX_TITLE_LENGTH) || "Chat";
+  }
+  function shortConversationTitle(title) {
+    const line = singleLine(title);
+    return !line || validConversationTitle(line) ? line : requestTitle(line);
+  }
+  function branchTitle(title, prefix = "Ramo") {
+    const start = prefix + " \xB7 ";
+    const source = shortConversationTitle(title.replace(/^(?:(?:Ramo|Branch) · )+/u, ""));
+    return start + (fit(source, MAX_TITLE_WORDS - titleWordCount(start), MAX_TITLE_LENGTH - start.length) || "Chat");
+  }
+
   // web/conversation-history.ts
   var ConversationHistory = class {
     rows = /* @__PURE__ */ new Map();
@@ -5880,7 +5984,7 @@
       row.append(open, info);
       return { row, open, title, info };
     }
-    update(conversations, selectedId, emptyMessage, infoLabel) {
+    update(conversations, selectedId, emptyMessage, infoLabel, machineName) {
       const visible = new Set(conversations.map((c2) => c2.id));
       for (const [id, item] of this.rows) if (!visible.has(id)) {
         item.row.remove();
@@ -5896,8 +6000,23 @@
       for (const c2 of conversations) {
         const item = this.rows.get(c2.id) ?? this.create(c2.id);
         this.rows.set(c2.id, item);
-        if (item.title.textContent !== c2.title) item.title.textContent = c2.title;
-        const label = `${infoLabel} \xB7 ${c2.title}`;
+        const title = shortConversationTitle(c2.title);
+        if (item.title.textContent !== title) item.title.textContent = title;
+        const machine = machineName?.(c2);
+        if (machine) {
+          if (!item.machine) {
+            item.machine = this.list.ownerDocument.createElement("small");
+            item.machine.className = "history-machine";
+            item.machine.append(createIcon(this.list.ownerDocument, "server"), this.list.ownerDocument.createElement("span"));
+            item.open.append(item.machine);
+          }
+          const text = item.machine.lastElementChild;
+          if (text.textContent !== machine) text.textContent = machine;
+        } else if (item.machine) {
+          item.machine.remove();
+          item.machine = void 0;
+        }
+        const label = [infoLabel, title, machine].filter(Boolean).join(" \xB7 ");
         if (item.info.getAttribute("aria-label") !== label) item.info.setAttribute("aria-label", label);
         item.open.classList.toggle("active", c2.id === selectedId);
         if (c2.id === selectedId) item.open.setAttribute("aria-current", "true");
@@ -6442,7 +6561,7 @@
       for (const row of visible) {
         const choose = button("", () => this.actions.thread(row.id), "project-thread-choice");
         choose.dataset.projectThread = row.id;
-        const name = row.personal ? row.title : row.sharedTitle || say("Conversazione condivisa", "Shared conversation");
+        const name = row.personal ? shortConversationTitle(row.title) : row.sharedTitle || say("Conversazione condivisa", "Shared conversation");
         if (this.selected?.id === row.id) choose.setAttribute("aria-current", "true");
         const facts = [row.ownerName, this.actions.date(row.updatedAt)];
         if (row.runCount) facts.push(String(row.runCount) + " " + say("attivit\xE0", "runs"));
@@ -6512,7 +6631,7 @@
       const data = selected.detail, notes = selected.notes;
       if (!data || !notes) return;
       const thread = data.thread, mine = thread.ownerId === this.actions.ownerId;
-      const threadTitle = mine ? thread.title : thread.sharedTitle || say("Conversazione condivisa", "Shared conversation");
+      const threadTitle = mine ? shortConversationTitle(thread.title) : thread.sharedTitle || say("Conversazione condivisa", "Shared conversation");
       const head = el("header", "project-thread-head"), title = el("h3", "", threadTitle);
       title.tabIndex = -1;
       head.append(title, el("span", "fine-print", thread.ownerName + " \xB7 " + this.actions.date(thread.createdAt)));
@@ -7350,7 +7469,7 @@
     }
   }
   function createTerminalController(options) {
-    const { api, doc, t, copy, serverName, openTerminalView } = options;
+    const { api, doc, t, copy, serverName, desktopTarget, openTerminalView } = options;
     const win = doc.defaultView;
     const sessions = /* @__PURE__ */ new Map();
     let activeId = "";
@@ -7636,7 +7755,28 @@
       }
       return list;
     }
+    function desktopLaunch(target, compact) {
+      const launch = button(t("Apri terminale in VS Code", "Open terminal in VS Code"), () => {
+        if (!launch.isConnected || desktopTarget?.() !== target || !api.openDesktopTerminal) return;
+        launch.disabled = true;
+        const container = launch.parentElement;
+        container.parentElement?.querySelector(".wb-terminal-native-error")?.remove();
+        void api.openDesktopTerminal(target).catch((reason) => {
+          if (!launch.isConnected || desktopTarget?.() !== target) return;
+          const error = el("p", "wb-error wb-terminal-native-error", reason instanceof Error ? reason.message : String(reason));
+          error.setAttribute("role", "alert");
+          container.after(error);
+        }).finally(() => {
+          launch.disabled = false;
+        });
+      }, "terminal", "wb-button wb-terminal-native-open " + (compact ? "wb-terminal-sidebar-open" : "primary"));
+      if (compact) launch.querySelector("span").textContent = t("Apri", "Open");
+      launch.dataset.terminalControl = "new";
+      launch.title += " \xB7 " + target.path;
+      return launch;
+    }
     function renderControls(current, available, enabled) {
+      const desktop = desktopTarget?.();
       const serverLabel = activeServer && displayName(activeServer.id, activeServer.label);
       const opening2 = openingRevision === selectionRevision;
       const key = JSON.stringify([
@@ -7644,6 +7784,7 @@
         activeServer?.id,
         serverLabel,
         activeServerPath,
+        desktop,
         activeCanOpen,
         activeId,
         enabled,
@@ -7655,14 +7796,14 @@
       controlsKey = key;
       const keyFocus = focusedControl(header);
       const serverInfo = el("div", "wb-terminal-server-info");
-      if (activeServer) {
-        const name = current ? displayName(current.session.serverId, current.session.serverLabel) : serverLabel;
+      if (activeServer || desktop) {
+        const name = desktop ? t("Questo PC", "This computer") : current ? displayName(current.session.serverId, current.session.serverLabel) : serverLabel;
         const badge = el("span", "wb-terminal-badge", name);
         badge.title = name;
-        const kind = current?.session.kind ?? activeServer.kind;
+        const kind = current?.session.kind ?? activeServer?.kind;
         const machine = el("span", "wb-terminal-machine");
         machine.append(badge, el("span", "wb-terminal-kind", kind === "ssh" ? "SSH" : t("Locale", "Local")));
-        const path = current?.session.cwd ?? activeServerPath;
+        const path = desktop?.path ?? current?.session.cwd ?? activeServerPath;
         const location = el("span", "wb-terminal-location");
         if (path) {
           location.title = t("Cartella iniziale", "Starting folder") + " \xB7 " + path;
@@ -7722,6 +7863,8 @@
     function renderMain() {
       renderScheduled = false;
       if (disposed) return;
+      const desktop = desktopTarget?.();
+      element.setAttribute("aria-label", desktop ? t("Terminale di VS Code", "VS Code terminal") : t("Terminale server", "Server terminal"));
       const current = activeEntry();
       const available = contextSessions();
       const returnToOpen = !available.length && !!focusedControl(header);
@@ -7747,13 +7890,14 @@
         screen.replaceChildren();
         const name = activeServer && displayName(activeServer.id, activeServer.label);
         const opening2 = openingRevision === selectionRevision;
-        const key = JSON.stringify([doc.documentElement.lang, activeServer?.id, name, activeServerPath, activeCanOpen, opening2, !!available.length]);
+        const key = JSON.stringify([doc.documentElement.lang, desktop, activeServer?.id, name, activeServerPath, activeCanOpen, opening2, !!available.length]);
         if (key === emptyKey) return;
         emptyKey = key;
         const empty = el("div", "wb-terminal-empty");
         empty.id = "wb-terminal-empty";
-        empty.append(el("p", void 0, activeServer && activeCanOpen ? available.length ? t("Seleziona una sessione.", "Select a session.") : t("Nessuna sessione aperta.", "No open sessions.") : t("Seleziona un server con accesso developer per aprire il terminale.", "Select a server with developer access to open a terminal.")));
-        if (activeServer && activeCanOpen && activeServerPath) {
+        empty.append(el("p", void 0, desktop ? t("Gestisci le sessioni nel pannello Terminale di VS Code.", "Manage sessions in the VS Code Terminal panel.") : activeServer && activeCanOpen ? available.length ? t("Seleziona una sessione.", "Select a session.") : t("Nessuna sessione aperta.", "No open sessions.") : t("Seleziona un server con accesso developer per aprire il terminale.", "Select a server with developer access to open a terminal.")));
+        if (desktop) empty.append(desktopLaunch(desktop, false));
+        else if (activeServer && activeCanOpen && activeServerPath) {
           const server = activeServer, path = activeServerPath;
           const launch = button(t(`Apri terminale su ${name}`, `Open terminal on ${name}`), () => {
             void openSession(server.id, path);
@@ -7763,11 +7907,13 @@
           launch.dataset.openTerminal = activeServer.id;
           empty.append(launch);
         }
+        element.querySelector(".wb-terminal-native-error")?.remove();
         element.querySelector("#wb-terminal-empty")?.remove();
         statusBanner.after(empty);
         if (returnToOpen) empty.querySelector("button")?.focus({ preventScroll: true });
         return;
       }
+      element.querySelector(".wb-terminal-native-error")?.remove();
       element.querySelector("#wb-terminal-empty")?.remove();
       emptyKey = "";
       viewport.hidden = false;
@@ -7787,11 +7933,13 @@
     function renderSidebarList() {
       if (!sidebarContainer || !sidebarContainer.isConnected) return;
       const available = contextSessions();
-      const server = activeServer, path = activeServerPath;
+      const desktop = desktopTarget?.();
+      const server = activeServer, path = desktop?.path ?? activeServerPath;
       const opening2 = openingRevision === selectionRevision;
       const serverLabel = server && displayName(server.id, server.label);
       const key = JSON.stringify([
         doc.documentElement.lang,
+        desktop,
         server?.id,
         serverLabel,
         path,
@@ -7806,13 +7954,14 @@
       const keyFocus = focusedControl(sidebarContainer);
       const rows = doc.createDocumentFragment();
       const toolbar = el("div", "wb-panel-toolbar wb-terminal-sidebar-toolbar");
-      if (server) {
+      if (server || desktop) {
         const location = el("span", "wb-terminal-location");
         location.title = path ?? serverLabel ?? "";
         location.append(createIcon(doc, "folder"), el("code", "wb-terminal-sidebar-path", location.title));
         toolbar.append(location);
       }
-      if (server && activeCanOpen && path) {
+      if (desktop) toolbar.append(desktopLaunch(desktop, true));
+      else if (server && activeCanOpen && path) {
         const launch = button(available.length ? t("Nuovo terminale", "New terminal") : t("Apri terminale", "Open terminal"), () => {
           void openSession(server.id, path);
         }, available.length ? "plus" : "terminal", "wb-button " + (available.length ? "wb-icon-button" : "wb-terminal-sidebar-open"));
@@ -7831,6 +7980,7 @@
       }
       if (toolbar.childElementCount) rows.append(toolbar);
       if (available.length) rows.append(sessionList(available));
+      else if (desktop) rows.append(el("p", "wb-help", t("Le sessioni si aprono nel terminale di VS Code.", "Sessions open in the VS Code terminal.")));
       else if (!server) rows.append(el("p", "wb-help", t("Seleziona un server.", "Choose a server.")));
       else if (!path) rows.append(el("p", "wb-help", t("Cartella iniziale non disponibile.", "Starting folder unavailable.")));
       else if (!activeCanOpen) rows.append(el("p", "wb-help", t("Serve l\u2019accesso developer.", "Developer access required.")));
@@ -8113,6 +8263,7 @@
     const displayServerName = (server) => names.registration(server.id) ?? server.label;
     let fileServer, serverRoot;
     let selectedDesktopRoot;
+    let desktopTerminal;
     const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
     function restrictedRootNotice() {
       const note = el("p", t(restrictedRootMessage, "Access to the starting folder is restricted. You can read conversations you have access to."), "wb-help");
@@ -8217,6 +8368,7 @@
       t,
       copy,
       serverName: (id) => names.registration(id),
+      desktopTarget: () => desktopTerminal,
       openTerminalView: () => {
         layout.activity = "terminal";
         saveLayout();
@@ -8360,7 +8512,7 @@
       if (activity === "terminal") {
         layout.activity = "terminal";
         saveLayout();
-        navigate("terminal");
+        if (!desktopTerminal) navigate("terminal");
         setPanelOpen("sidebar", true);
         renderActivity();
         return;
@@ -8578,7 +8730,26 @@
       }, "folder");
       action.title = t("Apri in Explorer di VS Code", "Open in VS Code Explorer");
       action.setAttribute("aria-label", action.title);
-      toolbar.append(location, action);
+      const target = desktopTerminal;
+      if (target && target.path === path) {
+        const actions = el("div", void 0, "wb-explorer-actions");
+        actions.setAttribute("role", "group");
+        actions.setAttribute("aria-label", t("Azioni della cartella", "Folder actions"));
+        const launch = iconButton(t("Apri terminale qui", "Open terminal here"), () => {
+          if (!panel.contains(toolbar) || desktopTerminal !== target) return;
+          launch.disabled = true;
+          panel.querySelector(".wb-error")?.remove();
+          void api.openDesktopTerminal(target).catch((reason) => {
+            if (panel.contains(toolbar)) error(panel, reason);
+          }).finally(() => {
+            launch.disabled = false;
+          });
+        }, "terminal");
+        launch.classList.add("wb-editor-terminal");
+        launch.querySelector("span")?.remove();
+        actions.append(action, launch);
+        toolbar.append(location, actions);
+      } else toolbar.append(location, action);
       return toolbar;
     }
     function renderActivity() {
@@ -10241,12 +10412,20 @@
         setPanelOpen("sidebar", false);
         setPanelOpen("team", false);
       },
-      update(next, selected, view, conversationId, selectedServer, desktopRoot) {
+      update(next, selected, view, conversationId, selectedServer, desktopRoot, desktopChoiceId) {
         if (lastUserId && lastUserId !== next.user.id) terminal.resetUser();
         lastUserId = next.user.id;
         const execution = next.executionContexts?.find((item) => item.projectId === selected?.id);
         const target = execution?.target ?? next.targets.find((item) => item.id === selected?.targetId);
-        const scope = conversationId ? next.conversations.find((chat) => chat.id === conversationId)?.serverScope : void 0;
+        const chat = conversationId ? next.conversations.find((item) => item.id === conversationId) : void 0;
+        const scope = chat?.serverScope;
+        let nativeTarget;
+        if (desktopRoot && !selectedServer && api.native && api.openDesktopTerminal && ["admin", "operator"].includes(next.user.role)) {
+          const userId = next.user.id;
+          if (conversationId && chat?.ownerId === userId && !chat.serverId && !scope && selected?.ownerId === userId && selected.id === chat.projectId && selected.editorFolder?.deviceRoot && !selected.serverId && !selected.targetId && desktopRoot === (chat.editorChatFolder?.path ?? selected.editorFolder.path)) {
+            nativeTarget = { userId, path: desktopRoot, conversationId };
+          } else if (!conversationId && desktopChoiceId) nativeTarget = { userId, path: desktopRoot, choiceId: desktopChoiceId };
+        }
         let rootPath = selectedServer?.defaultPath ?? selectedServer?.rootPath;
         if (selectedServer) {
           if (scope?.serverId === selectedServer.id) rootPath = scope.path;
@@ -10254,10 +10433,11 @@
           else if (selected?.targetId === selectedServer.targetId && execution?.directory) rootPath = execution.directory;
         }
         const grants = selectedServer && next.projects.filter((item) => item.targetId).map((item) => [item.id, item.targetId, item.workspace, item.membershipRevision]);
-        const nextIdentity = JSON.stringify([grants, desktopRoot, selectedServer?.id, selectedServer?.version, selectedServer?.canBrowse, selectedServer?.rootAccess, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
+        const nextIdentity = JSON.stringify([grants, desktopRoot, nativeTarget, selectedServer?.id, selectedServer?.version, selectedServer?.canBrowse, selectedServer?.rootAccess, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
         if (identity && identity !== nextIdentity) {
           this.clear();
         }
+        if (identity !== nextIdentity) desktopTerminal = nativeTarget;
         const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt;
         identity = nextIdentity;
         const previousView = currentView;
@@ -10306,6 +10486,7 @@
         fileServer = void 0;
         serverRoot = void 0;
         selectedDesktopRoot = void 0;
+        desktopTerminal = void 0;
         directory = void 0;
         treePages.clear();
         expandedFolders.clear();
@@ -10889,9 +11070,9 @@
     const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated && legacyToolAnswer.blocks.every((block) => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
     const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : message.text;
     const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Sistema") : service ? ui.t("Servizio YED1Z") : "YED1Z";
-    const article = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
-    article.dataset.messageId = message.id;
-    article.setAttribute("aria-label", label);
+    const article2 = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
+    article2.dataset.messageId = message.id;
+    article2.setAttribute("aria-label", label);
     const header = ui.el("header", "message-header");
     const meta = ui.el("div", "message-meta");
     const identity = ui.el("div", "message-identity record-fields");
@@ -10945,7 +11126,7 @@
       }
       header.append(route);
     }
-    article.append(header);
+    article2.append(header);
     const evidencePanel = ui.el("div", "message-evidence");
     const activity = ui.el("section", "message-section message-activity-panel");
     const activityLabel = english ? "Activity" : "Attivit\xE0";
@@ -10964,7 +11145,7 @@
     }
     body.append(renderMarkdown(ui.document, answer.trim() ? answer : message.status === "streaming" && !failed ? pendingText : ""));
     if (hadLegacyToolBlocks) body.append(ui.el("p", "fine-print", ui.t("Il modello ha restituito una chiamata in formato testuale.")));
-    if (body.textContent || answer.trim() || message.status === "streaming") article.append(body);
+    if (body.textContent || answer.trim() || message.status === "streaming") article2.append(body);
     if (canCopy) {
       for (const pre of body.querySelectorAll("pre")) {
         const code = pre.querySelector("code");
@@ -11067,7 +11248,7 @@
       if (next.childElementCount) notice.append(next);
       activity.append(notice);
     }
-    if (evidencePanel.childElementCount) article.append(evidencePanel);
+    if (evidencePanel.childElementCount) article2.append(evidencePanel);
     if (message.attachmentIds?.length) {
       const attachments = ui.el("section", "message-attachments message-section");
       const title = english ? "Attachments" : "Allegati";
@@ -11086,11 +11267,11 @@
         }
       }
       attachments.append(ui.el("h3", "message-section-title", title), files);
-      article.append(attachments);
+      article2.append(attachments);
     }
     const footer = messageFooter(message, ui);
-    if (footer) article.append(footer);
-    return article;
+    if (footer) article2.append(footer);
+    return article2;
   }
   function messageFooter(message, ui) {
     const mission = message.runId && ui.run?.mode === "mission" ? ui.run : void 0;
@@ -12500,7 +12681,6 @@
     draftSync;
     draftTimer;
     draftTimerKey;
-    draftConflicts = /* @__PURE__ */ new Map();
     remotePosition;
     disposers = [];
     subscription;
@@ -13179,7 +13359,7 @@
       return this.data?.conversations.find((item) => item.id === this.conversationId);
     }
     runConversationTitle(run) {
-      return this.data?.conversations.find((chat) => chat.id === run.conversationId && chat.projectId === run.projectId)?.title.trim() || run.goal || (run.mode === "mission" ? this.t("Missione") : this.t("Conversazione"));
+      return shortConversationTitle(this.data?.conversations.find((chat) => chat.id === run.conversationId && chat.projectId === run.projectId)?.title ?? "") || run.goal || (run.mode === "mission" ? this.t("Missione") : this.t("Conversazione"));
     }
     get readingSharedChat() {
       const chat = this.conversation;
@@ -13749,12 +13929,12 @@
             if (this.disposed || epoch !== this.identityEpoch) return;
             data.conversations.push(chat);
           }
-          this.chooseConversation();
+          if (removedSelection && !lostToolChat && !lostSelection) this.restoreAfterRemoval(removedSelection);
+          else this.chooseConversation();
           const selectedChat = this.conversation;
           if (selectedChat?.messageWindow?.before && !selectedChat.messages.length) await this.readPage(selectedChat).catch(() => {
           });
           if (this.disposed || epoch !== this.identityEpoch) return;
-          if (removedSelection && !lostToolChat) this.restoreAfterRemoval(removedSelection.id);
           if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
           if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
           const draft = this.drafts.get(this.routingKey);
@@ -15003,8 +15183,25 @@
       if (chat.visibility === "project") return this.serverConversationMode() ? this.t("Condivisa con il team") : this.english ? "Shared with the project" : "Condivisa col progetto";
       return this.english ? "Private" : "Privata";
     }
+    /** Resolve the recorded machine only. Opening an archive never binds a workspace. */
+    historyMachine(chat) {
+      const project = this.data?.projects.find((item) => item.id === chat.projectId);
+      const id = chat.serverId ?? chat.serverScope?.serverId ?? project?.serverId;
+      const registration = id ? this.data?.registeredServers?.find((server) => server.id === id) : this.linkedServer(project);
+      if (registration) return this.serverLabels.registration(registration.id) ?? registration.label;
+      if (project?.serverConversationHome && project.serverId && project.serverId === id) return project.name;
+      if (!id && project?.editorFolder && !project.targetId) return project.editorFolder.host;
+      const target = chat.serverScope?.targetId ?? project?.targetId;
+      if (target) {
+        const name = this.serverLabels.target(target) ?? this.data?.targets.find((item) => item.id === target)?.label;
+        if (name) return name;
+      }
+      if (id || target) return this.english ? "Server unavailable" : "Server non disponibile";
+      return this.english ? "No linked server" : "Nessun server associato";
+    }
     conversationDetails(chat) {
-      const dialog = this.recordDetails(chat.title, this.t("Dettagli della conversazione"), [
+      const dialog = this.recordDetails(shortConversationTitle(chat.title), this.t("Dettagli della conversazione"), [
+        [this.t("Server"), this.historyMachine(chat)],
         [this.t("Autore"), this.conversationAuthor(chat)],
         [this.t("Visibilit\xE0"), this.conversationVisibilityLabel(chat)],
         [this.t("Ultimo aggiornamento"), this.dateTime(chat.updatedAt)]
@@ -15075,8 +15272,15 @@
         page.total = result.total;
         for (const summary of items) {
           const existing = this.data.conversations.find((chat) => chat.id === summary.id);
-          if (!existing) this.data.conversations.push(summary);
-          else if (summary.ownerId === this.data.user.id && (summary.visibilityRevision ?? 0) > (existing.visibilityRevision ?? 0)) {
+          if (!existing) {
+            this.data.conversations.push(summary);
+            continue;
+          }
+          if (summary.updatedAt > existing.updatedAt) {
+            existing.title = summary.title;
+            existing.updatedAt = summary.updatedAt;
+          }
+          if (summary.ownerId === this.data.user.id && (summary.visibilityRevision ?? 0) > (existing.visibilityRevision ?? 0)) {
             existing.visibility = summary.visibility;
             existing.visibilityRevision = summary.visibilityRevision;
           }
@@ -15119,7 +15323,8 @@
         conversations,
         this.conversationId,
         page?.loading ? this.english ? "Loading conversations\u2026" : "Caricamento delle conversazioni\u2026" : query ? this.t("Nessuna conversazione trovata.") : this.serverConversationMode() ? this.t(mine ? "Nessuna conversazione personale." : "Nessuna conversazione condivisa.") : mine ? this.english ? "Your conversations in this project will appear here." : "Qui troverai le tue chat di questo progetto." : this.english ? "No conversations shared with this project yet." : "Nessuna chat condivisa in questo progetto.",
-        this.t("Dettagli della conversazione")
+        this.t("Dettagli della conversazione"),
+        serverId === "archive" ? (chat) => this.historyMachine(chat) : void 0
       );
       if (load && paged && !page && (serverId || this.projectId) && (!this.choosingHome || this.homePhase === "conversation")) void this.loadConversationPage();
     }
@@ -15137,16 +15342,24 @@
         this.draftTimer = void 0;
         this.draftTimerKey = void 0;
       }
-      this.draftConflicts.delete(key);
       this.draftSync?.forget(key);
     }
-    restoreAfterRemoval(deletedId) {
+    restoreAfterRemoval(deleted) {
       this.runId = "";
       this.taskId = "";
       this.journeyEventId = void 0;
+      if (this.serverConversationMode()) {
+        this.projectSelections.delete(deleted.projectId);
+        this.homePhase = "project";
+        const serverId = this.serverIdForConversation(deleted);
+        if (serverId && serverId !== "archive") this.selectHomeServer(serverId);
+        else this.openHome();
+        return;
+      }
+      this.chooseConversation();
       this.restoreDraft();
       const hash = new URLSearchParams(this.win.location.hash.slice(1));
-      if (hash.get("conversation") === deletedId) {
+      if (hash.get("conversation") === deleted.id) {
         hash.delete("run");
         hash.delete("task");
         if (this.conversationId) hash.set("conversation", this.conversationId);
@@ -15158,7 +15371,7 @@
     visibilityDialog(chat) {
       const current = chat.visibility ?? "private", shared = current === "project";
       const owner = chat.ownerId === this.data?.user.id && this.canWrite;
-      const { dialog, body } = this.modal(this.english ? "Conversation visibility" : "Visibilit\xE0 conversazione", chat.title);
+      const { dialog, body } = this.modal(this.english ? "Conversation visibility" : "Visibilit\xE0 conversazione", shortConversationTitle(chat.title));
       dialog.dataset.managedConversation = chat.id;
       body.append(this.el("p", "fine-print", this.english ? `Created by ${this.conversationAuthor(chat)}` : `Creata da ${this.conversationAuthor(chat)}`));
       body.append(this.el("p", "", shared ? this.english ? "Authorized people can read the entire conversation. Only the author can send messages or change visibility." : "Le persone autorizzate possono leggere tutta la conversazione. Solo l\u2019autore pu\xF2 scrivere e cambiare la visibilit\xE0." : this.english ? "Only you can read this conversation." : "Solo tu puoi leggere questa conversazione."));
@@ -15196,11 +15409,27 @@
     belongsToWork(item) {
       return item.projectId === this.projectId && (!this.serverConversationMode() || !!this.conversationId && item.conversationId === this.conversationId);
     }
+    conversationTitleField(input, label, refresh) {
+      input.maxLength = MAX_TITLE_LENGTH;
+      const field = this.field(label, input, " ");
+      field.classList.add("conversation-title-field");
+      const help = field.querySelector(".fine-print");
+      help.setAttribute("aria-live", "polite");
+      const update = () => {
+        const value = input.value.trim(), count = titleWordCount(value);
+        input.setAttribute("aria-invalid", String(!!value && !validConversationTitle(value)));
+        help.textContent = this.english ? count + "/" + MAX_TITLE_WORDS + " words \xB7 up to " + MAX_TITLE_LENGTH + " characters" : count + "/" + MAX_TITLE_WORDS + " parole \xB7 massimo " + MAX_TITLE_LENGTH + " caratteri";
+        refresh();
+      };
+      input.addEventListener("input", update);
+      update();
+      return field;
+    }
     conversationOptions(conversation) {
       if (this.view !== "control" || this.choosingHome) return;
       const { dialog, body } = this.modal(
         this.t("Impostazioni della conversazione"),
-        conversation?.title.trim() || this.t("Nuova conversazione"),
+        shortConversationTitle(conversation?.title ?? "") || this.t("Nuova conversazione"),
         "conversation-options-dialog"
       );
       const title = dialog.querySelector(".dialog-header > p");
@@ -15249,18 +15478,18 @@
           dialog.close();
           return;
         }
-        const form = this.el("form"), input = this.input("text", original.title);
-        input.maxLength = 200;
+        const form = this.el("form"), input = this.input("text", shortConversationTitle(original.title));
+        const initial = input.value;
         input.required = true;
         const save = this.el("button", "button primary", this.t("Salva titolo"));
         save.type = "submit";
         save.disabled = true;
-        input.addEventListener("input", () => {
-          save.disabled = !input.value.trim() || input.value.trim() === original.title;
+        const titleField = this.conversationTitleField(input, this.t("Titolo della conversazione"), () => {
+          save.disabled = !validConversationTitle(input.value.trim()) || input.value.trim() === initial;
         });
         const actions2 = this.el("div", "dialog-actions");
         actions2.append(cancel(), save);
-        form.append(this.field(this.t("Titolo della conversazione"), input), error, actions2);
+        form.append(titleField, error, actions2);
         form.addEventListener("submit", (event) => {
           event.preventDefault();
           if (save.disabled) return;
@@ -15268,7 +15497,10 @@
             const changed = await this.api.request("PATCH", path, { title: input.value.trim(), expectedTitle: original.title });
             if (this.disposed || this.identityEpoch !== epoch) return;
             const current = latest();
-            if (current) current.title = changed.title;
+            if (current) {
+              current.title = changed.title;
+              current.updatedAt = changed.updatedAt;
+            }
             this.render();
             dialog.close();
             this.toast(this.t("Titolo aggiornato."));
@@ -15289,14 +15521,12 @@
           const selected = this.conversationId === conversation.id;
           this.forgetConversation(conversation);
           this.data.conversations = this.data.conversations.filter((c2) => c2.id !== conversation.id);
-          if (selected) {
-            this.chooseConversation();
-            this.restoreAfterRemoval(conversation.id);
-          }
+          if (selected) this.restoreAfterRemoval(conversation);
           this.render();
           dialog.close();
           this.toast(this.t("Conversazione eliminata."));
-          this.q(this.readingSharedChat ? "#chat-options" : "#message-input").focus({ preventScroll: true });
+          if (this.choosingHome) (this.root.querySelector("#home-new-conversation") ?? this.q("#native-start-title")).focus({ preventScroll: true });
+          else if (selected) this.q(this.readingSharedChat ? "#chat-options" : "#message-input").focus({ preventScroll: true });
           await this.refresh();
         }), { className: "button danger" });
         actions2.append(back, confirm);
@@ -15409,13 +15639,6 @@
         if (busy) danger.append(this.el("p", "fine-print", this.t("Concludi le attivit\xE0 aperte prima di eliminare il thread.")));
         groups2.append(danger);
       }
-      const first = conversation.messages.find((m) => m.role === "user")?.text.trim();
-      const prefix = conversation.title.replace(/(?:…|\.{3})$/u, "").trim();
-      if (first && prefix && first.length > prefix.length && first.replace(/\s+/gu, " ").startsWith(prefix.replace(/\s+/gu, " "))) {
-        const preview = this.el("details", "history-first-message");
-        preview.append(this.el("summary", "", this.t("Primo messaggio")), this.el("p", "", first));
-        body.append(preview);
-      }
       body.append(groups2);
     }
     async readPage(chat) {
@@ -15464,7 +15687,7 @@
       const anchorTop = anchor?.getBoundingClientRect().top;
       if (changed) this.renderedMessages.clear();
       const next = [];
-      this.q(".conversation").setAttribute("aria-label", conversation ? this.t`Conversazione · ${conversation.title}` : this.t("Conversazione"));
+      this.q(".conversation").setAttribute("aria-label", conversation ? this.t`Conversazione · ${shortConversationTitle(conversation.title)}` : this.t("Conversazione"));
       const reader = this.readingSharedChat;
       const note = this.q("#shared-chat-note");
       note.hidden = !reader;
@@ -16015,6 +16238,7 @@
     }
     updateComposer() {
       this.renderFollowupQueue();
+      this.renderDraftConflict();
       const input = this.q("#message-input");
       const mode = this.q("#mode-select");
       const route = this.route(this.routeId), provider = this.provider(route?.providerId), account = this.account(route?.accountId);
@@ -16579,13 +16803,15 @@
       if (!this.data) return;
       const id = this.threadServerId;
       const server = id ? this.data.registeredServers?.find((server2) => server2.id === id && server2.canBrowse && server2.state !== "archived") : void 0;
+      const desktopPath = id === "desktop" ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : void 0;
       this.workbench?.update(
         this.data,
         this.project,
         this.view,
         this.conversationId,
         server,
-        id === "desktop" ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : void 0
+        desktopPath,
+        desktopPath && this.desktopChoice?.path === desktopPath ? this.desktopChoice.id : void 0
       );
     }
     syncView() {
@@ -16603,7 +16829,7 @@
       this.renderWorkspaceContext();
       this.q("#shell").toggleAttribute("data-awaiting-chat", this.choosingHome);
       const heading = this.q("#page-title");
-      const headingText = home ? this.t("Home") : chat ? this.conversation?.title.trim() || this.t("Nuova conversazione") : titles[this.view];
+      const headingText = home ? this.t("Home") : chat ? shortConversationTitle(this.conversation?.title ?? "") || this.t("Nuova conversazione") : titles[this.view];
       if (heading.textContent !== headingText) heading.textContent = headingText;
       heading.title = headingText;
       this.q("#page-view").toggleAttribute("data-project-page", this.view !== "control" && projectViews.has(this.view));
@@ -16917,10 +17143,10 @@
       const serverId = scope?.serverId ?? project?.serverId ?? chat?.serverId;
       const registration = serverId ? this.data?.registeredServers?.find((server) => server.id === serverId) : this.linkedServer(project);
       const registeredName = registration && (this.serverLabels.registration(registration.id) ?? registration.label);
-      if (this.readingSharedChat) return unavailable(this.t("Trascrizione condivisa in sola lettura"), registeredName);
+      if (this.readingSharedChat) return unavailable(this.t("Trascrizione condivisa in sola lettura"), registeredName ?? (chat && this.historyMachine(chat)));
       if (!project) return;
       if (serverId || registration) {
-        if (!registration || registration.state === "archived") return unavailable(this.t("Server archiviato o non disponibile"), registeredName);
+        if (!registration || registration.state === "archived") return unavailable(this.t("Server archiviato o non disponibile"), registeredName ?? (chat && this.historyMachine(chat)));
         const machineKey = registration.machineKey ?? registration.id;
         const machine = registeredName ?? registration.label;
         if (registration.state === "pending" || registration.state === "unavailable")
@@ -16947,7 +17173,7 @@
         return { kind: "editor", machine, path: chat?.editorChatFolder?.path ?? desktop.path, machineKey: desktop.device ?? desktop.host };
       }
       if (!project.targetId) return { kind: "missing", notice: this.t("Nessuna cartella collegata") };
-      return unavailable(this.t("Server archiviato o non disponibile"));
+      return unavailable(this.t("Server archiviato o non disponibile"), chat && this.historyMachine(chat));
     }
     setWorkspaceHue(element, machineKey) {
       if (!machineKey) {
@@ -17456,7 +17682,7 @@
     }
     shareMessage(project, conversation, message) {
       const { say, el } = peopleControls(this.document, this.english);
-      const { dialog, body } = this.modal(say("Condividi nella discussione", "Share in discussion"), conversation.title);
+      const { dialog, body } = this.modal(say("Condividi nella discussione", "Share in discussion"), shortConversationTitle(conversation.title));
       dialog.dataset.teamProject = project.id;
       const form = el("form"), text = el("textarea");
       text.rows = 6;
@@ -17758,20 +17984,21 @@
         const matchingRuns = conversation.title.toLocaleLowerCase().includes(query) ? allRuns : allRuns.filter((run) => [run.goal, ...run.tasks.map((task) => task.label), ...this.data.artifacts.filter((item) => item.runId === run.id).map((item) => item.name)].join(" ").toLocaleLowerCase().includes(query));
         if (query && !matchingRuns.length && !conversation.title.toLocaleLowerCase().includes(query)) continue;
         const section = this.el("section", `journey-thread${conversation.branch ? " branch" : ""}`);
-        const title = this.button("", () => this.selectConversation(conversation), { className: "text-button thread-title", icon: conversation.branch ? "git" : "conversations", title: conversation.title });
-        title.append(this.el("span", "journey-thread-title", conversation.title));
+        const label = shortConversationTitle(conversation.title);
+        const title = this.button("", () => this.selectConversation(conversation), { className: "text-button thread-title", icon: conversation.branch ? "git" : "conversations", title: label });
+        title.append(this.el("span", "journey-thread-title", label));
         section.append(title);
         if (conversation.branch) {
           const parent = conversations.find((item) => item.id === conversation.branch?.conversationId);
-          if (parent) section.append(this.el("small", "", this.t`Ramo da ${parent.title}`));
+          if (parent) section.append(this.el("small", "", this.t`Ramo da ${shortConversationTitle(parent.title)}`));
         }
         for (const run of matchingRuns) {
-          const label = run.mode === "mission" ? this.t("Missione") : this.t("Conversazione");
+          const label2 = run.mode === "mission" ? this.t("Missione") : this.t("Conversazione");
           const control = this.button("", () => this.openRun(run, "journey"), { className: "journey-run" });
           control.id = `journey-run-${run.id}`;
-          control.setAttribute("aria-label", `${label} \xB7 ${conversation.title} \xB7 ${this.dateTime(run.createdAt)} \xB7 ${this.labels[run.status] ?? run.status}`);
+          control.setAttribute("aria-label", `${label2} \xB7 ${shortConversationTitle(conversation.title)} \xB7 ${this.dateTime(run.createdAt)} \xB7 ${this.labels[run.status] ?? run.status}`);
           if (activeRun?.id === run.id) control.setAttribute("aria-current", "true");
-          control.append(this.el("span", "journey-run-title", label), this.el("time", "", this.dateTime(run.createdAt)), this.pill(run.status));
+          control.append(this.el("span", "journey-run-title", label2), this.el("time", "", this.dateTime(run.createdAt)), this.pill(run.status));
           section.append(control);
         }
         index.append(section);
@@ -18282,7 +18509,7 @@
       const available = !!parent || !!this.data?.chatArchive?.ids.includes(branch.conversationId);
       const index = chat.messages.findIndex((message) => message.id === branch.messageId);
       const number = branch.messageNumber ?? (index >= 0 ? (chat.messageWindow?.before ?? 0) + index + 1 : void 0);
-      const label = parent ? this.t`Origine del ramo · ${parent.title}` : this.t("Conversazione di origine");
+      const label = parent ? this.t`Origine del ramo · ${shortConversationTitle(parent.title)}` : this.t("Conversazione di origine");
       const point = number ? this.t` · messaggio ${number}` : "";
       const text = available ? label + point : this.t("Conversazione di origine non disponibile");
       const previous = slot.firstElementChild;
@@ -18336,11 +18563,10 @@
       const inScope = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === conversation.id;
       const form = this.el("form");
       const source = this.el("div", "branch-source");
-      source.append(this.el("span", "fine-print", this.t("Conversazione di origine")), this.el("strong", "branch-source-title", conversation.title));
-      const defaultTitle = this.t`Ramo · ${conversation.title}`.slice(0, 200);
+      source.append(this.el("span", "fine-print", this.t("Conversazione di origine")), this.el("strong", "branch-source-title", shortConversationTitle(conversation.title)));
+      const defaultTitle = branchTitle(conversation.title, this.english ? "Branch" : "Ramo");
       const title = this.input("text", "", defaultTitle);
       title.name = "title";
-      title.maxLength = 200;
       const anchor = this.el("select");
       anchor.name = "messageId";
       anchor.required = true;
@@ -18362,7 +18588,7 @@
       const updatePreview = () => {
         const index = snapshot.messages.findIndex((message2) => message2.id === anchor.value);
         const message = snapshot.messages[index];
-        submit.disabled = !message;
+        submit.disabled = !message || !!title.value.trim() && !validConversationTitle(title.value.trim());
         if (!message) {
           preview.textContent = this.t("Scegli un messaggio concluso per creare il ramo.");
           return;
@@ -18408,7 +18634,7 @@
       anchor.addEventListener("change", updatePreview);
       const actions = this.el("div", "dialog-actions");
       actions.append(this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }), submit);
-      form.append(source, this.field(this.t("Punto di partenza"), anchor), earlier, preview, this.field(this.t("Nome del ramo (facoltativo)"), title), error, actions);
+      form.append(source, this.field(this.t("Punto di partenza"), anchor), earlier, preview, this.conversationTitleField(title, this.t("Nome del ramo (facoltativo)"), updatePreview), error, actions);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -18840,7 +19066,7 @@
       const head = this.el("div", "row spread");
       head.append(this.el("h3", "", memory.title), this.pill(memory.status));
       card.append(head, this.el("div", "body", memory.content));
-      const sources = memory.sourceIds.map((id) => this.data.artifacts.find((item) => item.id === id)?.name ?? this.data.runs.find((item) => item.id === id)?.goal ?? this.data.conversations.find((item) => item.id === id)?.title ?? id);
+      const sources = memory.sourceIds.map((id) => this.data.artifacts.find((item) => item.id === id)?.name ?? this.data.runs.find((item) => item.id === id)?.goal ?? (shortConversationTitle(this.data.conversations.find((item) => item.id === id)?.title ?? "") || id));
       card.append(this.el("p", "provenance", this.t`Revisione ${memory.revision} · ${memory.kind === "method" ? this.t("Metodo di lavoro") : memory.kind === "decision" ? this.t("Decisione") : memory.kind === "brief" ? "Brief" : this.t("Documento")} · ${memory.indexed ? this.t("Indicizzata") : this.t("Indice lessicale")}${sources.length ? this.t` · Fonti: ${sources.join(", ")}` : this.t(" \xB7 Fonte: inserimento esplicito")}`));
       const actions = this.el("div", "card-actions");
       const mayManage = this.canWrite && (memory.ownerId === this.data.user.id || this.data.user.role === "admin");
@@ -20067,7 +20293,6 @@
       this.personalView = void 0;
       this.draftSync?.dispose();
       this.draftSync = void 0;
-      this.draftConflicts.clear();
       this.remotePosition = void 0;
       if (this.draftTimer) {
         clearTimeout(this.draftTimer);
@@ -21818,7 +22043,7 @@
       const source = this.select([
         { value: "", label: this.t("Inserimento esplicito") },
         ...this.data.artifacts.filter((item) => item.projectId === this.projectId).map((item) => ({ value: item.id, label: item.name })),
-        ...this.data.conversations.filter((item) => item.projectId === this.projectId).map((item) => ({ value: item.id, label: this.t`Conversazione · ${item.title}` }))
+        ...this.data.conversations.filter((item) => item.projectId === this.projectId).map((item) => ({ value: item.id, label: this.t`Conversazione · ${shortConversationTitle(item.title)}` }))
       ], memory?.sourceIds[0] ?? "");
       if (!memory) form.append(this.field(this.t("Fonte della proposta"), source));
       const error = this.el("p", "form-error");
@@ -21947,7 +22172,7 @@
       if (this.serverConversationMode() ? !server?.canCreate : !this.projectId) return;
       if (!this.canWrite || this.creatingConversation || this.previewingFile) return;
       const choice = server?.id === "desktop" ? this.desktopChoice : void 0;
-      if (server?.id === "desktop" && (!choice || !this.choosingHome && choice.path !== (this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path))) {
+      if (server?.id === "desktop" && !choice) {
         this.desktopWorkspaceDialog(true);
         return;
       }
@@ -22210,7 +22435,6 @@
     }
     initDraftSync() {
       this.draftSync?.dispose();
-      this.draftConflicts.clear();
       const epoch = this.identityEpoch;
       this.draftSync = new DraftSync(this.api, (key, draft) => {
         if (epoch !== this.identityEpoch || this.disposed) return;
@@ -22225,49 +22449,77 @@
           this.renderAttachments();
           this.updateComposer();
         }
-      }, (key, remote) => {
-        if (epoch !== this.identityEpoch || this.disposed) return;
-        this.draftConflicts.set(key, remote);
-        this.renderDraftConflict();
+      }, (key) => {
+        if (epoch === this.identityEpoch && !this.disposed && key === this.routingKey) this.renderDraftConflict();
       }, this.data?.workbenchFeatures?.personalPicker === true);
       if (!this.root.querySelector("#draft-conflict")) {
-        const button = this.button(this.t("Confronta bozze"), () => this.draftConflictDialog(), { className: "button small subtle" });
+        const button = this.button("", () => this.draftConflictDialog(), { className: "icon-button", icon: "layers" });
         button.id = "draft-conflict";
         button.hidden = true;
-        this.q("#composer").before(button);
+        button.setAttribute("aria-haspopup", "dialog");
+        this.q("#attach-file").after(button);
       }
+      this.renderDraftConflict();
     }
     renderDraftConflict() {
       const button = this.root.querySelector("#draft-conflict");
-      if (button) button.hidden = !this.draftConflicts.has(`${this.projectId}/${this.conversationId || "new"}`);
+      if (!button) return;
+      const remote = this.draftSync?.conflictFor(this.routingKey);
+      button.hidden = !remote || this.choosingHome || this.readingSharedChat;
+      if (button.hidden || !remote) return;
+      const local = this.drafts.get(this.routingKey);
+      button.disabled = this.sending;
+      button.title = local?.text || local?.attachmentIds.length || remote.text || remote.attachmentIds.length ? this.t("Confronta bozze") : this.t("Confronta le scelte del modello");
+      button.setAttribute("aria-label", button.title);
     }
     draftConflictDialog() {
-      const key = `${this.projectId}/${this.conversationId || "new"}`, remote = this.draftConflicts.get(key);
-      if (!remote) return;
-      const { dialog, body } = this.modal(this.t("Due bozze per questa conversazione"), this.t("Un\u2019altra finestra ha salvato una versione diversa. Entrambe restano disponibili finch\xE9 scegli."));
-      const localDraft = this.drafts.get(key);
-      const local = this.el("textarea");
-      local.readOnly = true;
-      local.rows = 7;
-      local.value = localDraft?.text ?? "";
-      const other = this.el("textarea");
-      other.readOnly = true;
-      other.rows = 7;
-      other.value = remote.text;
-      const compareEfforts = localDraft?.reasoningEffort !== remote.reasoningEffort;
-      const compareChoice = (draft) => {
-        if (!compareEfforts) return void 0;
-        const model = draft?.routeId && this.route(draft.routeId);
-        const effort = draft?.reasoningEffort ? this.reasoningLabel(draft.reasoningEffort) : this.english ? "Default" : "Predefinito";
-        return model ? `${model.label} \xB7 ${effort}` : effort;
-      };
-      body.append(this.field(this.t("Questa finestra"), local, compareChoice(localDraft)), this.field(this.t("Bozza sul coordinator"), other, compareChoice(remote)));
-      for (const useLocal of [true, false]) body.append(this.button(useLocal ? this.t("Mantieni questa bozza") : this.t("Usa la bozza del coordinator"), async () => {
-        this.draftConflicts.delete(key);
-        await this.draftSync?.resolve(key, remote, useLocal);
-        this.renderDraftConflict();
-        dialog.close();
-      }, { className: "button full" }));
+      const key = this.routingKey, sync = this.draftSync, remote = sync?.conflictFor(key), local = this.drafts.get(key);
+      if (!sync || !remote || !local || this.sending || this.choosingHome || this.readingSharedChat) return;
+      const { dialog, body } = this.modal(
+        this.q("#draft-conflict").title,
+        this.t("Un\u2019altra finestra ha salvato una versione diversa. Scegli quale tenere senza inviarla."),
+        "draft-comparison"
+      );
+      const versions = this.el("div", "draft-versions"), actions = this.el("div", "dialog-actions");
+      for (const draft of [local, remote]) {
+        const useLocal = draft === local;
+        const title = useLocal ? this.t("Questa finestra") : this.t("Altra finestra");
+        const card = this.el("section", "draft-version");
+        const model = this.route(draft.routeId);
+        const info = [!draft.routeId || draft.routing?.intentRouting ? this.t("Modello automatico") : this.inferenceModelLabel(model) || draft.routeId];
+        if (draft.reasoningEffort) info.push(this.reasoningLabel(draft.reasoningEffort));
+        if (draft.routing) info.push(draft.routing.strategy === "pinned" ? this.t("Modello e account fissi") : draft.routing.accountSelection === "same-model" ? this.t("Stesso modello") : this.t("Alternativa autorizzata"));
+        card.append(this.el("strong", "", title), this.el("p", "fine-print", info.join(" \xB7 ")));
+        if (local.text || remote.text) {
+          const preview = this.el("textarea");
+          preview.readOnly = true;
+          preview.rows = 5;
+          preview.value = draft.text;
+          preview.placeholder = this.t("Nessun testo");
+          preview.setAttribute("aria-label", title);
+          card.append(preview);
+        }
+        if (draft.attachmentIds.length) {
+          const files = draft.attachmentIds.map((id) => this.data?.artifacts.find((item) => item.projectId === this.projectId && item.id === id)?.name ?? this.t("Allegato non disponibile"));
+          card.append(this.el("p", "fine-print", files.join(" \xB7 ")));
+        }
+        if ((draft.text || draft.attachmentIds.length) && this.turnWorkspace() && draft.expectedWorkspace !== this.turnWorkspace())
+          card.append(this.el("p", "fine-print", this.t("Verifica la cartella prima di inviare.")));
+        versions.append(card);
+        actions.append(this.button(useLocal ? this.t("Mantieni questa versione") : this.t("Usa l\u2019altra versione"), async () => {
+          if (key !== this.routingKey || sync !== this.draftSync || local !== this.drafts.get(key) || sync.conflictFor(key) !== remote) {
+            dialog.close();
+            return;
+          }
+          await sync.resolve(key, remote, useLocal);
+          if (sync !== this.draftSync || this.disposed) return;
+          this.renderDraftConflict();
+          if (sync.conflictFor(key) === remote) throw new Error(this.t("Salvataggio non riuscito. Riprova."));
+          dialog.close();
+          if (key === this.routingKey) this.q("#message-input").focus();
+        }, { className: useLocal ? "button primary" : "button" }));
+      }
+      body.append(versions, actions);
     }
     personalPickerDraft() {
       const routing = this.data?.workbenchFeatures?.personalPicker && this.routingOverrides.get(this.routingKey);
@@ -22280,11 +22532,16 @@
       const key = `${this.projectId}/${this.conversationId || "new"}`;
       const text = this.q("#message-input").value;
       const previous = this.drafts.get(key);
+      if (!text && !this.selectedAttachments.length && !previous?.text && !previous?.attachmentIds.length && !previous?.routeId && !this.routingOverrides.has(key) && previous?.reasoningEffort === void 0 && !this.shortcutProvider && !this.draftSync?.conflictFor(key)) return;
       const expectedWorkspace = text || this.selectedAttachments.length ? previous?.expectedWorkspace ?? this.turnWorkspace() : void 0;
       const draft = { text, attachmentIds: this.selectedAttachments.map((item) => item.id), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
       this.drafts.set(key, draft);
       this.draftSync?.change(key, draft);
-      if (this.drafts.size > 100) this.drafts.delete(this.drafts.keys().next().value);
+      this.renderDraftConflict();
+      if (this.drafts.size > 100) {
+        const oldest = [...this.drafts.keys()].find((id) => id !== key && !this.draftSync?.conflictFor(id));
+        if (oldest) this.drafts.delete(oldest);
+      }
       if (this.draftTimer) {
         clearTimeout(this.draftTimer);
         if (this.draftTimerKey && this.draftTimerKey !== key) void this.draftSync?.save(this.draftTimerKey);

@@ -2169,6 +2169,114 @@ function reservedResponseTokens(window, maxOutputTokens) {
   return Math.min(maxOutputTokens ?? CHAT_OUTPUT_LIMIT, Math.floor(window / 3));
 }
 
+// src/shared/turn-trace.ts
+var summaryLimit = 12e3;
+function providerSummary(source2, text2) {
+  if (!text2.trim()) return;
+  return { source: source2, text: text2.slice(0, summaryLimit), truncated: text2.length > summaryLimit };
+}
+function appendProviderSummary(previous, next) {
+  if (!previous || previous.source !== next.source) return next;
+  if (previous.truncated || previous.text === next.text) return previous;
+  const text2 = previous.text + "\n\n" + next.text;
+  return { source: next.source, text: text2.slice(0, summaryLimit), truncated: next.truncated || text2.length > summaryLimit };
+}
+function redactSensitiveText(value2) {
+  return value2.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
+}
+function terminalReceipt(command, cwd, output2, truncated, exitCode) {
+  const display = Array.isArray(command) ? command.map((arg) => /^[a-z0-9/:.,_=@%+-]+$/i.test(arg) ? arg : JSON.stringify(arg)).join(" ") : command;
+  const clean = output2 === void 0 ? void 0 : redactSensitiveText(output2);
+  return {
+    command: redactSensitiveText(display).slice(0, 2048) + (display.length > 2048 ? "\u2026" : ""),
+    cwd,
+    output: clean?.slice(-4096),
+    outputTruncated: truncated || (clean?.length ?? 0) > 4096,
+    exitCode
+  };
+}
+
+// src/shared/conversation-title.ts
+var MAX_TITLE_WORDS = 5;
+var MAX_TITLE_LENGTH = 64;
+var singleLine = (text2) => text2.replace(/\s+/gu, " ").trim();
+function titleWordCount(text2) {
+  return text2.match(/\S+/gu)?.length ?? 0;
+}
+function validConversationTitle(title) {
+  return title.length <= MAX_TITLE_LENGTH && !!title.trim() && titleWordCount(title) <= MAX_TITLE_WORDS && !/[\uD800-\uDFFF]/u.test(title);
+}
+var courtesy = /^(?:ciao|buongiorno|buonasera|salve|grazie|ehi|come stai|hi|hello|hey|thanks|please|per favore|per piacere|gentilmente|potresti|puoi|vorrei(?: che tu)?|mi serve|ho bisogno di|mi puoi|mi potresti|ti chiedo di|aiuta(?:mi|re|rmi)(?: a)?|come (?:posso|faccio a)|can you|could you|would you|i need(?: to)?|i want to|i'd like to|help me(?: to)?|how (?:can|do) i)(?:[\s,.!?:;]+|$)/iu;
+var connector = /^(?:il|la|lo|i|gli|le|un|una|uno|di|del|della|delle|dei|degli|da|in|nel|nella|nei|nelle|per|a|al|alla|su|sul|sulla|con|che|come|e|o|se|non|quando|dopo|prima|the|an|of|to|for|and|or|on|with|from|as|if|when|before|after|not|[-–—·])$/iu;
+var article = /^(?:il|la|lo|i|gli|le|un|una|uno|the|a|an)$/iu;
+function subject(text2) {
+  while (courtesy.test(text2)) text2 = text2.replace(courtesy, "");
+  text2 = text2.replace(/^(?:spiegami|spiegarmi|mostrami|mostrarmi|parlami di|explain(?: to me)?|tell me about|show me)\s+(?:(?:il|la|lo|i|gli|le|the)\s+)?(?=\S)/iu, "");
+  text2 = text2.split(/[.!?;]\s+/u, 1)[0];
+  if (/^(?:se|quando|dopo|mentre|if|when|after|while)\s/iu.test(text2) && titleWordCount(text2) > MAX_TITLE_WORDS) {
+    const symptom = /\b(?:non|errore|error|impossibile|cannot|can't|doesn't|does not|unable to)\s/iu.exec(text2);
+    const consequence = /[,;:]\s+(.+)/u.exec(text2);
+    if (consequence && (!symptom || consequence.index < symptom.index) && titleWordCount(consequence[1]) >= 3) text2 = consequence[1];
+    else if (symptom) {
+      const detail = text2.slice(symptom.index).split(/,\s|\s+(?:come|like)\s/iu, 1)[0];
+      text2 = titleWordCount(detail) > 3 ? detail : text2.slice(0, symptom.index).trim().split(" ").slice(-2).join(" ") + " " + detail;
+    }
+  }
+  return text2;
+}
+function provisionalTitle(title) {
+  return !subject(title);
+}
+function fit(text2, count5, length) {
+  let words4 = singleLine(text2).split(" ");
+  if (words4.length > count5) words4 = words4.filter((word) => !article.test(word));
+  if (words4.length > count5 && /^[A-Z]{2,}$/u.test(words4[count5 - 1]) && /^[A-Z]/u.test(words4[count5]) && connector.test(words4[count5 - 2])) {
+    words4.splice(count5 - 2, 1);
+  }
+  words4 = words4.slice(0, count5);
+  while (words4.length > 1 && (words4.join(" ").length > length || connector.test(words4.at(-1)))) words4.pop();
+  const label2 = words4.join(" ").replace(/[,.!?;:]+$/u, "");
+  if (label2.length <= length) return label2;
+  let prefix = "";
+  for (const { segment } of new Intl.Segmenter().segment(label2)) {
+    if (prefix.length + segment.length >= length) break;
+    prefix += segment;
+  }
+  return prefix + "\u2026";
+}
+function requestTitle(text2) {
+  const sample = redactSensitiveText(text2.slice(0, 4096).replace(/[\uD800-\uDFFF]/gu, ""));
+  const prose = sample.replace(/```[\s\S]*?(?:```|$)/gu, "\n");
+  let fallback = "";
+  for (const line of prose.split(/\r?\n/u)) {
+    const plain = line.trim().replace(/^(?:[-*#>\s]+|\d+[.)]\s+)/u, "").replace(/\[([^\]]+)\]\([^)]+\)/gu, "$1").replace(/https?:\/\/\S+/giu, (link) => {
+      try {
+        return new URL(link).hostname;
+      } catch {
+        return "";
+      }
+    }).replace(/[`*]/gu, "").replace(/(?:^|\s)(?:[A-Za-z]:|\.{1,2}|~)?[/\\](?:[^\s/\\]*[/\\])*([^\s/\\]+)/gu, " $1").trim();
+    if (!plain) continue;
+    fallback ||= plain;
+    const label2 = fit(subject(singleLine(plain)), MAX_TITLE_WORDS, MAX_TITLE_LENGTH);
+    if (label2) {
+      const capitalized = label2.replace(new RegExp("^\\p{Ll}(?=\\p{Ll}+(?:\\s|$))", "u"), (c) => c.toUpperCase());
+      return capitalized.length <= MAX_TITLE_LENGTH ? capitalized : label2;
+    }
+  }
+  const symbol = /\b(?:function|class|def|interface|const|let|fn)\s+([\p{L}_$][\p{L}\p{N}_$]*)/u.exec(sample)?.[1];
+  return fit(symbol ? "Snippet " + symbol : fallback || "Snippet", MAX_TITLE_WORDS, MAX_TITLE_LENGTH) || "Chat";
+}
+function shortConversationTitle(title) {
+  const line = singleLine(title);
+  return !line || validConversationTitle(line) ? line : requestTitle(line);
+}
+function branchTitle(title, prefix = "Ramo") {
+  const start = prefix + " \xB7 ";
+  const source2 = shortConversationTitle(title.replace(/^(?:(?:Ramo|Branch) · )+/u, ""));
+  return start + (fit(source2, MAX_TITLE_WORDS - titleWordCount(start), MAX_TITLE_LENGTH - start.length) || "Chat");
+}
+
 // src/shared/conversation-destination.ts
 function conversationDestination(project, chat) {
   const scope2 = chat?.serverScope;
@@ -2569,33 +2677,6 @@ function* parseDiffLines(lines2) {
     }
     yield { text: text2, kind: "meta" };
   }
-}
-
-// src/shared/turn-trace.ts
-var summaryLimit = 12e3;
-function providerSummary(source2, text2) {
-  if (!text2.trim()) return;
-  return { source: source2, text: text2.slice(0, summaryLimit), truncated: text2.length > summaryLimit };
-}
-function appendProviderSummary(previous, next) {
-  if (!previous || previous.source !== next.source) return next;
-  if (previous.truncated || previous.text === next.text) return previous;
-  const text2 = previous.text + "\n\n" + next.text;
-  return { source: next.source, text: text2.slice(0, summaryLimit), truncated: next.truncated || text2.length > summaryLimit };
-}
-function redact(value2) {
-  return value2.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
-}
-function terminalReceipt(command, cwd, output2, truncated, exitCode) {
-  const display = Array.isArray(command) ? command.map((arg) => /^[a-z0-9/:.,_=@%+-]+$/i.test(arg) ? arg : JSON.stringify(arg)).join(" ") : command;
-  const clean = output2 === void 0 ? void 0 : redact(output2);
-  return {
-    command: redact(display).slice(0, 2048) + (display.length > 2048 ? "\u2026" : ""),
-    cwd,
-    output: clean?.slice(-4096),
-    outputTruncated: truncated || (clean?.length ?? 0) > 4096,
-    exitCode
-  };
 }
 
 // src/turn-evidence.ts
@@ -9172,9 +9253,9 @@ function documentationFollowup(request, history2) {
   const basis = documentationBasis.exec(request);
   if (!basis) return;
   const explanation = request.slice(0, basis.index);
-  const subject = explanation.replace(documentationExplanation, "").trim();
-  if (subject === explanation || !subject) return;
-  const words4 = subjectWords(subject).filter((word) => !referenceWords.has(word));
+  const subject2 = explanation.replace(documentationExplanation, "").trim();
+  if (subject2 === explanation || !subject2) return;
+  const words4 = subjectWords(subject2).filter((word) => !referenceWords.has(word));
   const prior = previousPublicQuery(words4, history2);
   return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
 }
@@ -9275,8 +9356,8 @@ function requestQuery(request, history2, selected = false) {
     if (onlinePrefix.test(tail) && ["cerca", "cercami", "cercare", "trova", "search"].some((verb) => oneTypo(word.toLowerCase(), verb))) lookup2 = tail;
   }
   const isLookup = lookup2 !== body2 || body2 !== userText;
-  const subject = splitRequestSteps(isLookup ? lookup2 : request)[0].replace(/[?!.]+$/u, "").trim();
-  let query = subject.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
+  const subject2 = splitRequestSteps(isLookup ? lookup2 : request)[0].replace(/[?!.]+$/u, "").trim();
+  let query = subject2.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
   if (githubLookup.test(query) || publicRepository.test(query) || githubSearchTopic(query)) {
     const scoped = githubSearchTopic(query) ?? query.replace(githubLookup, "");
     const topic = scoped.trimStart().split(/\n|[.!?;]\s+|\s+[—–]\s+/u, 1)[0].split(purpose, 1)[0].trim();
@@ -9289,11 +9370,11 @@ function requestQuery(request, history2, selected = false) {
     query = topic;
   }
   if (githubAddress.test(query) && /(?:@github\.com\b|[?&#][\w.-]+=[^\s]*)/iu.test(query)) return;
-  const refersToWeb = query !== subject || body2 !== userText || direct !== body2 || question !== body2;
+  const refersToWeb = query !== subject2 || body2 !== userText || direct !== body2 || question !== body2;
   const currentTopic = currentPublicTopic.test(query);
   if (currentTopic) {
     query = query.split(/\n|[.!?;]\s+/u, 1)[0].split(purpose, 1)[0].trim();
-    if (namesLocalScope(subject) || privateRepositoryTopic.test(query)) return;
+    if (namesLocalScope(subject2) || privateRepositoryTopic.test(query)) return;
   }
   const publicLookup = !namesLocalScope(query) && (!!documentationTopic(query) || publicSources.test(query) || publicRepository.test(query) || publicQuestion.test(query) || currentTopic);
   const related = isLookup ? referencedWebQuery(query, history2) : void 0;
@@ -13001,8 +13082,8 @@ async function inspect(root, origins, signal) {
     trackingHead && head ? git3(root, ["rev-list", "--left-right", "--count", head + "..." + trackingHead, "--"], opts) : void 0
   ]);
   const commits = recent2?.code === 0 ? recent2.out.split("\n").flatMap((row) => {
-    const [id2, date, subject] = row.split("\0");
-    return id2 && date && sha.test(id2) && Number.isFinite(Date.parse(date)) ? [{ id: id2, date, subject: (subject ?? "").slice(0, 240) }] : [];
+    const [id2, date, subject2] = row.split("\0");
+    return id2 && date && sha.test(id2) && Number.isFinite(Date.parse(date)) ? [{ id: id2, date, subject: (subject2 ?? "").slice(0, 240) }] : [];
   }) : void 0;
   const counts = difference?.code === 0 && /^(\d+)\s+(\d+)$/u.exec(difference.out);
   return {
@@ -31022,16 +31103,16 @@ function packRollingContext(input, continuation2, tools, contextWindow, reserved
     minimum ??= pack(compileContext(input, { omitOptionalSources: true }));
     if (minimum.inputTokens > minimum.inputBudgetTokens) {
       const batches2 = priorReadBatches(continuation2, minimum.inputBudgetTokens);
-      let low = 1, high = batches2.length, fit;
+      let low = 1, high = batches2.length, fit2;
       while (low <= high) {
         const count5 = Math.floor((low + high) / 2);
         const attempt = pack(minimum.context, batches2.slice(0, count5));
         if (attempt.inputTokens <= attempt.inputBudgetTokens) {
-          fit = attempt;
+          fit2 = attempt;
           high = count5 - 1;
         } else low = count5 + 1;
       }
-      if (fit) return fit;
+      if (fit2) return fit2;
       throw new AppError(413, "CONTEXT", "Le istruzioni obbligatorie, gli argomenti e le ricevute correnti superano il budget. Nessuna nuova inferenza \xE8 stata inviata.");
     }
     const excess = packed.inputTokens - packed.inputBudgetTokens;
@@ -31384,7 +31465,7 @@ function continueJourney(store, user, projectId, threadId) {
   const count5 = store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id);
   assert(Number(count5.n) < 250, 413, "LIMIT", "Limite conversazioni raggiunto.");
   const createdAt = now();
-  return store.put("conversation", { id: id("conv"), projectId, ownerId: user.id, title: "Continua il lavoro del team", journeySourceThreadId: threadId, createdAt, updatedAt: createdAt, messages: [] });
+  return store.put("conversation", { id: id("conv"), projectId, ownerId: user.id, title: "Continua il lavoro del team", automaticTitle: true, journeySourceThreadId: threadId, createdAt, updatedAt: createdAt, messages: [] });
 }
 function journeyContext(store, user, conversation) {
   const projectId = conversation.projectId, threadId = conversation.journeySourceThreadId;
@@ -31601,16 +31682,16 @@ function hasRequestedOutput(goal, files) {
     const documentation2 = /(?:^|\/)(?:readme|changelog|license|todo)(?:\.|$)|\.(?:md|rst|adoc|txt)$/iu;
     return files.some((file) => (language ? extensions[language].test(file.path) : !documentation2.test(file.path)) && file.content.trim().length > 0);
   }
-  const subject = (deliverySteps.length ? deliverySteps : [goal]).map(
+  const subject2 = (deliverySteps.length ? deliverySteps : [goal]).map(
     (step) => step.split(/[.!?](?:\s|$)|\b(?:basat[oaie] su|a partire da|usando|utilizzando|using|from the|based on|senza modificare|without editing)\b/iu, 1)[0]
   ).join("\n");
-  const documents = /\b(?:document[oi]|documents?|report[s]?|relazion[ei]|guid[ae]|guides?|manual[ei]|manuals?|presentazion[ei]|presentations?|archivi[oi]|archives?|tabell[ae]|spreadsheet[s]?)\b/iu.test(subject);
-  const formatRequest = /\b(?:in (?:formato )?|(?:un[oa]?|an?|the) )(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/iu.test(subject);
-  if (documents || formatRequest || /^\s*(?:esporta|export|consegna|deliver|salva|save)\b/iu.test(subject)) {
-    const formats2 = [...subject.matchAll(/(?<![.\w])(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)(?![.\w])/giu)].map((m) => m[0].toLowerCase());
+  const documents = /\b(?:document[oi]|documents?|report[s]?|relazion[ei]|guid[ae]|guides?|manual[ei]|manuals?|presentazion[ei]|presentations?|archivi[oi]|archives?|tabell[ae]|spreadsheet[s]?)\b/iu.test(subject2);
+  const formatRequest = /\b(?:in (?:formato )?|(?:un[oa]?|an?|the) )(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/iu.test(subject2);
+  if (documents || formatRequest || /^\s*(?:esporta|export|consegna|deliver|salva|save)\b/iu.test(subject2)) {
+    const formats2 = [...subject2.matchAll(/(?<![.\w])(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)(?![.\w])/giu)].map((m) => m[0].toLowerCase());
     const absent = [...new Set(formats2)].filter((format) => !files.some((f) => format === "markdown" ? /\.(?:md|markdown)$/iu.test(f.path) : f.path.toLowerCase().endsWith("." + format)));
     if (absent.length) throw new AppError(409, "DELIVERY_MISSING", "Formati richiesti assenti nella consegna: " + absent.join(", ") + ".");
-    const separate = subject.match(/\b(?:e|and) (?:un[oa]?|an?) (?:document[oi]|document|report|relazione|guida|guide|manuale|manual|presentazione|presentation|tabella|spreadsheet)\b/giu);
+    const separate = subject2.match(/\b(?:e|and) (?:un[oa]?|an?) (?:document[oi]|document|report|relazione|guida|guide|manuale|manual|presentazione|presentation|tabella|spreadsheet)\b/giu);
     if (separate && files.length < separate.length + 1) return false;
   }
   return files.length > 0;
@@ -33294,8 +33375,8 @@ ${m.content}`).join("\n\n");
         const digest4 = effect ? approved?.approval.parkedOperationDigest ?? preparedAction.digest : void 0;
         const repairingWorkspaceReply = workspaceTextTools && round === repairRound;
         const completed = digest4 && run.operations?.find((op) => (op.digest === digest4 || op.digest === preparedAction.legacyDigest) && (op.reconciliation?.outcome === "applied" || op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === "succeeded"));
-        const subject = effect === "write" ? args2?.path : effect === "command" ? args2?.recipeId ?? args2?.executable : canInspect ? args2?.path ?? args2?.query ?? args2?.directory : void 0;
-        const label2 = typeof subject === "string" ? `${call2.name} \xB7 ${safeError(subject).slice(0, 300)}` : call2.name;
+        const subject2 = effect === "write" ? args2?.path : effect === "command" ? args2?.recipeId ?? args2?.executable : canInspect ? args2?.path ?? args2?.query ?? args2?.directory : void 0;
+        const label2 = typeof subject2 === "string" ? `${call2.name} \xB7 ${safeError(subject2).slice(0, 300)}` : call2.name;
         const operation = effect && !completed ? this.beginOperation(run, task, effect, label2, digest4) : void 0;
         const action = { title: label2, kind: "tool", status: "running" };
         task.actions.push(action);
@@ -34220,7 +34301,7 @@ Directory: ${recipe2.cwd ?? "."}`;
 
 // src/orchestrator.ts
 var terminal = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
-var requestTitle = (text2) => text2.replace(/\s+/gu, " ").trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, "");
+var legacyRequestTitle = (text2) => text2.replace(/\s+/gu, " ").trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, "");
 var Orchestrator = class {
   onTurnSettled;
   store;
@@ -34345,8 +34426,8 @@ var Orchestrator = class {
       );
       replaced = conversation.messages.splice(index);
       conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
-      if (index === 0 && conversation.title === requestTitle(original.text)) {
-        conversation.title = "Nuova conversazione";
+      if (index === 0 && conversation.automaticTitle === void 0 && conversation.title === legacyRequestTitle(original.text)) {
+        conversation.automaticTitle = true;
       }
     }
     const baseProject = this.store.projectFor(user, conversation.projectId);
@@ -34642,8 +34723,10 @@ var Orchestrator = class {
       if (intentRouting || input.routeId || input.routing?.intentRouting === false) conversation.intentRouting = intentRouting;
     }
     conversation.updatedAt = now();
-    if (conversation.messages.length === 0 && conversation.title === "Nuova conversazione") {
+    const automaticTitle = conversation.automaticTitle ?? (conversation.title === "Nuova conversazione" && !conversation.messages.length);
+    if (automaticTitle && (!conversation.messages.length || provisionalTitle(conversation.title) || replaced && conversation.messages.every((m) => m.role !== "user" || provisionalTitle(m.text)))) {
       conversation.title = requestTitle(text2);
+      conversation.automaticTitle = true;
     }
     conversation.messages.push({
       id: sourceMessageId,
@@ -39243,6 +39326,22 @@ var WorkbenchServers = class {
       userIds: [.../* @__PURE__ */ new Set([user.id, ...record5.ownerId ? [record5.ownerId] : [], ...record5.memberIds, ...record5.developerIds ?? []])]
     };
   }
+  /** A personal server context keeps its last visible label even after the
+   * registration disappears from the catalogue. Never copy a replacement
+   * machine's label, filesystem details or credentials into old history. */
+  saveRegistration(previous, next) {
+    this.store.transaction(() => {
+      this.store.put(serverKind, next);
+      if (previous.state === "archived") return;
+      for (const project of this.store.all("project")) {
+        if (!project.serverConversationHome || project.serverId !== previous.id || project.targetId !== previous.targetId) continue;
+        const owner = this.store.get("user", project.ownerId);
+        if (!owner || !this.visible(owner, previous)) continue;
+        const name = next.state !== "archived" && next.targetId === previous.targetId && this.visible(owner, next) ? next.label : previous.label;
+        if (project.name !== name) this.store.put("project", { ...project, name });
+      }
+    });
+  }
   async update(user, serverId, input) {
     const original = this.record(user, serverId, true), record5 = structuredClone(original);
     assert(input.expectedVersion === original.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato: aggiorna prima di salvarlo.");
@@ -39251,16 +39350,16 @@ var WorkbenchServers = class {
     if (input.shareRootFiles !== void 0) assert(this.actor(user).role === "admin", 403, "ADMIN_REQUIRED", "Autorizzazione amministrativa ritirata.");
     assert(current.version === original.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato durante la verifica.");
     record5.version++;
-    this.store.put(serverKind, record5);
+    this.saveRegistration(current, record5);
     return this.view(this.actor(user), record5);
   }
   archive(user, serverId, expectedVersion) {
-    const record5 = this.record(user, serverId, true);
+    const previous = this.record(user, serverId, true), record5 = structuredClone(previous);
     assert(expectedVersion === record5.version, 409, "SERVER_CHANGED", "Il server \xE8 cambiato: aggiorna prima di archiviarlo.");
     record5.state = "archived";
     delete record5.rootFileGrant;
     record5.version++;
-    this.store.put(serverKind, record5);
+    this.saveRegistration(previous, record5);
     return this.view(this.actor(user), record5);
   }
   registeredCoordinatorAliases(user) {
@@ -42613,6 +42712,16 @@ var WorkspaceGit = class {
 var webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 var historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 var closed = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
+function explicitConversationTitle(value2) {
+  const title = str(value2, "Titolo", 200).trim().replace(/\s+/gu, " ");
+  assert(
+    validConversationTitle(title),
+    400,
+    "INVALID",
+    `Usa al massimo ${MAX_TITLE_WORDS} parole e ${MAX_TITLE_LENGTH} caratteri per il titolo.`
+  );
+  return title;
+}
 var Application = class {
   editorWorkspaces;
   config;
@@ -42770,7 +42879,21 @@ var Application = class {
     assert(b.intentRouting === void 0 || typeof b.intentRouting === "boolean" && (!b.intentRouting || !b.routeId), 400, "ROUTING", "Scegli Auto o un modello per la conversazione.");
     if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, "Modello"), b.accountSelection, true);
     assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 1e5, 413, "LIMIT", "Archivio personale pieno: esporta le conversazioni prima di crearne altre.");
-    const c = { id: id("conv"), ...scope2 && { serverScope: scope2 }, projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, "Titolo", 200) : "Nuova conversazione", routeId: b.routeId, accountSelection: b.accountSelection, ...b.intentRouting ? { intentRouting: true } : {}, messages: [], createdAt: now(), updatedAt: now() };
+    const automaticTitle = b.title === void 0 || b.title === "";
+    const c = {
+      id: id("conv"),
+      ...scope2 && { serverScope: scope2 },
+      projectId: project.id,
+      ownerId: user.id,
+      automaticTitle,
+      title: automaticTitle ? "Nuova conversazione" : explicitConversationTitle(b.title),
+      routeId: b.routeId,
+      accountSelection: b.accountSelection,
+      ...b.intentRouting ? { intentRouting: true } : {},
+      messages: [],
+      createdAt: now(),
+      updatedAt: now()
+    };
     if (editorChatFolder) c.editorChatFolder = editorChatFolder;
     this.store.put("conversation", c);
     if (b.visibility === "project") setConversationVisibility(this.store, user, c.id, "project", 0);
@@ -43811,7 +43934,8 @@ var Application = class {
         updatedAt: createdAt,
         messages,
         historyRevision: void 0,
-        title: input.title === void 0 ? ("Ramo \xB7 " + parent.title).slice(0, 200) : str(input.title, "Titolo", 200),
+        automaticTitle: false,
+        title: input.title === void 0 ? branchTitle(parent.title) : explicitConversationTitle(input.title),
         branch: { conversationId: parent.id, messageId, messageNumber: index + 1, createdAt }
       };
       this.store.put("conversation", branch);
@@ -43897,14 +44021,15 @@ var Application = class {
       const c = this.store.own(user, "conversation", key2);
       if (input) {
         assert(Object.keys(input).every((k) => k === "title" || k === "expectedTitle"), 400, "INVALID", "Puoi modificare solo il titolo.");
-        const title = str(input.title, "Titolo", 200).trim();
+        const title = explicitConversationTitle(input.title);
         if (input.expectedTitle !== void 0) {
           const expected2 = str(input.expectedTitle, "Titolo precedente", 200, true);
           assert(c.title === expected2 || c.title === title, 409, "TITLE_CONFLICT", "Il titolo \xE8 cambiato in un\u2019altra finestra. Aggiorna la conversazione.");
         }
-        if (title !== c.title) {
+        if (title !== c.title || c.automaticTitle !== false) {
           c.title = title;
-          c.updatedAt = now();
+          c.automaticTitle = false;
+          c.updatedAt = new Date(Math.max(Date.now(), Date.parse(c.updatedAt) + 1)).toISOString();
           this.store.put("conversation", c);
           this.changed(user, c.projectId);
         }
