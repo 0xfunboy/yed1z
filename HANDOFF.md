@@ -4,6 +4,8 @@
 
 Il candidato `e8ba4c148fa9` dai sorgenti `2773838303b1` ha superato 1446 test, 74 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-control-room-ui-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `e8ba4c148fa9` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il pannello è stato avviato e collaudato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 La sezione **Utenti della control room** precede gli account di inferenza. Il percorso di lavoro riunisce le azioni della discussione e la barra della chat collegata permette di riaprirla. Conoscenza raccoglie i limiti degli allegati nella finestra di caricamento. Aggiornati il pannello delle prove dei modelli, il manuale in entrambe le lingue e le immagini.
 
 **12 dicembre 2026 · Explorer e terminale su Questo PC**
