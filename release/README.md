@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Profilo bilanciato e identità del PC](evidence/yed1z-balanced-team-2026-12-13/validation.json) | Assegnazione per operatore, modelli per task e nomi dei dispositivi. Verifiche in Chromium e VS Code su Linux. |
 | [Interfaccia condivisa e manuale operativo](evidence/yed1z-control-room-ui-2026-12-12/validation.json) | Utenti, conoscenza, discussioni e modelli. Verifiche in Chromium e VS Code su Linux. |
 | [Explorer e terminale su Questo PC](evidence/yed1z-native-workbench-2026-12-12/validation.json) | Barra file, terminale interattivo, riconnessione e comando approvato in VS Code su Linux. Windows e contesto Remote SSH simulati. |
 | [Archivio per PC e server](evidence/yed1z-machine-archive-2026-12-12/validation.json) | Cronologia, ricerca e paginazione per macchina. Due server con lo stesso percorso in Chromium e due PC omonimi in VS Code su Linux. Dati di prova. |

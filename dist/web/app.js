@@ -1746,6 +1746,7 @@
     const byTarget = /* @__PURE__ */ new Map();
     const byNode = /* @__PURE__ */ new Map();
     const nodeLabels = new Map(data.nodes?.map((node) => [node.id, node.label]));
+    const editorFolders = new Map(data.projects?.map((project) => [project.id, project.editorFolder]));
     const track = (index, id, group) => {
       if (!index.has(id)) index.set(id, group);
       else if (index.get(id) !== group) index.set(id, null);
@@ -1761,7 +1762,23 @@
       if (group !== void 0) track(byNode, target.nodeId, group);
     }
     const registeredNode = (id) => byNode.get(id)?.label ?? (data.nodeDisplayNames && Object.hasOwn(data.nodeDisplayNames, id) ? data.nodeDisplayNames[id] : void 0);
+    const editorLabel = (folder) => folder.deviceRoot ? (language === "en" ? "This PC" : "Questo PC") + " \xB7 " + folder.host : folder.host;
+    const runTarget = (run, id = run?.spec?.targetId) => {
+      const proof = run?.spec?.editorWorkspace;
+      if (id) {
+        const registered = byTarget.get(id)?.label;
+        if (registered || !id.startsWith("editor:")) return registered;
+      }
+      if (!id && !proof) return;
+      if (!run || id && id !== "editor:" + run.projectId) return "VS Code";
+      const folder = editorFolders.get(run.projectId);
+      const device = folder?.device ?? data.editorArchiveDevices?.[run.projectId];
+      if (!folder || !device || proof?.machineIdentity !== "machine-sha256:" + device) return "VS Code";
+      return editorLabel(folder);
+    };
     return {
+      editorLabel,
+      runTarget,
       registration: (id) => byRegistration.get(id),
       target: (id) => byTarget.get(id)?.label,
       registeredNode,
@@ -2265,7 +2282,7 @@
     }
     return fragment;
   }
-  function replaceMessagePreservingTables(current, replacement) {
+  function replaceMessagePreservingTables(current, replacement, sameWorkspace = true) {
     const positions = [];
     const nextTables = replacement.querySelectorAll(".message-table-scroll");
     const active = current.ownerDocument.activeElement;
@@ -2289,7 +2306,7 @@
       if (previous?.open) {
         const source = previous.querySelector(":scope > .trace-receipt[data-loaded]");
         const target = panel.querySelector(":scope > .trace-receipt");
-        if (source && target && source.lang === target.lang && source.dataset.receiptId === target.dataset.receiptId) {
+        if (sameWorkspace && source && target && source.lang === target.lang && source.dataset.receiptId === target.dataset.receiptId) {
           if (source.contains(active)) traceFocus = active;
           target.replaceChildren(...Array.from(source.childNodes));
           target.dataset.loaded = "true";
@@ -4516,11 +4533,12 @@
       title: c("Scegliere i modelli per task", "Choose models for each task"),
       destination: "agents",
       action: c("Apri Agenti", "Open Agents"),
-      keywords: "pool planner autorizzati sviluppatore ricercatore modelli per task",
+      keywords: "bilanciato auto balanced ripristina restore pool planner autorizzati sviluppatore ricercatore modelli per task",
       summary: c("Il progetto definisce quali modelli il planner pu\xF2 assegnare agli incarichi di sviluppo e ricerca.", "The project controls which models its planner may assign to development and research tasks."),
       steps: [
-        c("In Agenti apri Modelli per task. Spunta i modelli consentiti per ogni ruolo e salva il progetto.", "Open Task models in Agents. Select the models allowed for each role and save the project."),
-        c("Per applicare il profilo del progetto attiva \xABUsa le preferenze di lavoro del team\xBB. Il planner riceve una preferenza per Astra nelle decisioni complesse, Sol nelle implementazioni circoscritte, Hydrogen per frontend e testi, Gemma nei batch a bassa criticit\xE0. La preferenza vale soltanto per i modelli che hai gi\xE0 autorizzato per quel ruolo.", "Enable \u201CUse team workload preferences\u201D to apply the project profile. The planner receives preferences for Astra for complex decisions, Sol for focused implementation, Hydrogen for frontend and copy, and Gemma for low-risk batch work. The preference applies only to models already authorized for that role."),
+        c("In Agenti apri Modelli per task. I contatori indicano quanti modelli hai selezionato per ciascun ruolo. Puoi sceglierne fino a 16 per ruolo.", "In Agents open Models for tasks. The counters show how many models you selected for each role. You can choose up to 16 per role."),
+        c("Con \xABUsa le preferenze di lavoro del team\xBB il piano privilegia i modelli locali per la ricerca, quelli bilanciati per il codice e i pi\xF9 capaci per le decisioni complesse. La scelta dipende dai modelli autorizzati e dalle quote disponibili.", "With \u201CUse team workload preferences\u201D enabled, the plan favors local models for research, balanced models for coding and the most capable ones for complex decisions. Choices depend on authorized models and available quotas."),
+        c("Salva le modifiche per le prossime missioni. Se hai personalizzato le scelte, \xABRipristina bilanciato\xBB ripristina gli elenchi e le preferenze automatiche. I modelli assegnati manualmente ai ruoli restano invariati.", "Save changes for future missions. If you customized the selection, \u201CRestore balanced profile\u201D restores the automatic model lists and preferences. Models assigned manually to roles stay in place."),
         c("Allega il piano alla missione. Se due incarichi richiedono modelli diversi, descrivi nel piano i requisiti di ciascuno.", "Attach the plan to the mission. If two tasks call for different models, describe their requirements in the plan."),
         c("Apri il dettaglio del task per vedere il modello assegnato e il tentativo eseguito. Le scritture sullo stesso workspace avvengono in sequenza.", "Open a task to see its assigned model and actual attempt. Writes to the same workspace run in sequence.")
       ],
@@ -4537,7 +4555,7 @@
       keywords: "orchestrazione squadra team planner coder reviewer researcher tester model switch role agente task strumenti",
       summary: c("I ruoli stabiliscono chi pianifica, scrive e revisiona. Ogni task conserva la rotta effettivamente usata e i propri eventi.", "Roles determine who plans, writes and reviews. Each task records the route actually used and its own events."),
       steps: [
-        c("Nelle impostazioni del progetto assegna orchestratore, coder e reviewer compatibili. In Agenti controlla la configurazione del progetto e scegli la missione che vuoi seguire.", "Assign compatible orchestrator, coder and reviewer routes in project settings. In Agents review the project team and select the mission to follow."),
+        c("In Agenti controlla il profilo \xABBilanciato \xB7 Auto\xBB. All\u2019avvio di ogni missione, anche nelle chat esistenti, YED1Z sceglie fra i modelli disponibili per il tuo account. Le assegnazioni manuali e i profili personalizzati hanno la precedenza.", "In Agents check the \u201CBalanced \xB7 Auto\u201D profile. At the start of each mission, including those in existing chats, YED1Z selects from the models available to your account. Manual assignments and custom profiles take priority."),
         c("In Agenti \u2192 Squadra del progetto apri \u201CModifica ruoli e limiti\u201D. Aggiungi i ruoli adatti al progetto, le istruzioni e i modelli compatibili. Salva la squadra. Il planner assegna le istanze ai ruoli e il coordinator applica strumenti, budget e permessi.", "In Agents \u2192 Project team open \u201CEdit roles and limits\u201D. Add the roles, instructions and compatible models needed by the project. Save the team. The planner assigns instances to roles and the coordinator applies tools, budgets and permissions."),
         c("Apri un task per leggere obiettivo, dipendenze, modello, account e stato. Le deleghe rispecchiano il piano deciso per la missione. Una chat semplice pu\xF2 terminare con una sola risposta diretta.", "Open a task to see its objective, dependencies, model, account and state. Delegation follows the mission plan. A simple chat may complete with one direct answer."),
         c("Usa i controlli disponibili sul task per inviare istruzioni, sospendere o scegliere una rotta compatibile; usa i controlli di missione per guidare l\u2019intera squadra. Controlla il nuovo stato nel registro.", "Use the task controls to send instructions, pause or choose a compatible route. Use mission controls to steer the whole team. Check the new state in the journal.")
@@ -4858,13 +4876,13 @@
     "task-discussion-rc6": [],
     "project-developers": [[14, 40, ["Controlla il proprietario e i membri.", "Check the owner and members."]], [40, 70, ["Filtra per nome e seleziona i developer.", "Filter by name and select developers."]], [19, 92, ["Conferma gli inviti selezionati.", "Confirm the selected invitations."]]],
     "team-journey": [[28, 40, ["Leggi il passaggio condiviso dal collega.", "Read the handoff shared by your teammate."]], [15, 30, ["Riprendi il passaggio usando il tuo account.", "Continue the handoff with your own account."]], [42, 80, ["Scrivi una nota per i colleghi.", "Write a note for your teammates."]]],
-    "task-models": [[38, 60, ["Scegli i modelli autorizzati a scrivere codice.", "Choose the models authorized to write code."]], [81, 75, ["La ricerca ha un insieme separato di modelli.", "Research has its own list of models."]], [70, 88, ["Salva le autorizzazioni del progetto.", "Save project permissions."]]],
+    "task-models": [[43, 48, ["Scegli i modelli autorizzati a scrivere codice.", "Choose the models authorized to write code."]], [88, 64, ["La ricerca ha un insieme separato di modelli.", "Research has its own list of models."]], [84, 91, ["Salva le autorizzazioni del progetto.", "Save project permissions."]]],
     picker: [],
     quota: [],
     models: [],
     connections: [],
     workspace: [[75, 22, ["Verifica il commit e lo stato dei file locali.", "Check the commit and the state of local files."]], [39, 53, ["Seleziona l\u2019identit\xE0 personale usata da questo progetto.", "Select your personal identity for this project."]], [74, 73, ["Abbina il profilo al servizio Git del remote.", "Match the profile to the remote\u2019s Git service."]]],
-    agents: [[39, 42, ["Assegna modello e account al ruolo di sviluppo.", "Assign the developer role a model and account."]], [84, 36, ["Controlla chi effettua la revisione.", "Check who is responsible for review."]], [36, 73, ["Segui un task o apri tutti gli eventi della missione.", "Follow a task or open the complete mission history."]]],
+    agents: [[32, 41, ["Controlla il profilo attivo per la squadra.", "Check the active team profile."]], [80, 54, ["Verifica il modello scelto per lo sviluppo.", "Check the model selected for development."]], [46, 87, ["Apri un\u2019attivit\xE0 per seguirne i progressi.", "Open a task to track its progress."]]],
     journey: [[39, 30, ["Apri il dossier con la consegna e le prove registrate.", "Open the dossier for delivery and recorded evidence."]], [30, 59, ["Seleziona un nodo per esaminare il task.", "Select a node to inspect its task."]], [90, 52, ["Il registro ordina gli eventi osservati dal coordinator.", "The journal orders the events observed by the coordinator."]]]
   };
   function normalize(text) {
@@ -6235,8 +6253,8 @@
     const help = doc.createElement("p");
     help.className = "fine-print";
     help.textContent = say(
-      "Per ogni task il planner pu\xF2 scegliere uno dei modelli autorizzati per quel ruolo. Se omette la scelta, viene usato il modello predefinito del ruolo.",
-      "For each task the planner can choose one of the models authorized for that role. If it omits the choice, the role default is used."
+      "Scegli fino a 16 modelli per ruolo. Se il piano non indica un modello, si usa quello predefinito del ruolo.",
+      "Choose up to 16 models per role. If the plan omits a model, the role\u2019s default applies."
     );
     const groups2 = doc.createElement("div");
     groups2.className = "task-model-pool-groups";
@@ -6247,28 +6265,35 @@
       groups2.replaceChildren();
       for (const role of ["coder", "researcher"]) {
         const field = doc.createElement("fieldset");
+        field.className = "choice-panel";
         field.dataset.taskPoolRole = role;
         const legend = doc.createElement("legend");
-        legend.textContent = role === "coder" ? say("Sviluppatore", "Developer") : say("Ricercatore", "Researcher");
+        const title = doc.createElement("span");
+        title.textContent = role === "coder" ? say("Sviluppatore", "Developer") : say("Ricercatore", "Researcher");
         const count = doc.createElement("output");
+        count.setAttribute("aria-label", say("Modelli selezionati", "Selected models") + " \xB7 " + title.textContent);
         count.setAttribute("aria-live", "polite");
+        legend.append(title, count);
         const list = doc.createElement("div");
         list.className = "task-model-pool-list";
-        field.append(legend, count, list);
+        field.append(legend, list);
         const ids = selected[role], represented = /* @__PURE__ */ new Set();
         const choices = choicesFor(role);
         const sync = () => {
           count.textContent = ids.size + " / 16";
           for (const input of list.querySelectorAll("input")) input.disabled = !input.checked && (ids.size >= 16 || input.dataset.withdrawn === "true");
         };
-        const add = (title, id, aliases, withdrawn = false) => {
+        const add = (title2, id, aliases, withdrawn = false) => {
           const input = doc.createElement("input");
           input.type = "checkbox";
           input.value = id;
           input.checked = aliases.some((alias) => ids.has(alias));
           if (withdrawn) input.dataset.withdrawn = "true";
           const label = doc.createElement("label");
-          label.append(input, doc.createTextNode(title));
+          label.className = "check-row";
+          const name = doc.createElement("span");
+          name.textContent = title2;
+          label.append(input, name);
           input.addEventListener("change", () => {
             dirty.add(role);
             for (const alias of aliases) ids.delete(alias);
@@ -6326,22 +6351,23 @@
   }
   function peoplePicker(doc, english, candidates, changed) {
     const { el, say, button } = peopleControls(doc, english), selected = /* @__PURE__ */ new Set();
-    const root = el("fieldset", "project-people-picker"), list = el("div", "project-people-list");
-    root.append(el("legend", "", say("Developer disponibili", "Available developers")));
+    const root = el("fieldset", "choice-panel project-people-picker"), list = el("div", "project-people-list");
+    const legend = el("legend", "", say("Developer disponibili", "Available developers"));
+    root.append(legend);
     const search = el("input", "input");
     search.type = "search";
     search.placeholder = say("Cerca per nome", "Search by name");
     search.setAttribute("aria-label", search.placeholder);
-    const count = el("span", "fine-print");
-    count.setAttribute("aria-live", "polite");
+    const count = el("output");
+    count.setAttribute("aria-label", say("Selezionati", "Selected"));
     const update = () => {
-      count.textContent = say("Selezionati", "Selected") + " \xB7 " + selected.size + " / " + candidates.length;
+      count.textContent = selected.size + " / " + candidates.length;
       changed([...selected]);
     };
     const draw = () => {
       list.replaceChildren();
       for (const person of candidates.filter((person2) => person2.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))) {
-        const line = el("label", "project-person-option"), check = el("input");
+        const line = el("label", "check-row project-person-option"), check = el("input");
         check.type = "checkbox";
         check.checked = selected.has(person.id);
         check.addEventListener("change", () => {
@@ -6358,15 +6384,18 @@
       for (const person of candidates) selected.add(person.id);
       draw();
       update();
-    }, "text-button");
+    });
     const clear = button(say("Deseleziona tutti", "Clear selection"), () => {
       selected.clear();
       draw();
       update();
-    }, "text-button");
-    const actions = el("div", "row");
-    actions.append(all, clear, count);
-    if (candidates.length) root.append(search, actions);
+    });
+    const actions = el("div", "project-people-actions");
+    actions.append(all, clear);
+    if (candidates.length) {
+      legend.append(count);
+      root.append(search, actions);
+    }
     root.append(list);
     search.addEventListener("input", draw);
     draw();
@@ -12058,9 +12087,10 @@
     const provider = options.data?.providers.find((item) => item.id === route?.providerId);
     const nodes = route && (provider ? inferenceNodeIds(route, provider, options.data?.resourceGroups ?? []) : route.nodeIds);
     const nodeNames = nodes?.map((id) => names.node(id) ?? id).join(", ");
-    const serverId = run.spec?.serverScope?.serverId ?? run.spec?.serverId ?? options.project?.serverId;
-    const serverLabel = serverId && names.registration(serverId) || targetConfig && (names.target(targetConfig.id) ?? targetConfig.label);
-    for (const [label, text] of [[ui.t("Agente"), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && serverLabel && run.mode === "mission" ? `${serverLabel} \xB7 ${task.worktree?.workspace ?? run.worktree?.workspace ?? run.spec?.workspace ?? options.project?.workspace ?? "."}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label), ui.el("dd", "", text));
+    const serverId = run.spec?.serverScope?.serverId ?? run.spec?.serverId ?? (run.spec?.editorWorkspace?.windowRoot ? void 0 : options.project?.serverId);
+    const serverLabel = serverId && names.registration(serverId) || names.runTarget(run) || targetConfig && (names.target(targetConfig.id) ?? targetConfig.label);
+    const workspace = task.worktree?.workspace ?? run.worktree?.workspace ?? (run.spec?.editorWorkspace?.windowRoot ? run.spec.editorWorkspace.path : run.spec?.workspace ?? options.project?.workspace ?? ".");
+    for (const [label, text] of [[ui.t("Agente"), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && serverLabel && run.mode === "mission" ? `${serverLabel} \xB7 ${workspace}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label), ui.el("dd", "", text));
     if (run.mode === "mission") meta.append(ui.el("dt", "", ui.t("Missione")), ui.el("dd", "", run.id));
     const taskWorktree = task.worktree ?? run.worktree;
     if (taskWorktree) {
@@ -12173,7 +12203,7 @@
       if (summary) target.append(summary);
     }
     if (!historical && ["events", "changes"].includes(tab) && options.openArtifact && options.readEvidence) {
-      const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence, targetName: names.target }, ui, task);
+      const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence, targetName: (id) => names.runTarget(run, id) }, ui, task);
       if (panel) target.append(panel);
     }
     if (task.attempts?.length) {
@@ -12454,9 +12484,13 @@
       const header = ui.el("header", "project-section-heading");
       const copy = ui.el("div", "project-heading-copy");
       const heading = ui.el("div", "team-profile-title");
-      const source = profile.source === "legacy" ? t("Ruoli predefiniti", "Default roles") : t("Profilo personalizzato", "Custom profile") + " \xB7 v" + profile.version;
+      const defaults = profile.source === "legacy" ? options.project.teamDefaults : void 0;
+      const source = profile.source === "legacy" ? defaults ? t("Bilanciato \xB7 Auto", "Balanced \xB7 Auto") : t("Ruoli predefiniti", "Default roles") : t("Profilo personalizzato", "Custom profile") + " \xB7 v" + profile.version;
       heading.append(ui.el("h2", "", t("Squadra del progetto", "Project team")), ui.el("span", "team-profile-source", source));
-      copy.append(heading, ui.el("p", "", t("Il piano assegna le attivit\xE0 a questi ruoli entro il budget della missione.", "The plan assigns work to these roles within the mission budget.")));
+      copy.append(heading, ui.el("p", "", defaults ? t(
+        "A ogni missione la squadra usa i modelli disponibili nel tuo account. Le scelte manuali hanno la precedenza.",
+        "Each mission uses models available to you. Manual choices take priority."
+      ) : t("Il piano assegna le attivit\xE0 a questi ruoli entro il budget della missione.", "The plan assigns work to these roles within the mission budget.")));
       header.append(copy);
       if (options.canManage) {
         const actions = ui.el("div", "project-heading-actions");
@@ -12474,7 +12508,17 @@
         card.append(heading2);
         if (role.instructions) card.append(ui.el("p", "", role.instructions));
         const models = role.modelRouteIds.map((id) => options.models.find((model) => model.id === id)?.label ?? t("Modello non accessibile", "Unavailable model"));
-        card.append(ui.el("p", "team-role-models", models.join(" \xB7 ") || t("Modello del progetto", "Project model")));
+        const key = role.authority === "write" ? "coder" : "researcher";
+        const automatic = defaults?.routes[key];
+        const selected = automatic && options.models.find((model) => model.id === automatic);
+        if (selected) {
+          const row = ui.el("div", "project-record-heading team-role-models");
+          row.append(
+            ui.el("strong", "agent-model", options.directory.modelLabel(selected, selected.label)),
+            ui.el("small", "", (defaults?.taskModelPool[key]?.length ?? 0) + t(" disponibili", " available"))
+          );
+          card.append(row);
+        } else card.append(ui.el("p", "team-role-models", models.join(" \xB7 ") || t("Modello del progetto", "Project model")));
         card.append(ui.el("small", "", `${role.maxToolRounds} ${t("giri strumenti", "tool rounds")} \xB7 ${role.mayDelegate ? t("delega consentita", "delegation enabled") : t("delega disattivata", "delegation disabled")}`));
         grid.append(card);
       }
@@ -12696,8 +12740,8 @@
         const form = ui.el("form", "run-grants-form");
         const inputs = /* @__PURE__ */ new Map();
         for (const candidate of access.candidates) {
-          const section = ui.el("fieldset", "run-grant-person");
-          section.append(ui.el("legend", "", candidate.name + " \xB7 " + candidate.role));
+          const section = ui.el("fieldset", "choice-panel run-grant-person");
+          section.append(ui.el("legend", "", candidate.name + " \xB7 " + ui.roleLabels[candidate.role]));
           const checks = /* @__PURE__ */ new Map();
           for (const cap of ["view", "steer", "approve", "release"]) {
             const label = ui.el("label", "check-row"), input = ui.el("input");
@@ -12724,7 +12768,9 @@
         const save = ui.el("button", "button primary", en ? "Save permissions" : "Salva permessi");
         save.type = "submit";
         save.disabled = !access.candidates.length;
-        form.append(status, save, ui.button(en ? "Reload permissions" : "Ricarica permessi", load, { className: "button subtle" }));
+        const actions = ui.el("div", "dialog-actions");
+        actions.append(save, ui.button(en ? "Reload permissions" : "Ricarica permessi", load, { className: "button subtle" }));
+        form.append(status, actions);
         body.append(form);
         form.addEventListener("submit", (event) => {
           event.preventDefault();
@@ -15291,7 +15337,7 @@
       const name = this.input("text", view?.name ?? "");
       name.maxLength = 64;
       name.required = true;
-      const folders = this.el("fieldset", "personal-view-folders");
+      const folders = this.el("fieldset", "choice-panel personal-view-folders");
       folders.append(this.el("legend", "", this.t("Cartelle incluse")));
       const initial = new Set(view?.projectIds ?? (this.project ? [this.project.id] : []));
       for (const project of this.data?.projects ?? []) {
@@ -15355,7 +15401,7 @@
       const registration = id ? this.data?.registeredServers?.find((server) => server.id === id) : this.linkedServer(project);
       if (registration) return this.serverLabels.registration(registration.id) ?? registration.label;
       if (project?.serverConversationHome && project.serverId && project.serverId === id) return project.name;
-      if (!id && project?.editorFolder && !project.targetId) return project.editorFolder.host;
+      if (!id && project?.editorFolder && !project.targetId) return this.serverLabels.editorLabel(project.editorFolder);
       const target = chat.serverScope?.targetId ?? project?.targetId;
       if (target) {
         const name = this.serverLabels.target(target) ?? this.data?.targets.find((item) => item.id === target)?.label;
@@ -15956,6 +16002,7 @@
             turnReceipts?.map((proof) => proof.id)
           ] : void 0;
           const restoreTurn = !run && message.runId !== void 0 && lastTurnByRun.get(message.runId) === message.id && conversation.ownerId === this.data?.user.id;
+          const workspace = this.observedRunWorkspace(run);
           const key = JSON.stringify([
             message,
             restoreTurn,
@@ -15966,7 +16013,7 @@
             route?.label,
             provider?.label,
             inferenceOrigin(provider),
-            this.observedRunWorkspace(run),
+            workspace,
             message.role === "assistant" || run?.mode === "chat" ? activityKey : void 0,
             this.data?.workbenchFeatures?.runGrants,
             run?.sourceMessageId,
@@ -15983,25 +16030,25 @@
           let rendered = this.renderedMessages.get(message.id);
           if (!rendered || rendered.key !== key) {
             const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, run?.mode === "chat" && run.tasks[0] ? reasoningStarts.get(run.tasks[0].id) : void 0, restoreTurn);
-            if (rendered) replaceMessagePreservingTables(rendered.element, element);
-            rendered = { key, element };
+            if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
+            rendered = { key, element, workspace };
             this.renderedMessages.set(message.id, rendered);
           }
           next.push(rendered.element);
           if (run?.mode === "mission" && lastTurnByRun.get(run.id) === message.id) {
             const id = "activity-" + run.id;
-            const activityRevision = JSON.stringify([this.document.documentElement.lang, activityKey]);
+            const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, activityKey]);
             let previous = this.renderedMessages.get(id);
             if (!previous || previous.key !== activityRevision) {
               const element = missionActivity(run, turnReceipts ?? [], {
                 ...this.viewControls(),
                 openArtifact: this.openArtifact.bind(this),
                 askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
-                targetName: (id2) => this.serverLabels.target(id2),
+                targetName: (id2) => this.serverLabels.runTarget(run, id2),
                 readEvidence: (key2) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(key2))
               }, reasoningStarts);
-              if (previous) replaceMessagePreservingTables(previous.element, element);
-              previous = { key: activityRevision, element };
+              if (previous) replaceMessagePreservingTables(previous.element, element, previous.workspace === workspace);
+              previous = { key: activityRevision, element, workspace };
               this.renderedMessages.set(id, previous);
             }
             next.push(previous.element);
@@ -16169,7 +16216,7 @@
           this.toast(this.english ? "Copied to clipboard" : "Copiato negli appunti");
         },
         readEvidence: (id) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(id)),
-        targetName: (id) => this.serverLabels.target(id),
+        targetName: (id) => this.serverLabels.runTarget(run, id),
         askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
         downloadArtifact: this.downloadArtifact.bind(this),
         openArtifact: this.openArtifact.bind(this),
@@ -16775,7 +16822,7 @@
       const epoch = this.identityEpoch;
       renderRunAccess({
         body,
-        ui: this.viewControls(),
+        ui: this.agentViewControls(),
         api: this.api,
         run,
         current: () => !this.disposed && dialog.open && epoch === this.identityEpoch && !!this.data?.runs.some((item) => item.id === run.id),
@@ -16806,7 +16853,7 @@
       const directory = spec?.serverScope?.path ?? spec?.serverDirectory?.path ?? spec?.editorWorkspace?.path ?? spec?.resource?.path;
       if (!spec || !directory) return;
       const serverId = spec.serverScope?.serverId ?? spec.serverId;
-      const label = serverId ? this.serverLabels.registration(serverId) ?? this.data?.registeredServers?.find((server) => server.id === serverId)?.label ?? serverId : spec.targetId ? this.serverLabels.target(spec.targetId) ?? this.data?.targets.find((target) => target.id === spec.targetId)?.label ?? spec.targetId : spec.editorWorkspace?.machineIdentity;
+      const label = serverId ? this.serverLabels.registration(serverId) ?? this.data?.registeredServers?.find((server) => server.id === serverId)?.label ?? serverId : this.serverLabels.runTarget(run) ?? this.data?.targets.find((target) => target.id === spec.targetId)?.label ?? spec.targetId;
       return label ? displayWorkspacePart(label) + " \xB7 " + displayWorkspacePart(directory) : displayWorkspacePart(directory);
     }
     approvalElement(approval, inline2 = false) {
@@ -17353,7 +17400,7 @@
       }
       const desktop = project.editorFolder;
       if (desktop && !project.targetId) {
-        const machine = desktop.deviceRoot ? this.t("Questo PC") + " \xB7 " + desktop.host : desktop.host;
+        const machine = this.serverLabels.editorLabel(desktop);
         if (desktop.deviceRoot && (!this.usesEditorWorkspace || this.host?.localDevice !== desktop.device))
           return unavailable(this.t("Apri questa chat sul PC collegato"), machine);
         const destination = this.workspaceDestination(project, this.usesEditorWorkspace);
@@ -17991,7 +18038,7 @@
           return;
         }
         const execution = this.data.executionContexts?.find((item) => item.projectId === project.id);
-        const serverLabel = project.serverId && this.serverLabels.registration(project.serverId) || (project.targetId ? this.serverLabels.target(project.targetId) : void 0);
+        const serverLabel = project.serverId && this.serverLabels.registration(project.serverId) || (project.targetId ? this.serverLabels.target(project.targetId) : project.editorFolder ? this.serverLabels.editorLabel(project.editorFolder) : void 0);
         const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel, chatOptions]);
         if (this.workspacePanel?.key !== key) {
           const element = workspaceGitPanel(this.document, this.api, {
@@ -18410,9 +18457,9 @@
       title.tabIndex = -1;
       head.append(title, this.pill(run.status));
       header.append(meta, head);
-      const workspace = run.worktree?.workspace ?? run.spec?.workspace;
+      const workspace = run.worktree?.workspace ?? (run.spec?.editorWorkspace?.windowRoot ? run.spec.editorWorkspace.path : run.spec?.workspace);
       const targetId = run.spec?.targetId;
-      const target = targetId && (this.serverLabels.target(targetId) ?? this.data?.targets.find((entry) => entry.id === targetId)?.label ?? targetId);
+      const target = this.serverLabels.runTarget(run) ?? this.data?.targets.find((entry) => entry.id === targetId)?.label ?? targetId;
       if (target || workspace && workspace !== ".") {
         header.append(this.el("p", "journey-workspace", [target, workspace === "." ? void 0 : workspace].filter(Boolean).join(" \xB7 ")));
       }
@@ -19589,7 +19636,9 @@
       if (!this.data) return [];
       const local = this.data.targets.some((target) => target.id === targetId && target.kind === "local");
       const routes = this.data.models.filter((route) => {
-        if (!this.usableRoute(route, role === "coder", false) || this.account(route.accountId)?.status === "error") return false;
+        const account = this.account(route.accountId);
+        if (!this.usableRoute(route, role === "coder", false) || account?.status === "error" || account?.accessPolicy?.permissions.orchestrate === false) return false;
+        if (this.isolatedMission(route)) return !["", "current", "default"].includes(route.model.toLowerCase());
         const kind = this.provider(route.providerId)?.kind;
         const native = kind === "codex" || kind === "antigravity";
         if (native) return local && !["", "current", "default"].includes(route.model.toLowerCase());
@@ -19599,11 +19648,11 @@
     }
     editTaskModelPool(project) {
       if (!this.canConfigureTeam() || !this.data?.workbenchFeatures?.taskModelPool) return;
-      const { dialog, body } = this.modal(this.t("Modelli per task"), project.name);
-      const pool = taskModelPoolEditor(this.document, project.taskModelPool, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, project.targetId), modelDirectory(this.data, this.english));
+      const { dialog, body } = this.modal(this.t("Modelli per task"), project.name, "task-model-dialog");
+      const pool = taskModelPoolEditor(this.document, { ...project.teamDefaults?.taskModelPool, ...project.taskModelPool }, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, project.targetId), modelDirectory(this.data, this.english));
       pool.root.open = true;
       pool.root.querySelector("summary").hidden = true;
-      const form = this.el("form");
+      const form = this.el("form", "task-model-form");
       const save = this.el("button", "button primary full", this.t("Salva impostazioni"));
       save.type = "submit";
       const error = this.el("p", "form-error");
@@ -19611,20 +19660,41 @@
       error.setAttribute("role", "alert");
       form.append(pool.root);
       const guidance = this.el("input");
+      const guided = project.teamModelGuidance ?? !!project.teamDefaults;
       guidance.type = "checkbox";
-      guidance.checked = project.teamModelGuidance === true;
+      guidance.checked = guided;
       if (this.data.workbenchFeatures.teamModelGuidance) {
-        const label = this.el("label", "fallback-choice");
-        label.append(guidance, this.document.createTextNode(this.english ? "Use team workload preferences" : "Usa le preferenze di lavoro del team"));
-        form.append(label, this.el("p", "fine-print", this.english ? "Reserve Astra for complex decisions, use Sol for scoped implementation, Hydrogen for frontend and copy, and Gemma for low-impact batch work. Applies to authorized models." : "Riserva Astra alle decisioni complesse, Sol all\u2019implementazione circoscritta, Hydrogen a frontend e testi, Gemma alle elaborazioni massive a basso impatto. Vale per i modelli autorizzati."));
+        const label = this.el("label", "check-row task-model-guidance");
+        const copy = this.el("span", "routing-choice-copy");
+        const title = this.el("strong", "", this.english ? "Use team workload preferences" : "Usa le preferenze di lavoro del team");
+        const hint = this.el("small", "", this.english ? "The plan favors local models for research, balanced models for coding and the most capable ones for complex decisions. Permissions and available quotas still apply." : "Il piano privilegia i modelli locali per la ricerca, quelli bilanciati per il codice e i pi\xF9 capaci per le decisioni complesse. Restano valide le autorizzazioni e le quote disponibili.");
+        hint.id = "task-model-guidance-hint";
+        guidance.setAttribute("aria-label", title.textContent);
+        guidance.setAttribute("aria-describedby", hint.id);
+        copy.append(title, hint);
+        label.append(guidance, copy);
+        form.append(label);
       }
-      form.append(error, save);
+      const controls = this.el("div", "project-heading-actions task-pool-actions");
+      controls.append(save);
+      if (project.teamDefaults && (project.taskModelPool || !guided)) {
+        const reset = this.button(this.english ? "Restore balanced profile" : "Ripristina bilanciato", () => {
+          void this.formAction(reset, error, async () => {
+            await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(project.id), { taskModelPool: {}, teamModelGuidance: true });
+            await this.refresh();
+            dialog.close();
+          });
+        }, { className: "button subtle", icon: "refresh" });
+        reset.type = "button";
+        controls.prepend(reset);
+      }
+      form.append(error, controls);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(save, error, async () => {
           const taskModelPool = pool.changes();
-          const guidanceChanged = guidance.checked !== (project.teamModelGuidance === true);
+          const guidanceChanged = guidance.checked !== guided;
           if (taskModelPool || guidanceChanged) {
             await this.api.request("PATCH", `/api/projects/${encodeURIComponent(project.id)}`, {
               ...taskModelPool ? { taskModelPool } : {},
@@ -19652,7 +19722,7 @@
       actions.push(this.button(this.t("Guida alla squadra"), () => this.openGuide("agents"), { icon: "book", className: "button subtle" }));
       const page = this.serverConversationMode() ? this.projectPage(view, this.t("Agenti"), this.t("La configurazione della squadra \xE8 condivisa. Le missioni elencate appartengono a questa chat."), ...actions) : this.projectPage(view, this.t("Agenti del progetto"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), ...actions);
       if (dynamicTeam) {
-        const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang, this.serverConversationMode() && this.routingKey].join(":");
+        const key = [this.identityEpoch, project.id, project.updatedAt, JSON.stringify(project.teamDefaults), this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang, this.serverConversationMode() && this.routingKey].join(":");
         if (this.teamProfileView?.key !== key) {
           const epoch = this.identityEpoch;
           this.teamProfileView = { key, element: teamProfilePanel({
@@ -19695,10 +19765,11 @@
         title.append(this.icon(icon), this.document.createTextNode(this.roleLabels[role]));
         card.append(title, this.el("p", "", this.t(description)));
         const model = this.route(project.routes[role]);
-        if (model) card.append(this.el("strong", "agent-model", model.label));
+        const auto = this.route(project.teamDefaults?.routes[role]);
+        if (model || auto) card.append(this.el("strong", "agent-model", model?.label ?? auto.label));
         else card.append(this.el("span", "agent-unassigned", this.t("Nessun modello assegnato")));
         if (role === "coder" || role === "researcher") {
-          const authorized = new Set(project.taskModelPool?.[role]);
+          const authorized = new Set(project.taskModelPool?.[role] ?? project.teamDefaults?.taskModelPool[role]);
           const listed = this.taskPoolChoices(role, project.targetId).filter((choice) => choice.ids.some((id) => authorized.has(id))).map((choice) => choice.label);
           if (listed.length) card.append(this.el("p", "fine-print", this.t`Modelli per task · ${listed.join(", ")}`));
         }
@@ -19706,14 +19777,16 @@
           const choices = this.data.models.filter((m) => this.account(m.accountId)?.accessPolicy?.permissions.orchestrate !== false && this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== "error" && !m.archived && m.discoveryStatus !== "missing" && this.usableRoute(m, role === "coder", role === "primary") && this.routeCompatible(m) && (role !== "coder" || this.isolatedMission(m) || ["codex", "antigravity"].includes(this.provider(m.providerId)?.kind ?? "") || m.capabilities.includes("tools")));
           const editKey = project.id + ":" + role;
           const pending = this.roleEdits.get(editKey);
-          const selected = pending && choices.some((m) => m.id === pending) ? pending : model?.id;
-          const pick = this.select([{ value: "", label: this.t("Seleziona modello") }, ...this.groupedOptions(choices, selected)], selected);
+          const selected = pending === "" || choices.some((m) => m.id === pending) ? pending : model?.id;
+          const automatic = auto ? this.english ? "Automatic \xB7 Balanced" : "Automatico \xB7 Bilanciato" : this.t("Seleziona modello");
+          const pick = this.select([{ value: "", label: automatic }, ...this.groupedOptions(choices, selected)], selected);
           pick.id = "agent-pick-" + role;
           pick.setAttribute("aria-label", this.roleLabels[role]);
-          const save = this.button(this.t("Assegna"), () => this.assignRole(role, pick.value), { className: "button small", disabled: !pick.value || pick.value === project.routes[role] });
+          const unchanged = () => !pick.value && !auto || pick.value === (project.routes[role] ?? "");
+          const save = this.button(this.t("Assegna"), () => this.assignRole(role, pick.value), { className: "button small", disabled: unchanged() });
           pick.addEventListener("change", () => {
             this.roleEdits.set(editKey, pick.value);
-            save.disabled = !pick.value || pick.value === project.routes[role];
+            save.disabled = unchanged();
           });
           const form = this.el("div", "agent-assignment");
           form.append(pick, save);
@@ -20148,7 +20221,7 @@
       }
       if (epoch !== this.identityEpoch || !dialog.isConnected) return;
       loading.remove();
-      const form = this.el("form"), list = this.el("fieldset", "delegate-list");
+      const form = this.el("form"), list = this.el("fieldset", "choice-panel delegate-list");
       list.append(this.el("legend", "", this.english ? "Authorized operators" : "Operatori autorizzati"));
       const selected = new Set(access.userIds.filter((id) => access.eligible.some((user) => user.id === id)));
       for (const user of access.eligible) {
@@ -20159,10 +20232,14 @@
           if (check.checked) selected.add(user.id);
           else selected.delete(user.id);
         });
-        list.append(this.field(`${user.name} \xB7 ${this.roleLabels[user.role] ?? user.role}`, check));
+        const row = this.el("label", "check-row");
+        row.append(check, this.el("span", "", `${user.name} \xB7 ${this.roleLabels[user.role] ?? user.role}`));
+        list.append(row);
       }
+      if (!access.eligible.length) list.append(this.el("p", "fine-print", this.t("Non ci sono altri utenti autorizzabili.")));
       if (!access.eligibleNow || !access.bindingCurrent) form.append(this.el("p", "fine-print", this.english ? "This profile needs verification before new grants. Existing selections can be cleared now." : "Il profilo deve essere verificato prima di concedere nuovi accessi. Puoi revocare subito gli accessi esistenti."));
       const error = this.el("p", "form-error");
+      error.hidden = true;
       error.setAttribute("role", "alert");
       const save = this.el("button", "button primary", this.t("Salva accesso"));
       save.type = "submit";
@@ -20170,7 +20247,9 @@
         selected.clear();
         for (const check of list.querySelectorAll("input")) check.checked = false;
       }, { className: "button subtle" });
-      form.append(list, error, revoke, save);
+      const actions = this.el("div", "dialog-actions");
+      actions.append(revoke, save);
+      form.append(list, error, actions);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -20207,15 +20286,16 @@
       if (!native) form.append(this.field(this.t("Accesso per tutti gli utenti abilitati del coordinator"), shared));
       const search = this.input("search", "", this.t("Cerca nome o ruolo"));
       search.setAttribute("aria-label", this.t("Cerca un utente da autorizzare"));
-      const list = this.el("fieldset", "delegate-list");
+      search.className = "delegate-search";
+      const list = this.el("fieldset", "choice-panel delegate-list");
       list.append(this.el("legend", "", this.t("Persone autorizzate esplicitamente")));
       const selected = new Set(access.userIds.filter((id) => access.eligible.some((user) => user.id === id)));
       const options = access.eligible.map((user) => {
         const check = this.input("checkbox");
         check.checked = selected.has(user.id);
         const label = `${user.name} \xB7 ${this.roleLabels[user.role] ?? user.role}`;
-        const row = this.field(label, check);
-        row.classList.add("delegate");
+        const row = this.el("label", "check-row");
+        row.append(check, this.el("span", "", label));
         list.append(row);
         check.addEventListener("change", () => {
           if (check.checked) selected.add(user.id);
@@ -20231,7 +20311,7 @@
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      const save = this.el("button", "button primary", this.t("Salva accesso"));
+      const save = this.el("button", "button primary full", this.t("Salva accesso"));
       save.type = "submit";
       form.append(search, list, error, save);
       body.append(form);
@@ -21168,7 +21248,7 @@
       if (releaseEditor) executionOptions.append(releaseEditor.root);
       const people = !project && this.data.workbenchFeatures?.projectDevelopers ? creationDevelopers(this.document, this.api, this.english) : void 0;
       if (people) settings.append(people.root);
-      const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ? taskModelPoolEditor(this.document, project?.taskModelPool, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, target.value), modelDirectory(this.data, this.english)) : void 0;
+      const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ? taskModelPoolEditor(this.document, { ...project?.teamDefaults?.taskModelPool, ...project?.taskModelPool }, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, target.value), modelDirectory(this.data, this.english)) : void 0;
       if (pool) {
         settings.append(pool.root);
         target.addEventListener("change", pool.refresh);

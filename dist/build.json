@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 746981,
-      "sha256": "3f0999531a334fa80df4506a162f5a772e6637ceadb708c7726a00aaf915d888"
+      "bytes": 746998,
+      "sha256": "f70fa98c921af46b740625f41151b028691ecd92f23da3a12970406348755999"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 2329872,
-      "sha256": "16617a06622704815dd2f0605a0c5eb92373f914b43733c16bf5906b593b496b"
+      "bytes": 2338374,
+      "sha256": "8f9bab4891cc885a509ac547b28434176a2521fdab4048c49dead4a2c7d5b147"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1508108,
-      "sha256": "a733e6537306b273149619383e02e18f270d6ce0a6cc4edbe2f20d31f85487fd"
+      "bytes": 1513552,
+      "sha256": "eeb085fec59faea2e341452900d001503cb7bb550c9ea9bacaa6f175fc56049a"
     },
     {
       "name": "web/cockpit.css",
@@ -122,8 +122,8 @@
     },
     {
       "name": "web/guide-agents.webp",
-      "bytes": 57396,
-      "sha256": "5f9551e0ed46302ed1cb3d24668813bbbfde8057696e9faff00e56b3515033e4"
+      "bytes": 70040,
+      "sha256": "60c8beb72875d8767a21e634bf5b3d68515eadfbc4c4a76e0d7bc48f9557734b"
     },
     {
       "name": "web/guide-connections.webp",
@@ -137,8 +137,8 @@
     },
     {
       "name": "web/guide-mission-access-rc6.png",
-      "bytes": 44067,
-      "sha256": "e6b34d1f29d6fd692875a50969207d1ead93911103a09230f5f08783a28e6af2"
+      "bytes": 42154,
+      "sha256": "67e175763824aa436691b93a9993981a479427c3cee9f0357cee022f7dad9567"
     },
     {
       "name": "web/guide-models.webp",
@@ -172,8 +172,8 @@
     },
     {
       "name": "web/guide-task-models.webp",
-      "bytes": 17750,
-      "sha256": "6b2858ecd2041da170d053e19b1637582493d8a7f87ac44a33ed13025301c88c"
+      "bytes": 28438,
+      "sha256": "45cb93c6b9b3ce0924cadf9f7bd2c774adde7507d638119cae9062ec0478acb1"
     },
     {
       "name": "web/guide-team-journey.webp",
@@ -198,7 +198,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "395f0d40a9e802b05ac019e34cb3552b94cc59ce395cd0f825651a8ff7045285"
+      "sha256": "1d5c6a4370610e1b046cf00fffcd2850218c97e30ceea8dbc3efa8010443b07b"
     },
     {
       "name": "web/logo.png",
@@ -207,11 +207,11 @@
     },
     {
       "name": "web/style.css",
-      "bytes": 308931,
-      "sha256": "4753d7b539b636de5aa85c735b5339ec504e90ca83ebd2c9ee6c4c1c8db93eec"
+      "bytes": 310280,
+      "sha256": "92a79f447de195d8bf4be414930778429d2a99d257477b814e44e0e494d601e9"
     }
   ],
-  "artifactDigest": "e8ba4c148fa9bd4ca5e46e7a46b2744b9ebd7d807eb11d996588951c6d62db59",
+  "artifactDigest": "cf1c01b760d859f9a39ff93473df396de73b97b121960e5d6f2e7b216e40069f",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

@@ -1396,7 +1396,7 @@ var slots = {
   codex: {
     light: ["gpt-6-luna", "gpt-5.6-luna"],
     balanced: ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-sol", "gpt-5.6-sol"],
-    strong: ["gpt-6.2-astra", "gpt-6-astra"]
+    strong: ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra"]
   },
   claude: {
     light: ["haiku", "claude-haiku-5-5", "claude-haiku-4-5", "claude-3-5-haiku"],

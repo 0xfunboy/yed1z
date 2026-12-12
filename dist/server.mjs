@@ -4343,7 +4343,7 @@ var slots = {
   codex: {
     light: ["gpt-6-luna", "gpt-5.6-luna"],
     balanced: ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-sol", "gpt-5.6-sol"],
-    strong: ["gpt-6.2-astra", "gpt-6-astra"]
+    strong: ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra"]
   },
   claude: {
     light: ["haiku", "claude-haiku-5-5", "claude-haiku-4-5", "claude-3-5-haiku"],
@@ -19161,6 +19161,77 @@ var SHORT_CHAT_HTTP_MS = 9e4;
 var LONG_CHAT_HTTP_MS = 6e5;
 var LOCAL_QUEUE_MS = 12e4;
 
+// src/balanced-team.ts
+function balancedTeam(catalog, user, models = catalog.models(user)) {
+  const planner = catalog.config.defaultMissionPlanner;
+  if (!planner || !["admin", "operator"].includes(user.role)) return;
+  const providers = catalog.store.all("provider");
+  const status = new Map(new RouteRouter(catalog).availability(user, {
+    purpose: "coder",
+    accessUse: "orchestration",
+    isolatedMission: true,
+    nativeAllowed: false,
+    ownCodexOnly: true
+  }).map((entry) => [entry.routeId, entry.status]));
+  const candidates2 = models.flatMap((route) => {
+    const state = status.get(route.id);
+    if (state !== "available" && state !== "busy" && state !== "unknown") return [];
+    const provider = providers.find((p) => p.id === route.providerId);
+    if (!provider) return [];
+    const local = localInferenceSource(provider);
+    if (local) {
+      const caps = route.effectiveCapabilities ?? route.capabilities;
+      if (!caps.includes("chat") || !caps.includes("tools")) return [];
+    } else {
+      const account = catalog.store.get("account", route.accountId);
+      if (!account || !catalog.isolatedMissionAllowed(user, provider, account) || ["", "default", "current"].includes(route.model.toLowerCase())) return [];
+    }
+    return [{
+      route,
+      local,
+      busy: state === "busy",
+      preferred: matchesConfiguredModel(route, planner),
+      identity: providerModelIdentity(route, provider, catalog.config.resourceGroups),
+      estimate: estimateRoute(route.routingEstimate, "least-cost", 4096, 1024)
+    }];
+  });
+  const tiers = teamModelProfiles(candidates2.map((c) => c.route), providers);
+  const eligible = candidates2.filter((c) => c.local || tiers[c.route.id]);
+  if (!eligible.length) return;
+  const priced = eligible.every((c) => c.estimate && c.estimate.currency === eligible[0].estimate?.currency);
+  function rank(score2) {
+    return [...eligible].sort((a, b) => Number(a.busy) - Number(b.busy) || score2(a) - score2(b) || (priced ? a.estimate.cost - b.estimate.cost : 0) || (b.route.contextWindow ?? 0) - (a.route.contextWindow ?? 0) || a.route.id.localeCompare(b.route.id));
+  }
+  const research = rank((c) => c.preferred ? 0 : c.local ? 1 : tiers[c.route.id].tier === "light" ? 2 : 3);
+  const primary = rank((c) => c.preferred ? 0 : c.local ? 1 : tiers[c.route.id].tier === "balanced" ? 2 : 3)[0];
+  const coding = rank((c) => {
+    const profile2 = tiers[c.route.id];
+    if (profile2?.tier === "balanced") return profile2.provider === "codex" ? 0 : profile2.provider === "claude" ? 1 : 2;
+    return c.local ? 3 : profile2?.tier === "light" ? 4 : 5;
+  });
+  const reviewer = rank((c) => (c.identity === coding[0].identity ? 10 : 0) + (c.local ? c.preferred ? 0 : 1 : tiers[c.route.id].tier === "balanced" ? 2 : 3))[0];
+  function pool(items) {
+    const unique = /* @__PURE__ */ new Map();
+    for (const item of items) if (!unique.has(item.identity)) unique.set(item.identity, item.route.id);
+    return [...unique.values()].slice(0, 16);
+  }
+  return {
+    routes: { primary: primary.route.id, researcher: research[0].route.id, coder: coding[0].route.id, reviewer: reviewer.route.id },
+    taskModelPool: { coder: pool(coding), researcher: pool(research) }
+  };
+}
+function projectDefaults(project, defaults) {
+  if (!defaults || project.teamProfile) return;
+  const routes = { ...defaults.routes }, taskModelPool = { ...defaults.taskModelPool };
+  for (const role of ["coder", "researcher"]) {
+    if (project.taskModelPool?.[role] || project.routes[role]) {
+      delete taskModelPool[role];
+      delete routes[role];
+    }
+  }
+  return { routes, taskModelPool };
+}
+
 // src/team-profile.ts
 var NATIVE_READ_TOOLS = ["list_files", "read_file", "search_files", "query_typescript"];
 var READ_TOOLS = [...NATIVE_READ_TOOLS, "find_files", "search_web", "open_web_source"];
@@ -19245,6 +19316,7 @@ function updateTeamProfile(catalog, user, projectId, raw, expectedVersion) {
     assert(expectedVersion === previous.version, 409, "TEAM_VERSION", "La squadra \xE8 cambiata. Ricarica il profilo prima di salvarlo.");
     assert(Array.isArray(input.roles) && input.roles.length > 0 && input.roles.length <= 32, 400, "TEAM_PROFILE", "Configura da uno a 32 ruoli.");
     const visible2 = catalog.models(actor);
+    const defaults = balancedTeam(catalog, actor, visible2);
     const local = catalog.config.targets.some((target) => target.id === project.targetId && target.kind === "local");
     const roles2 = input.roles.map((value2) => {
       const role = object(value2);
@@ -19255,7 +19327,8 @@ function updateTeamProfile(catalog, user, projectId, raw, expectedVersion) {
       const authority = role.authority;
       const modelRouteIds = strings(role.modelRouteIds ?? [], 16, "Pool modelli");
       if (!modelRouteIds.length) {
-        const inherited = project.routes[authority === "review" ? "reviewer" : modelRole(authority)] ?? project.routes.primary;
+        const key3 = authority === "review" ? "reviewer" : modelRole(authority);
+        const inherited = project.routes[key3] ?? project.routes.primary ?? defaults?.routes[key3];
         assert(inherited, 400, "TEAM_MODEL", "Collega un modello al progetto prima di aggiungere un ruolo.");
         modelRouteIds.push(inherited);
       }
@@ -19396,6 +19469,292 @@ async function integrateCompletedWriters(user, project, run, signal) {
   if (pending.length) await this.captureCandidate(user, project, run, signal);
 }
 
+// src/editor-workspaces.ts
+import path24 from "node:path";
+import { randomUUID as randomUUID9, timingSafeEqual } from "node:crypto";
+
+// src/editor-workspace-protocol.ts
+var operations = /* @__PURE__ */ new Set(["browse-directory", "search-workbench-text", "read", "read-output", "inspect-workbench-entry", "inspect-terminal", "scan-workbench", "process", "create-directory", "write", "trash-workbench-entry"]);
+function editorOperation(operation) {
+  return operations.has(operation.kind);
+}
+
+// src/editor-workspaces.ts
+var freshness = 18e3;
+var mountId = (projectId) => "editor-mount:" + projectId;
+function resourcePath(mount) {
+  const portable = mount.path.replace(/\\/g, "/");
+  return mount.platform === "linux" ? portable : (mount.platform === "win32" ? "/" + portable : portable).toLowerCase();
+}
+function editorTargetId(projectId) {
+  return "editor:" + projectId;
+}
+var EditorWorkspaces = class {
+  channels = /* @__PURE__ */ new Map();
+  store;
+  constructor(store) {
+    this.store = store;
+  }
+  readMount(input) {
+    const fields2 = object(input);
+    const platform = fields2.platform;
+    assert(platform === "win32" || platform === "darwin" || platform === "linux", 400, "EDITOR_MOUNT", "Piattaforma editor non supportata.");
+    const directory = str(fields2.path, "Cartella editor", 4096);
+    const paths = platform === "win32" ? path24.win32 : path24.posix;
+    assert(
+      paths.isAbsolute(directory) && paths.normalize(directory) === directory && directory !== paths.parse(directory).root && (platform !== "win32" || /^[a-z]:\\[^\\]/i.test(directory)) && !/[\x00-\x1f\x7f]/u.test(directory) && !workbenchProtectedPath(directory),
+      400,
+      "EDITOR_MOUNT",
+      "Seleziona una cartella di progetto sul filesystem dell\u2019editor."
+    );
+    const digest4 = (field) => {
+      assert(typeof fields2[field] === "string" && /^[a-f0-9]{64}$/u.test(fields2[field]), 400, "EDITOR_MOUNT", "Identit\xE0 della cartella o della sessione non valida.");
+      return fields2[field];
+    };
+    return {
+      platform,
+      path: directory,
+      ...fields2.deviceRoot === true ? { deviceRoot: true } : {},
+      ...platform === "linux" && fields2.commandSandbox === "linux-bwrap-v1" ? { commandSandbox: "linux-bwrap-v1" } : {},
+      host: str(fields2.host, "Nome del computer", 120),
+      device: digest4("device"),
+      directoryIdentity: digest4("directoryIdentity"),
+      keyDigest: digest4("keyDigest")
+    };
+  }
+  bind(project, mount) {
+    const location = { machineId: mount.device, path: resourcePath(mount) };
+    assert(
+      !this.store.all("editor-mount").some((existing) => existing.projectId !== project.id && this.store.get("project", existing.projectId) && !(existing.ownerId === project.ownerId && (mount.deviceRoot || existing.deviceRoot)) && workspaceResourcesOverlap(location, { machineId: existing.device, path: resourcePath(existing) })),
+      409,
+      "EDITOR_FOLDER_IN_USE",
+      "Questa cartella si sovrappone alla cartella di un progetto YED1Z. Seleziona un\u2019altra cartella."
+    );
+    this.store.put("editor-mount", { ...mount, id: mountId(project.id), projectId: project.id, ownerId: project.ownerId });
+    project.editorFolder = { path: mount.path, host: mount.host, ...mount.deviceRoot ? { deviceRoot: true, device: mount.device } : {} };
+  }
+  existing(user, mount) {
+    const roots = this.store.all("editor-mount").filter((item) => item.ownerId === user.id && item.device === mount.device && item.platform === mount.platform && item.path === mount.path && item.directoryIdentity === mount.directoryIdentity && !!item.deviceRoot === !!mount.deviceRoot && this.store.get("project", item.projectId));
+    const binding = roots.find((item) => item.keyDigest === mount.keyDigest) ?? (mount.deviceRoot ? roots[0] : void 0);
+    if (binding) return this.store.get("project", binding.projectId);
+  }
+  registeredKeyDigest(projectId) {
+    return this.store.require("editor-mount", mountId(projectId)).keyDigest;
+  }
+  authorize(user, projectId, input) {
+    const project = this.store.get("project", projectId);
+    const mount = this.store.get("editor-mount", mountId(projectId));
+    assert(project?.ownerId === user.id && project.editorFolder && !project.targetId && mount && ["admin", "operator"].includes(this.store.require("user", user.id).role), 403, "EDITOR_ACCESS", "Accesso alla cartella dell\u2019editor non autorizzato.");
+    const key2 = input.key, session = input.session;
+    assert(
+      typeof key2 === "string" && /^[a-f0-9]{64}$/u.test(key2) && timingSafeEqual(Buffer.from(sha256(key2)), Buffer.from(mount.keyDigest)) && typeof session === "string" && /^[a-f0-9]{32}$/u.test(session),
+      403,
+      "EDITOR_ACCESS",
+      "La sessione non appartiene all\u2019estensione che ha collegato questa cartella."
+    );
+    return session;
+  }
+  async poll(user, projectId, input, signal) {
+    const id2 = this.authorize(user, projectId, input);
+    const previous = this.channels.get(projectId);
+    assert(
+      !previous || previous.id === id2 || Date.now() - previous.seen > freshness && !previous.pending,
+      409,
+      "EDITOR_BUSY",
+      "Il progetto \xE8 gi\xE0 collegato da un\u2019altra finestra di VS Code."
+    );
+    const channel = previous?.id === id2 ? previous : { id: id2, seen: Date.now() };
+    assert(!channel.wake, 409, "EDITOR_BUSY", "La sessione sta gi\xE0 attendendo un\u2019operazione.");
+    this.channels.set(projectId, channel);
+    const mount = this.store.require("editor-mount", mountId(projectId));
+    if ("commandSandbox" in input) channel.commandSandbox = mount.platform === "linux" && input.commandSandbox === "linux-bwrap-v1" ? "linux-bwrap-v1" : void 0;
+    if ("filenameSearch" in input) channel.filenameSearch = input.filenameSearch === true;
+    channel.seen = Date.now();
+    if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
+      await new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", done);
+          channel.wake = void 0;
+          resolve();
+        };
+        const timer = setTimeout(done, 7e3).unref();
+        channel.wake = done;
+        signal.addEventListener("abort", done, { once: true });
+        if (signal.aborted) done();
+      });
+    }
+    signal.throwIfAborted();
+    this.authorize(user, projectId, input);
+    channel.seen = Date.now();
+    if (!channel.pending || channel.pending.claimed) return null;
+    channel.pending.claimed = true;
+    return channel.pending.job;
+  }
+  complete(user, projectId, input) {
+    const id2 = this.authorize(user, projectId, input);
+    const channel = this.channels.get(projectId), pending = channel?.pending;
+    assert(channel?.id === id2 && pending?.claimed && pending.job.id === input.jobId, 409, "EDITOR_JOB", "L\u2019operazione \xE8 scaduta.");
+    const value2 = object(input.value);
+    assert(typeof value2.error === "string" || value2.result && typeof value2.result === "object" && typeof value2.result.ok === "boolean" && typeof value2.result.output === "string" && Array.isArray(value2.result.evidence), 400, "EDITOR_JOB", "Risultato dell\u2019editor non valido.");
+    channel.seen = Date.now();
+    pending.resolve(value2);
+  }
+  async confirm(user, projectId, input) {
+    const id2 = this.authorize(user, projectId, input);
+    const channel = this.channels.get(projectId), pending = channel?.pending;
+    const heartbeat = input.heartbeat === true;
+    assert(
+      channel?.id === id2 && pending?.claimed && pending.job.id === input.jobId && pending.job.approvalDigest && (heartbeat ? pending.confirmed === true && pending.job.operation.kind === "process" : !pending.confirmed) && Date.now() < pending.job.expiresAt,
+      409,
+      "EDITOR_JOB",
+      "L\u2019approvazione non \xE8 pi\xF9 valida."
+    );
+    if (pending.job.operation.kind === "process") assert(channel.commandSandbox === "linux-bwrap-v1", 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il sandbox del PC non \xE8 pi\xF9 disponibile.");
+    await pending.authorizeWrite?.();
+    this.authorize(user, projectId, input);
+    assert(channel.pending === pending && (heartbeat ? pending.confirmed === true : !pending.confirmed) && Date.now() < pending.job.expiresAt, 409, "EDITOR_JOB", "L\u2019approvazione \xE8 scaduta.");
+    pending.confirmed = true;
+    channel.seen = Date.now();
+  }
+  disconnect(user, projectId, input) {
+    const id2 = this.authorize(user, projectId, input);
+    if (this.channels.get(projectId)?.id === id2) this.revoke(projectId);
+  }
+  revoke(projectId) {
+    const channel = this.channels.get(projectId);
+    if (!channel) return;
+    this.channels.delete(projectId);
+    channel.pending?.reject(new AppError(409, "EDITOR_OFFLINE", "La finestra di VS Code \xE8 stata scollegata."));
+    channel.wake?.();
+  }
+  checkedFolder(mount, input) {
+    const value2 = object(input), paths = mount.platform === "win32" ? path24.win32 : path24.posix;
+    const absolute = str(value2.path, "Cartella della chat", 4096);
+    const workspace = paths.relative(mount.path, absolute).split(paths.sep).join("/");
+    assert(mount.deviceRoot && paths.isAbsolute(absolute) && paths.normalize(absolute) === absolute && workspace && workspace !== ".." && !workspace.startsWith("../") && !paths.isAbsolute(workspace) && !workbenchProtectedPath(absolute) && workspace === value2.workspace && !/[\x00-\x1f\x7f]/u.test(absolute) && value2.rootIdentity === mount.directoryIdentity && typeof value2.directoryIdentity === "string" && /^[a-f0-9]{64}$/.test(value2.directoryIdentity), 409, "WORKSPACE_CHANGED", "La cartella scelta deve essere interna alla radice collegata.");
+    return { path: absolute, workspace, directoryIdentity: value2.directoryIdentity, rootIdentity: mount.directoryIdentity };
+  }
+  selectFolder(user, project, input) {
+    this.launch(user, project, object(input.proof));
+    const mount = this.store.require("editor-mount", mountId(project.id));
+    assert(mount.deviceRoot, 409, "EDITOR_MOUNT", "Seleziona un progetto del computer locale.");
+    return input.folder === null ? void 0 : this.checkedFolder(mount, input.folder);
+  }
+  scope(user, project, session, selection) {
+    const mount = this.store.get("editor-mount", mountId(project.id));
+    assert(project.ownerId === user.id && mount, 403, "EDITOR_ACCESS", "Il progetto \xE8 collegato alla finestra del titolare.");
+    const channel = this.channels.get(project.id);
+    assert(
+      channel && session === channel.id && Date.now() - channel.seen <= freshness,
+      409,
+      "EDITOR_OFFLINE",
+      "Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata."
+    );
+    const folder = selection && this.checkedFolder(mount, selection);
+    return { targetId: editorTargetId(project.id), workspace: folder?.workspace ?? ".", proof: {
+      path: folder?.path ?? mount.path,
+      machineIdentity: "machine-sha256:" + mount.device,
+      directoryIdentity: folder?.directoryIdentity ?? mount.directoryIdentity,
+      windowRoot: true,
+      sessionId: channel.id
+    } };
+  }
+  launch(user, project, proof, selection) {
+    assert(proof, 409, "EDITOR_OFFLINE", "Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata.");
+    const scope2 = this.scope(user, project, this.authorize(user, project.id, { key: proof.key, session: proof.sessionId }));
+    if (proof.path !== void 0 || proof.directoryIdentity !== void 0)
+      assert(
+        scope2.proof?.path === proof.path && scope2.proof?.directoryIdentity === proof.directoryIdentity,
+        409,
+        "WORKSPACE_CHANGED",
+        "La cartella scelta in VS Code \xE8 diversa dalla cartella collegata."
+      );
+    return selection ? this.scope(user, project, scope2.proof?.sessionId, selection) : scope2;
+  }
+  target(project, session, selection) {
+    const mount = this.store.get("editor-mount", mountId(project.id));
+    if (!project.editorFolder || !mount) return;
+    return {
+      id: editorTargetId(project.id),
+      nodeId: "editor",
+      kind: "editor",
+      workspaceRoot: resourcePath(mount),
+      editorPath: selection?.path ?? mount.path,
+      resourceMachineId: "editor:" + mount.device,
+      commandSandbox: this.channels.get(project.id)?.commandSandbox,
+      editorFindFiles: this.channels.get(project.id)?.filenameSearch,
+      commands: [],
+      editorExecute: (request) => this.execute(project.id, session, request, selection && this.checkedFolder(mount, selection))
+    };
+  }
+  async execute(projectId, session, request, folder) {
+    const operation = request.operation;
+    assert(editorOperation(operation) && (request.workspace || ".") === (folder?.workspace ?? "."), 403, "EDITOR_OPERATION", "Strumento non disponibile per la cartella dell\u2019editor.");
+    if (operation.kind === "process") assert(request.target.commandSandbox === "linux-bwrap-v1", 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il PC non offre il terminale confinato.");
+    const lifetime = operation.kind === "process" ? Math.min(3e5, Math.max(50, operation.timeoutMs ?? 9e4)) + 2e4 : 25e3;
+    const dispatch = async (approvalDigest) => {
+      request.signal.throwIfAborted();
+      const channel = this.channels.get(projectId);
+      assert(channel && channel.id === session && Date.now() - channel.seen <= freshness, 409, "EDITOR_OFFLINE", "La sessione di VS Code \xE8 cambiata o si \xE8 interrotta.");
+      while (channel.pending) {
+        await channel.pending.finished;
+        request.signal.throwIfAborted();
+        assert(this.channels.get(projectId) === channel && Date.now() - channel.seen <= freshness, 409, "EDITOR_OFFLINE", "La sessione di VS Code si \xE8 interrotta.");
+      }
+      return new Promise((resolve, reject) => {
+        let settle = () => {
+        };
+        const finished = new Promise((done) => {
+          settle = done;
+        });
+        const finish = () => {
+          clearTimeout(timer);
+          request.signal.removeEventListener("abort", abort);
+          channel.pending = void 0;
+          settle();
+        };
+        const fail = (error) => {
+          const uncertain = !!approvalDigest && channel.pending?.confirmed;
+          finish();
+          reject(uncertain ? new RemoteExecutionUncertainError("L\u2019editor si \xE8 scollegato durante una scrittura. Verifica la cartella prima di riprovare.", request.operationId) : error);
+        };
+        const abort = () => fail(request.signal.reason);
+        const timer = setTimeout(() => fail(new AppError(409, "EDITOR_OFFLINE", "La sessione di VS Code non risponde.")), lifetime).unref();
+        channel.pending = {
+          job: { id: randomUUID9(), operation, ...folder ? { folder } : {}, operationId: request.operationId, approvalDigest, expiresAt: Date.now() + lifetime },
+          finished,
+          authorizeWrite: request.assertWritable,
+          claimed: false,
+          resolve: (value2) => {
+            if ("error" in value2) {
+              fail(new AppError(409, "EDITOR_FILE", value2.error.slice(0, 500)));
+              return;
+            }
+            finish();
+            resolve(value2);
+          },
+          reject: fail
+        };
+        request.signal.addEventListener("abort", abort, { once: true });
+        channel.wake?.();
+      });
+    };
+    await request.assertReadable?.();
+    const prepared = await dispatch();
+    if (!prepared.approval) return prepared.result;
+    assert(
+      (operation.kind === "process" ? prepared.approval.kind === "command" && prepared.approval.requiresExplicitApproval === true : prepared.approval.kind === "write") && prepared.approval.targetId === request.target.id && prepared.approval.workspace === (folder?.workspace ?? ".") && /^[a-f0-9]{64}$/u.test(prepared.approval.digest),
+      409,
+      "EDITOR_APPROVAL",
+      "L\u2019editor ha restituito un\u2019approvazione non valida."
+    );
+    if (!await request.approve(prepared.approval)) return prepared.result;
+    await request.assertWritable?.();
+    return (await dispatch(prepared.approval.digest)).result;
+  }
+};
+
 // src/task-model-pool.ts
 var roles = ["coder", "researcher"];
 function taskAccountSelection(catalog, user, routeId) {
@@ -19437,7 +19796,7 @@ function configureTaskModelPool(catalog, user, project, value2) {
       models.add(identity);
       return true;
     });
-    if (!pool[role].length) delete pool[role];
+    if (!pool[role].length && !catalog.config.defaultMissionPlanner) delete pool[role];
   }
   return Object.keys(pool).length ? pool : void 0;
 }
@@ -19445,12 +19804,23 @@ function plannedTaskRequirements(run) {
   return { plannedWorker: { antigravityWriter: !!run.worktree && run.permissions.write && run.permissions.commands } };
 }
 var teamWorkloads2 = {
+  "gpt-6.3-astra": "Reserve for complex architecture, cross-module reasoning and high-impact review.",
   "gpt-6-astra": "Reserve for complex architecture, cross-module reasoning and high-impact review.",
   "gpt-6.2-astra": "Reserve for complex architecture, cross-module reasoning and high-impact review.",
   "gpt-6.1-sol": "Prefer for scoped implementation and writing with an explicit plan.",
   "gemini-4-hydrogen": "Prefer for frontend implementation, interface copy and editing.",
   "gemma-4-31b-it": "Prefer for low-impact bulk transformations with an executable check."
 };
+function workloadHint(route, provider, role, automatic) {
+  const name = route.model.toLowerCase();
+  if (Object.hasOwn(teamWorkloads2, name)) return teamWorkloads2[name];
+  if (!automatic) return;
+  if (localInferenceSource(provider)) return role === "researcher" ? "Prefer local inference for research and routine inspection." : "Prefer local inference for bounded, easily checked changes.";
+  if (/opus|astra|gemini-4-neon/.test(name)) return "Reserve for complex architecture and high-impact decisions.";
+  if (/sonnet|sol$|gemini-4-carbon/.test(name)) return "Prefer for scoped implementation and multi-file changes.";
+  if (/hydrogen/.test(name)) return teamWorkloads2["gemini-4-hydrogen"];
+  if (/haiku|luna/.test(name)) return "Prefer for low-impact batch transformations with a check.";
+}
 function availableTaskModels(catalog, user, run, concreteRouteId) {
   const captured = run.spec?.taskModelPool;
   const configured = run.spec?.teamProfile?.source === "configured" ? run.spec.teamProfile : void 0;
@@ -19458,14 +19828,20 @@ function availableTaskModels(catalog, user, run, concreteRouteId) {
   const actor = catalog.store.get("user", user.id);
   if (!actor || !["admin", "operator"].includes(actor.role)) return [];
   const current = catalog.store.projectFor(actor, run.projectId);
-  if (!current.taskModelPool && !configured || current.targetId !== run.spec?.targetId) return [];
+  const editor = run.spec?.editorWorkspace;
+  if (editor?.windowRoot) {
+    if (!current.editorFolder || current.ownerId !== actor.id || run.spec?.targetId !== editorTargetId(current.id) || current.editorFolder.device && editor.machineIdentity !== "machine-sha256:" + current.editorFolder.device) return [];
+  } else if (current.targetId !== run.spec?.targetId) return [];
   const providers = new Map(catalog.store.all("provider").map((p) => [p.id, p]));
-  const visible2 = catalog.models(user);
+  const visible2 = catalog.models(actor);
+  const automatic = run.spec?.balancedTeam;
+  const defaults = automatic?.pools.length ? projectDefaults(current, balancedTeam(catalog, actor, visible2)) : void 0;
+  const currentPool = (role) => current.taskModelPool?.[role] ?? (automatic?.pools.includes(role) ? defaults?.taskModelPool[role] : void 0) ?? [];
   const local = !run.spec?.editorWorkspace?.windowRoot && catalog.config.targets.some((t) => t.id === current.targetId && t.kind === "local");
   const router = new RouteRouter(catalog);
   const options = [];
   const currentTeam = projectTeamProfile(current);
-  const entries2 = configured ? configured.roles.map((definition) => ({ role: modelRole(definition.authority), roleId: definition.id, captured: definition.modelRouteIds, current: currentTeam.roles.find((role) => role.id === definition.id && role.authority === definition.authority)?.modelRouteIds ?? [] })) : roles.map((role) => ({ role, roleId: void 0, captured: captured?.[role] ?? [], current: current.taskModelPool?.[role] ?? [] }));
+  const entries2 = configured ? configured.roles.map((definition) => ({ role: modelRole(definition.authority), roleId: definition.id, captured: definition.modelRouteIds, current: currentTeam.roles.find((role) => role.id === definition.id && role.authority === definition.authority)?.modelRouteIds ?? [] })) : roles.map((role) => ({ role, roleId: void 0, captured: captured?.[role] ?? [], current: currentPool(role) }));
   for (const entry of entries2) {
     const { role, roleId } = entry;
     if (!entry.captured.length || !entry.current.length) continue;
@@ -19479,7 +19855,7 @@ function availableTaskModels(catalog, user, run, concreteRouteId) {
       return result2;
     };
     const allowed = deployments(entry.current), requested = deployments(entry.captured);
-    const missionRequirements = { purpose: role, accessUse: "orchestration", isolatedMission: true, nativeAllowed: local, ...plannedTaskRequirements(run) };
+    const missionRequirements = { purpose: role, ownCodexOnly: automatic?.pools.includes(role), accessUse: "orchestration", isolatedMission: true, nativeAllowed: local, ...plannedTaskRequirements(run) };
     const fixedObservations = new Map(router.availability(actor, missionRequirements).map((report) => [report.routeId, report.status]));
     const rotatingObservations = new Map(router.availability(actor, { ...missionRequirements, accountSelection: "same-model" }).map((report) => [report.routeId, report.status]));
     const observations2 = /* @__PURE__ */ new Map();
@@ -19489,12 +19865,13 @@ function availableTaskModels(catalog, user, run, concreteRouteId) {
       const key2 = collision ? "m_" + hash(JSON.stringify([legacyKey, identity])).slice(0, 24) : legacyKey;
       const routes = visible2.filter((candidate) => {
         const provider = providers.get(candidate.providerId);
+        if (!provider || providerModelIdentity(candidate, provider, catalog.config.resourceGroups) !== identity) return false;
         const account = catalog.store.get("account", candidate.accountId);
-        if (!provider || !account) return false;
+        if (!account) return false;
         const mission = catalog.isolatedMissionAllowed(actor, provider, account), policy = effectiveAccessPolicy(provider, account, catalog.config.includedUsageOnly, mission);
         if (!policy.permissions.rotate && (!entry.current.includes(candidate.id) || !entry.captured.includes(candidate.id))) return false;
         observations2.set(candidate.id, (policy.permissions.rotate ? rotatingObservations : fixedObservations).get(candidate.id) ?? "");
-        return (!concreteRouteId || candidate.id === concreteRouteId) && policy.permissions.orchestrate && compatible(candidate, provider, role, local, mission) && providerModelIdentity(candidate, provider, catalog.config.resourceGroups) === identity && ["available", "unknown", "busy"].includes(observations2.get(candidate.id) ?? "");
+        return (!concreteRouteId || candidate.id === concreteRouteId) && policy.permissions.orchestrate && compatible(candidate, provider, role, local, mission) && ["available", "unknown", "busy"].includes(observations2.get(candidate.id) ?? "");
       });
       const route = routes[0];
       if (route) {
@@ -19512,7 +19889,7 @@ function availableTaskModels(catalog, user, run, concreteRouteId) {
             ...estimate ? { routingEstimate: estimate } : {}
           };
         });
-        const workloadPreference = current.teamModelGuidance && run.spec?.teamModelGuidance ? teamWorkloads2[route.model.toLowerCase()] : void 0;
+        const workloadPreference = (current.teamModelGuidance ?? !!automatic) && run.spec?.teamModelGuidance ? workloadHint(route, providers.get(route.providerId), role, !!automatic) : void 0;
         options.push({
           role,
           ...roleId ? { roleId } : {},
@@ -19891,7 +20268,12 @@ async function validateAndRepairPlan(user, project, run, original, signal) {
       for (const row of planned) {
         const role = row.roleDefinition ? modelRole(row.roleDefinition.authority) : row.role === "coder" ? "coder" : "researcher";
         if (row.modelKey) row.assignedModel = resolveTaskModel(row.modelKey, role, planner.offeredModels ?? [], current, row.roleId);
-        else if (row.roleId) {
+        else if (!row.roleId && run.spec?.balancedTeam?.pools.includes(role)) {
+          const offered = planner.offeredModels ?? [];
+          const choice = current.find((option) => option.role === role && offered.some((item) => item.key === option.key));
+          assert(choice, 409, "PLAN_MODEL_UNAVAILABLE", "Nessun modello del profilo bilanciato \xE8 ancora disponibile per questo ruolo.");
+          row.assignedModel = resolveTaskModel(choice.key, role, offered, current);
+        } else if (row.roleId) {
           const choice = (planner.offeredModels ?? []).find((option) => option.roleId === row.roleId && current.some((allowed) => allowed.key === option.key));
           assert(choice, 409, "PLAN_MODEL_UNAVAILABLE", "Il ruolo " + row.roleId + " non ha pi\xF9 un modello autorizzato.");
           row.assignedModel = resolveTaskModel(choice.key, role, planner.offeredModels ?? [], current, row.roleId);
@@ -20432,7 +20814,7 @@ import { createHash as createHash10 } from "node:crypto";
 
 // src/web-browser.ts
 import { spawn as spawn6, execFile as execFile8 } from "node:child_process";
-import { createHash as createHash9, randomUUID as randomUUID9 } from "node:crypto";
+import { createHash as createHash9, randomUUID as randomUUID10 } from "node:crypto";
 import { access as access6, readFile as readFile5, stat as stat3 } from "node:fs/promises";
 import { promisify as promisify6 } from "node:util";
 import { setTimeout as delay3 } from "node:timers/promises";
@@ -20517,7 +20899,7 @@ async function publicBrowserLaunch() {
   } catch {
     throw unavailable3();
   }
-  const unit = "yed1z-web-" + randomUUID9() + ".scope";
+  const unit = "yed1z-web-" + randomUUID10() + ".scope";
   const args2 = [
     "--user",
     "--scope",
@@ -30451,7 +30833,7 @@ function prepareActionBatch(calls, tools, scope2, attempted = /* @__PURE__ */ ne
 }
 
 // src/orchestration/action-completion.ts
-import path24 from "node:path";
+import path25 from "node:path";
 
 // src/shared/requested-outputs.ts
 function requestedNames(goal) {
@@ -30734,10 +31116,10 @@ function classifyRequest(text2, options = {}) {
 var writes = /* @__PURE__ */ new Set(["write_file", "apply_patch", "create_directory"]);
 function assessWorkspaceDelivery(run, state) {
   const root = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
-  const fsPath = root && /^[A-Z]:[\\/]/iu.test(root) ? path24.win32 : path24.posix;
+  const fsPath = root && /^[A-Z]:[\\/]/iu.test(root) ? path25.win32 : path25.posix;
   const relative2 = (name) => {
     const key2 = root && fsPath.isAbsolute(name) ? fsPath.relative(root, name) : fsPath.normalize(name);
-    return fsPath === path24.win32 ? key2.replaceAll("\\", "/") : key2;
+    return fsPath === path25.win32 ? key2.replaceAll("\\", "/") : key2;
   };
   const steps = splitRequestSteps(run.goal).filter(requestsWorkspaceChange);
   const requested = steps.length ? steps.join("\n") : run.goal;
@@ -30846,7 +31228,7 @@ function unknownReceiptReferences(text2, known) {
 }
 
 // src/orchestration/text-workspace-tools.ts
-import { randomUUID as randomUUID10 } from "node:crypto";
+import { randomUUID as randomUUID11 } from "node:crypto";
 
 // src/tool-context.ts
 var toolSchemaTokens = (tools) => tools.length ? estimateTokens(JSON.stringify(tools)) : 0;
@@ -31304,7 +31686,7 @@ function workspaceTextReply(raw, tools, purposeInput, allowFinalText = false) {
     return { text: assessment, calls: [], recovered: true, malformed: false };
   }
   if (keys.length !== 2 || typeof reply.tool !== "string" || !tools.some((tool) => tool.name === reply.tool) || !reply.arguments || typeof reply.arguments !== "object" || Array.isArray(reply.arguments)) return invalid3;
-  return { text: "", calls: [{ id: randomUUID10(), name: reply.tool, arguments: JSON.stringify(reply.arguments) }], recovered: true, malformed: false };
+  return { text: "", calls: [{ id: randomUUID11(), name: reply.tool, arguments: JSON.stringify(reply.arguments) }], recovered: true, malformed: false };
 }
 
 // src/project-journey.ts
@@ -32138,7 +32520,7 @@ function defaultReasoningEffort(route) {
 }
 
 // src/orchestration/workspace-observation.ts
-import path25 from "node:path";
+import path26 from "node:path";
 function conversationLookup(store, project, thread, goal) {
   if (!project.serverConversationHome || !project.serverId) return;
   const nextPage = requestsNextWorkspacePage(goal);
@@ -32166,7 +32548,7 @@ function displayPath(value2) {
   return "`" + value2.replace(/[`\p{Cc}\p{Cf}]/gu, (character) => "\\u{" + character.codePointAt(0).toString(16) + "}") + "`";
 }
 function workspaceObservationAnswer(result2, serverLabel, continued) {
-  const location = displayPath(path25.posix.resolve(result2.workspacePath, result2.directory)) + " su " + displayPath(serverLabel || result2.targetId);
+  const location = displayPath(path26.posix.resolve(result2.workspacePath, result2.directory)) + " su " + displayPath(serverLabel || result2.targetId);
   const lines2 = [result2.kind === "find_files" ? "Ricerca per nome di " + displayPath(result2.query ?? "") + " in " + location + "." : "Contenuto della cartella " + location + "."];
   if (result2.entries.length)
     lines2.push(result2.entries.map((entry) => "- " + displayPath(entry.path + (entry.kind === "directory" ? "/" : ""))).join("\n"));
@@ -32181,12 +32563,12 @@ function workspaceReadAnswer(file, workspace, server, output2, data, partialSear
   const excerpt2 = output2.slice(0, 64e3);
   const fence = "`".repeat(Math.max(3, ...[...excerpt2.matchAll(/`+/gu)].map((match) => match[0].length + 1)));
   const partial = excerpt2.length !== output2.length || !read?.completeLines || read.firstLine !== 1 || read.lastLine !== read.totalLines;
-  return "Lettura verificata di " + displayPath(path25.posix.resolve(workspace, file)) + " su " + displayPath(server) + ".\n\n" + fence + "text\n" + excerpt2 + "\n" + fence + (partial ? "\n\nContenuto parziale. Le righe e il limite sono indicati nella ricevuta." : "") + (partialSearch ? "\n\nLa ricerca per nome ha coperto una parte dell\u2019albero. Questo contenuto proviene dal percorso indicato." : "");
+  return "Lettura verificata di " + displayPath(path26.posix.resolve(workspace, file)) + " su " + displayPath(server) + ".\n\n" + fence + "text\n" + excerpt2 + "\n" + fence + (partial ? "\n\nContenuto parziale. Le righe e il limite sono indicati nella ricevuta." : "") + (partialSearch ? "\n\nLa ricerca per nome ha coperto una parte dell\u2019albero. Questo contenuto proviene dal percorso indicato." : "");
 }
 
 // src/orchestration/agent-execution.ts
 import { realpath as realpath13 } from "node:fs/promises";
-import path26 from "node:path";
+import path27 from "node:path";
 function localToolProtocol(provider) {
   return (provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama") && (provider.kind === "openai-compatible" || provider.kind === "ollama");
 }
@@ -32327,6 +32709,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
       }
       const preferred = this.store.get("model", preferredRouteId);
       const preferredProvider = preferred && this.store.get("provider", preferred.providerId);
+      const pinned = task.accountSelection === "pinned";
       const localQueue = preferredProvider?.tag === "local" || preferredProvider?.tag === "cluster" || preferredProvider?.kind === "ollama";
       const result2 = await router.reserve({
         ...assigned ? plannedTaskRequirements(run) : {},
@@ -32337,13 +32720,13 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
         waitForExternal: true,
         isolatedMission: run.mode === "mission" && !interactive,
         preferPrimaryWhenFree: !httpAlternatives && run.mode === "chat" && run.routing?.intentRouting === true && !!this.config.defaultConversationModel,
-        ownCodexOnly: run.routing?.intentRouting === true && !task.operatorModel,
-        automaticSwitch: run.mode !== "chat" && ["coder", "researcher", "reviewer"].includes(task.role) && task.accountSelection !== "pinned" && run.routing?.strategy !== "pinned" || run.routing?.strategy === "auto" && !family,
+        ownCodexOnly: !task.operatorModel && (run.routing?.intentRouting === true || task.role === "reviewer" && run.spec?.balancedTeam?.reviewer === true),
+        automaticSwitch: !pinned && (run.mode !== "chat" && ["coder", "researcher", "reviewer"].includes(task.role) && run.routing?.strategy !== "pinned" || run.routing?.strategy === "auto" && !family),
         originalRouteId: initialRouteId,
         accountSelection: allowFallback && family ? "same-model" : void 0,
         excludedAccountIds: exhaustedAccounts,
-        alternativeRouteIds: family || run.mode === "chat" && run.routing?.strategy === "pinned" ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
-        strategy: allowFallback && task.accountSelection !== "pinned" ? family ? "auto" : run.routing?.strategy ?? "pinned" : "pinned",
+        alternativeRouteIds: pinned || family || run.mode === "chat" && run.routing?.strategy === "pinned" ? [] : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
+        strategy: allowFallback && !pinned ? family ? "auto" : run.routing?.strategy ?? "pinned" : "pinned",
         optimization: run.routing?.optimization,
         inputTokensEstimate: run.routing?.inputTokensEstimate,
         outputTokensEstimate: run.routing?.outputTokensEstimate,
@@ -32592,7 +32975,7 @@ ${role.instructions}`);
         else if (registeredRecipes) instructions.push("Configured command recipes remain available alongside any explicitly offered sandboxed command capability.");
       }
       if (!editorRoot && executionTarget && (run.mode === "mission" || workspaceInspection) && (!isolatedText || workspaceTextTools)) {
-        const directory = path26.posix.resolve(executionTarget.workspaceRoot, project.workspace ?? ".");
+        const directory = path27.posix.resolve(executionTarget.workspaceRoot, project.workspace ?? ".");
         instructions.push(`YED1Z workspace tools operate on target ${JSON.stringify(executionTarget.id)} at ${JSON.stringify(directory)}. Use paths relative to this directory. If the requested destination is outside it, report the mismatch and request the correct workspace before changing any files.`);
       }
       if (run.mode === "mission" && provider.kind === "codex" && !workspaceTextTools) instructions.push("For local workspace inspection use yed1z_list_files, yed1z_read_file, or yed1z_search_files. These operate in your assigned checkout without running terminal commands.");
@@ -32704,8 +33087,8 @@ ${terminalEvidence.output.slice(0, 2e3)}`
       if (target2) {
         assert(target2.kind === "local", 409, "NATIVE_TARGET", "La CLI nativa opera sul coordinator: seleziona un target locale o usa un modello HTTP per un workspace SSH.");
         const root = await realpath13(target2.workspaceRoot);
-        cwd = await realpath13(path26.resolve(root, project.workspace ?? "."));
-        assert(cwd === root || cwd.startsWith(root + path26.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
+        cwd = await realpath13(path27.resolve(root, project.workspace ?? "."));
+        assert(cwd === root || cwd.startsWith(root + path27.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
       }
       const nativeRole = effectiveTaskRole(this.store, run, task);
       if (nativeRole) assert((readOnly ? NATIVE_READ_TOOLS : NATIVE_WRITE_TOOLS).every((tool) => nativeRole.tools.includes(tool)), 409, "NATIVE_ROLE_SCOPE", "Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.");
@@ -32920,10 +33303,10 @@ ${m.content}`).join("\n\n");
     }));
     const readMatches = (requested, observed) => {
       const base = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
-      const relative2 = base && path26.posix.isAbsolute(requested) ? path26.posix.relative(base, requested) : path26.posix.normalize(requested);
+      const relative2 = base && path27.posix.isAbsolute(requested) ? path27.posix.relative(base, requested) : path27.posix.normalize(requested);
       if (relative2 === observed) return true;
       if (relative2.includes("/")) return false;
-      const matches = successfulReads.flatMap((read) => read.observation?.kind === "find_files" ? read.observation.entries.filter((entry) => entry.kind === "file" && path26.posix.basename(entry.path) === relative2).map((entry) => entry.path) : []);
+      const matches = successfulReads.flatMap((read) => read.observation?.kind === "find_files" ? read.observation.entries.filter((entry) => entry.kind === "file" && path27.posix.basename(entry.path) === relative2).map((entry) => entry.path) : []);
       return new Set(matches).size === 1 && matches[0] === observed;
     };
     const assertReadsCurrent = async () => {
@@ -33446,7 +33829,7 @@ ${m.content}`).join("\n\n");
             successfulReads.push({ tool: call2.name, args: args2, observation });
             if (call2.name === "read_file" && typeof args2?.path === "string") {
               const base = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
-              const observed = base && path26.posix.isAbsolute(args2.path) ? path26.posix.relative(base, args2.path) : path26.posix.normalize(args2.path);
+              const observed = base && path27.posix.isAbsolute(args2.path) ? path27.posix.relative(base, args2.path) : path27.posix.normalize(args2.path);
               filesRead.add(observed);
               for (const key2 of failedInspections.keys()) {
                 const [failedTool, failedArgs] = JSON.parse(key2);
@@ -33483,7 +33866,7 @@ ${m.content}`).join("\n\n");
           }
           assert(observation, 409, "WORKSPACE_NOT_INSPECTED", "Nessuna osservazione disponibile su questa destinazione.");
           if (lookup2.kind === "read") {
-            const matches = observation.entries.filter((entry) => entry.kind === "file" && path26.posix.basename(entry.path) === lookup2.path);
+            const matches = observation.entries.filter((entry) => entry.kind === "file" && path27.posix.basename(entry.path) === lookup2.path);
             if (matches.length !== 1) return finishReply(workspaceObservationAnswer({ ...observation, entries: matches }, serverLabel, false) + (matches.length > 1 ? "\n\nQuale percorso vuoi leggere?" : ""), round, last);
             lookupReadPath = matches[0].path;
             partialLookupSearch = !observation.complete;
@@ -33525,292 +33908,6 @@ ${m.content}`).join("\n\n");
     releaseReservation();
   }
 }
-
-// src/editor-workspaces.ts
-import path27 from "node:path";
-import { randomUUID as randomUUID11, timingSafeEqual } from "node:crypto";
-
-// src/editor-workspace-protocol.ts
-var operations = /* @__PURE__ */ new Set(["browse-directory", "search-workbench-text", "read", "read-output", "inspect-workbench-entry", "inspect-terminal", "scan-workbench", "process", "create-directory", "write", "trash-workbench-entry"]);
-function editorOperation(operation) {
-  return operations.has(operation.kind);
-}
-
-// src/editor-workspaces.ts
-var freshness = 18e3;
-var mountId = (projectId) => "editor-mount:" + projectId;
-function resourcePath(mount) {
-  const portable = mount.path.replace(/\\/g, "/");
-  return mount.platform === "linux" ? portable : (mount.platform === "win32" ? "/" + portable : portable).toLowerCase();
-}
-function editorTargetId(projectId) {
-  return "editor:" + projectId;
-}
-var EditorWorkspaces = class {
-  channels = /* @__PURE__ */ new Map();
-  store;
-  constructor(store) {
-    this.store = store;
-  }
-  readMount(input) {
-    const fields2 = object(input);
-    const platform = fields2.platform;
-    assert(platform === "win32" || platform === "darwin" || platform === "linux", 400, "EDITOR_MOUNT", "Piattaforma editor non supportata.");
-    const directory = str(fields2.path, "Cartella editor", 4096);
-    const paths = platform === "win32" ? path27.win32 : path27.posix;
-    assert(
-      paths.isAbsolute(directory) && paths.normalize(directory) === directory && directory !== paths.parse(directory).root && (platform !== "win32" || /^[a-z]:\\[^\\]/i.test(directory)) && !/[\x00-\x1f\x7f]/u.test(directory) && !workbenchProtectedPath(directory),
-      400,
-      "EDITOR_MOUNT",
-      "Seleziona una cartella di progetto sul filesystem dell\u2019editor."
-    );
-    const digest4 = (field) => {
-      assert(typeof fields2[field] === "string" && /^[a-f0-9]{64}$/u.test(fields2[field]), 400, "EDITOR_MOUNT", "Identit\xE0 della cartella o della sessione non valida.");
-      return fields2[field];
-    };
-    return {
-      platform,
-      path: directory,
-      ...fields2.deviceRoot === true ? { deviceRoot: true } : {},
-      ...platform === "linux" && fields2.commandSandbox === "linux-bwrap-v1" ? { commandSandbox: "linux-bwrap-v1" } : {},
-      host: str(fields2.host, "Nome del computer", 120),
-      device: digest4("device"),
-      directoryIdentity: digest4("directoryIdentity"),
-      keyDigest: digest4("keyDigest")
-    };
-  }
-  bind(project, mount) {
-    const location = { machineId: mount.device, path: resourcePath(mount) };
-    assert(
-      !this.store.all("editor-mount").some((existing) => existing.projectId !== project.id && this.store.get("project", existing.projectId) && !(existing.ownerId === project.ownerId && (mount.deviceRoot || existing.deviceRoot)) && workspaceResourcesOverlap(location, { machineId: existing.device, path: resourcePath(existing) })),
-      409,
-      "EDITOR_FOLDER_IN_USE",
-      "Questa cartella si sovrappone alla cartella di un progetto YED1Z. Seleziona un\u2019altra cartella."
-    );
-    this.store.put("editor-mount", { ...mount, id: mountId(project.id), projectId: project.id, ownerId: project.ownerId });
-    project.editorFolder = { path: mount.path, host: mount.host, ...mount.deviceRoot ? { deviceRoot: true, device: mount.device } : {} };
-  }
-  existing(user, mount) {
-    const roots = this.store.all("editor-mount").filter((item) => item.ownerId === user.id && item.device === mount.device && item.platform === mount.platform && item.path === mount.path && item.directoryIdentity === mount.directoryIdentity && !!item.deviceRoot === !!mount.deviceRoot && this.store.get("project", item.projectId));
-    const binding = roots.find((item) => item.keyDigest === mount.keyDigest) ?? (mount.deviceRoot ? roots[0] : void 0);
-    if (binding) return this.store.get("project", binding.projectId);
-  }
-  registeredKeyDigest(projectId) {
-    return this.store.require("editor-mount", mountId(projectId)).keyDigest;
-  }
-  authorize(user, projectId, input) {
-    const project = this.store.get("project", projectId);
-    const mount = this.store.get("editor-mount", mountId(projectId));
-    assert(project?.ownerId === user.id && project.editorFolder && !project.targetId && mount && ["admin", "operator"].includes(this.store.require("user", user.id).role), 403, "EDITOR_ACCESS", "Accesso alla cartella dell\u2019editor non autorizzato.");
-    const key2 = input.key, session = input.session;
-    assert(
-      typeof key2 === "string" && /^[a-f0-9]{64}$/u.test(key2) && timingSafeEqual(Buffer.from(sha256(key2)), Buffer.from(mount.keyDigest)) && typeof session === "string" && /^[a-f0-9]{32}$/u.test(session),
-      403,
-      "EDITOR_ACCESS",
-      "La sessione non appartiene all\u2019estensione che ha collegato questa cartella."
-    );
-    return session;
-  }
-  async poll(user, projectId, input, signal) {
-    const id2 = this.authorize(user, projectId, input);
-    const previous = this.channels.get(projectId);
-    assert(
-      !previous || previous.id === id2 || Date.now() - previous.seen > freshness && !previous.pending,
-      409,
-      "EDITOR_BUSY",
-      "Il progetto \xE8 gi\xE0 collegato da un\u2019altra finestra di VS Code."
-    );
-    const channel = previous?.id === id2 ? previous : { id: id2, seen: Date.now() };
-    assert(!channel.wake, 409, "EDITOR_BUSY", "La sessione sta gi\xE0 attendendo un\u2019operazione.");
-    this.channels.set(projectId, channel);
-    const mount = this.store.require("editor-mount", mountId(projectId));
-    if ("commandSandbox" in input) channel.commandSandbox = mount.platform === "linux" && input.commandSandbox === "linux-bwrap-v1" ? "linux-bwrap-v1" : void 0;
-    if ("filenameSearch" in input) channel.filenameSearch = input.filenameSearch === true;
-    channel.seen = Date.now();
-    if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
-      await new Promise((resolve) => {
-        const done = () => {
-          clearTimeout(timer);
-          signal.removeEventListener("abort", done);
-          channel.wake = void 0;
-          resolve();
-        };
-        const timer = setTimeout(done, 7e3).unref();
-        channel.wake = done;
-        signal.addEventListener("abort", done, { once: true });
-        if (signal.aborted) done();
-      });
-    }
-    signal.throwIfAborted();
-    this.authorize(user, projectId, input);
-    channel.seen = Date.now();
-    if (!channel.pending || channel.pending.claimed) return null;
-    channel.pending.claimed = true;
-    return channel.pending.job;
-  }
-  complete(user, projectId, input) {
-    const id2 = this.authorize(user, projectId, input);
-    const channel = this.channels.get(projectId), pending = channel?.pending;
-    assert(channel?.id === id2 && pending?.claimed && pending.job.id === input.jobId, 409, "EDITOR_JOB", "L\u2019operazione \xE8 scaduta.");
-    const value2 = object(input.value);
-    assert(typeof value2.error === "string" || value2.result && typeof value2.result === "object" && typeof value2.result.ok === "boolean" && typeof value2.result.output === "string" && Array.isArray(value2.result.evidence), 400, "EDITOR_JOB", "Risultato dell\u2019editor non valido.");
-    channel.seen = Date.now();
-    pending.resolve(value2);
-  }
-  async confirm(user, projectId, input) {
-    const id2 = this.authorize(user, projectId, input);
-    const channel = this.channels.get(projectId), pending = channel?.pending;
-    const heartbeat = input.heartbeat === true;
-    assert(
-      channel?.id === id2 && pending?.claimed && pending.job.id === input.jobId && pending.job.approvalDigest && (heartbeat ? pending.confirmed === true && pending.job.operation.kind === "process" : !pending.confirmed) && Date.now() < pending.job.expiresAt,
-      409,
-      "EDITOR_JOB",
-      "L\u2019approvazione non \xE8 pi\xF9 valida."
-    );
-    if (pending.job.operation.kind === "process") assert(channel.commandSandbox === "linux-bwrap-v1", 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il sandbox del PC non \xE8 pi\xF9 disponibile.");
-    await pending.authorizeWrite?.();
-    this.authorize(user, projectId, input);
-    assert(channel.pending === pending && (heartbeat ? pending.confirmed === true : !pending.confirmed) && Date.now() < pending.job.expiresAt, 409, "EDITOR_JOB", "L\u2019approvazione \xE8 scaduta.");
-    pending.confirmed = true;
-    channel.seen = Date.now();
-  }
-  disconnect(user, projectId, input) {
-    const id2 = this.authorize(user, projectId, input);
-    if (this.channels.get(projectId)?.id === id2) this.revoke(projectId);
-  }
-  revoke(projectId) {
-    const channel = this.channels.get(projectId);
-    if (!channel) return;
-    this.channels.delete(projectId);
-    channel.pending?.reject(new AppError(409, "EDITOR_OFFLINE", "La finestra di VS Code \xE8 stata scollegata."));
-    channel.wake?.();
-  }
-  checkedFolder(mount, input) {
-    const value2 = object(input), paths = mount.platform === "win32" ? path27.win32 : path27.posix;
-    const absolute = str(value2.path, "Cartella della chat", 4096);
-    const workspace = paths.relative(mount.path, absolute).split(paths.sep).join("/");
-    assert(mount.deviceRoot && paths.isAbsolute(absolute) && paths.normalize(absolute) === absolute && workspace && workspace !== ".." && !workspace.startsWith("../") && !paths.isAbsolute(workspace) && !workbenchProtectedPath(absolute) && workspace === value2.workspace && !/[\x00-\x1f\x7f]/u.test(absolute) && value2.rootIdentity === mount.directoryIdentity && typeof value2.directoryIdentity === "string" && /^[a-f0-9]{64}$/.test(value2.directoryIdentity), 409, "WORKSPACE_CHANGED", "La cartella scelta deve essere interna alla radice collegata.");
-    return { path: absolute, workspace, directoryIdentity: value2.directoryIdentity, rootIdentity: mount.directoryIdentity };
-  }
-  selectFolder(user, project, input) {
-    this.launch(user, project, object(input.proof));
-    const mount = this.store.require("editor-mount", mountId(project.id));
-    assert(mount.deviceRoot, 409, "EDITOR_MOUNT", "Seleziona un progetto del computer locale.");
-    return input.folder === null ? void 0 : this.checkedFolder(mount, input.folder);
-  }
-  scope(user, project, session, selection) {
-    const mount = this.store.get("editor-mount", mountId(project.id));
-    assert(project.ownerId === user.id && mount, 403, "EDITOR_ACCESS", "Il progetto \xE8 collegato alla finestra del titolare.");
-    const channel = this.channels.get(project.id);
-    assert(
-      channel && session === channel.id && Date.now() - channel.seen <= freshness,
-      409,
-      "EDITOR_OFFLINE",
-      "Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata."
-    );
-    const folder = selection && this.checkedFolder(mount, selection);
-    return { targetId: editorTargetId(project.id), workspace: folder?.workspace ?? ".", proof: {
-      path: folder?.path ?? mount.path,
-      machineIdentity: "machine-sha256:" + mount.device,
-      directoryIdentity: folder?.directoryIdentity ?? mount.directoryIdentity,
-      windowRoot: true,
-      sessionId: channel.id
-    } };
-  }
-  launch(user, project, proof, selection) {
-    assert(proof, 409, "EDITOR_OFFLINE", "Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata.");
-    const scope2 = this.scope(user, project, this.authorize(user, project.id, { key: proof.key, session: proof.sessionId }));
-    if (proof.path !== void 0 || proof.directoryIdentity !== void 0)
-      assert(
-        scope2.proof?.path === proof.path && scope2.proof?.directoryIdentity === proof.directoryIdentity,
-        409,
-        "WORKSPACE_CHANGED",
-        "La cartella scelta in VS Code \xE8 diversa dalla cartella collegata."
-      );
-    return selection ? this.scope(user, project, scope2.proof?.sessionId, selection) : scope2;
-  }
-  target(project, session, selection) {
-    const mount = this.store.get("editor-mount", mountId(project.id));
-    if (!project.editorFolder || !mount) return;
-    return {
-      id: editorTargetId(project.id),
-      nodeId: "editor",
-      kind: "editor",
-      workspaceRoot: resourcePath(mount),
-      editorPath: selection?.path ?? mount.path,
-      resourceMachineId: "editor:" + mount.device,
-      commandSandbox: this.channels.get(project.id)?.commandSandbox,
-      editorFindFiles: this.channels.get(project.id)?.filenameSearch,
-      commands: [],
-      editorExecute: (request) => this.execute(project.id, session, request, selection && this.checkedFolder(mount, selection))
-    };
-  }
-  async execute(projectId, session, request, folder) {
-    const operation = request.operation;
-    assert(editorOperation(operation) && (request.workspace || ".") === (folder?.workspace ?? "."), 403, "EDITOR_OPERATION", "Strumento non disponibile per la cartella dell\u2019editor.");
-    if (operation.kind === "process") assert(request.target.commandSandbox === "linux-bwrap-v1", 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il PC non offre il terminale confinato.");
-    const lifetime = operation.kind === "process" ? Math.min(3e5, Math.max(50, operation.timeoutMs ?? 9e4)) + 2e4 : 25e3;
-    const dispatch = async (approvalDigest) => {
-      request.signal.throwIfAborted();
-      const channel = this.channels.get(projectId);
-      assert(channel && channel.id === session && Date.now() - channel.seen <= freshness, 409, "EDITOR_OFFLINE", "La sessione di VS Code \xE8 cambiata o si \xE8 interrotta.");
-      while (channel.pending) {
-        await channel.pending.finished;
-        request.signal.throwIfAborted();
-        assert(this.channels.get(projectId) === channel && Date.now() - channel.seen <= freshness, 409, "EDITOR_OFFLINE", "La sessione di VS Code si \xE8 interrotta.");
-      }
-      return new Promise((resolve, reject) => {
-        let settle = () => {
-        };
-        const finished = new Promise((done) => {
-          settle = done;
-        });
-        const finish = () => {
-          clearTimeout(timer);
-          request.signal.removeEventListener("abort", abort);
-          channel.pending = void 0;
-          settle();
-        };
-        const fail = (error) => {
-          const uncertain = !!approvalDigest && channel.pending?.confirmed;
-          finish();
-          reject(uncertain ? new RemoteExecutionUncertainError("L\u2019editor si \xE8 scollegato durante una scrittura. Verifica la cartella prima di riprovare.", request.operationId) : error);
-        };
-        const abort = () => fail(request.signal.reason);
-        const timer = setTimeout(() => fail(new AppError(409, "EDITOR_OFFLINE", "La sessione di VS Code non risponde.")), lifetime).unref();
-        channel.pending = {
-          job: { id: randomUUID11(), operation, ...folder ? { folder } : {}, operationId: request.operationId, approvalDigest, expiresAt: Date.now() + lifetime },
-          finished,
-          authorizeWrite: request.assertWritable,
-          claimed: false,
-          resolve: (value2) => {
-            if ("error" in value2) {
-              fail(new AppError(409, "EDITOR_FILE", value2.error.slice(0, 500)));
-              return;
-            }
-            finish();
-            resolve(value2);
-          },
-          reject: fail
-        };
-        request.signal.addEventListener("abort", abort, { once: true });
-        channel.wake?.();
-      });
-    };
-    await request.assertReadable?.();
-    const prepared = await dispatch();
-    if (!prepared.approval) return prepared.result;
-    assert(
-      (operation.kind === "process" ? prepared.approval.kind === "command" && prepared.approval.requiresExplicitApproval === true : prepared.approval.kind === "write") && prepared.approval.targetId === request.target.id && prepared.approval.workspace === (folder?.workspace ?? ".") && /^[a-f0-9]{64}$/u.test(prepared.approval.digest),
-      409,
-      "EDITOR_APPROVAL",
-      "L\u2019editor ha restituito un\u2019approvazione non valida."
-    );
-    if (!await request.approve(prepared.approval)) return prepared.result;
-    await request.assertWritable?.();
-    return (await dispatch(prepared.approval.digest)).result;
-  }
-};
 
 // src/team-routing.ts
 function preference(route, provider, profile2, workload) {
@@ -34468,7 +34565,7 @@ var Orchestrator = class {
       "WORKSPACE_CHANGED",
       "La destinazione del progetto \xE8 cambiata."
     );
-    const project = editor && (editorRoot || !editor.proof) ? {
+    let project = editor && (editorRoot || !editor.proof) ? {
       ...selectedProject,
       targetId: editorRoot ? editor.targetId : void 0,
       workspace: editorRoot ? editor.workspace : void 0,
@@ -34560,9 +34657,19 @@ var Orchestrator = class {
       const artifact = this.store.own(user, "artifact", key2);
       assert(artifact.projectId === project.id, 400, "PROJECT", "Allegato di un altro progetto.");
     }
+    const missionTeam = intent.mode === "mission" && !project.teamProfile ? balancedTeam(this.catalog, user, models) : void 0;
     const workload = intentRouting && !intent.service && !trash ? input.classifierWorkload ?? teamWorkload(text2, intent.mode === "mission") : void 0;
     const selection = workload && chooseTeamRoute(this.catalog, user, project, models, text2, workload, intent.mode === "mission", resolvedRouting, this.engineReady);
-    const chosen = selection ? selection.route : void 0;
+    const fixedPlanner = !selection && missionTeam && (workload || !manualRouteId) && new RouteRouter(this.catalog).availability(user, {
+      purpose: "primary",
+      accessUse: "orchestration",
+      isolatedMission: true,
+      nativeAllowed: false,
+      ownCodexOnly: true,
+      minimumQualityTier: resolvedRouting.minimumQualityTier,
+      minimumContextTokens: estimateTokens(text2) + 1500
+    }).some((entry) => entry.routeId === missionTeam.routes.primary && ["available", "busy", "unknown"].includes(entry.status)) ? models.find((model) => model.id === missionTeam.routes.primary) : void 0;
+    const chosen = selection ? selection.route : fixedPlanner;
     assert(!workload || chosen, 409, "MODEL_REQUIRED", "Nessun modello autorizzato \xE8 disponibile per questa richiesta. Scegli un modello o collega un account.");
     const route = chosen || manualRoute;
     const routeId = trash ? "" : route?.id ?? manualRouteId;
@@ -34575,7 +34682,14 @@ var Orchestrator = class {
       if (this.catalog.isolatedConversationRoute(provider, account) || localInferenceSource(provider) && capabilities.includes("chat") && !capabilities.includes("tools") && permitted) workspaceWriter = "text";
       else if (input.useSelectedWorkspaceModel && capabilities.includes("tools") && permitted) workspaceWriter = "tools";
     }
-    let routing = intent.service || trash ? void 0 : workspaceWriter ? { ...resolvedRouting, strategy: "pinned", accountSelection: void 0, intentRouting: false, fallbackRouteIds: [] } : selection ? { ...resolvedRouting, intentRouting: true, strategy: "auto", accountSelection: selection.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: selection.fallbackRouteIds } : resolvedRouting;
+    const defaults = intent.mode === "mission" && !workspaceWriter ? projectDefaults(project, missionTeam) : void 0;
+    if (defaults) project = {
+      ...project,
+      routes: { ...defaults.routes, ...project.routes },
+      taskModelPool: { ...defaults.taskModelPool, ...project.taskModelPool },
+      teamModelGuidance: project.teamModelGuidance ?? true
+    };
+    let routing = intent.service || trash ? void 0 : fixedPlanner ? { ...resolvedRouting, strategy: "pinned", accountSelection: void 0, intentRouting: false, fallbackRouteIds: [] } : workspaceWriter ? { ...resolvedRouting, strategy: "pinned", accountSelection: void 0, intentRouting: false, fallbackRouteIds: [] } : selection ? { ...resolvedRouting, intentRouting: true, strategy: "auto", accountSelection: selection.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: selection.fallbackRouteIds } : resolvedRouting;
     let reasoningEffort;
     if (input.reasoningEffort !== void 0 && !trash) {
       assert(input.routeId, 400, "REASONING", "Scegli un modello per impostarne il livello di ragionamento.");
@@ -34666,6 +34780,10 @@ var Orchestrator = class {
       parentRunId: parentRun?.id,
       spec: {
         ...this.runSpec(project),
+        ...defaults ? { balancedTeam: {
+          pools: ["coder", "researcher"].filter((role) => !!defaults.taskModelPool[role]),
+          reviewer: !selectedProject.routes.reviewer
+        } } : {},
         ...editor?.proof?.sessionId && conversation.editorChatFolder ? { editorChatFolder: structuredClone(conversation.editorChatFolder) } : {},
         ...conversation.serverScope ? { serverScope: structuredClone(conversation.serverScope) } : {},
         workspaceIsolation: restrictedCommands || conversation.serverScope ? "shared" : input.workspaceIsolation ?? project.workspaceIsolation,
@@ -35436,6 +35554,7 @@ Return JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"resea
       if (!review) {
         review = this.task(run, "Revisore", "reviewer", `${run.goal}
 Inspect actual source and task reports. Return JSON only {"approved":boolean,"issues":[],"notes":[],"summary":"user-facing result","methodCandidate":{"title":"reusable working method","content":"specific grounded method"}}. methodCandidate may be null; notes is optional. issues is reserved for concrete blocking defects or required evidence that remains missing. approved:true requires issues:[]. Put nonblocking observations in notes, never in issues. Approve only if the implementation meets the requested goal; execution tests are a separate gate.`, project.routes.reviewer ?? run.routeId, tasks.map((t) => t.id));
+        if (run.spec?.balancedTeam?.reviewer) review.accountSelection = taskAccountSelection(this.catalog, user, review.routeId);
         if (run.background) review.instruction += "\nReturn concise, valid JSON with methodCandidate set to null. Reserve issues for concrete defects in the candidate. The coordinator will execute the configured verification recipes separately.";
         if (project.releaseProfile?.reviewPaths.length) review.instruction += "\nCritical review. Use read_file (yed1z_read_file for Codex) to inspect every line of these files in the assigned candidate, using multiple ranges if necessary: " + JSON.stringify(project.releaseProfile.reviewPaths);
         run.tasks.push(review);
@@ -38889,6 +39008,7 @@ function serverNames(data, language) {
   const byTarget = /* @__PURE__ */ new Map();
   const byNode = /* @__PURE__ */ new Map();
   const nodeLabels = new Map(data.nodes?.map((node) => [node.id, node.label]));
+  const editorFolders = new Map(data.projects?.map((project) => [project.id, project.editorFolder]));
   const track = (index, id2, group) => {
     if (!index.has(id2)) index.set(id2, group);
     else if (index.get(id2) !== group) index.set(id2, null);
@@ -38904,7 +39024,23 @@ function serverNames(data, language) {
     if (group !== void 0) track(byNode, target.nodeId, group);
   }
   const registeredNode = (id2) => byNode.get(id2)?.label ?? (data.nodeDisplayNames && Object.hasOwn(data.nodeDisplayNames, id2) ? data.nodeDisplayNames[id2] : void 0);
+  const editorLabel = (folder) => folder.deviceRoot ? (language === "en" ? "This PC" : "Questo PC") + " \xB7 " + folder.host : folder.host;
+  const runTarget = (run, id2 = run?.spec?.targetId) => {
+    const proof = run?.spec?.editorWorkspace;
+    if (id2) {
+      const registered = byTarget.get(id2)?.label;
+      if (registered || !id2.startsWith("editor:")) return registered;
+    }
+    if (!id2 && !proof) return;
+    if (!run || id2 && id2 !== "editor:" + run.projectId) return "VS Code";
+    const folder = editorFolders.get(run.projectId);
+    const device = folder?.device ?? data.editorArchiveDevices?.[run.projectId];
+    if (!folder || !device || proof?.machineIdentity !== "machine-sha256:" + device) return "VS Code";
+    return editorLabel(folder);
+  };
   return {
+    editorLabel,
+    runTarget,
     registration: (id2) => byRegistration.get(id2),
     target: (id2) => byTarget.get(id2)?.label,
     registeredNode,
@@ -43072,6 +43208,7 @@ var Application = class {
     const models = this.catalog.models(user);
     const chatDefault = this.config.defaultConversationModel;
     const chatRoute = chatDefault && models.find((route) => matchesConfiguredModel(route, chatDefault) && route.enabled && !route.archived && accounts.some((account) => account.id === route.accountId && account.accessPolicy?.permissions.interactive !== false && account.accessPolicy?.permissions.rotate !== false));
+    const defaults = balancedTeam(this.catalog, user, models);
     const preferred = this.config.defaultMissionPlanner;
     const planner = preferred && models.find((route) => route.providerId === preferred.providerId && route.model === preferred.model && route.enabled && !route.archived && route.capabilities.includes("tools") && accounts.some((account) => account.id === route.accountId && account.accessPolicy?.permissions.orchestrate !== false));
     const archive = compact ? archiveIndex(this.store, user, limit, selected || this.store.get("ui-position", "position_" + user.id)?.conversationId) : void 0;
@@ -43093,7 +43230,7 @@ var Application = class {
       editorArchiveDevices: this.workbench.editorArchiveDevices(user, projects),
       workspaces: visibleWorkspaces(projects, this.store),
       executionContexts: projects.map((project) => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ""))),
-      projects: projects.map((project) => personalProjectModels(this.catalog, user, { ...project, workspaceId: describeWorkspace(project).id }, models)),
+      projects: projects.map((project) => personalProjectModels(this.catalog, user, { ...project, teamDefaults: projectDefaults(project, defaults), workspaceId: describeWorkspace(project).id }, models)),
       ...archive && { chatArchive: archive.chatArchive },
       conversations: (archive?.conversations ?? legacyChats(this.store, user)).map((c) => personalConversationModel(this.catalog, c, models)),
       providers,
@@ -44447,8 +44584,7 @@ var Application = class {
     if (b.teamModelGuidance !== void 0) {
       operator2(user);
       assert(typeof b.teamModelGuidance === "boolean", 400, "MODEL_GUIDANCE", "Preferenza del team non valida.");
-      if (b.teamModelGuidance) p.teamModelGuidance = true;
-      else delete p.teamModelGuidance;
+      p.teamModelGuidance = b.teamModelGuidance;
     }
     if (b.taskModelPool !== void 0) {
       operator2(user);
