@@ -4,6 +4,8 @@
 
 Il candidato `edbfacc46aa2` dai sorgenti `8298eb2b4411` ha superato 1396 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-appearance-actions-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `edbfacc46aa2` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. I pulsanti di Aspetto sono stati verificati anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 Salva e Ripristina disposizione occupano due colonne uguali allineate ai campi in Aspetto. La conferma del ripristino resta visibile dentro la finestra. Le coppie di pulsanti nei dialoghi condividono la stessa griglia. Rivisti anche divisori, margini e comandi di account, catalogo, terminale, guida e pannelli di stato.
 
 **12 dicembre 2026 · Strumenti della conversazione e spaziature**

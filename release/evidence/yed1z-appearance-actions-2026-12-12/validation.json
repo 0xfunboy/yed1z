@@ -405,5 +405,57 @@
         "hostTransport": "Web HTTP and VS Code RPC fixture"
       }
     }
+  ],
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "8c0fbb371fa83149e69aade49dd8a9eaa7df11ab",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49005232391"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T17:44:36+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "edbfacc46aa23971a2bed5ac78dea75dd916202e1a3c7649848792275ff3d60f",
+    "publicHealthDigest": "edbfacc46aa23971a2bed5ac78dea75dd916202e1a3c7649848792275ff3d60f",
+    "apiHealthDigest": "edbfacc46aa23971a2bed5ac78dea75dd916202e1a3c7649848792275ff3d60f",
+    "inferenceHealthDigest": "edbfacc46aa23971a2bed5ac78dea75dd916202e1a3c7649848792275ff3d60f",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-12T17:45:42+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T17:44:39+00:00",
+    "vsixSha256": "d0deb6c1d56edac9cbdbb27d51e082d92861c8ad817ab7c7cba0a6d90128a865",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "postInstallDesktop": {
+    "scope": "VS Code Linux in a fresh profile using the verified installed extension assets",
+    "editor": "1.146.0",
+    "modelCalls": 0,
+    "phase": "complete",
+    "explorerBackgroundMenu": true,
+    "chatShortcuts": true,
+    "appearanceActions": {
+      "fullWidth": true,
+      "equalWidth": true,
+      "aligned": true,
+      "spaced": true,
+      "visible": true
+    },
+    "fixtureServers": 2
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
   ]
 }
