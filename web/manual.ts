@@ -13,10 +13,10 @@ const callouts: Record<GuideImage, Callout[]> = {
   'project-developers': [[14,40,['Controlla il proprietario e i membri.','Check the owner and members.']], [40,70,['Filtra per nome e seleziona i developer.','Filter by name and select developers.']], [19,92,['Conferma gli inviti selezionati.','Confirm the selected invitations.']]],
   'team-journey': [[14,23,['Seleziona il thread del progetto.','Select a project thread.']], [40,25,['Riprendi il passaggio usando il tuo account.','Continue the handoff with your own account.']], [62,71,['Scrivi una nota per i colleghi.','Write a note for your teammates.']]],
   'task-models': [[10,44,['Scegli i modelli autorizzati a scrivere codice.','Choose the models authorized to write code.']], [9,80,['La ricerca ha un insieme separato di modelli.','Research has its own list of models.']], [81,93,['Salva le autorizzazioni del progetto.','Save project permissions.']]],
-  picker: [[86,25,['Cerca il modello o uno dei tag.','Search for a model or tag.']], [48,43,['Controlla quanti account hanno quota verificata, stimata o ignota.','Check how many accounts have observed, estimated or unknown quota.']], [6,96,['Salva il modello anche per le prossime conversazioni del progetto.','Save the model for future conversations in this project.']]],
-  quota: [[25,24,['Scegli il modello da configurare.','Choose the model to configure.']], [70,33,['Controlla unità e orario della misura del provider.','Check the units and time of the provider reading.']], [78,59,['Configura priorità, riserva e scadenza della stima.','Set priority, reserve and estimate expiry.']]],
-  models: [[24,24,['Cerca per nome, ID, account o capacità.','Search by name, ID, account or capability.']], [84,43,['Aggiorna il catalogo del singolo account.','Refresh this specific account’s catalog.']], [84,85,['Scegli l’azione supportata dalla rotta.','Choose the action supported by this route.']]],
-  connections: [[60,25,['Per un account nativo scegli il preset della sua CLI.','For a native account choose the corresponding CLI preset.']], [86,25,['Per i motori sulla rete usa un preset locale.','Select a local preset for engines on your network.']], [29,60,['Aggiungi un account a una connessione esistente.','Add an account to an existing connection.']]],
+  picker: [],
+  quota: [],
+  models: [],
+  connections: [],
   workspace: [[62,12,['Verifica il commit e lo stato dei file locali.','Check the commit and the state of local files.']], [45,40,['Seleziona l’identità personale usata da questo progetto.','Select your personal identity for this project.']], [43,62,['Abbina il profilo al servizio Git del remote.','Match the profile to the remote’s Git service.']]],
   agents: [[29,44,['Assegna modello e account al ruolo di sviluppo.','Assign the developer role a model and account.']], [80,38,['Controlla chi effettua la revisione.','Check who is responsible for review.']], [35,82,['Segui un task o apri tutti gli eventi della missione.','Follow a task or open the complete mission history.']]],
   journey: [[48,14,['Apri il dossier con la consegna e le prove registrate.','Open the dossier for delivery and recorded evidence.']], [51,51,['Seleziona un nodo per esaminare il task.','Select a node to inspect its task.']], [37,90,['Il registro ordina gli eventi osservati dal coordinator.','The journal orders the events observed by the coordinator.']]]
@@ -39,9 +39,10 @@ export function renderManual(container: HTMLElement, options: ManualOptions): vo
   const rc1 = /^1\.0\.0-rc\.1(?:$|[+-])/.test(options.version ?? '');
   const t = (it: string, en: string) => lang ? en : it;
   const aliases: Record<string, string> = { models: 'catalog', connections: 'api-account', workspace: 'project', git: 'git-account', mission: 'agents' };
-  const requested = options.initialTopic ?? 'catalog';
-  let active = topics.find(topic => topic.id === (aliases[requested] ?? requested)) ?? topics[0];
-  let matches = [...topics];
+  const orderedTopics = (Object.keys(groups) as Array<keyof typeof groups>).flatMap(group => topics.filter(topic => topic.group === group));
+  const requested = options.initialTopic ?? '';
+  let active = orderedTopics.find(topic => topic.id === (aliases[requested] ?? requested)) ?? orderedTopics[0];
+  let matches = orderedTopics;
   function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
     const node = doc.createElement(tag);
     if (className) node.className = className;
@@ -59,7 +60,7 @@ export function renderManual(container: HTMLElement, options: ManualOptions): vo
   const searchField = el('label', 'guide-search');
   const searchLabel = el('span', '', t('Cerca nel manuale', 'Search the guide'));
   const search = el('input');
-  search.type = 'search'; search.placeholder = t('Es. Hydrogen, Git, revisore…', 'e.g. Hydrogen, Git, reviewer…'); search.autocomplete = 'off';
+  search.type = 'search'; search.placeholder = t('Es. cartella, terminale, quote…', 'e.g. folder, terminal, quotas…'); search.autocomplete = 'off';
   searchField.append(searchLabel, search);
   if (options.version) introText.append(el('small', 'guide-version', t('Coordinator in uso · ', 'Connected coordinator · ') + options.version));
   intro.append(introText, searchField);
@@ -153,7 +154,7 @@ export function renderManual(container: HTMLElement, options: ManualOptions): vo
       });
       enlarge.setAttribute('aria-label', t('Ingrandisci la schermata', 'Enlarge screenshot')); enlarge.replaceChildren(img, el('span', '', t('Ingrandisci', 'Enlarge')));
       const caption = el('figcaption');
-      caption.append(el('strong', '', t('Progetto di esempio · interfaccia italiana', 'Sample project · Italian interface')), doc.createTextNode(description));
+      caption.append(el('strong', '', t('Dati di esempio · interfaccia italiana', 'Sample data · Italian interface')), doc.createTextNode(description));
       const frame = el('div','guide-frame');
       frame.append(enlarge);
       const guideMarks = el('div','guide-marks');
@@ -188,7 +189,7 @@ export function renderManual(container: HTMLElement, options: ManualOptions): vo
   }
   search.addEventListener('input', () => {
     const terms = normalize(search.value).split(/\s+/).filter(Boolean);
-    matches = topics.filter(topic => {
+    matches = orderedTopics.filter(topic => {
       const termsIndex = normalize([topic.id, topic.keywords ?? '', groups[topic.group][lang], topic.title[lang], topic.summary[lang], ...topic.steps.map(step => step[lang]), topic.check[lang]].join(' '));
       return terms.every(term => termsIndex.includes(term));
     });

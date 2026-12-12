@@ -128,6 +128,8 @@ La Home, il selettore della barra laterale e il registro ordinano i server per n
 
 Il nome mostrato in Home vale anche per le altre viste della macchina, per il terminale e per la sede dei modelli. Il collegamento tra registrazioni e nodi usa gli ID configurati e l’identità della macchina. Un nodo con associazioni ambigue conserva il proprio nome. Il monitor pubblico usa i nomi delle registrazioni configurate condivise.
 
+Il terminale mostra il percorso di avvio e ogni sessione in riquadri separati. La Guida aperta da Impostazioni inizia dalla prima sezione. I collegamenti di aiuto contestuale aprono l’argomento relativo.
+
 Web e VS Code montano la stessa interfaccia dallo stesso bundle. A pari larghezza, lingua, tema e autorizzazioni usano gli stessi controlli, icone, etichette, opzioni e comportamenti. Le differenze di piattaforma riguardano il collegamento al gateway e le integrazioni dell’editor. Ogni finestra mantiene la propria navigazione, mentre progetti, conversazioni, bozze e preferenze applicative seguono l’identità autorizzata.
 
 La barra delle attività ha un separatore verticale visibile in entrambi i temi e usa la stessa altezza di riga della testata secondaria. Alle larghezze in cui la barra non entra, le attività sono raggiungibili dal pannello di navigazione.

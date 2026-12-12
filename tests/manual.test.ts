@@ -62,6 +62,8 @@ test('manual search, empty results and reset preserve access to version-specific
   assert.deepEqual(visibleTopics(), originalTopics);
   renderManual(root,{language:'it',initialTopic:'context',version:'1.0.0-rc.2',onNavigate:()=>{}});
   assert.equal(root.querySelector('.guide-compatibility'),null);
+  renderManual(root,{language:'it',onNavigate:()=>{}});
+  assert.equal(root.querySelector('.guide-index [aria-current="page"]')?.getAttribute('data-topic'), 'workbench');
 });
 
 test('the candidate, review, credit, residency and assignment guides lead to their product screens in both languages', t => {

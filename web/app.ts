@@ -3465,6 +3465,11 @@ export class ControlRoom {
   private goToView(view: View): void {
     if (projectViews.has(view) && !this.project && !(view === 'control' && this.readingSharedChat)) return;
     if (view === 'control' && !this.enterChatFromHome()) return;
+    if (view === 'manual') {
+      this.manualTopic = '';
+      this.manualKey = '';
+      this.q('#page-view').scrollTop = 0;
+    }
     if (view === 'journey' && this.data?.workbenchFeatures?.projectJourney) {
       this.openProjectJourney();
     } else {

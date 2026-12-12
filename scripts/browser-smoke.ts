@@ -1753,6 +1753,7 @@ try {
             await page.locator('.workspace-git').waitFor();
             await layout(page, `workspace-${width}`);
             await navigate(page, 'manual');
+            assert.equal(await page.locator('.guide-index [aria-current="page"]').getAttribute('data-topic'), 'workbench');
             await page.locator('.guide-search input').fill('Hydrogen');
             await page.locator('.guide-search input').press('Enter');
             await layout(page, `guide-${width}`);
@@ -1780,6 +1781,9 @@ try {
             await guide.getByText('Verificare e usare un server',{exact:true}).waitFor();
             await guide.getByRole('button',{name:/Apri Gestisci server/}).click();
             await management.locator('.wb-server-machine').first().waitFor();
+            await navigate(page, 'manual');
+            assert.equal(await page.locator('.guide-index [aria-current="page"]').getAttribute('data-topic'), 'workbench');
+            await navigate(page, 'servers');
             assert.equal(await management.getByRole('button',{name:'Usa nel progetto',exact:true}).count(),0);
             return {views:4, registeredServerGuideRoundTrip:true};
         });
