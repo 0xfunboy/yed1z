@@ -504,5 +504,63 @@
         "hostTransport": "Web HTTP and VS Code RPC fixture"
       }
     }
+  ],
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "a8c796c5330ec10ab51678ff1088d1c622d63f50",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49007532636"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T18:06:33+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "be32bf4096cf53ea9498d05acbff9212d6584d7fc9bde908b1e8ba3d48b33baf",
+    "publicHealthDigest": "be32bf4096cf53ea9498d05acbff9212d6584d7fc9bde908b1e8ba3d48b33baf",
+    "apiHealthDigest": "be32bf4096cf53ea9498d05acbff9212d6584d7fc9bde908b1e8ba3d48b33baf",
+    "inferenceHealthDigest": "be32bf4096cf53ea9498d05acbff9212d6584d7fc9bde908b1e8ba3d48b33baf",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-12T18:07:38+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T18:06:35+00:00",
+    "vsixSha256": "e85e22f4218757d35fbc5777d3f4e9db11691d72777ae63dcf5b4a0854d3600d",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/a8c796c5330ec10ab51678ff1088d1c622d63f50/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "e85e22f4218757d35fbc5777d3f4e9db11691d72777ae63dcf5b4a0854d3600d",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "scope": "VS Code Linux in a fresh profile using the verified installed extension assets",
+    "editor": "1.146.0",
+    "modelCalls": 0,
+    "phase": "complete",
+    "explorerBackgroundMenu": true,
+    "chatShortcuts": true,
+    "profileLogoutOnly": true,
+    "appearanceActions": {
+      "fullWidth": true,
+      "equalWidth": true,
+      "aligned": true,
+      "spaced": true,
+      "visible": true
+    },
+    "fixtureServers": 2
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
   ]
 }
