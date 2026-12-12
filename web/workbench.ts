@@ -88,6 +88,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     note.dataset.serverRootAccess = 'restricted'; return note;
   }
   const serverMode = () => data?.workbenchFeatures?.serverConversations === true;
+  const serverRequired = () => serverMode() && !fileServer?.canBrowse && !selectedDesktopRoot;
   const selectServerLabel = () => serverMode() ? t('Scegli prima un server', 'Choose a server first') : t('Apri prima un progetto', 'Open a project first');
   let resumeExplorerSearch: (() => void) | undefined;
   let directory: DirectoryListing | undefined;
@@ -138,6 +139,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const activities: readonly Activity[] = ['conversations', 'explorer', 'git', 'terminal'];
   const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), git: 'Git', conversations: t('Conversazioni', 'Conversations'), terminal: t('Terminale', 'Terminal') })[id];
   const isOperator = () => ['admin', 'operator'].includes(data?.user.role ?? '');
+  const activityDisabledReason = (activity: Activity): string | undefined => {
+    if (serverRequired()) return selectServerLabel();
+    if (activity === 'terminal') return isOperator() ? undefined : t('Terminale riservato agli operatori', 'Terminal requires operator access');
+    if (activity === 'conversations' || project || (activity === 'explorer' && canBrowseFiles())) return;
+    return serverMode() ? t('Apri prima una conversazione', 'Open a conversation first') : selectServerLabel();
+  };
   const canCreateFolder = (server = fileServer) => Boolean(server?.canBrowse && server.canBind && !restrictedServerPath(server, serverRoot) && isOperator());
   const canUseTerminal = (server = fileServer) => Boolean(server?.canBrowse && server.canBind && !restrictedServerPath(server, serverRoot) && isOperator());
   const navigate = (view: string) => { showFile(undefined); options.navigate(view); };
@@ -228,15 +235,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     return result;
   }
   const activate = (activity: Activity) => {
+    if (activityDisabledReason(activity)) return;
     if (activity === 'terminal') {
-      if (!isOperator()) return;
       layout.activity = 'terminal'; saveLayout();
       navigate('terminal');
       setPanelOpen('sidebar', true);
       renderActivity();
       return;
     }
-    if (!project && !(activity === 'explorer' && canBrowseFiles()) && activity !== 'conversations') return;
     layout.activity = activity; saveLayout();
     if (activity === 'git') navigate('workspace');
     if (activity === 'conversations' && project) navigate('control');
@@ -257,7 +263,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     serverList.replaceChildren();
   };
   const openServerRegistry = () => navigate('servers');
-  const toggleSidebar = () => setPanelOpen('sidebar', !shell.classList.contains('sidebar-open'), sidebarToggle);
+  const toggleSidebar = () => {
+    if (!serverRequired()) setPanelOpen('sidebar', !shell.classList.contains('sidebar-open'), sidebarToggle);
+  };
   const sidebarToggle = iconButton(t('Mostra barra laterale', 'Show sidebar'), toggleSidebar, 'left');
   sidebarToggle.id = 'wb-toggle-sidebar'; sidebarToggle.setAttribute('aria-controls', 'navigation-sidebar');
   const statusBar = q('#wb-statusbar');
@@ -269,13 +277,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const bar = q(selector); bar.replaceChildren();
       for (const id of activities) {
         const node = iconButton(activityLabel(id), () => activate(id), id);
-        if (id === 'terminal') {
-          if (!isOperator()) {
-            node.disabled = true; node.title = t('Terminale riservato agli operatori', 'Terminal requires operator access');
-          }
-        } else if (!project && !(id === 'explorer' && canBrowseFiles()) && id !== 'conversations') {
-          node.disabled = true; node.title = selectServerLabel();
-        }
+        const reason = activityDisabledReason(id);
+        node.disabled = reason !== undefined;
+        if (reason) node.title = reason;
         node.dataset.activity = id; node.setAttribute('aria-pressed', String(!node.disabled && layout.activity === id)); bar.append(node);
       }
     }
@@ -293,7 +297,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const menus: Array<[string, MenuEntry[], IconName?]> = [
       ['File', [[serverMode() ? t('Scegli un server','Choose a server') : t('Nuovo progetto', 'New project'), () => q(serverMode() ? '#open-home' : '#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), q<HTMLButtonElement>('#new-conversation').disabled]], 'file'],
       [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()]]],
-      [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')],
+      [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar, serverRequired()], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')],
         [t('Ripristina disposizione', 'Reset layout'), () => {
         Object.assign(layout, { sidebar: 260, inspector: 300 }); applyLayout(); saveLayout();
         setPanelOpen('sidebar', false); setPanelOpen('team', false);
@@ -402,7 +406,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const expanded = String(open);
     const label = open ? t('Nascondi barra laterale', 'Hide sidebar') : t('Mostra barra laterale', 'Show sidebar');
     sidebarToggle.setAttribute('aria-label', label);
-    sidebarToggle.title = label;
+    sidebarToggle.disabled = serverRequired();
+    sidebarToggle.title = sidebarToggle.disabled ? selectServerLabel() : label;
     if (sidebarToggle.getAttribute('aria-expanded') === expanded) return;
     sidebarToggle.setAttribute('aria-expanded', expanded);
     const icon = svg('left');
@@ -1443,6 +1448,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       data = next; project = selected; currentView = view;
       fileServer = selectedServer && {...selectedServer,label:displayServerName(selectedServer)};
       serverRoot = rootPath; selectedDesktopRoot = desktopRoot;
+      if (serverRequired() && shell.classList.contains('sidebar-open')) setPanelOpen('sidebar', false);
       if (previousView === 'servers' && view !== 'servers') { clearServerList(); }
       if (view === 'servers') showServerRegistry();
       const projectSection = ['agents','journey','knowledge','releases'].includes(view);

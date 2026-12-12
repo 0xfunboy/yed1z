@@ -750,6 +750,60 @@ try {
             return {widths, registeredMachines:names.length, registrationCount:registrations.length+1, distinctRows:true, containedActions:true};
         } finally { await ui.close(); }
     });
+    await check('server-selection-gates-desktop-and-mobile-workbench-activities', async () => {
+        const originalTeam = application!.config.workspaceTeamUserIds;
+        application!.config.workspaceTeamUserIds = [user.id];
+        const ui = await context.newPage();
+        observe(ui, 'server-activity-rail');
+        const widths = [1440,320];
+        await ui.route('**/api/bootstrap*', async (route: any) => {
+            const response = await route.fetch();
+            const state = await response.json();
+            state.workbenchFeatures.serverConversations = true;
+            await route.fulfill({response,json:state});
+        });
+        const activities = () => ui.locator('#wb-activitybar button[data-activity], #wb-mobile-activities button[data-activity]');
+        const assertLocked = async () => {
+            const buttons = await activities().all();
+            assert.equal(buttons.length,8);
+            for (const button of buttons) {
+                assert.ok(await button.isDisabled());
+                assert.equal(await button.getAttribute('title'),'Scegli prima un server');
+            }
+            assert.ok(await ui.locator('#wb-toggle-sidebar').isDisabled());
+            assert.equal(await ui.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'),'false');
+        };
+        try {
+            for (const width of widths) {
+                await ui.setViewportSize({width,height:800});
+                await ui.goto(`${origin}/control#view=home`, {waitUntil:'domcontentloaded'});
+                const server = ui.locator('#native-start .server-directory-list [data-start-server]:enabled:not([data-start-server="archive"])').first();
+                await server.waitFor({state:'visible'});
+                await assertLocked();
+                await ui.keyboard.press('Control+b');
+                await ui.keyboard.press('Control+Shift+e');
+                await assertLocked();
+                await layout(ui,`activity-rail-unselected-${width}`);
+                await server.press('Enter');
+                await ui.locator('#native-start #home-new-conversation').waitFor();
+                for (const bar of ['#wb-activitybar','#wb-mobile-activities']) {
+                    for (const activity of ['explorer','terminal','conversations']) {
+                        assert.ok(await ui.locator(`${bar} [data-activity="${activity}"]`).isEnabled());
+                    }
+                    assert.equal(await ui.locator(`${bar} [data-activity="git"]`).getAttribute('title'),'Apri prima una conversazione');
+                }
+                assert.ok(await ui.locator('#wb-toggle-sidebar').isEnabled());
+                await layout(ui,`activity-rail-selected-${width}`);
+                await ui.locator('#wb-toggle-sidebar').click();
+                assert.equal(await ui.locator('#wb-toggle-sidebar').getAttribute('aria-expanded'),'true');
+                if (width <= 720) await ui.keyboard.press('Escape');
+                await ui.locator('#open-home').click();
+                await server.waitFor({state:'visible'});
+                await assertLocked();
+            }
+            return {widths, gatedActivities:4, shortcutsBlocked:true, unlocksOnServerSelection:true, relocksOnHome:true};
+        } finally { application!.config.workspaceTeamUserIds = originalTeam; await ui.close(); }
+    });
     await check('settings-are-scoped-to-app-folder-and-conversation', async () => {
         const ui = await context.newPage();
         observe(ui, 'scoped-settings');
