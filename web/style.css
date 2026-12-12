@@ -5432,8 +5432,6 @@ button.activity-compact-model:hover { color:var(--text); }
   line-height: 1.68;
 }
 .messages .message-body > :last-child { margin-bottom: 0; }
-.messages .message > .response-metrics { padding: 8px 0 0; gap: 5px 8px; }
-.messages .message > .chat-failure { margin-top: 6px; border-radius: 6px; }
 @media (max-width: 480px) {
   :root[data-theme] .messages { --turn-block: 10px; --turn-inline: 10px; --turn-step: 9px; }
   :root[data-theme] .messages > .message.user { width: calc(100% - 12px); }

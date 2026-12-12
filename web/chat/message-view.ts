@@ -108,38 +108,17 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   }
   article.append(header);
   const evidencePanel = ui.el('div', 'message-evidence');
-  const operationalSummary = assistant && !service && ui.workspaceConversation;
-  if (operationalSummary) {
-    const observed = operationSummary(message, ui.run, ui.evidence ?? [], english);
-    const activity = ui.el('div', 'message-operation-summary');
-    activity.dataset.state = observed.state;
-    const description = ui.el('div', 'operation-summary-copy record-fields');
-    const caption = ui.el('span', 'operation-summary-label', english ? 'Activity' : 'Attività');
-    const status = ui.el('span', 'operation-summary-status', observed.text);
-    status.setAttribute('role', 'status');
-    description.append(caption, status);
-    activity.append(description);
-    if (observed.hasActivity || ui.loadActivity) {
-      activity.append(ui.button(ui.loadActivity ? (english ? 'Load activity' : 'Carica attività') : (english ? 'Details' : 'Dettagli'), async () => {
-        if (ui.loadActivity) { await ui.loadActivity(); return; }
-        const target = article.querySelector<HTMLDetailsElement>('.message-tool-activity, .turn-trace[data-trace-key="execution"], .message-web-sources');
-        if (target) {
-          target.open = true;
-          target.querySelector<HTMLElement>('summary')?.focus();
-          target.scrollIntoView?.({ block: 'nearest' });
-        } else if (ui.run) ui.openRun(ui.run);
-      }, { className: 'message-footer-action operation-summary-details' + (ui.loadActivity ? ' load-turn-activity' : ''), icon: 'activity' }));
-    }
-    if (observed.state === 'recorded' && message.status !== 'streaming') evidencePanel.append(activity);
-    else article.append(activity);
-  }
+  const activity = ui.el('section', 'message-section message-activity-panel');
+  const activityLabel = english ? 'Activity' : 'Attività';
+  activity.setAttribute('aria-label', activityLabel);
+  const observed = assistant && !service && ui.workspaceConversation ? operationSummary(message, ui.run, ui.evidence ?? [], english) : undefined;
   const actions = (message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions)?.filter(action => !action.terminal);
   const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
   const searching = ui.run?.phase === 'Ricerca sul web' || actions?.some(action => action.title === 'web_search' && action.status === 'running');
   const commandRunning = ui.run?.phase === 'Lettura del terminale' || ui.run?.phase === 'Esecuzione comando';
   const pendingText = searching ? ui.t('Ricerca sul web…')
     : commandRunning ? (english ? 'Running in the terminal…' : 'Esecuzione nel terminale…') : ui.t('Preparazione della risposta…');
-  const body = ui.el('div', 'message-body');
+  const body = ui.el('div', 'message-body message-content message-section');
   if (message.routingNotice === 'cloud-quota-local' || message.routingNotice === 'cloud-quota-alternative') {
     const notice = ui.el('p', 'fine-print', english ? 'Cloud quota limit reached. This turn was routed to the model shown above.' : 'Limite di quota cloud raggiunto. Per questo turno è stato scelto il modello indicato sopra.');
     notice.setAttribute('role', 'status');
@@ -147,7 +126,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   }
   body.append(renderMarkdown(ui.document, answer.trim() ? answer : message.status === 'streaming' && !failed ? pendingText : ''));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
-  article.append(body);
+  if (body.textContent || answer.trim() || message.status === 'streaming') article.append(body);
   if (canCopy) {
     for (const pre of body.querySelectorAll('pre')) {
       const code = pre.querySelector('code');
@@ -163,29 +142,57 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   if (assistant && !service) {
     const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui)
       ?? processingDetails(ui, ui.reasoningStartedAt, message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs);
-    if (summary) {
-      if (message.status === 'streaming') article.insertBefore(summary, body);
-      else evidencePanel.append(summary);
-    }
+    if (summary) activity.append(summary);
   }
-  if (actions?.length) evidencePanel.append(toolActivity(actions.map(action => ({action,taskId:chatTask?.id})), ui, message.runId));
+  if (actions?.length) activity.append(toolActivity(actions.map(action => ({action,taskId:chatTask?.id})), ui, message.runId));
   if (assistant) {
     const observed = message.webResearch;
     const requestedQuery = ui.run?.webQuery;
     const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : undefined;
     const research = observed && (!requestedQuery || observed.query === requestedQuery) ? observed : currentResearch;
     const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? undefined : research, ui);
-    if (sources && (ui.run?.mode !== 'mission' || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) evidencePanel.append(sources);
+    if (sources && (ui.run?.mode !== 'mission' || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) {
+      sources.classList.add('message-section');
+      evidencePanel.append(sources);
+    }
     if (ui.run?.mode === 'chat' && ui.readEvidence) {
       const access = {readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff};
       const execution = executionDetails(ui.run, access, ui, undefined, true);
-      if (execution) evidencePanel.append(execution);
+      if (execution) activity.append(execution);
       const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
-      if (files) evidencePanel.append(files);
+      if (files) {
+        files.classList.add('message-section');
+        evidencePanel.append(files);
+      }
     } else if (!ui.run) {
       const terminal = savedTerminalDetails(message.actions,ui);
-      if (terminal) evidencePanel.append(terminal);
+      if (terminal) activity.append(terminal);
     }
+  }
+  if (observed || ui.loadActivity || activity.childElementCount || failed || message.status === 'error' || message.status === 'cancelled') {
+    const heading = ui.el('div', 'message-operation-summary');
+    if (observed) heading.dataset.state = observed.state;
+    const description = ui.el('div', 'operation-summary-copy record-fields');
+    description.append(ui.el('strong', 'operation-summary-label', activityLabel));
+    if (observed) {
+      const status = ui.el('span', 'operation-summary-status', observed.text);
+      status.setAttribute('role', 'status');
+      description.append(status);
+    }
+    if (message.status === 'error' || message.status === 'cancelled') {
+      description.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta')));
+    }
+    heading.append(description);
+    const run = ui.run;
+    if (ui.loadActivity) {
+      heading.append(ui.button(english ? 'Load activity' : 'Carica attività', ui.loadActivity,
+        { className: 'message-footer-action operation-summary-details load-turn-activity', icon: 'activity' }));
+    } else if (observed?.hasActivity && run && !activity.querySelector('.message-tool-activity, [data-trace-key="execution"]') && !evidencePanel.childElementCount) {
+      heading.append(ui.button(english ? 'Details' : 'Dettagli', () => ui.openRun(run),
+        { className: 'message-footer-action operation-summary-details', icon: 'activity' }));
+    }
+    activity.prepend(heading);
+    evidencePanel.prepend(activity);
   }
   if (failed) {
     const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
@@ -220,10 +227,13 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
         ui.recover, {className:'button small',icon:searchFailed ? 'search' : terminalFailed ? 'terminal' : 'chip'}));
     }
     if (next.childElementCount) notice.append(next);
-    article.append(notice);
+    activity.append(notice);
   }
   if (evidencePanel.childElementCount) article.append(evidencePanel);
   if (message.attachmentIds?.length) {
+    const attachments = ui.el('section', 'message-attachments message-section');
+    const title = english ? 'Attachments' : 'Allegati';
+    attachments.setAttribute('aria-label', title);
     const files = ui.el('div', 'response-metrics');
     for (const id of message.attachmentIds) {
       const artifact = ui.artifacts.find(item => item.id === id);
@@ -234,18 +244,18 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
         files.append(ui.button(artifact.name, () => ui.openArtifact(id), { className: 'context-chip', icon: 'file' }));
       }
     }
-    article.append(files);
+    attachments.append(ui.el('h3', 'message-section-title', title), files);
+    article.append(attachments);
   }
-  if (message.status === 'error' || message.status === 'cancelled') { const row = ui.el('div', 'response-metrics'); row.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta'))); article.append(row); }
-  const footer = messageFooter(message, ui, operationalSummary);
+  const footer = messageFooter(message, ui);
   if (footer) article.append(footer);
   return article;
 }
 
-function messageFooter(message: ChatMessage, ui: MessageViewContext, activityInSummary = false): HTMLElement | undefined {
+function messageFooter(message: ChatMessage, ui: MessageViewContext): HTMLElement | undefined {
   const mission = message.runId && ui.run?.mode === 'mission' ? ui.run : undefined;
   const metrics = message.metrics ?? ui.turnMetrics;
-  if (!ui.share && !mission && !metrics && !ui.turnContext && !ui.manageRun && !ui.loadActivity) return;
+  if (!ui.share && !mission && !metrics && !ui.turnContext && !ui.manageRun) return;
   const footer = ui.el('footer', 'message-footer');
   const actions = ui.el('div', 'message-footer-actions');
   footer.append(actions);
@@ -257,8 +267,6 @@ function messageFooter(message: ChatMessage, ui: MessageViewContext, activityInS
       className: 'message-footer-action message-activity', title: ui.labels[mission.status] ?? ui.t('Missione'), icon: 'activity',
     }));
   }
-  if (ui.loadActivity && !activityInSummary) actions.append(ui.button(ui.document.documentElement.lang === 'en' ? 'Load turn activity' : 'Carica attività del turno',
-    ui.loadActivity, { className:'message-footer-action load-turn-activity', icon:'activity' }));
   if (ui.turnContext) actions.append(ui.button(ui.t('Contesto'), ui.turnContext, { className:'message-footer-action', icon:'layers' }));
   if (ui.manageRun) actions.append(ui.button(ui.t('Accesso all’attività'), ui.manageRun, { className:'message-footer-action', icon:'people' }));
   if (metrics) {

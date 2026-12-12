@@ -228,17 +228,24 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   run.spec = {capturedAt:now, targetId:'coordinator', resource:{machineId:'original',path:'/home/operator/original'},
     routes:{primary:'qwen',reviewer:'remote'},verifyRecipeIds:[]};
   api.state.runs.push(run);
-  const answer = api.state.conversations[0]!.messages[1]!;
+  const transcript = api.state.conversations[0]!.messages;
+  transcript[0]!.attachmentIds = ['doc1'];
+  const answer = transcript[1]!;
   Object.assign(answer, {runId:run.id,status:'complete',text:'Fatto! Ho letto e modificato tutti i file.'});
   const {root,app,setLanguage} = await setup(t, api);
   const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
   const summary = () => reply().querySelector<HTMLElement>('.message-operation-summary')!;
+  const panel = () => reply().querySelector<HTMLElement>('.message-evidence > .message-section.message-activity-panel')!;
   const request = root.querySelector<HTMLElement>('[data-message-id="m1"]')!;
   assert.equal(request.querySelector('.message-identity')?.lastElementChild?.textContent,'Richiesta');
   assert.ok(request.querySelector('.message-header-actions time'));
+  assert.match(request.querySelector('.message-body.message-content.message-section')!.textContent!,/contesto da mantenere/);
+  assert.equal(request.querySelector('.message-attachments.message-section button')?.textContent?.trim(),'Metodo.md');
+  assert.equal(request.querySelector('.message-activity-panel'),null);
   assert.equal(summary().dataset.state,'empty');
   assert.match(summary().textContent!,/Nessuno strumento eseguito/);
-  assert.equal(summary().nextElementSibling?.className,'message-body');
+  assert.equal(summary().closest('.message-activity-panel'),panel());
+  assert.equal(reply().querySelector('.message-body.message-content.message-section')!.nextElementSibling,panel().parentElement);
   assert.equal(summary().querySelector('button'),null);
   assert.match(reply().querySelector('.turn-workspace')!.textContent!,/original/);
   assert.equal(reply().querySelectorAll('.turn-workspace').length,1);
@@ -250,6 +257,8 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.equal(summary().dataset.state,'warning');
   assert.match(summary().textContent!,/Turno non riuscito.*Nessuno strumento eseguito/);
   assert.doesNotMatch(summary().textContent!,/con ricevuta/);
+  assert.equal(summary().closest('.message-activity-panel'),panel());
+  assert.ok(panel().querySelector('.chat-failure'));
   run.status = 'succeeded'; answer.status = 'complete';
   delete run.tasks[0]!.error;
 
@@ -261,13 +270,14 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.match(summary().textContent!,/1 azione con ricevuta/);
   assert.doesNotMatch(summary().textContent!,/2 azioni/);
   assert.match(reply().querySelector('.turn-workspace')!.textContent!,/\/home\/operator\/original/);
-  summary().querySelector<HTMLButtonElement>('.operation-summary-details')!.click();
-  const details = reply().querySelector<HTMLDetailsElement>('.message-tool-activity')!;
-  assert.equal(summary().parentElement?.className,'message-evidence');
-  assert.equal(details.parentElement,summary().parentElement);
-  assert.equal(reply().querySelector('.message-body')?.nextElementSibling,details.parentElement);
+  const details = panel().querySelector<HTMLDetailsElement>('.message-tool-activity')!;
+  assert.equal(summary().closest('.message-activity-panel'),panel());
+  assert.equal(summary().querySelector('.operation-summary-details'),null);
+  const disclosure = details.querySelector('summary')!;
+  disclosure.focus();
+  disclosure.click();
   assert.equal(details.open,true);
-  assert.equal(root.ownerDocument.activeElement, details.querySelector('summary'));
+  assert.equal(root.ownerDocument.activeElement,disclosure);
   assert.equal(api.calls.filter(call=>call.path.startsWith('/api/evidence/')).length,0);
 
   run.status = 'failed'; answer.status = 'error';
@@ -275,6 +285,10 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.equal(summary().dataset.state,'warning');
   assert.match(summary().textContent!,/Turno non riuscito.*1 azione con ricevuta/);
   assert.doesNotMatch(summary().textContent!,/Nessuno strumento/);
+  assert.equal(summary().closest('.message-activity-panel'),panel());
+  assert.equal(reply().querySelectorAll('.message-activity-panel').length,1);
+  assert.ok(panel().querySelector('.chat-failure'));
+  assert.equal(panel().querySelector<HTMLDetailsElement>('.message-tool-activity')?.open,true);
 
   run.tasks[0]!.actions![0]!.status = 'denied';
   run.operations[0]!.state = 'uncertain';
@@ -293,12 +307,18 @@ test('activity summary distinguishes pending approval, rejected arguments and un
   run.tasks[0]!.actions = [{title:'write_file',kind:'tool',status:'running'}];
   run.operations = [{id:'operation',taskId:run.tasks[0]!.id,kind:'write',state:'awaiting_approval',label:'write_file',digest:'proof',startedAt:now}];
   api.state.runs.push(run);
+  api.state.approvals.push({id:'turn-approval',ownerId:'u1',projectId:'p1',runId:run.id,taskId:run.tasks[0]!.id,
+    kind:'write',title:'Salva file',detail:'Scrive il file di prova',status:'pending',createdAt:now,expiresAt:'2027-01-01T10:00:00Z'});
   const answer = api.state.conversations[0]!.messages[1]!;
   Object.assign(answer,{runId:run.id,status:'streaming',text:'Fatto!'});
   const {root,app} = await setup(t,api);
   const summary = () => root.querySelector<HTMLElement>('[data-message-id="m2"] .message-operation-summary')!;
   assert.match(summary().textContent!,/In attesa di approvazione/);
   assert.doesNotMatch(summary().textContent!,/Nessuno strumento|con ricevuta|Azione in corso/);
+  const decision = root.querySelector<HTMLElement>('#inline-approvals [data-approval-id="turn-approval"]')!;
+  assert.equal(decision.closest('.message-evidence'),null);
+  assert.deepEqual([...decision.querySelectorAll('button:not(:disabled)')].map(button=>button.textContent?.trim()),['Nega','Approva']);
+  api.state.approvals = [];
   run.operations = [];
   run.status = 'failed'; answer.status = 'error';
   run.tasks[0]!.actions = [{title:'write_file',kind:'tool',status:'failed',evidenceId:'rejected'}];
@@ -328,8 +348,13 @@ test('operational summary counts prefetched research once and excludes a stale s
   const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
   const summary = () => reply().querySelector<HTMLElement>('.message-operation-summary')!;
   assert.match(summary().textContent!,/1 azione con ricevuta/);
-  summary().querySelector<HTMLButtonElement>('.operation-summary-details')!.click();
-  assert.equal(reply().querySelector<HTMLDetailsElement>('.message-web-sources')!.open,true);
+  assert.equal(summary().querySelector('.operation-summary-details'),null);
+  const sources = reply().querySelector<HTMLDetailsElement>('.message-web-sources')!;
+  const section = sources.closest('.message-section');
+  assert.ok(section?.parentElement?.classList.contains('message-evidence'));
+  assert.notEqual(section,summary().closest('.message-section'));
+  sources.querySelector('summary')!.click();
+  assert.equal(sources.open,true);
   run.tasks[0]!.actions = [{title:'search_web',kind:'tool',status:'succeeded',evidenceId:'search-receipt'}];
   await app.refresh();
   assert.match(summary().textContent!,/1 azione con ricevuta/);

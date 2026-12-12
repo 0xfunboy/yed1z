@@ -1329,12 +1329,28 @@ try {
         application!.store.put('evidence',{...common,id:writeId,title:'write_file',output:'Modificato',
             details:{execution:[{patch:{path:'src/esempio.ts',text:'--- a/src/esempio.ts\n+++ b/src/esempio.ts\n@@ -1 +1 @@\n-prima\n+dopo\n',truncated:false}}]}});
         application!.store.put('evidence',{...common,id:readId,title:'read_file',output:'Contenuto di prova.'});
+        const replyId = 'qa-inline-reply';
+        const directRunId = 'qa-inline-direct-run', directTaskId = 'qa-inline-direct-task';
+        const directReadId = 'qa-inline-direct-read', directWriteId = 'qa-inline-direct-write';
+        const directRun: Run = {...run,id:directRunId,projectId:sshProject.id,conversationId:'qa-inline-direct-chat',
+            mode:'chat',status:'failed',errorCode:'TERMINAL_FAILED',error:'Il comando è terminato con un errore.',
+            tasks:[{...run.tasks[0]!,id:directTaskId,runId:directRunId,status:'failed',evidenceIds:[directReadId,directWriteId],
+                actions:[{title:'read_file',status:'succeeded',evidenceId:directReadId},
+                    {title:'verifica',status:'failed',terminal:{command:'verifica',cwd:'/workspace',output:'Verifica non riuscita',outputTruncated:false,exitCode:1}}]}],
+            operations:[{...run.operations![0]!,id:'qa-inline-direct-op',taskId:directTaskId,evidenceId:directWriteId}]};
+        const directChat = application!.store.put<Conversation>('conversation', {...chat,id:directRun.conversationId,projectId:sshProject.id,
+            messages:[{...chat.messages[0]!,runId:directRun.id,authorLabel:user.name},
+                {id:replyId,role:'assistant',routeId:route.id,source:'model',runId:directRun.id,status:'error',
+                    text:'Ho modificato il file. La verifica del comando è fallita.',createdAt:now()}]});
+        application!.store.put('run',directRun);
+        const directEvidence = {...common,projectId:sshProject.id,runId:directRunId,taskId:directTaskId};
+        application!.store.put('evidence',{...directEvidence,id:directReadId,title:'read_file',output:'Lettura della chat diretta.'});
+        application!.store.put('evidence',{...directEvidence,id:directWriteId,title:'write_file',output:'Modificato nella chat diretta.'});
         const thread = await context.newPage(); observe(thread,'chat-work');
         try {
             for (const width of [320,1366]) {
                 await thread.setViewportSize({width,height:800});
                 await thread.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chat.id}`);
-                await thread.reload();
                 const work = thread.locator('[data-activity-run-id="qa-inline-work"]');
                 const file = work.locator('.turn-file-diff');
                 await file.getByText('src/esempio.ts',{exact:true}).waitFor();
@@ -1357,11 +1373,41 @@ try {
                 assert.equal(await search.locator('a').count(),0);
                 assert.equal(await thread.locator('[data-activity-run-id]').count(),1);
                 assert.ok(await work.evaluate((element:HTMLElement)=>element.scrollWidth<=element.clientWidth+1));
+
+                await thread.goto(`${origin}/control#view=control&project=${sshProject.id}&conversation=${directChat.id}`);
+                const request = thread.locator('[data-message-id="qa-inline-request"]');
+                const reply = thread.locator(`[data-message-id="${replyId}"]`);
+                const body = reply.locator(':scope > .message-content.message-section');
+                const activity = reply.locator('.message-evidence > .message-activity-panel.message-section');
+                await body.getByText('Ho modificato il file. La verifica del comando è fallita.').waitFor();
+                assert.equal(await request.locator('.message-author').innerText(),user.name);
+                assert.equal(await request.locator('.message-content.message-section').innerText(),'Aggiorna il file di prova.');
+                assert.equal(await activity.locator('.message-operation-summary').getAttribute('data-state'),'warning');
+                assert.equal(await activity.locator('.chat-failure').count(),1);
+                assert.equal(await reply.locator('.operation-summary-details').count(),0);
+                const boxes = await reply.evaluate((element: HTMLElement) => {
+                    const box = (selector: string) => element.querySelector(selector)?.closest('.message-section');
+                    const content = box('.message-body'), activity = box('.message-operation-summary');
+                    const files = box('.turn-files'), sources = box('.message-web-sources');
+                    return {
+                        activityUnderBody: !!content && !!activity && content.getBoundingClientRect().bottom <= activity.getBoundingClientRect().top,
+                        differentSections: new Set([content,activity,files,sources]).size === 4 && !!files && !!sources,
+                        noOverflow: element.scrollWidth <= element.clientWidth + 1,
+                    };
+                });
+                assert.deepEqual(boxes,{activityUnderBody:true,differentSections:true,noOverflow:true});
+                for (const selector of ['.message-tool-activity', '[data-trace-key="execution"]', '[data-trace-key^="summary-"]']) {
+                    const disclosure = activity.locator(selector);
+                    await disclosure.locator(':scope > summary').press('Enter');
+                    assert.equal(await disclosure.getAttribute('open'),'');
+                }
             }
-            return { widths:[320,1366], beforeFirstReply:true, readEvidence:true, terminal:true, publicSummary:true, providerSearchSummary:true, inlineDiff:true };
+            return { widths:[320,1366], beforeFirstReply:true, readEvidence:true, terminal:true, publicSummary:true, providerSearchSummary:true, inlineDiff:true, directChatSections:true };
         } finally {
             await thread.close();
-            for (const id of [writeId,readId]) application!.store.remove('evidence',id);
+            for (const id of [writeId,readId,directWriteId,directReadId]) application!.store.remove('evidence',id);
+            application!.store.remove('run',directRun.id);
+            application!.store.remove('conversation',directChat.id);
             application!.store.remove('run',runId);
             application!.store.remove('conversation',chat.id);
         }
