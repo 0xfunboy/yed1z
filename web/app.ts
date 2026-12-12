@@ -274,7 +274,6 @@ export class ControlRoom {
       openEditorProject: () => this.openEditorProject(),
       importEditorSsh: api.importSshConfig,
       profile: {
-        showOwnConversations: () => this.showOwnConversations(),
         openPersonalViews: () => this.personalViewsDialog(),
         signOut: () => { void this.logout(); },
         roleLabel: role => this.roleLabels[role] ?? role,
@@ -2150,15 +2149,6 @@ export class ControlRoom {
       scopes.append(option);
     }
     return scopes;
-  }
-
-  private showOwnConversations(): boolean {
-    this.conversationScope = 'mine';
-    if (!this.project && !this.threadServerId) { this.openHome(); return false; }
-    clearTimeout(this.threadSearchTimer);
-    for (const search of this.root.querySelectorAll<HTMLInputElement>('#history-search, #home-history-search')) search.value = '';
-    this.renderHistory();
-    return true;
   }
 
   private async personalViewsDialog(): Promise<void> {

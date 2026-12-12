@@ -124,7 +124,7 @@ Il portale Web, le dashboard e l’estensione VS Code usano il nome YED1Z. Le du
 
 **Engine Room** nella barra superiore apre la dashboard hardware del gateway nel browser. La conversazione resta aperta.
 
-Il menu utente nella barra superiore mostra il nome restituito dal gateway per la chiave personale. **Le mie conversazioni** apre lo storico personale del server in uso, oppure la scelta del server. Il menu utente contiene anche **Esci**. Per passare a un’altra chiave si esce dal menu utente, disponibile anche dalla Home.
+Il menu utente nella barra superiore mostra il nome e il ruolo associati alla chiave personale. In modalità server l’unica azione è **Esci**, disponibile anche dalla Home per passare a un’altra chiave. La scelta tra conversazioni personali e di squadra rimane nello storico del server.
 
 La Home, il selettore della barra laterale e il registro ordinano i server per nome nella lingua dell’interfaccia, con i numeri in ordine naturale. La Home e **Gestisci server** mostrano una sola voce per macchina con il nome del registro. In Gestisci server le altre radici della macchina sono consultabili dai dettagli e le azioni usano i permessi della radice selezionata. In Home **Questo PC** segue l’ordine del suo nome. L’archivio delle conversazioni compare dopo i server. La registrazione scelta identifica il filesystem per la conversazione. Nei client con coordinator precedenti, le viste personali delle cartelle restano disponibili per compatibilità.
 

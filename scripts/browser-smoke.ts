@@ -453,6 +453,12 @@ try {
                 const ui=await ctx.newPage(); observe(ui,'server-conversations-'+width);
                 await ui.goto(address+'/control');
                 const server=ui.locator('#native-start [data-start-server="configured:studio"]');
+                const profile = ui.locator('#wb-profile-menu');
+                await profile.locator('summary').press('ArrowDown');
+                assert.deepEqual(await profile.getByRole('menuitem').allTextContents(), ['Esci']);
+                assert.ok(await profile.locator('#user-action').evaluate((button: HTMLElement) => button === document.activeElement));
+                await layout(ui, `server-profile-${width}`);
+                await ui.keyboard.press('Escape');
                 await server.click();
                 assert.equal(await ui.getByRole('button',{name:'Nuovo progetto',exact:true}).count(),0);
                 if (width <= 720) await ui.locator('#wb-toggle-sidebar').click();
@@ -748,11 +754,11 @@ try {
             return { identityOnBothSteps: true, explicitAccountSwitch: true, oldDashboardClientCannotReplaceSession: true, privateChatHidden: true };
         } finally { await accountContext.close(); }
     });
-    await check('top-bar-profile-opens-personal-conversations-and-settings', async () => {
+    await check('profile-keeps-history-in-the-sidebar-and-preserves-the-draft', async () => {
         const ui = await context.newPage();
         observe(ui, 'profile-menu');
         const menu = ui.locator('#wb-profile-menu'), trigger = menu.locator('summary');
-        const myChats = menu.getByRole('menuitem', { name: 'Le mie conversazioni' });
+        const views = menu.getByRole('menuitem', { name: 'Viste personali' });
         try {
             await ui.goto(controlUrl, { waitUntil: 'domcontentloaded' });
             await ui.locator('#message-input').waitFor();
@@ -765,20 +771,19 @@ try {
                     (innerWidth < 320 ? Math.min(42, item.scrollWidth) : item.scrollWidth)), `Profile label is clipped at ${width}px`);
                 assert.equal(await trigger.getAttribute('aria-label'), 'Menu utente · ' + user.name);
                 await trigger.press('ArrowDown');
-                assert.equal(await myChats.evaluate((item: HTMLElement) => item === document.activeElement), true);
+                assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['Viste personali', 'Esci']);
+                assert.equal(await views.evaluate((item: HTMLElement) => item === document.activeElement), true);
                 assert.equal(await menu.locator('.wb-profile-header strong').textContent(), user.name);
                 await layout(ui, `profile-menu-${width}`);
                 await ui.keyboard.press('Escape');
-                assert.equal(await myChats.isVisible(), false);
+                assert.equal(await views.isVisible(), false);
                 assert.equal(await trigger.evaluate((item: HTMLElement) => item === document.activeElement), true);
             }
             await ui.setViewportSize({ width: 320, height: 900 });
             const draft = await ui.locator('#message-input').inputValue();
             await ui.locator('#wb-toggle-sidebar').click();
             await ui.locator('#history-scopes [data-history-scope="team"]').click();
-            await ui.locator('#close-navigation').click();
-            await trigger.click();
-            await myChats.click();
+            await ui.locator('#history-scopes [data-history-scope="mine"]').click();
             await ui.locator('#history-scopes [data-history-scope="mine"][aria-pressed=true]').waitFor();
             await ui.locator('#close-navigation').click();
             assert.equal(await ui.locator('#message-input').inputValue(), draft);
@@ -1782,6 +1787,20 @@ try {
         await check(`picker-routing-${width}`,async()=>{
             await page.locator('#model-picker').click();
             const dialog=page.locator('.model-choice-dialog');
+            const modelDefault = dialog.locator('.default-checkbox-label');
+            for (const checked of [false, true]) {
+                if (checked) await modelDefault.locator('strong').click();
+                assert.equal(await modelDefault.locator('input').isChecked(), checked);
+                assert.ok(await modelDefault.evaluate((label: HTMLElement) => {
+                    const style = getComputedStyle(label);
+                    return ['top','right','bottom','left'].every(side =>
+                        style.getPropertyValue(`border-${side}-style`) === 'solid' &&
+                        style.getPropertyValue(`border-${side}-width`) === '1px' &&
+                        style.getPropertyValue(`border-${side}-color`) !== 'rgba(0, 0, 0, 0)');
+                }));
+            }
+            await modelDefault.locator('input').press('Space');
+            assert.equal(await modelDefault.locator('input').isChecked(), false);
             const search = dialog.locator('input[type=search]');
             const modelsTab = dialog.getByRole('tab',{name:'Modelli',exact:true});
             const rulesTab = dialog.getByRole('tab',{name:'Se il modello è occupato',exact:true});

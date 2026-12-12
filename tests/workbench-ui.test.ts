@@ -19,7 +19,7 @@ function setup(t: any, handler?: (method: string, path: string, body?: any) => u
   const api: ClientApi = { native: false, subscribe: () => () => {}, copyText: text => copied.push(text), async request(method,path,body) { calls.push({method,path,body}); return await handler?.(method,path,body) as any; } };
   const view = mountWorkbench(root, api, {
     navigate: path => navigated.push(path), refresh() {},
-    profile: { showOwnConversations: () => true, openPersonalViews() {}, signOut() {}, roleLabel: role => role },
+    profile: { openPersonalViews() {}, signOut() {}, roleLabel: role => role },
   });
   const state = fixture(); state.workbenchFeatures = { workspaceGit:true, catalogRefresh:true, serverExplorer:true } as any;
   view.update(state,state.projects[0],'control');

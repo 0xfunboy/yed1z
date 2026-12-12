@@ -29,7 +29,6 @@ export interface WorkbenchOptions {
   openEditorProject?(): void | Promise<void>;
   importEditorSsh?(): Promise<string | undefined>;
   profile?: {
-    showOwnConversations(): boolean;
     openPersonalViews(): void | Promise<void>;
     signOut(): void;
     roleLabel(role: Role): string;
@@ -359,11 +358,6 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const profile = options.profile;
     if (user && user.id !== 'guest' && profile) {
       const { details, summary, list } = appendMenu(user.name, [
-        [t('Le mie conversazioni', 'My conversations'), () => {
-          if (!profile.showOwnConversations()) return;
-          if (shell.hasAttribute('data-home')) q('#native-start-title').focus({ preventScroll: true });
-          else activate('conversations');
-        }, 'conversations'],
         ...(serverMode() ? [] : [[t('Viste personali', 'Personal views'), () => { void profile.openPersonalViews(); }, 'layers'] as MenuEntry]),
         [t('Esci', 'Sign out'), profile.signOut, 'logout'],
       ]);
