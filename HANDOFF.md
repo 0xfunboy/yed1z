@@ -4,6 +4,8 @@
 
 Il candidato `2ccb50ccae6e` dai sorgenti `fdd7626a5720` ha superato 1423 test, 73 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-desktop-folder-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `2ccb50ccae6e` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il ripristino della cartella al riavvio è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 La scelta iniziale su Questo PC rimane nel profilo locale per account, gateway e dispositivo. Dopo il riavvio VS Code verifica il percorso e l’identità della cartella. Le singole chat conservano la propria destinazione. I due comandi secondari occupano insieme la larghezza della finestra di dialogo. I controlli visivi usano dati di prova. Il VSIX è stato collaudato su Linux, con percorsi Windows simulati.
 
 **12 dicembre 2026 · Terminale locale e continuità delle chat**
