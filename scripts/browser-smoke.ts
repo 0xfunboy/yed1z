@@ -684,15 +684,42 @@ try {
             try {
                 assert.ok((await ctx.request.post(address+'/api/login',{data:{key:owner.token}})).ok());
                 const source = currentServer.store.all<Project>('project').find(item=>item.serverId==='configured:studio')!;
+                assert.ok(source.serverDirectory?.machineIdentity);
                 const old = currentServer.store.put<Project>('project',{...source,id:'old-home',serverId:'retired',
-                    name:'Server-Laboratorio',targetId:'retired-target',serverDirectory:undefined,serverConversationHome:true});
+                    name:'Server-Laboratorio',serverConversationHome:true});
                 const saved = currentServer.store.put<Conversation>('conversation',{id:'older-thread',projectId:old.id,
                     ownerId:owner.user.id,title:'Versione precedente',createdAt:now(),updatedAt:now(),messages:[]});
+                // A matching path on a different machine must never expose the studio archive.
+                currentServer.config.targets.push({kind:'local',id:'other',nodeId:'other',resourceMachineId:'qa-other',
+                    workspaceRoot:serverRoot,commands:[]});
+                const other = currentServer.store.put<Project>('project',{...source,id:'other-home',serverId:'configured:other',
+                    name:'Altro server',targetId:'other',serverDirectory:undefined});
+                currentServer.store.put<Conversation>('conversation',{...saved,id:'other-thread',projectId:other.id,title:'Altra macchina'});
                 const ui=await ctx.newPage(); observe(ui,'archive');
                 await ui.goto(address+'/control');
-                await ui.locator('#native-start [data-start-server=archive]').click();
+                const otherServer = ui.locator('#native-start [data-start-server="configured:other"]');
+                await otherServer.waitFor();
+                assert.equal(await ui.locator('#native-start [data-start-server=archive]').count(),0);
+                await otherServer.click();
+                await ui.locator('#home-history [data-conversation-id=other-thread]').waitFor();
                 const row = ui.locator('#home-history [data-conversation-id=older-thread]');
+                const archive = ui.locator('#home-history-archive');
+                assert.ok(await archive.isHidden());
+                assert.equal(await row.count(),0);
+                await ui.locator('#wb-toggle-sidebar').click();
+                assert.ok(await ui.locator('#history-archive').isHidden());
+                await ui.locator('#project-select').click();
+                const picker = ui.locator('#working-folder-picker');
+                await picker.waitFor();
+                assert.equal(await picker.locator('[data-start-server=archive]').count(),0);
+                await picker.locator('[data-start-server="configured:studio"]').click();
+                await ui.locator('#home-history [data-conversation-id]').first().waitFor();
+                assert.equal(await row.count(),0);
+                await archive.click();
                 await row.getByText(saved.title,{exact:true}).waitFor();
+                assert.equal(await ui.locator('#home-history [data-conversation-id]').count(),1);
+                if (await ui.locator('#wb-toggle-sidebar').getAttribute('aria-expanded') === 'true')
+                    await ui.locator('#wb-toggle-sidebar').click();
                 const title = 'Ripristino ambiente di sviluppo';
                 const renamed = await ctx.request.patch(address+'/api/conversations/'+saved.id, {
                     headers:{Origin:address},data:{title,expectedTitle:saved.title}});
@@ -706,7 +733,7 @@ try {
                 await row.click();
                 await ui.locator('#page-title').filter({hasText:title}).waitFor();
                 assert.equal(await ui.locator('#workspace-context-machine').innerText(),old.name);
-                return {renamed:true,serverPreserved:true};
+                return {renamed:true,serverPreserved:true,machineScoped:true,globalArchiveRemoved:true};
             } finally { await ctx.close(); }
         });
     } finally { await currentServer.close(); }

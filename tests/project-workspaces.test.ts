@@ -7,6 +7,7 @@ import path from 'node:path';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
 import { assertWorkspaceCompatibility } from '../src/project-workspaces.ts';
+import { archivedProjectServer } from '../src/shared/conversation-archive.ts';
 import type { Bootstrap, Conversation, Project } from '../src/contracts.ts';
 import type { ExecutionTarget } from '../src/execution/types.ts';
 import type { ServerAttestation, WorkbenchServer, WorkspaceBindingPreview } from '../src/workbench-types.ts';
@@ -449,7 +450,7 @@ test('server conversations reuse a verified personal root and keep legacy direct
     assert.equal((await query(owner.token,'?q=Historical')).data.items.length,0);
     const page=(await query(owner.token,'?limit=1')).data; assert.equal(page.items.length,1); assert.ok(page.nextCursor);
     assert.notEqual((await query(owner.token,'?limit=1&cursor='+page.nextCursor)).data.items[0].id,page.items[0].id);
-    assert.equal((await f.api(owner.token,'/api/workbench/servers/archive/conversations?cursor='+page.nextCursor)).status,400);
+    assert.equal((await query(owner.token,'?archived=1&cursor='+page.nextCursor)).status,400);
     const chatUrl='/api/conversations/'+chat.id;
     assert.equal((await f.api(collaborator.token,chatUrl+'/window')).status,404);
     assert.equal((await f.api(owner.token,chatUrl+'/visibility','PATCH',{visibility:'project',expectedRevision:0})).status,200);
@@ -464,8 +465,8 @@ test('server conversations reuse a verified personal root and keep legacy direct
     f.app.config.workspaceTeamUserIds=[owner.user.id];
     assert.equal((await f.api(collaborator.token,chatUrl+'/window')).status,404);
     assert.equal((await query(collaborator.token)).status,404);
-    const archived=await f.api<{items:Conversation[]}>(collaborator.token,'/api/workbench/servers/archive/conversations');
-    assert.deepEqual(archived.data.items.map(c=>c.id),[oldChat.id]);
+    assert.equal((await query(collaborator.token,'?archived=1')).status,404);
+    assert.equal((await f.api(collaborator.token,'/api/conversations/'+oldChat.id+'/window')).status,200);
     f.app.config.workspaceTeamUserIds=[collaborator.user.id];
     assert.equal((await f.api(owner.token,chats,'POST',{})).status,404);
     assert.throws(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'read_file',{path:'visible/public-report.txt'}));
@@ -487,13 +488,29 @@ test('archived history keeps its last accessible server label and final chat tit
     assert.equal(archive.status,200);
     assert.equal((await f.api(f.admin.token,url,'PATCH',{label:'Nuovo nome privato',expectedVersion:archive.data.version})).status,200);
     await f.restart();
+    f.app.config.workspaceTeamUserIds=[f.owner.user.id,f.stranger.user.id];
     const boot=(await f.api<Bootstrap>(f.owner.token,'/api/bootstrap')).data;
     assert.ok(!boot.registeredServers?.some(item=>item.id===server));
     assert.equal(boot.projects.find(item=>item.id===project.id)?.name,machine);
-    const page=(token:string)=>f.api<{items:Conversation[]}>(token,'/api/workbench/servers/archive/conversations');
+    const alias='/api/workbench/servers/configured%3Alocal-alias';
+    const page=(token:string)=>f.api<{items:Conversation[]}>(token,alias+'/conversations?archived=1');
+    assert.equal((await f.api(f.owner.token,alias+'/verify','POST',{})).status,200);
+    const replacement = f.app.workbench.list(f.owner.user).servers.find(item => item.id === 'configured:local-alias')!;
+    const original = {...replacement,targetId:project.targetId,observation:undefined};
+    assert.equal(archivedProjectServer(project,[original]),original.id);
+    assert.equal(archivedProjectServer(project,[original,{...original,id:'other',machineKey:'other-machine'}]),undefined);
+    assert.equal(archivedProjectServer(project,[{...original,observation:{...replacement.observation!,
+        targetId:project.targetId!,machineIdentity:'different-machine'}}]),undefined);
+    assert.equal(archivedProjectServer(project,[{...replacement,canBrowse:false}]),undefined);
     const items=(await page(f.owner.token)).data.items;
     assert.deepEqual(items.map(item=>[item.id,item.serverId,item.title]),[[conversation.id,server,title]]);
     assert.equal((await page(f.stranger.token)).data.items.length,0);
+    assert.equal((await f.api<{items:Conversation[]}>(f.owner.token,alias+'/conversations')).data.items.length,0);
+    // Another server with exactly the same path does not inherit the archive.
+    f.app.config.targets.push({id:'other',nodeId:'other',kind:'ssh',sshHost:'other',workspaceRoot:f.workspaceRoot,commands:[]});
+    const unrelated='/api/workbench/servers/configured%3Aother/conversations?archived=1';
+    assert.equal((await f.api<{items:Conversation[]}>(f.owner.token,unrelated)).data.items.length,0);
+    assert.equal((await f.api(f.owner.token,url+'/conversations?archived=1')).status,404);
     assert.equal((await f.api(f.owner.token,url+'/conversations','POST',{})).status,404);
 });
 
@@ -514,22 +531,75 @@ test('server conversation creation rechecks authorization after runner attestati
     assert.equal(f.app.store.all<Project>('project').length,0);assert.equal(f.app.store.all<Conversation>('conversation').length,0);
 });
 
-test('desktop and archive aggregate only readable history and retain disconnected device conversations',async t=>{
-    const f=await fixture(t), device='device:'+ '1'.repeat(64), other='device:'+ '2'.repeat(64);
-    async function add(id:string,device?:string) {
+test('desktop history and its archive stay on the selected PC across search, sharing and pagination',async t=>{
+    const f=await fixture(t), device='1'.repeat(64), other='2'.repeat(64);
+    async function add(id:string,device?:string,legacy=false,shared=false) {
         const created=await f.create(f.owner.token,{targetId:'',name:id});assert.equal(created.status,201);
-        if (device) f.app.store.put('project',{...created.data,editorFolder:{path:'/home/test',host:'test',device,deviceRoot:true}});
-        const chat=await f.api<Conversation>(f.owner.token,'/api/conversations','POST',{projectId:created.data.id,title:id});
+        if (device) f.app.store.put('project',{...created.data,editorFolder:{path:'/home/test',host:'test',device,...(!legacy && {deviceRoot:true})}});
+        const chat=await f.api<Conversation>(f.owner.token,'/api/conversations','POST',{projectId:created.data.id,title:id,visibility:shared?'project':'private'});
         assert.equal(chat.status,201);
     }
     await add('local A',device);await add('local B',device);await add('remote PC',other);await add('without server');
-    const page=(name:string,filter?:string,token=f.owner.token)=>f.api<{items:Conversation[]}>(
-        token,'/api/workbench/servers/'+name+'/conversations'+(filter?'?device='+encodeURIComponent(filter):''));
-    assert.equal((await page('desktop')).status,400);
-    assert.deepEqual((await page('desktop',device)).data.items.map(c=>c.title).sort(),['local A','local B']);
-    assert.deepEqual((await page('archive',device)).data.items.map(c=>c.title).sort(),['remote PC','without server']);
-    assert.equal((await page('archive')).data.items.length,4);
-    assert.equal((await page('desktop',device,f.collaborator.token)).data.items.length,0);
+    await add('old A',device,true,true);await add('old B',device,true);await add('old remote',other,true);
+    const path='/api/workbench/servers/desktop/conversations';
+    const page=(pc:string,filter='',token=f.owner.token)=>f.api<{items:Conversation[];nextCursor?:string;total:number}>(
+        token,path+'?device='+encodeURIComponent(pc)+filter);
+    const titles=async (pc:string,filter='')=>(await page(pc,filter)).data.items.map(c=>c.title).sort();
+    assert.equal((await f.api(f.owner.token,path)).status,400);
+    assert.equal((await f.api(f.owner.token,path+'?archived=1')).status,400);
+    assert.equal((await page(device,'&archived=1&archived=0')).status,400);
+    assert.equal((await page(device,'&archived=all')).status,400);
+    assert.equal((await f.api(f.owner.token,'/api/workbench/servers/archive/conversations')).status,404);
+    assert.equal((await f.api(f.owner.token,'/api/conversations?archived=1')).status,400);
+    assert.deepEqual(await titles(device),['local A','local B']);
+    assert.deepEqual(await titles(device,'&archived=1&scope=mine'),['old A','old B']);
+    assert.deepEqual(await titles(device,'&archived=1&scope=team'),['old A']);
+    assert.deepEqual(await titles(device,'&archived=1&q=remote'),[]);
+    assert.deepEqual(await titles(other,'&archived=1'),['old remote']);
+    assert.equal((await page(device,'',f.collaborator.token)).data.items.length,0);
+    assert.equal((await page(device,'&archived=1',f.collaborator.token)).data.items.length,0);
+    const first=(await page(device,'&archived=1&limit=1')).data;
+    assert.equal(first.total,2);assert.ok(first.nextCursor);
+    const cursor='&cursor='+first.nextCursor;
+    assert.equal((await page(device,cursor)).status,400);
+    assert.equal((await page(other,'&archived=1'+cursor)).status,400);
+    const next=(await page(device,'&archived=1'+cursor)).data;
+    assert.equal(next.items.length,1);assert.notEqual(first.items[0].id,next.items[0].id);
+});
+
+test('legacy PC archives resolve only an exact owner mount and never expose its private fields',async t=>{
+    const f=await fixture(t);
+    const mount={path:'/home/test/chat',host:'Test PC',platform:'linux',device:'a'.repeat(64),
+        directoryIdentity:'b'.repeat(64),keyDigest:'c'.repeat(64)};
+    const created=await f.create(f.owner.token,{targetId:'',editorMount:mount});
+    assert.equal(created.status,201);
+    const project=created.data;
+    assert.deepEqual(project.editorFolder,{host:mount.host,path:mount.path});
+    const chat=await f.api<Conversation>(f.owner.token,'/api/conversations','POST',{projectId:project.id,title:'PC history'});
+    assert.equal(chat.status,201);
+    await f.restart();
+    const bootstrap=async (token=f.owner.token)=>(await f.api<Bootstrap>(token,'/api/bootstrap')).data;
+    const archive=async (device=mount.device,token=f.owner.token)=>(await f.api<{items:Conversation[]}>(
+        token,'/api/workbench/servers/desktop/conversations?archived=1&device='+device)).data.items.map(c=>c.id);
+    const boot=await bootstrap();
+    assert.deepEqual(boot.editorArchiveDevices,{[project.id]:mount.device});
+    assert.ok(!JSON.stringify(boot).includes(mount.keyDigest));
+    assert.ok(!JSON.stringify(boot).includes(mount.directoryIdentity));
+    assert.deepEqual(await archive(),[chat.data.id]);
+    assert.deepEqual(await archive('d'.repeat(64)),[]);
+    f.app.store.put('project',{...project,memberIds:[f.collaborator.user.id]});
+    const shared=await bootstrap(f.collaborator.token);
+    assert.ok(shared.projects.some(item=>item.id===project.id));
+    assert.ok(!shared.editorArchiveDevices?.[project.id]);
+    assert.deepEqual(await archive(mount.device,f.collaborator.token),[]);
+    const id='editor-mount:'+project.id;
+    for (const mismatch of [{ownerId:f.stranger.user.id},{projectId:'other'},{host:'Other PC'},{path:'/home/elsewhere'},
+        {deviceRoot:true},{device:'invalid'},null]) {
+        if (mismatch) f.app.store.put('editor-mount',{...mount,id,ownerId:f.owner.user.id,projectId:project.id,...mismatch});
+        else f.app.store.remove('editor-mount',id);
+        assert.ok(!(await bootstrap()).editorArchiveDevices?.[project.id]);
+        assert.deepEqual(await archive(),[]);
+    }
 });
 
 test('replacing a registered root preserves old chat history and gives new chats a fresh attested context',async t=>{

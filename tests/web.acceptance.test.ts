@@ -988,7 +988,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra u
   assert.equal(root.querySelector<HTMLElement>('#native-start')?.hidden, true);
 });
 
-test('Home and the server picker sort displayed machine names naturally in both languages and keep archived chats last', async t => {
+test('Home and the server picker sort machine names naturally in both languages without a global archive', async t => {
   class LocalDesktop extends FixtureApi {
     override native = true;
     onHost(handler: (host: HostContext) => void) {
@@ -1007,7 +1007,7 @@ test('Home and the server picker sort displayed machine names naturally in both 
       registered('a','Ábaco'),registered('n','02-EVO-X3'),registered('z10-work','Archivio file','z10')];
     const f = await setup(t,api,win => win.localStorage.setItem('yed1z_lang',language),'');
     const ids = (container: string) => [...f.root.querySelectorAll<HTMLButtonElement>(container+' [data-start-server]')].map(item => item.dataset.startServer);
-    const expected = ['desktop','n','a','s','z2','z10','archive'];
+    const expected = ['desktop','n','a','s','z2','z10'];
     assert.deepEqual(ids('#native-start'),expected);
     assert.deepEqual(ids('#native-start .desktop-directory'),['desktop']);
     f.click('#project-select');

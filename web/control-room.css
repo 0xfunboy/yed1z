@@ -160,6 +160,12 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .nav-item { min-height: 32px; gap: 8px; }
 :root[data-theme] .control-room-shell .nav-item.active { background: var(--room-selection); }
 .history-scopes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.history-scopes:has(> .history-archive:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+#app .history-scopes .history-archive { min-width: 32px; padding-inline: 10px; }
+.wb-conversations .history-archive span { display: none; }
+@media (max-width: 600px) {
+  .history-archive span { display: none; }
+}
 .wb-conversations > .history-scopes { margin-block-end: 6px; }
 #app .history-scopes .button {
   min-width: 0; min-height: 32px; justify-content: center; gap: 5px;

@@ -909,6 +909,8 @@ export interface Bootstrap {
     projects: Project[];
     conversations: Conversation[];
     chatArchive?: { ids:string[]; totals:Record<string,number>; sharedIds?:string[] };
+    /** Owner-only machine identities for legacy editor folders without a device on the project. */
+    editorArchiveDevices?: Record<string,string>;
     providers: Provider[];
     removableProviderIds?: string[];
     modelManagement?: { editableAccountIds: string[]; removableAccountIds: string[]; removableModelIds: string[] };

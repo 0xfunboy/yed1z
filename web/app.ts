@@ -1,6 +1,7 @@
 import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from '../src/shared/turn-limits.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget, reservedResponseTokens } from '../src/shared/context-budget.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
+import { archivedProjectServer } from '../src/shared/conversation-archive.ts';
 import { followupRequest, renderFollowups } from './chat/followup-queue.ts';
 import { diffView } from './chat/diff-view.ts';
 import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation } from '../src/contracts.ts';
@@ -224,6 +225,7 @@ export class ControlRoom {
   private conversationPages = new Map<string, { items: Conversation[]; nextCursor: string | null; total: number; loading: boolean; error?: string }>();
   private conversationPagingAvailable = true;
   private conversationScope: ConversationScope = 'mine';
+  private historyArchived = false;
   private threadSearchTimer?: ReturnType<typeof setTimeout>;
   private projectSelections = new Map<string, { conversationId: string; runId: string; taskId: string }>();
   private creatingConversation = false;
@@ -341,6 +343,8 @@ export class ControlRoom {
           this.host?.localServerRoot !== host.localServerRoot;
       if (changed) {
         this.desktopChoice = undefined;
+        this.historyArchived = false;
+        for (const key of this.conversationPages.keys()) if (key.startsWith('server:desktop\0')) this.conversationPages.delete(key);
         this.root.querySelector<HTMLDialogElement>('.desktop-workspace-dialog[open]')?.close();
       }
       this.host = host;
@@ -663,7 +667,7 @@ export class ControlRoom {
   private get project(): Project | undefined { return this.data?.projects.find(item => item.id === this.projectId); }
   private get editorWorkspaceEnabled(): boolean { return this.api.native && this.data?.workbenchFeatures?.editorWorkspace === true; }
   private get usesEditorWorkspace(): boolean {
-    if (this.serverConversationMode()) return this.editorWorkspaceEnabled && this.serverIdForProject(this.project) === 'desktop';
+    if (this.serverConversationMode()) return this.editorWorkspaceEnabled && !this.archiveServer(this.project) && this.serverIdForProject(this.project) === 'desktop';
     return this.editorWorkspaceEnabled && !this.project?.serverId && !this.conversation?.serverScope &&
       !this.linkedServer(this.project)?.canBind && !this.savedWorkspaceSelections.has(this.projectId);
   }
@@ -1134,8 +1138,10 @@ export class ControlRoom {
           // A project may move between registrations or its server grant may change
           // while every conversation ID stays the same.
           const membership = (state: Bootstrap) => JSON.stringify([
-            state.projects.map(project => [project.id,project.serverId,project.targetId,project.editorFolder?.device]),
-            state.registeredServers?.map(server => [server.id,server.machineKey,server.targetId,server.state,server.canBrowse])
+            state.projects.map(project => [project.id,project.serverId,project.targetId,project.serverDirectory?.machineIdentity,
+              project.editorFolder?.device,project.editorFolder?.deviceRoot,state.editorArchiveDevices?.[project.id]]),
+            state.registeredServers?.map(server => [server.id,server.machineKey,server.targetId,server.state,server.canBrowse,
+              server.observation?.machineIdentity,server.observation?.targetId])
           ]);
           if (data.workbenchFeatures?.serverConversations && this.data && this.conversationPages.size &&
             (previousIds.size !== incomingIds.size || [...incomingIds].some(id => !previousIds.has(id)) || membership(data) !== membership(this.data))) {
@@ -1523,7 +1529,10 @@ export class ControlRoom {
     this.homePhase = 'done';
     if (this.conversationId !== conversation.id) this.leaveModelShortcut();
     this.projectId = conversation.projectId;
-    if (this.serverConversationMode()) this.homeServerId = this.serverIdForConversation(conversation);
+    if (this.serverConversationMode()) {
+      this.homeServerId = this.serverIdForConversation(conversation);
+      this.historyArchived = !!this.archiveServer(this.project);
+    }
     this.conversationId = conversation.id;
     this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
     this.restoreDraft();
@@ -2067,7 +2076,7 @@ export class ControlRoom {
       if (this.serverConversationMode()) {
         const id = found.binding?.serverId ?? this.serverIdForProject(this.data?.projects.find(project => project.id === found.projectId));
         dialog.close();
-        if (id && id !== 'archive' && this.serverEntry(id)?.canOpen) this.selectHomeServer(id); else this.openHome();
+        if (id && this.serverEntry(id)?.canOpen) this.selectHomeServer(id); else this.openHome();
         return;
       }
       if (found.projectId) { dialog.close(); this.selectProject(found.projectId, true); return; }
@@ -2155,7 +2164,8 @@ export class ControlRoom {
 
   private get threadPageKey(): string {
     const serverId = this.threadServerId;
-    return [serverId ? 'server:' + serverId : this.projectId,this.conversationScope,this.historySearch.value.trim()].join('\0');
+    return [serverId ? 'server:' + serverId : this.projectId,this.conversationScope,this.historySearch.value.trim(),
+      this.historyArchived ? 'archive' : 'active',serverId === 'desktop' ? this.historyDevice : ''].join('\0');
   }
 
   private historyScopes(id: string): HTMLElement {
@@ -2173,6 +2183,17 @@ export class ControlRoom {
       option.append(this.el('span'));
       scopes.append(option);
     }
+    const archive = this.button('', () => {
+      this.historyArchived = !this.historyArchived;
+      clearTimeout(this.threadSearchTimer);
+      for (const input of this.root.querySelectorAll<HTMLInputElement>('#home-history-search,#history-search')) input.value = '';
+      this.renderHistory();
+    }, {className:'button subtle history-archive',icon:'archive'});
+    archive.id = id.replace('-scopes','-archive');
+    archive.hidden = true;
+    archive.setAttribute('aria-controls',id.replace('-scopes',''));
+    archive.append(this.el('span'));
+    scopes.append(archive);
     return scopes;
   }
 
@@ -2298,6 +2319,7 @@ export class ControlRoom {
   private historyMachine(chat: Conversation): string {
     const project = this.data?.projects.find(item => item.id === chat.projectId);
     const id = chat.serverId ?? chat.serverScope?.serverId ?? project?.serverId;
+    if (project?.serverConversationHome && project.serverId === id && this.archiveServer(project)) return project.name;
     const registration = id ? this.data?.registeredServers?.find(server => server.id === id) : this.linkedServer(project);
     if (registration) return this.serverLabels.registration(registration.id) ?? registration.label;
     if (project?.serverConversationHome && project.serverId && project.serverId === id) return project.name;
@@ -2342,7 +2364,8 @@ export class ControlRoom {
     const serverIds = this.serverConversationMode() && this.serverEntries().find(entry => entry.ids.includes(serverId))?.ids;
     for (const [key, page] of this.conversationPages) {
       if (!key.startsWith(projectKey) && !(serverIds && serverIds.some(id => key.startsWith('server:' + id + '\0')))) continue;
-      const [, scope, search] = key.split('\0');
+      const [, scope, search, section] = key.split('\0');
+      if (section === 'archive') continue;
       if (scope === 'mine' ? chat.ownerId !== userId : chat.visibility !== 'project') continue;
       if (search || page.loading) {
         // Search includes message text on the server. Re-query when this filter is shown.
@@ -2356,6 +2379,7 @@ export class ControlRoom {
 
   private async loadConversationPage(append = false, refresh = false): Promise<void> {
     const serverId = this.threadServerId;
+    if (!serverId && this.serverConversationMode()) return;
     if (!this.data || this.data.user.id === 'guest' || !serverId && (!this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable)) return;
     const key = this.threadPageKey, projectId = this.projectId, query = this.historySearch.value.trim();
     let page = this.conversationPages.get(key);
@@ -2364,8 +2388,9 @@ export class ControlRoom {
     this.conversationPages.set(key, page); page.loading = true; page.error = undefined;
     const epoch = this.identityEpoch, params = new URLSearchParams({limit:'24',scope:this.conversationScope});
     if (!serverId) params.set('projectId',projectId);
-    if ((serverId === 'desktop' || serverId === 'archive') && this.serverChoices().some(root => root.id === 'desktop') && this.host?.localDevice)
-      params.set('device',this.host.localDevice);
+    if (serverId === 'desktop' && this.historyDevice) params.set('device',this.historyDevice);
+    const archived = !!serverId && this.historyArchived;
+    if (archived) params.set('archived','1');
     if (query) params.set('q', query);
     if (append && page.nextCursor) params.set('cursor', page.nextCursor);
     this.renderHistory(false);
@@ -2376,7 +2401,13 @@ export class ControlRoom {
         (!serverId && !this.data.projects.some(item => item.id === projectId))) return;
       if (!Array.isArray(result.items)) throw new Error(this.english ? 'Invalid conversation page.' : 'Pagina conversazioni non valida.');
       const visibleIds = this.data.chatArchive && new Set(this.data.chatArchive.ids);
-      const items = result.items.filter(chat => chat.ownerId === this.data!.user.id || !visibleIds || visibleIds.has(chat.id));
+      const origins = archived ? this.serverEntry(serverId)?.ids : undefined;
+      const items = result.items.filter(chat => {
+        if (chat.ownerId !== this.data!.user.id && visibleIds && !visibleIds.has(chat.id)) return false;
+        if (!archived) return true;
+        const origin = this.archiveServer(this.data!.projects.find(project => project.id === chat.projectId));
+        return origin && origins?.includes(origin);
+      });
       page.items = [...new Map([...(append ? page.items : []), ...items].map(chat => [chat.id, chat])).values()];
       page.nextCursor = result.nextCursor ?? null; page.total = result.total;
       for (const summary of items) {
@@ -2407,8 +2438,18 @@ export class ControlRoom {
     const query = this.historySearch.value.trim().toLocaleLowerCase();
     const mine = this.conversationScope === 'mine';
     const serverId = this.threadServerId;
-    this.q<HTMLInputElement>('#history-search').placeholder = this.english ? 'Search conversations…' : 'Cerca conversazioni…';
+    const available = this.hasMachineArchive(serverId);
+    if (!available) this.historyArchived = false;
+    for (const input of this.root.querySelectorAll<HTMLInputElement>('#home-history-search,#history-search'))
+      input.placeholder = this.historyArchived ? (this.english ? 'Search archived chats…' : 'Cerca nelle archiviate…')
+        : this.english ? 'Search conversations…' : 'Cerca conversazioni…';
     for (const group of this.root.querySelectorAll<HTMLElement>('.history-scopes')) {
+      const archive = group.querySelector<HTMLButtonElement>('.history-archive')!;
+      archive.hidden = !available;
+      archive.setAttribute('aria-pressed',String(this.historyArchived));
+      archive.title = this.t('Conversazioni archiviate');
+      archive.setAttribute('aria-label',archive.title);
+      archive.lastElementChild!.textContent = this.english ? 'Archived' : 'Archiviate';
       group.setAttribute('aria-label', this.serverConversationMode() ? this.t('Conversazioni') : this.english ? 'Project conversations' : 'Conversazioni del progetto');
       for (const choice of group.querySelectorAll<HTMLButtonElement>('[data-history-scope]')) {
         const personal = choice.dataset.historyScope === 'mine';
@@ -2417,13 +2458,14 @@ export class ControlRoom {
       }
     }
     const matchesScope = (chat: Conversation) => mine ? chat.ownerId === this.data?.user.id : chat.visibility === 'project';
-    const paged = !!serverId || this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== 'guest';
+    const serverMode = this.serverConversationMode();
+    const paged = serverMode ? !!serverId : this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== 'guest';
     const page = paged ? this.conversationPages.get(this.threadPageKey) : undefined;
-    const local = this.data?.conversations.filter(item => !serverId && item.projectId === this.projectId && matchesScope(item)
+    const local = serverMode ? [] : this.data?.conversations.filter(item => item.projectId === this.projectId && matchesScope(item)
       && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
     const conversations = page && (!page.loading || page.items.length)
       ? page.items.map(item => this.data?.conversations.find(chat => chat.id === item.id) ?? item).filter(matchesScope) : local;
-    const total = serverId ? 0 : this.data?.chatArchive?.totals[this.projectId] ?? 0;
+    const total = serverMode ? 0 : this.data?.chatArchive?.totals[this.projectId] ?? 0;
     for (const more of this.root.querySelectorAll<HTMLButtonElement>('#older-threads, #home-older-threads')) {
       more.hidden = page ? !page.nextCursor && !page.error && !page.loading : total <= this.threadLimit;
       more.disabled = !!page?.loading;
@@ -2435,7 +2477,7 @@ export class ControlRoom {
         : this.serverConversationMode() ? this.t(mine ? 'Nessuna conversazione personale.' : 'Nessuna conversazione condivisa.')
         : mine ? (this.english ? 'Your conversations in this project will appear here.' : 'Qui troverai le tue chat di questo progetto.')
           : (this.english ? 'No conversations shared with this project yet.' : 'Nessuna chat condivisa in questo progetto.'),
-      this.t('Dettagli della conversazione'), serverId === 'archive' ? chat => this.historyMachine(chat) : undefined);
+      this.t('Dettagli della conversazione'), this.historyArchived ? chat => this.historyMachine(chat) : undefined);
     if (load && paged && !page && (serverId || this.projectId) && (!this.choosingHome || this.homePhase === 'conversation')) void this.loadConversationPage();
   }
 
@@ -2461,7 +2503,7 @@ export class ControlRoom {
       this.projectSelections.delete(deleted.projectId);
       this.homePhase = 'project';
       const serverId = this.serverIdForConversation(deleted);
-      if (serverId && serverId !== 'archive') this.selectHomeServer(serverId);
+      if (serverId) this.selectHomeServer(serverId,true,this.historyArchived);
       else this.openHome();
       return;
     }
@@ -3696,7 +3738,7 @@ export class ControlRoom {
     }
     if (this.serverConversationMode() && this.homePhase === 'done') {
       const serverId = this.serverIdForConversation(this.conversation) || this.serverIdForProject(this.project) || this.homeServerId;
-      if (serverId) this.selectHomeServer(serverId); else this.openHome();
+      if (serverId) this.selectHomeServer(serverId,true,this.historyArchived); else this.openHome();
       return;
     }
     if (this.project && !(this.view === 'control' && this.choosingHome)) this.selectProject(this.projectId, true);
@@ -3732,7 +3774,7 @@ export class ControlRoom {
   }
   private updateWorkbench(): void {
     if (!this.data) return;
-    const id = this.threadServerId;
+    const id = this.archiveServer(this.project) ? '' : this.threadServerId;
     const server = id ? this.data.registeredServers?.find(server => server.id === id && server.canBrowse && server.state !== 'archived') : undefined;
     const desktopPath = id === 'desktop'
       ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : undefined;
@@ -3786,6 +3828,7 @@ export class ControlRoom {
     }
     this.viewTrail = [];
     this.homeServerId = '';
+    this.historyArchived = false;
     this.homePhase = 'project';
     this.projectId = '';
     this.clearTeamJourney(); this.leaveModelShortcut(); this.chooseConversation();
@@ -4029,6 +4072,7 @@ export class ControlRoom {
     if (this.readingSharedChat) return unavailable(this.t('Trascrizione condivisa in sola lettura'), registeredName ?? (chat && this.historyMachine(chat)));
     if (!project) return;
 
+    if (this.archiveServer(project)) return unavailable(this.t('Conversazioni archiviate'),chat && this.historyMachine(chat));
     if (serverId || registration) {
       if (!registration || registration.state === 'archived') return unavailable(this.t('Server archiviato o non disponibile'), registeredName ?? (chat && this.historyMachine(chat)));
       const machineKey = registration.machineKey ?? registration.id;
@@ -6641,6 +6685,7 @@ export class ControlRoom {
     this.teamProfileView = undefined; this.taskMailboxes.clear(); this.runAccess.clear(); this.runAccessLoading.clear(); this.activityOpenRuns.clear();
     this.conversationPages.clear(); this.projectSelections.clear(); clearTimeout(this.threadSearchTimer); this.conversationPagingAvailable = true;
     this.conversationScope = 'mine';
+    this.historyArchived = false;
     this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.threadOpening = false;
     this.editorLookup = undefined;
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];
@@ -6691,34 +6736,47 @@ export class ControlRoom {
 
   private serverConversationMode(): boolean { return this.data?.workbenchFeatures?.serverConversations === true; }
 
+  private get historyDevice(): string | undefined {
+    const host = this.host;
+    return this.api.native && host?.trusted && !host.remoteName && host.localServerRoot ? host.localDevice : undefined;
+  }
+
+  private archiveServer(project?: Project): string | undefined {
+    if (!project || !this.data || !this.serverConversationMode()) return;
+    return archivedProjectServer(project,this.data.registeredServers ?? [],this.historyDevice,this.data.editorArchiveDevices?.[project.id]);
+  }
+
+  private hasMachineArchive(serverId: string): boolean {
+    if (!serverId || !this.data) return false;
+    const entry = this.serverEntry(serverId), data = this.data;
+    return !!entry?.canOpen && data.projects.some(project => entry.ids.includes(this.archiveServer(project) ?? '') &&
+      ((data.chatArchive?.totals[project.id] ?? 0) > 0 || data.conversations.some(chat => chat.projectId === project.id)));
+  }
+
   private serverIdForProject(project?: Project): string {
     if (!project) return '';
     const registration = this.linkedServer(project);
     if (registration?.canBrowse && registration.state !== 'archived') return registration.id;
-    if (!project.serverId && this.api.native && this.host?.trusted && !this.host.remoteName && this.host.localServerRoot &&
-        this.host.localDevice && project.editorFolder?.device === this.host.localDevice) return 'desktop';
-    return 'archive';
+    if (!project.serverId && !project.targetId && this.historyDevice && project.editorFolder?.device === this.historyDevice) return 'desktop';
+    return this.archiveServer(project) ?? '';
   }
 
   private serverIdForConversation(conversation?: Conversation): string {
     if (!conversation) return '';
     const id = conversation.serverId ?? conversation.serverScope?.serverId;
-    if (id) return this.data?.registeredServers?.some(server => server.id === id && server.canBrowse && server.state !== 'archived') ? id : 'archive';
-    return this.serverIdForProject(this.data?.projects.find(project => project.id === conversation.projectId));
+    const project = this.data?.projects.find(project => project.id === conversation.projectId);
+    if (!id) return this.serverIdForProject(project);
+    if (this.data?.registeredServers?.some(server => server.id === id && server.canBrowse && server.state !== 'archived')) return id;
+    return project?.serverId === id ? this.archiveServer(project) ?? '' : '';
   }
 
   private serverEntries(): ServerEntry[] {
-    const entries: ServerEntry[] = this.serverGroups().map(group => {
+    return this.serverGroups().map(group => {
       const first = group.preferred;
       return {id:first.id,key:group.key,label:group.label,path:first.path,ids:group.roots.map(root => root.id),
         canOpen:first.canBrowse,canCreate:this.canWrite && first.canBind && !first.rootRestricted,rootRestricted:first.rootRestricted,
         status:first.canBind && !first.rootRestricted ? undefined : first.status};
     });
-    const archive = this.data?.projects.some(project => this.serverIdForProject(project) === 'archive' &&
-      ((this.data?.chatArchive?.totals[project.id] ?? 0) > 0 || this.data?.conversations.some(chat => chat.projectId === project.id)));
-    if (archive || this.homeServerId === 'archive') entries.push({id:'archive',key:'archive',label:this.t('Conversazioni archiviate'),
-      ids:['archive'],canOpen:true,canCreate:false});
-    return entries;
   }
 
   private activeServerEntry(entries = this.serverEntries()): ServerEntry | undefined {
@@ -6736,7 +6794,7 @@ export class ControlRoom {
       status:restricted ? this.t('Cartella iniziale riservata') : undefined,canOpen:registration.canBrowse,canCreate:this.canWrite && registration.canBind && !restricted};
   }
 
-  private selectHomeServer(serverId: string, writeHash = true): void {
+  private selectHomeServer(serverId: string, writeHash = true, archived = false): void {
     const entry = this.serverEntry(serverId);
     if (!entry?.canOpen) { this.openHome(writeHash); return; }
     if (!this.choosingHome) {
@@ -6746,6 +6804,7 @@ export class ControlRoom {
     this.closeWorkingFolderPicker(); this.clearTeamJourney(); this.leaveModelShortcut();
     this.viewTrail = [];
     this.homeServerId = serverId; this.homePhase = 'conversation';
+    this.historyArchived = archived && this.hasMachineArchive(serverId);
     this.projectId = ''; this.chooseConversation(); this.conversationScope = 'mine';
     this.searchQuery = ''; this.searchResults = undefined;
     clearTimeout(this.threadSearchTimer);
@@ -6832,7 +6891,7 @@ export class ControlRoom {
         const path = this.el('code','server-root-path',directory); path.title = directory; identity.append(path);
       }
       if (entry.status) identity.append(this.el('span','fine-print',entry.status));
-      open.append(this.icon(entry.id === 'desktop' ? 'remote' : entry.id === 'archive' ? 'folder' : 'server'),identity);
+      open.append(this.icon(entry.id === 'desktop' ? 'remote' : 'server'),identity);
       if (entry.canOpen) open.append(this.icon('chevron'));
       row.append(open); list.append(row);
     }
@@ -8137,6 +8196,7 @@ export class ControlRoom {
       if (context && !this.data!.projects.some(project => project.id === context.id)) this.data!.projects.push(context);
       this.projectId = conversation.projectId; this.conversationId = conversation.id; this.runId = ''; this.taskId = '';
       if (server) this.homeServerId = server.id;
+      this.historyArchived = false;
       this.conversationScope = 'mine';
       this.homePhase = 'done';
       this.dismissVisibleDeliveryNotices();

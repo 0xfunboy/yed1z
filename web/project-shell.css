@@ -76,6 +76,11 @@
   border: 1px solid var(--room-divider); background: var(--panel);
 }
 .desktop-current-folder > .icon { color: var(--muted); }
+@media (max-width: 480px) {
+  .desktop-current-folder { grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+  .desktop-current-folder > .icon { align-self: start; }
+  .desktop-current-folder > .button { grid-column: 1 / -1; justify-content: center; }
+}
 .desktop-folder-actions {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px;
 }

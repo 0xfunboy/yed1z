@@ -383,6 +383,7 @@ export class Application {
             workbenchFeatures: { turnWorkspaceBinding:true, contextCompaction:true, automaticCompactionPercent:AUTO_COMPACTION_PERCENT, serverExplorer:true, serverConversations:true, editorWorkspace:true, editorSessions:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
             registeredServers: this.workbench.list(user).servers,
+            editorArchiveDevices: this.workbench.editorArchiveDevices(user,projects),
             workspaces: visibleWorkspaces(projects,this.store),
             executionContexts: projects.map(project => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ''))),
             projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,workspaceId:describeWorkspace(project).id}, models)),
@@ -1110,10 +1111,13 @@ export class Application {
         }
         if ((serverConversations || pathname === '/api/conversations') && method === 'GET') {
             const device = url.searchParams.get('device') || undefined;
+            const archived = url.searchParams.has('archived');
+            if (archived) assert(serverConversations && url.searchParams.get('archived') === '1' && url.searchParams.getAll('archived').length === 1,
+                400,'CHAT_ARCHIVE','Seleziona un PC o un server per consultare le conversazioni archiviate.');
             const page = conversationPage(this.store, user, {
                 ...(serverConversations ? {
-                    projectIds:this.workbench.conversationProjects(user,serverConversations,device),
-                    archiveKey:hash(JSON.stringify([serverConversations,device])),
+                    projectIds:this.workbench.conversationProjects(user,serverConversations,device,archived),
+                    archiveKey:hash(JSON.stringify(archived ? [serverConversations,device,'archived'] : [serverConversations,device])),
                 } : {projectId:url.searchParams.get('projectId') ?? undefined}),
                 q: url.searchParams.get('q') ?? undefined, scope: url.searchParams.get('scope') ?? undefined, cursor: url.searchParams.get('cursor') ?? undefined,
                 limit: integer(url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined, 24, 1, 100)

@@ -121,40 +121,54 @@ test('server Home opens and creates conversations, including history across lega
   await f.client.refresh();
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
   assert.equal(f.root.querySelectorAll('#native-start [data-start-server^="configured:"]').length,1);
+  assert.equal(f.root.querySelector('#native-start [data-start-server="archive"]'),null);
   start().click();
   const previous = () => f.root.querySelector<HTMLButtonElement>('#home-history [data-conversation-id="historic-chat"]');
   await eventually(() => !!previous(),'Historical conversation missing');
   assert.ok(!f.root.querySelector('#home-history [data-conversation-id="archive-chat"]'));
+  assert.ok(f.root.querySelector<HTMLButtonElement>('#home-history-archive')!.hidden);
   previous()!.click();
   assert.match(f.dom.window.location.hash,/server=configured%3Asame-host.*conversation=historic-chat/u);
   f.root.querySelector<HTMLButtonElement>('#new-conversation')!.click();
   await eventually(() => f.requests.some(call => call.method === 'POST' && call.path === '/api/workbench/servers/configured%3Asame-host/conversations' && call.status === 201),
     'Creating from the historical conversation lost its registration');
   f.root.querySelector<HTMLButtonElement>('#project-select')!.click();
-  f.root.querySelector<HTMLButtonElement>('#working-folder-picker [data-start-server="archive"]')!.click();
-  await eventually(() => !!f.root.querySelector('#home-history [data-conversation-id="archive-chat"]'),'Unbound history missing');
-  assert.equal(f.root.querySelector('#home-new-conversation'),null);
+  assert.ok(f.root.querySelector('#working-folder-picker [data-start-server="configured:local"]'));
+  assert.equal(f.root.querySelector('#working-folder-picker [data-start-server="archive"]'),null);
+  assert.ok(f.root.querySelector<HTMLButtonElement>('#history-archive')!.hidden);
 });
 
-test('archive shows the saved server and latest chat name alongside disconnected PCs without exposing paths', async t => {
+test('both histories scope archives to the selected server, retaining the latest title and read-only original workspace', async t => {
   const f = await realUi(t,'admin');
   const response = await f.dom.window.fetch('/api/workbench/servers/configured%3Alocal/conversations', {
     method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({title:'Conversazione precedente'})});
   assert.equal(response.status,201);
   const {conversation,project} = await response.json() as {conversation:Conversation;project:Project};
-  const offline = f.app.store.put<Project>('project',{...project,id:'historic-home',serverId:'retired',name:'Server-Laboratorio',
-    targetId:'retired-target',serverDirectory:undefined,serverConversationHome:true});
+  const offline = f.app.store.put<Project>('project',{...project,id:'historic-home',serverId:'retired',name:'Server-Laboratorio',serverConversationHome:true});
+  const unrelated = f.app.store.put<Project>('project',{...offline,id:'another-home',serverId:'another-retired',targetId:'another-target',serverDirectory:undefined});
   const personal = f.app.store.put<Project>('project',{...project,id:'old-pc',serverId:undefined,targetId:undefined,serverDirectory:undefined,
     serverConversationHome:undefined,editorFolder:{path:'C:/Users/Test',host:'PERSONAL-PC',deviceRoot:true,device:'other-device'}});
-  for (const context of [offline, personal]) {
+  for (const context of [offline, unrelated, personal]) {
     f.app.store.put<Conversation>('conversation',{...conversation,id:'chat-'+context.id,projectId:context.id,serverId:context.serverId,serverScope:undefined});
   }
   await f.client.refresh();
-  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="archive"]')!.click();
-  const entry = (id: string) => f.root.querySelector<HTMLButtonElement>('#home-history [data-conversation-id="chat-'+id+'"]');
-  await eventually(() => !!entry(personal.id) && !!entry(offline.id), 'Missing history for disconnected machines');
-  assert.equal(entry(personal.id)!.querySelector('.history-machine')?.textContent,'PERSONAL-PC');
-  assert.doesNotMatch(entry(personal.id)!.textContent!,/Users/);
+  assert.equal(f.root.querySelector('#native-start [data-start-server="archive"]'),null);
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  const entry = (id: string, area = '#home-history') => f.root.querySelector<HTMLButtonElement>(area+' [data-conversation-id="chat-'+id+'"]');
+  const active = (area = '#home-history') => f.root.querySelector(area+' [data-conversation-id="'+conversation.id+'"]');
+  const toggle = (area = '#home-history') => f.root.querySelector<HTMLButtonElement>(area+'-archive')!;
+  await eventually(() => !!active(),'Current server history missing');
+  assert.equal(entry(offline.id),null);
+  assert.equal(toggle().hidden,false);
+  assert.equal(toggle().getAttribute('aria-pressed'),'false');
+  toggle().click();
+  await eventually(() => !!entry(offline.id),'Missing archive on the original server');
+  assert.equal(toggle().getAttribute('aria-pressed'),'true');
+  assert.equal(active(),null);
+  assert.equal(entry(unrelated.id),null);
+  assert.equal(entry(personal.id),null);
+  assert.ok(f.requests.some(call => call.method === 'GET' && call.status === 200 &&
+    call.path.startsWith('/api/workbench/servers/configured%3Alocal/conversations?') && new URL(call.path,f.origin).searchParams.get('archived') === '1'));
   assert.equal(entry(offline.id)!.querySelector('.history-machine')?.textContent,'Server-Laboratorio');
   const rename = await f.dom.window.fetch('/api/conversations/chat-historic-home', {method:'PATCH',
     headers:{'content-type':'application/json'},body:JSON.stringify({title:'Migrazione completata',expectedTitle:conversation.title})});
@@ -162,10 +176,26 @@ test('archive shows the saved server and latest chat name alongside disconnected
   await f.client.refresh();
   await eventually(() => entry(offline.id)?.querySelector('strong')?.textContent === 'Migrazione completata', 'Archive retained old title');
   assert.equal(entry(offline.id)!.querySelector('.history-machine')?.textContent,'Server-Laboratorio');
-  assert.equal(f.root.querySelector('#home-new-conversation'),null);
   entry(offline.id)!.click();
   await eventually(() => f.root.querySelector('#page-title')?.textContent === 'Migrazione completata','Archive header lost latest title');
   assert.equal(f.root.querySelector('#workspace-context-machine')?.textContent,'Server-Laboratorio');
+  assert.ok(f.root.querySelector<HTMLElement>('#chat-folder-scope')!.hidden);
+  const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Tentativo di scrittura';
+  input.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+  assert.equal(f.root.querySelector('#composer-next')!.textContent,'Conversazioni archiviate');
+  assert.ok(f.root.querySelector<HTMLButtonElement>('#send')!.disabled);
+  assert.equal(f.app.store.require<Project>('project',offline.id).serverId,'retired');
+  await eventually(() => !!entry(offline.id,'#history'),'Sidebar lost the machine archive');
+  assert.equal(toggle('#history').hidden,false);
+  assert.equal(toggle('#history').getAttribute('aria-pressed'),'true');
+  assert.equal(entry(unrelated.id,'#history'),null);
+  assert.equal(entry(personal.id,'#history'),null);
+  toggle('#history').click();
+  await eventually(() => !!active('#history'),'Could not switch back to current server history');
+  assert.equal(toggle('#history').getAttribute('aria-pressed'),'false');
+  assert.equal(entry(offline.id,'#history'),null);
+  assert.ok(!f.requests.some(call => call.path.startsWith('/api/workbench/servers/archive/conversations')));
 });
 
 test('a restricted starting folder keeps history, suppresses file actions, and preserves explicit registration when another root is available', async t => {
