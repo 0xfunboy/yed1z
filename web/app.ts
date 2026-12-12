@@ -4299,7 +4299,9 @@ export class ControlRoom {
     const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role, singleThread && this.teamThread]);
     if (this.teamJourney?.key !== key) {
       const epoch = this.identityEpoch;
-      const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id;
+      const thread = singleThread ? this.conversationId : undefined;
+      const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id &&
+        (!thread || this.view === 'journey' && this.conversationId === thread && this.teamThread === thread);
       this.teamJourney?.panel.dispose();
       const panel = new ProjectJourney(this.document,this.api,project,this.english,{
         ownerId:data.user.id,viewer:!this.canWrite,canManage:this.managesProject,singleThread,

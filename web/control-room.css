@@ -712,7 +712,7 @@ body:has(.control-room-interface) { padding: 0; }
   }
   .dialog .wb-actions > .wb-button { flex-basis: 7rem; }
 }
-.dialog .share-note-actions { justify-content: space-between; column-gap: var(--room-group-gap); }
+.dialog .dialog-actions.share-note-actions { justify-content: space-between; column-gap: var(--room-group-gap); }
 :root[data-theme] .share-note-actions > .button { margin-inline-start: auto; }
 .share-note-actions > .fine-print { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .attachment-dialog .dialog-body { display: grid; gap: var(--room-group-gap); }

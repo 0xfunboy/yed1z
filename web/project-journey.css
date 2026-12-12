@@ -143,6 +143,9 @@
 }
 .project-thread-head h3 { margin-block: 0 4px; }
 .project-thread-actions { margin-block-start: var(--room-group-gap); }
+@container (max-width: 32rem) {
+  .project-thread-actions > .button { flex: 1 1 13rem; justify-content: center; text-align: center; }
+}
 .project-thread-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

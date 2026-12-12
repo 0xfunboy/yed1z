@@ -63,13 +63,18 @@ export class ProjectJourney {
     this.index.append(conversations,this.input,this.threads,this.status,this.more);
     this.detail=el('section','project-journey-detail');
     if (!actions.singleThread) layout.append(this.index);
-    layout.append(this.detail);this.root.append(head,layout);this.drawEmpty();
+    if (!actions.singleThread || actions.people) this.root.append(head);
+    layout.append(this.detail);this.root.append(layout);this.drawEmpty();
   }
   private get doc(){return this.root.ownerDocument;}
   dispose(){this.active=false;this.indexGeneration++;this.detailGeneration++;this.root.remove();this.rows=[];this.selected=undefined;this.noteDraft='';this.draftId='';}
   refresh(){if(!this.actions.singleThread)void this.loadIndex(false);if(this.selected)void this.loadDetail();}
   private drawEmpty(){
     const {el,say}=this.ui;
+    if (this.actions.singleThread) {
+      this.detail.replaceChildren(el('p','fine-print',say('Caricamento…','Loading…')));
+      return;
+    }
     this.detail.replaceChildren(el('h3','',say('Discussioni e attività','Discussions and activity')),el('p','fine-print',say('Apri un thread per leggere i passaggi pubblicati, discutere con i developer o seguire le attività.','Open a thread to read published handoffs, discuss with developers or follow the work.')));
   }
   private async loadIndex(append:boolean){
