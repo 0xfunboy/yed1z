@@ -55,7 +55,7 @@ dt, dd { margin: 0; }
 #engines { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 14px; }
 .engine { padding: 10px 8px; border-top: 1px solid var(--line); display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
 .engine strong { overflow-wrap: anywhere; }
-.engine-actions { display: flex; justify-content: end; gap: 6px; }
+.engine-actions { display: flex; justify-content: end; gap: 8px; }
 button, input, select { font: inherit; color: inherit; background: var(--control); border: 1px solid var(--control-line); border-radius: 0; padding: 4px 12px; }
 button { cursor: pointer; }
 button:disabled { opacity: .62; cursor: default; }
@@ -76,7 +76,8 @@ article dl { grid-template-columns: minmax(0, 1fr) max-content; align-items: cen
 article dd { text-align: end; font-variant-numeric: tabular-nums; }
 .engine :is(button, input, select), #access :is(button, input) { min-height: 34px; }
 form#access { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-form#access label { display: grid; gap: 4px; }
+form#access label { display: grid; gap: 4px; min-width: 0; flex: 1 1 15rem; }
+form#access input { min-width: 0; width: 100%; }
 form#access button { margin: 0; }
 @media (max-width: 540px) {
   header { gap: 8px; }
@@ -84,10 +85,15 @@ form#access button { margin: 0; }
   .heading h1 { font-size: 32px; }
   .heading h2 { font-size: 20px; }
   #engines { grid-template-columns: minmax(0, 1fr); }
-  .engine { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .engine { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .engine strong { grid-column: 1 / -1; }
+  form#access label { flex-basis: 100%; }
+  form#access button { flex: 1 1 0; }
 }
 @media (max-width: 400px) {
   header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
   header > :nth-child(even) { justify-self: end; }
+  .engine { grid-template-columns: minmax(0, 1fr); }
+  .engine-actions:empty { display: none; }
+  .engine-actions button { flex: 1 1 0; }
 }

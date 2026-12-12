@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Aspetto e pulsanti dei dialoghi**
+
+Il candidato `edbfacc46aa2` dai sorgenti `8298eb2b4411` ha superato 1396 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-appearance-actions-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Salva e Ripristina disposizione occupano due colonne uguali allineate ai campi in Aspetto. La conferma del ripristino resta visibile dentro la finestra. Le coppie di pulsanti nei dialoghi condividono la stessa griglia. Rivisti anche divisori, margini e comandi di account, catalogo, terminale, guida e pannelli di stato.
+
 **12 dicembre 2026 · Strumenti della conversazione e spaziature**
 
 Il candidato `95d9fee0cde5` dai sorgenti `70ed61d00670` ha superato 1396 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-conversation-tools-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `95d9fee0cde5` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. I menu sono stati verificati anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `95d9fee0cde5` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. I menu sono stati verificati anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 I cinque strumenti della cartella si aprono dai tre puntini nella chat, secondo i permessi. Il percorso di lavoro, le missioni e le consegne seguono la conversazione. Il pannello Git verifica la destinazione e nelle sottocartelle è in sola lettura. Squadra e conoscenza approvata restano condivise. Pagine e dialoghi usano spaziature e divisori comuni.
 

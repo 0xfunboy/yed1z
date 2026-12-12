@@ -13333,13 +13333,16 @@
       const form = this.el("form");
       const save = this.el("button", "button primary", this.t("Salva"));
       save.type = "submit";
+      save.prepend(this.icon("check"));
+      const feedback = this.el("p", "fine-print appearance-feedback");
+      feedback.setAttribute("role", "status");
       const reset = this.button(this.english ? "Reset layout" : "Ripristina disposizione", () => {
         this.workbench.resetLayout();
-        this.toast(this.english ? "Layout restored." : "Disposizione ripristinata.");
+        feedback.textContent = this.english ? "Layout restored." : "Disposizione ripristinata.";
       }, { className: "button subtle", icon: "refresh" });
       const actions = this.el("div", "dialog-actions");
       actions.append(save, reset);
-      form.append(this.field(this.t("Tema"), theme), this.field(this.t("Effetti visivi"), motion, this.appearance.reduced ? this.t("Il sistema richiede movimento ridotto e limita gli effetti.") : void 0), actions);
+      form.append(this.field(this.t("Tema"), theme), this.field(this.t("Effetti visivi"), motion, this.appearance.reduced ? this.t("Il sistema richiede movimento ridotto e limita gli effetti.") : void 0), actions, feedback);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -22732,8 +22735,10 @@
       container.append(notice);
     }
     toast(text, error = false) {
-      const toast = this.el("div", `toast ${error ? "error" : ""}`, text);
-      this.q("#toasts").append(toast);
+      const stack = this.q("#toasts"), previous = stack.lastElementChild;
+      if (!error && previous?.matches(".toast:not(.error, .delivery-notice)") && previous.textContent === text) previous.remove();
+      const toast = this.el("div", error ? "toast error" : "toast", text);
+      stack.append(toast);
       setTimeout(() => toast.remove(), 5500);
     }
     showBanner(message, error = false, kind = "persistent") {
