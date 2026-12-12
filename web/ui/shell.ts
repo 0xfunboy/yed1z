@@ -1,10 +1,13 @@
 import { ATTACHMENT_ACCEPT } from '../../src/shared/attachment-formats.ts';
 
-// Shared shortcuts are authored once. Each host menu keeps its own access checks.
+// The server workbench presents these actions only in the active conversation.
 export const folderToolsHeading = 'Strumenti della cartella';
 export const sharedFolderTools = [
+  { view: 'workspace', label: 'Cartella e Git', icon: 'git' },
   { view: 'agents', label: 'Agenti', icon: 'people' },
   { view: 'knowledge', label: 'Conoscenza', icon: 'book' },
+  { view: 'journey', label: 'Percorso di lavoro', icon: 'activity' },
+  { view: 'releases', label: 'Consegne e rilasci', icon: 'rocket' },
 ] as const;
 
 /** Static shared Web/VS Code shell. Behavior and authenticated state are composed by ControlRoom. */
@@ -22,15 +25,13 @@ export function controlRoomShell(messageLimit: number): string {
         <p>Configurazione e accesso</p>
         <button type="button" class="wb-button" id="project-settings">Configurazione</button>
         <button type="button" class="wb-button" id="manage-workspace" hidden><span></span></button>
-        <button type="button" class="wb-button" data-view="workspace">Cartella e Git</button>
+        <button type="button" class="wb-button" data-view="workspace">${sharedFolderTools[0].label}</button>
         <button type="button" class="wb-button" id="add-developer" hidden>Team della cartella</button>
         <button type="button" class="wb-button" id="folder-visibility" hidden>Visibilità</button>
       </div>
       <div class="folder-menu-group">
         <p>${folderToolsHeading}</p>
-        ${sharedFolderTools.map(tool => `<button type="button" class="wb-button" data-view="${tool.view}">${tool.label}</button>`).join('')}
-        <button type="button" class="wb-button" id="open-journey" data-view="journey">Percorso di lavoro</button>
-        <button type="button" class="wb-button" data-view="releases">Consegne e rilasci</button>
+        ${sharedFolderTools.slice(1).map(tool => `<button type="button" class="wb-button"${tool.view === 'journey' ? ' id="open-journey"' : ''} data-view="${tool.view}">${tool.label}</button>`).join('')}
       </div>
       <div class="folder-menu-group" id="folder-management" hidden>
         <button type="button" class="wb-button" id="folder-rename">Rinomina in YED1Z</button>

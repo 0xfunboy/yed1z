@@ -468,6 +468,12 @@ try {
                 await menu.getByRole('menuitem',{name:'Nuova cartella…',exact:true}).click();
                 const createFolder = ui.getByRole('dialog',{name:'Nuova cartella',exact:true});
                 await createFolder.getByText(`studio · ${serverRoot}`,{exact:true}).waitFor();
+                const controls = await createFolder.locator('.wb-actions > button').evaluateAll((buttons: HTMLElement[]) =>
+                    buttons.map(item => item.getBoundingClientRect().toJSON()));
+                assert.equal(controls.length,2);
+                assert.ok(controls[0].height>=38 && controls[0].height===controls[1].height &&
+                    (controls[1].left-controls[0].right>=8 || controls[1].top-controls[0].bottom>=8), JSON.stringify(controls));
+                await layout(ui,`explorer-create-folder-${width}`);
                 await ui.keyboard.press('Escape');
                 await createFolder.waitFor({state:'detached'});
                 await tree.press('Shift+F10');
@@ -538,7 +544,9 @@ try {
                 const tools = (buttons: any) => buttons.evaluateAll((items: HTMLButtonElement[]) => items.map(button =>
                     [button.innerText.trim(),button.querySelector('svg')?.getAttribute('data-icon')]));
                 const shared = await tools(shortcuts.locator('button'));
-                assert.deepEqual(shared,[['Agenti','people'],['Conoscenza','book']]);
+                assert.deepEqual(shared,[['Cartella e Git','git'],['Agenti','people'],['Conoscenza','book'],
+                    ['Percorso di lavoro','activity'],['Consegne e rilasci','rocket']]);
+                assert.equal(await options.locator('.conversation-tool-location code').innerText(),serverRoot);
                 const groupLayout = await options.evaluate((dialog: HTMLElement) => {
                     const body = dialog.querySelector<HTMLElement>('.dialog-body')!;
                     const sections = [...body.querySelectorAll<HTMLElement>('.conversation-settings-groups > * + *')];
@@ -549,15 +557,38 @@ try {
                 });
                 assert.deepEqual(groupLayout,{aligned:true,divided:true});
                 await layout(ui,`server-chat-settings-${width}`);
+                const positionSaved = ui.waitForResponse((response: any) => response.url().endsWith('/api/me/position')
+                    && response.request().method() === 'PATCH' && response.request().postDataJSON().view === 'knowledge');
                 await shortcuts.getByRole('button',{name:'Conoscenza',exact:true}).click();
+                const saved = await positionSaved;
+                assert.ok(saved.ok()); await saved.finished();
                 await ui.locator('#project-knowledge-content').waitFor();
-                await ui.locator('#folder-options-trigger').press('Enter');
-                const folderPanel=ui.locator('#folder-options-panel');
-                assert.deepEqual(await tools(folderPanel.locator('[data-view=agents], [data-view=knowledge]')),shared);
-                await layout(ui,`server-folder-tools-${width}`);
-                await ui.keyboard.press('Escape');
+                const checkTool = async (view:string) => {
+                    const location = new URLSearchParams(new URL(ui.url()).hash.slice(1));
+                    assert.equal(location.get('view'),view);
+                    assert.equal(location.get('server'),payload.project.serverId);
+                    assert.equal(location.get('conversation'),payload.conversation.id);
+                    assert.equal(await ui.locator('#folder-options-trigger, #chat-folder-scope, #chat-options').filter({visible:true}).count(),0);
+                    assert.equal(await badge.locator('#workspace-context-name').innerText(),serverRoot);
+                };
+                await checkTool('knowledge');
+                await ui.reload();
+                await ui.locator('#project-knowledge-content').waitFor();
+                await checkTool('knowledge');
+                await layout(ui,`server-knowledge-${width}`);
+                for (const [view, selector] of [['journey','.project-thread-head'],['agents','.project-missions'],
+                        ['releases','.project-release-list'],['workspace','.workspace-git']] as const) {
+                    await ui.locator('#view-back').click();
+                    await ui.locator('#chat-options').press('Enter');
+                    await options.locator(`[data-chat-tool="${view}"]`).click();
+                    await ui.locator(selector).waitFor();
+                    await checkTool(view);
+                    if(view==='journey') assert.equal(await ui.locator('.project-journey-index').count(),0);
+                    await layout(ui,`server-${view}-tool-${width}`);
+                }
                 await ui.locator('#view-back').click();
                 await ui.locator('#message-input').waitFor({state:'visible'});
+                assert.equal(new URLSearchParams(new URL(ui.url()).hash.slice(1)).get('conversation'),payload.conversation.id);
                 if (width > 720) {
                     const draft=ui.locator('#message-input');
                     await draft.fill('Bozza del server');
@@ -609,7 +640,7 @@ try {
                 }
                 return {width,server:payload.project.serverId,directConversation:true,treeBeforeChat:width>720,deliveryToastVerified,
                     explorerFullHeightMenu:true,folderScopeVerified:true,protectedEntriesExplained:true,
-                    sharedShortcuts:shared, categoryDividers:groupLayout.divided};
+                    conversationTools:shared, hiddenOutsideChat:true, restoredAfterReload:true, categoryDividers:groupLayout.divided};
             } finally { await ctx.close(); }
         });
     } finally { await currentServer.close(); }

@@ -4,15 +4,68 @@ import { createServer } from 'node:http';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
-import type { GitSyncReceipt, Project, Provider } from '../src/contracts.ts';
+import type { Conversation, GitSyncReceipt, Project, Provider, WorkspaceGitState } from '../src/contracts.ts';
+import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { canonicalWorkspaceResource } from '../src/resource-quarantine.ts';
 
 const git=(cwd:string,...args:string[])=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid',...args],{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe'],env:{...process.env,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'}}).trim();
+test('conversation Git checks the bound checkout and never applies subfolder actions to the shared server root',async t=>{
+    const root=await mkdtemp(path.join(tmpdir(),'yed1z-git-chat-'));
+    t.after(()=>rm(root,{recursive:true,force:true}));
+    const home=path.join(root,'home'),nested=path.join(home,'nested');
+    await mkdir(nested,{recursive:true});
+    for (const [dir,branch] of [[home,'top'],[nested,'inner']]) {
+        git(dir,'init','--initial-branch='+branch);
+        git(dir,'commit','--allow-empty','-m',branch);
+    }
+    const config=defaultConfig();
+    config.port=0;config.providers=[];
+    config.targets=[{id:'local',kind:'local',nodeId:'strix01',workspaceRoot:home,commands:[]}];
+    const app=new Application({directory:path.join(root,'state'),config});
+    const admin=app.store.createUser('qa','admin'),other=app.store.createUser('peer','operator');
+    const address='http://127.0.0.1:'+await app.listen();
+    t.after(()=>app.close());
+    const post=async <T>(endpoint:string,data:object,token=admin.token)=>{
+        const res=await fetch(address+endpoint,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)});
+        return {status:res.status,data:await res.json() as T};
+    };
+    async function open(title:string,serverPath?:string) {
+        const response=await post<{project:Project;conversation:Conversation}>('/api/workbench/servers/configured%3Alocal/conversations',{title,serverPath});
+        assert.equal(response.status,201,JSON.stringify(response.data));
+        const {project,conversation}=response.data;
+        return {project,endpoint:'/api/conversations/'+conversation.id+'/git/',expectedWorkspace:conversationDestination(project,conversation)};
+    }
+    const initial=await open('Initial'),sub=await open('Subfolder',nested);
+    assert.equal(initial.project.id,sub.project.id);
+    const account=await post<{id:string}>('/api/git-profiles',{label:'Personal',origin:'https://github.com',username:'fixture'});
+    assert.equal(account.status,201);
+    assert.equal((await post(initial.endpoint+'profile',{expectedWorkspace:initial.expectedWorkspace,profileId:account.data.id})).status,200);
+    const expectedWorkspace=sub.expectedWorkspace;
+    const selected=await post<WorkspaceGitState>(sub.endpoint+'state',{expectedWorkspace});
+    assert.equal(selected.status,200,JSON.stringify(selected.data));
+    assert.equal(selected.data.checkout.branch,'inner');
+    assert.equal(selected.data.canSync,false);
+    assert.deepEqual(selected.data.profiles,[]);assert.deepEqual(selected.data.operations,[]);
+    assert.equal(selected.data.selectedProfileId,undefined);
+    assert.equal((await post(sub.endpoint+'sync',{expectedWorkspace,action:'fetch'})).status,409);
+    assert.equal((await post(sub.endpoint+'profile',{expectedWorkspace,profileId:''})).status,409);
+    assert.equal((await post(sub.endpoint+'state',{})).status,428);
+    assert.equal((await post(sub.endpoint+'state',{expectedWorkspace:initial.expectedWorkspace})).status,409);
+    assert.equal((await post(initial.endpoint+'profile',{expectedWorkspace,profileId:''})).status,409);
+    assert.ok([403,404].includes((await post(sub.endpoint+'state',{expectedWorkspace},other.token)).status));
+    const top=await post<WorkspaceGitState>(initial.endpoint+'state',{expectedWorkspace:initial.expectedWorkspace});
+    assert.equal(top.status,200,JSON.stringify(top.data));
+    assert.equal(top.data.checkout.branch,'top');
+    assert.equal(top.data.selectedProfileId,account.data.id);
+    await rename(nested,nested+'-old');await mkdir(nested);
+    assert.equal((await post(sub.endpoint+'state',{expectedWorkspace})).status,409);
+});
+
 test('two private Git profiles clone, fast-forward and explicitly push via authenticated smart HTTP; receipts fence workspace mutations',async t=>{
     const root=await mkdtemp(path.join(tmpdir(),'yed1z-git-sync-test-'));
     t.after(()=>rm(root,{recursive:true,force:true}));

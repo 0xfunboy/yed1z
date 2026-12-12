@@ -283,6 +283,54 @@ export class Application {
         });
     }
 
+    private async conversationGit(user: User, chatId: string, action: string, input: Record<string, unknown>, signal: AbortSignal) {
+        assert(['state','profile','sync'].includes(action),404,'NOT_FOUND','Operazione Git non disponibile.');
+        const { expectedWorkspace, ...request } = input;
+        const current = () => {
+            const actor = this.store.require<User>('user',user.id);
+            checkTurnDestination(this.store,actor,chatId,expectedWorkspace,true);
+            assert(typeof expectedWorkspace === 'string',428,'WORKSPACE_REQUIRED','Riapri la conversazione prima di usare Git.');
+            const chat = this.store.own<Conversation>(actor,'conversation',chatId);
+            const project = this.store.projectFor(actor,chat.projectId);
+            assert(project.targetId && !chat.editorChatFolder,409,'WORKSPACE_REQUIRED','Gestisci questa cartella direttamente in VS Code.');
+            assert(!chat.serverScope || action === 'state',409,'GIT_SCOPE_READ_ONLY','Git è in sola lettura nella sottocartella della conversazione.');
+            return {actor,project,scope:chat.serverScope};
+        };
+        const {actor,project,scope} = current();
+        if (action === 'state' && !['operator','admin'].includes(actor.role))
+            return {checkout:{state:'unavailable',reason:'operator-required'},canSync:false,profiles:[],origins:[],operations:[]};
+        operator(actor);
+        const {serverId,targetId,serverDirectory,workspace = '.'} = project;
+        if (scope) await this.workbench.attestConversationScope(actor,project,scope,signal);
+        else if (serverId) {
+            assert(targetId && serverDirectory,409,'WORKSPACE_CHANGED','Verifica la cartella iniziale del server.');
+            await this.workbench.attestConversationScope(actor,project,{
+                ...serverDirectory,serverId,targetId,workspace,projectWorkspace:workspace
+            },signal);
+        }
+        const check = () => operator(current().actor);
+        check();
+        const git = new WorkspaceGit(this.store,this.config,async selected => {
+            await this.orchestrator.assertWorkspaceWritable(selected);
+            check();
+        },this.workbench);
+        if (action === 'profile') {
+            git.select(actor,project,str(request.profileId,'Profilo Git',200,true));
+            return {ok:true};
+        }
+        if (action === 'sync') return git.sync(actor,project,request,signal);
+        // A server's conversations share a project. Only inspect the chat's own checkout.
+        // Keep sync, profile selection and receipts tied to the persisted project root.
+        const effective = scope ? {
+            ...this.workbench.conversationProject(actor,project,scope),serverId:scope.serverId,
+            serverDirectory:{path:scope.path,machineIdentity:scope.machineIdentity,directoryIdentity:scope.directoryIdentity}
+        } : project;
+        const state = await git.state(actor,effective,signal);
+        check();
+        this.workbench.assertProjectFiles(actor,effective);
+        return scope ? {checkout:state.checkout,canSync:false,profiles:[],origins:[],operations:[]} : state;
+    }
+
     bootstrap(user: User, compact = false, limit=24, selected=''): Bootstrap {
         if (user.id === 'guest') {
             const state=publicBootstrap(VERSION,this.config,this.catalog,this.store);
@@ -711,6 +759,12 @@ export class Application {
             const project = this.store.projectFor(user,key);
             res.setHeader('Cache-Control','private, no-store');
             json(res,200,projectExecutionContext(this.config,project,this.sshInspector.last(project.targetId ?? '')));
+            return;
+        }
+        if (method === 'POST' && segments[1] === 'conversations' && segments.length === 5 && segments[3] === 'git') {
+            res.setHeader('Cache-Control','private, no-store');
+            const signal = AbortSignal.any([this.shutdown.signal,AbortSignal.timeout(90000)]);
+            json(res,200,await this.conversationGit(user,key,segments[4],await body(req),signal));
             return;
         }
         if (segments[1] === 'git-profiles' || (segments[1] === 'projects' && segments[3] === 'git')) {

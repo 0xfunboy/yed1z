@@ -16,9 +16,9 @@
   align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: var(--room-gap) var(--room-group-gap);
 }
-.project-page .project-page-heading {
+.project-page :is(.project-page-heading, .project-section-heading) {
   align-items: center;
 }
 .project-page > .info-card,
@@ -46,7 +46,7 @@
 }
 .project-page .project-section {
   display: grid;
-  gap: 12px;
+  gap: var(--room-group-gap);
   min-width: 0;
   margin: 0;
 }
@@ -62,7 +62,7 @@
 .project-page :is(.project-heading-actions, .project-section-toolbar) {
   display: flex;
   align-items: stretch;
-  gap: 8px;
+  gap: var(--room-gap);
   min-width: 0;
   flex-wrap: wrap;
 }
@@ -87,8 +87,7 @@
   margin: 0;
 }
 .project-page .agent-role {
-  border: 1px solid var(--line);
-  gap: 7px;
+  gap: var(--room-gap);
   padding: var(--project-inset);
   overflow-wrap: anywhere;
 }
@@ -104,7 +103,8 @@
 .project-page .agent-role .agent-assignment {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  padding-block-start: 9px;
+  padding-block-start: var(--room-gap);
+  border-block-start: 1px solid var(--room-divider);
 }
 .project-page .agent-assignment select {
   width: 100%;
@@ -126,11 +126,11 @@
 }
 .project-page .team-limit-summary > div {
   display: flex;
-  gap: 8px;
+  gap: var(--room-gap);
   align-items: baseline;
   justify-content: space-between;
   background: var(--nav);
-  padding: 8px 12px;
+  padding: var(--room-gap) var(--room-group-gap);
 }
 .project-page .team-limit-summary dt { min-width: 0; overflow-wrap: anywhere; }
 .project-page .team-limit-summary dd { margin: 0; color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -139,16 +139,18 @@
   align-self: flex-start;
   white-space: normal;
 }
+:root[data-theme] .project-page :is(.agent-role, .agent-run, .release-card, .knowledge-card, .file-card) {
+  border-color: var(--room-divider);
+}
 .project-page :is(.agent-run, .release-card, .knowledge-card, .file-card) {
   min-width: 0;
   margin: 0;
   padding: var(--project-inset);
-  border-color: var(--line);
   overflow-wrap: anywhere;
 }
 .project-page :is(.agent-run, .release-card) {
   display: grid;
-  gap: 10px;
+  gap: var(--room-group-gap);
 }
 .project-page .agent-run > .text-button {
   justify-self: start;
@@ -165,13 +167,13 @@
   min-height: var(--room-control);
   color: var(--text);
   font-weight: 600;
-  padding-inline: 6px;
+  padding-inline: var(--room-gap);
 }
 .project-page .project-disclosure > summary:hover { background: var(--hover); }
 .project-page .agent-task-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-  gap: 6px;
+  gap: var(--room-gap);
   margin: 0;
 }
 .project-page .agent-task {
@@ -183,13 +185,13 @@
 .project-page .release-evidence {
   margin: 0;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 8px;
+  gap: var(--room-gap);
 }
 .project-page .release-evidence .evidence-item { background: var(--nav); }
 .project-page .evidence-item .row { align-items: baseline; }
 .project-page .evidence-item strong { font-size: 12px; color: var(--text); }
 .project-page .project-release-actions {
-  padding-block-start: 10px;
+  padding-block-start: var(--room-group-gap);
   border-block-start: 1px solid var(--room-divider);
 }
 
@@ -209,7 +211,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 7px;
+  gap: var(--room-gap);
   padding: 7px 10px;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -222,7 +224,7 @@
   box-shadow: inset 0 -2px var(--accent);
 }
 .project-page .knowledge-tabs button .icon { width: 15px; flex: none; }
-.project-page .project-knowledge-content { display: grid; gap: 10px; min-width: 0; }
+.project-page .project-knowledge-content { display: grid; gap: var(--room-group-gap); min-width: 0; }
 .project-page .project-knowledge-content .knowledge-card h3,
 .project-page .project-knowledge-content .file-card h3 { font-size: 14px; color: var(--text); }
 .project-page .knowledge-card .body { font-size: 13px; line-height: 1.6; }

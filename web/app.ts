@@ -65,6 +65,8 @@ import { closedRunStatuses, statusTone, taskPaused } from './agents/status.ts';
 import type { ViewControls } from './ui/controls.ts';
 
 type View = WorkspacePosition['view'];
+type FolderTool = typeof sharedFolderTools[number]['view'];
+const isFolderTool = (view: string | null): view is FolderTool => sharedFolderTools.some(tool => tool.view === view);
 type HomePhase = 'project' | 'conversation' | 'done';
 const projectViews = new Set<View>(['control','agents','journey','knowledge','releases','workspace']);
 const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'terminal', 'infrastructure', 'servers', 'manual', 'settings'];
@@ -116,6 +118,7 @@ export class ControlRoom {
   private runId = '';
   private taskId = '';
   private view: View = 'control';
+  private readonly chatOptionContexts = new WeakMap<HTMLDialogElement, string>();
   private viewTrail: Array<{view: View; projectId: string; homePhase: HomePhase}> = [];
   private knowledgeTab: 'memories' | 'files' | 'search' = 'memories';
   private taskTab: TaskDetailTab = 'output';
@@ -446,9 +449,7 @@ export class ControlRoom {
     const ids: Record<string, IconName> = { 'open-home': 'home', 'chat-options': 'more', 'close-navigation': 'close', 'new-project': 'plus', 'new-conversation': 'plus', 'folder-options-trigger': 'folder', 'project-settings': 'sliders', 'manage-workspace': 'folder', 'add-developer': 'people', 'folder-visibility': 'eye', 'folder-rename': 'edit', 'folder-delete': 'trash', 'close-banner': 'close', 'attach-file': 'paperclip', send: 'up', stop: 'stop', 'close-team': 'close', 'guest-login-btn': 'login' };
     for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
     this.q('#team-title').prepend(this.icon('people'));
-    const navigation: Partial<Record<View, IconName>> = { journey: 'git', releases: 'rocket', workspace: 'git' };
-    for (const {view, icon} of sharedFolderTools) navigation[view] = icon;
-    for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
+    for (const {view, icon} of sharedFolderTools) this.q(`#folder-options [data-view="${view}"]`).prepend(this.icon(icon));
     const previous = this.q('#view-back');
     previous.append(this.icon('back'));
     previous.title = this.english ? 'Back' : 'Indietro';
@@ -1130,7 +1131,8 @@ export class ControlRoom {
           for (const page of this.conversationPages.values()) page.items = page.items.filter(chat => incomingIds.has(chat.id));
         }
         this.data = data;
-        if (lostSelection) {
+        const lostToolChat = removedSelection && this.serverConversationMode() && isFolderTool(this.view) && !this.teamRun;
+        if (lostSelection || lostToolChat) {
           for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
           this.searchQuery = ''; this.searchResults = undefined;
           this.homePhase = 'project'; this.openHome();
@@ -1188,7 +1190,7 @@ export class ControlRoom {
         const selectedChat=this.conversation;
         if(selectedChat?.messageWindow?.before && !selectedChat.messages.length) await this.readPage(selectedChat).catch(()=>{});
         if(this.disposed || epoch!==this.identityEpoch)return;
-        if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
+        if (removedSelection && !lostToolChat) this.restoreAfterRemoval(removedSelection.id);
         if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
         if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
         // The draft and picker settings belong to this conversation, including after a
@@ -1252,6 +1254,12 @@ export class ControlRoom {
 
   private restorePosition(): void {
     const hash = new URLSearchParams(this.win.location.hash.slice(1));
+    // Resolve a chat link before rendering any tool. A saved position can refer to
+    // a different conversation on the same machine, even with the same project ID.
+    if (this.serverConversationMode() && (hash.has('server') || hash.has('conversation')) && isFolderTool(hash.get('view')) && !hash.has('run')) {
+      this.view = 'control';
+      return;
+    }
     let previous: Record<string, unknown> = {};
     try { previous = JSON.parse(this.win.localStorage.getItem(`yed1z.position.${this.host?.endpoint ?? 'web'}.${this.data!.user.id}`) ?? '{}') ?? {}; } catch { /* Ignore stale or inaccessible preferences. */ }
     const remote = this.remotePosition;
@@ -1299,15 +1307,34 @@ export class ControlRoom {
       return;
     }
     if (!provider && view === 'control' && this.data?.user.id === 'guest') return;
-    if (this.serverConversationMode() && view === 'control' && hash.has('server') && !hash.has('project') && !provider) {
+    if (this.serverConversationMode() && isFolderTool(view) && !provider && !hash.has('server') && hash.has('conversation') && !hash.has('run')) {
+      const thread = this.data?.conversations.find(chat => chat.id === hash.get('conversation'));
+      const project = this.data?.projects.find(item => item.id === hash.get('project'));
+      const serverId = this.serverIdForConversation(thread) || this.serverIdForProject(project);
+      if (!serverId) { this.openHome(false); return; }
+      hash.set('server', serverId);
+    }
+    if (this.serverConversationMode() && (view === 'control' || isFolderTool(view)) && hash.has('server') && !provider) {
       const serverId = hash.get('server')!;
       const dest = this.serverEntries().find(entry=>entry.ids.includes(serverId));
       if (!dest?.canOpen) { this.openHome(false); return; }
       const conversationId = hash.get('conversation');
       if (!conversationId) { this.selectHomeServer(serverId,false); return; }
-      const thread = this.data?.conversations.find(chat=>chat.id === conversationId);
-      if (thread && dest.ids.includes(this.serverIdForConversation(thread))) {
+      const open = (thread: Conversation) => {
+        const actual = this.serverIdForConversation(thread);
+        if (thread.id !== conversationId || !dest.ids.includes(actual) ||
+            (hash.has('project') && hash.get('project') !== thread.projectId) ||
+            (view !== 'control' && actual !== serverId)) {
+          this.selectHomeServer(serverId);
+          this.showBanner(this.t('Conversazione non disponibile.'), true);
+          return;
+        }
         this.selectConversation(thread);
+        if (isFolderTool(view) && this.conversationId === conversationId) this.goToView(view);
+      };
+      const thread = this.data?.conversations.find(chat=>chat.id === conversationId);
+      if (thread) {
+        open(thread);
       } else if (!thread && this.data?.chatArchive?.ids.includes(conversationId)) {
         const epoch = this.identityEpoch, link = this.win.location.hash;
         const current = () => !this.disposed && epoch === this.identityEpoch && this.win.location.hash === link;
@@ -1315,7 +1342,9 @@ export class ControlRoom {
         void this.api.request<Conversation>('GET','/api/conversations/'+encodeURIComponent(conversationId)+'/window').then(saved=>{
           if (!current()) return;
           if (saved.id !== conversationId || !dest.ids.includes(this.serverIdForConversation(saved))) throw new Error();
-          this.selectConversation(saved);
+          if (!this.data?.chatArchive?.ids.includes(saved.id)) throw new Error();
+          if (!this.data.conversations.some(item => item.id === saved.id)) this.data.conversations.push(saved);
+          open(saved);
         }).catch(()=>{ if (current()) this.showBanner(this.t('Conversazione non disponibile.'), true); });
       } else {
         this.selectHomeServer(serverId,false);
@@ -1459,6 +1488,13 @@ export class ControlRoom {
   private selectConversation(conversation: Conversation): void {
     if (!this.data?.conversations.some(c => c.id === conversation.id)) return;
     const fromStart = this.choosingHome;
+    const changed = this.serverConversationMode() && this.conversationId !== conversation.id;
+    if (changed) {
+      this.viewTrail = [];
+      this.knowledgeTab = 'memories'; this.searchQuery = ''; this.searchResults = undefined;
+      this.agentRunFilter = 'recent'; this.missionLimit = 6;
+      this.workspacePanel = undefined;
+    }
     if (fromStart || this.conversationId !== conversation.id) this.dismissVisibleDeliveryNotices();
     this.saveDraft();
     this.homePhase = 'done';
@@ -1468,7 +1504,7 @@ export class ControlRoom {
     this.conversationId = conversation.id;
     this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
     this.restoreDraft();
-    this.setView('control');
+    this.setView('control', true, !changed);
     if (fromStart || this.data?.workbenchFeatures?.projectJourney || this.serverConversationMode()) {
       const location: Record<string,string> = this.serverConversationMode() ? {server:this.homeServerId} : {project:conversation.projectId};
       this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:'control',...location,conversation:conversation.id}));
@@ -1667,13 +1703,8 @@ export class ControlRoom {
       : !(this.localFolderPicker && this.canWrite) && !(needsFolder && this.canBindDefaultFolder(this.project)));
     manageWorkspace.querySelector('span')!.textContent = this.t(openInEditor ? 'Apri cartella in VS Code' : linkedFolder ? 'Configura workspace e verifiche'
       : needsFolder && (registeredPicker || !this.localFolderPicker) ? 'Collega una cartella' : 'Cartella in Explorer');
-    if (this.serverConversationMode()) {
-      const toolsLabel = this.english ? 'Server tools' : 'Strumenti del server';
-      for (const id of ['#folder-options-trigger','#folder-options-panel']) this.q(id).setAttribute('aria-label',toolsLabel);
-      this.q('#folder-options-trigger').title = toolsLabel;
-    }
     this.q<HTMLButtonElement>('#new-project').disabled = !this.canWrite;
-    if (this.serverConversationMode()) manageWorkspace.hidden = !openInEditor;
+    if (this.serverConversationMode()) manageWorkspace.hidden = true;
     this.q('#project-settings').hidden = !this.managesProject || this.serverConversationMode();
     this.q('#folder-management').hidden = !this.managesProject || this.serverConversationMode();
     this.q('#folder-visibility').hidden = this.serverConversationMode() || !this.data.projectVisibility || this.project?.ownerId !== this.data.user.id;
@@ -1682,8 +1713,9 @@ export class ControlRoom {
     people.lastChild!.textContent = this.t(this.managesProject ? 'Gestisci sviluppatori' : 'Team della cartella');
     this.updateNewConversationButtons();
     for (const view of ['knowledge', 'releases'] as const) {
-      const nav = this.q(`[data-view="${view}"]`); nav.querySelector('.dot-badge')?.remove();
-      const count = view === 'knowledge' ? this.data.memories.filter(item => item.projectId === this.projectId && item.status === 'candidate').length : this.data.runs.filter(item => item.projectId === this.projectId && item.status === 'awaiting_release').length;
+      const nav = this.q(`#folder-options [data-view="${view}"]`); nav.querySelector('.dot-badge')?.remove();
+      if (this.serverConversationMode()) continue;
+      const count = this.pendingToolItems(view);
       if (count) { const badge = this.el('span', 'dot-badge', String(count)); badge.setAttribute('aria-label', this.t`${count} elementi in attesa`); nav.append(badge); }
     }
     this.syncView();
@@ -2416,12 +2448,37 @@ export class ControlRoom {
     body.append(error, change);
   }
 
+  private toolContext(): string {
+    return JSON.stringify([this.identityEpoch, this.routingKey, this.data?.user.role, this.readingSharedChat,
+      this.turnWorkspace(), this.chatWorkspace()]);
+  }
+
+  private pendingToolItems(view: FolderTool): number {
+    if (view === 'knowledge') return this.data?.memories.filter(item =>
+      item.projectId === this.projectId && item.status === 'candidate').length ?? 0;
+    if (view === 'releases') return this.data?.runs.filter(item => this.belongsToWork(item) &&
+      item.status === 'awaiting_release').length ?? 0;
+    return 0;
+  }
+
+  private belongsToWork(item: {projectId: string; conversationId?: string}): boolean {
+    return item.projectId === this.projectId && (!this.serverConversationMode() ||
+      !!this.conversationId && item.conversationId === this.conversationId);
+  }
+
   private conversationOptions(conversation: Conversation | undefined): void {
+    if (this.view !== 'control' || this.choosingHome) return;
     const { dialog, body } = this.modal(this.t('Impostazioni della conversazione'),
       conversation?.title ?? this.t('Nuova conversazione'), 'conversation-options-dialog');
+    const context = this.toolContext();
+    this.chatOptionContexts.set(dialog, context);
     const workspace = this.conversationWorkspace();
     if (workspace) body.append(workspace);
     const openAction = (action: () => void) => {
+      if (!dialog.open || this.view !== 'control' || this.choosingHome || context !== this.toolContext()) {
+        dialog.close();
+        return;
+      }
       dialog.close();
       this.q('#chat-options').focus();
       action();
@@ -2504,10 +2561,23 @@ export class ControlRoom {
     if (!this.readingSharedChat && this.canWrite) {
       const model = this.route(this.routeId);
       const account = this.account(model?.accountId);
-      if (this.serverConversationMode() && this.project) {
+      const location = this.chatWorkspace();
+      if (this.project?.id === conversation.projectId && location?.path && !location.blocked) {
+        const scope = this.el('div', 'conversation-tool-location');
+        scope.append(this.icon('folder'), this.el('strong', '', displayWorkspacePart(location.machine ?? '')),
+          this.el('code', '', displayWorkspacePart(location.path)));
+        dialog.querySelector('.dialog-header')!.append(scope);
         for (const {view, label, icon} of sharedFolderTools) {
           if (view === 'agents' && !this.operator) continue;
-          shortcuts.append(this.button(this.t(label), () => openAction(() => this.goToView(view)), { icon }));
+          const button = this.button(this.t(label), () => openAction(() => this.goToView(view)), { icon });
+          button.dataset.chatTool = view;
+          const count = this.pendingToolItems(view);
+          if (count) {
+            const badge = this.el('span', 'dot-badge', String(count));
+            badge.setAttribute('aria-label', this.t`${count} elementi in attesa`);
+            button.append(badge);
+          }
+          shortcuts.append(button);
         }
       }
       const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
@@ -3492,7 +3562,17 @@ export class ControlRoom {
       this.manualKey = '';
       this.q('#page-view').scrollTop = 0;
     }
-    if (view === 'journey' && this.data?.workbenchFeatures?.projectJourney) {
+    if (this.serverConversationMode() && isFolderTool(view)) {
+      const chat = this.conversation;
+      if (!chat || !this.canWrite || this.readingSharedChat || chat.projectId !== this.projectId ||
+          !this.chatWorkspace()?.path || view === 'agents' && !this.operator) {
+        this.toast(this.t('Apri prima una conversazione'));
+        return;
+      }
+      if (view === 'journey') { this.teamRun = ''; this.teamThread = chat.id; }
+      this.win.history.replaceState(this.win.history.state, '', '#' + this.chatLink(view));
+      this.setView(view);
+    } else if (view === 'journey' && this.data?.workbenchFeatures?.projectJourney) {
       this.openProjectJourney();
     } else {
       const hash = new URLSearchParams({ view });
@@ -3505,9 +3585,14 @@ export class ControlRoom {
     this.q('#page-title').focus({ preventScroll: true });
   }
 
+  private chatLink(view: View): URLSearchParams {
+    return new URLSearchParams({view, server:this.threadServerId, conversation:this.conversationId});
+  }
+
   private navigateBack(): void {
     if (this.view === 'control' && !this.choosingHome && this.workbench.closeFilePreview()) return;
-    if (this.view === 'journey' && (this.teamRun || this.teamThread)) {
+    const ownThread = this.serverConversationMode() && this.teamThread && this.teamThread === this.conversationId;
+    if (this.view === 'journey' && (this.teamRun || this.teamThread) && !ownThread) {
       this.openProjectJourney(this.teamRun ? this.teamThread : '');
       const page = this.q('#page-view');
       page.scrollTop = 0;
@@ -3519,12 +3604,20 @@ export class ControlRoom {
       this.homePhase = previous.homePhase;
       this.setView(previous.view, true, false);
       const home = this.choosingHome && previous.view === 'control';
-      const hash = new URLSearchParams({view: home ? 'home' : previous.view});
-      if (home && this.serverConversationMode() && this.homeServerId) hash.set('server',this.homeServerId);
-      else if (this.projectId) hash.set('project', this.projectId);
-      if (previous.view === 'control' && this.conversationId && !home) hash.set('conversation', this.conversationId);
+      const scoped = this.serverConversationMode() && !home && this.conversationId && projectViews.has(previous.view);
+      const hash = scoped ? this.chatLink(previous.view) : new URLSearchParams({view:home ? 'home' : previous.view});
+      if (!scoped) {
+        if (home && this.serverConversationMode() && this.homeServerId) hash.set('server',this.homeServerId);
+        else if (this.projectId) hash.set('project', this.projectId);
+        if (previous.view === 'control' && this.conversationId && !home) hash.set('conversation', this.conversationId);
+      }
       this.win.history.replaceState(this.win.history.state, '', '#' + hash);
       this.q(home ? '#native-start-title' : '#page-title').focus({preventScroll:true});
+      return;
+    }
+    if (this.serverConversationMode() && isFolderTool(this.view) && this.conversation) {
+      this.setView('control', true, false);
+      this.win.history.replaceState(this.win.history.state, '', '#' + this.chatLink('control'));
       return;
     }
     if (this.serverConversationMode() && this.homePhase === 'done') {
@@ -3551,6 +3644,8 @@ export class ControlRoom {
     if (view !== 'servers') this.serversPage = undefined;
     if (view !== 'workspace') this.editorPanel = undefined;
     if (view !== 'settings') this.settingsPanel = undefined;
+    if (this.serverConversationMode() && view === 'journey' && !this.teamThread && !this.teamRun && this.conversation && !this.readingSharedChat)
+      this.teamThread = this.conversation.id;
     this.view = view;
     this.q<HTMLDetailsElement>('#folder-options').open = false;
     const closeSidebar = this.win.innerWidth <= 720 && this.q('#shell').classList.contains('sidebar-open');
@@ -3573,8 +3668,13 @@ export class ControlRoom {
     const folder = projectViews.has(this.view) ? this.project : undefined;
     const chat = this.view === 'control' && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
     const folderMenu = this.q<HTMLDetailsElement>('#folder-options');
-    folderMenu.hidden = !folder || chat;
+    // Older coordinators still need project administration before the first chat.
+    folderMenu.hidden = this.serverConversationMode() || !folder || chat;
     if (folderMenu.hidden) folderMenu.open = false;
+    for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('.conversation-options-dialog[open]')) {
+      if (!chat || (dialog.dataset.managedConversation ?? '') !== this.conversationId ||
+          this.chatOptionContexts.get(dialog) !== this.toolContext()) dialog.close();
+    }
     this.q('#chat-options').hidden = !chat || (!this.conversation && !this.canWrite);
     this.renderWorkspaceContext();
     this.q('#shell').toggleAttribute('data-awaiting-chat', this.choosingHome);
@@ -3591,7 +3691,7 @@ export class ControlRoom {
     back.disabled = !this.data || this.data.user.id === 'guest' || (home && (this.serverConversationMode() ? !this.homeServerId : !this.project));
     back.title = this.english ? 'Back' : 'Indietro'; back.setAttribute('aria-label', back.title);
     for (const item of this.q('#folder-options').querySelectorAll<HTMLButtonElement>('[data-view]')) {
-      item.disabled = projectViews.has(item.dataset.view as View) && !this.project;
+      item.disabled = this.serverConversationMode() || projectViews.has(item.dataset.view as View) && !this.project;
       if (item.disabled) item.title = this.t(this.serverConversationMode() ? 'Apri prima una conversazione' : 'Apri prima un progetto');
       else item.removeAttribute('title');
       const selected = !home && item.dataset.view === this.view; item.classList.toggle('active', selected); if (selected) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current'); }
@@ -3827,7 +3927,7 @@ export class ControlRoom {
   }
 
   private chatWorkspace(): ChatWorkspace | undefined {
-    if (!this.serverConversationMode() || this.choosingHome || this.view !== 'control') return;
+    if (!this.serverConversationMode() || this.choosingHome || !projectViews.has(this.view)) return;
     const chat = this.conversation, project = this.project;
     const unavailable = (notice: string, machine?: string): ChatWorkspace => ({kind:'missing', notice, machine, blocked:true});
     if (this.conversationId && (!chat || project && chat.projectId !== project.id))
@@ -4195,13 +4295,14 @@ export class ControlRoom {
 
   private renderProjectJourney(page: HTMLElement, project: Project): void {
     const data = this.data!;
-    const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role]);
+    const singleThread = this.serverConversationMode() && !!this.teamThread && this.teamThread === this.conversationId;
+    const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role, singleThread && this.teamThread]);
     if (this.teamJourney?.key !== key) {
       const epoch = this.identityEpoch;
       const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id;
       this.teamJourney?.panel.dispose();
       const panel = new ProjectJourney(this.document,this.api,project,this.english,{
-        ownerId:data.user.id,viewer:!this.canWrite,canManage:this.managesProject,
+        ownerId:data.user.id,viewer:!this.canWrite,canManage:this.managesProject,singleThread,
         labels:{...this.labels,...this.roleLabels},date:date=>this.dateTime(date),
         thread:id=>this.openProjectJourney(id),people:this.serverConversationMode() ? undefined : ()=>this.projectPeopleDialog(),
         serverLabel:this.serverConversationMode() ? this.activeServerEntry()?.label : undefined,
@@ -4343,26 +4444,37 @@ export class ControlRoom {
     }
     if (this.view === 'workspace' && this.project) {
       const project = this.project;
+      const location = this.chatWorkspace();
+      const chat = this.conversation;
+      if (this.serverConversationMode() && (!chat || !location?.path || location.blocked)) {
+        this.workspacePanel = undefined;
+        page.replaceChildren(this.info(location?.notice ?? this.t('Apri prima una conversazione')));
+        return;
+      }
+      const chatOptions = this.serverConversationMode() && chat ? {
+        conversationId:chat.id, chatPath:location?.path, expectedWorkspace:this.turnWorkspace(),
+        scoped:!!(chat.serverScope || chat.editorChatFolder)
+      } : undefined;
       if (!this.data.workbenchFeatures?.workspaceGit) {
-        page.replaceChildren(this.pageIntro(this.t('Cartella e Git'), [project.name, project.workspace || project.targetId].filter(Boolean).join(' · '), this.t('Cartella di lavoro')),
+        page.replaceChildren(this.pageIntro(this.t('Cartella e Git'), [project.name, chatOptions?.chatPath ?? (project.workspace || project.targetId)].filter(Boolean).join(' · '), this.t('Cartella di lavoro')),
           this.info(this.t('Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello.')));
-        this.renderEditorWorkspace(page);
+        if (!chatOptions?.scoped) this.renderEditorWorkspace(page);
         return;
       }
       const execution = this.data.executionContexts?.find(item => item.projectId === project.id);
       const serverLabel = (project.serverId && this.serverLabels.registration(project.serverId)) ||
         (project.targetId ? this.serverLabels.target(project.targetId) : undefined);
-      const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel]);
+      const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel, chatOptions]);
       if (this.workspacePanel?.key !== key) {
         const element = workspaceGitPanel(this.document, this.api, {
-          project, language, execution, serverLabel,
+          project, language, execution, serverLabel, ...chatOptions,
           onOpenServers: () => this.setView('servers'), onBrowseRepositories: () => this.workbench.openRepositories()
         });
-        if(this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document,this.api,project,this.english,this.operator && this.canConfigureTeam()));
+        if(!chatOptions?.scoped && this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document,this.api,project,this.english,this.operator && this.canConfigureTeam()));
         this.workspacePanel = { key, element };
       }
       if (page.firstChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
-      this.renderEditorWorkspace(page);
+      if (!chatOptions?.scoped) this.renderEditorWorkspace(page);
       return;
     }
     const active = this.document.activeElement as HTMLInputElement | null;
@@ -4506,8 +4618,8 @@ export class ControlRoom {
     filter.addEventListener('input', () => { this.journeyQuery = filter.value; this.renderPage(); });
     index.append(filter);
     const query = this.journeyQuery.trim().toLocaleLowerCase();
-    const conversations = this.data.conversations.filter(item => item.projectId === project.id).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
-    const runs = this.data.runs.filter(item => item.projectId === project.id).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+    const conversations = this.data.conversations.filter(item => item.projectId === project.id && (!this.serverConversationMode() || item.id === this.conversationId)).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+    const runs = this.data.runs.filter(item => this.belongsToWork(item)).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
     const activeRun = this.currentRun;
     for (const conversation of conversations) {
       const allRuns = runs.filter(run => run.conversationId === conversation.id);
@@ -5194,7 +5306,9 @@ export class ControlRoom {
     const actions = this.knowledgeTab === 'memories'
       ? [this.button(this.t('Aggiungi conoscenza'), () => this.memoryDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })]
       : [];
-    const page = this.projectPage(view, this.t('Conoscenza condivisa'), this.t('Documenti, conversazioni, metodi e decisioni con le relative fonti.'), ...actions);
+    const page = this.projectPage(view, this.t('Conoscenza condivisa'), this.serverConversationMode()
+      ? this.t('Le conversazioni della stessa area di lavoro condividono documenti e conoscenze approvate.')
+      : this.t('Documenti, conversazioni, metodi e decisioni con le relative fonti.'), ...actions);
     const tabs = this.el('div', 'knowledge-tabs');
     tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', this.t('Conoscenza condivisa'));
     for (const [id, text, icon] of [['memories', this.t('Metodi e decisioni'), 'book'], ['files', this.t('Allegati e documenti'), 'file'], ['search', this.t('Cerca nel contesto'), 'search']] as const) {
@@ -5638,9 +5752,11 @@ export class ControlRoom {
       actions.push(this.button(this.t('Modelli per task'), () => this.editTaskModelPool(project), {icon:'chip'}));
     }
     actions.push(this.button(this.t('Guida alla squadra'), () => this.openGuide('agents'), {icon:'book', className:'button subtle'}));
-    const page = this.projectPage(view, this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), ...actions);
+    const page = this.serverConversationMode()
+      ? this.projectPage(view, this.t('Agenti'), this.t('La configurazione della squadra è condivisa. Le missioni elencate appartengono a questa chat.'), ...actions)
+      : this.projectPage(view, this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), ...actions);
     if (dynamicTeam) {
-      const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang].join(':');
+      const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang, this.serverConversationMode() && this.routingKey].join(':');
       if (this.teamProfileView?.key !== key) {
         const epoch = this.identityEpoch;
         this.teamProfileView = { key, element: teamProfilePanel({ api: this.api, ui: this.viewControls(), project,
@@ -5701,7 +5817,7 @@ export class ControlRoom {
     const header = this.el('header', 'project-section-heading');
     header.append(this.el('h2','',this.t('Missioni e attività')));
     const missionActions = this.el('div', 'project-heading-actions');
-    const runs = this.data!.runs.filter(r => r.projectId === project.id && r.mode === 'mission').sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+    const runs = this.data!.runs.filter(r => this.belongsToWork(r) && r.mode === 'mission').sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
     if (runs.length) {
       const filter = this.select([{value:'recent',label:this.t('Missioni recenti')},{value:'open',label:this.t('Solo missioni aperte')}],this.agentRunFilter);
       filter.id='agent-run-filter'; filter.setAttribute('aria-label',this.t('Filtra missioni'));
@@ -6147,12 +6263,14 @@ export class ControlRoom {
   private renderReleases(view: HTMLElement): void {
     const project = this.project;
     if (!project) { this.projectRequired(view); return; }
-    const page = this.projectPage(view, this.t('Consegne e rilasci'), this.english
+    const page = this.projectPage(view, this.t('Consegne e rilasci'), this.serverConversationMode()
+      ? this.t('Risultati, verifiche e rilasci delle missioni di questa chat.')
+      : this.english
       ? 'Review mission results, verification evidence and releases.'
       : 'Consulta i risultati delle missioni, le evidenze di verifica e i rilasci.');
     const list = this.el('section', 'project-section project-release-list');
     list.setAttribute('aria-label', this.t('Consegne e rilasci'));
-    const runs = this.data!.runs.filter(item => item.projectId === this.projectId && item.mode === 'mission').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const runs = this.data!.runs.filter(item => this.belongsToWork(item) && item.mode === 'mission').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     for (const run of runs) {
       const card = this.el('article', 'release-card');
       const heading = this.el('div', 'project-record-heading');
@@ -6184,7 +6302,7 @@ export class ControlRoom {
       if (run.status === 'awaiting_release') actions.append(this.button(this.t('Esamina e rilascia'), () => this.releaseDialog(run), { icon: 'rocket', className: 'button small primary', disabled: !this.operator || !run.verificationPassed || !!run.worktree && run.worktree.state !== 'promoted' }));
       card.append(actions); list.append(card);
     }
-    if (!runs.length) list.append(this.el('p', 'empty', this.t('Le missioni del progetto compariranno qui con i risultati e le verifiche.')));
+    if (!runs.length) list.append(this.el('p', 'empty', this.serverConversationMode() ? this.t('Nessuna missione in questa chat.') : this.t('Le missioni del progetto compariranno qui con i risultati e le verifiche.')));
     page.append(list, this.info(project.deploymentRecipeId ? this.t`Ricetta di rilascio configurata: ${project.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un’autorizzazione esplicita.` : this.t('Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l’operatore deve definire un percorso di deploy e controllo dell’esito.')));
   }
 

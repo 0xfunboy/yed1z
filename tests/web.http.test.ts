@@ -80,7 +80,10 @@ test('server Home opens and creates conversations, including history across lega
     .filter(button => ['Agenti', 'Conoscenza'].includes(button.textContent!.trim()))
     .map(button => [button.textContent!.trim(), button.querySelector('svg')?.getAttribute('data-icon')]);
   assert.deepEqual(shortcuts(options), [['Agenti', 'people'], ['Conoscenza', 'book']]);
-  assert.deepEqual(shortcuts(options), shortcuts(f.root.querySelector('#folder-options-panel')!));
+  assert.ok(f.root.querySelector<HTMLElement>('#folder-options')!.hidden);
+  assert.deepEqual(Array.from(options.querySelectorAll<HTMLButtonElement>('[data-chat-tool]'), button => button.dataset.chatTool),
+    ['workspace','agents','knowledge','journey','releases']);
+  assert.equal(options.querySelector('.conversation-tool-location code')?.textContent, context.serverDirectory?.path);
   assert.doesNotMatch(options.textContent ?? '',/Configura workspace|Nuovo progetto|Impostazioni del progetto/u);
   options.close();
   assert.ok(f.requests.some(call => call.method === 'POST' && call.path === '/api/workbench/servers/configured%3Alocal/conversations' && call.status === 201));
@@ -145,6 +148,52 @@ test('a restricted starting folder keeps history, suppresses file actions, and p
   assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('server'),'configured:available');
 });
 
+test('conversation tools follow a thread across navigation and exclude missions from other chats on the same server', async t => {
+  const f = await realUi(t,'admin');
+  const home = f.app.config.targets[0]!.workspaceRoot, docs = path.join(home,'docs');
+  await mkdir(docs);
+  const create = async (title:string, serverPath?:string) => {
+    const response = await f.dom.window.fetch('/api/workbench/servers/configured%3Alocal/conversations', {
+      method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({title,serverPath})});
+    assert.equal(response.status,201);
+    return (await response.json() as {conversation:Conversation}).conversation;
+  };
+  const first = await create('Prima'), second = await create('Seconda',docs);
+  assert.equal(first.projectId,second.projectId);
+  for (const chat of [first,second]) {
+    const now = new Date().toISOString();
+    f.app.store.put('run',{id:'mission-'+chat.id,ownerId:f.identity.user.id,projectId:chat.projectId,conversationId:chat.id,
+      goal:'Missione '+chat.title,routeId:'fixture-chat',mode:'mission',intent:'work',status:'succeeded',phase:'Consegnato',
+      tasks:[],iteration:0,maxIterations:1,maxParallel:1,budget:{callsUsed:0,outputTokensUsed:0,maxModelCalls:1,maxOutputTokens:128},
+      permissions:{write:true,commands:false,deploy:false},createdAt:now,updatedAt:now});
+  }
+  await f.client.refresh();
+  const link = (chat:Conversation,view:string) => new URLSearchParams({view,server:'configured:local',conversation:chat.id}).toString();
+  const active = () => f.root.querySelector('#workspace-context-path')?.textContent;
+  f.dom.window.location.hash = link(first,'knowledge');
+  await eventually(() => !!f.root.querySelector('#project-knowledge-content') && active() === home,'First location');
+  assert.ok(f.root.querySelector<HTMLElement>('#folder-options')!.hidden);
+  assert.ok(f.root.querySelector<HTMLElement>('#chat-options')!.hidden);
+  f.root.querySelector<HTMLButtonElement>('#view-back')!.click();
+  assert.equal(f.root.querySelector('#page-title')?.textContent,first.title);
+  f.root.querySelector<HTMLButtonElement>('#chat-options')!.click();
+  const stale = f.root.querySelector<HTMLButtonElement>('[data-chat-tool="workspace"]')!;
+  assert.ok(stale);
+  f.dom.window.location.hash = link(second,'releases');
+  await eventually(() => !!f.root.querySelector('.project-release-list') && active() === docs,'Second location');
+  assert.ok(!f.root.querySelector('.conversation-options-dialog[open]'));
+  stale.click();
+  const list = f.root.querySelector('.project-release-list')!.textContent!;
+  assert.match(list,/Seconda/u);
+  assert.doesNotMatch(list,/Prima/u);
+  f.root.querySelector<HTMLButtonElement>('#view-back')!.click();
+  assert.equal(f.root.querySelector('#page-title')?.textContent,second.title);
+  assert.equal(active(),docs);
+  f.dom.window.location.hash = link(first,'workspace')+'&project=wrong';
+  await eventually(() => !!f.root.querySelector('#home-new-conversation'),'Invalid link should return to server');
+  assert.ok(!f.requests.some(request => request.path.endsWith('/git/state')));
+});
+
 test('a shared transcript opens read-only from its server and disappears on revocation without exposing the private backing project', async t => {
   const f = await realUi(t);
   const owner = f.app.store.createUser('Server owner','admin');
@@ -169,6 +218,9 @@ test('a shared transcript opens read-only from its server and disappears on revo
   assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,false);
   assert.ok(f.root.querySelector<HTMLElement>('.composer-wrap')!.hidden);
   assert.match(f.root.querySelector('#shared-chat-note')?.textContent ?? '',/Sola lettura/u);
+  f.root.querySelector<HTMLButtonElement>('#chat-options')!.click();
+  assert.equal(f.root.querySelector('[data-chat-tool]'),null);
+  f.root.querySelector<HTMLDialogElement>('.conversation-options-dialog[open]')!.close();
   assert.ok(!f.dom.window.location.hash.includes('project='));
   f.app.store.put('workbench-server',{...record,memberIds:[]});
   await f.client.refresh();

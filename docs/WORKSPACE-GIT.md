@@ -1,6 +1,8 @@
 # Workspace e account Git
 
-Apri **Workspace** nel menu della Control Room e scegli il progetto. Lo stesso pannello è disponibile nel client Web e nella webview VS Code. **Configura workspace** apre le impostazioni di esecuzione del progetto. Scegli il target autorizzato e il percorso relativo alla sua radice. Il coordinator verifica l’accesso alla cartella. Il pannello mostra target, percorso, ramo corrente, commit e presenza di modifiche locali.
+Nella chat apri i tre puntini e scegli **Strumenti della cartella → Cartella e Git**. Verifica server e percorso nella testata. Sul Web e in VS Code il pannello legge la destinazione della conversazione e mostra ramo, commit e modifiche locali se disponibili.
+
+Nella cartella iniziale del server gli operatori autorizzati possono sincronizzare il repository. Quando la chat usa una sottocartella, il pannello permette di consultare il repository di quella cartella in sola lettura. Per una cartella gestita dall’editor usa le funzioni Git di VS Code. Se la destinazione è cambiata, riapri la conversazione e verifica il percorso prima di procedere.
 
 ## Collegare il repository
 
@@ -40,6 +42,9 @@ Il repository deve appartenere all’host del profilo. Il trasporto usa Git smar
 
 | Metodo e risorsa | Funzione |
 |---|---|
+| `POST /api/conversations/:id/git/state` | Verifica `expectedWorkspace` e legge il checkout della conversazione. In una sottocartella esclude profili, origini e ricevute della radice. |
+| `POST /api/conversations/:id/git/profile` | Verifica `expectedWorkspace` e seleziona `profileId` nella cartella iniziale. |
+| `POST /api/conversations/:id/git/sync` | Verifica `expectedWorkspace` e applica le azioni di sincronizzazione descritte sotto, solo nella cartella iniziale. |
 | `GET /api/projects/:id/git` | Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell’utente. |
 | `POST /api/git-profiles` | Crea un profilo con `label`, `origin`, `username` e `token` facoltativo. |
 | `PATCH /api/git-profiles/:id` | Aggiorna il proprio profilo. Omettere `token` conserva la credenziale. Una stringa vuota la rimuove. |

@@ -262,14 +262,31 @@
   border-radius: 0;
   padding: 6px;
 }
-/* The popover and the conversation dialog use the same category boundaries. */
+/* Use the same category boundaries in the chat and older project interfaces. */
 .folder-menu-group + .folder-menu-group,
 .conversation-settings-groups > * + * {
   border-block-start: 1px solid var(--room-divider);
   margin-block-start: var(--group-space); padding-block-start: var(--group-space);
 }
 .folder-menu-group { --group-space: 6px; }
-.conversation-settings-groups { --group-space: var(--room-group-gap); }
+.conversation-settings-groups { --group-space: var(--room-group-gap); min-inline-size: 0; }
+.conversation-options-dialog .conversation-tool-location {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--room-gap);
+  min-inline-size: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.conversation-tool-location .icon { flex: 0 0 14px; color: var(--muted); }
+.conversation-tool-location strong { min-inline-size: 0; color: var(--accent); }
+.conversation-tool-location code {
+  max-inline-size: 100%; padding: 0; background: transparent;
+  font-size: inherit; color: var(--text); white-space: pre-wrap;
+}
+.conversation-options-dialog [data-chat-tool] .dot-badge { margin-inline-start: auto; }
 .folder-menu-group p, .conversation-settings-groups h3 {
   margin: 0 0 6px; color: var(--muted); font-size: 12px; line-height: 1.4; font-weight: 600;
 }

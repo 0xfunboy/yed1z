@@ -9,6 +9,7 @@ interface Actions {
   continued(conversation:Conversation):Promise<void>;
   people?():void;
   serverLabel?:string;
+  singleThread?:boolean;
   copyLink(id:string):void;
   publish(thread:ProjectJourneyThread):void;
   ownerId:string;
@@ -61,11 +62,12 @@ export class ProjectJourney {
     this.more=button(say('Carica altri thread','Load more threads'),()=>this.loadIndex(true));this.more.hidden=true;
     this.index.append(conversations,this.input,this.threads,this.status,this.more);
     this.detail=el('section','project-journey-detail');
-    layout.append(this.index,this.detail);this.root.append(head,layout);this.drawEmpty();
+    if (!actions.singleThread) layout.append(this.index);
+    layout.append(this.detail);this.root.append(head,layout);this.drawEmpty();
   }
   private get doc(){return this.root.ownerDocument;}
   dispose(){this.active=false;this.indexGeneration++;this.detailGeneration++;this.root.remove();this.rows=[];this.selected=undefined;this.noteDraft='';this.draftId='';}
-  refresh(){void this.loadIndex(false);if(this.selected)void this.loadDetail();}
+  refresh(){if(!this.actions.singleThread)void this.loadIndex(false);if(this.selected)void this.loadDetail();}
   private drawEmpty(){
     const {el,say}=this.ui;
     this.detail.replaceChildren(el('h3','',say('Discussioni e attività','Discussions and activity')),el('p','fine-print',say('Apri un thread per leggere i passaggi pubblicati, discutere con i developer o seguire le attività.','Open a thread to read published handoffs, discuss with developers or follow the work.')));

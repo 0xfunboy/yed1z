@@ -4,6 +4,7 @@ import type { Language } from './language.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 
 type Options = {project?: Project; language: Language;
+    conversationId?: string; chatPath?: string; expectedWorkspace?: string; scoped?: boolean;
     execution?: ProjectExecutionContext; serverLabel?: string; onOpenServers?: () => void; onBrowseRepositories?: () => void};
 type Observation = {head: string; remoteHead: string; repository: string; branch: string; profileId: string};
 /** The panel stays mounted while editing, even when unrelated telemetry updates. */
@@ -23,7 +24,12 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
     feedback.setAttribute('role','status'); feedback.setAttribute('aria-live','polite');
     panel.append(overview,feedback,accounts);
     const project=options.project;
-    const path=project ? '/api/projects/'+encodeURIComponent(project.id)+'/git' : '';
+    const chat = options.conversationId !== undefined || options.chatPath !== undefined ||
+        options.expectedWorkspace !== undefined || options.scoped !== undefined;
+    const path = chat ? '/api/conversations/'+encodeURIComponent(options.conversationId ?? '')+'/git'
+        : '/api/projects/'+encodeURIComponent(project?.id ?? '')+'/git';
+    const post = <T>(action:'state'|'profile'|'sync',body:Record<string,unknown>={}) =>
+        api.request<T>('POST',path+'/'+action,chat ? {...body,expectedWorkspace:options.expectedWorkspace} : body);
     let state:WorkspaceGitState|undefined, observation:Observation|undefined;
     function button(label:string,click:()=>void|Promise<void>) {
         const node=el('button',label,'button subtle');node.type='button';
@@ -50,7 +56,8 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         const label = options.serverLabel ?? (target ? [target.label,target.host].filter(Boolean).join(' · ')
             : !context ? project.targetId : undefined);
         metric(t('Server di esecuzione','Execution server'),label ?? t('Non configurato','Not configured'));
-        metric(t('Cartella configurata','Configured directory'),context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? '.' : t('Non configurata','Not configured')));
+        if(chat)metric(t('Cartella della chat','Chat folder'),options.chatPath || '—');
+        else metric(t('Cartella configurata','Configured directory'),context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? '.' : t('Non configurata','Not configured')));
         if(target?.kind==='local')metric(t('Collegamento','Connection'),t('Esecuzione sul coordinator','Execution on the coordinator'));
         else if(target?.kind==='ssh'){
             const observation=context?.inspection?.targetId===target.id ? context.inspection : undefined;
@@ -60,9 +67,9 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
             metric(t('Ultima verifica del collegamento','Last connection check'),status);
         }
         execution.append(heading,list);
-        if(target?.kind==='ssh')execution.append(message(t('Gli agenti usano la connessione SSH del coordinator verso questo server. La cartella indicata è quella configurata; la verifica SSH non certifica accesso ai file o permessi di scrittura.',
+        if(!chat && target?.kind==='ssh')execution.append(message(t('Gli agenti usano la connessione SSH del coordinator verso questo server. La cartella indicata è quella configurata; la verifica SSH non certifica accesso ai file o permessi di scrittura.',
             'Agents use the coordinator SSH connection to this server. The directory shown is configured; an SSH check does not certify file access or write permissions.')));
-        if(context){
+        if(context && !options.scoped){
             const commands=el('details');commands.append(el('summary',t('Comandi autorizzati','Authorized commands')+' · '+context.commands.length));
             if(context.commands.length){const items=el('ul');for(const command of context.commands)items.append(el('li',command.label+(command.verification ? ' · '+t('Ricetta di verifica','Verification recipe') : '')));commands.append(items);}
             else commands.append(message(t('Nessun comando o ricetta di verifica configurato per questo server.','No commands or verification recipes are configured for this server.')));
@@ -98,7 +105,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
                 const data=await api.request<GitProfile>(profile?'PATCH':'POST',profile?'/api/git-profiles/'+profile.id:'/api/git-profiles',
                     {label:label.input.value,username:username.input.value,origin:origin.value,
                         ...(credential.value==='remove'?{token:''}:credential.value==='replace'?api.native?{requestSecret:true}:{token}:{})});
-                if(!profile)await api.request('POST',path+'/profile',{profileId:data.id});
+                if(!profile)await post('profile',{profileId:data.id});
                 observation=undefined;await load();feedback.textContent=t('Profilo Git salvato.','Git profile saved.');
             }catch(error){feedback.textContent=error instanceof Error?error.message:t('Errore profilo.','Profile error.');}finally{save.disabled=false;}
         });
@@ -122,12 +129,30 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         'not-repository':['Questa cartella contiene file e non è un checkout Git. Seleziona un checkout oppure una cartella vuota per clonare.','This directory contains files and has no Git checkout. Choose a checkout or an empty directory for cloning.'],
         'linked-worktree':['I worktree collegati si gestiscono nella missione. Per il sync seleziona il checkout principale.','Manage linked worktrees in the mission. Select the primary checkout for synchronization.'],
         'custom-git-config':['La configurazione Git contiene opzioni personalizzate. Per il sync guidato scegli un checkout con configurazione standard.','This repository uses custom Git settings. Choose a checkout with standard configuration for guided sync.'],
-        'operator-required':['La gestione Git richiede un operatore del progetto.','Git management requires a project operator.'],
+        'operator-required':['La gestione Git richiede il ruolo operatore.','Git management requires the operator role.'],
         'workspace-unreadable':['Il coordinator non riesce a leggere la cartella assegnata.','The coordinator cannot read the assigned directory.']
     };
     async function load(){
         if(!project){ info.replaceChildren(message(t('Seleziona o crea un progetto per il workspace.','Select or create a project to configure its workspace.')));accounts.hidden=true;return; }
-        const s=await api.request<WorkspaceGitState>('GET',path);state=s;render(s);
+        if(chat && (!options.conversationId || !options.expectedWorkspace || !options.chatPath)){
+            info.replaceChildren(message(t('Riapri la conversazione per verificare la cartella di lavoro.','Reopen the conversation to verify its working folder.')));
+            return;
+        }
+        if(chat && !project.targetId){
+            info.replaceChildren(message(t('Per questa cartella usa il controllo del codice sorgente di VS Code.','Use VS Code Source Control for this folder.')));
+            return;
+        }
+        try {
+            const s = chat ? await post<WorkspaceGitState>('state') : await api.request<WorkspaceGitState>('GET',path);
+            state = options.scoped ? {checkout:s.checkout,canSync:false,profiles:[],origins:[],operations:[]} : s;
+            render(state);
+        } catch(error) {
+            // A refresh may have lost the folder or the right to see it.
+            state=undefined;observation=undefined;
+            accounts.hidden=true;accounts.replaceChildren();
+            info.replaceChildren(button(t('Riprova','Retry'),load));
+            throw error;
+        }
     }
     function render(s:WorkspaceGitState){
         const heading=el('div',undefined,'git-row'), toolbar=el('div',undefined,'git-actions');
@@ -153,27 +178,32 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
             const wrap=el('label'),sel=el('select');const empty=el('option',t('Scegli un profilo','Choose a profile'));empty.value='';sel.append(empty);
             for(const p of s.profiles){const o=el('option',p.label+' · '+p.username+' · '+new URL(p.origin).host);o.value=p.id;sel.append(o);}
             sel.value=selected?.id??'';sel.addEventListener('change',async()=>{sel.disabled=true;
-                try{await api.request('POST',path+'/profile',{profileId:sel.value});observation=undefined;await load();}
+                try{await post('profile',{profileId:sel.value});observation=undefined;await load();}
                 catch(e){feedback.textContent=e instanceof Error?e.message:t('Errore profilo.','Profile error.');sel.value=selected?.id??'';}finally{sel.disabled=false;}});
-            wrap.append(el('span',t('Profilo usato da te in questo progetto','Your profile for this project')),sel);
+            wrap.append(el('span',t('Profilo personale per questa cartella','Your profile for this folder')),sel);
             settings.append(wrap,profileForm());if(selected)settings.append(profileForm(selected));accounts.append(settings);
         }
-        if(c.reason){const reason=reasons[c.reason];info.append(message(reason?t(...reason):t('Lettura Git non disponibile. Verifica il server, il runner e la cartella, poi aggiorna lo stato.','Git inspection unavailable. Check the server, runner and directory, then refresh status.')));}
+        if(options.scoped) {
+            info.append(message(t('Git è in sola lettura in questa sottocartella. La sincronizzazione è disponibile nella cartella iniziale del server.',
+                'Git is read-only in this subfolder. Sync is available in the server’s starting folder.')));
+            if(c.state==='empty' || c.reason==='not-repository')info.append(message(t('La cartella della chat non contiene un repository Git.','The chat folder does not contain a Git repository.')));
+        }
+        if(c.reason && !(options.scoped && c.reason==='not-repository')){const reason=reasons[c.reason];info.append(message(reason?t(...reason):t('Lettura Git non disponibile. Verifica il server, il runner e la cartella, poi aggiorna lo stato.','Git inspection unavailable. Check the server, runner and directory, then refresh status.')));}
         const tools=el('div',undefined,'git-actions');info.append(tools);
         const run=async(action:string,body:Record<string,unknown>={})=>{
-            const response=await api.request<{status:string;head?:string}>('POST',path+'/sync',{action,profileId:selected?.id,branch:c.branch,expectedHead:c.head,repository:c.repository,...body});
+            const response=await post<{status:string;head?:string}>('sync',{action,profileId:selected?.id,branch:c.branch,expectedHead:c.head,repository:c.repository,...body});
             observation=undefined;await load();feedback.textContent=(response.status==='up-to-date'? t('Già aggiornato','Already up to date'):t('Operazione completata','Operation completed'))+(response.head?' · '+response.head.slice(0,12):'');
         };
-        if(c.state!=='repository' && options.onBrowseRepositories) {
+        if(!options.scoped && c.state!=='repository' && options.onBrowseRepositories) {
             tools.append(button(t('Sfoglia repository','Browse repositories'),options.onBrowseRepositories));
         }
         if(selected && c.state==='empty'){
             const url=field(t('URL HTTPS del repository','Repository HTTPS URL'),'url'),branch=field(t('Ramo esistente','Existing branch'),'text','main');
             const clone=el('details'); clone.append(el('summary',t('Clona un nuovo repository','Clone a new repository')),url.wrap,branch.wrap,button(t('Clona nella cartella vuota','Clone into empty directory'),()=>run('clone',{repository:url.input.value,branch:branch.input.value})));tools.append(clone);
-        } else if(c.state==='repository' && !c.repository) info.append(message(t('Configura un origin HTTPS abilitato nel checkout.','Configure an allowed HTTPS origin in the checkout.')));
+        } else if(!options.scoped && c.state==='repository' && !c.repository) info.append(message(t('Configura un origin HTTPS abilitato nel checkout.','Configure an allowed HTTPS origin in the checkout.')));
         else if(selected && c.state==='repository' && c.repository){
             const check=button(t('Verifica remoto','Check remote'),async()=>{
-                observation=await api.request<Observation>('POST',path+'/sync',{action:'inspect',profileId:selected.id});
+                observation=await post<Observation>('sync',{action:'inspect',profileId:selected.id});
                 await load();feedback.textContent=t('Remoto osservato','Remote observed')+' · '+(observation.remoteHead.slice(0,12)||t('ramo assente','branch missing'));
             });
             tools.append(check,button(t('Fetch · aggiorna riferimenti','Fetch · update references'),()=>run('fetch')));
@@ -212,6 +242,6 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         }
     }
     renderExecution();info.append(message(t('Lettura del workspace…','Reading workspace…')));accounts.hidden=true;
-    void load().catch(error=>{info.replaceChildren(message(error instanceof Error ? error.message : t('Workspace non disponibile.','Workspace unavailable.')),button(t('Riprova','Retry'),load));});
+    void load().catch(error=>{feedback.textContent=error instanceof Error ? error.message : t('Workspace non disponibile.','Workspace unavailable.');});
     return panel;
 }

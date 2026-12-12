@@ -45,6 +45,65 @@ const remoteExecution:ProjectExecutionContext={projectId:remoteProject.id,config
 const remoteGit:WorkspaceGitState={canSync:false,origins:[],profiles:[],checkout:{state:'unavailable',reason:'ssh-target'},operations:[]};
 const tick=()=>new Promise<void>(resolve=>setImmediate(resolve));
 
+test('conversation Git panel only uses the current chat and hides project sync controls for subfolders',async()=>{
+    const dom=new JSDOM('<main></main>');
+    try {
+        const calls: Array<{method:string;path:string;body:unknown}>=[];
+        const state:WorkspaceGitState={...remoteGit,checkout:{state:'empty'},canSync:true,selectedProfileId:'g',
+            profiles:[{id:'g',ownerId:'u',label:'Root account',username:'root',origin:'https://github.com',hasCredential:false}]};
+        const api:ClientApi={native:true,subscribe:()=>()=>{},async request<T>(method,path,body){
+            calls.push({method,path,body});return state as T;
+        }};
+        const options={project:remoteProject,language:'en' as const,conversationId:'chat_one',expectedWorkspace:'current',
+            chatPath:'/home/funboy/subfolder',scoped:true,execution:remoteExecution,onBrowseRepositories:()=>{}};
+        const panel=workspaceGitPanel(dom.window.document,api,options);
+        dom.window.document.querySelector('main')!.append(panel);await tick();
+        const observation={method:'POST',path:'/api/conversations/chat_one/git/state',body:{expectedWorkspace:'current'}};
+        assert.deepEqual(calls,[observation]);
+        assert.match(panel.textContent!,/Chat folder.*\/home\/funboy\/subfolder/);
+        assert.match(panel.textContent!,/Git is read-only/);
+        assert.doesNotMatch(panel.textContent!,/Root account|Browse repositories|Clone|projects\/example|Authorized commands/);
+        assert.equal(panel.querySelectorAll('form,select').length,0);
+        panel.querySelector('button')!.click();await tick();
+        assert.deepEqual(calls,[observation,observation]);
+        for(const missing of [{conversationId:undefined},{expectedWorkspace:undefined},{chatPath:undefined},{project:{id:'desktop'} as Project}]){
+            const unavailable=workspaceGitPanel(dom.window.document,api,{...options,...missing});await tick();
+            assert.match(unavailable.textContent!,/Reopen the conversation|VS Code Source Control/);
+        }
+        assert.equal(calls.length,2,'a partial chat context must not fall back to the project repository');
+    } finally {dom.window.close();}
+});
+
+test('server chat Git profile selection and remote inspection carry the displayed destination',async()=>{
+    const dom=new JSDOM('<main></main>');
+    try{
+        const calls: Array<{method:string;path:string;body:unknown}>=[];
+        const state:WorkspaceGitState={...remoteGit,canSync:true,selectedProfileId:'g',origins:['https://github.com'],
+            checkout:{state:'repository',repository:'https://github.com/example/demo.git',branch:'main',dirty:false},
+            profiles:[{id:'g',ownerId:'u',label:'Personal',username:'tester',origin:'https://github.com',hasCredential:false}]};
+        let changed=false;
+        const api:ClientApi={native:false,subscribe:()=>()=>{},async request<T>(method,path,body){
+            if(changed)throw new Error('Chat folder changed');
+            calls.push({method,path,body});return (path.endsWith('/sync')?{remoteHead:'root'}:state) as T;
+        }};
+        const panel=workspaceGitPanel(dom.window.document,api,{project:remoteProject,language:'en',
+            conversationId:'chat_two',expectedWorkspace:'top',chatPath:remoteExecution.directory,scoped:false});
+        dom.window.document.querySelector('main')!.append(panel);await tick();
+        const picker=panel.querySelector('select')!;
+        picker.dispatchEvent(new dom.window.Event('change'));await tick();
+        [...panel.querySelectorAll('button')].find(button=>button.textContent==='Check remote')!.click();await tick();
+        const path='/api/conversations/chat_two/git/';
+        assert.deepEqual(calls[1],{method:'POST',path:path+'profile',body:{expectedWorkspace:'top',profileId:'g'}});
+        assert.deepEqual(calls[3],{method:'POST',path:path+'sync',body:{expectedWorkspace:'top',action:'inspect',profileId:'g'}});
+        assert.ok(calls.every(call=>call.path.startsWith(path)));
+        changed=true;
+        [...panel.querySelectorAll('button')].find(button=>button.textContent==='Refresh status')!.click();await tick();
+        assert.match(panel.textContent!,/Chat folder changed/);
+        assert.doesNotMatch(panel.textContent!,/example\/demo.git|Personal|Check remote/);
+        assert.equal(panel.querySelectorAll('form,select').length,0);
+    }finally{dom.window.close();}
+});
+
 test('SSH project keeps workspace management available without local Git sync and shows execution context',async()=>{
     const dom=new JSDOM('<main></main>');
     try{
