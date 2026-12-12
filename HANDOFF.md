@@ -4,6 +4,8 @@
 
 Il candidato `3ee6d6725805` dai sorgenti `796071d8d0c9` ha superato 1392 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-menubar-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `3ee6d6725805` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 La barra superiore ospita Engine Room, impostazioni, profilo e i controlli contestuali. Ripristina disposizione è disponibile in Impostazioni app, Generali, Aspetto.
 
 **12 dicembre 2026 · Selezione server e barra attività**
