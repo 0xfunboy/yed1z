@@ -1,3 +1,4 @@
+import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, reservedResponseTokens } from './shared/context-budget.ts';
 import type { Catalog } from './catalog.ts';
 import type { ModelRoute, Project, Provider, RoutingPreferences, User } from './contracts.ts';
 import { estimateTokens, promptTokenBudget } from './context.ts';
@@ -33,9 +34,9 @@ export function chooseTeamRoute(catalog: Catalog, user: User, project: Project, 
     const promptTokens = estimateTokens(text) + 1500;
     const isDefault = (route: ModelRoute) => matchesConfiguredModel(route, chatDefault);
     const chatEligible = (route: ModelRoute) => {
-        const window = route.contextWindow ?? 16384;
+        const window = route.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
         return (isDefault(route) || approved.has(route.id)) &&
-            promptTokens <= promptTokenBudget(window, Math.min(4096, route.maxOutputTokens ?? 4096, Math.floor(window / 3)));
+            promptTokens <= promptTokenBudget(window, Math.min(CHAT_OUTPUT_LIMIT, reservedResponseTokens(window, route.maxOutputTokens)));
     };
     const candidates = chatDefault ? models.filter(chatEligible) : models;
     const expectedModels = new Map(catalog.config.providers.map(provider => [provider.id, provider.activation?.expectedModel]));

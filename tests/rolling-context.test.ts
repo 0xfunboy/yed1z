@@ -107,6 +107,42 @@ test('mandatory authority or original arguments that cannot fit still fail befor
     assert.throws(()=>packRollingContext(input,suffix,tools,16384,4096),{code:'CONTEXT'});
 });
 
+test('long continuations retire entire successful read batches only, retaining the latest observation and effect receipts',()=>{
+    const input:ContextInput={project,goal:'Verify each module.',history:[],memories:[],retrieved:[],
+        instructions:'Preserve authority.',contextWindow:8192,maxOutputTokens:2048};
+    const suffix:Message[]=[];
+    for(let i=0;i<80;i++){
+        const calls=[0,1].map(n=>({id:'c-'+i+'-'+n,name:i===2 && n===0?'write_file':'read_file',arguments:JSON.stringify({path:'file-'+i})}));
+        suffix.push({role:'assistant',content:'',toolCalls:calls});
+        for(const call of calls) suffix.push({role:'tool',toolCallId:call.id,content:JSON.stringify({
+            ok:i!==3,status:i===3?'denied':i===4?'uncertain':'succeeded',evidenceId:'ev-'+call.id,output:'Observed '.repeat(30)})});
+    }
+    const original=structuredClone(suffix);
+    const packed=packRollingContext(input,suffix,[],8192,2048);
+    assert.deepEqual(suffix,original);
+    assert(packed.inputTokens<=packed.inputBudgetTokens);
+    assert.equal(requestTokens(packed.messages),packed.inputTokens);
+    assert(packed.messages.some(row=>row.content.includes('PARTIAL TOOL HISTORY')));
+    assert.match(packed.archived!.digest,/^[a-f0-9]{64}$/);
+    const retired = new Set(packed.archived!.evidenceIds);
+    assert(retired.has('ev-c-0-0'));
+    for(const i of [2,3,4,79]) for(const n of [0,1]) assert(!retired.has('ev-c-'+i+'-'+n));
+    const kept=packed.messages.filter(row=>row.toolCalls||row.role==='tool');
+    assert.equal(kept.length%3,0);
+    for(let index=0;index<kept.length;index+=3){
+        const calls=kept[index].toolCalls!;
+        assert.deepEqual(calls.map(call=>call.id),kept.slice(index+1,index+3).map(result=>result.toolCallId));
+        for(const call of calls)assert(!retired.has('ev-'+call.id));
+    }
+    assert.equal(kept.length/3*2 + retired.size,160);
+    assert.deepEqual(kept.slice(-3),suffix.slice(-3));
+    const expanded=packRollingContext({...input,contextWindow:65536},suffix,[],65536,2048);
+    assert.equal(expanded.archived,undefined);
+    assert.deepEqual(expanded.messages.slice(-suffix.length),suffix);
+    for(const row of suffix)if(row.toolCalls)for(const call of row.toolCalls)call.name='run_command';
+    assert.throws(()=>packRollingContext(input,suffix,[],8192,2048),{code:'CONTEXT'});
+});
+
 test('wire amplification cannot skip a feasible mandatory prefix when optional history is dropped',()=>{
     const input:ContextInput={project,goal:'Preserve this mandatory goal. '.repeat(30),history:[],memories:[],retrieved:[],
         instructions:'Preserve authority and original arguments. '.repeat(10),contextWindow:4096,maxOutputTokens:1024};

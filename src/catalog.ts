@@ -5,6 +5,7 @@ import path from 'node:path';
 import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
 import { antigravityGroupedQuota, type AntigravityUsageCheck } from './adapters/antigravity-usage.ts';
 import { isClaudeConsoleKey } from './adapters/claude-cli.ts';
+import { claudeDefaultWindow, CodexModelWindows } from './adapters/model-windows.ts';
 import { discoverModels,embed,inspectNative,loginNative,sampleTelemetry } from './adapters/index.ts';
 import { LifecycleNotAdmitted,ensureHttpEngine,isEngineReady,waitEngineReady } from './adapters/lifecycle.ts';
 import { observedSubnet,sampleLink,type LinkMeasurement } from './adapters/link-telemetry.ts';
@@ -31,6 +32,7 @@ import { Scheduler } from './scheduler.ts';
 import { Store } from './store.ts';
 import { AppError,assert,hash,id,now,safeError } from './util.ts';
 export class Catalog {
+    private readonly codexWindows = new CodexModelWindows();
     private readonly saturatedRoutes = new Map<string, number>();
     markSaturated(routeId: string): void { this.saturatedRoutes.set(routeId, Date.now() + 90_000); }
     isSaturated(routeId: string): boolean {
@@ -387,6 +389,17 @@ export class Catalog {
         const claudeVision = !!claude || provider?.claudeSubscription && /^claude-/u.test(stored.model);
         const effective = this.config.includedUsageOnly && provider?.kind === 'codex' ? observed.filter(capability => capability === 'chat')
             : claudeVision && !observed.includes('vision') ? [...observed, 'vision'] : observed;
+        // Derive the window after checking the stored capability fingerprint.
+        // The composer and the scheduler both use this same decorated route.
+        if (!declared.contextWindow && declared.enabled && !declared.archived && provider?.enabled) {
+            if (provider.kind === 'codex') {
+                const window = this.codexWindows.forModel(this.store.directory, declared.accountId, declared.model);
+                if (window) { declared.contextWindow = window; declared.contextWindowSource = 'codex-catalog'; }
+            } else if (provider.kind === 'claude-cli') {
+                const window = claudeDefaultWindow(claude ? claude.upstreamId : declared.model);
+                if (window) { declared.contextWindow = window; declared.contextWindowSource = 'claude-default'; }
+            }
+        }
         return effective.length===declared.capabilities.length && effective.every(cap=>declared.capabilities.includes(cap)) ? declared : {...declared,effectiveCapabilities:effective};
     }
     models(user: User): ModelRoute[] {

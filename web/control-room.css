@@ -93,6 +93,11 @@ body:has(.control-room-interface) { padding: 0; }
   font-size: 12px; white-space: normal; text-align: start; overflow-wrap: anywhere;
 }
 .wb-menu-items .wb-button span, .wb-context-menu .wb-button span { white-space: normal; overflow-wrap: anywhere; }
+/* Keep the focus outline inside scrollable lists and the viewport edges. */
+#app :is(.wb-menubar, .wb-statusbar, .wb-context-menu, .wb-activitybar, .model-choice-dialog, .settings-groups,
+  .editor-workspace-section, .fallback-choices, .provider-tiles) :is(button, summary):focus-visible {
+  outline-offset: -2px;
+}
 .wb-context-menu {
   inset: 4px auto auto 4px; inline-size: max-content; min-inline-size: min(220px, calc(100vw - 8px));
   max-block-size: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain;
@@ -172,8 +177,10 @@ body:has(.control-room-interface) { padding: 0; }
   display: flex; align-items: center; gap: var(--room-gap); min-height: 42px; padding: var(--room-gap) var(--room-group-gap);
   color: var(--text); font-weight: 600; overflow-wrap: anywhere;
 }
-.settings-group > summary:hover, .editor-workspace-section > summary:hover { background: var(--hover); }
-.settings-group[open] > summary, .editor-workspace-section[open] > summary { border-bottom: 1px solid var(--room-divider); }
+:is(.settings-group, .editor-workspace-section)[open] > summary {
+  border-block-end: 1px solid var(--room-divider); background: var(--raised);
+}
+:is(.settings-group, .editor-workspace-section) > summary:is(:hover, :focus-visible) { background: var(--hover); }
 .settings-actions, .editor-workspace-section .native-workspace { padding: var(--room-group-gap); }
 .settings-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: var(--room-gap); align-items: end; }
 .settings-actions .form-field { min-width: 0; margin: 0; }
@@ -231,12 +238,29 @@ body:has(.control-room-interface) { padding: 0; }
   grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); gap: 4px; padding: 4px 0;
 }
 :root[data-theme] .control-room-shell .team-panel .activity-disclosure .activity-node {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px;
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px;
+  padding: var(--room-gap); border-color: var(--room-divider); background: var(--panel);
+}
+:root[data-theme] .control-room-shell .team-panel .activity-disclosure .activity-node:nth-child(odd):last-child {
+  grid-column: 1 / -1;
+}
+:root[data-theme] .control-room-shell .team-panel .activity-disclosure .activity-node:is(.live, .packet) {
+  border-color: var(--accent); background: var(--room-selection);
+}
+:root[data-theme] .control-room-shell .team-panel .activity-disclosure .activity-node:is(:hover, :focus-visible) {
+  background: var(--hover);
 }
 :root[data-theme] .control-room-shell .team-panel .activity-disclosure .activity-node::before { display: none; }
 :root[data-theme] .control-room-shell .team-panel .activity-disclosure .activity-glyph { display: none; }
 :root[data-theme] .control-room-shell .team-panel .activity-disclosure :is(.activity-copy strong, .activity-copy small) {
   display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  font-size: 12px; line-height: 1.4; color: var(--text);
+}
+#agent-drawer .activity-disclosure :is(.activity-compact, .activity-compact-model, .activity-node-label, .activity-copy small) {
+  font-size: 11px; color: var(--muted);
+}
+#agent-drawer .activity-disclosure .activity-node-label {
+  font-size: 10px; font-weight: 600; overflow-wrap: anywhere;
 }
 @media (max-width: 620px) and (max-height: 650px) {
   :root[data-theme] .control-room-shell.team-open .team-backdrop { position: fixed; z-index: 39; }
@@ -497,9 +521,14 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .inline-approval-actions .button {
   justify-content: center; min-height: 32px; padding: 4px 8px; margin: 0; font-size: 12px;
 }
-.autonomy-actions { display: grid; gap: 4px; border: 1px solid var(--line); padding: 8px 10px; }
-.autonomy-actions legend { padding-inline: 5px; font-size: 12px; font-weight: 600; }
-.autonomy-form { display: grid; gap: 12px; }
+.autonomy-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--room-group-gap); }
+.dialog .autonomy-form :is(.form-field, .fine-print, .button.full) { margin: 0; }
+.autonomy-form .form-grid { row-gap: var(--room-group-gap); }
+.autonomy-actions { display: grid; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.autonomy-actions legend {
+  padding: 0; margin-block-end: var(--room-gap); font-size: 12px; font-weight: 600; color: var(--muted);
+}
+.autonomy-actions .check-row + .check-row { border-block-start: 0; }
 
 /* Workspace pages, tab panels and dialogs stay on a consistent grid. */
 :root[data-theme] .control-room-shell .page { padding: var(--room-section-gap) max(var(--room-gutter), calc((100% - 1180px) / 2)); }
@@ -589,6 +618,25 @@ body:has(.control-room-interface) { padding: 0; }
 #agent-drawer .task-detail-heading { margin-block-end: 8px; }
 #agent-drawer .task-detail-heading h3 { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
 #agent-drawer .task-detail-back { flex: none; }
+#agent-drawer :is(.task-instruction, .task-provenance) {
+  min-inline-size: 0; margin-block: var(--room-gap); border: 1px solid var(--room-divider);
+}
+#agent-drawer :is(.task-instruction, .task-provenance) > summary {
+  display: flex; align-items: center; min-block-size: var(--room-control); padding: 7px 10px;
+  background: var(--raised); color: var(--text); font-size: 12px; font-weight: 600; overflow-wrap: anywhere;
+}
+#agent-drawer :is(.task-instruction, .task-provenance) > summary:hover { background: var(--hover); }
+#agent-drawer :is(.task-instruction, .task-provenance) > :not(summary) { margin: var(--room-gap); }
+#agent-drawer #task-detail > .text-button {
+  width: 100%; min-height: var(--room-control); padding: 6px; border: 1px solid var(--line); text-align: center;
+}
+#agent-drawer #task-detail > .text-button:enabled:hover { background: var(--hover); }
+#agent-drawer .detail-tabs { gap: 4px; margin-block: var(--room-group-gap); }
+#agent-drawer .detail-tabs button {
+  flex: 1 1 auto; min-height: var(--room-control); padding: 6px; border: 1px solid var(--room-divider);
+}
+#agent-drawer .detail-tabs button.active { border-color: var(--accent); background: var(--room-selection); }
+#agent-drawer .detail-tabs button:hover { background: var(--hover); }
 #agent-drawer .task-card .task-title { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
 @media (min-width: 1021px) {
   :root[data-theme] .workbench-shell .team-panel .approval-card[data-in-composer] { display: none; }
@@ -633,13 +681,33 @@ body:has(.control-room-interface) { padding: 0; }
   border-color: var(--line); background-color: var(--bg);
 }
 :root[data-theme] .dialog textarea { max-inline-size: 100%; border-color: var(--line); background-color: var(--bg); }
-:root[data-theme] .dialog input:is([type=checkbox], [type=radio]) {
+:root[data-theme] #app input:is([type=checkbox], [type=radio]) {
   inline-size: 1rem; block-size: 1rem; min-block-size: 0; min-inline-size: 1rem;
   flex: 0 0 1rem; margin: 0; padding: 0; cursor: pointer; accent-color: var(--accent);
 }
-:root[data-theme] .dialog input:is([type=checkbox], [type=radio]):disabled { cursor: not-allowed; }
+#app input:disabled, #app label:has(> input:disabled) { cursor: not-allowed; }
+#app label:has(> input:is([type=checkbox], [type=radio]):enabled) { cursor: pointer; }
+.dialog .form-field:has(> input[type=checkbox]) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  padding: var(--room-gap) 10px; border: 1px solid var(--room-divider); background: var(--panel);
+}
+.dialog .form-field:has(> input[type=checkbox]) > label { cursor: pointer; color: var(--text); }
+.dialog .form-field:has(> input[type=checkbox]) > .fine-print { grid-column: 1 / -1; }
+.dialog .resource-checkboxes .form-field { margin: 0; }
+.dialog .resource-checkboxes .field-label { min-inline-size: 0; overflow-wrap: anywhere; }
 .dialog label:is(.check-row, .row, .wb-alias):has(> input:is([type=checkbox], [type=radio])) {
-  display: flex; align-items: center; gap: var(--dialog-gap); min-block-size: 30px; overflow-wrap: anywhere;
+  display: flex; align-items: center; gap: var(--dialog-gap); min-block-size: var(--room-control); overflow-wrap: anywhere;
+}
+.dialog :is(.check-row, .wb-alias) {
+  padding: 7px 10px; border: 1px solid var(--room-divider); background: var(--panel); font-size: 12px;
+}
+#app :is(.check-row, .wb-alias, .fallback-choice, .form-field):has(> input[type=checkbox]:checked) {
+  background: var(--room-selection);
+}
+#app :is(.check-row, .wb-alias, .fallback-choice):has(> input:enabled):hover { background: var(--hover); }
+#app label:has(> input:is([type=checkbox], [type=radio]):disabled) { color: var(--muted); }
+#app input:is([type=checkbox], [type=radio]):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
 }
 .dialog .advanced > summary {
   display: flex; align-items: center; min-block-size: var(--room-control); padding: 6px var(--room-gap);
@@ -654,13 +722,23 @@ body:has(.control-room-interface) { padding: 0; }
 .dialog .advanced > summary:hover { background-color: var(--hover); }
 #app .chat-context-dialog > .dialog-body { display: grid; align-content: start; gap: var(--dialog-gap); }
 #app .chat-context-dialog > .dialog-body > * { margin: 0; }
-.chat-context-summary {
-  display: grid; gap: 3px; padding: 10px 12px; overflow-wrap: anywhere;
-  border: 1px solid var(--line); border-inline-start: 2px solid var(--accent); background: var(--panel);
+.chat-context-summary, .chat-context-history {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px;
+  min-width: 0; padding: 12px; overflow-wrap: anywhere;
+  border: 1px solid var(--line); background: var(--panel); font-variant-numeric: tabular-nums;
 }
-.chat-context-summary > strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.chat-context-summary { border-inline-start: 2px solid var(--accent); }
+.chat-context-summary > strong { font-size: 15px; color: var(--text); }
+.chat-context-capacity {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 4px 10px; padding-block-start: 8px; margin-block-start: 3px; border-block-start: 1px solid var(--line);
+}
+.chat-context-capacity > strong { color: var(--accent); }
+.chat-context-history .context-manifest { margin: 5px -13px -13px; }
 .cluster-diagnostic { min-inline-size: 0; margin-block: 10px; }
-.cluster-diagnostic > summary { color: var(--text); font-weight: 650; }
+.cluster-diagnostic > summary {
+  min-block-size: var(--room-control); padding-block: 7px; color: var(--text); font-weight: 650;
+}
 .cluster-diagnostic[open] > summary { margin-block-end: 10px; }
 .cluster-residency-row {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px;
@@ -844,9 +922,15 @@ body:has(.control-room-interface) { padding: 0; }
   #app select:where(:not([multiple], [size])),
   #app select:where(:not([multiple], [size]))::picker(select) { appearance: base-select; }
   #app select:where(:not([multiple], [size])) {
-    align-items: center; justify-content: space-between; gap: 6px;
+    align-items: center; justify-content: space-between; gap: var(--room-gap);
     overflow: hidden;
   }
+  #app select:where(:not([multiple], [size]))::picker-icon {
+    content: ""; flex: none; inline-size: .45em; block-size: .45em; margin-inline-end: 3px;
+    border-inline-end: 1.5px solid currentColor; border-block-end: 1.5px solid currentColor;
+    color: inherit; transform: translateY(-20%) rotate(45deg);
+  }
+  #app select:open::picker-icon { transform: translateY(20%) rotate(225deg); }
   #app select > button:has(> selectedcontent) { display: contents; }
   #app select selectedcontent {
     min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -859,8 +943,10 @@ body:has(.control-room-interface) { padding: 0; }
     background: var(--raised); color: var(--text); box-shadow: var(--surface-shadow); font: inherit;
   }
   #app select:where(:not([multiple], [size])) option {
-    padding: 6px 8px; white-space: normal; overflow-wrap: break-word;
+    align-items: center; gap: var(--room-gap); min-block-size: var(--room-control);
+    padding: 6px var(--room-gap); white-space: normal; overflow-wrap: break-word; line-height: 1.4;
   }
+  #app select:where(:not([multiple], [size])) option::checkmark { color: var(--accent); }
   #app .composer select:where(:not([multiple], [size]))::picker(select) {
     inline-size: max-content;
     min-inline-size: min(156px, calc(100dvw - 24px));
@@ -869,7 +955,9 @@ body:has(.control-room-interface) { padding: 0; }
   #app .composer select:where(:not([multiple], [size])) option {
     white-space: nowrap;
   }
-  #app select:where(:not([multiple], [size])) option:enabled:is(:hover, :focus-visible, :checked) { background: var(--hover); }
+  #app select:where(:not([multiple], [size])) option:enabled:checked { background: var(--room-selection); }
+  #app select:where(:not([multiple], [size])) option:enabled:is(:hover, :focus-visible) { background: var(--hover); }
+  #app select:where(:not([multiple], [size])) option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 
 #app .account-routing-dialog[open] {
@@ -1017,7 +1105,7 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] #app .model-search-field > input { min-height: 36px; margin: 0; padding-inline-start: 33px; }
 .model-search .model-choice-count { margin: 0; padding-inline: 1px; }
 .model-choice-dialog .model-origin-filter { gap: 4px; }
-.model-choice-dialog .model-origin-filter button { min-height: 31px; }
+.model-choice-dialog .model-origin-filter button { min-height: var(--room-control); }
 .model-choice-dialog .model-origin-filter [aria-pressed=true] { border-color: var(--accent); background: var(--room-selection, var(--raised)); }
 .model-choice-dialog .model-options, .model-picker-policy-content {
   flex: 1; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain;
@@ -1041,7 +1129,10 @@ body:has(.control-room-interface) { padding: 0; }
   border-color: var(--picker-divider); border-inline-start-color: var(--accent); background: var(--room-selection, var(--raised));
 }
 .model-choice-dialog .model-option .check { display: grid; place-items: center; flex: none; color: var(--accent); }
-.model-choice-dialog .model-choice-detail { line-height: 1.45; }
+.model-choice-dialog .model-choice-detail { font-size: 11px; line-height: 1.45; }
+.model-choice-dialog .model-choice-group-heading h3 { font-size: 12px; }
+.model-choice-dialog .model-choice-name { font-size: 13px; }
+.model-choice-dialog :is(.model-choice-tag, .inference-origin) { font-size: 10px; }
 .model-choice-dialog .team-auto-option {
   min-height: 76px; padding: 12px 14px;
   border-color: var(--picker-divider); background: var(--panel);
@@ -1057,7 +1148,7 @@ body:has(.control-room-interface) { padding: 0; }
   min-width: 0; min-height: 36px; max-width: 100%; margin: 0; padding: 6px 10px;
   justify-content: center; white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
 }
-.model-footer-actions { display: flex; flex: 0 0 auto; align-items: center; }
+.model-footer-actions { display: flex; flex: 0 0 auto; align-self: stretch; }
 .model-policy-footer > .button { flex: 1 1 0; }
 .model-choice-dialog > .dialog-body > .form-error:not([hidden]) { flex: none; margin: 0; padding: 7px var(--dialog-gutter); }
 .model-policy-summary { color: var(--muted); }
@@ -1074,7 +1165,7 @@ body:has(.control-room-interface) { padding: 0; }
   display: grid; min-width: 0; align-items: start; gap: 8px;
   padding: 8px 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer;
 }
-.routing-choice { grid-template-columns: auto minmax(0, 1fr); }
+.routing-choice { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 .routing-choice-copy { display: grid; gap: 3px; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .routing-choice-copy strong { font-size: 12px; font-weight: 650; }
 .routing-choice-copy small { color: var(--muted); font-size: 11px; }

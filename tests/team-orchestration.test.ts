@@ -75,6 +75,38 @@ async function fixture(t: test.TestContext, complete: Completion, options: { git
     return {root,workspace,directory,app,owner,models,project,conversation,configure,role,start,done};
 }
 
+test('the default mission can replan across many cycles and tasks, respecting subsequent explicit limits',async t=>{
+    let reviews = 0;
+    const f=await fixture(t, async request=>{
+        if (roleOf(request)==='primary') {
+            assert.ok(request.messages.some(message=>message.content.includes(`At most ${64-reviews*6} logical tasks`)));
+            return reply(JSON.stringify({tasks:Array.from({length:6},(_,i)=>({
+                id:'t'+i, title:'Inspect '+i, role:'researcher', instruction:'Inspect bounded unit '+i, dependsOn:[]
+            }))}));
+        }
+        if (roleOf(request)==='reviewer') return ++reviews===7 ? review() :
+            reply('{"approved":false,"issues":["Check the next partition"],"summary":"Continue inspection","methodCandidate":null}');
+        return reply('Inspected this bounded unit.');
+    });
+    const run=await f.done(f.start(undefined,{maxIterations:undefined}));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.maxIterations,12);
+    assert.equal(reviews,7);
+    assert.equal(run.tasks.filter(task=>task.role==='researcher').length,42);
+    assert.equal(run.budget.callsUsed,56);
+    assert.equal(run.spec?.teamProfile?.limits.maxDurationMs,8*60*60*1000);
+    assert.equal(run.spec?.teamProfile?.roles[0]?.maxToolRounds,128);
+    const custom = f.configure([{...f.role('analyst'),maxToolRounds:2}],{
+        maxTasks:1, maxModelCalls:4, maxOutputTokens:2048, maxDurationMs:60000, maxParallel:1
+    });
+    const role = {...custom.roles[0],maxToolRounds:undefined};
+    const edited = updateTeamProfile(f.app.catalog,f.owner,f.project.id,{roles:[role]},custom.version);
+    assert.equal(edited.roles[0]?.maxToolRounds,2);
+    assert.deepEqual(edited.limits,custom.limits);
+    assert.throws(()=>f.start(undefined,{maxIterations:33}),{code:'TEAM_LIMIT'});
+    assert.throws(()=>f.configure([{...f.role('analyst'),maxToolRounds:257}]),{code:'TEAM_LIMIT'});
+});
+
 test('team profile is a non-destructive legacy projection, versions edits and rejects privilege escalation',async t=>{
     const f=await fixture(t,async()=>reply('unused'));
     const legacy=getTeamProfile(f.app.store,f.owner,f.project.id);
@@ -85,7 +117,7 @@ test('team profile is a non-destructive legacy projection, versions edits and re
     assert.equal(f.app.store.all('team-profile-version').length,1);
     assert.throws(()=>updateTeamProfile(f.app.catalog,f.owner,f.project.id,{roles:[f.role('designer')]},0),{code:'TEAM_VERSION'});
     assert.throws(()=>f.configure([{...f.role('admin'),tools:['write_file']}]),{code:'TEAM_AUTHORITY'});
-    assert.throws(()=>f.configure([f.role('designer')],{maxTasks:128}),{code:'TEAM_BUDGET'});
+    assert.throws(()=>f.configure([f.role('designer')],{maxTasks:128,maxModelCalls:129}),{code:'TEAM_BUDGET'});
     const task={roleId:'designer',roleDefinition:profile.roles[0]} as AgentTask;
     const run={projectId:f.project.id} as Run;
     f.configure([f.role('security','review')]);

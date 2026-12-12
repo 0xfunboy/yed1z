@@ -9,6 +9,7 @@ import { AdapterError, cleanLabel, count, integer, record, unknownQuota } from '
 import { addUsageMetrics, baseMetrics } from './metrics.ts';
 import { claudeWebSearch } from './claude-web-search.ts';
 import { prepareClaudePrompt } from './claude-prompt.ts';
+import { advertisedWindow } from './model-windows.ts';
 import { claudeModelVersion, claudeSubscriptionModels, isClaudeModelId } from '../shared/team-models.ts';
 import { validReasoningEffort } from '../model-reasoning.ts';
 import { validateActionArguments } from '../action-validation.ts';
@@ -181,7 +182,9 @@ async function subscriptionCatalogue(connection: AdapterConnection, authenticati
                 : title !== value ? title : id;
             const levels = Array.isArray(row.supportedEffortLevels) && row.supportsEffort !== false
                 ? [...new Set(row.supportedEffortLevels.filter(validReasoningEffort))] : [];
+            const contextWindow = advertisedWindow(row);
             models.set(id, { id, label, capabilities: ['chat', 'vision'], capabilitySource: 'provider',
+                ...(contextWindow && {contextWindow}),
                 ...(levels.length && { supportedReasoningEfforts: levels }) });
         }
         return models.size || rows.length === 0 ? [...models.values()] : undefined;

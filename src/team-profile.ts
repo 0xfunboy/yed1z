@@ -1,4 +1,5 @@
 import type { Catalog } from './catalog.ts';
+import { DEFAULT_LOGICAL_TASKS, DEFAULT_TOOL_ROUNDS, MAX_LOGICAL_TASKS, MAX_TOOL_ROUNDS } from './shared/turn-limits.ts';
 import type { Account, AgentTask, ModelRoute, Project, Provider, Run, User } from './contracts.ts';
 import type { Store } from './store.ts';
 import type { RoleAuthority, RoleDefinition, TeamLimits, TeamProfile } from './team-contracts.ts';
@@ -10,8 +11,8 @@ export const READ_TOOLS = [...NATIVE_READ_TOOLS, 'find_files', 'search_web', 'op
 export const NATIVE_WRITE_TOOLS = [...NATIVE_READ_TOOLS, 'write_file', 'apply_patch', 'run_command'];
 export const WRITE_TOOLS = [...READ_TOOLS, 'write_file', 'apply_patch', 'run_command', 'create_directory'];
 export const TEAM_TOOLS = ['delegate_task', 'inspect_task', 'send_task_message', 'cancel_task', 'read_task_messages'];
-export const LEGACY_TEAM_LIMITS: TeamLimits = { maxTasks: 8, maxParallel: 6, maxWriterParallel: 1,
-    maxDelegationDepth: 3, maxModelCalls: 48, maxOutputTokens: 64000, maxDurationMs: 3600000, planRepairAttempts: 2 };
+export const LEGACY_TEAM_LIMITS: TeamLimits = { maxTasks: DEFAULT_LOGICAL_TASKS, maxParallel: 6, maxWriterParallel: 1,
+    maxDelegationDepth: 3, maxModelCalls: 512, maxOutputTokens: 1_048_576, maxDurationMs: 8 * 60 * 60 * 1000, planRepairAttempts: 2 };
 
 export function authorityRole(authority: RoleAuthority): AgentTask['role'] {
     return authority === 'write' ? 'coder' : authority === 'review' ? 'reviewer' : 'researcher';
@@ -26,7 +27,7 @@ export function projectTeamProfile(project: Project): TeamProfile {
         roles: (['researcher', 'coder'] as const).map(role => ({ id: role,
             name: role === 'coder' ? 'Sviluppatore' : 'Ricercatore', instructions: '', authority: role === 'coder' ? 'write' : 'read',
             modelRouteIds: [...new Set([...(project.taskModelPool?.[role] ?? []), ...(project.routes[role] ? [project.routes[role]!] : [])])],
-            tools: role === 'coder' ? [...WRITE_TOOLS] : [...READ_TOOLS], maxToolRounds: 10, mayDelegate: false })) };
+            tools: role === 'coder' ? [...WRITE_TOOLS] : [...READ_TOOLS], maxToolRounds: DEFAULT_TOOL_ROUNDS, mayDelegate: false })) };
 }
 
 export function getTeamProfile(store: Store, user: User, projectId: string): TeamProfile {
@@ -47,7 +48,7 @@ export function validateTeamLimits(raw: unknown, previous: TeamLimits = LEGACY_T
     const input = raw === undefined ? {} : object(raw);
     assert(Object.keys(input).every(key => Object.hasOwn(LEGACY_TEAM_LIMITS, key)), 400, 'TEAM_LIMIT', 'Limite squadra sconosciuto.');
     const limits: TeamLimits = {
-        maxTasks: integer(input.maxTasks, previous.maxTasks, 1, 128, 'Task logici'),
+        maxTasks: integer(input.maxTasks, previous.maxTasks, 1, MAX_LOGICAL_TASKS, 'Task logici'),
         maxParallel: integer(input.maxParallel, previous.maxParallel, 1, 16, 'Agenti attivi'),
         maxWriterParallel: integer(input.maxWriterParallel, previous.maxWriterParallel, 1, 16, 'Writer isolati'),
         maxDelegationDepth: integer(input.maxDelegationDepth, previous.maxDelegationDepth, 0, 8, 'Profondità delegazione'),
@@ -103,7 +104,7 @@ export function updateTeamProfile(catalog: Catalog, user: User, projectId: strin
             assert(tools.every(tool => permitted.includes(tool)), 400, 'TEAM_AUTHORITY', 'Il ruolo non può acquisire strumenti oltre la propria classe di autorità.');
             assert(role.mayDelegate === undefined || typeof role.mayDelegate === 'boolean', 400, 'TEAM_PROFILE', 'mayDelegate deve essere booleano.');
             return { id: key, name: str(role.name, 'Nome ruolo', 120), instructions: role.instructions === undefined || role.instructions === '' ? '' : str(role.instructions, 'Istruzioni ruolo', 8000), authority,
-                modelRouteIds, tools, maxToolRounds: integer(role.maxToolRounds, 10, 1, 30, 'Giri strumenti'), mayDelegate: role.mayDelegate === true };
+                modelRouteIds, tools, maxToolRounds: integer(role.maxToolRounds, previous.roles.find(r => r.id === key)?.maxToolRounds ?? DEFAULT_TOOL_ROUNDS, 1, MAX_TOOL_ROUNDS, 'Giri strumenti'), mayDelegate: role.mayDelegate === true };
         });
         assert(new Set(roles.map(role => role.id)).size === roles.length, 400, 'TEAM_ROLE', 'Gli ID dei ruoli devono essere unici.');
         const profile: TeamProfile = { id: previous.id, projectId, version: previous.version + 1, source: 'configured', roles,

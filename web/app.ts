@@ -1,3 +1,5 @@
+import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from '../src/shared/turn-limits.ts';
+import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget, reservedResponseTokens } from '../src/shared/context-budget.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { followupRequest, renderFollowups } from './chat/followup-queue.ts';
 import { diffView } from './chat/diff-view.ts';
@@ -151,7 +153,7 @@ export class ControlRoom {
   private historyCursor?: string | null;
   private historyLoading = false;
   private evidencePages = new Map<string, { nextCursor: string | null; total: number }>();
-  private autonomy = { maxIterations: 3, maxParallel: 3 };
+  private autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 };
   private nextApproval?: { key: string; permissions: Run['permissions'] };
   private inlineApprovalKey = '';
   private composerBlockerKey = '';
@@ -2694,16 +2696,6 @@ export class ControlRoom {
   }
 
   private renderMessages(): void {
-    const meter = this.q<HTMLButtonElement>('#composer-context');
-    const report = this.latestChatContext()?.context;
-    const ratio = report && report.budgetTokens > 0 ? report.estimatedTokens * 100 / report.budgetTokens : undefined;
-    const percent = ratio === undefined ? undefined : ratio > 0 && ratio < 1 ? '<1%' : '≈' + this.formatNumber(ratio) + '%';
-    this.q('#context-meter-label').textContent = this.english ? 'Context' : 'Contesto';
-    this.q('#context-meter-value').textContent = percent ?? '—';
-    meter.title = percent === undefined ? (this.english ? 'No input budget recorded yet' : 'Budget di input ancora da rilevare')
-      : (this.english ? `Last prompt · ${percent} of input budget` : `Ultimo prompt · ${percent} del budget di input`);
-    meter.setAttribute('aria-label', this.q('#context-meter-label').textContent + ' · ' + meter.title);
-    meter.hidden = !this.conversationId;
     const messages = this.q('#messages');
     const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
     const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
@@ -3247,6 +3239,7 @@ export class ControlRoom {
     const selectedModel = showAccount && modelName ? [modelName, account?.label].filter(Boolean).join(' · ') : modelName;
     modelLabel.textContent = automatic ? this.t('Modello automatico') : selectedModel ?? (this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello'));
     modelPicker.title = modelLabel.textContent;
+    this.updateContextMeter(automatic ? undefined : route, automatic);
     const currentOrigin = !automatic && route ? inferenceOrigin(provider) : undefined;
     const badge = modelPicker.querySelector<HTMLElement>('.inference-origin');
     if (badge?.dataset.inferenceOrigin !== currentOrigin || badge?.lang !== this.document.documentElement.lang) {
@@ -4735,31 +4728,86 @@ export class ControlRoom {
     }
     return undefined;
   }
+  private windowDescription(route: ModelRoute): string {
+    if (!route.contextWindow) return this.english ? 'YED1Z fallback limit' : 'Limite prudenziale di YED1Z';
+    if (route.contextWindowSource === 'claude-default') return this.english ? 'Claude default window' : 'Finestra predefinita di Claude';
+    return this.english ? 'Context window' : 'Finestra di contesto';
+  }
+  private updateContextMeter(route: ModelRoute | undefined, automatic: boolean): void {
+    const meter = this.q<HTMLButtonElement>('#composer-context');
+    meter.hidden = !this.conversationId;
+    if (meter.hidden) return;
+    const task = this.latestChatContext(), report = task?.context;
+    const window = route?.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
+    const value = route ? (route.contextWindow ? '' : '≈') + (window >= 10000 ? this.formatNumber(window / 1000, 1) + 'k' : this.formatNumber(window)) : automatic ? 'Auto' : '—';
+    const title = route ? [this.inferenceModelLabel(route), this.windowDescription(route) + ' · ' + this.formatNumber(window) + (this.english ? ' tokens' : ' token')]
+      : [automatic ? this.t('Modello automatico') : this.t('Seleziona modello')];
+    let percent: string | undefined;
+    // A previous prefix budget can be much smaller than the full request.
+    // Never transfer its percentage to a new route or a resized model.
+    if (report?.requestBudgetTokens && report.requestTokens !== undefined &&
+        (automatic || (route && task?.routeId === route.id && route.contextWindow === report.contextWindow))) {
+      const ratio = report.requestTokens * 100 / report.requestBudgetTokens;
+      percent = ratio > 0 && ratio < 1 ? '<1%' : '≈' + this.formatNumber(ratio) + '%';
+      title.push((this.english ? 'Last input' : 'Ultimo input') + ' · ' + (this.inferenceModelLabel(this.route(task?.routeId)) ?? task?.routeId) + ' · ' + percent);
+    }
+    const label = this.q('#context-meter-label');
+    label.textContent = this.english ? 'Context' : 'Contesto';
+    this.q('#context-meter-value').textContent = [value, percent].filter(Boolean).join(' · ');
+    meter.title = title.join(' · ');
+    meter.setAttribute('aria-label', label.textContent + ' · ' + meter.title);
+  }
   private composerContextDialog(): void {
     const chat = this.conversation;
     if (!chat) return;
     const current = this.contextStillVisible(chat.id), task = this.latestChatContext();
     const { dialog, body } = this.modal(this.english ? 'Conversation context' : 'Contesto della chat', undefined, 'context-source chat-context-dialog');
+    const automatic = this.automaticModel;
+    const route = automatic ? undefined : this.route(this.routeId);
+    const summary = this.el('section', 'chat-context-summary');
+    summary.append(this.el('span', 'fine-print', this.english ? 'Next request' : 'Prossima richiesta'),
+      this.el('strong', '', automatic ? this.t('Modello automatico') : this.inferenceModelLabel(route) ?? this.t('Seleziona modello')));
+    if (route) {
+      const window = route.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
+      const mission = this.q<HTMLSelectElement>('#mode-select').value === 'mission';
+      const reserved = reservedResponseTokens(window, mission ? route.maxOutputTokens : Math.min(route.maxOutputTokens ?? CHAT_OUTPUT_LIMIT, CHAT_OUTPUT_LIMIT));
+      const budget = promptTokenBudget(window, reserved);
+      const capacity = this.el('div', 'chat-context-capacity');
+      capacity.append(this.el('span', '', this.windowDescription(route)),
+        this.el('strong', '', this.formatNumber(window) + (this.english ? ' tokens' : ' token')));
+      summary.append(capacity, this.el('span', 'fine-print', (this.english ? 'Estimated input before tools' : 'Input stimato prima degli strumenti') + ' · ' + this.formatNumber(budget)));
+      if (!route.contextWindow) summary.append(this.el('span','fine-print',this.english ? 'The provider did not report a window.' : 'Il provider non ha dichiarato la finestra.'));
+    } else if (automatic) summary.append(this.el('span', 'fine-print', this.english
+      ? 'YED1Z selects the model and its context window when you send the message.'
+      : 'YED1Z sceglie il modello e la relativa finestra di contesto all’invio.'));
+    body.append(summary);
     if (task?.context) {
-      const model = this.route(task.routeId)?.label ?? task.routeId;
-      const { estimatedTokens, budgetTokens } = task.context;
-      const summary = this.el('p', 'chat-context-summary');
-      const tokens = `≈${this.formatNumber(estimatedTokens)} / ${this.formatNumber(budgetTokens)}`;
-      summary.append(this.el('span', 'fine-print', this.english ? 'Last assembled prompt' : 'Ultimo prompt assemblato'),
-        this.el('strong', '', this.english ? `${tokens} input tokens` : `${tokens} token di input`),
-        this.el('span', 'fine-print', model));
+      const model = this.inferenceModelLabel(this.route(task.routeId)) ?? task.routeId;
+      const { requestTokens, requestBudgetTokens, estimatedTokens, budgetTokens, automaticCompaction, contextWindow } = task.context;
+      const full = requestTokens !== undefined && requestBudgetTokens !== undefined;
+      const history = this.el('section', 'chat-context-history');
+      const tokens = '≈' + this.formatNumber(full ? requestTokens : estimatedTokens) + ' / ' + this.formatNumber(full ? requestBudgetTokens : budgetTokens);
+      history.append(this.el('span', 'fine-print', (this.english ? 'Last prompt' : 'Ultimo prompt') + ' · ' + model +
+        (contextWindow ? ' · ' + this.formatNumber(contextWindow) + (this.english ? ' tokens' : ' token') : '')),
+        this.el('strong', '', tokens + (full ? (this.english ? ' input tokens' : ' token di input') : (this.english ? ' prefix tokens' : ' token del prefisso'))));
+      if (automaticCompaction) history.append(this.el('span', 'fine-print', (this.english ? 'Automatically compacted replies' : 'Risposte compattate in automatico') +
+        ' · ' + this.formatNumber(automaticCompaction.replyCount) + ' (≈−' + this.formatNumber(automaticCompaction.estimatedTokensSaved) + (this.english ? ' tokens)' : ' token)')));
       const sources = this.el('details', 'context-manifest');
       sources.append(this.el('summary', '', this.english ? 'View budget and sources' : 'Vedi budget e fonti'), this.contextElement(task.context));
-      body.append(summary, sources);
-    } else body.append(this.info(this.english ? 'The meter appears when the coordinator assembles a prompt for the orchestrator.' : 'La percentuale appare quando il coordinator assembla un prompt per l’orchestratore.'));
+      history.append(sources);
+      body.append(history);
+    }
     const actions = this.el('footer', 'dialog-footer chat-context-actions');
     actions.append(this.button(this.t('Stato del lavoro'), () => this.checkpointDialog(), { className: 'button subtle', icon: 'file' }));
     dialog.append(actions);
     if (!this.data?.workbenchFeatures?.contextCompaction || !this.canWrite || chat.ownerId !== this.data.user.id) return;
     const controls = this.el('div', 'context-compaction');
-    controls.append(this.el('p', 'fine-print', this.english
-      ? 'Future prompts will include excerpts from long replies. The full conversation remains available.'
-      : 'I prossimi prompt useranno estratti delle risposte lunghe. La conversazione completa resta disponibile.'));
+    const threshold = this.data.workbenchFeatures.automaticCompactionPercent;
+    const autoNotice = threshold ? (this.english ? 'Automatic compaction at ' + threshold + '% of the context budget. ' :
+      'Compattazione automatica all’' + threshold + '% del budget per il contesto. ') : '';
+    controls.append(this.el('p', 'fine-print', autoNotice + (this.english
+      ? 'Long replies can be shortened for the model. The originals stay in the chat.'
+      : 'Il modello può ricevere estratti delle risposte lunghe. Gli originali restano in chat.')));
     const feedback = this.el('p', 'fine-print context-compaction-feedback'); feedback.setAttribute('role','status');
     const lastId = chat.messages.at(-1)?.id;
     const compact = this.button(this.english ? 'Compact context' : 'Compatta contesto', async () => {
@@ -6442,7 +6490,7 @@ export class ControlRoom {
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
     this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.routingOverrides.clear();
     this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.serversPage = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
-    this.autonomy = { maxIterations: 3, maxParallel: 3 }; this.nextApproval = undefined;
+    this.autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 }; this.nextApproval = undefined;
     this.nextWorkspaceIsolation = undefined; this.nextBackground = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
     this.closeWorkingFolderPicker();
@@ -7385,6 +7433,8 @@ export class ControlRoom {
             return route && directory.connectionDetail(route);
           }));
           for (const label of provenance) if (label) facts.push(label);
+          const windows = new Set(choice.ids.map(id => this.route(id)?.contextWindow));
+          if (windows.size === 1 && model.contextWindow) facts.push(this.windowDescription(model) + ' · ' + this.formatNumber(model.contextWindow));
           const profile = this.data.teamModels?.[model.id];
           if (profile) facts.push(this.teamModelDetail(profile));
           const report = needsAccessChoice ? undefined : this.availability(model.id, !task);
@@ -7701,7 +7751,7 @@ export class ControlRoom {
     }
     if (!this.operator || !editable) return;
     const details = this.el('details', 'advanced'); details.append(this.el('summary', '', this.t('Impostazioni e stime di routing')));
-    const form = this.el('form'); const label = this.input('text', model.label); const context = this.input('number', model.contextWindow?.toString() ?? '', this.t('Non dichiarato')); context.min = '4096'; context.max = '2000000'; const capabilities = this.el('div');
+    const form = this.el('form'); const label = this.input('text', model.label); const context = this.input('number', model.contextWindowSource ? '' : model.contextWindow?.toString() ?? '', model.contextWindow?.toString() ?? this.t('Non dichiarato')); context.min = '4096'; context.max = '2000000'; const capabilities = this.el('div');
     for (const capability of ['chat', 'tools', 'embedding', 'vision']) { const row = this.el('label', 'row fine-print'); const check = this.input('checkbox'); check.value = capability; check.checked = model.capabilities.includes(capability); row.append(check, this.document.createTextNode(capability === 'chat' ? this.t('Conversazione') : capability === 'tools' ? this.t('Supporto tool dichiarato') : capability === 'embedding' ? 'Embedding' : this.t('Visione'))); capabilities.append(row); }
     form.append(this.field(this.t('Nome visibile'), label), this.field(this.t('Finestra di contesto, token'), context), capabilities, this.el('p', 'fine-print', this.t('Dichiarare una capacità non la rende verificata. Le prove restano visibili separatamente.')));
     const estimate = model.routingEstimate, enabled = this.input('checkbox'); enabled.checked = !!estimate;
@@ -7803,14 +7853,15 @@ export class ControlRoom {
     for (const [id, label] of [['write', this.t('Modifiche ai file del workspace')], ['commands', this.t('Ricette di comando configurate')], ['deploy', this.t('Rilascio dopo le verifiche')]] as const) { const row = this.el('label', 'check-row'); const input = this.input('checkbox'); input.checked = permissions[id]; checks[id] = input; row.append(input, this.document.createTextNode(label)); actions.append(row); }
     form.append(actions);
     const teamLimits = this.data?.workbenchFeatures?.teamProfiles === true;
-    const inheritedParallel = this.project?.teamProfile?.limits.maxParallel ?? 3;
+    const parallelLimit = this.project?.teamProfile?.limits.maxParallel ?? 6;
+    const inheritedParallel = Math.min(3, parallelLimit);
     const inherit = this.input('checkbox'); inherit.checked = !this.customParallel;
-    const parallel = this.input('number', String(teamLimits && inherit.checked ? inheritedParallel : this.autonomy.maxParallel)); parallel.min = '1'; parallel.max = teamLimits ? '16' : '6'; parallel.required = true; parallel.dataset.missionParallel='';
+    const parallel = this.input('number', String(teamLimits && inherit.checked ? inheritedParallel : this.autonomy.maxParallel)); parallel.min = '1'; parallel.max = String(teamLimits ? parallelLimit : 6); parallel.required = true; parallel.dataset.missionParallel='';
     if (teamLimits) {
-      const label=this.el('label','check-row');label.append(inherit,this.document.createTextNode(this.english?`Use the project team limit (${inheritedParallel})`:`Usa il limite della squadra del progetto (${inheritedParallel})`));form.append(label);
+      const label=this.el('label','check-row');label.append(inherit,this.document.createTextNode(this.english?`Use default parallelism (${inheritedParallel})`:`Usa il parallelismo predefinito (${inheritedParallel})`));form.append(label);
       const update=()=>{parallel.disabled=inherit.checked;if(inherit.checked)parallel.value=String(inheritedParallel);};inherit.addEventListener('change',update);update();
     }
-    const iterations = this.input('number', String(this.autonomy.maxIterations)); iterations.min = '1'; iterations.max = '6'; iterations.required = true;
+    const iterations = this.input('number', String(this.autonomy.maxIterations)); iterations.min = '1'; iterations.max = String(MAX_REVIEW_CYCLES); iterations.required = true;
     const grid = this.el('div', 'form-grid'); grid.append(this.field(this.t('Agenti in parallelo'), parallel, this.t('La capacità dei nodi può ridurre il parallelismo effettivo.')), this.field(this.t('Iterazioni massime'), iterations, this.t('Quando raggiunge il limite, la squadra si ferma con un resoconto.'))); form.append(grid);
     const executionTarget = this.data?.targets.some(target => target.id === this.project?.targetId);
     const isolation = this.select([{ value: '', label: this.t('Usa configurazione del progetto') }, { value: 'shared', label: this.t('Workspace del progetto') }, { value: 'git-worktree', label: this.t('Checkout Git separato') }], this.nextWorkspaceIsolation ?? '');

@@ -293,6 +293,10 @@ test('real controller account failover repacks 60 turns for a smaller model and 
     assert.equal(manifests[0].report.coverage.totalMessages, 120);
     assert.equal(manifests[1].report.coverage.totalMessages, 120);
     assert(manifests[1].report.coverage.checkpointMessages > 0);
+    const report = completed.tasks[0].context!;
+    assert.equal(report.contextWindow, 8192);
+    assert.equal(report.requestBudgetTokens, Math.floor(8192 * 0.85) - 512);
+    assert(report.requestTokens! >= report.estimatedTokens && report.requestTokens! <= report.requestBudgetTokens!);
     assert.equal(completed.tasks[0].attempts?.[0].contextManifestIds?.length, 2);
     const canonical = (await f.request('GET', '/api/conversations/c')).data;
     assert.equal(canonical.messages.length, 122);

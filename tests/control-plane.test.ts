@@ -520,6 +520,49 @@ test('an ordinary server chat rechecks private grants before publishing an auton
   assert.doesNotMatch(f.app.store.require<Conversation>('conversation',thread).messages.at(-1)!.text,/private payload|original value/u);
 });
 
+test('existing chats can complete a long chain of workspace reads within one request', async t => {
+  const reads = 127;
+  let step = 0;
+  const f = await fixture(t, { completion: async request => {
+    if (++step === 1) return result('Roma.');
+    const index = step - 2;
+    if (index > 0) {
+      const observed = request.messages.find(message => message.toolCallId === 'read-' + (index - 1));
+      assert.match(observed?.content ?? '', new RegExp('fixture value ' + (index - 1) + '!'));
+    }
+    if (index === reads) return result('Sequenza verificata.');
+    const file = index === 0 ? 'README.md' : `part-${index}.txt`;
+    return {...result(''), usage:{inputTokens:20, outputTokens:200}, finishReason:'tool_calls',
+      toolCalls:[{id:'read-' + index, name:'read_file', arguments: JSON.stringify({path:file})}]};
+  }});
+  f.project.verifyRecipeIds = [];
+  f.app.store.put('project', f.project);
+  for (let i=0; i<reads; i++) {
+    await writeFile(path.join(f.workspace, i === 0 ? 'README.md' : `part-${i}.txt`), `fixture value ${i}!\n` + 'x'.repeat(650));
+  }
+  const thread = f.conversation();
+  const send = async (text:string) => {
+    const response = await f.api('/api/conversations/' + thread.id + '/messages', {body:{text, routeId:f.routes.coder.id}});
+    assert.equal(response.status,202,JSON.stringify(response.data));
+    await f.app.orchestrator.idle(response.data.id);
+    return f.app.store.require<Run>('run', response.data.id);
+  };
+  const first = await send('Qual è la capitale italiana?');
+  assert.equal(first.status,'succeeded', first.error);
+  assert.equal(first.budget.callsUsed,1);
+  const run = await send('Leggi README.md e dimmi la versione.');
+  assert.equal(run.status,'succeeded', `Call ${step}: ${run.error}`);
+  assert.equal(run.mode,'chat');
+  assert.equal(run.maxIterations,12);
+  assert.equal(run.budget.callsUsed,reads+1);
+  assert.ok(run.budget.outputTokensUsed>16384);
+  assert.equal(new Set(run.tasks[0].actions?.map(action=>action.evidenceId)).size, reads);
+  assert.deepEqual(run.permissions,{write:false,commands:false,deploy:false});
+  const messages = f.app.store.require<Conversation>('conversation',thread.id).messages;
+  assert.equal(messages[1].text,'Roma.');
+  assert.equal(messages.at(-1)?.text,'Sequenza verificata.');
+});
+
 test('direct workspace inspection feeds verified file output to the chosen local model and cannot write', async t => {
   const prompts: InferenceRequest[] = [];
   const marker = 'observed fixture version 42';
@@ -1251,6 +1294,9 @@ test('a personal Codex subscription answers the conversation HTTP API with no wo
   assert.equal((await f.api(endpoint, { body: { ...prompt, reasoningEffort: 'max' } })).data.code, 'REASONING');
   const run = await send(prompt.text, route.id, 'xhigh');
   assert.equal(run.reasoningEffort, 'xhigh');
+  const nativeReport = run.tasks[0].context!;
+  assert.equal(nativeReport.contextWindow, route.contextWindow);
+  assert(nativeReport.requestTokens! > 0 && nativeReport.requestTokens! <= nativeReport.requestBudgetTokens!);
   assert.equal(localRequests.length, 1, 'Selected Codex must not fall back to HTTP inference.');
   const reply = f.app.store.require<Conversation>('conversation', conversation.id).messages.at(-1);
   assert.equal(reply?.text, codexAnswer);
@@ -1439,6 +1485,9 @@ test('planner rejects cyclic, missing and duplicate task dependencies',()=>{
   const task=(id:string,dependsOn:string[])=>({id,title:id,role:'coder',instruction:'Implement bounded task',dependsOn});
   for(const tasks of [[task('a',['b']),task('b',['a'])],[task('a',['missing'])],[task('a',[]),task('a',[])]])assert.throws(()=>parsePlan(JSON.stringify({tasks})),errorCode('PLAN'));
   assert.deepEqual(parsePlan(JSON.stringify({tasks:[task('a',[]),task('b',['a'])]})).map(t=>t.id),['a','b']);
+  const tasks = Array.from({length:64},(_,i)=>task('part'+i,[]));
+  assert.equal(parsePlan(JSON.stringify({tasks})).length,64);
+  assert.throws(()=>parsePlan(JSON.stringify({tasks:[...tasks,task('extra',[])]})),errorCode('PLAN'));
 });
 
 test('rewriting a request replaces the visible suffix and retains the original activity', async t => {
@@ -2993,6 +3042,48 @@ test('a direct chat verifies directory, write, read, patch and command through m
   assert.deepEqual(receipts.map(item=>item.title),sequence.map(item=>item.name));
   assert.ok(receipts.every(item=>item.ok && item.details?.action));
   assert.ok(run.tasks[0]!.actions?.some(action=>action.terminal?.exitCode===0));
+});
+
+test('one authorized server turn records each write and the following turn honors reduced team ceilings', async t => {
+  const writes = 40;
+  let index = 0;
+  const f = await fixture(t,{completion:async request=>{
+    const current = index++;
+    if (current === writes) return result('File salvati.');
+    const reading = current > writes;
+    const path = `note-${reading ? current - writes - 1 : current}.txt`;
+    const name = reading ? 'read_file' : 'write_file';
+    assert.ok(request.tools?.some(tool => tool.name === name));
+    const args = reading ? {path} : {path,content:'fixture ' + current};
+    return {...result(''),finishReason:'tool_calls',toolCalls:[{id:'step-'+current,name,arguments:JSON.stringify(args)}]};
+  }});
+  const made = await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const chat = made.data.conversation;
+  const submit = async (text:string, write:boolean) => {
+    const response = await f.api('/api/conversations/'+chat.id+'/messages',
+      {body:{text,mode:'chat',routeId:f.routes.coder.id,permissions:{write,commands:false,deploy:false}}});
+    assert.equal(response.status,202,JSON.stringify(response.data));
+    await f.app.orchestrator.idle(response.data.id);
+    return f.app.store.require<Run>('run',response.data.id);
+  };
+  const run = await submit('Prepara i file concordati.', true);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(run.operations?.filter(op=>op.kind==='write').length,writes);
+  assert.equal(run.budget.callsUsed,writes+1);
+  for (let i=0; i<writes; i++) assert.equal(await readFile(path.join(f.workspace,`note-${i}.txt`),'utf8'),'fixture '+i);
+  const limits = {maxTasks:1,maxParallel:1,maxModelCalls:4,maxOutputTokens:2048,maxDurationMs:60000};
+  const profile = await f.api('/api/projects/'+chat.projectId+'/team-profile',{method:'PUT',body:{
+    expectedVersion:0, limits, roles:[{id:'analyst',name:'Analyst',authority:'read',modelRouteIds:[f.routes.coder.id]}]
+  }});
+  assert.equal(profile.status,200,JSON.stringify(profile.data));
+  const limited = await submit('Controlla i file appena preparati.',false);
+  assert.equal(limited.errorCode,'BUDGET',limited.error);
+  assert.equal(limited.maxParallel,1);
+  assert.equal(limited.budget.maxOutputTokens,limits.maxOutputTokens);
+  assert.equal(limited.budget.maxModelCalls,limits.maxModelCalls);
+  assert.equal(limited.budget.callsUsed,limits.maxModelCalls);
+  assert.equal(index,writes+1+limits.maxModelCalls);
+  assert.equal(f.app.store.require<Run>('run',run.id).budget.maxOutputTokens,1_048_576);
 });
 
 test('an operator can explicitly authorize automatic chat writes without authorizing release', async t => {

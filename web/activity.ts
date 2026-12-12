@@ -60,8 +60,13 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
     compact.append(model); section.append(compact); return section;
   }
   const flow = create('div', 'activity-flow');
+  const resources = memories + files;
+  const knowledgeSummary = sources.size
+    ? sources.size === 1 ? t('1 fonte inclusa') : t`${sources.size} fonti incluse`
+    : resources === 1 ? t('1 risorsa') : t`${resources} risorse`;
+  const knowledgeDetail = [memories === 1 ? t('1 metodo') : t`${memories} metodi`, files === 1 ? t('1 documento') : t`${files} documenti`].join(' · ');
   const nodes: Array<{ id: ActivityDestination; index: string; label: string; value: string; detail: string; state: string; glyph: IconName }> = [
-    { id: 'knowledge', index: '01', label: t('Conoscenza').toLocaleUpperCase(document.documentElement.lang || 'it'), value: sources.size ? t`${sources.size} fonti incluse` : t`${memories + files} risorse`, detail: t`${memories} metodi · ${files} documenti`, state: sources.size ? 'linked' : '', glyph: 'book' },
+    { id: 'knowledge', index: '01', label: t('Conoscenza').toLocaleUpperCase(document.documentElement.lang || 'it'), value: knowledgeSummary, detail: knowledgeDetail, state: sources.size ? 'linked' : '', glyph: 'book' },
     { id: 'orchestrator', index: '02', label: t('ORCHESTRATORE'), value: options.serviceReply ? t('Risposta del servizio') : waiting ? t('Attende una risorsa') : run ? run.mode === 'chat' ? t('Risposta diretta') : t('Coordina la squadra') : t('In ascolto'), detail: title, state: active ? 'live' : waiting || run?.status === 'queued' ? 'waiting' : '', glyph: 'layers' },
     { id: 'models', index: '03', label: t('INFERENZA'), value: serviceWork ? t('Nessuna inferenza') : modelLabels[0] ?? options.routeLabel ?? t('Scegli un modello'), detail: serviceWork ? 'Coordinator' : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t('Modello e account selezionati'), state: '', glyph: 'chip' },
     { id: 'team', index: '04', label: t('AGENTI'), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t('Su richiesta'), detail: run?.mode === 'chat' ? t('Chat diretta, senza pianificazione') : t('Dipendenze e controllo dei task'), state: active && running ? 'live' : '', glyph: 'people' },

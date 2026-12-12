@@ -117,7 +117,7 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
     for (const maximum of [12000, 4000, 1200, 400]) {
         for (let index = 0; index < packed.length && tokens > budget; index++) {
             const original = messages[index];
-            if (original.role !== 'tool' || !original.toolCallId) continue;
+            if (original.role !== 'tool' || !original.toolCallId || original.content.length <= maximum) continue;
             let body: Record<string, unknown>, payload: ReturnType<typeof observationPayload>;
             try {
                 const parsed: unknown = JSON.parse(original.content);
@@ -151,6 +151,35 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
     return { messages: packed, inputTokens: tokens, inputBudgetTokens: budget, reductions: [...reductions.values()] };
 }
 
+// Only successful read-only exchanges can leave the live protocol. Pin all
+// effects, failures, ambiguous receipts, mixed batches and the latest exchange.
+// The coordinator retains the original continuation and its durable evidence.
+const observations = new Set(['read_file','list_files','find_files','search_files','query_typescript','read_turn_evidence','search_web','open_web_source']);
+function priorReadBatches(messages: Message[], budget: number) {
+    const batches: Array<{start: number; end: number; receipts: Array<{tool: string; evidenceId: string}>}> = [];
+    for (const [start, message] of messages.entries()) {
+        const calls = message.toolCalls;
+        if (message.role !== 'assistant' || !calls?.length) continue;
+        const end = start + calls.length + 1;
+        if (end >= messages.length || messages[end].role === 'tool' || estimateTokens(JSON.stringify(calls)) > budget) continue;
+        const receipts: Array<{tool: string; evidenceId: string}> = [];
+        for (const [index, call] of calls.entries()) {
+            const result = messages[start + index + 1];
+            if (!observations.has(call.name) || result.role !== 'tool' || result.toolCallId !== call.id) break;
+            let body: unknown;
+            try { body = JSON.parse(result.content); } catch { break; }
+            if (!record(body) || body.ok !== true || (body.status !== undefined && body.status !== 'succeeded')
+                || body.denied || body.uncertain || body.cancelled || body.timedOut
+                || (Array.isArray(body.changedFiles) && body.changedFiles.length)
+                || (record(body.action) && (body.action.tool !== call.name || body.action.callId !== call.id))
+                || typeof body.evidenceId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.evidenceId)) break;
+            receipts.push({tool: call.name, evidenceId: body.evidenceId});
+        }
+        if (receipts.length === calls.length) batches.push({start, end, receipts});
+    }
+    return batches;
+}
+
 /** Reconsider optional sources against the growing current protocol. Inputs are
  * the original authorized snapshot, never a new web result or teammate summary.
  * Current calls, original arguments and their receipts stay paired. A smaller
@@ -158,10 +187,27 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
 export function packRollingContext(input: ContextInput, continuation: Message[], tools: ToolDefinition[],
     contextWindow: number, reservedOutputTokens: number, measureTokens?: (messages: Message[]) => number) {
     let inputTokenLimit = input.inputTokenLimit;
-    const pack = (context: ReturnType<typeof compileContext>) => ({
-        ...packToolContext([...context.messages, ...continuation], tools, contextWindow, reservedOutputTokens,
-            { measureTokens, allowOverflow: true }), context
-    });
+    const pack = (context: ReturnType<typeof compileContext>, archive?: ReturnType<typeof priorReadBatches>) => {
+        const messages: Message[] = [...context.messages];
+        let archived: { digest: string; evidenceIds: string[] } | undefined;
+        if (archive?.length) {
+            const receipts = archive.flatMap(batch => batch.receipts);
+            archived = { digest: hash(JSON.stringify(archive.map(batch => continuation.slice(batch.start, batch.end)))),
+                evidenceIds: receipts.map(receipt => receipt.evidenceId) };
+            // This notice contains coordinator-owned identifiers only. No
+            // model prose, file contents or original arguments gain authority.
+            messages.splice(1, 0, {role: 'system', content:
+                `PARTIAL TOOL HISTORY. ${receipts.length} earlier read-only calls and their results are omitted. Latest omitted references: ${JSON.stringify(receipts.slice(-4))}. This index is not evidence or approval. Inspect the relevant source again before relying on omitted content. Do not replay actions.`});
+            let cursor = 0;
+            for (const batch of archive) {
+                messages.push(...continuation.slice(cursor, batch.start));
+                cursor = batch.end;
+            }
+            messages.push(...continuation.slice(cursor));
+        } else messages.push(...continuation);
+        return { ...packToolContext(messages, tools, contextWindow, reservedOutputTokens,
+            { measureTokens, allowOverflow: true }), context, archived };
+    };
     let minimum: ReturnType<typeof pack> | undefined;
     for (;;) {
         let context: ReturnType<typeof compileContext>;
@@ -176,8 +222,20 @@ export function packRollingContext(input: ContextInput, continuation: Message[],
         const packed = pack(context);
         if (packed.inputTokens <= packed.inputBudgetTokens) return packed;
         minimum ??= pack(compileContext(input, { omitOptionalSources: true }));
-        if (minimum.inputTokens > minimum.inputBudgetTokens)
+        if (minimum.inputTokens > minimum.inputBudgetTokens) {
+            // Only retire complete batches after ordinary excerpts and all
+            // optional source reductions fail. Measure the actual adapter wire.
+            const batches = priorReadBatches(continuation, minimum.inputBudgetTokens);
+            let low = 1, high = batches.length, fit: ReturnType<typeof pack> | undefined;
+            while (low <= high) {
+                const count = Math.floor((low + high) / 2);
+                const attempt = pack(minimum.context, batches.slice(0, count));
+                if (attempt.inputTokens <= attempt.inputBudgetTokens) { fit = attempt; high = count - 1; }
+                else low = count + 1;
+            }
+            if (fit) return fit;
             throw new AppError(413, 'CONTEXT', 'Le istruzioni obbligatorie, gli argomenti e le ricevute correnti superano il budget. Nessuna nuova inferenza è stata inviata.');
+        }
         // The serialized transport can cost more than the logical prefix. Use
         // its measured excess as a proposal, never as proof that the mandatory
         // prefix cannot fit. Escaping may amplify an optional source, so this

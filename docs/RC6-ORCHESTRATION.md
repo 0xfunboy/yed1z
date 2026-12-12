@@ -63,9 +63,15 @@ scrittura che potrebbe essere già avvenuta.
 
 Il profilo configura `maxTasks`, `maxParallel`, `maxWriterParallel`,
 `maxDelegationDepth`, `maxModelCalls`, `maxOutputTokens`, `maxDurationMs` e
-`planRepairAttempts`. I valori legacy restano 8 incarichi, massimo 6 attivi,
-writer seriali, 48 chiamate, 64.000 token output e un'ora. L'utente può creare un
-profilo più ampio; i limiti non vengono aumentati implicitamente.
+`planRepairAttempts`. In assenza di un profilo personalizzato, una missione
+dispone di 64 incarichi, massimo 6 attivi, writer seriali, 512 chiamate,
+1.048.576 token di output cumulativi e 8 ore. La singola richiesta parte con
+un massimo di 3 agenti attivi e 12 cicli di revisione. Il piano di ogni ciclo
+riceve il numero di incarichi ancora disponibili dopo aver contato i task
+precedenti e le loro deleghe. Ogni ruolo dispone di 128 giri per impostazione predefinita,
+configurabili da 1 a 256 tramite `maxToolRounds`. La risposta finale occupa un giro.
+I valori predefiniti valgono anche per nuove richieste nelle chat esistenti.
+I limiti personalizzati e i budget delle esecuzioni già avviate restano invariati.
 
 Per ammettere un piano servono almeno una chiamata e 128 token di margine per
 ogni task, oltre al gate di review. Il run conserva le prenotazioni delle prime

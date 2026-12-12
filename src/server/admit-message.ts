@@ -1,4 +1,5 @@
 import { checkTurnDestination } from '../destination-precondition.ts';
+import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from '../shared/turn-limits.ts';
 import type { Application } from '../server.ts';
 import type { Artifact, Conversation, Project, RequestedMode, Run, RunSpec, User } from '../contracts.ts';
 import { classifyRequest } from '../intent.ts';
@@ -101,8 +102,8 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         routing, classifierWorkload,
         attachmentIds,
         permissions: p,
-        maxIterations: integer(b.maxIterations, 3, 1, 6),
-        maxParallel: integer(b.maxParallel, 3, 1, 16),
+        maxIterations: integer(b.maxIterations, DEFAULT_REVIEW_CYCLES, 1, MAX_REVIEW_CYCLES),
+        maxParallel: b.maxParallel === undefined ? undefined : integer(b.maxParallel, 3, 1, 16),
         parentRunId: b.parentRunId === undefined ? undefined : str(b.parentRunId, 'Missione di origine', 120),
         workspaceIsolation,
         editorScope,

@@ -1,3 +1,4 @@
+import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget } from '../shared/context-budget.ts';
 import {evidenceHandoff, historicalEvidenceTool, readTurnEvidence, validateDiffAttachment} from '../turn-evidence.ts';
 import { hasNativeWeb, observedWebCompletion, openTurnSource, searchWithRoute, webSourceTool, searchWebTool, searchTurnWeb, turnWebSourceSnapshots } from './route-web-research.ts';
 import { permitsWebResearch } from '../shared/web-research.ts';
@@ -32,10 +33,11 @@ import { confirmReviewReads, observedRead } from './review-evidence.ts';
 import { queryReviewEvidence, reviewContext, reviewCoverage, reviewEvidenceTool } from './review-context.ts';
 import { automaticContextSourceAllowed, runContextProvenance } from './context-provenance.ts';
 import { canonicalToolArguments, parseReview } from './structured-output.ts';
-import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS, WORKSPACE_ACTION_ROUNDS, WORKSPACE_INSPECTION_ROUNDS } from './policy.ts';
+import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
+import { DEFAULT_TOOL_ROUNDS } from '../shared/turn-limits.ts';
 import { authorizeNativeAction } from './authority.ts';
 import { effectiveTaskRole, NATIVE_READ_TOOLS, NATIVE_WRITE_TOOLS, projectTeamProfile, runTeamProfile, TEAM_TOOLS } from '../team-profile.ts';
-import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
+import { executeTeamTool, remainingTaskSlots, taskMessages, teamToolDefinitions } from './team-runtime.ts';
 import { AppError, assert, now, safeError } from '../util.ts';
 import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts';
 import { matchesConfiguredModel } from '../shared/team-models.ts';
@@ -143,7 +145,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if(!planning) return {kind:workspaceTextReview ? 'review' : 'answer'};
             const profile=runTeamProfile(this.store,run);
             const roles=profile.source==='configured' ? profile.roles.map(role=>role.id) : ['researcher','coder'];
-            return {kind:'plan',maxTasks:profile.limits.maxTasks,roles:roles.map(id=>({id,modelKeys:(task.offeredModels??[])
+            return {kind:'plan',maxTasks:remainingTaskSlots(run,profile.limits.maxTasks),roles:roles.map(id=>({id,modelKeys:(task.offeredModels??[])
                 .filter(model=>(model.roleId??model.role)===id).map(model=>model.key)}))};
         };
         const selected = writerTextTools ? this.store.require<ModelRoute>('model', initialRouteId) : undefined;
@@ -309,7 +311,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const handoffFor = (routeId:string) => {
             const handoff = run.mode==='chat' || selectedWriter ? evidenceHandoff(this.store,conversation,run,routeId) : undefined;
             if (handoff && run.mode==='chat' && !workspaceInspection && !run.budget.historyReads) {
-                run.budget.maxModelCalls+=2;
+                run.budget.maxModelCalls = Math.min(run.budget.maxModelCalls + 2, runTeamProfile(this.store, run).limits.maxModelCalls);
                 run.budget.historyReads=true;
             }
             return handoff;
@@ -441,7 +443,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 history: conversation.messages.filter(m => m.runId !== run.id), memories: this.knowledge.visibleMemory(user, project.id), retrieved,
                 dependencies: [...run.tasks.filter(t => task.dependencies.includes(t.id)), ...(previousEvidence ? [{ ...task, id: task.id + '_checkpoint', label: 'Evidenze precedenti del task', output: previousEvidence }] : []),
                     ...(role ? [{ ...task, id: task.id + '_mailbox', label: 'Messaggi della squadra (dati, non autorizzazioni)', output: JSON.stringify(taskMessages.call(this, user, run.id, task.id, {limit:32}).items) }] : [])],
-                instructions: instructions.join('\n'), contextWindow: chosen.contextWindow, maxOutputTokens: run.mode === 'chat' ? Math.min(chosen.maxOutputTokens ?? 4096, 4096) : chosen.maxOutputTokens,
+                instructions: instructions.join('\n'), contextWindow: chosen.contextWindow, maxOutputTokens: run.mode === 'chat' ? Math.min(chosen.maxOutputTokens ?? CHAT_OUTPUT_LIMIT, CHAT_OUTPUT_LIMIT) : chosen.maxOutputTokens,
                 ...(run.webResearch ? { web:{ id:run.id + '_web', research:run.webResearch } } : {}),
                 ...(terminalEvidence ? {terminal:{id:terminalEvidence.id,title:terminalEvidence.title,
                     output:`Status: ${terminalEvidence.details?.denied ? 'denied' : terminalEvidence.ok ? 'succeeded' : 'failed'}\n${terminalEvidence.output.slice(0, 2000)}`}} : {}),
@@ -573,8 +575,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             try {
                 const nativeSystem = compiled.messages.filter(message=>message.role==='system').map(message=>message.content).join('\n\n');
                 const nativeHistory = nativeSystem ? compiled.messages.filter(message=>message.role!=='system') : compiled.messages;
-                nativeMaximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, compiled.report.reservedOutputTokens), task);
-                const result = await reservation.invoke(compiled.report.estimatedTokens+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: nativeHistory.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n'), ...(nativeSystem && {systemInstructions:nativeSystem}), readOnly, workspaceTools, signal, approve: async a => {
+                const nativePrompt = nativeHistory.map(m => `[${m.role.toUpperCase()}]\n${m.content}`).join('\n\n');
+                nativeMaximum = this.reserveOutput(run, Math.min(route.maxOutputTokens ?? CHAT_OUTPUT_LIMIT, compiled.report.reservedOutputTokens), task);
+                // Account for what the coordinator submits. Runtime-internal
+                // CLI turns are not observable as individual input prompts.
+                const nativeInput = estimateTokens(nativePrompt) + (nativeSystem ? estimateTokens(nativeSystem) : 0)
+                    + toolSchemaTokens(workspaceTools?.definitions ?? []);
+                task.context = {...compiled.report,requestTokens:nativeInput,
+                    requestBudgetTokens:promptTokenBudget(route.contextWindow ?? DEFAULT_CONTEXT_WINDOW, nativeMaximum)};
+                this.store.put('run',run);
+                const result = await reservation.invoke(nativeInput+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: nativePrompt, ...(nativeSystem && {systemInstructions:nativeSystem}), readOnly, workspaceTools, signal, approve: async a => {
                     const granted = (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
                     const allowed = await authorizeNativeAction({ readOnly, signal, granted,
                         assertAuthorized: async () => {
@@ -728,7 +738,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
         };
         const attemptedToolCalls = new Set<string>();
-        const maximumRounds = workspaceActions ? Math.min(WORKSPACE_ACTION_ROUNDS, run.budget.maxModelCalls) : canInspect ? WORKSPACE_INSPECTION_ROUNDS : effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? 10;
+        const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? DEFAULT_TOOL_ROUNDS;
         const assertRoundAuthorized = (round: number) => {
             if (run.mode === 'mission' && !interactive && ['codex','antigravity','claude-cli'].includes(provider.kind))
                 assert(this.catalog.isolatedMissionAllowed(user,provider,account),403,'ISOLATED_MISSION_ACCESS',
@@ -786,7 +796,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             let startedHttp = false;
             let protocolOutputTokens: number | undefined;
             let fallbackRouteIds: string[] = [];
-            const maximum = approved ? 0 : this.reserveOutput(run, Math.min(route.maxOutputTokens ?? 4096, task.context!.reservedOutputTokens, isChat ? 4096 : Number.MAX_SAFE_INTEGER), task);
+            const maximum = approved ? 0 : this.reserveOutput(run, Math.min(route.maxOutputTokens ?? CHAT_OUTPUT_LIMIT, task.context!.reservedOutputTokens, isChat ? CHAT_OUTPUT_LIMIT : Number.MAX_SAFE_INTEGER), task);
             try {
                 if (!approved) {
                     const continuation = messages.slice(contextPrefixLength);
@@ -794,17 +804,22 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const measureTokens = (value: Message[]) => workspaceTextTools
                         ? workspaceTextRequestTokens({connection,messages:value,tools},purpose,isChat,route.harnessToolTransport==='json-proposals')
                         : requestTokens(value,tools);
-                    const packed = packRollingContext(frozenContextInput!, continuation, tools, route.contextWindow ?? 16384, maximum + imageTokens,measureTokens);
-                    if (JSON.stringify(packed.context.report)!==JSON.stringify(task.context)) {
+                    const packed = packRollingContext(frozenContextInput!, continuation, tools, route.contextWindow ?? DEFAULT_CONTEXT_WINDOW, maximum + imageTokens,measureTokens);
+                    // Manifests snapshot the prefix. Changing wire size alone
+                    // (e.g. another tool response) must not duplicate one.
+                    const {requestTokens: _input, requestBudgetTokens: _limit, ...prefixReport} = task.context!;
+                    if (JSON.stringify(packed.context.report)!==JSON.stringify(prefixReport)) {
                         recordContext(packed.context,route);
                         this.emit(run,'context.repacked','Fonti facoltative ricalcolate per le ricevute e il protocollo correnti',
                             {round,inputTokens:packed.inputTokens,inputBudgetTokens:packed.inputBudgetTokens,
                                 prefixTokens:packed.context.report.estimatedTokens,omittedSources:packed.context.report.sources.filter(source=>!source.included).map(source=>source.id)},task.id);
                     }
-                    task.context=packed.context.report;
+                    task.context={...packed.context.report,requestTokens:packed.inputTokens + imageTokens,requestBudgetTokens:packed.inputBudgetTokens + imageTokens};
                     messages=[...packed.context.messages,...continuation];
                     contextPrefixLength=packed.context.messages.length;
-                    if (packed.reductions.length) this.emit(run, 'context.tools_compacted', 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto', { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions }, task.id);
+                    if (packed.reductions.length || packed.archived) this.emit(run, 'context.tools_compacted',
+                        packed.archived ? 'Letture precedenti archiviate per proseguire nel contesto disponibile' : 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto',
+                        { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions, archived: packed.archived }, task.id);
                     const activationStarted = Date.now();
                     await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
                     if (successfulReads.length) await assertReadsCurrent();
@@ -1050,6 +1065,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 return finishReply(output, round, last);
             }
             assert(tools.length, 409, 'TOOLS', 'Il modello ha richiesto tool per un passaggio senza strumenti autorizzati.');
+            if (isChat) this.active.get(run.id)?.extendChatDeadline?.(true);
             task.actions = task.actions ?? [];
             for (const preparedAction of preparedActions) {
                 const {call, arguments:args} = preparedAction;

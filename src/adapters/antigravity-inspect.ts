@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { AdapterConnection, DiscoveryResult, DiscoveredModel } from './types.ts';
 import { cleanLabel, unknownQuota } from './http-utils.ts';
 import { NATIVE_CLIENT_INFO } from './client-info.ts';
+import { advertisedWindow } from './model-windows.ts';
 import { providerAccessFailure } from '../provider-access.ts';
 import { validReasoningEffort } from '../model-reasoning.ts';
 import { acpChoices, acpSelector } from './vendor/backends/acp-options.ts';
@@ -48,10 +49,17 @@ export async function inspectAntigravity(options: { connection: AdapterConnectio
     };
     const configs = (Array.isArray(session.configOptions) ? session.configOptions : []).map(record);
     const modelSelector = acpSelector(configs, 'model');
-    for (const option of acpChoices(modelSelector?.options)) add(option.value, option.name);
+    const modelOptions = acpChoices(modelSelector?.options);
+    for (const option of modelOptions) add(option.value, option.name);
     const legacy = record(session.models);
     const variants = (Array.isArray(legacy.availableModels) ? legacy.availableModels : []).slice(0, 500).map(record);
     if (!modelSelector) for (const variant of variants) add(variant.modelId, variant.name);
+    for (const model of models.values()) {
+      const option = modelOptions.find(row => row.value === model.id);
+      const variant = variants.find(row => row.modelId === model.id);
+      const window = (option && advertisedWindow(option)) ?? (variant && advertisedWindow(variant));
+      if (window) model.contextWindow = window;
+    }
     const current = cleanLabel(modelSelector?.currentValue);
     if (modelSelector) for (const model of models.values()) {
       const prefix = model.id + '-';

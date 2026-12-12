@@ -2,8 +2,9 @@ import {validateDiffAttachment} from './turn-evidence.ts';
 import { isFileObservation } from './execution/file-changes.ts';
 import { executeWorkerBatch, integrateCompletedWriters } from './orchestration/task-dispatch.ts';
 import { validateAndRepairPlan } from './orchestration/plan-repair.ts';
-import { admitTaskCalls, taskPage, taskMessages, delegateTask, sendTaskMessage, cancelTaskBranch } from './orchestration/team-runtime.ts';
+import { admitTaskCalls, remainingTaskSlots, taskPage, taskMessages, delegateTask, sendTaskMessage, cancelTaskBranch } from './orchestration/team-runtime.ts';
 import { effectiveTaskRole, projectTeamProfile, runTeamProfile } from './team-profile.ts';
+import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from './shared/turn-limits.ts';
 import { assertRunAccess } from './run-access.ts';
 import { presentRun } from './run-presentation.ts';
 import { executeAgent } from './orchestration/agent-execution.ts';
@@ -59,7 +60,7 @@ interface Active {
     run: Run;
     controller: AbortController;
     requested?: 'pause' | 'cancel';
-    extendChatDeadline?: () => void;
+    extendChatDeadline?: (usingTools?: boolean) => void;
     promise: Promise<void>;
 }
 interface TaskControl {
@@ -382,7 +383,8 @@ export class Orchestrator {
                 400, 'TEAM_LIMIT', 'La durata della missione deve rispettare il limite del progetto.');
         }
         assert(Number.isSafeInteger(parallel) && parallel >= 1 && parallel <= team.limits.maxParallel, 400, 'TEAM_LIMIT', 'Il parallelismo supera il limite del profilo squadra.');
-        assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
+        const maxIterations = input.maxIterations ?? DEFAULT_REVIEW_CYCLES;
+        assert(Number.isSafeInteger(maxIterations) && maxIterations >= 1 && maxIterations <= MAX_REVIEW_CYCLES, 400, 'TEAM_LIMIT', `I cicli di revisione devono essere compresi fra 1 e ${MAX_REVIEW_CYCLES}.`);
         const sourceMessageId = id('msg');
         const research = !lookup && !intent.service && !trash ? webSearchRequest(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
         const chatReselections = routing?.strategy === 'auto'
@@ -402,13 +404,12 @@ export class Orchestrator {
             ...(background ? {background:{deadlineAt:new Date(Date.now()+background.durationMinutes*60000).toISOString()}} : {}),
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
-            maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
+            maxIterations, maxParallel: parallel, planRevision: 0,
             budget: { maxModelCalls: intent.mode === 'chat' ? chatCallBudget({
-                    teamLimit:team.limits.maxModelCalls, inspectionOnly:!workspaceActions && !!(workspaceInspection || serverReadTools),
+                    teamLimit:team.limits.maxModelCalls,
                     research:!!research, alternatives:chatReselections,
                 }) : team.limits.maxModelCalls,
-                maxOutputTokens: intent.mode === 'chat' ? (workspaceActions ? Math.min(16384,team.limits.maxOutputTokens)
-                    : 8192) : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
+                maxOutputTokens: team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
             permissions: { write: (workspaceActions || !serverReadTools && !workspaceInspection && !terminalRequest) && input.permissions?.write === true,
                 commands: (workspaceActions || !serverReadTools && !workspaceInspection) && !restrictedCommands && input.permissions?.commands === true,
                 deploy: !workspaceActions && !serverReadTools && !workspaceInspection && !terminalRequest && !restrictedCommands && input.permissions?.deploy === true },
@@ -634,19 +635,21 @@ export class Orchestrator {
             matchesConfiguredModel(this.store.get<ModelRoute>('model',run.routeId),teamDefault));
         const terminal = run.spec?.terminal;
         const terminalBudget = terminal?.kind === 'recipe' ? 600_000 + Math.min(1_800_000, terminal.timeoutMs) : terminal?.kind === 'trash' ? 600_000 : 0;
-        const chatBudget = terminalBudget + (run.spec?.workspaceActions ? runTeamProfile(this.store,run).limits.maxDurationMs
-            : usesTeamChatBudget ? LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS)
-            : 120_000 + (run.webQuery ? 15_000 : 0));
         const remaining = run.background ? Date.parse(run.background.deadlineAt)-started : runTeamProfile(this.store, run).limits.maxDurationMs;
         assert(!run.background || remaining > 0, 409, 'MISSION_DEADLINE', 'Durata della missione terminata.');
+        const longChatBudget = terminalBudget + LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS);
+        let chatBudget = run.spec?.workspaceActions || run.spec?.workspaceInspection ? remaining
+            : Math.min(remaining, usesTeamChatBudget ? longChatBudget : terminalBudget + 120_000 + (run.webQuery ? 15_000 : 0));
         let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : remaining).unref();
-        if (active && run.mode === 'chat' && !usesTeamChatBudget && !run.spec?.workspaceActions) {
-            active.extendChatDeadline = () => {
-                // Keep one absolute deadline for routing, inference and quota retries.
-                const budget = terminalBudget + LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? 0);
+        if (active && run.mode === 'chat' && chatBudget < remaining) {
+            active.extendChatDeadline = (usingTools = false) => {
+                // A tool loop can use the full team allowance, always measured from the initial dispatch.
+                const budget = usingTools ? remaining : Math.min(remaining, longChatBudget);
+                if (budget <= chatBudget) return;
+                chatBudget = budget;
                 clearTimeout(deadline);
                 deadline = setTimeout(abort, Math.max(1, started + budget - Date.now())).unref();
-                active.extendChatDeadline = undefined;
+                if (budget === remaining) active.extendChatDeadline = undefined;
             };
         }
         try {
@@ -807,7 +810,7 @@ export class Orchestrator {
             const limited = failure?.code === 'QUOTA_RESERVE' || failure?.code === 'QUOTA' ||
                 (!(error instanceof AppError) && failure?.status === 429) ||
                 (failure?.code === 'INCLUDED_USAGE_ONLY' && this.catalog.chatQuotaLimited(attempted, provider, account));
-            if (!limited) throw error;
+            if (!limited || run.budget.callsUsed >= run.budget.maxModelCalls) throw error;
             const current = currentActor(this.store, user.id, { projectId: run.projectId });
             const visible = new Map(this.catalog.models(current).map(route => [route.id, route]));
             if (!visible.has(attempted.id)) throw error;
@@ -834,7 +837,6 @@ export class Orchestrator {
             task.error = task.endedAt = undefined;
             message.reasoningEffort = undefined;
             message.routingNotice = localInferenceSource(this.store.require<Provider>('provider', next.providerId)) ? 'cloud-quota-local' : 'cloud-quota-alternative';
-            if (run.budget.callsUsed >= run.budget.maxModelCalls) run.budget.maxModelCalls++;
             const thread = this.store.require<Conversation>('conversation', run.conversationId);
             Object.assign(thread.messages.find(item => item.id === message.id)!, message);
             this.store.put('conversation', thread);
@@ -924,6 +926,8 @@ export class Orchestrator {
                 this.emit(run, 'plan.created', 'Il modello selezionato esegue il lavoro nel workspace.', {planningSource:'coordinator', taskIds:checkpoint.taskIds});
             }
             if (!tasks) {
+                const availableTasks = remainingTaskSlots(run, teamProfile.limits.maxTasks);
+                assert(availableTasks > 0, 409, 'TEAM_TASK_LIMIT', 'Tutti i task della missione sono già stati assegnati.');
                 run.status = 'planning';
                 run.phase = `Piano e assegnazioni · ciclo ${run.iteration + 1}/${run.maxIterations}`;
                 let planner = run.tasks.find(t => t.id === checkpoint.plannerTaskId);
@@ -944,7 +948,7 @@ export class Orchestrator {
                 }
                 if (!planner) {
                     const offered = availableTaskModels(this.catalog,user,run);
-                    planner = this.task(run, 'Orchestratore · piano', 'primary', `${run.goal}\n${feedback}\nReturn JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"researcher or coder","instruction":"specific bounded assignment","dependsOn":["id"]}]}. At most ${teamProfile.limits.maxTasks} logical tasks. Use researcher for read-only inspection, coder for changes unless project roles below are configured. Capture dependencies; avoid overlapping edits. No release task.${configuredRoles}${offeredTaskModels(offered)}`, run.routeId, []);
+                    planner = this.task(run, 'Orchestratore · piano', 'primary', `${run.goal}\n${feedback}\nReturn JSON only: {"tasks":[{"id":"short_id","title":"brief title","role":"researcher or coder","instruction":"specific bounded assignment","dependsOn":["id"]}]}. At most ${availableTasks} logical tasks remain across all cycles and delegations. Use only as many as needed. Use researcher for read-only inspection, coder for changes unless project roles below are configured. Capture dependencies; avoid overlapping edits. No release task.${configuredRoles}${offeredTaskModels(offered)}`, run.routeId, []);
                     if (offered.length) planner.offeredModels = offered;
                     run.tasks.push(planner);
                     checkpoint.plannerTaskId = planner.id;
@@ -1845,7 +1849,7 @@ export class Orchestrator {
         const actor = user;
         const actorId = user.id;
         user = this.store.require<User>('user', saved.ownerId);
-        const project = this.store.projectFor(user, saved.projectId);
+        this.store.projectFor(user, saved.projectId);
         const run = this.active.get(saved.id)?.run ?? saved;
         const task = run.tasks.find(task => task.id === key)!;
         const control = this.taskControls.get(key);
@@ -1867,10 +1871,8 @@ export class Orchestrator {
         if (run.mode === 'chat' && run.budget.callsUsed === 0) {
             const selected = this.store.require<ModelRoute>('model', routeId);
             const siblings = accountSelection === 'same-model' ? accountsForModel(this.catalog, selected, this.catalog.models(user)).length - 1 : 0;
-            const serverReads = project.serverConversationHome && run.spec?.serverId && !run.spec.terminal;
             run.budget.maxModelCalls = chatCallBudget({
                 teamLimit:runTeamProfile(this.store,run).limits.maxModelCalls,
-                inspectionOnly:!run.spec?.workspaceActions && !!(run.spec?.workspaceInspection || serverReads),
                 research:!!run.webQuery, alternatives:siblings, historyReads:run.budget.historyReads,
             });
         }

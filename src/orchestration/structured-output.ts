@@ -1,4 +1,5 @@
 import { AppError, assert } from '../util.ts';
+import { DEFAULT_LOGICAL_TASKS, MAX_LOGICAL_TASKS } from '../shared/turn-limits.ts';
 
 export function canonicalToolArguments(value: string): Record<string, unknown> | undefined {
     try {
@@ -29,7 +30,7 @@ export function parsePlan(text: string, options: { maxTasks?: number; roles?: im
     dependsOn: string[];
 }> {
     const parsed = jsonObject(text);
-    const maximum = Math.min(128, options.maxTasks ?? 8);
+    const maximum = Math.min(MAX_LOGICAL_TASKS, options.maxTasks ?? DEFAULT_LOGICAL_TASKS);
     assert(Array.isArray(parsed.tasks) && parsed.tasks.length > 0 && parsed.tasks.length <= maximum, 502, 'PLAN', `Piano con 1–${maximum} task richiesto.`);
     const tasks = parsed.tasks.map(raw => {
         const t = raw as Record<string,unknown>;

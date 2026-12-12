@@ -235,6 +235,8 @@ export interface ModelRoute {
     nodeIds: string[];
     resourceGroupIds: string[];
     contextWindow?: number;
+    /** Derived on lookup only when no explicit window was configured or advertised. */
+    contextWindowSource?: 'codex-catalog' | 'claude-default';
     maxOutputTokens?: number;
     capabilities: string[];
     capabilitySource?: 'provider' | 'operator' | 'unknown';
@@ -766,6 +768,11 @@ export interface ContextSource {
     representation?: 'full' | 'checkpoint' | 'omitted';
 }
 export interface ContextReport {
+    /** Declared model window. The two request counters also include protocol, tools and images. */
+    contextWindow?: number;
+    requestTokens?: number;
+    requestBudgetTokens?: number;
+    automaticCompaction?: { replyCount: number; estimatedTokensSaved: number };
     budgetTokens: number;
     estimatedTokens: number;
     reservedOutputTokens: number;
@@ -894,7 +901,7 @@ export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { turnWorkspaceBinding?: boolean; contextCompaction?: boolean; serverExplorer?: boolean; serverConversations?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { turnWorkspaceBinding?: boolean; contextCompaction?: boolean; automaticCompactionPercent?: number; serverExplorer?: boolean; serverConversations?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

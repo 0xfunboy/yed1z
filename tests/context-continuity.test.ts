@@ -100,6 +100,51 @@ test('versioned checkpoints survive restart, preserve explicit corrections, and 
     assert.equal(compiled.messages.filter(message => message.role === 'system').length, 1);
 });
 
+test('existing chats compact old replies only at 85% of the effective budget and expand again on a larger route', async t => {
+    const f = await fixture(t);
+    const history = f.conversation.messages;
+    const checkpoint = f.store.refreshConversationCheckpoint(f.owner, f.conversation.id)!;
+    const provenance = {runId:'current', sources:{}, historyRuns:{'run-0': {status:'succeeded', observedToolCount:1,
+        receipts:[{id:'first-proof', tool:'read_file', ok:true}], omittedReceipts:0}}};
+    const full = compile(history, {checkpoint, provenance});
+    assert.equal(full.report.contextWindow, 65536);
+    assert.equal(full.report.automaticCompaction, undefined);
+    const limit = Math.floor(full.report.estimatedTokens / 0.85);
+    assert.equal(compile(history, {checkpoint, provenance, inputTokenLimit:limit+1}).report.automaticCompaction, undefined);
+    const packed = compile(history, {checkpoint, provenance, inputTokenLimit:limit});
+    const compacted = packed.report.automaticCompaction!;
+    assert(compacted.replyCount > 0 && compacted.replyCount < 60);
+    assert.equal(compacted.estimatedTokensSaved, full.report.estimatedTokens - packed.report.estimatedTokens);
+    assert(packed.report.estimatedTokens <= limit * 0.7);
+    assert.equal(packed.report.coverage!.omittedMessages, 0);
+    assert.equal(packed.report.coverage!.checkpointMessages, compacted.replyCount);
+    const first = packed.report.sources.find(row => row.id === history[1].id)!;
+    assert.equal(first.sha256, hash(history[1].text));
+    assert.match(first.reason, /automatica/);
+    assert(packed.messages.some(row => row.content.includes('first-proof') && row.content.includes('middle of reply omitted')));
+    assert(packed.messages.at(-2)!.content.includes(history.at(-1)!.text));
+    for (const message of history.filter(row => row.role === 'user'))
+        assert(packed.messages.some(row => row.content === message.text));
+    assert.deepEqual(f.reopen().conversationCheckpoint(f.owner, f.conversation.id), checkpoint);
+    assert.deepEqual(compile(f.store.require<Conversation>('conversation', f.conversation.id).messages, {checkpoint, provenance}), full);
+    assert.equal(compile(history, {checkpoint,contextWindow:undefined}).report.contextWindow, undefined);
+});
+
+test('automatic excerpts can recover an oversized newest reply without overwriting manual choices or reporting unsent savings', () => {
+    const history = turns(2);
+    history.at(-1)!.text = 'start ' + 'large reply '.repeat(4000) + ' end';
+    const checkpoint = {...checkpointDraft(history), id:'cp', ownerId:'owner', projectId:project.id, conversationId:'conversation',
+        revision:2, createdAt:now(), compactedReplyIds:[history[1].id]};
+    const packed = compile(history, {checkpoint,contextWindow:4096});
+    assert.match(packed.report.sources.find(row => row.id === history[1].id)!.reason, /manuale/);
+    assert.equal(packed.report.automaticCompaction!.replyCount, 1);
+    assert.match(packed.messages.at(-2)!.content, /^start .*middle of reply omitted.* end$/s);
+    const small = compile(history, {checkpoint,contextWindow:256});
+    assert.equal(small.report.automaticCompaction, undefined);
+    assert(small.report.coverage!.omittedMessageIds.includes(history.at(-1)!.id));
+    assert.deepEqual(checkpoint.compactedReplyIds,[history[1].id]);
+});
+
 function run(ownerId: string, projectId: string, number: number): Run {
     const stamp = new Date(Date.UTC(2026, 0, 1, 0, 0, number)).toISOString();
     return { id: 'r-' + String(number).padStart(5, '0'), ownerId, projectId, conversationId: 'conversation', goal: 'RC fixture', mode: 'mission', routeId: 'route', status: 'succeeded', phase: 'verified', tasks: [], iteration: 0, maxIterations: 2, maxParallel: 2, budget: { maxModelCalls: 20, maxOutputTokens: 1000, callsUsed: 1, outputTokensUsed: 10 }, permissions: { write: true, commands: true, deploy: false }, createdAt: stamp, updatedAt: stamp };

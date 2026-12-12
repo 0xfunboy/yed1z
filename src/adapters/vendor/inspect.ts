@@ -92,7 +92,7 @@ export async function inspectCodex(profile: Profile, cwd: string, signal: AbortS
             if (row.hidden === true && !string(row.upgrade)) continue;
             if (ids.has(id)) continue;
             ids.add(id);
-            const context = row.contextWindow ?? row.context_window ?? row.maxContextTokens;
+            const context = row.contextWindow ?? row.context_window ?? row.maxContextTokens ?? row.contextLength;
             const efforts = Array.isArray(row.supportedReasoningEfforts)
               ? [...new Set(row.supportedReasoningEfforts.slice(0, 32).map(option => record(option).reasoningEffort).filter(validReasoningEffort))] : [];
             const defaultEffort = typeof row.defaultReasoningEffort === 'string' && efforts.includes(row.defaultReasoningEffort)

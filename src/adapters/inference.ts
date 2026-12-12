@@ -102,7 +102,7 @@ export async function discoverModels(connection: AdapterConnection, secret?: str
         const effort = record(record(row.capabilities).effort);
         efforts = Object.keys(effort).filter(level => validReasoningEffort(level) && record(effort[level]).supported === true);
       }
-      const contextWindow = integer(row.context_window ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length ?? row.max_input_tokens);
+      const contextWindow = integer(row.contextWindow ?? row.context_window ?? row.maxContextTokens ?? row.contextLength ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length ?? row.max_input_tokens);
       const maxOutputTokens = connection.kind === 'anthropic' ? integer(row.max_tokens) : undefined;
       models.set(id, { id, label: cleanLabel(row.displayName ?? row.display_name ?? row.name ?? row.id, id), ...(contextWindow ? { contextWindow } : {}), ...(maxOutputTokens ? {maxOutputTokens} : {}), ...(efforts.length && { supportedReasoningEfforts: efforts }), capabilities, capabilitySource: advertised.length || methods.length || connection.kind === 'anthropic' ? 'provider' : 'unknown' });
     }

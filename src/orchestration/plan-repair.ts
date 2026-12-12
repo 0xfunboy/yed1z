@@ -4,6 +4,7 @@ import { availableTaskModels, offeredTaskModels, resolveTaskModel } from '../tas
 import { modelRole, runTeamProfile } from '../team-profile.ts';
 import { AppError, assert, safeError } from '../util.ts';
 import { parsePlan } from './structured-output.ts';
+import { remainingTaskSlots } from './team-runtime.ts';
 
 /** Invalid plans have their own bounded repair budget and never materialize
  * partial work. Diagnostics and rejected attempts remain in the run history. */
@@ -14,7 +15,7 @@ export async function validateAndRepairPlan(this: Orchestrator, user: User, proj
         signal.throwIfAborted();
         const result = planner.status === 'succeeded' ? planner.output ?? '' : (await this.agent(user, project, run, planner, true, signal)).text;
         try {
-            const planned = parsePlan(result, { maxTasks: profile.limits.maxTasks,
+            const planned = parsePlan(result, { maxTasks: remainingTaskSlots(run, profile.limits.maxTasks),
                 ...(profile.source === 'configured' ? { roles: profile.roles } : {}) });
             const current = availableTaskModels(this.catalog, user, run);
             for (const row of planned) {

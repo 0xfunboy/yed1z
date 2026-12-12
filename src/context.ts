@@ -3,6 +3,8 @@ import { sha256 } from './execution/workspace.ts';
 import type { Retrieved } from './knowledge.ts';
 import { AppError } from './util.ts';
 import type { WebResearch } from './shared/web-research.ts';
+import { AUTO_COMPACTION_PERCENT, AUTO_COMPACTION_TARGET, DEFAULT_CONTEXT_WINDOW, promptTokenBudget, reservedResponseTokens } from './shared/context-budget.ts';
+export { promptTokenBudget };
 export interface ContextMessage {
     role: 'system' | 'user' | 'assistant';
     content: string;
@@ -16,7 +18,6 @@ export function compactReply(text: string): string {
     const tail = text.slice(-160).replace(/^[\uDC00-\uDFFF]/u, '');
     return head + '\n[… middle of reply omitted …]\n' + tail;
 }
-export const promptTokenBudget = (contextWindow: number, reservedTokens: number) => Math.max(1, Math.floor(contextWindow * 0.85) - reservedTokens);
 export const ATTACHMENT_IMAGE_TOKENS = 1600;
 
 function webSourceScope(research: WebResearch): string {
@@ -92,9 +93,9 @@ export function checkpointDraft(history: ChatMessage[]): Pick<ContextCheckpoint,
 }
 /** Deterministic, inspectable packing. Original turns remain in storage and every omission is reported. */
 export function compileContext(input: ContextInput, options: { omitOptionalSources?: boolean } = {}): { messages: ContextMessage[]; report: ContextReport } {
-    const window = input.contextWindow ?? 16384;
+    const window = input.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
     if (!Number.isFinite(window) || window < 128) throw new AppError(400, 'CONTEXT', 'Finestra di contesto non valida.');
-    const reserved = Math.min(input.maxOutputTokens ?? 4096, Math.floor(window / 3));
+    const reserved = reservedResponseTokens(window, input.maxOutputTokens);
     const reservedTools = input.reservedToolTokens ?? 0;
     if (!Number.isSafeInteger(reservedTools) || reservedTools < 0) throw new AppError(400, 'CONTEXT', 'Budget degli strumenti non valido.');
     const limit = input.inputTokenLimit;
@@ -224,7 +225,27 @@ export function compileContext(input: ContextInput, options: { omitOptionalSourc
             : text;
     };
     const groupTokens = (group: ChatMessage[]) => group.reduce((total, message) => total + estimateTokens(representedText(message)), 0);
-    const lastTurn = groupTokens(groups.at(-1) ?? []);
+    // Recompute for this route and this request only. Expanding the window
+    // restores complete replies, except those explicitly compacted by a user.
+    const automaticSavings = new Map<string, number>();
+    const compactGroup = (group: ChatMessage[]) => {
+        let saved = 0;
+        for (const message of group) {
+            if (message.role !== 'assistant' || excerpts.has(message.id)) continue;
+            const excerpt = compactReply(message.text);
+            if (excerpt === message.text) continue;
+            const before = estimateTokens(representedText(message));
+            excerpts.set(message.id, excerpt);
+            const delta = before - estimateTokens(representedText(message));
+            automaticSavings.set(message.id, delta);
+            saved += delta;
+        }
+        return saved;
+    };
+    const newest = groups.at(-1);
+    let lastTurn = groupTokens(newest ?? []);
+    if (!options.omitOptionalSources && checkpointValid && newest && used + lastTurn > budget)
+        lastTurn -= compactGroup(newest);
     const keptForHistory = !options.omitOptionalSources && used + lastTurn <= budget ? lastTurn : 0;
     used += keptForHistory;
     const fullSources = new Set(sources.filter(source => source.included).map(source => source.id));
@@ -243,12 +264,20 @@ export function compileContext(input: ContextInput, options: { omitOptionalSourc
             { revision: result.citation?.revision ?? memory?.revision, sha256: result.citation?.excerptHash ?? sha256(result.text), citation: result.citation });
     }
     used -= keptForHistory;
-    const included = new Set<string>(), represented = new Set<string>();
-    const compacted: Array<{ id: string; text: string }> = [];
+    if (!options.omitOptionalSources && checkpointValid) {
+        let pressure = used + groups.reduce((total, group) => total + groupTokens(group), 0);
+        if (pressure * 100 >= budget * AUTO_COMPACTION_PERCENT) {
+            for (const group of groups) {
+                if (group === newest || pressure * 100 <= budget * AUTO_COMPACTION_TARGET) break;
+                pressure -= compactGroup(group);
+            }
+        }
+    }
+    const included = new Set<string>();
+    const compactedById = new Map<string, string>();
     // Save the newest whole turn before the older extractive intent ledger.
-    const newest = groups.at(-1);
-    if (!options.omitOptionalSources && newest && used + groupTokens(newest) <= budget) {
-        used += groupTokens(newest);
+    if (newest && keptForHistory) {
+        used += keptForHistory;
         for (const message of newest) included.add(message.id);
     }
     const remainingGroups = groups.filter(group => group !== newest || !included.has(group[0].id));
@@ -261,20 +290,23 @@ export function compileContext(input: ContextInput, options: { omitOptionalSourc
             if (!ids.has(first.id)) continue;
             const text = `PRIOR USER INTENT [${first.id}] ${first.createdAt}\n${first.text}\nEND PRIOR INTENT. Later user messages can supersede this.`;
             const tokens = estimateTokens(text);
-            if (used + tokens <= budget) { compacted.unshift({ id: first.id, text }); represented.add(first.id); used += tokens; }
+            if (used + tokens <= budget) { compactedById.set(first.id, text); used += tokens; }
         }
     }
     for (const group of [...remainingGroups].reverse()) {
-        // An extracted user turn is not duplicated as a normal conversational turn.
-        if (represented.has(group[0].id)) {
+        // After reserving exact intents, spend any remaining space on recent
+        // replies. A retained exchange replaces its standalone intent.
+        const intent = compactedById.get(group[0].id);
+        const tokens = groupTokens(group) - (intent ? estimateTokens(intent) : 0);
+        const replyLimit = intent && automaticSavings.size ? Math.floor(budget * AUTO_COMPACTION_TARGET / 100) : budget;
+        if (!options.omitOptionalSources && used + tokens <= replyLimit) {
+            used += tokens;
+            compactedById.delete(group[0].id);
+            for (const message of group) included.add(message.id);
+        } else if (intent) {
             for (const message of group.slice(1)) excluded.set(message.id, 'Risposta precedente omessa; checkpoint conserva soltanto l’intento utente esatto');
-            continue;
-        }
-        const tokens = groupTokens(group);
-        if (!options.omitOptionalSources && used + tokens <= budget) { used += tokens; for (const message of group) included.add(message.id); }
-        else for (const message of group) excluded.set(message.id, 'Turno completo escluso per budget; originale conservato');
+        } else for (const message of group) excluded.set(message.id, 'Turno completo escluso per budget; originale conservato');
     }
-    const compactedById = new Map(compacted.map(item => [item.id, item.text]));
     // Full turns and extracted intents must share the original timeline. Putting
     // the entire ledger first could move an old full instruction after its newer
     // correction, reversing the apparent precedence seen by the next model.
@@ -283,10 +315,10 @@ export function compileContext(input: ContextInput, options: { omitOptionalSourc
         if (intent !== undefined) messages.push({ role: 'user', content: intent });
         const excerpt = included.has(message.id) ? excerpts.get(message.id) : undefined;
         if (included.has(message.id)) messages.push({ role: message.role === 'system' ? 'user' : message.role, content: representedText(message) });
-        const full = included.has(message.id) && excerpt === undefined, viaCheckpoint = represented.has(message.id) || excerpt !== undefined;
+        const full = included.has(message.id) && excerpt === undefined, viaCheckpoint = intent !== undefined || excerpt !== undefined;
         sources.push({ id: message.id, kind: 'history', title: 'Cronologia', estimatedTokens: estimateTokens(intent ?? representedText(message)), included: full || viaCheckpoint,
             representation: full ? 'full' : viaCheckpoint ? 'checkpoint' : 'omitted', sha256: sha256(message.text),
-            reason: excerpt !== undefined ? `Compattazione manuale, revisione ${checkpoint!.revision}. Estratti iniziale e finale della risposta originale.` : full ? 'Turno completo incluso' : viaCheckpoint ? `Intento utente esatto dal checkpoint ${checkpoint!.revision}; risposta non rappresentata` : excluded.get(message.id) ?? 'Messaggio non rappresentato' });
+            reason: excerpt !== undefined ? `Compattazione ${automaticSavings.has(message.id) ? 'automatica' : 'manuale'}, revisione ${checkpoint!.revision}. Estratti iniziale e finale della risposta originale.` : full ? 'Turno completo incluso' : viaCheckpoint ? `Intento utente esatto dal checkpoint ${checkpoint!.revision}; risposta non rappresentata` : excluded.get(message.id) ?? 'Messaggio non rappresentato' });
     }
     if (input.previousFiles) {
         const receipt = input.previousFiles;
@@ -295,11 +327,14 @@ export function compileContext(input: ContextInput, options: { omitOptionalSourc
     }
     messages.push({ role: 'user', content: input.goal });
     sources.push({ id: 'goal', kind: 'instruction', title: 'Richiesta attuale', estimatedTokens: goalTokens, included: true, reason: 'Sempre preservata' });
-    const omittedMessageIds = input.history.filter(message => !included.has(message.id) && !represented.has(message.id)).map(message => message.id);
+    const omittedMessageIds = input.history.filter(message => !included.has(message.id) && !compactedById.has(message.id)).map(message => message.id);
     const excerptCount = [...excerpts.keys()].filter(id => included.has(id)).length;
+    const savings = [...automaticSavings].filter(([id]) => included.has(id));
     return { messages, report: { budgetTokens: budget, estimatedTokens: used, reservedOutputTokens: reserved, ...(reservedTools ? { reservedToolTokens: reservedTools } : {}),
+        ...(input.contextWindow !== undefined && { contextWindow: input.contextWindow }),
+        ...(savings.length > 0 && { automaticCompaction: { replyCount: savings.length, estimatedTokensSaved: savings.reduce((sum, [, count]) => sum + count, 0) } }),
         estimator: 'UTF-8 bytes / 3 + overhead; stima con margine, non tokenizer del modello', sources, truncated: excerptCount > 0 || sources.some(source => !source.included),
-        coverage: { totalMessages: input.history.length, includedMessages: included.size - excerptCount, checkpointMessages: represented.size + excerptCount, omittedMessages: omittedMessageIds.length, omittedMessageIds },
+        coverage: { totalMessages: input.history.length, includedMessages: included.size - excerptCount, checkpointMessages: compactedById.size + excerptCount, omittedMessages: omittedMessageIds.length, omittedMessageIds },
         ...(checkpoint ? { checkpoint: { id: checkpoint.id, revision: checkpoint.revision, method: checkpoint.method, valid: checkpointValid,
             ...(!checkpointValid ? { reason: 'I messaggi di origine sono cambiati o non fanno parte di questo ramo; checkpoint non usato' } : {}) } } : {}) } };
 }

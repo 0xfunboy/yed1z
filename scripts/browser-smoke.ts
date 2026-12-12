@@ -1486,6 +1486,10 @@ try {
                 await page.setViewportSize({width,height:700});
                 await page.locator('#composer-context').click();
                 const contextDialog = page.getByRole('dialog',{name:'Contesto della chat',exact:true});
+                assert.match(await contextDialog.locator('.chat-context-summary').innerText(), /Prossima richiesta/i);
+                assert.match(await contextDialog.locator('.context-compaction').innerText(), /Compattazione automatica.*85%/i);
+                assert.ok(await contextDialog.evaluate((el:HTMLElement)=>el.scrollWidth <= el.clientWidth + 1));
+                await layout(page, 'chat-context-' + width);
                 const action = contextDialog.getByRole('button',{name:'Compatta contesto',exact:true});
                 const checkpoint = contextDialog.getByRole('button',{name:'Stato del lavoro',exact:true});
                 const geometry = await action.evaluate((button:HTMLElement) => {

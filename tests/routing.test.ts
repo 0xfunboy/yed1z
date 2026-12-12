@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.ts';
@@ -146,6 +146,29 @@ test('OpenAI model IDs without declared capabilities can attempt chat without cl
     await assert.rejects(f.router.reserve({ user: f.owner, preferredRouteId: discovered.id, purpose: 'coder', requiredCapabilities: ['tools'], signal: signal() }), code('CAPABILITY'));
     f.store.put('model', { ...discovered, capabilities: ['embedding'], capabilitySource: 'provider' });
     await assert.rejects(f.router.reserve({ user: f.owner, preferredRouteId: discovered.id, purpose: 'chat', signal: signal() }), code('CAPABILITY'));
+});
+
+test('the selected account catalogue drives both model cards and actual context admission', async t => {
+    const { directory, catalog, owner, routes, store, router } = await fixture(t);
+    const route = store.put<ModelRoute>('model', { ...routes.native, enabled: true, discoveryStatus: 'present', contextWindow: undefined });
+    const dir = path.join(directory, 'accounts', route.accountId);
+    await mkdir(dir, {recursive:true, mode:0o700});
+    await writeFile(path.join(dir, 'models_cache.json'), JSON.stringify({ fetched_at:now(),
+        models:[{ slug:route.model, context_window:272000, max_context_window:872000 }] }));
+    const listed = catalog.models(owner).find(m => m.id === route.id)!;
+    assert.equal(listed.contextWindow, 272000);
+    assert.equal(listed.contextWindowSource, 'codex-catalog');
+    assert.equal(catalog.resolve(owner, route.id).route.contextWindow, listed.contextWindow);
+    const reservation = await router.reserve({ user: owner, preferredRouteId: route.id, purpose:'coder',
+        minimumContextTokens:200000, nativeAllowed:true, signal:signal() });
+    assert.equal(reservation.route.contextWindow, listed.contextWindow);
+    reservation.release();
+    assert.equal(store.require<ModelRoute>('model',route.id).contextWindow, undefined);
+    assert.equal(catalog.withObservedCapabilities({...route, model:'unknown'}).contextWindow, undefined);
+    const other = store.put<Account>('account', {...store.require<Account>('account',route.accountId), id:id('acct')});
+    assert.equal(catalog.withObservedCapabilities({...route, accountId:other.id}).contextWindow, undefined);
+    store.put<ModelRoute>('model',{...route,contextWindow:32768});
+    assert.equal(catalog.resolve(owner, route.id).route.contextWindow, 32768);
 });
 
 test('all native models of one account serialize and private semaphores stay out of the fleet snapshot', async t => {

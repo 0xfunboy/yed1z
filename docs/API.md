@@ -312,7 +312,7 @@ delle sonde sono configurazione operatore, non campi accettati dal messaggio.
   "attachmentIds": ["art_..."],
   "permissions": {"write": true, "commands": true, "deploy": false},
   "workspaceIsolation": "git-worktree",
-  "maxIterations": 3,
+  "maxIterations": 12,
   "maxParallel": 3
 }
 ```
@@ -323,8 +323,29 @@ delle sonde sono configurazione operatore, non campi accettati dal messaggio.
 - Da 128.000 token il limite per messaggio è tre volte la finestra dichiarata, fino a 1.000.000 di unità UTF-16. Per GLM da 131.072 token il composer ammette quindi 393.216 unità. Il server verifica separatamente il budget di contesto stimato, inclusi istruzioni, cronologia e spazio riservato alla risposta.
 - Le istruzioni di guida della missione e del singolo agente (`steer`) accettano fino a 12.000 unità UTF-16.
 
-Il corpo JSON completo è soggetto al limite HTTP di 7 MiB. Il pannello VS Code applica anche il limite di trasporto del proprio host di 3.000.000 byte per ogni richiesta HTTP. Gli allegati sono al massimo 12, dello stesso proprietario e progetto. `maxIterations` e
-`maxParallel` sono interi da 1 a 6, default 3. Le autorizzazioni omesse sono
+Il corpo JSON completo è soggetto al limite HTTP di 7 MiB. Il pannello VS Code applica anche il limite di trasporto del proprio host di 3.000.000 byte per ogni richiesta HTTP. Gli allegati sono al massimo 12, dello stesso proprietario e progetto.
+
+La risposta iniziale espone la soglia `workbenchFeatures.automaticCompactionPercent`.
+Il campo facoltativo `contextWindow` della rotta indica la finestra del modello.
+Se manca, il coordinatore usa 16.384 token. Quando il valore deriva dal catalogo
+locale dell’account Codex o dal valore predefinito di Claude, `contextWindowSource`
+ne indica l’origine. Le scelte esplicite hanno la precedenza.
+
+Il rapporto `task.context` distingue `estimatedTokens` e `budgetTokens` del prefisso
+da `requestTokens` e `requestBudgetTokens` dell’ultimo invio. Questi ultimi comprendono
+il protocollo e gli strumenti stimabili dal coordinatore. I passaggi interni delle CLI
+restano fuori dalla stima. I vecchi rapporti possono contenere soltanto il prefisso.
+All’85% del budget effettivo del prefisso, YED1Z prova a scendere al 70% mediante
+estratti temporanei delle risposte più vecchie. `automaticCompaction` registra
+`replyCount` ed `estimatedTokensSaved` quando applicabile. Quando il minimo obbligatorio
+non entra più, solo gli scambi completi di letture riuscite con ricevuta possono uscire
+dal prompt attivo. L’evento `context.tools_compacted` registra riferimenti e digest.
+Gli originali restano consultabili. Scritture, errori, dinieghi ed esiti incerti
+restano nel turno. Se gli elementi obbligatori non entrano, la richiesta si ferma.
+
+`maxIterations` ammette da 1 a 32 cicli di revisione, con 12 come valore predefinito.
+`maxParallel` ammette da 1 a 16 agenti attivi entro il limite della squadra.
+Se omesso, usa il minore fra 3 e il limite della squadra. Le autorizzazioni omesse sono
 false. `write`/`commands` possono preautorizzare i tool previsti; `deploy` è il
 grant esplicito per la ricetta di rilascio della missione, mantenendo i gate
 di verifica del controller.
@@ -375,9 +396,14 @@ Una conversazione può avere una chat e una missione aperte contemporaneamente. 
 
 | Percorso | Budget e timeout |
 | --- | --- |
-| Chat | Una chiamata modello ordinaria. In Auto possono aggiungersi fino a due tentativi per limite di quota, secondo le alternative autorizzate. Budget di 4.096 token di output. Il limite ordinario del turno è 120 secondi, di cui fino a 90 per la chiamata HTTP. Quando la rotta scelta dichiara almeno 128.000 token e il contesto compilato raggiunge 32.768 token stimati, la chiamata HTTP dispone di 600 secondi. Il turno dispone in tutto di 600 secondi più il maggiore fra 30 secondi e l’attesa di routing configurata. Il conteggio decorre dall’avvio del turno e comprende la coda e gli eventuali nuovi tentativi. La chat non acquisisce il lock esclusivo del workspace. |
-| Missione | Budget iniziale 48 chiamate modello e 64.000 token output; limite complessivo 60 minuti. |
+| Chat | Fino a 128 giri del modello compresa la risposta finale. La ricerca web, il recupero della cronologia e i tentativi su account autorizzati possono disporre di chiamate aggiuntive entro il tetto della squadra. La singola chiamata richiede al massimo 4.096 token di output. Il turno ordinario dispone di 120 secondi. Per il modello predefinito e i contesti lunghi sono previsti fino a 600 secondi per la chiamata HTTP più l’attesa di routing. Per l’ispezione e le operazioni con strumenti vale la durata della squadra, a partire dall’avvio del turno. |
+| Missione | Fino a 64 task logici e 512 chiamate per richiesta con i valori predefiniti. Ogni ciclo di revisione e ogni delega consumano lo stesso budget. |
 | Risposta del servizio | Zero chiamate modello consumate; risposta calcolata dal coordinator e salvata subito. |
+
+Senza personalizzazioni, la squadra consente fino a 1.048.576 token di output
+cumulativi e 8 ore per richiesta. Anche nelle conversazioni esistenti, i nuovi
+valori valgono dalla richiesta successiva. I profili salvati e i budget delle
+esecuzioni già avviate restano invariati.
 
 Questi sono limiti di esecuzione del prodotto, non il saldo commerciale del
 provider. I limiti del modello e il budget residuo possono ridurre ulteriormente

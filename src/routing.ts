@@ -1,3 +1,4 @@
+import { DEFAULT_CONTEXT_WINDOW } from './shared/context-budget.ts';
 import { accountsForModel } from './model-accounts.ts';
 import { quotaReserveDenial, routeQuotaSignal } from './account-routing-policy.ts';
 import type { Account, ModelRoute, Provider, User } from './contracts.ts';
@@ -178,7 +179,7 @@ export class RouteRouter {
         else if (options.purpose && !((route.effectiveCapabilities ?? route.capabilities).length === 0 && (!route.capabilitySource || route.capabilitySource === 'unknown'))) required.add('chat');
         if (options.purpose === 'coder' && !native && !isolatedMission) required.add('tools');
         if ([...required].some(capability => !(route.effectiveCapabilities ?? route.capabilities).includes(capability))) return deny('CAPABILITY', 'Capacità necessarie non dichiarate per questo modello.');
-        if (options.minimumContextTokens !== undefined && (route.contextWindow ?? 16384) < options.minimumContextTokens)
+        if (options.minimumContextTokens !== undefined && (route.contextWindow ?? DEFAULT_CONTEXT_WINDOW) < options.minimumContextTokens)
             return deny('CONTEXT', 'Finestra di contesto insufficiente per questa richiesta.');
         try {
             lifecycleJournal(this.catalog.store).assertAvailable(lifecycleResources({

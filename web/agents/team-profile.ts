@@ -1,3 +1,4 @@
+import { DEFAULT_TOOL_ROUNDS, MAX_TOOL_ROUNDS } from '../../src/shared/turn-limits.ts';
 import type { ModelRoute, Project } from '../../src/contracts.ts';
 import type { RoleAuthority, RoleDefinition, TeamProfile } from '../../src/team-contracts.ts';
 import { appendModelOptions } from '../model-option-groups.ts';
@@ -141,7 +142,7 @@ export function teamProfilePanel(options: Options): HTMLElement {
         for (const id of selected) if (!options.models.some(m => m.id === id && options.canUse(m, previousAuthority))) selected.delete(id);
         renderTools(); renderModels();
       });
-      const rounds = ui.el('input'); rounds.type = 'number'; rounds.min = '1'; rounds.max = '30'; rounds.required = true; rounds.value = String(initial?.maxToolRounds ?? 10);
+      const rounds = ui.el('input'); rounds.type = 'number'; rounds.min = '1'; rounds.max = String(MAX_TOOL_ROUNDS); rounds.required = true; rounds.value = String(initial?.maxToolRounds ?? DEFAULT_TOOL_ROUNDS);
       const delegation = ui.el('input'); delegation.type = 'checkbox'; delegation.checked = initial?.mayDelegate ?? false;
       const advanced = ui.el('details', 'advanced'); advanced.append(ui.el('summary', '', t('Strumenti e delega', 'Tools and delegation')), tools, field(t('Giri strumenti massimi', 'Maximum tool rounds'), rounds), field(t('Può proporre sottotask entro il budget', 'May propose subtasks within the budget'), delegation));
       node.append(heading, field(t('Nome del ruolo', 'Role name'), name), field(t('Incarico e istruzioni', 'Assignment and instructions'), instructions), field(t('Classe operativa', 'Execution class'), authority), ui.el('p', 'field-label', t('Modelli ammessi', 'Allowed models')), models, ui.el('p', 'fine-print', t('Senza selezione si eredita il modello compatibile del progetto. Gli account vengono assegnati dal coordinator.', 'With no selection, the compatible project model is inherited. Accounts are assigned by the coordinator.')), advanced);

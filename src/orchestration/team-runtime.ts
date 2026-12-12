@@ -62,10 +62,15 @@ export function sendTaskMessage(this: Orchestrator, user: User, runId: string, s
     });
 }
 
+/** Count all cycles and delegated tasks, even after their reservations have been released. */
+export function remainingTaskSlots(run: Run, maxTasks: number): number {
+    const existing = run.tasks.filter(task => task.roleId || task.role === 'researcher' || task.role === 'coder').length;
+    return Math.max(0, maxTasks - existing);
+}
+
 /** Reservations share the existing run budget. Children never get independent credit. */
 export function admitTaskCalls(run: Run, tasks: AgentTask[], maxTasks: number, continuation?: AgentTask): void {
-    const existing = run.tasks.filter(task => task.roleId || task.role === 'researcher' || task.role === 'coder').length;
-    assert(existing + tasks.length <= maxTasks, 409, 'TEAM_TASK_LIMIT', `La missione consente al massimo ${maxTasks} task logici, inclusi i figli.`);
+    assert(tasks.length <= remainingTaskSlots(run, maxTasks), 409, 'TEAM_TASK_LIMIT', `La missione consente al massimo ${maxTasks} task logici, inclusi i figli.`);
     const reserved = Object.values(run.taskCallReservations ?? {}).reduce((sum, value) => sum + value, 0);
     const review = run.taskCallReservations?.$review ? 0 : 1;
     const parent = continuation && !run.taskCallReservations?.[continuation.id] ? 1 : 0;

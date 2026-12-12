@@ -293,14 +293,14 @@ test('a mixed model with failed API tools cannot advertise a usable mission thro
   assert.equal(root.querySelector('.model-access-dialog'),null);
 });
 
-test('changing mission permissions inherits the team concurrency unless the operator sets an explicit cap', async t => {
+test('mission settings display effective defaults and respect explicit concurrency within the team limit', async t => {
   for (const custom of [false,true]) {
     const api=new FixtureApi();api.state.workbenchFeatures={workspaceGit:false,catalogRefresh:false,teamProfiles:true};
     api.state.projects[0]!.teamProfile={id:'team-p1',projectId:'p1',version:1,source:'configured',updatedAt:now,roles:[],limits:{maxTasks:128,maxParallel:16,maxWriterParallel:2,maxModelCalls:256,maxOutputTokens:64000,maxDurationMs:3600000,maxDelegationDepth:3,planRepairAttempts:2}};
     const {root,dom,click,flush}=await setup(t,api);click('#mission-settings');
     const form=root.querySelector<HTMLFormElement>('dialog form')!;
     const parallel=form.querySelector<HTMLInputElement>('[data-mission-parallel]')!;
-    assert.equal(parallel.disabled,true);assert.equal(parallel.value,'16');
+    assert.equal(parallel.disabled,true);assert.equal(parallel.value,'3');assert.equal(parallel.max,'16');
     form.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
     if(custom){form.querySelector<HTMLInputElement>(':scope > .check-row input')!.click();parallel.value='4';}
     form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await flush();
@@ -309,6 +309,7 @@ test('changing mission permissions inherits the team concurrency unless the oper
     root.querySelector<HTMLFormElement>('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await flush();
     const sent=api.calls.find(call=>call.path==='/api/conversations/c1/messages')!;
     assert.ok(sent);assert.equal(sent.body.permissions.write,true);
+    assert.equal(sent.body.maxIterations,12);
     if(custom)assert.equal(sent.body.maxParallel,4);else assert.equal('maxParallel' in sent.body,false);
   }
 });
