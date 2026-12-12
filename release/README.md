@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Menu, ricerca Git e spaziature](evidence/yed1z-ui-consistency-2026-12-12/validation.json) | Ricerca e aggiornamento Git, menu condivisi e separatori verificati in Chromium. Explorer e impostazioni chat provati anche in VS Code. |
 | [Explorer, Connessioni e diff](evidence/yed1z-explorer-diff-2026-12-12/validation.json) | Riquadri dell’Explorer, filtri di Connessioni e disponibilità del pulsante nei diff verificati in Chromium. Explorer collaudato anche in VS Code. |
 | [Barra superiore essenziale](evidence/yed1z-menubar-2026-12-12/validation.json) | Barra superiore e ripristino della disposizione verificati in Chromium, con collaudo del pacchetto in VS Code. |
 | [Selezione server e barra attività](evidence/yed1z-server-rail-2026-12-12/validation.json) | Blocco e riattivazione delle attività con la scelta del server, verificati in Chromium e VS Code. |

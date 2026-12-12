@@ -1,0 +1,150 @@
+{
+  "scope": "ui-consistency",
+  "qualifiedAt": "2026-12-12T16:41:41+00:00",
+  "sourceRevision": "4c2a4f301dee3dcd77addf38ef7e89fe3e00fbfb",
+  "sourceTree": "e3166e64de9f44c7e22f5014772c0bf8be0d5de6",
+  "sourceTests": {
+    "tests": 1392,
+    "pass": 1392,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "64a91375f4ed41d7b6a500250897c3df6120a8d22db364053181d7c13a324cb5",
+  "declaredLimits": [
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
+    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. This release does not change remote runner registrations or permissions."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "7da47311bf34d55475baf2e7bd8a7e886eb3db209001b3147270656c9c3373a7",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2216499,
+  "vsixSha256": "41b16f086f69ccf35dab762e8af05e16b33e360b1457e412217ffe6712b16ac5",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "64a91375f4ed41d7b6a500250897c3df6120a8d22db364053181d7c13a324cb5",
+    "runtimeArtifactDigest": "7da47311bf34d55475baf2e7bd8a7e886eb3db209001b3147270656c9c3373a7",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+    "modelCalls": 0,
+    "passed": 72,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "b5e888505a70692c0ba149eaabc8121b4c6a437af7b68bc093b082fa7c0d1bc7",
+      "style.css": "5f3ce7784d7c02c5876720f3d0a97896f01d32d2abafe919a1e06f1bcecb434a",
+      "index.html": "4bbe475e6829390f5e742f26bf456d62893052344801cf169967920b2232e8cf"
+    }
+  },
+  "desktop": {
+    "scope": "VS Code Linux, isolated profile",
+    "version": "1.146.0",
+    "phase": "complete",
+    "explorerToolbarBoxes": true,
+    "explorerBackgroundMenu": true,
+    "chatShortcuts": true,
+    "testSourceRevision": "4c2a4f301dee3dcd77addf38ef7e89fe3e00fbfb",
+    "modelCalls": 0
+  },
+  "targetedLayoutChecks": [
+    {
+      "name": "server-conversations-1366",
+      "ok": true,
+      "durationMs": 1989,
+      "details": {
+        "width": 1366,
+        "server": "configured:studio",
+        "directConversation": true,
+        "treeBeforeChat": true,
+        "deliveryToastVerified": true,
+        "explorerFullHeightMenu": true,
+        "folderScopeVerified": true,
+        "protectedEntriesExplained": true,
+        "sharedShortcuts": [
+          [
+            "Agenti",
+            "people"
+          ],
+          [
+            "Conoscenza",
+            "book"
+          ]
+        ],
+        "categoryDividers": true
+      }
+    },
+    {
+      "name": "server-conversations-360",
+      "ok": true,
+      "durationMs": 1070,
+      "details": {
+        "width": 360,
+        "server": "configured:studio",
+        "directConversation": true,
+        "treeBeforeChat": false,
+        "deliveryToastVerified": false,
+        "explorerFullHeightMenu": true,
+        "folderScopeVerified": true,
+        "protectedEntriesExplained": true,
+        "sharedShortcuts": [
+          [
+            "Agenti",
+            "people"
+          ],
+          [
+            "Conoscenza",
+            "book"
+          ]
+        ],
+        "categoryDividers": true
+      }
+    },
+    {
+      "name": "settings-are-scoped-to-app-folder-and-conversation",
+      "ok": true,
+      "durationMs": 1738,
+      "details": {
+        "widths": [
+          1440,
+          320,
+          297
+        ],
+        "keyboardDismissal": true,
+        "exactScopes": true,
+        "persistentProjectAndLocation": true,
+        "iconOnly": true,
+        "iconContrastInBothThemes": true,
+        "draftSettingsAfterLastDeletion": true
+      }
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "ok": true,
+      "durationMs": 667,
+      "details": {
+        "widths": [
+          1366,
+          390
+        ],
+        "repositories": 36,
+        "inlineSearchRefresh": true,
+        "retainedFilter": true
+      }
+    }
+  ]
+}

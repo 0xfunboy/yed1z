@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Menu, ricerca Git e spaziature**
+
+Il candidato `7da47311bf34` dai sorgenti `4c2a4f301dee` ha superato 1392 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-ui-consistency-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La ricerca Git affianca il comando di aggiornamento e conserva il filtro. Agenti e Conoscenza seguono lo stesso ordine nei menu della cartella e della chat. Le pagine e i dialoghi condividono spaziature e divisori. Il menu dell’Explorer funziona anche nello spazio vuoto.
+
 **12 dicembre 2026 · Explorer, Connessioni e diff**
 
 Il candidato `64a91375f4ed` dai sorgenti `4cda462e5d6d` ha superato 1392 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-explorer-diff-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `64a91375f4ed` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `64a91375f4ed` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 L’Explorer distingue il percorso dalle azioni della cartella. I filtri di Connessioni terminano senza separatore. Nei diff, Chiedi in chat appare con una selezione valida.
 

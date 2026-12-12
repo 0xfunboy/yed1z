@@ -258,8 +258,7 @@
     "Cartella iniziale riservata": "Starting folder restricted",
     "L\u2019accesso alla cartella iniziale \xE8 limitato. Puoi consultare le conversazioni a cui hai accesso.": "Access to the starting folder is restricted. You can read conversations you have access to.",
     "Membro del team": "Team member",
-    "Istruzioni e memoria": "Instructions and memory",
-    "Modelli e squadra": "Models and team",
+    "Azioni della conversazione": "Conversation actions",
     "Condivisa con il team": "Shared with the team",
     "Server di questa finestra": "Server for this window",
     "Cerco il server associato\u2026": "Finding the associated server\u2026",
@@ -4601,7 +4600,7 @@
       group: "admin",
       title: c("Documenti, memorie e ricerca", "Documents, memory and search"),
       destination: "knowledge",
-      action: c("Apri Knowledge", "Open Knowledge"),
+      action: c("Apri Conoscenza", "Open Knowledge"),
       keywords: "embedding encoder memorilla memory approve publish revoke knowledge RAG search version fonte",
       summary: c("Gli allegati documentano il lavoro. Le memorie approvate conservano conoscenza riutilizzabile con ambito e proprietario espliciti.", "Attachments document the work. Approved memories preserve reusable knowledge with an explicit scope and owner."),
       steps: [c("Carica un documento nel progetto o allegalo al messaggio. Per una regola riutilizzabile crea una memoria indicando tipo, contenuto e visibilit\xE0.", "Upload a document to the project or attach it to a message. For a reusable rule, create a memory with its type, content and visibility."), c("Rivedi la proposta prima di approvarla per il progetto. Cerca per domanda e apri la citazione per leggere fonte e revisione accessibili.", "Review the proposal before approving it for the project. Search with a question and open its citation to read the accessible source and revision."), c("Se necessario modifica, ritira o elimina la memoria. Per la ricerca semantica configura l\u2019encoder e aggiorna l\u2019indice dalle azioni disponibili.", "Edit, retire or delete the memory as needed. For semantic search configure the encoder and refresh the index through the available actions.")],
@@ -4615,7 +4614,7 @@
       action: c("Apri il thread", "Open the thread"),
       keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
       summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
-      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, l\u2019ingranaggio apre le Impostazioni app. L\u2019icona della cartella apre il suo menu. I tre puntini nella testata aprono le impostazioni della conversazione. In tema Sistema, il pannello segue il tema di VS Code.", "On the website and in VS Code, the gear opens App settings. The folder icon opens the working folder menu. The three dots in the header open conversation settings. With System appearance, the panel follows the VS Code theme."), c("In Cartella e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Folder and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
+      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, l\u2019ingranaggio apre le Impostazioni app. L\u2019icona della cartella apre il suo menu. I tre puntini aprono le impostazioni della conversazione. In entrambi i menu cerca Agenti e Conoscenza in Strumenti della cartella, secondo i tuoi permessi. In tema Sistema, il pannello segue il tema di VS Code.", "On the website and in VS Code, the gear opens App settings. The folder icon opens the working folder menu. The three dots open conversation settings. In both menus, look under Folder tools for Agents and Knowledge, depending on your permissions. With System appearance, the panel follows the VS Code theme."), c("In Cartella e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Folder and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
       check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
     },
     {
@@ -5769,8 +5768,13 @@
         if (token === serial) status.textContent = e instanceof Error ? e.message : String(e);
       }
     }
+    const heading = el("div", ""), actions = el("div", "");
+    heading.className = "git-row";
+    actions.className = "git-actions";
+    actions.append(button(t("Aggiorna candidati", "Refresh candidates"), () => void load(false)));
+    heading.append(el("h2", t("Candidati e moduli condivisi", "Candidates and shared modules")), actions);
     more.hidden = true;
-    root.append(el("h3", t("Candidati e moduli condivisi", "Candidates and shared modules")), button(t("Aggiorna candidati", "Refresh candidates"), () => void load(false)), cards, more, status);
+    root.append(heading, cards, more, status);
     void load(false);
     return root;
   }
@@ -6584,6 +6588,11 @@
   };
 
   // web/ui/shell.ts
+  var folderToolsHeading = "Strumenti della cartella";
+  var sharedFolderTools = [
+    { view: "agents", label: "Agenti", icon: "people" },
+    { view: "knowledge", label: "Conoscenza", icon: "book" }
+  ];
   function controlRoomShell(messageLimit) {
     const projectPicker = `<div class="record-row working-folder-active">
             <button type="button" id="project-select" class="button working-folder-choice working-folder-trigger" aria-controls="working-folder-picker" aria-expanded="false" disabled>Scegli un server</button>
@@ -6603,10 +6612,9 @@
         <button type="button" class="wb-button" id="folder-visibility" hidden>Visibilit\xE0</button>
       </div>
       <div class="folder-menu-group">
-        <p>Strumenti della cartella</p>
-        <button type="button" class="wb-button" data-view="agents">Agenti</button>
+        <p>${folderToolsHeading}</p>
+        ${sharedFolderTools.map((tool) => `<button type="button" class="wb-button" data-view="${tool.view}">${tool.label}</button>`).join("")}
         <button type="button" class="wb-button" id="open-journey" data-view="journey">Percorso di lavoro</button>
-        <button type="button" class="wb-button" data-view="knowledge">Conoscenza</button>
         <button type="button" class="wb-button" data-view="releases">Consegne e rilasci</button>
       </div>
       <div class="folder-menu-group" id="folder-management" hidden>
@@ -8148,8 +8156,6 @@
       const menu = el("div", void 0, "wb-context-menu");
       menu.setAttribute("role", "menu");
       const rect = anchor.getBoundingClientRect();
-      menu.style.left = `${Math.max(4, Math.min(x ?? rect.left, win.innerWidth - 240))}px`;
-      menu.style.top = `${Math.max(4, Math.min(y ?? rect.bottom, win.innerHeight - actions.length * 32 - 12))}px`;
       const remove = () => {
         menu.remove();
         doc.removeEventListener("pointerdown", outside);
@@ -8181,7 +8187,10 @@
         }
       });
       (anchor.closest('dialog, .sidebar[aria-modal="true"]') ?? root).append(menu);
-      menu.querySelector("button")?.focus();
+      const box = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(4, Math.min(x ?? rect.left, win.innerWidth - box.width - 4))}px`;
+      menu.style.top = `${Math.max(4, Math.min(y ?? rect.bottom, win.innerHeight - box.height - 4))}px`;
+      menu.querySelector("button")?.focus({ preventScroll: true });
       doc.addEventListener("pointerdown", outside);
       contextMenuState = { anchor, close: remove };
     };
@@ -8610,14 +8619,24 @@
       tree.setAttribute("role", "tree");
       tree.setAttribute("aria-label", server ? t("File del server", "Server files") : t("File del progetto", "Project files"));
       if (server && rootPath) {
-        tree.addEventListener("contextmenu", (event) => {
-          if (event.target !== tree) return;
-          event.preventDefault();
+        const openRootMenu = (x, y) => {
           contextMenu(tree, serverRootActions(server, rootPath, () => {
             directory = void 0;
             treePages.clear();
             void renderProjectFiles();
-          }), event.clientX, event.clientY);
+          }), x, y);
+        };
+        tree.tabIndex = 0;
+        listing.addEventListener("contextmenu", (event) => {
+          if (event.defaultPrevented || event.target.closest("button, input, select, textarea, a")) return;
+          event.preventDefault();
+          openRootMenu(event.clientX, event.clientY);
+        });
+        tree.addEventListener("keydown", (event) => {
+          if (event.target !== tree || event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+          event.preventDefault();
+          const bounds = tree.getBoundingClientRect();
+          openRootMenu(bounds.left, bounds.top);
         });
       }
       listing.append(search, tree);
@@ -8725,7 +8744,6 @@
           row.after(child);
           if (!child.hidden) void loadBranch(child, relative);
         });
-        if (!result.entries.length) info(container, t("Cartella vuota", "Empty folder"));
         if (result.nextCursor) {
           const more = button(t("Carica altri file", "Load more files"), () => {
             more.disabled = true;
@@ -8771,7 +8789,7 @@
               const parent = path.split("/").slice(0, -1).join("/");
               if (parent) row.append(el("small", parent, "wb-search-parent"));
             }
-            if (!result.entries.length) info(tree, t("Nessun file trovato", "No files found"));
+            if (!result.entries.length) tree.replaceChildren(el("p", t("Nessun file trovato", "No files found"), "wb-help"));
             if (result.truncated) info(tree, t("Ricerca parziale. Prova con un nome pi\xF9 preciso.", "Partial search. Try a more specific name."));
           } catch (reason) {
             if (current()) {
@@ -8839,15 +8857,18 @@
       const tree = el("div", void 0, "wb-repositories");
       const select = el("select");
       select.setAttribute("aria-label", t("Server dei repository", "Repository server"));
+      select.hidden = serverMode();
       const filter = el("input");
       filter.type = "search";
       filter.placeholder = t("Cerca repository\u2026", "Find repositories\u2026");
       filter.setAttribute("aria-label", t("Cerca repository", "Find repositories"));
-      const toolbar = el("div", void 0, "wb-panel-toolbar");
-      toolbar.append(iconButton(t("Aggiorna repository", "Refresh repositories"), () => {
+      const toolbar = el("div", void 0, "wb-panel-toolbar wb-repository-toolbar");
+      const refresh = iconButton(t("Aggiorna repository", "Refresh repositories"), () => {
         void load();
-      }, "refresh"), select);
-      panel.append(toolbar, filter, tree);
+      }, "refresh");
+      refresh.disabled = true;
+      toolbar.append(select, filter, refresh);
+      panel.append(toolbar, tree);
       let list, found, sequence2 = 0;
       const current = () => valid(captured) && revision === paneRevision;
       const render = () => {
@@ -8883,7 +8904,9 @@
           }, "git");
           open.title = entry.path;
           if (!active && (!list.servers.find((s) => s.id === select.value)?.canBind || data?.user.id !== selectedProject.ownerId && data?.user.role !== "admin")) open.disabled = true;
-          row.append(open, el("small", active ? serverMode() ? t("Cartella in uso", "Current folder") : t("Repository del progetto", "Project repository") : relativePath(entry.path, found.rootPath) || found.rootPath));
+          const detail = active ? serverMode() ? t("Cartella in uso", "Current folder") : t("Repository del progetto", "Project repository") : relativePath(entry.path, found.rootPath) || found.rootPath;
+          row.append(open);
+          if (active || detail !== entry.name) row.append(el("small", detail));
           tree.append(row);
         }
         if (!results.length) info(tree, query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : t("Nessun repository trovato in questa root.", "No repositories found in this root."));
@@ -8893,6 +8916,7 @@
         const id = select.value, request = ++sequence2, host = list?.servers.find((s) => s.id === id);
         found = void 0;
         tree.replaceChildren();
+        refresh.disabled = true;
         if (!host) return;
         info(tree, t("Cerco i repository sul server\u2026", "Finding repositories on the server\u2026"));
         try {
@@ -8906,6 +8930,8 @@
             tree.replaceChildren();
             error(tree, reason);
           }
+        } finally {
+          if (current() && request === sequence2) refresh.disabled = false;
         }
       }
       try {
@@ -8918,7 +8944,6 @@
           option.value = host.id;
           select.append(option);
         }
-        if (serverMode()) select.hidden = true;
         if (!servers.length) {
           info(tree, t("Nessun server accessibile.", "No accessible servers."));
           return;
@@ -8978,8 +9003,11 @@
         parent.append(row);
         if (directoryRow && entry.kind === "directory") directoryRow(entry, row);
       }
-      if (!parent.children.length) info(parent, t("Nessun file in questa cartella.", "No files in this folder."));
-      if (result.omitted) info(parent, t(`${result.omitted} voci non accessibili o filtrate.`, `${result.omitted} inaccessible or filtered entries.`));
+      if (!parent.children.length) info(parent, result.omitted || result.nextCursor ? t("Nessuna voce visibile in questa pagina.", "No visible entries on this page.") : t("Cartella vuota.", "Empty folder."));
+      if (result.omitted) {
+        const count = result.omitted === 1 ? t("1 voce esclusa", "1 excluded entry") : t(`${result.omitted} voci escluse`, `${result.omitted} excluded entries`);
+        info(parent, count + t(" \xB7 percorsi protetti, link simbolici o file speciali.", " \xB7 protected paths, symbolic links or special files."));
+      }
     }
     async function openProjectFile(entry) {
       const selected = project, server = fileServer;
@@ -12776,7 +12804,8 @@
       const ids = { "open-home": "home", "chat-options": "more", "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "folder-options-trigger": "folder", "project-settings": "sliders", "manage-workspace": "folder", "add-developer": "people", "folder-visibility": "eye", "folder-rename": "edit", "folder-delete": "trash", "close-banner": "close", "attach-file": "paperclip", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "login" };
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
       this.q("#team-title").prepend(this.icon("people"));
-      const navigation = { control: "conversations", journey: "git", infrastructure: "activity", knowledge: "book", connections: "plug", releases: "rocket", models: "chip", agents: "people", workspace: "git", terminal: "terminal", servers: "remote", manual: "info", settings: "settings" };
+      const navigation = { journey: "git", releases: "rocket", workspace: "git" };
+      for (const { view, icon } of sharedFolderTools) navigation[view] = icon;
       for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
       const previous = this.q("#view-back");
       previous.append(this.icon("back"));
@@ -15111,6 +15140,7 @@
         back.focus();
       };
       const actions = this.el("div", "history-command-list");
+      const shortcuts = this.el("div", "history-command-list");
       const tools = this.el("div", "history-command-list");
       if (this.data?.workbenchFeatures?.conversationVisibility) {
         const label = this.conversationVisibilityLabel(conversation);
@@ -15128,8 +15158,10 @@
         const model = this.route(this.routeId);
         const account = this.account(model?.accountId);
         if (this.serverConversationMode() && this.project) {
-          tools.append(this.button(this.t("Istruzioni e memoria"), () => openAction(() => this.goToView("knowledge")), { icon: "layers" }));
-          if (this.operator) tools.append(this.button(this.t("Modelli e squadra"), () => openAction(() => this.goToView("agents")), { icon: "people" }));
+          for (const { view, label, icon } of sharedFolderTools) {
+            if (view === "agents" && !this.operator) continue;
+            shortcuts.append(this.button(this.t(label), () => openAction(() => this.goToView(view)), { icon }));
+          }
         }
         const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
         if (!usesColleagueSubscription && this.provider(model?.providerId)?.claudeSubscription) tools.append(this.button(
@@ -15170,19 +15202,16 @@
       exportChat.id = "export-conversation";
       tools.append(exportChat);
       const groups2 = this.el("div", "conversation-settings-groups");
-      if (actions.childElementCount) {
-        const details = this.el("section");
-        details.append(this.el("h3", "", this.t("Dettagli e accesso")), actions);
-        groups2.append(details);
-      }
-      if (mission.childElementCount) {
-        const next = this.el("section");
-        next.append(this.el("h3", "", this.t("Prossima attivit\xE0")), mission);
-        groups2.append(next);
-      }
-      const toolsSection = this.el("section");
-      toolsSection.append(this.el("h3", "", this.t("Strumenti")), tools);
-      groups2.append(toolsSection);
+      const addGroup = (title, controls) => {
+        if (!controls.childElementCount) return;
+        const section = this.el("section");
+        section.append(this.el("h3", "", this.t(title)), controls);
+        groups2.append(section);
+      };
+      addGroup("Dettagli e accesso", actions);
+      addGroup("Prossima attivit\xE0", mission);
+      addGroup(folderToolsHeading, shortcuts);
+      addGroup("Azioni della conversazione", tools);
       if (canManage) {
         const busy = this.data?.runs.some((r) => r.conversationId === conversation.id && !closedRunStatuses.has(r.status));
         const remove = this.button(this.t("Elimina conversazione"), deletion, { icon: "trash", className: "button danger", disabled: busy });
@@ -18288,7 +18317,9 @@
       section.replaceChildren();
       section.hidden = !this.data?.routeAvailability?.length;
       if (section.hidden) return;
-      section.append(this.el("div", "section-heading", this.t("Disponibilit\xE0 di inferenza")), this.table(
+      const heading = this.el("div", "section-heading");
+      heading.append(this.el("h3", "", this.t("Disponibilit\xE0 di inferenza")));
+      section.append(heading, this.table(
         [this.t("Modello / account"), this.t("Stato"), this.t("Coordinator \xB7 attive / in coda"), this.t("Motore \xB7 attive / in coda"), this.t("Motivo"), this.t("Fonte")],
         this.data.routeAvailability.map((item) => [
           this.inferenceModelLabel(this.route(item.routeId)) ?? item.routeId,

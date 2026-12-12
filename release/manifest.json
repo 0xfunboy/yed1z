@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T16:06:13+00:00",
-  "revision": "4cda462e5d6d0b37e06cf32be580069bba20394b",
-  "qualificationRevision": "4cda462e5d6d0b37e06cf32be580069bba20394b",
-  "sourceRevision": "4cda462e5d6d0b37e06cf32be580069bba20394b",
-  "sourceTree": "a8d20ab28af431bd5ba12713fd359ad470a85543",
+  "generatedAt": "2026-12-12T16:41:41+00:00",
+  "revision": "4c2a4f301dee3dcd77addf38ef7e89fe3e00fbfb",
+  "qualificationRevision": "4c2a4f301dee3dcd77addf38ef7e89fe3e00fbfb",
+  "sourceRevision": "4c2a4f301dee3dcd77addf38ef7e89fe3e00fbfb",
+  "sourceTree": "e3166e64de9f44c7e22f5014772c0bf8be0d5de6",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "64a91375f4ed41d7b6a500250897c3df6120a8d22db364053181d7c13a324cb5",
+  "runtimeArtifactDigest": "7da47311bf34d55475baf2e7bd8a7e886eb3db209001b3147270656c9c3373a7",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "54e6b7875456028fc8704c18818361e49fa0b6c6f402010f69d4bdbbfee97879",
-  "vsixBytes": 2215202,
+  "vsixSha256": "41b16f086f69ccf35dab762e8af05e16b33e360b1457e412217ffe6712b16ac5",
+  "vsixBytes": 2216499,
   "validation": {
     "tests": {
       "tests": 1392,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-explorer-diff-2026-12-12/validation.json"
+    "detail": "release/evidence/yed1z-ui-consistency-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "3ee6d6725805b71a01bc90ed13cdd2260da976dc9b68dc254f8b7bc6e69bbe86",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "64a91375f4ed41d7b6a500250897c3df6120a8d22db364053181d7c13a324cb5",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "4cda462e5d6d0b37e06cf32be580069bba20394b",
+    "head": "4c2a4f301dee3dcd77addf38ef7e89fe3e00fbfb",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-explorer-diff-2026-12-12/validation.json"
+    "release/evidence/yed1z-ui-consistency-2026-12-12/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-explorer-diff-2026-12-12",
-  "operationalIncrement": "Explorer toolbar groups, Connections divider and contextual diff actions",
+  "evidenceDirectory": "release/evidence/yed1z-ui-consistency-2026-12-12",
+  "operationalIncrement": "Shared folder and chat commands, workbench spacing, repository filter and Explorer menus",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-explorer-diff-2026-12-12/validation.json",
+  "verification": "release/evidence/yed1z-ui-consistency-2026-12-12/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "796071d8d0c9f2ebf64e7abd4b29763894856405",
-    "runtimeArtifactDigest": "3ee6d6725805b71a01bc90ed13cdd2260da976dc9b68dc254f8b7bc6e69bbe86",
-    "vsixSha256": "a15b72ceaa8537c323bcacd222e7ec01b7da7139adda051982c40857aa556909",
-    "evidence": "release/evidence/yed1z-menubar-2026-12-12/validation.json"
+    "sourceRevision": "4cda462e5d6d0b37e06cf32be580069bba20394b",
+    "runtimeArtifactDigest": "64a91375f4ed41d7b6a500250897c3df6120a8d22db364053181d7c13a324cb5",
+    "vsixSha256": "54e6b7875456028fc8704c18818361e49fa0b6c6f402010f69d4bdbbfee97879",
+    "evidence": "release/evidence/yed1z-explorer-diff-2026-12-12/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -123,17 +123,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "4cda462e5d6d0b37e06cf32be580069bba20394b",
+    "sourceCommit": "4c2a4f301dee3dcd77addf38ef7e89fe3e00fbfb",
     "status": "qualified",
-    "runtimeArtifactDigest": "64a91375f4ed41d7b6a500250897c3df6120a8d22db364053181d7c13a324cb5",
-    "commit": "67f48f8784b1567af497ac34b5124de268448b4e"
+    "runtimeArtifactDigest": "7da47311bf34d55475baf2e7bd8a7e886eb3db209001b3147270656c9c3373a7"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "67f48f8784b1567af497ac34b5124de268448b4e",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48995133408"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "explorer-diff",
+  "qualificationScope": "ui-consistency",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
