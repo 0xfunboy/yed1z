@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 746550,
-      "sha256": "926034039409cf06e4cdbafe60ed8f7517b77977552a4a2f7cd5d43003bacfb2"
+      "bytes": 746981,
+      "sha256": "3f0999531a334fa80df4506a162f5a772e6637ceadb708c7726a00aaf915d888"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 2329441,
-      "sha256": "fe3ba39b31988c5b23eeec234faffe9c5289d13c967d0a62b344de67c9c85cee"
+      "bytes": 2329872,
+      "sha256": "16617a06622704815dd2f0605a0c5eb92373f914b43733c16bf5906b593b496b"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1501179,
-      "sha256": "fc623f982e0da9253c487250790b636a7c23db4e012331c95689017ad5fd0e28"
+      "bytes": 1508108,
+      "sha256": "a733e6537306b273149619383e02e18f270d6ce0a6cc4edbe2f20d31f85487fd"
     },
     {
       "name": "web/cockpit.css",
@@ -122,28 +122,28 @@
     },
     {
       "name": "web/guide-agents.webp",
-      "bytes": 42748,
-      "sha256": "7a59aed73b199e6b4767cbd394591af1d9fc70b53326b27c286ff60dfc3d0beb"
+      "bytes": 57396,
+      "sha256": "5f9551e0ed46302ed1cb3d24668813bbbfde8057696e9faff00e56b3515033e4"
     },
     {
       "name": "web/guide-connections.webp",
-      "bytes": 50264,
-      "sha256": "9effd68e20f906e5670ffa804302ca827dbd6fb0db570b3899f09f027b948f93"
+      "bytes": 33682,
+      "sha256": "6e44dafee2eb09460286e46fb944fe7590eb64e8a62a6d0699a69ee42a9ff6e1"
     },
     {
       "name": "web/guide-journey.webp",
-      "bytes": 19786,
-      "sha256": "59eb503ec76adca1cb99de73f0f8593d8e85a4807423904ae26a294fe3d9524b"
+      "bytes": 39690,
+      "sha256": "1cd6179d331d6c627187cda85b1af801dfaf5c1ad3a087e5a1072158242a89b6"
     },
     {
       "name": "web/guide-mission-access-rc6.png",
-      "bytes": 236686,
-      "sha256": "83fcb40422361051ce1dfed1ef5b5a281ad2197340f358c4de8fa25657ae77c2"
+      "bytes": 44067,
+      "sha256": "e6b34d1f29d6fd692875a50969207d1ead93911103a09230f5f08783a28e6af2"
     },
     {
       "name": "web/guide-models.webp",
-      "bytes": 21050,
-      "sha256": "1d72e04a491d73957b27388494ed803f26884ff23adac9ed02d745b207f70e51"
+      "bytes": 34724,
+      "sha256": "d49ea503974a1356095fef36c24777d9b5a79b74350aaef850285227f7955f02"
     },
     {
       "name": "web/guide-picker.webp",
@@ -167,23 +167,23 @@
     },
     {
       "name": "web/guide-task-discussion-rc6.png",
-      "bytes": 195593,
-      "sha256": "731fd4bc8df60e01057f918db983706121361bcc29bbd5cddc218cbc761cd370"
+      "bytes": 42443,
+      "sha256": "b2f59625aed8b0dd5deb64be142db4099a95e433ae2ac7645e9744e9f2878d5e"
     },
     {
       "name": "web/guide-task-models.webp",
-      "bytes": 31440,
-      "sha256": "ca964e3a4552edc16f8b849e59068651db1abe39c4e06f50791e9d69b206beb2"
+      "bytes": 17750,
+      "sha256": "6b2858ecd2041da170d053e19b1637582493d8a7f87ac44a33ed13025301c88c"
     },
     {
       "name": "web/guide-team-journey.webp",
-      "bytes": 45070,
-      "sha256": "8069e8b4c26b2fe6c205becf78f60601610e069972aab88182aa2ab35446d415"
+      "bytes": 36610,
+      "sha256": "2977e92f2595cdd23004526f3b9ca3c0547c493bdb5ff3a770cd7c23f4fc7ba7"
     },
     {
       "name": "web/guide-team-profile-rc6.png",
-      "bytes": 191214,
-      "sha256": "da80f04c2406a9f64e3257b16391b83a5e37e3d7feee07ff63389da76aa042a8"
+      "bytes": 47565,
+      "sha256": "4dbaef1f280ff2bd39d31cd280636a4dbcce95e84f1f5bc673879b50d439dfcd"
     },
     {
       "name": "web/guide-workbench-rc6.png",
@@ -192,13 +192,13 @@
     },
     {
       "name": "web/guide-workspace.webp",
-      "bytes": 25728,
-      "sha256": "38a4ff12a4348730a6e68911aabaf459965e8232029dfa6bd891efc765804b56"
+      "bytes": 54442,
+      "sha256": "9cc7028339c5acecf42afe8a21f016882ad4ce9efb7ba7e6cabe8167574b0aa4"
     },
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "7dfc9fb864eca0846873df1ef9a259b35560c845c5c8081f43117749b04f7259"
+      "sha256": "395f0d40a9e802b05ac019e34cb3552b94cc59ce395cd0f825651a8ff7045285"
     },
     {
       "name": "web/logo.png",
@@ -207,11 +207,11 @@
     },
     {
       "name": "web/style.css",
-      "bytes": 301369,
-      "sha256": "f2cc50fe0d53ce4cf0ce0c1f87a94ca5e1edb1c07014b9c99124771e4dfbf8a2"
+      "bytes": 308931,
+      "sha256": "4753d7b539b636de5aa85c735b5339ec504e90ca83ebd2c9ee6c4c1c8db93eec"
     }
   ],
-  "artifactDigest": "e8ff01da8505b261b657b9a29fbb5a36912e72613ff394ee932b304e88507159",
+  "artifactDigest": "e8ba4c148fa9bd4ca5e46e7a46b2744b9ebd7d807eb11d996588951c6d62db59",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

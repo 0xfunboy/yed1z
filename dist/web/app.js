@@ -348,7 +348,7 @@
     "Impostazioni app": "App settings",
     "Configurazione e accesso": "Configuration and access",
     "Strumenti della cartella": "Folder tools",
-    "Le conversazioni della stessa area di lavoro condividono documenti e conoscenze approvate.": "Conversations in the same workspace share documents and approved knowledge.",
+    "I tuoi file privati e le conoscenze approvate per quest\u2019area di lavoro.": "Your private files and approved knowledge for this workspace.",
     "La configurazione della squadra \xE8 condivisa. Le missioni elencate appartengono a questa chat.": "Team settings are shared. The missions listed here belong to this chat.",
     "Risultati, verifiche e rilasci delle missioni di questa chat.": "Mission results, checks and releases for this chat.",
     "Nessuna missione in questa chat.": "No missions in this chat.",
@@ -792,7 +792,6 @@
     Disabilitato: "Disabled",
     "Non disponibile": "Unavailable",
     Configurazione: "Configuration",
-    "Le misure del motore possono includere richieste avviate dal coordinator: i conteggi non si sommano. \u2014 indica un dato non osservato.": "Engine measurements may include requests started by the coordinator. Counts overlap. A dash indicates an unobserved value.",
     "Documenti, conversazioni, metodi e decisioni con le relative fonti.": "Documents, conversations, methods and decisions with their sources.",
     "MEMORIA E CONTESTO": "MEMORY AND CONTEXT",
     "Aggiungi conoscenza": "Add knowledge",
@@ -804,7 +803,7 @@
     "Testo e Markdown \xB7 massimo 1 MiB per documento": "Text and Markdown \xB7 up to 1 MiB per document",
     "Carica documenti": "Upload documents",
     "Carica file": "Upload files",
-    "Testo e Markdown fino a 1 MiB \xB7 PDF, DOCX e immagini fino a 5 MiB": "Text and Markdown up to 1 MiB \xB7 PDF, DOCX and images up to 5 MiB",
+    "I file restano privati. Puoi usarli nelle tue chat di quest\u2019area di lavoro.": "Files stay private. You can use them in your chats in this workspace.",
     "Nessun file caricato.": "No files uploaded.",
     Documento: "Document",
     Evidenza: "Evidence",
@@ -832,7 +831,7 @@
     "Il file \u201C{0}\u201D verr\xE0 eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.": "\u201C{0}\u201D and its index will be deleted. The file cannot be removed while in use.",
     "Elimina documento": "Delete document",
     "Nessun documento. Carica un Markdown, un brief o un file di testo.": "No documents. Upload Markdown, a brief or a text file.",
-    "Cerca una procedura, un file o una decisione\u2026": "Find a procedure, file or decision\u2026",
+    "Parole chiave\u2026": "Keywords\u2026",
     "Cerca nella conoscenza del progetto": "Search project knowledge",
     Cerca: "Search",
     "Aggiorna indice vettoriale": "Update vector index",
@@ -4265,6 +4264,7 @@
         c("Apri Modelli e cerca il nome o l\u2019ID. Per esempio, cerca \u201Chydrogen\u201D per trovare gli account che lo espongono oppure \u201CGLM\u201D per il motore CUDA.", "Open Models and search for the name or ID. Try \u201Chydrogen\u201D to find the accounts that expose it, or \u201CGLM\u201D for the CUDA engine."),
         c("Apri la sezione del provider. Hydrogen compare se Antigravity lo restituisce per il tuo account. Il contatore di ogni riga riguarda gli account di quella fonte. Un motore locale in standby pu\xF2 richiedere un caricamento.", "Open the provider section. Hydrogen appears when Antigravity reports it for your account. Each row counts the accounts for that source. A local engine on standby may need to load."),
         c("Per un modello locale cerca il nome del server che vedi in Home. I modelli CPU e GPU della stessa macchina sono raggruppati insieme. Dual Strix riunisce i modelli che richiedono entrambi i nodi. La cartella del progetto pu\xF2 trovarsi su un altro server.", "For a local model, look for the server name shown in Home. CPU and GPU models on the same machine are grouped together. Dual Strix lists models that need both nodes. The project folder can be on another server."),
+        c("Apri Dettagli per distinguere le prove di accesso dalle capacit\xE0 dichiarate. In Impostazioni e stime di routing puoi modificare nome, finestra di contesto e capacit\xE0, se autorizzato. Attiva le stime solo se conosci costo e velocit\xE0, poi seleziona Salva impostazioni.", "Open Details to distinguish access checks from declared capabilities. With permission, use Routing settings and estimates to edit the name, context window and capabilities. Enable estimates only if you know the cost and speed, then choose Save settings."),
         c("Scegli la rotta in base al lavoro. Puoi usare modelli locali o cloud secondo le capacit\xE0 e i permessi della rotta. Per aggiornare l\u2019elenco apri l\u2019account in Account e connessioni e verifica il catalogo.", "Choose the route for the job. You can use local or cloud models according to the route\u2019s capabilities and permissions. To refresh the list, open the account in Accounts and connections and check its catalog.")
       ],
       caption: c("Leggi insieme fonte, account e ruolo disponibile nella scheda di ciascun risultato.", "Read the source, account and available role together on each result."),
@@ -4376,18 +4376,19 @@
     {
       id: "project-journey",
       group: "workspace",
-      title: c("Riprendere il lavoro di un collega nel Journey", "Continue a colleague\u2019s work in Journey"),
+      title: c("Riprendere una discussione del team", "Continue a team discussion"),
       image: "team-journey",
       destination: "journey",
-      action: c("Apri il Journey del progetto", "Open the project journey"),
-      keywords: "collaborazione team chat cronologia passaggio discussione note handoff thread collaborator",
-      summary: c("Journey segue il progetto selezionato e raccoglie i thread dei suoi membri. Cluster mostra l\u2019infrastruttura. Il dossier raccoglie task, verifiche e consegna della singola missione.", "Journey follows the selected project and gathers its members\u2019 threads. Cluster shows infrastructure. A mission dossier contains that run\u2019s tasks, checks and delivery."),
+      action: c("Apri Percorso di lavoro", "Open work journey"),
+      keywords: "collaborazione team chat cronologia passaggio discussione note handoff thread collaborator journey",
+      summary: c("In Percorso di lavoro trovi i passaggi pubblicati, le note del team e le attivit\xE0 associate alla conversazione.", "Work journey brings together published handoffs, team notes and the activity associated with a conversation."),
       steps: [
-        c("Nella tua chat usa il comando di condivisione per pubblicare un titolo e un passaggio per i colleghi. Puoi anche scegliere il testo di un messaggio.", "In your chat use the sharing action to publish a title and a handoff for colleagues. You can also choose text from a message."),
-        c("Nel Journey scegli il thread. Leggi il passaggio e le note, poi scrivi una nota per il team. Gli altri membri con il progetto aperto ricevono l\u2019aggiornamento.", "In Journey choose the thread. Read its handoff and notes, then post a note for the team. Other members with the project open receive the update."),
-        c("Premi Continua nella mia chat per usare il passaggio e le note correnti con il tuo modello. Torna al Journey per condividere il risultato o apri la tua missione per esaminare le prove.", "Choose Continue in my chat to use the current handoff and notes with your own model. Return to Journey to share the result or open your mission to inspect its evidence.")
+        c("Apri i tre puntini della conversazione. Scegli Condividi un passaggio, controlla il titolo e il testo da pubblicare. Puoi anche partire da Condividi sotto un messaggio.", "Open the three dots for the conversation. Choose Share a handoff and review the title and text before publishing. You can also start from Share below a message."),
+        c("In Strumenti della cartella apri Percorso di lavoro. Leggi il passaggio e aggiungi una nota in Discussione del team. Con Collegamento al thread puoi copiare il link per i colleghi autorizzati.", "In Folder tools open Work journey. Read the handoff and add a note under Team discussion. Use Thread link to copy a link for authorized teammates."),
+        c("Per il lavoro di un collega scegli Continua nella mia chat. Su un tuo passaggio puoi riaprire la chat, usare la discussione con l\u2019orchestratore o modificare il testo condiviso.", "Choose Continue in my chat for a teammate\u2019s handoff. On your own handoff you can reopen the chat, use the discussion with the orchestrator or edit the shared text."),
+        c("Nella chat collegata, seleziona l\u2019icona delle persone accanto alla cartella per aprire la fonte. Il comando si chiama Apri discussione condivisa. Usa Indietro per tornare alla chat.", "To return to the source from a linked chat, choose Open shared discussion using the people icon next to the folder. Use Back to return to the chat.")
       ],
-      caption: c("Nella colonna sinistra scegli un thread. A destra trovi il passaggio, la discussione e le attivit\xE0 di quel thread.", "Select a thread on the left. Its handoff, discussion and activity appear on the right."),
+      caption: c("Sotto il titolo trovi i comandi disponibili per il tuo ruolo. Pi\xF9 in basso leggi il passaggio, le note e le attivit\xE0.", "Actions available to you appear below the title. The handoff, notes and activity follow."),
       check: c("Il testo personale diventa visibile ai membri quando il suo autore lo pubblica. Puoi ritirare un passaggio o una nota gi\xE0 pubblicati.", "Personal text becomes visible to members when its author publishes it. A published handoff or note can be withdrawn.")
     },
     {
@@ -4686,7 +4687,11 @@
       action: c("Apri Conoscenza", "Open Knowledge"),
       keywords: "embedding encoder memorilla memory approve publish revoke knowledge RAG search version fonte",
       summary: c("Gli allegati documentano il lavoro. Le memorie approvate conservano conoscenza riutilizzabile con ambito e proprietario espliciti.", "Attachments document the work. Approved memories preserve reusable knowledge with an explicit scope and owner."),
-      steps: [c("Carica un documento nel progetto o allegalo al messaggio. Per una regola riutilizzabile crea una memoria indicando tipo, contenuto e visibilit\xE0.", "Upload a document to the project or attach it to a message. For a reusable rule, create a memory with its type, content and visibility."), c("Rivedi la proposta prima di approvarla per il progetto. Cerca per domanda e apri la citazione per leggere fonte e revisione accessibili.", "Review the proposal before approving it for the project. Search with a question and open its citation to read the accessible source and revision."), c("Se necessario modifica, ritira o elimina la memoria. Per la ricerca semantica configura l\u2019encoder e aggiorna l\u2019indice dalle azioni disponibili.", "Edit, retire or delete the memory as needed. For semantic search configure the encoder and refresh the index through the available actions.")],
+      steps: [
+        c("Dai tre puntini della chat apri Conoscenza. In Metodi e decisioni scegli Aggiungi conoscenza in alto. Specifica tipo, contenuto e visibilit\xE0. Rivedi la proposta prima di approvarla per il progetto.", "Open Knowledge from the three dots in the chat. Under Methods and decisions choose Add knowledge at the top. Set the type, content and visibility. Review the proposal before approving it for the project."),
+        c("In Allegati e documenti premi Carica file in alto. La finestra indica formati e limiti per file. Testo UTF-8 e Markdown arrivano a 1 MiB, PDF, DOCX e immagini PNG, JPEG, WebP e GIF a 5 MiB. Premi Scegli file per continuare.", "In Attachments and documents choose Upload file at the top. The dialog lists formats and per-file limits. UTF-8 text and Markdown allow up to 1 MiB, PDF, DOCX and PNG, JPEG, WebP and GIF images up to 5 MiB. Select Choose file to proceed."),
+        c("I tuoi allegati restano personali. Puoi ritrovarli nelle tue chat della stessa area di lavoro. In Cerca nel contesto inserisci una domanda e apri le fonti. Con un encoder configurato trovi Aggiorna indice vettoriale accanto a Cerca.", "Your attachments stay private and are available across your chats in the same workspace. In Search context, enter a question and open the sources. With an encoder configured, Update vector index appears beside Search.")
+      ],
       check: c("Il contesto di una run elenca le fonti effettivamente incluse. Un testo ritirato o la cui visibilit\xE0 \xE8 cambiata pu\xF2 risultare indisponibile nel dossier storico.", "A run\u2019s context lists the sources actually included. Retired text or a source whose visibility changed may become unavailable in a historical dossier.")
     },
     {
@@ -4707,7 +4712,7 @@
       destination: "infrastructure",
       action: c("Apri il cluster", "Open the cluster"),
       keywords: "dashboard telemetry rpm mesh Strix GPU CUDA node bridge memory slot load idle queue switch stop",
-      summary: c("Il monitor mostra misure dei nodi. Il router prenota i gruppi fisici che servono alla singola richiesta.", "The monitor shows node observations. The router reserves the physical groups needed by each request."),
+      summary: c("Il monitor mostra misure dei nodi. Il router prenota i gruppi fisici che servono alla singola richiesta. Evita di sommare le richieste del coordinatore a quelle del motore perch\xE9 possono sovrapporsi.", "The monitor shows node observations. The router reserves the physical groups needed by each request. Coordinator and engine counts can overlap, so avoid adding them together."),
       steps: [c("Nella Dashboard cluster scegli \xABDettagli nodo\xBB. Controlla orario, sensori, memoria e traffico di rete. Cerca il valore osservato pi\xF9 recente se la sonda \xE8 indisponibile.", "In the cluster dashboard, open \u201CNode details\u201D. Check sample time, sensors, memory and network traffic. Look for the latest observed value if a probe is unavailable."), c("Apri disponibilit\xE0 e coda per distinguere occupazione del motore, dell\u2019account e delle risorse. Il lavoro Dual Strix pu\xF2 richiedere entrambi i nodi; la GPU CUDA ha un gruppo separato.", "Inspect availability and queue to distinguish engine, account and resource occupancy. Dual Strix work can require both nodes; CUDA has a separate group."), c("Per una commutazione, verifica il motore richiesto e le richieste in corso. Usa i controlli del gateway con il ruolo autorizzato e segui l\u2019esito registrato.", "For a switch, verify the requested engine and current requests. Use the gateway controls under an authorized role and follow the recorded outcome.")],
       check: c("Un modello configurato pu\xF2 trovarsi in standby. I campioni datati hanno un orario e le metriche sconosciute rimangono distinte dalle misure a zero.", "A configured model can be on standby. Older samples have timestamps, and unknown metrics are distinct from measured zeroes.")
     },
@@ -4756,7 +4761,12 @@
       action: c("Apri gli account", "Open accounts"),
       keywords: "admin amministratore users access ruoli delega viewer membri membership token new user",
       summary: c("La membership del progetto abilita le risorse di progetto. Le conversazioni personali e gli account di inferenza mantengono il proprio proprietario.", "Project membership grants access to project resources. Personal conversations and inference accounts retain their owner."),
-      steps: [c("Come amministratore apri la gestione utenti da Account e connessioni. Crea l\u2019utente con il ruolo adatto e consegnagli la chiave personale restituita alla creazione.", "As an administrator open user management in Accounts and connections. Create the user with the appropriate role and deliver the personal key returned at creation."), c("Nelle impostazioni del progetto indica i membri autorizzati. Per condividere un metodo o una decisione, approva esplicitamente una memoria con ambito progetto.", "In project settings specify authorized members. To share a method or decision, explicitly approve a project-scoped memory."), c("Dalla scheda dell\u2019account di inferenza apri Accesso e controlla chi pu\xF2 usarlo. Verifica la visibilit\xE0 dal catalogo del collaboratore; quando cambia il team rimuovi la relativa delega.", "Open Access on the inference account to review who may use it. Check visibility in the colleague\u2019s catalog; remove the relevant grant when the team changes.")],
+      steps: [
+        c("In Account e connessioni gli operatori e gli amministratori trovano in alto Utenti della control room. Controlla nome, ruolo e data di ingresso. Le schede dei provider sotto riguardano invece l\u2019accesso ai modelli.", "In Accounts and connections, operators and administrators see Control room users at the top. Check your name, role and join date. The provider cards below describe model access."),
+        c("Come operatore scegli Vedi utenti per consultare i ruoli e le relative facolt\xE0. Come amministratore scegli Gestisci utenti e apri Crea utente. Leggi i permessi del ruolo scelto e consegna la chiave personale solo al destinatario.", "As an operator choose View users to review roles and permissions. As an administrator choose Manage users and expand Create user. Review the selected role\u2019s permissions and give the personal key only to its recipient."),
+        c("Nelle impostazioni del progetto indica i membri autorizzati. Per condividere un metodo o una decisione, approva esplicitamente una memoria con ambito progetto.", "In project settings specify authorized members. To share a method or decision, explicitly approve a project-scoped memory."),
+        c("Dalla scheda dell\u2019account di inferenza apri Accesso e controlla chi pu\xF2 usarlo. Verifica la visibilit\xE0 dal catalogo del collaboratore; quando cambia il team rimuovi la relativa delega.", "Open Access on the inference account to review who may use it. Check visibility in the colleague\u2019s catalog; remove the relevant grant when the team changes.")
+      ],
       check: c("La stessa chiave identifica lo stesso utente applicativo in ogni finestra. Usa utenti distinti per attribuire approvazioni e rilasci alle persone corrette.", "The same key identifies the same application user in each window. Use distinct users to attribute approvals and releases to the appropriate people.")
     },
     {
@@ -4847,15 +4857,15 @@
     "mission-access-rc6": [],
     "task-discussion-rc6": [],
     "project-developers": [[14, 40, ["Controlla il proprietario e i membri.", "Check the owner and members."]], [40, 70, ["Filtra per nome e seleziona i developer.", "Filter by name and select developers."]], [19, 92, ["Conferma gli inviti selezionati.", "Confirm the selected invitations."]]],
-    "team-journey": [[14, 23, ["Seleziona il thread del progetto.", "Select a project thread."]], [40, 25, ["Riprendi il passaggio usando il tuo account.", "Continue the handoff with your own account."]], [62, 71, ["Scrivi una nota per i colleghi.", "Write a note for your teammates."]]],
-    "task-models": [[10, 44, ["Scegli i modelli autorizzati a scrivere codice.", "Choose the models authorized to write code."]], [9, 80, ["La ricerca ha un insieme separato di modelli.", "Research has its own list of models."]], [81, 93, ["Salva le autorizzazioni del progetto.", "Save project permissions."]]],
+    "team-journey": [[28, 40, ["Leggi il passaggio condiviso dal collega.", "Read the handoff shared by your teammate."]], [15, 30, ["Riprendi il passaggio usando il tuo account.", "Continue the handoff with your own account."]], [42, 80, ["Scrivi una nota per i colleghi.", "Write a note for your teammates."]]],
+    "task-models": [[38, 60, ["Scegli i modelli autorizzati a scrivere codice.", "Choose the models authorized to write code."]], [81, 75, ["La ricerca ha un insieme separato di modelli.", "Research has its own list of models."]], [70, 88, ["Salva le autorizzazioni del progetto.", "Save project permissions."]]],
     picker: [],
     quota: [],
     models: [],
     connections: [],
-    workspace: [[62, 12, ["Verifica il commit e lo stato dei file locali.", "Check the commit and the state of local files."]], [45, 40, ["Seleziona l\u2019identit\xE0 personale usata da questo progetto.", "Select your personal identity for this project."]], [43, 62, ["Abbina il profilo al servizio Git del remote.", "Match the profile to the remote\u2019s Git service."]]],
-    agents: [[29, 44, ["Assegna modello e account al ruolo di sviluppo.", "Assign the developer role a model and account."]], [80, 38, ["Controlla chi effettua la revisione.", "Check who is responsible for review."]], [35, 82, ["Segui un task o apri tutti gli eventi della missione.", "Follow a task or open the complete mission history."]]],
-    journey: [[48, 14, ["Apri il dossier con la consegna e le prove registrate.", "Open the dossier for delivery and recorded evidence."]], [51, 51, ["Seleziona un nodo per esaminare il task.", "Select a node to inspect its task."]], [37, 90, ["Il registro ordina gli eventi osservati dal coordinator.", "The journal orders the events observed by the coordinator."]]]
+    workspace: [[75, 22, ["Verifica il commit e lo stato dei file locali.", "Check the commit and the state of local files."]], [39, 53, ["Seleziona l\u2019identit\xE0 personale usata da questo progetto.", "Select your personal identity for this project."]], [74, 73, ["Abbina il profilo al servizio Git del remote.", "Match the profile to the remote\u2019s Git service."]]],
+    agents: [[39, 42, ["Assegna modello e account al ruolo di sviluppo.", "Assign the developer role a model and account."]], [84, 36, ["Controlla chi effettua la revisione.", "Check who is responsible for review."]], [36, 73, ["Segui un task o apri tutti gli eventi della missione.", "Follow a task or open the complete mission history."]]],
+    journey: [[39, 30, ["Apri il dossier con la consegna e le prove registrate.", "Open the dossier for delivery and recorded evidence."]], [30, 59, ["Seleziona un nodo per esaminare il task.", "Select a node to inspect its task."]], [90, 52, ["Il registro ordina gli eventi osservati dal coordinator.", "The journal orders the events observed by the coordinator."]]]
   };
   function normalize(text) {
     return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -6687,6 +6697,8 @@
         }
       };
       const controls = el("div", "project-thread-actions");
+      controls.setAttribute("role", "group");
+      controls.setAttribute("aria-label", say("Azioni della discussione", "Discussion actions"));
       head.append(controls);
       if (mine) controls.append(button(say("Apri la mia chat", "Open my chat"), () => this.actions.myChat(thread.id), "button small primary"));
       if (!this.actions.viewer) {
@@ -6712,20 +6724,21 @@
         who.append(el("strong", "", note.authorName), stamp);
         row.append(who, el("p", "shared-text", note.text));
         if (!this.actions.viewer && (note.authorId === this.actions.ownerId || this.actions.canManage)) {
+          const noteActions = el("div", "project-note-actions");
           const withdraw = button(say("Ritira nota", "Withdraw note"), () => {
             const yes = button(say("Conferma ritiro", "Confirm withdrawal"), () => action(yes, async () => {
               await this.api.request("DELETE", this.threadUrl + "/notes/" + encodeURIComponent(note.id));
               if (this.active && this.selected === selected) await this.loadDetail();
             }), "button small danger");
             const cancel = button(say("Annulla", "Cancel"), () => {
-              yes.remove();
-              cancel.replaceWith(withdraw);
+              noteActions.replaceChildren(withdraw);
               withdraw.focus();
-            }, "text-button");
-            withdraw.replaceWith(yes, cancel);
+            });
+            noteActions.replaceChildren(cancel, yes);
             cancel.focus();
-          }, "text-button");
-          row.append(withdraw);
+          });
+          noteActions.append(withdraw);
+          row.append(noteActions);
         }
         list.append(row);
       }
@@ -6866,7 +6879,7 @@
       <div id="history-scopes"></div><label class="sr-only" for="history-search">Cerca una conversazione</label><input id="history-search" class="history-search" type="search" placeholder="Cerca nelle tue conversazioni\u2026" autocomplete="off"><div class="history" id="history"></div><button type="button" id="older-threads" class="text-button" hidden></button>
       </div></div><div id="wb-sidebar-sash" class="wb-sash" role="separator" aria-label="Larghezza pannello laterale" aria-orientation="vertical" tabindex="0"></div></aside>
       <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
-      <main class="workspace"><header class="topbar"><div class="row topbar-context"><button type="button" class="icon-button" id="view-back" disabled></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div class="topbar-heading">${workspaceContext}<span class="topbar-context-divider" aria-hidden="true"></span><h1 id="page-title" tabindex="-1">Conversazione</h1></div></div><div class="topbar-actions"><button type="button" class="text-button chat-folder-scope" id="chat-folder-scope" hidden></button><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button>${folderMenu}<button type="button" id="chat-options" aria-label="Impostazioni chat" title="Impostazioni chat" aria-haspopup="dialog" hidden></button></div></header>
+      <main class="workspace"><header class="topbar"><div class="row topbar-context"><button type="button" class="icon-button" id="view-back" disabled></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div class="topbar-heading">${workspaceContext}<span class="topbar-context-divider" aria-hidden="true"></span><h1 id="page-title" tabindex="-1">Conversazione</h1></div></div><div class="topbar-actions"><button type="button" class="icon-button" id="chat-shared-discussion" hidden></button><button type="button" class="text-button chat-folder-scope" id="chat-folder-scope" hidden></button><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button>${folderMenu}<button type="button" id="chat-options" aria-label="Impostazioni chat" title="Impostazioni chat" aria-haspopup="dialog" hidden></button></div></header>
       <div id="preview-location" class="preview-location" hidden></div><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
       <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><aside id="followup-queue" class="followup-queue" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
@@ -12332,10 +12345,10 @@
     textarea.setAttribute("aria-label", en ? "Message to this task" : "Messaggio a questa attivit\xE0");
     textarea.placeholder = en ? "Add an instruction or clarification\u2026" : "Aggiungi un\u2019istruzione o un chiarimento\u2026";
     const form = ui.el("form", "task-message-form");
-    const send = ui.el("button", "button small primary", en ? "Send message" : "Invia messaggio");
+    const send = ui.el("button", "button small primary full", en ? "Send message" : "Invia messaggio");
     send.type = "submit";
-    const refreshButton = ui.button(en ? "Refresh discussion" : "Aggiorna discussione", () => refresh(true), { className: "text-button" });
-    const more = ui.button(en ? "Load earlier messages" : "Carica altri messaggi", () => refresh(true, true), { className: "text-button" });
+    const refreshButton = ui.button(en ? "Refresh discussion" : "Aggiorna discussione", () => refresh(true), { className: "button small subtle full", icon: "refresh" });
+    const more = ui.button(en ? "Load earlier messages" : "Carica altri messaggi", () => refresh(true, true), { className: "button small subtle full" });
     more.hidden = true;
     form.append(textarea, send);
     root.append(description, refreshButton, list, more, status, form);
@@ -12600,9 +12613,11 @@
         readers.push({ node, value: () => ({ id, name: name.value.trim(), instructions: instructions.value, authority: authority.value, modelRouteIds: [...selected], tools: [...selectedTools], maxToolRounds: rounds.valueAsNumber, mayDelegate: delegation.checked }) });
       }
       captured.roles.forEach(addRole);
-      form.append(roles, ui.button(t("Aggiungi ruolo", "Add role"), () => addRole(), { className: "button small subtle", icon: "plus" }));
+      form.append(roles, ui.button(t("Aggiungi ruolo", "Add role"), () => addRole(), { className: "button subtle full", icon: "plus" }));
       const limits = ui.el("details", "advanced team-limits");
       limits.append(ui.el("summary", "", t("Dimensione della squadra e budget", "Team size and budget")));
+      const fields = ui.el("div", "team-limit-fields");
+      limits.append(fields);
       const values = /* @__PURE__ */ new Map();
       for (const [key, label, min, max, divisor] of [
         ["maxTasks", t("Task logici per missione", "Logical tasks per mission"), 1, 128, 1],
@@ -12623,13 +12638,13 @@
         input.dataset.divisor = String(divisor);
         input.dataset.teamLimit = key;
         values.set(key, input);
-        limits.append(field(label, input));
+        fields.append(field(label, input));
       }
       limits.append(ui.el("p", "fine-print", t("128 indica attivit\xE0 logiche, non 128 inferenze contemporanee. I writer paralleli richiedono checkout isolati e integrazione verificata. Il budget deve coprire almeno task + 2 chiamate e 128 token per task.", "128 means logical tasks, not 128 concurrent inferences. Parallel writers require isolated checkouts and verified integration. Budget must cover at least tasks + 2 calls and 128 tokens per task.")));
       const error = ui.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      const save = ui.el("button", "button primary", t("Salva squadra", "Save team"));
+      const save = ui.el("button", "button primary full", t("Salva squadra", "Save team"));
       save.type = "submit";
       form.append(limits, error, save);
       body.append(form);
@@ -12999,7 +13014,7 @@
           this.toast(this.t("Scegli un server e una conversazione."), true);
           return;
         }
-        void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
+        void this.uploadAttachment(selection.name, selection.content, this.uploadScope("chat"));
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
         const changed = !host.trusted || this.host?.remoteName !== host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.workspaceHost !== host.workspaceHost || this.host?.editorMachineIdentity !== host.editorMachineIdentity || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot;
@@ -13210,6 +13225,7 @@
       previous.title = this.english ? "Back" : "Indietro";
       previous.setAttribute("aria-label", previous.title);
       this.q("#model-picker").append(this.icon("down"));
+      this.q("#chat-shared-discussion").append(this.icon("people"));
       this.q("#chat-folder-scope").addEventListener("click", () => this.chatFolderDialog());
       this.q(".workspace-context-folder").prepend(this.icon("folder"));
       for (const control of this.root.querySelectorAll("button[aria-label]:not([title])")) {
@@ -13218,6 +13234,12 @@
     }
     bind() {
       this.q("#view-back").addEventListener("click", () => this.navigateBack());
+      this.q("#chat-shared-discussion").addEventListener("click", () => {
+        const source = this.conversation?.journeySourceThreadId;
+        if (!source || !this.project || !this.data?.workbenchFeatures?.projectJourney || this.view !== "control" || this.choosingHome) return;
+        this.openProjectJourney(source);
+        this.q("#page-title").focus({ preventScroll: true });
+      });
       this.q("#chat-options").addEventListener("click", () => this.conversationOptions(this.conversation));
       const followHash = () => {
         if (this.data) this.applyShortcut();
@@ -13321,13 +13343,7 @@
         if (run) void this.runAction(run, "cancel");
       });
       this.q("#add-developer").addEventListener("click", () => this.projectPeopleDialog());
-      this.q("#attach-file").addEventListener("click", () => this.attachmentDialog());
-      this.q("#file-input").addEventListener("change", (event) => {
-        const input = event.target;
-        const files = Array.from(input.files ?? []);
-        input.value = "";
-        void this.uploadFiles(files);
-      });
+      this.q("#attach-file").addEventListener("click", () => this.attachmentDialog("chat"));
       this.q("#approval-mode").addEventListener("change", (event) => {
         if (!this.operator || !this.project) return;
         const automatic = event.target.value === "automatic";
@@ -15869,9 +15885,6 @@
         note.append(fields);
       }
       this.q(".composer-wrap").hidden = reader;
-      if (conversation?.journeySourceThreadId && this.data?.workbenchFeatures?.projectJourney) next.push(
-        this.button(this.english ? "Open shared discussion" : "Apri discussione condivisa", () => this.openProjectJourney(conversation.journeySourceThreadId), { className: "text-button branch-origin", icon: "people" })
-      );
       this.renderBranchOrigin(conversation);
       if (conversation?.messageWindow?.before && !conversation.messages.length) {
         if (this.messageHistory.failed(conversation.id)) next.push(this.button(this.english ? "Retry loading messages" : "Riprova a caricare i messaggi", () => this.expandChat(conversation)));
@@ -16888,7 +16901,7 @@
     }
     navigateBack() {
       if (this.view === "control" && !this.choosingHome && this.workbench.closeFilePreview()) return;
-      const ownThread = this.serverConversationMode() && this.teamThread && this.teamThread === this.conversationId;
+      const ownThread = this.chatJourneyThread();
       if (this.view === "journey" && (this.teamRun || this.teamThread) && !ownThread) {
         this.openProjectJourney(this.teamRun ? this.teamThread : "");
         const page = this.q("#page-view");
@@ -16994,6 +17007,10 @@
         if (!chat || (dialog.dataset.managedConversation ?? "") !== this.conversationId || this.chatOptionContexts.get(dialog) !== this.toolContext()) dialog.close();
       }
       this.q("#chat-options").hidden = !chat || !this.conversation && !this.canWrite;
+      const discussion = this.q("#chat-shared-discussion");
+      discussion.hidden = !chat || !folder || !this.conversation?.journeySourceThreadId || !this.data?.workbenchFeatures?.projectJourney;
+      discussion.title = this.english ? "Open shared discussion" : "Apri discussione condivisa";
+      discussion.setAttribute("aria-label", discussion.title);
       this.renderWorkspaceContext();
       this.q("#shell").toggleAttribute("data-awaiting-chat", this.choosingHome);
       const heading = this.q("#page-title");
@@ -17733,14 +17750,17 @@
       this.win.history.replaceState(this.win.history.state, "", "#" + hash);
       this.setView("journey");
     }
+    chatJourneyThread() {
+      return this.serverConversationMode() && !!this.teamThread && (this.teamThread === this.conversationId || this.teamThread === this.conversation?.journeySourceThreadId);
+    }
     renderProjectJourney(page, project) {
       const data = this.data;
-      const singleThread = this.serverConversationMode() && !!this.teamThread && this.teamThread === this.conversationId;
-      const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role, singleThread && this.teamThread]);
+      const singleThread = this.chatJourneyThread();
+      const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role, singleThread && this.teamThread, singleThread && this.conversationId]);
       if (this.teamJourney?.key !== key) {
         const epoch = this.identityEpoch;
-        const thread = singleThread ? this.conversationId : void 0;
-        const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id && (!thread || this.view === "journey" && this.conversationId === thread && this.teamThread === thread);
+        const thread = singleThread ? this.teamThread : void 0, origin = this.conversationId;
+        const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id && (!thread || this.view === "journey" && this.conversationId === origin && this.teamThread === thread);
         this.teamJourney?.panel.dispose();
         const panel2 = new ProjectJourney(this.document, this.api, project, this.english, {
           ownerId: data.user.id,
@@ -18252,7 +18272,6 @@
       label.textContent = this.english ? "Context" : "Contesto";
       this.q("#context-meter-value").textContent = [value, percent].filter(Boolean).join(" \xB7 ");
       meter.title = title.join(" \xB7 ");
-      meter.setAttribute("aria-label", label.textContent + " \xB7 " + meter.title);
     }
     composerContextDialog() {
       const chat = this.conversation;
@@ -19097,15 +19116,25 @@
           item.reason,
           item.source === "provider" ? "Provider" : item.source === "coordinator" ? "Coordinator" : this.t("Configurazione")
         ])
-      ), this.el("p", "fine-print", this.t("Le misure del motore possono includere richieste avviate dal coordinator: i conteggi non si sommano. \u2014 indica un dato non osservato.")));
+      ));
     }
     renderKnowledge(view) {
       if (!this.project) {
         this.projectRequired(view);
         return;
       }
-      const actions = this.knowledgeTab === "memories" ? [this.button(this.t("Aggiungi conoscenza"), () => this.memoryDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })] : [];
-      const page = this.projectPage(view, this.t("Conoscenza condivisa"), this.serverConversationMode() ? this.t("Le conversazioni della stessa area di lavoro condividono documenti e conoscenze approvate.") : this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."), ...actions);
+      const actions = [];
+      if (this.knowledgeTab !== "search") {
+        const files = this.knowledgeTab === "files";
+        const action = this.button(
+          files ? this.t("Carica file") : this.t("Aggiungi conoscenza"),
+          () => files ? this.attachmentDialog("knowledge") : this.memoryDialog(),
+          { className: "button primary", icon: files ? "upload" : "plus", disabled: !this.canWrite }
+        );
+        action.setAttribute("aria-haspopup", "dialog");
+        actions.push(action);
+      }
+      const page = this.projectPage(view, this.t("Conoscenza condivisa"), this.serverConversationMode() ? this.t("I tuoi file privati e le conoscenze approvate per quest\u2019area di lavoro.") : this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."), ...actions);
       const tabs = this.el("div", "knowledge-tabs");
       tabs.setAttribute("role", "group");
       tabs.setAttribute("aria-label", this.t("Conoscenza condivisa"));
@@ -19131,12 +19160,6 @@
         if (!memories.length) panel.append(this.info(this.t("Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.")));
         for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) panel.append(this.memoryCard(memory));
       } else if (this.knowledgeTab === "files") {
-        const toolbar = this.el("div", "project-section-toolbar");
-        toolbar.append(
-          this.el("span", "fine-print", this.t("Testo e Markdown fino a 1 MiB \xB7 PDF, DOCX e immagini fino a 5 MiB")),
-          this.button(this.t("Carica file"), () => this.q("#file-input").click(), { className: "button primary", icon: "upload", disabled: !this.canWrite })
-        );
-        panel.append(toolbar);
         const artifacts = this.data.artifacts.filter((item) => item.projectId === this.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         for (const artifact of artifacts) {
           const card = this.el("article", "file-card");
@@ -19162,15 +19185,17 @@
     renderKnowledgeSearch(page, project) {
       const path = `/api/projects/${encodeURIComponent(project.id)}`;
       const form = this.el("form", "page-toolbar");
-      const input = this.input("search", this.searchQuery, this.t("Cerca una procedura, un file o una decisione\u2026"));
+      const input = this.input("search", this.searchQuery, this.t("Parole chiave\u2026"));
       input.id = "memory-search";
       input.required = true;
       input.setAttribute("aria-label", this.t("Cerca nella conoscenza del progetto"));
       input.addEventListener("input", () => {
         this.searchQuery = input.value;
       });
-      const submit = this.el("button", "button primary", this.t("Cerca"));
+      const submit = this.el("button", "button primary");
       submit.type = "submit";
+      submit.setAttribute("aria-label", this.t("Cerca"));
+      submit.append(this.icon("search"), this.el("span", "", this.t("Cerca")));
       form.append(input, submit);
       page.append(form);
       form.addEventListener("submit", (event) => {
@@ -19188,11 +19213,11 @@
         });
       });
       const embedding = this.route(project.routes.embedding);
-      if (embedding) page.append(this.button(this.t("Aggiorna indice vettoriale"), async () => {
+      if (embedding) form.append(this.button("", async () => {
         const result = await this.api.request("POST", `${path}/reindex`, {});
         this.toast(this.t`${result.indexed} voci indicizzate · ${result.skipped} saltate.`);
         await this.refresh();
-      }, { icon: "refresh", disabled: !this.canWrite }));
+      }, { className: "button subtle", title: this.t("Aggiorna indice vettoriale"), icon: "refresh", disabled: !this.canWrite }));
       else page.append(this.info(this.t("Ricerca lessicale. Puoi scegliere un modello di embedding nelle impostazioni del progetto.")));
       if (this.searchResults?.projectId !== project.id) return;
       const { results, report } = this.searchResults.value;
@@ -19754,7 +19779,7 @@
           disclosure.append(tasks);
           item.append(disclosure);
         }
-        item.append(this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { className: "text-button", icon: "arrow" }));
+        item.append(this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { className: "button subtle full", icon: "arrow" }));
         missions.append(item);
       }
       if (visible.length > this.missionLimit) missions.append(this.button(this.t("Mostra altre missioni"), () => {
@@ -19765,6 +19790,27 @@
       page.append(missions);
     }
     renderConnections(page) {
+      if (this.operator) {
+        const { user } = this.data;
+        const section = this.el("section", "room-users");
+        const heading = this.el("h3", "", this.t("Utenti della control room"));
+        heading.id = "room-users-heading";
+        section.setAttribute("aria-labelledby", heading.id);
+        const identity = this.el("div", "record-fields");
+        identity.append(this.el("strong", "", user.name), this.el("span", "", this.roleLabels[user.role]));
+        if (user.createdAt) identity.append(this.el("span", "", (this.english ? "Joined " : "Dal ") + this.dateTime(user.createdAt)));
+        const summary = this.el("div", "room-users-info");
+        summary.append(heading, identity);
+        const open = this.button(
+          this.t(user.role === "admin" ? "Gestisci utenti" : "Vedi utenti"),
+          () => this.usersDialog(),
+          { className: "button subtle", icon: "people" }
+        );
+        open.id = "room-users-open";
+        open.setAttribute("aria-haspopup", "dialog");
+        section.append(summary, open);
+        page.append(section);
+      }
       const add = this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite });
       add.id = "quick-connect";
       const toolbar = this.el("header", "accounts-toolbar");
@@ -19922,13 +19968,6 @@
       }
       if (!grid.childElementCount) grid.append(this.el("p", "empty", query ? this.t("Nessuna connessione corrisponde alla ricerca.") : this.t("Collega il primo provider.")));
       page.append(grid, this.info(this.t("Le quote sono quelle osservate dal provider, con la data dell\u2019ultimo aggiornamento. Una quota sconosciuta non significa illimitata. Il cambio account conserva la conversazione e non ripete automaticamente azioni gi\xE0 eseguite.")));
-      if (this.operator) {
-        const section = this.el("section", "page-section");
-        const heading = this.el("div", "section-heading");
-        heading.append(this.el("h3", "", this.t("Utenti della control room")), this.button(this.t(this.data.user.role === "admin" ? "Gestisci utenti" : "Vedi utenti"), () => this.usersDialog(), { icon: "people" }));
-        section.append(heading, this.el("p", "fine-print", this.t("Identit\xE0, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.")));
-        page.append(section);
-      }
     }
     inferenceConnectionName(provider) {
       const label = connectionLabel(provider);
@@ -22067,18 +22106,29 @@
       });
     }
     modelSettingsDialog(model) {
-      const { dialog, body } = this.modal(this.inferenceModelLabel(model) ?? model.label, this.t("Stato del collegamento, prove osservate e impostazioni del modello."));
-      const identity = this.el("p", "catalog-provenance");
-      identity.append(this.el("code", "", model.model));
-      if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? " \xB7 Supported effort " : " \xB7 Livelli di ragionamento ") + model.supportedReasoningEfforts.map((level) => this.reasoningLabel(level)).join(", ")));
+      const { dialog, body } = this.modal(this.inferenceModelLabel(model) ?? model.label, this.t("Stato del collegamento, prove osservate e impostazioni del modello."), "model-settings-dialog");
+      const identity = this.el("dl", "model-settings-identity");
+      const identifier = this.el("dd");
+      identifier.append(this.el("code", "", model.model));
+      identity.append(this.el("dt", "", this.t("Modello")), identifier);
+      if (model.supportedReasoningEfforts?.length) {
+        identity.append(this.el("dt", "", this.t("Ragionamento")), this.el("dd", "", model.supportedReasoningEfforts.map((level) => this.reasoningLabel(level)).join(", ")));
+      }
       body.append(identity);
       const health = this.el("div");
+      const currentHealth = this.data?.connectionHealth?.find((item) => item.routeId === model.id);
+      let clearVerification;
       const drawHealth = (value) => {
-        health.replaceChildren();
-        if (value) health.append(readinessElement(this.document, value));
-        else health.append(this.info(this.t("Nessuna prova disponibile per questo collegamento.")));
+        if (clearVerification) clearVerification.hidden = !value?.checkedAt;
+        if (!value) {
+          health.replaceChildren(this.info(this.t("Nessuna prova disponibile per questo collegamento.")));
+          return;
+        }
+        const report = readinessElement(this.document, value);
+        report.classList.add("advanced");
+        report.toggleAttribute("open", !!health.querySelector("details[open]"));
+        health.replaceChildren(report);
       };
-      drawHealth(this.data?.connectionHealth?.find((item) => item.routeId === model.id));
       body.append(health);
       const provider = this.provider(model.providerId), native = provider && ["codex", "antigravity"].includes(provider.kind);
       const editable = canEditInferenceAccount(this.data, this.account(model.accountId), provider);
@@ -22087,9 +22137,11 @@
         if (access) body.append(access);
         body.append(this.info(provider?.kind === "antigravity" ? this.english ? "Personal interactive use requires the official runtime and the isolated environment verified by the coordinator. A valid login does not grant orchestration, delegation or automatic rotation." : "L\u2019uso personale interattivo richiede il runtime ufficiale e l\u2019ambiente isolato verificato dal coordinator. Il login valido non autorizza orchestrazione, deleghe o rotazione automatica." : this.t("Le capacit\xE0 del runtime vengono osservate durante una conversazione nel workspace autorizzato.")));
       } else if (provider?.kind === "claude-cli") {
-        body.append(this.info(this.english ? "Start a direct chat with this model to verify access." : "Avvia una chat diretta con questo modello per verificare l\u2019accesso."));
+        if (!currentHealth || currentHealth.stage === "unknown" || currentHealth.stage === "catalog") {
+          body.append(this.info(this.english ? "Start a direct chat with this model to verify access." : "Avvia una chat diretta con questo modello per verificare l\u2019accesso."));
+        }
       } else if (this.canWrite && ((model.effectiveCapabilities ?? model.capabilities).includes("chat") || !model.capabilities.length && (!model.capabilitySource || model.capabilitySource === "unknown"))) {
-        const probes = this.el("div", "row");
+        const probes = this.el("div", "model-probe-actions");
         for (const [tools, label2] of [[false, this.t("Prova risposta")], [true, this.t("Prova chiamata tool")]]) {
           const button = this.button(label2, async () => {
             const value = await this.api.request("POST", `/api/models/${encodeURIComponent(model.id)}/verify`, { tools });
@@ -22098,39 +22150,46 @@
           }, { icon: "check" });
           probes.append(button);
         }
-        if (editable && this.data?.connectionHealth?.find((h) => h.routeId === model.id)?.checkedAt) {
-          probes.append(this.button(this.english ? "Clear verification" : "Azzera verifica", async () => {
+        if (editable) {
+          clearVerification = this.button(this.english ? "Clear verification" : "Azzera verifica", async () => {
             const value = await this.api.request("DELETE", `/api/models/${encodeURIComponent(model.id)}/verify`);
             drawHealth(value);
             await this.refresh();
-          }));
+          });
+          probes.append(clearVerification);
         }
         body.append(this.el("p", "fine-print", this.t("La prova usa il modello e pu\xF2 consumare quota o caricarlo sul nodo. Il tool di prova non esegue comandi n\xE9 modifica file.")), probes);
       }
+      drawHealth(currentHealth);
       if (!this.operator || !editable) return;
-      const details = this.el("details", "advanced");
-      details.append(this.el("summary", "", this.t("Impostazioni e stime di routing")));
       const form = this.el("form");
+      const details = this.el("details", "advanced model-routing");
+      details.append(this.el("summary", "", this.t("Impostazioni e stime di routing")));
       const label = this.input("text", model.label);
       const context = this.input("number", model.contextWindowSource ? "" : model.contextWindow?.toString() ?? "", model.contextWindow?.toString() ?? this.t("Non dichiarato"));
       context.min = "4096";
       context.max = "2000000";
-      const capabilities = this.el("div");
-      for (const capability of ["chat", "tools", "embedding", "vision"]) {
-        const row = this.el("label", "row fine-print");
+      const fields = this.el("div", "form-grid");
+      fields.append(this.field(this.t("Nome visibile"), label), this.field(this.t("Finestra di contesto, token"), context));
+      const capabilities = this.el("fieldset", "model-capabilities");
+      capabilities.append(this.el("legend", "", this.t("Capacit\xE0 del modello")));
+      const choices = this.el("div", "resource-checkboxes");
+      for (const [capability, title] of [["chat", this.t("Conversazione")], ["tools", this.t("Supporto tool dichiarato")], ["embedding", "Embedding"], ["vision", this.t("Visione")]]) {
+        const row = this.el("label", "check-row");
         const check = this.input("checkbox");
         check.value = capability;
         check.checked = model.capabilities.includes(capability);
-        row.append(check, this.document.createTextNode(capability === "chat" ? this.t("Conversazione") : capability === "tools" ? this.t("Supporto tool dichiarato") : capability === "embedding" ? "Embedding" : this.t("Visione")));
-        capabilities.append(row);
+        row.append(check, this.document.createTextNode(title));
+        choices.append(row);
       }
-      form.append(this.field(this.t("Nome visibile"), label), this.field(this.t("Finestra di contesto, token"), context), capabilities, this.el("p", "fine-print", this.t("Dichiarare una capacit\xE0 non la rende verificata. Le prove restano visibili separatamente.")));
+      capabilities.append(choices, this.el("p", "fine-print", this.t("Dichiarare una capacit\xE0 non la rende verificata. Le prove restano visibili separatamente.")));
+      details.append(fields, capabilities);
       const estimate = model.routingEstimate, enabled = this.input("checkbox");
       enabled.checked = !!estimate;
-      const switchRow = this.el("label", "row fine-print");
+      const switchRow = this.el("label", "check-row");
       switchRow.append(enabled, this.document.createTextNode(this.t("Usa stime esplicite di costo e velocit\xE0")));
-      form.append(switchRow);
-      const estimates = this.el("div", "form-grid");
+      const estimates = this.el("fieldset", "form-grid model-estimates");
+      estimates.setAttribute("aria-label", this.t("Usa stime esplicite di costo e velocit\xE0"));
       const currency = this.select([{ value: "EUR", label: "EUR" }, { value: "USD", label: "USD" }, ...estimate && !["EUR", "USD"].includes(estimate.currency) ? [{ value: estimate.currency, label: estimate.currency }] : []], estimate?.currency ?? "EUR");
       const numeric = (value, max = 1e6) => {
         const field = this.input("number", value === void 0 ? "" : String(value), this.t("Non dichiarato"));
@@ -22141,21 +22200,35 @@
       };
       const inputPrice = numeric(estimate?.inputPerMillion), outputPrice = numeric(estimate?.outputPerMillion), speed = numeric(estimate?.tokensPerSecond), load = numeric(estimate?.loadMs === void 0 ? void 0 : estimate.loadMs / 1e3, 3600), quality = numeric(estimate?.qualityTier, 10);
       quality.step = "1";
-      estimates.append(this.field(this.t("Valuta"), currency), this.field(this.t("Costo per milione di token input"), inputPrice), this.field(this.t("Costo per milione di token output"), outputPrice), this.field(this.t("Velocit\xE0 osservata, token/s"), speed), this.field(this.t("Caricamento a freddo, secondi"), load), this.field(this.t("Livello interno, 0\u201310"), quality, this.t("Scala del team, usata come soglia minima nelle preferenze.")));
-      estimates.hidden = !enabled.checked;
-      enabled.addEventListener("change", () => {
-        estimates.hidden = !enabled.checked;
-      });
-      form.append(estimates, this.el("p", "fine-print", estimate ? this.t`Stima ${estimate.source === "measured" ? this.t("misurata") : this.t("dichiarata")} del ${this.dateTime(estimate.observedAt)}. Le modifiche diventano nuove stime dichiarate dall’operatore.` : this.t("Senza dati confrontabili il router conserva l\u2019ordine autorizzato. Zero \xE8 un costo dichiarato, non una quota gratuita verificata.")));
+      estimates.append(
+        this.field(this.t("Valuta"), currency),
+        this.field(this.t("Costo per milione di token input"), inputPrice),
+        this.field(this.t("Costo per milione di token output"), outputPrice),
+        this.field(this.t("Velocit\xE0 osservata, token/s"), speed),
+        this.field(this.t("Caricamento a freddo, secondi"), load),
+        this.field(this.t("Livello interno, 0\u201310"), quality)
+      );
+      const qualityHelp = this.el("p", "fine-print", this.t("Scala del team, usata come soglia minima nelle preferenze."));
+      qualityHelp.id = quality.id + "-help";
+      quality.setAttribute("aria-describedby", qualityHelp.id);
+      estimates.append(qualityHelp);
+      const showEstimates = () => {
+        estimates.hidden = estimates.disabled = !enabled.checked;
+      };
+      showEstimates();
+      enabled.addEventListener("change", showEstimates);
+      details.append(switchRow, estimates, this.el("p", "fine-print", estimate ? this.t`Stima ${estimate.source === "measured" ? this.t("misurata") : this.t("dichiarata")} del ${this.dateTime(estimate.observedAt)}. Le modifiche diventano nuove stime dichiarate dall’operatore.` : this.t("Senza dati confrontabili il router conserva l\u2019ordine autorizzato. Zero \xE8 un costo dichiarato, non una quota gratuita verificata.")));
       const submit = this.el("button", "button primary full", this.t("Salva impostazioni"));
       submit.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;
-      form.append(error, submit);
-      details.append(form);
-      body.append(details);
+      const actions = this.el("div", "dialog-actions");
+      actions.append(submit);
+      form.append(details, error, actions);
+      body.append(form);
       const modelEndpoint = `/api/models/${encodeURIComponent(model.id)}`;
-      if (this.data?.modelManagement?.removableModelIds.includes(model.id)) {
+      const canArchive = this.data?.modelManagement?.removableModelIds.includes(model.id);
+      if (canArchive) {
         const epoch = this.identityEpoch;
         const remove = this.button(this.english ? "Archive model" : "Archivia modello", () => this.confirm(
           this.english ? `Archive ${model.label}?` : `Archiviare ${model.label}?`,
@@ -22167,11 +22240,15 @@
             dialog.close();
             await this.refresh();
           }
-        ), { className: "button subtle", icon: "trash" });
-        const actions = this.el("div", "row actions");
+        ), { className: "button danger full", icon: "trash" });
         actions.append(remove);
-        body.append(actions);
       }
+      const showActions = () => {
+        submit.hidden = !details.open;
+        actions.hidden = !details.open && !canArchive;
+      };
+      showActions();
+      details.addEventListener("toggle", showActions);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(submit, error, async () => {
@@ -22824,16 +22901,29 @@
       }), { className: "button primary full", icon: "rocket", disabled: !this.operator || !run.verificationPassed || !recipe });
       body.append(button);
     }
-    attachmentDialog() {
+    attachmentDialog(destination) {
       if (!this.project || !this.canWrite) return;
-      const { dialog, body } = this.modal(this.t("Allega file"), "", "attachment-dialog");
+      const scope = this.uploadScope(destination);
+      const { dialog, body } = this.modal(
+        scope.attach ? this.t("Allega file") : this.t("Carica file"),
+        scope.attach ? "" : this.t("I file restano privati. Puoi usarli nelle tue chat di quest\u2019area di lavoro."),
+        "attachment-dialog"
+      );
       const actions = this.el("div", "attachment-actions");
-      const full = this.selectedAttachments.length >= 12;
+      const full = scope.attach && this.selectedAttachments.length >= 12;
       actions.append(this.button(this.t("Scegli file\u2026"), () => {
         dialog.close();
-        this.q("#file-input").click();
+        if (scope.epoch !== this.identityEpoch || scope.projectId !== this.projectId || !this.canWrite) return;
+        const input = this.q("#file-input");
+        input.onchange = () => {
+          const files2 = Array.from(input.files ?? []);
+          input.value = "";
+          input.onchange = null;
+          void this.uploadFiles(files2, scope);
+        };
+        input.click();
       }, { className: "button primary full", icon: "upload", disabled: full }));
-      if (this.api.native && this.api.attachSelection) actions.append(this.button(this.t("Allega la selezione di VS Code"), () => {
+      if (scope.attach && this.api.native && this.api.attachSelection) actions.append(this.button(this.t("Allega la selezione di VS Code"), () => {
         dialog.close();
         this.api.attachSelection?.();
       }, { className: "button full", icon: "code", disabled: full }));
@@ -22845,6 +22935,7 @@
         formats.append(this.el("dt", "", label), this.el("dd", "", limit));
       }
       body.append(actions, formats);
+      if (!scope.attach) return;
       if (full) body.append(this.el("p", "fine-print", this.t("Puoi allegare fino a 12 file a un messaggio.")));
       const files = this.data.artifacts.filter((item) => item.projectId === this.projectId && item.kind === "attachment" && (!item.diffSelection || item.diffSelection.conversationId === this.conversationId));
       if (!files.length) return;
@@ -22863,13 +22954,12 @@
       existing.append(list);
       body.append(existing);
     }
-    uploadScope() {
-      return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: this.view === "control" };
+    uploadScope(destination) {
+      return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: destination === "chat" };
     }
-    async uploadFiles(files) {
-      if (!files.length || !this.canWrite) return;
-      const scope = this.uploadScope();
-      if (scope.attach) this.saveDraft();
+    async uploadFiles(files, scope) {
+      if (!files.length || !this.canWrite || scope.epoch !== this.identityEpoch || this.disposed) return;
+      if (scope.attach && scope.projectId === this.projectId && scope.conversationId === this.conversationId) this.saveDraft();
       for (const file of files) {
         try {
           if (scope.epoch !== this.identityEpoch || this.disposed) return;
@@ -23049,30 +23139,66 @@
       body.append(content2);
     }
     async usersDialog() {
-      const admin = this.data?.user.role === "admin", epoch = this.identityEpoch;
+      if (!this.data || !this.operator) return;
+      const { id, role: currentRole } = this.data.user;
+      const admin = currentRole === "admin", epoch = this.identityEpoch;
+      const current = () => !this.disposed && epoch === this.identityEpoch && this.data?.user.id === id && this.data.user.role === currentRole;
       const result = await this.api.request("GET", admin ? "/api/users" : "/api/workbench/server-members");
-      const users = Array.isArray(result) ? result : result.users;
-      if (epoch !== this.identityEpoch) return;
-      const { dialog, body } = this.modal(this.t("Utenti della control room"), this.t("Ogni persona ha una chiave distinta e un ruolo verificato sul server."));
-      body.append(this.table([this.t("Nome"), this.t("Ruolo")], users.map((item) => [item.name, this.roleLabels[item.role] ?? item.role])));
+      if (!current() || this.view !== "connections") return;
+      const users = [...Array.isArray(result) ? result : result.users];
+      users.sort((a, b) => Number(b.id === id) - Number(a.id === id) || a.name.localeCompare(b.name, this.english ? "en" : "it"));
+      const { dialog, body } = this.modal(
+        this.t("Utenti della control room"),
+        this.t("Identit\xE0, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate."),
+        "users-dialog"
+      );
+      const permissions = {
+        admin: this.english ? "Manages users, infrastructure and releases" : "Gestisce utenti, infrastruttura e rilasci",
+        operator: this.english ? "Operates servers and manages releases" : "Opera sui server e gestisce i rilasci",
+        member: this.english ? "Works with agents in assigned projects" : "Lavora con gli agenti nei progetti assegnati",
+        viewer: this.english ? "Can view authorized resources" : "Consulta le risorse autorizzate in sola lettura"
+      };
+      const people = this.el("ul", "room-user-list");
+      for (const person of users) {
+        const row = this.el("li", "room-user");
+        const name2 = this.el("strong", "", person.name);
+        if (id === person.id) name2.append(this.el("span", "fine-print", this.english ? " (you)" : " (tu)"));
+        const role2 = this.el("span", "room-role", this.roleLabels[person.role] ?? person.role);
+        const detail = this.el("div", "record-fields fine-print");
+        detail.append(this.el("span", "", permissions[person.role]));
+        if (admin && person.createdAt) detail.append(this.el("span", "", (this.english ? "Joined " : "Dal ") + this.dateTime(person.createdAt)));
+        row.append(name2, role2, detail);
+        people.append(row);
+      }
+      body.append(people);
       if (!admin) return;
+      const create = this.el("details", "advanced room-add-user");
+      create.append(this.el("summary", "", this.t("Crea utente")));
       const form = this.el("form");
       const name = this.input("text", "", this.t("Nome della persona"));
       name.required = true;
-      const role = this.select([{ value: "member", label: this.t("Membro \xB7 progetti e agenti") }, { value: "viewer", label: this.t("Osservatore \xB7 sola lettura") }, { value: "operator", label: this.t("Operatore \xB7 infrastruttura e rilasci") }, { value: "admin", label: this.t("Amministratore") }], "member");
+      name.maxLength = 120;
+      const role = this.select(["member", "viewer", "operator", "admin"].map((value) => ({ value, label: this.roleLabels[value] })), "member");
+      const grant = this.field(this.t("Ruolo"), role, permissions.member);
+      role.addEventListener("change", () => {
+        grant.querySelector(".fine-print").textContent = permissions[role.value];
+      });
       const error = this.el("p", "form-error");
       error.hidden = true;
       const submit = this.el("button", "button primary full", this.t("Crea utente"));
       submit.type = "submit";
-      form.append(this.field(this.t("Nome"), name), this.field(this.t("Ruolo"), role), error, submit);
-      body.append(form);
+      form.append(this.field(this.t("Nome"), name), grant, error, submit);
+      create.append(form);
+      body.append(create);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
+        if (!current() || !dialog.open) return;
         void this.formAction(submit, error, async () => {
-          const result2 = await this.api.request("POST", "/api/users", { name: name.value, role: role.value });
+          const created = await this.api.request("POST", "/api/users", { name: name.value, role: role.value });
+          if (!current()) return;
           dialog.close();
-          const secret = this.modal(this.t("Chiave del nuovo utente"), this.t`Chiave di ${result2.user.name}. Copiala ora e consegnala alla persona tramite un canale appropriato.`);
-          const input = this.input("text", result2.token);
+          const secret = this.modal(this.t("Chiave del nuovo utente"), this.t`Chiave di ${created.user.name}. Copiala ora e consegnala alla persona tramite un canale appropriato.`);
+          const input = this.input("text", created.token);
           input.readOnly = true;
           input.setAttribute("aria-label", this.t("Chiave personale mostrata una sola volta"));
           secret.body.append(input, this.el("p", "fine-print", this.t("Questa chiave viene mostrata una sola volta e non sar\xE0 inclusa nello storico della chat.")));

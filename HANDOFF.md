@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Interfaccia condivisa e manuale operativo**
+
+Il candidato `e8ba4c148fa9` dai sorgenti `2773838303b1` ha superato 1446 test, 74 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-control-room-ui-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La sezione **Utenti della control room** precede gli account di inferenza. Il percorso di lavoro riunisce le azioni della discussione e la barra della chat collegata permette di riaprirla. Conoscenza raccoglie i limiti degli allegati nella finestra di caricamento. Aggiornati il pannello delle prove dei modelli, il manuale in entrambe le lingue e le immagini.
+
 **12 dicembre 2026 · Explorer e terminale su Questo PC**
 
 Il candidato `e8ff01da8505` dai sorgenti `7eec7aacd71f` ha superato 1435 test, 73 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-native-workbench-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `e8ff01da8505` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il terminale integrato è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `e8ff01da8505` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il terminale integrato è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 Il terminale interattivo di **Questo PC** gira dentro YED1Z. L’Explorer locale ha gli stessi cinque pulsanti del server. In Remote SSH una macchina verificata compare sotto Questo PC e conserva registrazione e cronologia. Verificati in VS Code su Linux input, percorso, output, riconnessione e comandi della chat con approvazione separata. Percorsi e configurazione della shell Windows e contesto Remote SSH simulati.
 

@@ -41708,6 +41708,14 @@ var Store = class {
       throw e;
     }
   }
+  /** Default owner for new catalogue entries. Editing an account must not
+   * make it the default simply because all() sorts by modification time. */
+  initialAdministrator() {
+    const row = this.db.prepare(`SELECT data FROM entities
+            WHERE kind = 'user' AND json_extract(data, '$.role') = 'admin'
+            ORDER BY json_extract(data, '$.createdAt'), rowid LIMIT 1`).get();
+    return row ? JSON.parse(String(row.data)) : void 0;
+  }
   createUser(name, role) {
     const user = { id: id("usr"), name, role, createdAt: now() };
     const token = randomBytes(32).toString("base64url");
@@ -42859,7 +42867,7 @@ var Application = class {
     this.staticDir = options.staticDir ?? path36.resolve("dist/web");
     this.server = this.createHttpServer(false);
     if (this.config.inferenceListener) this.inferenceServer = this.createHttpServer(true);
-    const administrator = this.store.all("user").find((u) => u.role === "admin");
+    const administrator = this.store.initialAdministrator();
     if (administrator)
       this.catalog.seed(administrator);
   }
