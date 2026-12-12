@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Cartella locale e controlli condivisi**
+
+Il candidato `2ccb50ccae6e` dai sorgenti `fdd7626a5720` ha superato 1423 test, 73 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-desktop-folder-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La scelta iniziale su Questo PC rimane nel profilo locale per account, gateway e dispositivo. Dopo il riavvio VS Code verifica il percorso e l’identità della cartella. Le singole chat conservano la propria destinazione. I due comandi secondari occupano insieme la larghezza della finestra di dialogo. I controlli visivi usano dati di prova. Il VSIX è stato collaudato su Linux, con percorsi Windows simulati.
+
 **12 dicembre 2026 · Terminale locale e continuità delle chat**
 
 Il candidato `9b74bd95bf09` dai sorgenti `3dd5ef0f8f20` ha superato 1423 test, 73 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-chat-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `9b74bd95bf09` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il terminale locale è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `9b74bd95bf09` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il terminale locale è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 Su Questo PC il terminale integrato parte nella cartella scelta. Eliminare una chat riapre la cronologia della macchina e conserva la selezione iniziale. I titoli automatici hanno fino a cinque parole. L’archivio mostra l’ultimo nome e la macchina quando nota. Il confronto delle bozze compare accanto agli allegati in caso di conflitto. I controlli visivi usano dati di prova. Il VSIX è stato collaudato su Linux, senza una prova nativa su Windows.
 

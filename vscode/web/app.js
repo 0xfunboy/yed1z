@@ -4383,7 +4383,7 @@
       keywords: "target directory path file cartella macchina percorso git repo worktree local ssh workspaceRoot",
       summary: c("Il workspace \xE8 la cartella in cui la chat pu\xF2 leggere o modificare i file. Il modello pu\xF2 essere ospitato su una macchina diversa.", "The workspace is the directory where the chat can read or edit files. The model may run on another machine."),
       steps: [
-        c("Scegli il server dalla Home. Nuova conversazione parte dalla sua radice registrata. In VS Code locale, Questo PC propone la cartella utente. Puoi scegliere una sottocartella per le nuove conversazioni. Le chat esistenti conservano il percorso salvato.", "Choose a server on Home. New conversations start in its registered root. In local VS Code, This PC offers your home folder. You can choose a subfolder for new conversations. Existing chats keep their saved paths."),
+        c("Scegli il server dalla Home. Nuova conversazione parte dalla sua radice registrata. In VS Code locale, Questo PC ricorda la cartella per le nuove chat anche dopo il riavvio. Usa Cambia cartella sopra la cronologia per sostituirla. Le chat esistenti conservano il proprio percorso.", "Choose a server on Home. New conversations start in its registered root. In local VS Code, This PC remembers your folder for new chats across restarts. Use Change folder above the history to update it. Existing chats keep their own paths."),
         c("Apri Cartella della chat per scegliere o creare una sottocartella. Controlla il percorso prima di confermare. Per lavorare su un\u2019altra macchina, apri una conversazione sul suo server.", "Open Chat folder to choose or create a subfolder. Check the path before confirming. To work on another machine, open a conversation on that server."),
         c("Leggi server, cartella e comandi autorizzati. Consulta ramo e commit nel pannello Git. Per Git remoto collega un profilo autorizzato e controlla il remoto prima di sincronizzare. Un repository sul coordinator pu\xF2 usare un worktree separato.", "Read the server, folder and authorized commands. Inspect the branch and commit in the Git panel. For remote Git, link an authorized profile and check the remote before syncing. A repository on the coordinator can use a separate worktree.")
       ],
@@ -12896,13 +12896,15 @@
         void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
-        if (!host.trusted || host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot) {
+        const changed = !host.trusted || host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot;
+        if (changed) {
           this.desktopChoice = void 0;
           this.root.querySelector(".desktop-workspace-dialog[open]")?.close();
         }
         this.host = host;
         this.renderWorkspaceContext();
         if (this.data) {
+          if (changed) void this.restoreDesktopWorkspace();
           this.renderHome();
           this.renderWorkingFolderTrigger();
           this.workingFolderPickerRender?.();
@@ -13876,6 +13878,8 @@
           if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
           if (previousUser !== data.user.id) {
             this.q("#mode-select").value = ["admin", "operator"].includes(data.user.role) ? "auto" : "chat";
+            await this.restoreDesktopWorkspace();
+            if (this.disposed || epoch !== this.identityEpoch) return;
             try {
               this.remotePosition = await this.api.request("GET", "/api/me/position");
             } catch {
@@ -14921,7 +14925,7 @@
     }
     async openEditorProject() {
       if (this.serverConversationMode() && this.serverEntry("desktop")?.canOpen) {
-        this.desktopWorkspaceDialog();
+        this.enterDesktop();
         return;
       }
       const epoch = this.identityEpoch;
@@ -17302,7 +17306,7 @@
         actions.append(create);
       }
       if (!atHome && (scoped || profile)) {
-        const reset = this.button(local ? this.english ? "Use home folder" : "Usa cartella utente" : this.serverConversationMode() ? this.english ? "Use the server root" : "Usa la radice del server" : this.t("Usa la radice del progetto"), () => this.formAction(reset, error, () => save("reset")), { className: "button subtle" });
+        const reset = this.button(local ? this.english ? "Use home folder" : "Usa cartella utente" : this.serverConversationMode() ? this.english ? "Use the server root" : "Usa la radice del server" : this.t("Usa la radice del progetto"), () => this.formAction(reset, error, () => save("reset")), { className: "button subtle", icon: "home" });
         actions.append(reset);
       }
       body.append(actions, error);
@@ -20500,6 +20504,20 @@
       section.append(title, this.serverDirectory([pc]));
       return section;
     }
+    async restoreDesktopWorkspace() {
+      const host = this.host, epoch = this.identityEpoch;
+      if (!host?.localDevice || !host.trusted || host.remoteName || !this.serverConversationMode() || !this.api.chooseDesktopWorkspace || this.desktopChoice) return;
+      const choice = await this.api.chooseDesktopWorkspace("restore").catch(() => void 0);
+      if (!choice || this.disposed || epoch !== this.identityEpoch || this.desktopChoice || !this.host?.trusted || this.host.remoteName || host.endpoint !== this.host.endpoint || host.localDevice !== this.host.localDevice || host.localUserHome !== this.host.localUserHome || host.localServerRoot !== this.host.localServerRoot) return;
+      this.desktopChoice = choice;
+      this.renderHome();
+      this.workingFolderPickerRender?.();
+      this.updateWorkbench();
+    }
+    enterDesktop() {
+      if (this.desktopChoice) this.selectHomeServer("desktop");
+      else this.desktopWorkspaceDialog();
+    }
     desktopWorkspaceDialog(create = false) {
       const host = this.host, epoch = this.identityEpoch;
       if (!host?.localUserHome || !this.api.chooseDesktopWorkspace || !this.serverEntry("desktop")?.canOpen) {
@@ -20536,7 +20554,7 @@
       addAction("choose", this.english ? "Choose folder\u2026" : "Scegli cartella\u2026");
       body.append(
         this.folderLocation(host.machine || this.t("Questo PC"), host.localUserHome, this.english ? "Home folder" : "Cartella utente"),
-        this.el("p", "fine-print", this.english ? "Use your home folder or choose a subfolder for new conversations. Existing conversations keep their folders." : "Usa la cartella utente o scegli una sottocartella per le nuove conversazioni. Le chat esistenti mantengono la loro cartella."),
+        this.el("p", "fine-print", this.english ? "VS Code remembers this folder on this computer for new conversations. Existing chats keep their folders." : "VS Code ricorda la cartella su questo PC per le nuove conversazioni. Le chat esistenti mantengono la loro cartella."),
         actions,
         error
       );
@@ -20545,17 +20563,18 @@
       const list = this.el("ul", "server-directory-list"), active = this.activeServerEntry(entries);
       for (const entry of entries) {
         const pc = entry.id === "desktop";
-        const row = this.el("li"), open = this.button("", () => pc ? this.desktopWorkspaceDialog() : this.selectHomeServer(entry.id), { className: "button server-directory-entry" });
-        if (pc) open.setAttribute("aria-haspopup", "dialog");
+        const row = this.el("li"), open = this.button("", () => pc ? this.enterDesktop() : this.selectHomeServer(entry.id), { className: "button server-directory-entry" });
+        if (pc && !this.desktopChoice) open.setAttribute("aria-haspopup", "dialog");
         open.dataset.startServer = entry.id;
         open.dataset.machineKey = entry.key;
         open.disabled = !entry.canOpen;
         if (entry.key === active?.key) open.setAttribute("aria-current", "true");
         const identity = this.el("span", "server-group-identity");
         identity.append(this.el("strong", "server-entry-name", pc && this.host?.machine ? this.host.machine : entry.label));
-        if (entry.path) {
-          const path = this.el("code", "server-root-path", entry.path);
-          path.title = entry.path;
+        const directory = pc ? this.desktopChoice?.path ?? entry.path : entry.path;
+        if (directory) {
+          const path = this.el("code", "server-root-path", directory);
+          path.title = directory;
           identity.append(path);
         }
         if (entry.status) identity.append(this.el("span", "fine-print", entry.status));
@@ -22297,7 +22316,8 @@
       }
       if (this.sending || !this.canWrite || !this.project || this.readingSharedChat) return;
       if (this.serverConversationMode() && !this.conversationId && this.project.editorFolder?.deviceRoot) {
-        this.desktopWorkspaceDialog(true);
+        if (this.desktopChoice) await this.newConversation();
+        else this.desktopWorkspaceDialog(true);
         return;
       }
       const input = this.q("#message-input");

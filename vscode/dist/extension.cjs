@@ -3566,6 +3566,7 @@ async function observeRegisteredDirectory(selectedPath) {
 }
 var EditorSessions = class {
   selection;
+  desktopAccount;
   desktopChoice;
   generation = 0;
   lifetime = new AbortController();
@@ -3617,10 +3618,24 @@ var EditorSessions = class {
   }
   async chooseDesktopWorkspace(client, action) {
     secureEditorEndpoint(client.endpoint);
-    if (action !== "home" && action !== "choose") throw new Error("Scelta cartella non valida.");
+    if (action !== "home" && action !== "choose" && action !== "restore") throw new Error("Scelta cartella non valida.");
+    const account = this.desktopAccount;
+    if (!account?.userId || account.endpoint !== client.endpoint) throw new Error("Ricollega il gateway prima di scegliere la cartella.");
+    const previous = this.desktopChoice;
     const scope = await this.desktopScope();
-    const folder = await this.pickDesktopFolder(scope, action);
-    if (!folder) return;
+    const key = "yed1z.desktop-folder." + sha256(JSON.stringify([client.endpoint, account.userId, scope.device, scope.home]));
+    let folder;
+    if (action === "restore") {
+      const saved = this.context.globalState.get(key);
+      if (!saved || saved.rootIdentity !== scope.mount.directoryIdentity || typeof saved.path !== "string") return;
+      folder = await editorChatDirectory(scope.mount, saved.path).catch(() => void 0);
+      if (previous !== this.desktopChoice || !folder || folder.path !== saved.path || folder.directoryIdentity !== saved.directoryIdentity || folder.workspace !== saved.workspace) return;
+    } else {
+      folder = await this.pickDesktopFolder(scope, action);
+      if (!folder) return;
+      await this.context.globalState.update(key, folder);
+    }
+    this.assertDesktop(scope.generation);
     const id = (0, import_node_crypto9.randomBytes)(16).toString("hex");
     this.desktopChoice = { id, endpoint: client.endpoint, scope, folder };
     return { id, path: folder.path };
@@ -3769,6 +3784,9 @@ var EditorSessions = class {
     return mount.path;
   }
   reconnectDesktop(client, projects, userId) {
+    if (this.desktopAccount && (this.desktopAccount.endpoint !== client.endpoint || this.desktopAccount.userId !== userId))
+      this.dispose();
+    this.desktopAccount = { endpoint: client.endpoint, userId };
     if (!vscode4.workspace.isTrusted || !supportsLocalProjectFolders()) return;
     for (const project of projects) {
       if (project.ownerId === userId && project.editorFolder?.deviceRoot && !this.connections.has(project.id) && this.context.globalState.get(this.preference(client, project.id))?.deviceRoot)
@@ -3899,6 +3917,7 @@ var EditorSessions = class {
     this.lifetime.abort(new Error("La sessione di YED1Z \xE8 stata chiusa."));
     this.lifetime = new AbortController();
     this.selection = void 0;
+    this.desktopAccount = void 0;
     this.desktopChoice = void 0;
     for (const connection of this.connections.values()) connection.stop.abort();
     this.connections.clear();
@@ -4809,7 +4828,7 @@ var CommandView = class {
       } catch {
         data = { error: `Il gateway ha risposto HTTP ${response.status}.`, code: "invalid_response" };
       }
-      if (method === "GET" && endpointPath.split("?")[0] === "/api/bootstrap" && response.ok) {
+      if (method === "GET" && endpointPath.split("?")[0] === "/api/bootstrap" && response.ok && !controller.signal.aborted) {
         const bootstrap = data;
         if (bootstrap.user && Array.isArray(bootstrap.projects)) this.editorSessions.reconnectDesktop(client, bootstrap.projects, bootstrap.user.id);
       }

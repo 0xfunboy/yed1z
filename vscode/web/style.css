@@ -5658,6 +5658,12 @@ body:has(.control-room-interface) { padding: 0; }
 .record-details-list dd { border-inline-start: 1px solid var(--line); }
 .record-details-list code { padding: 0; background: transparent; color: inherit; white-space: normal; }
 .record-details-note { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+/* Keep path metadata independent of the webview's inline code theme. */
+#app code:is(.server-root-path, .project-location-path, .native-binding-path, .wb-server-path),
+#app .native-binding-feedback code, #app .wb-terminal-location > code {
+  padding: 0; background: transparent; color: var(--muted); font-family: var(--mono);
+}
+#app .wb-terminal-location > code { color: var(--text); font-size: 12px; line-height: 1.4; }
 /* Navigation and document context use the same insets and hit targets. */
 :root[data-theme] .workbench-shell .wb-menubar { gap: 3px; padding-inline: 0 8px; }
 .wb-menu-items, .wb-context-menu {
@@ -6439,6 +6445,11 @@ body:has(.control-room-interface) { padding: 0; }
 .editor-project-folder > p:empty { display: none; }
 :root[data-theme] .toast-stack { inset-block: 92px auto; inset-inline-end: 12px; max-inline-size: min(360px, calc(100vw - 24px)); pointer-events: none; }
 :root[data-theme] #app:has(#page-view:not([hidden])) .toast-stack { inset-block: auto 36px; }
+@media (max-width: 720px) {
+  /* Keep the activity switcher and server picker visible in the open drawer. */
+  :root[data-theme] .workbench-shell.sidebar-open + .toast-stack { inset-block: auto 36px; }
+}
+:root[data-theme] .toast-stack > .toast { min-inline-size: 0; overflow-wrap: anywhere; }
 :root[data-theme] .toast-stack > .delivery-notice { pointer-events: auto; }
 /* Both workbench forms and chat dialogs use one action row, including server pickers. */
 .dialog :is(.dialog-actions, .wb-actions, .row.actions, .account-policy-edit-actions) {
@@ -6881,8 +6892,10 @@ body:has(.control-room-interface) { padding: 0; }
   .model-choice-footer > .default-checkbox-label, .model-footer-actions { flex: 1 0 100%; }
   .model-footer-actions > .button { width: 100%; }
 }
-@media (max-height: 380px) {
-  .model-picker-catalogue { overflow-y: auto; overscroll-behavior: contain; }
+/* Measure the space left after the title, tabs and any validation feedback.
+   In short panes the filters and footer must scroll with the results. */
+.model-picker-catalogue { container: model-catalogue / size; overflow-y: auto; overscroll-behavior: contain; }
+@container model-catalogue (max-height: 370px) {
   .model-choice-dialog .model-options { flex: 1 0 auto; overflow: visible; }
 }
 
@@ -7016,7 +7029,7 @@ body:has(.control-room-interface) { padding: 0; }
 .working-folder-choice-group > .server-root-path,.working-folder-choice-group > .text-button { margin-inline-start:.5rem; }
 .chat-folder-scope { display:inline-grid; place-items:center; inline-size:32px; block-size:32px; }
 .chat-folder-scope .icon { width:17px; height:17px; }
-.chat-folder-dialog .dialog-body { display: grid; gap: var(--room-group-gap); }
+.chat-folder-dialog .dialog-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--room-group-gap); }
 .chat-folder-location {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -7028,10 +7041,19 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .chat-folder-icon { display: grid; place-items: center; padding: 6px; color: var(--accent); background: var(--accent-soft); }
 .chat-folder-details { display: grid; gap: 3px; }
-.chat-folder-heading, .chat-folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.chat-folder-change { flex: 0 0 100%; justify-content: center; }
+.chat-folder-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.chat-folder-actions {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--room-gap);
+}
+.chat-folder-actions > .button {
+  min-inline-size: 0; inline-size: 100%; justify-content: center; white-space: normal; text-align: center;
+}
+.chat-folder-change, .chat-folder-actions > :nth-child(2):last-child { grid-column: 1 / -1; }
 .chat-folder-kind { color: var(--muted); font-size: 11px; }
-.chat-folder-path { overflow-wrap: anywhere; font-size: 12px; }
+code.chat-folder-path {
+  color: var(--text); background: transparent; padding: 0; font: 12px/1.45 var(--mono);
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
 .chat-folder-dialog .dialog-body p { margin: 0; }
 .attachment-formats { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 12px; row-gap: 4px; margin: 2px 0 0; color: var(--muted); font-size: 12px; }
 .attachment-formats dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }

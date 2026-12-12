@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T20:53:30+00:00",
-  "revision": "3dd5ef0f8f20f4be19fbc8c6b32a99cc6d5ba142",
-  "qualificationRevision": "3dd5ef0f8f20f4be19fbc8c6b32a99cc6d5ba142",
-  "sourceRevision": "3dd5ef0f8f20f4be19fbc8c6b32a99cc6d5ba142",
-  "sourceTree": "6c1a2c44a3264c394a6de1270c8485cfe7338698",
+  "generatedAt": "2026-12-12T21:08:17+00:00",
+  "revision": "fdd7626a5720b1dbf77278bba3154e72aa40b07f",
+  "qualificationRevision": "fdd7626a5720b1dbf77278bba3154e72aa40b07f",
+  "sourceRevision": "fdd7626a5720b1dbf77278bba3154e72aa40b07f",
+  "sourceTree": "94e6ef4da92015ade44ce0b3efd3a12f4726297f",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "9b74bd95bf097ae8dc60735b80468363a944fbe4f34d7f56f7e2e7ed59e6075d",
+  "runtimeArtifactDigest": "2ccb50ccae6e9f3b1834334bade3586b7321195c4d87bf8f15f94d1c3f060735",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "0c504f44b79013f2cf6f4296ffd96ae1cf8744c71b659be6851ec24eaf8b9c40",
-  "vsixBytes": 2234371,
+  "vsixSha256": "98322f94c9259972ca975277afc8a2c558dca52ec30ba2040d845aba21d832b9",
+  "vsixBytes": 2235316,
   "validation": {
     "tests": {
       "tests": 1423,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-local-chat-2026-12-12/validation.json"
+    "detail": "release/evidence/yed1z-desktop-folder-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "e98d13d1ec4e7b8215db5f8c30681e41e7e56bae46eb9cc288d67268cbedbc08",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "9b74bd95bf097ae8dc60735b80468363a944fbe4f34d7f56f7e2e7ed59e6075d",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "3dd5ef0f8f20f4be19fbc8c6b32a99cc6d5ba142",
+    "head": "fdd7626a5720b1dbf77278bba3154e72aa40b07f",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-local-chat-2026-12-12/validation.json"
+    "release/evidence/yed1z-desktop-folder-2026-12-12/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-local-chat-2026-12-12",
-  "operationalIncrement": "Open a native terminal in the selected PC folder, keep the machine selection across deletion, limit chat titles, identify archived chats and compare concurrent drafts in the composer.",
+  "evidenceDirectory": "release/evidence/yed1z-desktop-folder-2026-12-12",
+  "operationalIncrement": "Remember verified PC folders by gateway, user and device across reloads. Align chat folder controls, paths, notifications and compact model lists.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-local-chat-2026-12-12/validation.json",
+  "verification": "release/evidence/yed1z-desktop-folder-2026-12-12/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "ce92bb4f61a1d0866dbeef28b3285a5302ed3aa5",
-    "runtimeArtifactDigest": "e98d13d1ec4e7b8215db5f8c30681e41e7e56bae46eb9cc288d67268cbedbc08",
-    "vsixSha256": "c7294d99ff81e11455d214e3bfa50466ea1eddacc4d11fa4454eaac7c4211098",
-    "evidence": "release/evidence/yed1z-workbench-details-2026-12-12/validation.json"
+    "sourceRevision": "3dd5ef0f8f20f4be19fbc8c6b32a99cc6d5ba142",
+    "runtimeArtifactDigest": "9b74bd95bf097ae8dc60735b80468363a944fbe4f34d7f56f7e2e7ed59e6075d",
+    "vsixSha256": "0c504f44b79013f2cf6f4296ffd96ae1cf8744c71b659be6851ec24eaf8b9c40",
+    "evidence": "release/evidence/yed1z-local-chat-2026-12-12/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -123,17 +123,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "3dd5ef0f8f20f4be19fbc8c6b32a99cc6d5ba142",
+    "sourceCommit": "fdd7626a5720b1dbf77278bba3154e72aa40b07f",
     "status": "qualified",
-    "runtimeArtifactDigest": "9b74bd95bf097ae8dc60735b80468363a944fbe4f34d7f56f7e2e7ed59e6075d",
-    "commit": "83dc7a0cad68e402ef02596a4740006d0ada459c"
+    "runtimeArtifactDigest": "2ccb50ccae6e9f3b1834334bade3586b7321195c4d87bf8f15f94d1c3f060735"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "83dc7a0cad68e402ef02596a4740006d0ada459c",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49024482395"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "local-chat",
+  "qualificationScope": "desktop-folder",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
